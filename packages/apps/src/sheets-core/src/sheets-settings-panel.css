@@ -1,0 +1,11 @@
+@import "../../styles.css" reference;
+
+/* Rows stack on the dialog norm's hairlines; the panel scroller owns the padding. */
+.sheets-settings-panel__list {
+  @apply flex flex-col pb-6;
+}
+
+.sheets-settings-panel__empty {
+  @apply py-4 text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}

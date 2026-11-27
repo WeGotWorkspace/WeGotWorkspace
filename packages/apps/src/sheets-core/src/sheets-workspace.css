@@ -1,0 +1,89 @@
+@import "../../styles.css" reference;
+@import "../../workspace-shell/src/workspace-split-app.css";
+@import "../../workspace-shell/src/workspace-color.css";
+@import "../../workspace-shell/src/workspace-chrome-footer.css";
+@import "../../ui/paper-sheet.css";
+
+/*
+ * Sheets on the Docs look: cream desk, ink accent, the app's own tile colour (brat
+ * green, from `assets/app-icons/sheets.svg`) on the switch icon. The grid is the Docs
+ * letter: a white paper sheet on the desk.
+ */
+.sheets-workspace {
+  @apply min-w-0 overflow-x-hidden;
+
+  --workspace-accent: var(--scheme-ink);
+  --color-emerald: var(--workspace-accent);
+  --sheets-surface: var(--workspace-surface);
+  --background: var(--workspace-surface);
+  --workspace-root-bg: var(--sheets-surface);
+  --workspace-main-bg: var(--sheets-surface);
+  --workspace-chrome-footer-bg: var(--sheets-surface);
+  --workspace-icon-surface: var(--color-we-got-brat);
+  --workspace-icon-foreground: var(--color-we-got-soft);
+  --workspace-main-content-max-width: none;
+  --workspace-panel-width: 24rem;
+  --sheets-chrome-padding-x: 1rem;
+  --sheets-chip-bg: color-mix(in oklch, var(--workspace-foreground) 7%, var(--sheets-surface));
+  --workspace-chrome-footer-padding-x: var(--sheets-chrome-padding-x);
+  --workspace-chrome-footer-padding-y: 0.5rem;
+  --workspace-chrome-footer-border: var(--border);
+  --sheet-grid-paper-override: var(--paper-sheet-bg);
+
+  background-color: var(--sheets-surface);
+  color: var(--workspace-foreground);
+  font-family: var(--font-sans);
+}
+
+@media (min-width: 768px) {
+  .sheets-workspace {
+    --sheets-chrome-padding-x: 1.5rem;
+  }
+}
+
+.sheets-workspace .workspace-app-layout__main-header {
+  background-color: var(--sheets-surface);
+  padding-inline: var(--sheets-chrome-padding-x);
+}
+
+.sheets-workspace .view-header__end {
+  @apply gap-3;
+}
+
+/* The grid scrolls itself: the main column is exactly one screen tall. */
+.sheets-workspace .workspace-app-layout__main-scroll {
+  @apply flex flex-col overflow-hidden;
+}
+
+.sheets-workspace .workspace-app-layout__main-content {
+  @apply mx-0 flex min-h-0 w-full max-w-none flex-1 flex-col px-0 py-0;
+}
+
+/* Main column: chrome band, the paper with the grid, the stats footer. */
+.sheets-workspace__editor {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  background-color: var(--sheets-surface);
+}
+
+.sheets-workspace__chrome {
+  @apply flex flex-col items-stretch gap-3 pb-3;
+  padding-inline: var(--sheets-chrome-padding-x);
+}
+
+/* The Docs pill, centred over the paper (in flow: it must not cover cells). */
+.sheets-workspace .sheets-format-bar {
+  @apply self-center;
+  --button-hover-background: var(--sheets-chip-bg);
+}
+
+.sheets-workspace .sheets-format-bar__type {
+  @apply min-w-[7.5rem] justify-between;
+}
+
+/* The grid on a paper sheet, filling the desk under the chrome band. */
+.sheets-workspace .sheets-workspace__paper {
+  @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
+  height: auto;
+  margin-inline: var(--sheets-chrome-padding-x);
+  --paper-sheet-min-height: 0;
+}

@@ -1,0 +1,111 @@
+@import "../../styles.css" reference;
+
+/*
+ * SideDrawer portals under `document.body` (outside workspace roots), so
+ * workspace wash / accent / outline-button tokens do not cascade. Apply this
+ * class on the SideDrawer sheet root; products republish `--workspace-accent`
+ * (and their product accent) on a thin drawer modifier. Sheet wash + cream-
+ * surface IconButton / SegmentedControl / menu washes are shared here so
+ * overlay matches docked chrome without Docs/Calendar forks.
+ */
+.docs-collab-sidebar-panel-drawer {
+  /*
+   * Portaled under document.body. Rail is the sidebar pair (Soft on :root),
+   * not a tint of the icon tile.
+   */
+  --sidebar-bg: var(--workspace-sidebar-surface);
+  --app-sidebar-bg: var(--sidebar-bg);
+  --sidebar-on: var(--workspace-sidebar-foreground);
+  --docs-collab-sidebar-panel-wash: var(--app-sidebar-bg);
+  background-color: var(--docs-collab-sidebar-panel-wash);
+
+  /*
+   * Same accent→cream outline recipe as Docs/Calendar workspace roots +
+   * `.view-header`. Optional `--workspace-accent-strong` override (Calendar).
+   */
+  --docs-collab-sidebar-panel-accent-strong: var(--workspace-accent-strong);
+  --button-active-color: var(--docs-collab-sidebar-panel-accent-strong);
+}
+
+.docs-collab-sidebar-panel {
+  @apply flex h-full min-h-0 w-full flex-col self-stretch overflow-hidden;
+  /*
+   * Horizontal inset matches `.workspace-app-layout__main-header`
+   * (`p-4 md:p-6` → 1rem / 1.5rem). Header + scroll/empty body share this
+   * token so Calendar / Docs / Drive side panels line up with main chrome.
+   * Products may override only when their main header diverges (e.g. Calendar
+   * `p-3` below 40rem).
+   */
+  --docs-collab-sidebar-panel-padding-x: 1rem;
+  /*
+   * Right docks use the left sidebar fill. `--app-sidebar-bg` is published on
+   * the workspace host, so a docked panel inherits it. Meet's chat rail sets
+   * `--docs-collab-sidebar-panel-bg` to the paper instead.
+   */
+  --docs-collab-sidebar-panel-bg: var(--app-sidebar-bg, var(--sidebar-bg));
+  background-color: var(--docs-collab-sidebar-panel-bg);
+  color: var(--docs-collab-sidebar-panel-color, var(--docs-text, var(--workspace-foreground)));
+}
+
+@media (min-width: 768px) {
+  .docs-collab-sidebar-panel {
+    --docs-collab-sidebar-panel-padding-x: 1.5rem;
+  }
+}
+
+.docs-collab-sidebar-panel__header {
+  /* Same strip as every pane header (`--workspace-header-*`). */
+  @apply shrink-0 border-b;
+  box-sizing: border-box;
+  min-block-size: var(--workspace-header-height);
+  padding-block: var(--workspace-header-padding-y);
+  padding-inline: var(--docs-collab-sidebar-panel-padding-x);
+  /* Same hairline as the sidebar edge and every other pane header. */
+  border-color: var(--workspace-divider-color);
+  background-color: var(--docs-collab-sidebar-panel-bg, var(--app-sidebar-bg, var(--sidebar-bg)));
+  backdrop-filter: blur(8px);
+}
+
+.docs-collab-sidebar-panel__header .view-header__main {
+  @apply min-w-0 flex-1;
+}
+
+.docs-collab-sidebar-panel__header .view-header__title-row {
+  --view-header-title-row-min-height: var(--control-height-md, 2.25rem);
+}
+
+/* Action cluster ↔ close: same gap as Calendar/Docs actions ↔ titleTrailing. */
+.docs-collab-sidebar-panel__header .view-header__end {
+  @apply gap-3;
+}
+
+.docs-collab-sidebar-panel__header-actions {
+  @apply flex shrink-0 items-center gap-1;
+}
+
+.docs-collab-sidebar-panel__filter {
+  @apply w-auto shrink-0;
+}
+
+.docs-collab-sidebar-panel__toolbar {
+  @apply mt-3 min-w-0 max-w-full;
+}
+
+.docs-collab-sidebar-panel__scroll {
+  @apply min-h-0 flex-1 overflow-y-auto py-5 outline-none;
+  padding-inline: var(--docs-collab-sidebar-panel-padding-x);
+}
+
+.docs-collab-sidebar-panel__scroll:focus-visible {
+  @apply ring-2 ring-inset ring-ring;
+}
+
+/* No extra horizontal inset — scroll already matches header title inset. */
+.docs-collab-sidebar-panel__empty {
+  @apply text-sm;
+  color: var(--docs-muted, color-mix(in oklab, var(--workspace-foreground) 65%, transparent));
+}
+
+.docs-collab-sidebar-panel__list {
+  @apply space-y-4;
+}

@@ -31,6 +31,7 @@
 :where(.contacts-workspace),
 :where(.drive-workspace),
 :where(.docs-workspace),
+:where(.sheets-workspace),
 :where(.meet-workspace),
 :where(.meet-workspace--split),
 :where(.admin-dialog-surface),

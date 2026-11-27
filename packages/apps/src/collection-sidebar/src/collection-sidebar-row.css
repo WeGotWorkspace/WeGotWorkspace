@@ -153,7 +153,8 @@
   }
 
   .collection-sidebar-row:hover .collection-sidebar-row__action.button,
-  .collection-sidebar-row:focus-within .collection-sidebar-row__action.button {
+  .collection-sidebar-row:focus-within .collection-sidebar-row__action.button,
+  .collection-sidebar-row__action.button[data-state="open"] {
     opacity: 1;
   }
 }
