@@ -334,3 +334,51 @@ option key, a plain-list value) then asks "Update N cells?": Update cells rewrit
 leaves them (they show an error). The page scrolls in the whole pane (scrollbar at its edge);
 the content keeps 56rem. Sidebar: the section is "Definitions", the item (and page title)
 "Values & Lists". No "Add value" button either (Wouter): the empty last row adds a value.
+
+## Wired into the suite: Drive files and live collab (2026-11-29, night, for Wouter's review)
+
+Choices made while Wouter slept (UI and product: nothing pushed, all on this branch).
+
+- **Sheets home is Docs home.** `DocsHomeWorkspace` takes a file kind (`lib/files/file-home-kind.ts`):
+  extensions listed and opened, search categories, the extension "New" creates, the app name
+  and settings in the sidebar, where list/grid is remembered. Docs keeps `DOCS_HOME_KIND`, so
+  its behaviour is the same. Sheets lists `.ycsv` and `.csv`; "New spreadsheet" creates
+  `Untitled.ycsv`. No Word/Excel/ODS/Numbers import (out of scope). Labels in `sheets-home-labels.ts`.
+- **Route `/sheets`** (`?file=` / `?id=` like Docs, same resolver with a `route` option), rail,
+  icon (brat green), PWA manifest/scope, push scope, SPA allowlist on the API.
+- **Collab = the Docs engine with a `ycsv` document shape** (`lib/collab/collab-document-shape.ts`,
+  spike 5's seam). The server stores the file text and the Yjs sidecar as for Docs; the sidecar
+  of a spreadsheet is gzipped (`collab-sidecar-gzip.ts`, read either way). Server caps for
+  `.ycsv`/`.csv` are 8 MB text and 8 MB sidecar; Docs keeps its caps.
+- **Plain CSV stays CSV (spec §2.4).** A `.csv` keeps delimiter, line ends, quoting and its
+  UTF-8 BOM (the shared loader keeps a BOM only for `.csv`/`.ycsv` paths, Docs reads as before).
+  A `=` in a CSV is text, not a formula (Excel exports, CSV injection). The first YCSV-only
+  change (formula, format, second sheet, setting) asks: Keep CSV (the change is undone) or
+  Save as spreadsheet (a `.ycsv` copy next to it, opened). Not caught yet: renaming the sheet.
+- **A `.ycsv` without frontmatter** is read as plain CSV too, and written back without frontmatter
+  until a YCSV-only change. Writers always write `ycsv_version: 1` and `header` per sheet.
+- **Formulas run in the Web Worker by default**; `?engine=main` keeps them on the main thread
+  (for measuring). Engine, read cache and undo manager live as long as the component
+  (`use-owned.ts`): React StrictMode's double mount in dev had terminated the worker, so
+  formulas showed nothing.
+- **Footer status like Docs**: connection phase and "Saving…" for a pending upload; no own
+  "Saved" tag (it said Saved during the save delay).
+- **Not yet:** Share dialog in Sheets, Drive opening `.ycsv`/`.csv` in Sheets (Drive still
+  opens `.csv` in Docs) and "New spreadsheet" in Drive, offline for Sheets, comments.
+
+Measured (vite dev, StrictMode, headless Chromium on this Mac; 25,000 rows × 10 columns,
+50,000 formulas, one 25,000-step running total):
+
+|                                         | worker     | main thread |
+| --------------------------------------- | ---------- | ----------- |
+| open → grid                             | 0.8–1.2 s  | 1.1–1.2 s   |
+| open → all formula values               | 1.5–1.7 s  | 1.2 s       |
+| longest main-thread block while opening | 260–440 ms | 620 ms      |
+| edit → 25k-step recalc painted          | 165–180 ms | 200–210 ms  |
+| longest block during that edit          | 84 ms      | 125–130 ms  |
+
+The worker keeps the page responsive (shorter blocks) at the cost of values arriving later.
+Cold first open of a 250k-cell `.csv` (seed from text): about 1.0 s. Windowed rows/columns
+and incremental recalc were already in the frontend (spike 4); nothing to port.
+Found, not changed: the engine reads a letter ref (`C1`) even when column C has a header
+ref, and the writer then saves it as `qty1`; spec §4.2 says `C1` is not that column.

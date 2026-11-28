@@ -92,7 +92,8 @@ describe("workbook files", () => {
   });
 
   it("header: false keeps every row as data and is written back", () => {
-    const text = "---\nheader: false\ncolumns:\n  - ref: a\n  - ref: b\n---\n1,2\n3,4\n";
+    const text =
+      "---\nycsv_version: 1\nheader: false\ncolumns:\n  - ref: a\n  - ref: b\n---\n1,2\n3,4\n";
     expect(roundTrip(text)).toBe(text);
   });
 

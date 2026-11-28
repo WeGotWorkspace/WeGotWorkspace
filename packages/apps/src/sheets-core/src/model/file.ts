@@ -280,7 +280,8 @@ export function docToCsv(doc: Y.Doc, dialect: CsvDialect): string {
 /** The canonical YCSV text of the workbook, frontmatter always. */
 export function docToYcsv(doc: Y.Doc): string {
   const ids = sheetIds(doc);
-  const book: Record<string, unknown> = {};
+  // Spec §3.1: writers write `ycsv_version` (a workbook read from plain CSV has none yet).
+  const book: Record<string, unknown> = { ycsv_version: 1 };
   bookOf(doc).forEach((value, key) => {
     // `_` keys are editor-only (the CSV dialect, …).
     if (!key.startsWith("_")) book[key] = value;

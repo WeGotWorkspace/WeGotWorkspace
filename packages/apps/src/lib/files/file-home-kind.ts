@@ -11,6 +11,8 @@ import { extensionFromFileName } from "@/lib/files/file-name-utils";
  */
 export type FileHomeKind = {
   id: "docs" | "sheets";
+  /** The app name at the top of the home sidebar. */
+  appName: string;
   /** Every view of the home lists files with these extensions (no folders). */
   listExtensions: readonly string[];
   /** The ones the app opens in its editor; the rest are listed for another action. */
@@ -27,6 +29,7 @@ export type FileHomeKind = {
 
 export const DOCS_HOME_KIND: FileHomeKind = {
   id: "docs",
+  appName: "Docs",
   listExtensions: DOCS_HOME_LIST_EXTENSIONS,
   openExtensions: DOCS_HOME_EXTENSIONS,
   searchCategories: DOCS_HOME_LIST_CATEGORIES,
@@ -38,6 +41,7 @@ export const DOCS_HOME_KIND: FileHomeKind = {
 /** Sheets home: YCSV and plain CSV (spec §2.1, §2.4). No spreadsheet import in v1. */
 export const SHEETS_HOME_KIND: FileHomeKind = {
   id: "sheets",
+  appName: "Sheets",
   listExtensions: ["ycsv", "csv"],
   openExtensions: ["ycsv", "csv"],
   searchCategories: ["spreadsheet", "file", "document"],

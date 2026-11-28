@@ -5,10 +5,14 @@ import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import type { MenuItemProps } from "@/menu-item/src/menu-item";
 import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
+import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 
 export type DocsHomeSidebarProps = {
+  /** The file app this home belongs to (Docs, Sheets): its settings and its name. */
+  appId?: WorkspaceAppId;
+  appName?: string;
   open: boolean;
   onCloseMobile: () => void;
   showNewDocument: boolean;
@@ -29,6 +33,8 @@ export type DocsHomeSidebarProps = {
 
 /** New-document button, view sections, drives, and the signed-in user. */
 export function DocsHomeSidebar({
+  appId = "docs",
+  appName = "Docs",
   open,
   onCloseMobile,
   showNewDocument,
@@ -45,14 +51,14 @@ export function DocsHomeSidebar({
   projectsSectionLabel = "",
 }: DocsHomeSidebarProps) {
   // Without a primary button there is no menu for Settings: it is the first section's last row.
-  const firstItems = useItemsWithAppSettingsRow("docs", primaryItems, !showNewDocument);
+  const firstItems = useItemsWithAppSettingsRow(appId, primaryItems, !showNewDocument);
   return (
     <AppSidebar
-      settingsAppId="docs"
+      settingsAppId={appId}
       open={open}
       onCloseMobile={onCloseMobile}
       appSwitchDisabled={wgwIsGuestSession()}
-      appSwitchSubtitle="Docs"
+      appSwitchSubtitle={appName}
       primaryButton={
         showNewDocument ? (
           <SidebarSegmentedNewMenu

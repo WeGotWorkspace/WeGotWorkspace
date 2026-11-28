@@ -166,9 +166,19 @@ export function useDocsHomeServerRows(args: DocsHomeServerRowsArgs) {
     () => (!enabled ? null : searchOnly ? browseSource(args) : viewSource(args)),
     // The source is keyed by its content below; the loaders read the latest args.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, searchOnly, view, query, args.fetcher, args.operations, args.shareOperations],
+    [
+      enabled,
+      searchOnly,
+      view,
+      query,
+      args.fetcher,
+      args.operations,
+      args.shareOperations,
+      args.kind,
+    ],
   );
-  const sourceKey = source ? `${searchOnly ? "search" : "view"}:${source.key}` : null;
+  const kindId = (args.kind ?? DOCS_HOME_KIND).id;
+  const sourceKey = source ? `${kindId}:${searchOnly ? "search" : "view"}:${source.key}` : null;
   const sourceRef = useRef(source);
   sourceRef.current = source;
 

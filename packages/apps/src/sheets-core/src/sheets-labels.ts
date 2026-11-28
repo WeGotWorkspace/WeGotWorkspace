@@ -198,8 +198,6 @@ export const sheetsLabels = {
   csvGuardSave: "Save as spreadsheet",
   // Collab
   joining: "Opening spreadsheet…",
-  savedTag: "Saved",
-  savingTag: "Saving…",
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;

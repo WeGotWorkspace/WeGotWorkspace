@@ -5,12 +5,12 @@ import { useConnectivity } from "@/hooks/use-connectivity";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
-import { Tag } from "@/tag/src/tag";
 import { DocsConflictDialog } from "@/docs-core/src/collab/docs-conflict-dialog";
 import { DocsCollabStatusIndicator } from "@/docs-core/src/collab/docs-collab-status-indicator";
 import { useDocsCollabFailedSync } from "@/docs-core/src/collab/use-docs-collab-failed-sync";
 import { useDocsCollabStatusIndicator } from "@/docs-core/src/collab/use-docs-collab-status-indicator";
 import { docsLabels } from "@/docs-core/src/docs-labels";
+import { isToastDocStatus } from "@/text-editor-core/docs-collab/docs-collab-status";
 import { DocsCollabPresenceChrome } from "@/text-editor-core/docs-collab/docs-collab-presence-chrome";
 import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
 import type { DocsCollabWireOperations } from "@/text-editor-core/docs-collab/docs-collab-wire";
@@ -109,7 +109,8 @@ export function SheetsCollabWorkspace({
 
   const { online } = useConnectivity();
   const statusIndicator = useDocsCollabStatusIndicator({
-    docStatus: "",
+    // As Docs: the footer shows the connection phase and "Saving…" for a pending upload.
+    docStatus: collab.docStatus && !isToastDocStatus(collab.docStatus) ? collab.docStatus : "",
     online,
     pendingSync: collab.pendingSync,
     failedSync: collab.failedSync,
@@ -161,12 +162,6 @@ export function SheetsCollabWorkspace({
           />
         }
         notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
-        footerTags={
-          <Tag
-            data-testid="sheets-save-state"
-            label={collab.pendingSync ? sheetsLabels.savingTag : sheetsLabels.savedTag}
-          />
-        }
         footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
       />
       <DocsConflictDialog

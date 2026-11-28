@@ -415,6 +415,8 @@ export function DocsHomeWorkspace({
         className={cn("docs-workspace docs-home-workspace", className)}
         sidebar={
           <DocsHomeSidebar
+            appId={kind.id}
+            appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
             showNewDocument={Boolean(onCreateDocument)}

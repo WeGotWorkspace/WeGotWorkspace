@@ -1,8 +1,18 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline } from "lucide-react";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Italic,
+  PaintBucket,
+  Underline,
+} from "lucide-react";
 import { expect, userEvent, within } from "storybook/test";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { TooltipProvider } from "@/ui/tooltip";
 
 function FormatBarHarness({ size = "lg" }: { size?: "md" | "lg" }) {
@@ -63,6 +73,14 @@ function FormatBarHarness({ size = "lg" }: { size?: "md" | "lg" }) {
             onClick={() => setAlign("right")}
             disabled
           />
+          <FormatBarSeparator />
+          {/* A dropdown trigger (Sheets' fill colour): icon, chevron and a tooltip. */}
+          <FormatBarMenuButton size={size} label="Fill colour" icon={<PaintBucket aria-hidden />} />
+          <FormatBarTooltip label="Wrap text (comes later)" disabled>
+            <button type="button" disabled className="format-bar__disabled-demo">
+              Wrap
+            </button>
+          </FormatBarTooltip>
         </FormatBar>
       </div>
     </TooltipProvider>
@@ -89,6 +107,7 @@ export const Default: Story = {
     await expect(italic).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(italic);
     await expect(italic).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.getByRole("button", { name: "Fill colour" })).toBeInTheDocument();
   },
 };
 

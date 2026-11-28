@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type * as Y from "yjs";
 import {
   AlertDialog,
@@ -46,16 +46,21 @@ export function useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels }: Options):
     return () => doc.off("afterTransaction", onTransaction);
   }, [active, doc]);
 
-  const keepCsv = () => {
+  // The buttons close the dialog too (onOpenChange): one answer, one undo.
+  const answered = useRef(false);
+  useEffect(() => {
+    if (feature !== null) answered.current = false;
+  }, [feature]);
+  const answer = (save: boolean) => {
+    if (answered.current) return;
+    answered.current = true;
+    const text = save ? docToYcsv(doc) : null;
     undo.undo();
     setFeature(null);
+    if (text !== null) onSaveAsYcsv?.(text);
   };
-  const saveAsYcsv = () => {
-    const text = docToYcsv(doc);
-    undo.undo();
-    setFeature(null);
-    onSaveAsYcsv?.(text);
-  };
+  const keepCsv = () => answer(false);
+  const saveAsYcsv = () => answer(true);
 
   const dialog = (
     <AlertDialog open={feature !== null} onOpenChange={(open) => !open && keepCsv()}>

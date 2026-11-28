@@ -67,7 +67,8 @@ describe("applySourceText", () => {
     const sheet = firstSheet(doc);
     const [colA] = sheet.cols();
     const [row1] = sheet.rows();
-    const next = "---\nheader: true\ncolumns:\n  - ref: a\n  - ref: c\n---\na,c\n1,x\n";
+    const next =
+      "---\nycsv_version: 1\nheader: true\ncolumns:\n  - ref: a\n  - ref: c\n---\na,c\n1,x\n";
     expect(applySourceText(doc, next).ok).toBe(true);
     expect(sheet.cols()).toHaveLength(2);
     expect(sheet.cols()[0]).toBe(colA);
@@ -79,7 +80,8 @@ describe("applySourceText", () => {
   it("keeps formulas pointing at the same cells", () => {
     const doc = new Y.Doc();
     textToDoc("---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,=a1*2\n", doc);
-    const next = "---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n5,=a1*3\n";
+    const next =
+      "---\nycsv_version: 1\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n5,=a1*3\n";
     expect(applySourceText(doc, next).ok).toBe(true);
     expect(docToText(doc)).toBe(next);
   });
