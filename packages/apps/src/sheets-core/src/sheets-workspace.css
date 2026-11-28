@@ -135,24 +135,21 @@
  * A quiet formula bar: no boxes. The cell name and the contents read as code (mono, as a
  * reference in column settings), the name and fx in the label tone. The fields keep their
  * 1px border, only transparent, so the formula mirror stays under the typed text; a soft
- * wash on hover and the brand ring on focus still say "you can type here".
+ * fill (a step deeper on hover) and the brand ring on focus say "you can type here".
  */
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input, .sx-bar-mirror) {
   font-family: var(--font-mono);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input) {
   border-color: transparent;
-  background: transparent;
+  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
   transition: background-color 120ms ease;
 }
 .sheets-workspace__paper .sx-namebox {
   color: var(--workspace-label-color);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
-}
-.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
-  background: transparent;
+  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
 }
 .sheets-workspace__paper .sx-fx {
   color: var(--workspace-label-color);
