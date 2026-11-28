@@ -99,8 +99,10 @@
   --button-hover-background: var(--sheets-chip-bg);
 }
 
+/* Same size as the Docs pill's heading dropdown (0.875rem), not the lg button's 1rem. */
 .sheets-workspace .sheets-format-bar__type {
   @apply min-w-[7.5rem] justify-between;
+  font-size: 0.875rem;
 }
 
 /*

@@ -668,10 +668,9 @@
   background: var(--sx-bg);
   z-index: 3;
 }
+/* Keyboard focus: a soft halo around the active cell (one ring, not a second line). */
 .sx-root:has(.sx-cell.is-host:focus-visible) .sx-o-active {
-  box-shadow:
-    0 0 0 1px var(--sx-bg),
-    0 0 0 3px var(--sx-brand);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--sx-brand) 28%, transparent);
 }
 input.sx-namebox {
   font: inherit;
