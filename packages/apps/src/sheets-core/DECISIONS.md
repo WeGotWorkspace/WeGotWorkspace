@@ -250,3 +250,10 @@ formula bar ends 8 px from the edge too, so its field and the grid end together.
 there, and padding would shift every hit-test and show cells left of the row heads. No frame
 around the grid (Wouter: no border); the shared `--paper-sheet-radius` token (2 px, Docs' pages
 use it) stays.
+
+## Roomier cells on desktop (2026-11-28)
+
+Desktop rows are 36 px (were 32), the column heads 38 px (were 34), and cell text has 12 px
+either side (was 8) through `--sx-cell-pad-x`, which the editor and the column heads share, so
+a head's text now sits right above its cells' text (it was 2 px off). Touch keeps 40 px rows and
+8 px padding: on a phone width matters more than air.

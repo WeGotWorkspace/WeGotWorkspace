@@ -494,7 +494,7 @@ export function SheetGrid({
   const topInset = chromeInset > 0 ? chromeInset + barH : 0;
   const coarse = useCoarsePointer();
   /** Column header: a step taller than a row (32 / 40), so it follows the row size. */
-  const HEADER_H = coarse ? 42 : 34;
+  const HEADER_H = coarse ? 42 : 38;
   /** Scroller top to the bottom of the column header. */
   const HEAD = topInset + HEADER_H;
   const headRef = useRef(HEAD);
@@ -549,7 +549,7 @@ export function SheetGrid({
   const vv = useVisualViewport();
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
-  const rowH = Math.round((coarse ? 40 : 32) * zoom);
+  const rowH = Math.round((coarse ? 40 : 36) * zoom);
   const frozenH = frozen * rowH;
 
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));

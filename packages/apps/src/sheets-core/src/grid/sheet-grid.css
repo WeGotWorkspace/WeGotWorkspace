@@ -26,7 +26,9 @@
   --sx-popover-bg: var(--popover);
   --sx-popover-shadow: var(--control-shadow);
   --sx-hover: var(--workspace-ghost-hover-background);
-  --sx-row-h: 32px;
+  --sx-row-h: 36px;
+  /* Room left and right of cell text; the editor and the column heads line up with it. */
+  --sx-cell-pad-x: 12px;
   font-size: 0.875rem;
   line-height: 1.4;
   color: var(--sx-fg);
@@ -274,7 +276,7 @@
 .sx-colhead {
   top: 0;
   border-right: 1px solid var(--sx-line);
-  padding: 0 10px;
+  padding: 0 var(--sx-cell-pad-x);
   font-weight: 500;
   color: var(--sx-fg);
   justify-content: flex-start;
@@ -377,7 +379,7 @@
   box-sizing: border-box;
   height: var(--sx-row-h);
   line-height: calc(var(--sx-row-h) - 1px);
-  padding: 0 8px;
+  padding: 0 var(--sx-cell-pad-x);
   border-right: 1px solid var(--sx-line);
   border-bottom: 1px solid var(--sx-line);
   white-space: nowrap;
@@ -555,7 +557,8 @@
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  padding: 0 7px;
+  /* 1 px less than the cell: the editor box has no right border line. */
+  padding: 0 calc(var(--sx-cell-pad-x) - 1px);
   font: inherit;
   line-height: calc(var(--sx-row-h) - 2px);
   white-space: pre;
@@ -998,6 +1001,11 @@ input.sx-namebox:focus {
 }
 
 @media (pointer: coarse) {
+  /* Touch keeps the tighter cells: width matters more than air on a phone. */
+  .sx-root {
+    --sx-cell-pad-x: 8px;
+  }
+
   /* iOS zooms the page into any focused input under 16 px. */
   .sx-input,
   .sx-mirror,
