@@ -333,4 +333,4 @@ option key, a plain-list value) then asks "Update N cells?": Update cells rewrit
 `validate.list` and dropdown picks in one undo step (`model/def-rename.ts`), Keep as they are
 leaves them (they show an error). The page scrolls in the whole pane (scrollbar at its edge);
 the content keeps 56rem. Sidebar: the section is "Definitions", the item (and page title)
-"Values & Lists". The "Add value" button stays for now.
+"Values & Lists". No "Add value" button either (Wouter): the empty last row adds a value.

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CornerDownLeft, EllipsisVertical, Plus } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -155,7 +155,6 @@ function DefinitionGroups({
   shared: Shared;
 }) {
   const { labels, usage } = shared;
-  const newValueRef = useRef<HTMLInputElement>(null);
   const [edit, setEdit] = useState<DefEditRequest>();
   const [update, setUpdate] = useState<DefUpdateRequest>();
   const [remove, setRemove] = useState<DefDeleteRequest>();
@@ -249,19 +248,7 @@ function DefinitionGroups({
 
   return (
     <>
-      <WorkspacePageSection
-        className="sheets-defs__section"
-        title={labels.valuesSection}
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus aria-hidden />}
-            label={labels.addValue}
-            onClick={() => newValueRef.current?.focus()}
-          />
-        }
-      >
+      <WorkspacePageSection className="sheets-defs__section" title={labels.valuesSection}>
         <div className="sheets-defs__group">
           <ul className="sheets-defs__rows">
             {values.map(([name, value]) => (
@@ -279,7 +266,6 @@ function DefinitionGroups({
             ))}
             <NewRow
               keyed
-              inputRef={newValueRef}
               primaryLabel={labels.constantName}
               primaryPlaceholder={labels.newValue}
               codeLabel={labels.constantValue(labels.newValue)}
@@ -423,7 +409,6 @@ function NewRow({
   codeLabel,
   codePlaceholder,
   keyed,
-  inputRef,
   problem,
   onAdd,
 }: {
@@ -433,13 +418,11 @@ function NewRow({
   /** The code field's placeholder for what is typed so far (the key it would get). */
   codePlaceholder?: (primary: string) => string;
   keyed: boolean;
-  inputRef?: RefObject<HTMLInputElement | null>;
   /** Why it cannot be added (shown under the row), or null. */
   problem?: (primary: string, code: string) => string | null;
   onAdd: (primary: string, code: string) => void;
 }) {
-  const ownRef = useRef<HTMLInputElement>(null);
-  const ref = inputRef ?? ownRef;
+  const ref = useRef<HTMLInputElement>(null);
   const [primary, setPrimary] = useState("");
   const [code, setCode] = useState("");
   const [why, setWhy] = useState<string | null>(null);

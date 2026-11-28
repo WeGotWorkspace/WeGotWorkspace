@@ -33,7 +33,6 @@ export const sheetsLabels = {
   constantsTitle: "Values & Lists",
   constantsIntro: "Names for values that formulas use, such as korting in =prijs*(1+korting).",
   valuesSection: "Values",
-  addValue: "Add value",
   listsSection: "Lists",
   listsEmpty: "No lists yet.",
   newList: "New list",
