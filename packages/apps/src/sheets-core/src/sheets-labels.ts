@@ -1,7 +1,7 @@
 /** UI copy for Sheets. One object so a translation layer can replace it later. */
 export const sheetsLabels = {
   appName: "Sheets",
-  untitled: "Untitled workbook",
+  untitled: "Untitled spreadsheet",
   // Sheet navigation (left sidebar)
   sheetsSection: "Sheets",
   addSheet: "Add sheet",
@@ -15,12 +15,12 @@ export const sheetsLabels = {
     "The sheet and its data are removed for everyone. Formulas that point at it show #REF!.",
   deleteSheetConfirm: "Delete sheet",
   cancel: "Cancel",
-  lastSheetHint: "A workbook keeps at least one sheet.",
+  lastSheetHint: "A spreadsheet keeps at least one sheet.",
   // Header
-  renameWorkbook: "Rename",
-  renameWorkbookTitle: "Rename workbook",
-  renameWorkbookDescription: "Change the name; the file extension cannot be edited.",
-  renameWorkbookConfirm: "Rename",
+  renameSpreadsheet: "Rename",
+  renameSpreadsheetTitle: "Rename spreadsheet",
+  renameSpreadsheetDescription: "Change the name; the file extension cannot be edited.",
+  renameSpreadsheetConfirm: "Rename",
   settingsToggle: "Column settings",
   shortcutsToggle: "Keyboard shortcuts",
   shortcutsTitle: "Keyboard shortcuts",

@@ -4,6 +4,13 @@ Built without questions; every choice below is open for review. The second pass
 ports the integrated spike (`spike/sheets-integration`, `prototypes/ycsv`) behind
 the Docs-like shell of the first pass.
 
+## Naming (Wouter, 2026-11-28)
+
+- UI copy: the app is **Sheets** (brand, like Docs), the document is a
+  **spreadsheet** ("Untitled spreadsheet", "Rename spreadsheet"), a tab in it is a
+  **sheet** ("Add sheet", "Sheet settings"). Never "workbook" / "worksheet" (Excel
+  jargon) or "tab" in copy. Code keeps `Workbook` / `book` internally, as the spec.
+
 ## Shape
 
 - **Shell = Docs shell.** `WorkspaceAppLayout` + `AppSidebar` + `ViewHeader` +

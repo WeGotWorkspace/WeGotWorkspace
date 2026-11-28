@@ -232,7 +232,7 @@ export function SheetsWorkspace({
             // Rename sits on the name it changes, as in Docs.
             titleSuffix={
               <IconButton
-                label={labels.renameWorkbook}
+                label={labels.renameSpreadsheet}
                 icon={<Pencil />}
                 size="sm"
                 variant="outline"
@@ -314,11 +314,11 @@ export function SheetsWorkspace({
       />
       <RenameFileDialog
         open={renameDraft !== null}
-        title={labels.renameWorkbookTitle}
-        description={labels.renameWorkbookDescription}
-        placeholder={labels.renameWorkbookTitle}
+        title={labels.renameSpreadsheetTitle}
+        description={labels.renameSpreadsheetDescription}
+        placeholder={labels.renameSpreadsheetTitle}
         cancelLabel={labels.cancel}
-        confirmLabel={labels.renameWorkbookConfirm}
+        confirmLabel={labels.renameSpreadsheetConfirm}
         baseName={renameDraft ?? ""}
         onBaseNameChange={setRenameDraft}
         extension=".ycsv"
