@@ -34,6 +34,12 @@
   @apply mt-8;
 }
 
+/* The first list sits as far under "Lists" as lists sit from each other (the margin collapses
+ * with the section header's own, so this is the whole gap). */
+.sheets-defs__list:first-of-type {
+  margin-top: 2rem;
+}
+
 /* Header: name, `=list.[key]`, "3 options" … add and menu at the end. */
 .sheets-defs__head {
   @apply flex min-h-11 items-center gap-3 pb-1;

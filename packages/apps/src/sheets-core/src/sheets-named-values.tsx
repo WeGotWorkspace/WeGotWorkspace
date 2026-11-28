@@ -559,7 +559,7 @@ function ListGroup({
   };
 
   return (
-    <section className="sheets-defs__group" aria-label={name}>
+    <section className="sheets-defs__group sheets-defs__list" aria-label={name}>
       <GroupHead
         title={
           <InlineInput
