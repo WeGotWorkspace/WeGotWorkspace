@@ -104,6 +104,18 @@
   color: var(--workspace-foreground);
 }
 
+/*
+ * The format bar as a band (Docs and Sheets below md): full width, the outline wash, a
+ * hairline under it. From md the same bar is a `floating-toolbar` pill.
+ */
+@utility format-bar-band {
+  @apply flex items-center gap-2;
+  border-bottom: 1px solid var(--border);
+  background: var(--button-outline-hover-background);
+  padding: 0.375rem 0.5rem;
+  backdrop-filter: blur(8px);
+}
+
 /* Hairline between toolbar groups. */
 @utility floating-toolbar-separator {
   @apply shrink-0 self-center;

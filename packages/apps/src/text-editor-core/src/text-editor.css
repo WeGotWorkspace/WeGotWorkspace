@@ -97,12 +97,8 @@
    * inside `__controls` via `safe center` — no empty side columns that add inset
    * beyond the shared token. Gap only applies when `__end` is present.
    */
-  @apply flex items-center gap-2;
-  border-bottom: 1px solid var(--border);
-  /* Resting wash is the shared outline step, same ladder as footer chips. */
-  background: var(--button-outline-hover-background);
-  padding: 0.375rem 0.5rem;
-  backdrop-filter: blur(8px);
+  /* The shared band (styles.css); Docs floats it as a pill from md. */
+  @apply format-bar-band;
 }
 
 /*

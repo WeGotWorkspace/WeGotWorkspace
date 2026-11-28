@@ -201,7 +201,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
   ];
 
   return (
-    <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar">
+    <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--band">
       <DropdownMenu
         trigger={
           <TypeButton type={type} labels={labels} />

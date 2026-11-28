@@ -5,7 +5,7 @@
  * icon buttons that scrolls sideways when the bar is narrower than its controls.
  * Parents place it (centred band, floating); the frame only paints the pill.
  */
-.format-bar {
+.format-bar:not(.format-bar--band) {
   @apply floating-toolbar max-w-full;
 }
 
@@ -35,4 +35,29 @@
 /* Hover target for a disabled control's tooltip (see FormatBarTooltip). */
 .format-bar__disabled-tip {
   display: inline-flex;
+}
+
+/*
+ * `format-bar--band`: the bar as Docs shows it. Below md the shared band (full width,
+ * outline wash, hairline under it, the row centred and scrolling sideways); from md the
+ * pill again.
+ */
+.format-bar.format-bar--band {
+  @apply format-bar-band w-full;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.format-bar.format-bar--band .format-bar__controls {
+  justify-content: safe center;
+}
+
+@media (min-width: 768px) {
+  .format-bar.format-bar--band {
+    @apply floating-toolbar;
+    width: auto;
+    max-width: 100%;
+    border-bottom: 0;
+  }
 }
