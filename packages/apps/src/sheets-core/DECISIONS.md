@@ -155,8 +155,9 @@ the Docs-like shell of the first pass.
   spec calls `defs`, and still plain. New definitions are spreadsheet-wide only: one name
   means one thing in every sheet. Sheet-level defs (§3.4) from a file are kept, evaluated
   and shown in their own section with "Move to spreadsheet" (names the spreadsheet already
-  has stay on the sheet); no add button there. Whether the spec should drop sheet-level
-  defs is open.
+  has stay on the sheet); no add button there. The spec drops sheet-level defs (docs PR
+  #2453): the engine and `SheetsBook.defs` use the file-wide defs only; a sheet's `defs`
+  stays in the doc as an unknown field and only shows on the page to move it up.
 - **Selection over fill.** The selection wash is a background-image over the cell fill
   (as other spreadsheets do), so a fill chosen for a selected range shows at once. Fill
   swatches are the "light 1" tints (clearly visible, dark text readable).

@@ -417,7 +417,7 @@ export function setBookDefs(doc: Y.Doc, defs: Record<string, unknown>): void {
   }, LOCAL);
 }
 
-/** Sheet-local defs (spec §3.2): merged over the spreadsheet's, sheet wins. */
+/** A sheet's own `defs` (an unknown field since YCSV §3.5): only to move them up or clear. */
 export function setSheetDefs(sheet: SheetRef, defs: Record<string, unknown>): void {
   sheet.doc.transact(() => {
     const meta = parts(sheet).meta;

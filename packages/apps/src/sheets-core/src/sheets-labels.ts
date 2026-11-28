@@ -35,7 +35,7 @@ export const sheetsLabels = {
   constantsSpreadsheet: "Spreadsheet",
   constantsSheet: (name: string) => `Sheet “${name}”`,
   constantsSheetDescription:
-    "From the file: only this sheet uses these, and they win over the spreadsheet’s. Move them so every sheet uses the same names.",
+    "From the file. Formulas do not use these: definitions are for the whole spreadsheet. Move them to use them.",
   moveToSpreadsheet: "Move to spreadsheet",
   constantsEmpty: "No definitions yet.",
   addConstant: "Add definition",

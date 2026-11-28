@@ -171,7 +171,6 @@ export class WorkbookEngine {
       colId,
       ref: readColumn(colId, parts.colData.get(colId)).ref,
     }));
-    const own = parts.meta.get("defs");
     const state: SheetState = {
       id,
       parts,
@@ -182,10 +181,8 @@ export class WorkbookEngine {
       rowIds: [],
       rowIndex: new Map(),
       colVals: new Map(),
-      defs: {
-        ...this.bookDefs(),
-        ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}),
-      },
+      // Defs are file-wide (YCSV §3.5); a sheet's own `defs` is an unknown field.
+      defs: this.bookDefs(),
       ctx: null as unknown as EvalCtx,
     };
     state.ctx = {
@@ -485,11 +482,8 @@ export class WorkbookEngine {
     if (!event.keysChanged.has("defs")) return;
     const started = performance.now();
     for (const sheet of this.sheets.values()) {
-      const own = sheet.parts.meta.get("defs");
-      sheet.defs = {
-        ...this.bookDefs(),
-        ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}),
-      };
+      // Defs are file-wide (YCSV §3.5); a sheet's own `defs` is an unknown field.
+      sheet.defs = this.bookDefs();
     }
     this.stats.lastEvaluated = this.propagate(this.raw.keys(), false);
     this.stats.lastChangeMs = performance.now() - started;
@@ -552,11 +546,8 @@ export class WorkbookEngine {
     for (const sheetId of defsChanged) {
       const sheet = this.sheets.get(sheetId);
       if (!sheet) continue;
-      const own = sheet.parts.meta.get("defs");
-      sheet.defs = {
-        ...this.bookDefs(),
-        ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}),
-      };
+      // Defs are file-wide (YCSV §3.5); a sheet's own `defs` is an unknown field.
+      sheet.defs = this.bookDefs();
       for (const key of this.raw.keys()) if (key.startsWith(`${sheetId}!`)) seeds.add(key);
     }
     if (seeds.size === 0 && structural.size === 0) {

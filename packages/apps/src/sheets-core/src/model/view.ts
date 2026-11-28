@@ -281,13 +281,13 @@ export class Workbook {
     return null;
   }
 
-  /** Top-level defs merged with the sheet's own (sheet wins), as the spec says. */
-  defs(sheetId: string): Record<string, unknown> {
+  /**
+   * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
+   * on a sheet is an unknown field, kept in the doc but not used.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
-    const own = this.view(sheetId)?.meta.get("defs");
-    return {
-      ...(book && typeof book === "object" ? (book as Record<string, unknown>) : {}),
-      ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}),
-    };
+    return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};
   }
 }

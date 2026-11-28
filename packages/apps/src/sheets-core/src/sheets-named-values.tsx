@@ -26,7 +26,7 @@ export type SheetsNamedValuesScope = {
 export type SheetsNamedValuesPageProps = {
   /** Spreadsheet-wide defs (frontmatter `defs`). */
   bookDefs: Record<string, unknown>;
-  /** Every sheet with its own defs (they win over the spreadsheet's in that sheet). */
+  /** Every sheet with a `defs` key from the file (unknown since defs are file-wide). */
   sheets: readonly SheetsNamedValuesScope[];
   onChangeBook: (defs: Record<string, unknown>) => void;
   onChangeSheet: (sheetId: string, defs: Record<string, unknown>) => void;
