@@ -22,7 +22,15 @@ import { isCellError, type Value } from "../formula/eval";
 import { formatValue } from "./format-value";
 import type { ValueSource } from "../engine/host";
 import type { CellStyle, Workbook } from "../model/view";
-import { CELL_STYLES, columnLetters, readCellStyles, type CellStyleMap } from "../model/ops";
+import {
+  CELL_STYLES,
+  columnLetters,
+  readCellStyles,
+  readFreeze,
+  setFreeze,
+  type CellStyleMap,
+  type Freeze,
+} from "../model/ops";
 import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../collab/presence";
 import { useSheetData, type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
@@ -306,6 +314,8 @@ type GridRowProps = {
   headHandle: number;
   /** Cell style overrides keyed `rowId:colId` (one object per change, so rows compare by reference). */
   cellStyles: CellStyleMap;
+  /** Columns frozen at the left: drawn in a sticky strip that stays while the row scrolls. */
+  frozenCols: number;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -343,6 +353,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
     head,
     headHandle,
     cellStyles,
+    frozenCols,
   } = props;
   const spans = cover
     ? cover
@@ -360,6 +371,55 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
       style={{ left: "50%", top: end ? "100%" : 0 }}
     />
   );
+  const cell = (c: number, left: number) => {
+        const col = columns[c]!;
+        const value = values.get(`${col.ref}@${row.rowId}`);
+        const err = isCellError(value);
+        const selected = spans.some(([a, b]) => c >= a && c <= b);
+        const isActive = c === activeC;
+        const text = value === undefined || value === "" ? "" : showValue(value, col);
+        const shown = isActive && editing ? "" : text;
+        const name = cellName(shown, err ? (value as string) : null);
+        // Cell focus model: the active cell is the focus target and a plain-text editing host.
+        // Its text is drawn by CSS (data-text) so the editable content starts empty.
+        const h = isActive && !editing ? host : null;
+        const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
+        const look = own ? { ...col.style, ...own } : col.style;
+        return (
+          <div
+            key={col.colId}
+            id={`${gridId}-cell-${r}-${c}`}
+            role="gridcell"
+            aria-colindex={c + 2}
+            aria-selected={selected}
+            aria-label={h || err ? name : undefined}
+            aria-describedby={isActive ? activeDescribedBy : undefined}
+            title={err ? ERROR_HELP[value as string] : undefined}
+            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+            style={{ left, width: widths[c] }}
+            {...(h
+              ? {
+                  tabIndex: 0,
+                  contentEditable: "plaintext-only" as const,
+                  suppressContentEditableWarning: true,
+                  spellCheck: false,
+                  inputMode: "none" as const,
+                  "data-text": shown,
+                  "data-testid": "focus-cell",
+                  onKeyDown: h.onKeyDown,
+                  onInput: h.onInput,
+                  onCompositionStart: h.onCompositionStart,
+                  onCompositionEnd: h.onCompositionEnd,
+                  onCopy: h.onCopy,
+                  onCut: h.onCut,
+                  onPaste: h.onPaste,
+                }
+              : {})}
+          >
+            {h ? null : shown}
+          </div>
+        );
+  };
   return (
     <div
       role="row"
@@ -385,55 +445,16 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
         {headHandle & 1 ? knob(false) : null}
         {headHandle & 2 ? knob(true) : null}
       </div>
-      {visCols.map((c) => {
-        const col = columns[c]!;
-        const value = values.get(`${col.ref}@${row.rowId}`);
-        const err = isCellError(value);
-        const selected = spans.some(([a, b]) => c >= a && c <= b);
-        const isActive = c === activeC;
-        const text = value === undefined || value === "" ? "" : showValue(value, col);
-        const shown = isActive && editing ? "" : text;
-        const name = cellName(shown, err ? (value as string) : null);
-        // Cell focus model: the active cell is the focus target and a plain-text editing host.
-        // Its text is drawn by CSS (data-text) so the editable content starts empty.
-        const h = isActive && !editing ? host : null;
-        const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
-        const look = own ? { ...col.style, ...own } : col.style;
-        return (
-          <div
-            key={col.colId}
-            id={`${gridId}-cell-${r}-${c}`}
-            role="gridcell"
-            aria-colindex={c + 2}
-            aria-selected={selected}
-            aria-label={h || err ? name : undefined}
-            aria-describedby={isActive ? activeDescribedBy : undefined}
-            title={err ? ERROR_HELP[value as string] : undefined}
-            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
-            style={{ left: rowHeadW + (lefts[c] ?? 0), width: widths[c] }}
-            {...(h
-              ? {
-                  tabIndex: 0,
-                  contentEditable: "plaintext-only" as const,
-                  suppressContentEditableWarning: true,
-                  spellCheck: false,
-                  inputMode: "none" as const,
-                  "data-text": shown,
-                  "data-testid": "focus-cell",
-                  onKeyDown: h.onKeyDown,
-                  onInput: h.onInput,
-                  onCompositionStart: h.onCompositionStart,
-                  onCompositionEnd: h.onCompositionEnd,
-                  onCopy: h.onCopy,
-                  onCut: h.onCut,
-                  onPaste: h.onPaste,
-                }
-              : {})}
-          >
-            {h ? null : shown}
-          </div>
-        );
-      })}
+      {frozenCols > 0 ? (
+        <div
+          role="presentation"
+          className="sx-frozen-cols"
+          style={{ left: rowHeadW, width: lefts[frozenCols] ?? 0, height: rowH }}
+        >
+          {visCols.filter((c) => c < frozenCols).map((c) => cell(c, lefts[c] ?? 0))}
+        </div>
+      ) : null}
+      {visCols.filter((c) => c >= frozenCols).map((c) => cell(c, rowHeadW + (lefts[c] ?? 0)))}
     </div>
   );
 }, sameRowProps);
@@ -487,16 +508,21 @@ export function SheetGrid({
   const colCount = columns.length;
   const bounds = useMemo(() => ({ rows: rowCount, cols: colCount }), [rowCount, colCount]);
 
-  const [frozenRaw, setFrozenRaw] = useState<number>(() =>
-    Number(view.meta.get("frozen_rows") ?? 0),
-  );
+  const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
     const meta = view.meta;
-    const read = () => setFrozenRaw(Number(meta.get("frozen_rows") ?? 0));
+    const read = () =>
+      setFreezeRaw((prev) => {
+        const next = readFreeze(meta);
+        return prev.rows === next.rows && prev.columns === next.columns ? prev : next;
+      });
+    read();
     meta.observe(read);
     return () => meta.unobserve(read);
   }, [view]);
-  const frozen = Math.max(0, Math.min(frozenRaw, rowCount));
+  const frozen = Math.max(0, Math.min(freezeRaw.rows, rowCount));
+  /** Frozen columns; at least one column keeps scrolling. */
+  const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
 
   const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
   useEffect(() => {
@@ -592,6 +618,8 @@ export function SheetGrid({
     return out;
   }, [widths]);
   const totalW = lefts[lefts.length - 1] ?? 0;
+  /** Width of the frozen columns (they stay left while the rest scrolls). */
+  const frozenW = lefts[frozenCols] ?? 0;
   const colAt = useCallback(
     (x: number) => {
       if (x < 0) return 0;
@@ -604,6 +632,9 @@ export function SheetGrid({
   /** Row top in viewport coordinates (below the column header). */
   const liveTop = () => scrollerRef.current?.scrollTop ?? scroll.top;
   const liveLeft = () => scrollerRef.current?.scrollLeft ?? scroll.left;
+  /** Left edge of column c in viewport coordinates (frozen columns do not scroll). */
+  const colLeftInView = (c: number, left = liveLeft()) =>
+    rowHeadW + (lefts[c] ?? 0) - (c < frozenCols ? 0 : left);
   const rowTopInView = (r: number, top = liveTop()) =>
     r < frozen ? HEAD + r * rowH : HEAD + frozenH + (r - frozen) * rowH - top;
 
@@ -614,7 +645,9 @@ export function SheetGrid({
       const rect = el.getBoundingClientRect();
       const vx = clientX - rect.left;
       const vy = clientY - rect.top;
-      const contentX = vx + el.scrollLeft - rowHeadW;
+      // Over the frozen strip the content does not scroll.
+      const inFrozen = vx >= rowHeadW && vx < rowHeadW + frozenW;
+      const contentX = vx - rowHeadW + (inFrozen ? 0 : el.scrollLeft);
       const c = colAt(contentX);
       let r: number;
       if (vy < HEAD) r = -1;
@@ -626,7 +659,7 @@ export function SheetGrid({
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
       return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
     },
-    [HEAD, colAt, frozen, frozenH, rowCount, rowH, rowHeadW],
+    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW],
   );
 
   const scrollIntoView = useCallback(
@@ -636,8 +669,11 @@ export function SheetGrid({
       const x = lefts[cell.c] ?? 0;
       const w = widths[cell.c] ?? DEFAULT_W;
       const viewW = el.clientWidth - rowHeadW;
-      if (x < el.scrollLeft) el.scrollLeft = x;
-      else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
+      // A frozen column is always in view; the others must clear the frozen strip.
+      if (cell.c >= frozenCols) {
+        if (x - frozenW < el.scrollLeft) el.scrollLeft = x - frozenW;
+        else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
+      }
       if (cell.r >= frozen) {
         const y = (cell.r - frozen) * rowH;
         const viewH = el.clientHeight - HEAD - frozenH;
@@ -647,7 +683,7 @@ export function SheetGrid({
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    [HEAD, frozen, frozenH, lefts, rowH, widths, rowHeadW],
+    [HEAD, frozen, frozenCols, frozenH, frozenW, lefts, rowH, widths, rowHeadW],
   );
 
   /**
@@ -1926,7 +1962,7 @@ export function SheetGrid({
     } else if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
       e.preventDefault();
       const rect = scrollerRef.current?.getBoundingClientRect();
-      const x = (rect?.left ?? 0) + rowHeadW + (lefts[s.active.c] ?? 0) - liveLeft() + 8;
+      const x = (rect?.left ?? 0) + colLeftInView(s.active.c) + 8;
       const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + rowH;
       const range = lastRange(s);
       openMenuAt(
@@ -2132,7 +2168,7 @@ export function SheetGrid({
     const x =
       axis === "row"
         ? left + rowHeadW / 2
-        : left + rowHeadW + (lefts[end ? range.c2 + 1 : range.c1] ?? 0) - liveLeft();
+        : left + colLeftInView(end ? range.c2 + 1 : range.c1);
     const y =
       axis === "col"
         ? top + topInset + HEADER_H / 2
@@ -2839,9 +2875,11 @@ export function SheetGrid({
   // not from aria-colindex, so a row with an extra or missing cell would pair cells with the
   // wrong column header. The active (and edited) cell's column and row are always rendered,
   // even when scrolled out of view, so focus / aria-activedescendant never points at nothing.
-  const firstCol = Math.max(0, colAt(scroll.left) - 2);
+  // Frozen columns always render; the window covers what shows right of them.
+  const firstCol = Math.max(frozenCols, colAt(scroll.left + frozenW) - 2);
   const lastCol = Math.min(colCount - 1, colAt(scroll.left + Math.max(0, scroll.w - rowHeadW)) + 2);
   const visCols: number[] = [];
+  for (let c = 0; c < frozenCols; c += 1) visCols.push(c);
   for (let c = firstCol; c <= lastCol; c += 1) visCols.push(c);
   for (const extra of [active.c, edit?.c])
     if (extra !== undefined && extra < colCount && !visCols.includes(extra)) visCols.push(extra);
@@ -2936,22 +2974,37 @@ export function SheetGrid({
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
         cellStyles={cellStyles}
+        frozenCols={frozenCols}
       />
     );
   };
 
-  /** Overlay rectangles for rows [r0, r1] of one layer; yOf maps a row to its top in that layer. */
-  const overlayFor = (r0: number, r1: number, yOf: (r: number) => number) => {
+  /**
+   * Overlay rectangles for rows [r0, r1] of one layer; yOf maps a row to its top in that
+   * layer. `part` picks the columns: "scroll" draws the scrolling columns (x from the row
+   * header), "frozen" the frozen strip (x from the strip's left, in its sticky container).
+   */
+  const overlayFor = (
+    r0: number,
+    r1: number,
+    yOf: (r: number) => number,
+    part: "scroll" | "frozen" = "scroll",
+  ) => {
     const items: ReactNode[] = [];
     if (r1 < r0) return items;
+    const cMin = part === "frozen" ? 0 : frozenCols;
+    const cMax = part === "frozen" ? frozenCols - 1 : colCount - 1;
+    const x0 = part === "frozen" ? 0 : rowHeadW;
     const box = (range: Range) => {
       const a = Math.max(range.r1, r0);
       const b = Math.min(range.r2, r1);
-      if (b < a) return null;
+      const c1 = Math.max(range.c1, cMin);
+      const c2 = Math.min(range.c2, cMax);
+      if (b < a || c2 < c1) return null;
       return {
-        left: rowHeadW + (lefts[range.c1] ?? 0),
+        left: x0 + (lefts[c1] ?? 0),
         top: yOf(a),
-        width: (lefts[range.c2 + 1] ?? 0) - (lefts[range.c1] ?? 0),
+        width: (lefts[c2 + 1] ?? 0) - (lefts[c1] ?? 0),
         height: (b - a + 1) * rowH,
       };
     };
@@ -3033,7 +3086,15 @@ export function SheetGrid({
         );
     }
     const lr = lastRange(sel);
-    if (showFillHandle && !edit && sel.ranges.length === 1 && lr.r2 >= r0 && lr.r2 <= r1) {
+    if (
+      showFillHandle &&
+      !edit &&
+      sel.ranges.length === 1 &&
+      lr.r2 >= r0 &&
+      lr.r2 <= r1 &&
+      lr.c2 >= cMin &&
+      lr.c2 <= cMax
+    ) {
       const size = coarse ? 14 : 8;
       items.push(
         <div
@@ -3042,13 +3103,13 @@ export function SheetGrid({
           data-testid="fill-handle"
           aria-hidden="true"
           style={{
-            left: rowHeadW + (lefts[lr.c2 + 1] ?? 0) - size / 2 - 1,
+            left: x0 + (lefts[lr.c2 + 1] ?? 0) - size / 2 - 1,
             top: yOf(lr.r2) + rowH - size / 2 - 1,
           }}
         />,
       );
     }
-    if (drop?.axis === "row" && drop.index >= r0 && drop.index <= r1 + 1) {
+    if (part === "scroll" && drop?.axis === "row" && drop.index >= r0 && drop.index <= r1 + 1) {
       const y = drop.index <= r1 ? yOf(drop.index) : yOf(r1) + rowH;
       items.push(
         <div
@@ -3080,10 +3141,51 @@ export function SheetGrid({
     return items;
   };
 
+  const colHead = (c: number, left: number) => {
+    const col = columns[c]!;
+    return (
+      <div
+        key={col.colId}
+        role="columnheader"
+        aria-colindex={c + 2}
+        aria-label={headerLabel(col)}
+        data-testid={`colhead-${c}`}
+        className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}`}
+        style={{ left, width: widths[c], height: HEADER_H - 1 }}
+      >
+        {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
+        {col.name ? <span>{col.name}</span> : <span className="sx-colhead-ref">{col.ref}</span>}
+      </div>
+    );
+  };
+  const resizer = (c: number, left: number) => (
+    <div
+      key={`rs${columns[c]!.colId}`}
+      aria-hidden="true"
+      className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
+      data-col={c}
+      data-testid={`resize-${c}`}
+      style={{ left }}
+    />
+  );
+  /** The frozen strip's overlay: sticky at the left like the strip itself. */
+  const frozenOverlay = (r0: number, r1: number, yOf: (r: number) => number, top: number, h: number) =>
+    frozenCols > 0 ? (
+      <div
+        className="sx-overlay sx-overlay--frozen-host"
+        aria-hidden="true"
+        style={{ top, height: h, bottom: "auto", zIndex: 3 }}
+      >
+        <div className="sx-overlay--frozen-cols" style={{ left: rowHeadW, width: frozenW, height: h }}>
+          {overlayFor(r0, r1, yOf, "frozen")}
+        </div>
+      </div>
+    ) : null;
+
   // Editor geometry, in viewport coordinates.
   const edR = edit ? edit.r : active.r;
   const edC = edit ? edit.c : active.c;
-  const cellX = rowHeadW + (lefts[edC] ?? 0) - liveLeft();
+  const cellX = colLeftInView(edC);
   const cellY = rowTopInView(edR);
   const cellW = widths[edC] ?? DEFAULT_W;
   const editorW = edit
@@ -3241,7 +3343,7 @@ export function SheetGrid({
       : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
   const calloutLeft = Math.max(
     4,
-    Math.min(scroll.w - calloutW - 4, rowHeadW + (lefts[hRange.c1] ?? 0) - liveLeft()),
+    Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)),
   );
 
   // Fresh each render: the active row re-renders, the others stay memoised.
@@ -3553,43 +3655,24 @@ export function SheetGrid({
               >
                 <span className="sx-sr">Row</span>
               </div>
+              {frozenCols > 0 ? (
+                <div
+                  role="presentation"
+                  className="sx-frozen-cols sx-frozen-cols--head"
+                  style={{ left: rowHeadW, width: frozenW, height: HEADER_H }}
+                >
+                  {visCols.filter((c) => c < frozenCols).map((c) => colHead(c, lefts[c] ?? 0))}
+                  {visCols
+                    .filter((c) => c < frozenCols)
+                    .map((c) => resizer(c, lefts[c + 1] ?? 0))}
+                </div>
+              ) : null}
               {visCols
-                .map((c) => columns[c]!)
-                .map((col, i) => ({ col, c: visCols[i]! }))
-                .map(({ col, c }) => (
-                  <div
-                    key={col.colId}
-                    role="columnheader"
-                    aria-colindex={c + 2}
-                    aria-label={headerLabel(col)}
-                    data-testid={`colhead-${c}`}
-                    className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}`}
-                    style={{
-                      left: rowHeadW + (lefts[c] ?? 0),
-                      width: widths[c],
-                      height: HEADER_H - 1,
-                    }}
-                  >
-                    {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
-                    {col.name ? (
-                      <span>{col.name}</span>
-                    ) : (
-                      <span className="sx-colhead-ref">{col.ref}</span>
-                    )}
-                  </div>
-                ))}
+                .filter((c) => c >= frozenCols)
+                .map((c) => colHead(c, rowHeadW + (lefts[c] ?? 0)))}
               {visCols
-                .map((c) => ({ col: columns[c]!, c }))
-                .map(({ col, c }) => (
-                  <div
-                    key={`rs${col.colId}`}
-                    aria-hidden="true"
-                    className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
-                    data-col={c}
-                    data-testid={`resize-${c}`}
-                    style={{ left: rowHeadW + (lefts[c + 1] ?? 0) }}
-                  />
-                ))}
+                .filter((c) => c >= frozenCols)
+                .map((c) => resizer(c, rowHeadW + (lefts[c + 1] ?? 0)))}
               {showHandles && hWholeCols
                 ? handle(false, "col", {
                     left: rowHeadW + (lefts[hRange.c1] ?? 0),
@@ -3625,6 +3708,7 @@ export function SheetGrid({
                 {overlayFor(0, frozen - 1, (r) => r * rowH)}
               </div>
             ) : null}
+            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => r * rowH, HEAD, frozenH) : null}
             {frozen > 0 && showHandles ? (
               <div className="sx-overlay" style={{ top: HEAD, height: frozenH, zIndex: 2 }}>
                 {handlesFor(0, frozen - 1, (r) => r * rowH)}
@@ -3643,6 +3727,7 @@ export function SheetGrid({
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
               {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
             </div>
+            {frozenOverlay(Math.max(frozen, first), last, (r) => (r - frozen) * rowH, 0, bodyH)}
             {showHandles ? (
               <div className="sx-overlay" style={{ zIndex: 2 }}>
                 {handlesFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}

@@ -115,3 +115,14 @@ the Docs-like shell of the first pass.
 - **Name: "Named values".** One user-facing name for YCSV `defs`: the panel switch, its
   title, buttons and the suggestion list ("Named value · 0.05", kind tag "name"). Not
   "constants" or "defs" (too technical). Code keeps `defs` / `constants` internally.
+- **Freeze rows and columns (YCSV §3.8).** The spec stores `freeze: {rows, columns}` and the
+  header row counts as a row. The app shows data rows under the always-visible header, so
+  `freeze.rows = data rows + 1`; legacy `frozen_rows` is still read and dropped on write.
+  Frozen columns are a sticky strip right of the row heads (one per row, plus a sticky
+  overlay host per layer), so they stay without scroll jitter. Set from a format-bar
+  dropdown (Freeze rows: 0 / 1 / Custom…, Freeze columns: 0 / 1 / Custom…); the button
+  looks pressed while either is above 0. No longer in the sheet dialog.
+- **Format bar dropdowns.** Every trigger that opens a menu shows the usual chevron
+  (`FormatBarMenuButton`, shared). Percent is a column type, so the separate percent
+  toggle is gone. Decimals is one dropdown (shared `FormatBarSegmentsMenu`): Auto / 1 / 2 /
+  Custom…, then fewer / more; disabled unless the column is number, currency or percent.

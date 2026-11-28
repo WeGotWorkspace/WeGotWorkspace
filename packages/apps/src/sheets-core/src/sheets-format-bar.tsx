@@ -8,13 +8,18 @@ import {
   DecimalsArrowLeft,
   DecimalsArrowRight,
   Italic,
-  Percent,
   Snowflake,
   Trash2,
   WrapText,
 } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
+import { Button } from "@/button/src/button";
+import { useState } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import {
+  FormatBarSegmentsMenu,
+  type FormatBarSegmentsSection,
+} from "@/format-bar/src/format-bar-segments-menu";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   COLUMN_TYPE_LABELS,
@@ -23,6 +28,7 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
+import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
 
 export type SheetsFormatBarProps = {
   state: SheetsFormatState;
@@ -33,8 +39,8 @@ export type SheetsFormatBarProps = {
 const SIZE = "lg" as const;
 
 /**
- * The Docs format pill with spreadsheet commands: number format, percent, decimals,
- * bold / italic, alignment, wrap (off in v1), freeze rows, insert and delete.
+ * The Docs format pill with spreadsheet commands: number format, decimals,
+ * bold / italic, alignment, wrap (off in v1), freeze rows and columns, insert and delete.
  */
 export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
@@ -47,26 +53,89 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     onClick: () => commands.setType(value),
   }));
 
+  const [prompt, setPrompt] = useState<SheetsNumberPrompt>();
+
+  /** "0", "1", "Custom…" under a heading; a value past 1 shows on the Custom row. */
+  const countItems = (
+    id: string,
+    heading: string,
+    value: number,
+    apply: (n: number) => void,
+    custom: Omit<SheetsNumberPrompt, "value" | "onApply">,
+  ): DropdownMenuEntry[] => [
+    { type: "heading", id: `${id}-heading`, label: heading },
+    { id: `${id}-0`, label: "0", checked: value === 0, onClick: () => apply(0) },
+    { id: `${id}-1`, label: "1", checked: value === 1, onClick: () => apply(1) },
+    {
+      id: `${id}-custom`,
+      label: value > 1 ? labels.customValue(value) : labels.custom,
+      checked: value > 1,
+      onClick: () => setPrompt({ ...custom, value: Math.max(value, 2), onApply: apply }),
+    },
+  ];
+
   // The column header row always stays on top; frozen rows are data rows under it.
   const freezeItems: DropdownMenuEntry[] = [
+    ...countItems("rows", labels.freezeRows, state.frozenRows, commands.freezeRows, {
+      title: labels.freezeRowsTitle,
+      label: labels.freezeRowsLabel,
+      description: labels.freezeRowsDescription,
+      min: 0,
+      max: Math.max(0, state.rowCount - 1),
+    }),
+    { type: "separator", id: "freeze-sep" },
+    ...countItems("columns", labels.freezeColumns, state.frozenColumns, commands.freezeColumns, {
+      title: labels.freezeColumnsTitle,
+      label: labels.freezeColumnsLabel,
+      description: labels.freezeColumnsDescription,
+      min: 0,
+      max: Math.max(0, state.columnCount - 1),
+    }),
+  ];
+
+  const decimals = state.decimals;
+  const decimalSections: FormatBarSegmentsSection[] = [
     {
-      id: "none",
-      label: labels.freezeNone,
-      checked: state.frozenRows === 0,
-      onClick: () => commands.freezeRows(0),
+      id: "fixed",
+      label: labels.decimals,
+      value:
+        decimals === undefined ? "auto" : decimals === 1 ? "1" : decimals === 2 ? "2" : "custom",
+      options: [
+        { value: "auto", label: labels.decimalsAutomatic },
+        { value: "1", label: "1" },
+        { value: "2", label: "2" },
+        {
+          value: "custom",
+          label:
+            decimals !== undefined && decimals !== 1 && decimals !== 2
+              ? labels.customValue(decimals)
+              : labels.custom,
+        },
+      ],
+      dismissOn: ["custom"],
+      onChange: (next: string) => {
+        if (next === "auto") commands.setDecimals(undefined);
+        else if (next === "custom")
+          setPrompt({
+            title: labels.decimalsCustomTitle,
+            label: labels.decimalsCustomLabel,
+            value: decimals ?? 3,
+            min: 0,
+            max: 10,
+            onApply: commands.setDecimals,
+          });
+        else commands.setDecimals(Number(next));
+      },
     },
     {
-      id: "first",
-      label: labels.freezeFirstRow,
-      checked: state.frozenRows === 1,
-      onClick: () => commands.freezeRows(1),
-    },
-    {
-      id: "to-row",
-      label: labels.freezeToRow(state.activeRow + 1),
-      checked: state.activeRow > 0 && state.frozenRows === state.activeRow + 1,
-      disabled: state.activeRow === 0,
-      onClick: () => commands.freezeRows(state.activeRow + 1),
+      id: "step",
+      label: labels.decimalsStep,
+      value: null,
+      options: [
+        { value: "less", label: labels.decreaseDecimals, icon: <DecimalsArrowLeft aria-hidden /> },
+        { value: "more", label: labels.increaseDecimals, icon: <DecimalsArrowRight aria-hidden /> },
+      ],
+      onChange: (next: string) => commands.changeDecimals(next === "less" ? -1 : 1),
     },
   ];
 
@@ -116,27 +185,13 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         }
         items={typeItems}
       />
-      <FormatBarIconButton
+      <FormatBarSegmentsMenu
         size={SIZE}
-        toggle
-        label={labels.percent}
-        icon={<Percent aria-hidden />}
-        active={type === "percent"}
-        onClick={commands.togglePercent}
-      />
-      <FormatBarIconButton
-        size={SIZE}
-        label={labels.decreaseDecimals}
-        icon={<DecimalsArrowLeft aria-hidden />}
-        disabled={!numeric}
-        onClick={() => commands.changeDecimals(-1)}
-      />
-      <FormatBarIconButton
-        size={SIZE}
-        label={labels.increaseDecimals}
+        label={labels.decimals}
         icon={<DecimalsArrowRight aria-hidden />}
-        disabled={type !== "string" && !numeric}
-        onClick={() => commands.changeDecimals(1)}
+        active={numeric && decimals !== undefined}
+        disabled={!numeric}
+        sections={decimalSections}
       />
       <FormatBarSeparator />
       <FormatBarIconButton
@@ -192,20 +247,19 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
       <FormatBarSeparator />
       <DropdownMenu
         trigger={
-          <IconButton
+          <FormatBarMenuButton
             size={SIZE}
-            variant="outline"
             label={labels.freeze}
             icon={<Snowflake aria-hidden />}
+            active={state.frozenRows > 0 || state.frozenColumns > 0}
           />
         }
         items={freezeItems}
       />
       <DropdownMenu
         trigger={
-          <IconButton
+          <FormatBarMenuButton
             size={SIZE}
-            variant="outline"
             label={labels.insert}
             icon={<BetweenHorizontalStart aria-hidden />}
           />
@@ -214,9 +268,8 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
       />
       <DropdownMenu
         trigger={
-          <IconButton
+          <FormatBarMenuButton
             size={SIZE}
-            variant="outline"
             label={labels.remove}
             icon={<Trash2 aria-hidden />}
           />
@@ -224,6 +277,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         items={deleteItems}
         align="end"
       />
+      <SheetsNumberDialog prompt={prompt} onClose={() => setPrompt(undefined)} labels={labels} />
     </FormatBar>
   );
 }

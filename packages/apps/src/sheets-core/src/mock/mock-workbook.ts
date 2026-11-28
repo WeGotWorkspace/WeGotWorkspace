@@ -60,7 +60,8 @@ defs:
 sheets:
   - ref: producten
     name: Producten
-    frozen_rows: 1
+    freeze:
+      rows: 2
     columns:
       - ref: product
         type: string

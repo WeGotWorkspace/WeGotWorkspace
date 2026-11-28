@@ -9,10 +9,8 @@ export type SheetSettings = {
   id: string;
   name: string;
   ref: string;
-  frozenRows: number;
-  rowCount: number;
 };
-export type SheetSettingsPatch = { name?: string; ref?: string; frozenRows?: number };
+export type SheetSettingsPatch = { name?: string; ref?: string };
 
 export type SheetsSheetDialogProps = {
   /** The sheet being edited; undefined keeps the dialog closed. */
@@ -58,19 +56,6 @@ export function SheetsSheetDialog({
                 description={labels.sheetRefDescription}
                 value={sheet.ref}
                 onCommit={(ref) => ref.trim() && onChange(sheet.id, { ref: ref.trim() })}
-              />
-              <SettingsTextRow
-                label={labels.frozenRows}
-                description={labels.frozenRowsDescription}
-                type="number"
-                value={String(sheet.frozenRows)}
-                onCommit={(text) => {
-                  const rows = Math.round(Number(text));
-                  if (Number.isFinite(rows))
-                    onChange(sheet.id, {
-                      frozenRows: Math.max(0, Math.min(sheet.rowCount, rows)),
-                    });
-                }}
               />
               <DialogFooter
                 start={

@@ -294,6 +294,33 @@
 .sx-row {
   position: absolute;
   left: 0;
+  /* Row head and frozen strip are in-flow sticky boxes, side by side. */
+  display: flex;
+}
+
+.sx-row > .sx-rowhead,
+.sx-row > .sx-corner {
+  flex: none;
+}
+
+/*
+ * Columns frozen at the left: a sticky strip right of the row heads. Paper behind it so
+ * the cells scrolling underneath don't show through, and a stronger line where it ends.
+ */
+.sx-frozen-cols {
+  position: sticky;
+  flex: none;
+  z-index: 2;
+  background: var(--sx-bg);
+  box-shadow: 2px 0 0 var(--sx-line-strong);
+}
+.sx-frozen-cols--head {
+  background: var(--sx-head-bg);
+}
+
+.sx-overlay--frozen-cols {
+  position: sticky;
+  overflow: hidden;
 }
 
 .sx-cell {

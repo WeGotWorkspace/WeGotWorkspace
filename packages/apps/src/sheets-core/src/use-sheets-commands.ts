@@ -8,7 +8,8 @@ import {
   insertRows,
   readCellStyles,
   setCellStyles,
-  setFrozenRows,
+  readFreeze,
+  setFreeze,
   updateColumns,
   type ColumnPatch,
   type SheetRef,
@@ -23,21 +24,29 @@ export type SheetsFormatState = {
   column: SheetColumn | undefined;
   /** Column style merged with the active cell's override. */
   style: CellStyle;
+  /** Data rows under the header, and columns from the left, that stay while scrolling. */
   frozenRows: number;
+  frozenColumns: number;
+  /** Fixed fraction digits of the column, or undefined for automatic. */
+  decimals: number | undefined;
   /** Active data row, 0-based (shown as +1). */
   activeRow: number;
   /** Rows and columns the selection covers (for "Delete 3 rows"). */
   rowSpan: number;
   colSpan: number;
+  rowCount: number;
+  columnCount: number;
 };
 
 export type SheetsCommands = {
   setType: (type: ColumnType) => void;
-  togglePercent: () => void;
   changeDecimals: (delta: -1 | 1) => void;
+  /** Fixed fraction digits; undefined is automatic. */
+  setDecimals: (digits: number | undefined) => void;
   toggleStyle: (mark: "bold" | "italic") => void;
   align: (align: CellAlign) => void;
   freezeRows: (rows: number) => void;
+  freezeColumns: (columns: number) => void;
   insertRows: (where: "above" | "below") => void;
   insertColumns: (where: "left" | "right") => void;
   deleteRows: () => void;
@@ -77,13 +86,18 @@ export function useSheetsCommands(
       column && rowId
         ? (readCellStyles(sheet)[`${rowId}:${column.colId}`] as CellStyle | undefined)
         : undefined;
+    const freeze = readFreeze(view.meta);
     return {
       column,
       style: { ...column?.style, ...override },
-      frozenRows: Number(view.meta.get("frozen_rows") ?? 0),
+      frozenRows: freeze.rows,
+      frozenColumns: freeze.columns,
+      decimals: column?.maximumFractionDigits ?? column?.minimumFractionDigits,
       activeRow: activeR,
       rowSpan: range.r2 - range.r1 + 1,
       colSpan: range.c2 - range.c1 + 1,
+      rowCount: view.rowIds.length,
+      columnCount: view.columns.length,
     };
     // `version` stands in for the doc's contents.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,17 +147,23 @@ export function useSheetsCommands(
           type,
           rest: type === "currency" && !column.currency ? { currency: "EUR" } : {},
         })),
-      togglePercent: () =>
-        eachColumn((column) => ({ type: column.type === "percent" ? "number" : "percent" })),
       changeDecimals: (delta) =>
         eachColumn((column) => {
           const digits = Math.max(0, Math.min(10, shownDigits(column) + delta));
           const type = !column.type || column.type === "string" ? "number" : column.type;
           return { type, rest: { minimumFractionDigits: digits, maximumFractionDigits: digits } };
         }),
+      setDecimals: (digits) =>
+        eachColumn(() => ({
+          rest: {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+          },
+        })),
       toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
-      freezeRows: (rows) => setFrozenRows(sheet, rows),
+      freezeRows: (rows) => setFreeze(sheet, { rows }),
+      freezeColumns: (columns) => setFreeze(sheet, { columns }),
       insertRows: (where) => void insertRows(sheet, where === "above" ? range.r1 : range.r2 + 1, 1),
       insertColumns: (where) =>
         void insertColumns(sheet, where === "left" ? range.c1 : range.c2 + 1, 1),

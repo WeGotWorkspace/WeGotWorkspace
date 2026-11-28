@@ -1,0 +1,27 @@
+.format-bar-segments-menu {
+  width: auto;
+  min-width: 16rem;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.format-bar-segments-menu__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.format-bar-segments-menu__label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.format-bar-segments-menu .segmented-control {
+  width: 100%;
+}
+.format-bar-segments-menu .segmented-control__button {
+  flex: 1 1 0;
+}

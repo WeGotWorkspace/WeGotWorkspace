@@ -23,7 +23,7 @@ import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf }
 export const SINGLE_SHEET_REF = "sheet1";
 
 /** Keys that belong to a sheet, not to the workbook, in a single-sheet file. */
-const SHEET_KEYS = new Set(["columns", "cells", "charts", "frozen_rows"]);
+const SHEET_KEYS = new Set(["columns", "cells", "charts", "freeze", "frozen_rows"]);
 const PREFERRED_KEYS = [
   "ycsv_version",
   "name",

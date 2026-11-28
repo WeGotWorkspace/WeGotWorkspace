@@ -34,7 +34,6 @@ import {
   moveSheet,
   renameSheet,
   setBookField,
-  setFrozenRows,
   setSheetField,
   updateColumns,
   setBookDefs,
@@ -212,7 +211,6 @@ export function SheetsWorkspace({
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
-    if (patch.frozenRows !== undefined) setFrozenRows({ doc, id: sheetId }, patch.frozenRows);
   };
 
   // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.
@@ -408,8 +406,6 @@ export function SheetsWorkspace({
                 id: editingSheetId,
                 name: editingView.name,
                 ref: editingView.ref,
-                frozenRows: Number(editingView.meta.get("frozen_rows") ?? 0),
-                rowCount: editingView.rowIds.length,
               }
             : undefined
         }

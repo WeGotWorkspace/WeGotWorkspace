@@ -208,8 +208,45 @@ export function setColumnWidth(sheet: SheetRef, colId: string, width: number): v
   }, LOCAL);
 }
 
-export function setFrozenRows(sheet: SheetRef, count: number): void {
-  sheet.doc.transact(() => parts(sheet).meta.set("frozen_rows", count), LOCAL);
+/**
+ * Frozen rows and columns in app terms: `rows` counts data rows under the header (the
+ * header always stays in view), `columns` counts columns from the left.
+ */
+export type Freeze = { rows: number; columns: number };
+
+const freezeCount = (value: unknown) => {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/**
+ * Spec §3.8 stores `freeze: {rows, columns}` where the header row counts as a row, so
+ * one frozen data row is `rows: 2`. The spike key `frozen_rows` (data rows) still reads.
+ */
+export function readFreeze(meta: Y.Map<unknown>): Freeze {
+  const freeze = meta.get("freeze");
+  if (freeze && typeof freeze === "object") {
+    const f = freeze as Record<string, unknown>;
+    return { rows: Math.max(0, freezeCount(f.rows) - 1), columns: freezeCount(f.columns) };
+  }
+  return { rows: freezeCount(meta.get("frozen_rows")), columns: 0 };
+}
+
+export function setFreeze(sheet: SheetRef, patch: Partial<Freeze>): void {
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    const next = { ...readFreeze(meta), ...patch };
+    const out: Record<string, number> = {};
+    if (next.rows > 0) out.rows = next.rows + 1;
+    if (next.columns > 0) out.columns = next.columns;
+    if (Object.keys(out).length) meta.set("freeze", out);
+    else meta.delete("freeze");
+    meta.delete("frozen_rows");
+  }, LOCAL);
+}
+
+export function setFrozenRows(sheet: SheetRef, rows: number): void {
+  setFreeze(sheet, { rows });
 }
 
 // ---------------------------------------------------------------- sort (spike 9)
