@@ -124,7 +124,7 @@
 .sheets-workspace__paper .sx-bar {
   /* The same space above and below the fields; space, not a line, before the grid. */
   padding-block: 0.875rem;
-  padding-inline: 0 var(--sheets-grid-inset);
+  padding-inline: 0 0.5rem;
   gap: 1.25rem;
   border-bottom: 0;
 }
