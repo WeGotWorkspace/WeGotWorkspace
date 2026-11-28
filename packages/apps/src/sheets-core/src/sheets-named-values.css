@@ -47,3 +47,26 @@
 .sheets-named-values__section .sheets-constants__hint + .sheets-constants__list {
   @apply mt-3;
 }
+
+/* One list: a subsection under "Lists" with its name as an editable heading. */
+.sheets-named-values__list {
+  @apply mt-6 flex flex-col gap-2;
+}
+.sheets-named-values__list-head {
+  @apply flex items-center gap-2;
+}
+.sheets-named-values__list-name {
+  @apply max-w-xs font-medium;
+}
+.sheets-named-values__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sheets-named-values__item.is-keyed {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+}
+.sheets-named-values__add-item {
+  @apply self-start;
+}

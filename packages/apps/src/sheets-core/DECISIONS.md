@@ -164,3 +164,10 @@ the Docs-like shell of the first pass.
 - **One colour grid for fill and text.** Both pickers show the same 8-column grid (as
   other spreadsheets): "no colour" + seven dark shades, then seven light tints + custom.
   `SwatchColorPicker` gained an optional `columns` grid layout for this.
+
+## Definitions page: Values and Lists (2026-11-28)
+
+Single values and lists are separate sections. Each list (a YAML sequence or a `key: label`
+mapping) is a subsection of its own: an editable name, one row per item (key and label, or
+one value), Add item and Delete list. Values and lists share one namespace, so a name is
+checked against both.
