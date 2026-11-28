@@ -285,7 +285,7 @@ export function suggest(
           kind: "def",
           label: path,
           insert: path,
-          detail: `Named value · ${String(value)}`,
+          detail: `Definition · ${String(value)}`,
         });
     }
   };
@@ -309,7 +309,7 @@ export function suggest(
   return visible.length > 0 ? { token, items: visible } : null;
 }
 
-/** Everything that can start an operand: common functions, the sheet's columns, its named values. */
+/** Everything that can start an operand: common functions, the sheet's columns, its definitions. */
 function starters(
   columns: { ref: string; name?: string }[],
   defs: Record<string, unknown>,
@@ -336,7 +336,7 @@ function starters(
       const path = prefix ? `${prefix}.${key}` : key;
       if (value && typeof value === "object" && !Array.isArray(value))
         walk(value as Record<string, unknown>, path);
-      else items.push({ kind: "def", label: path, insert: path, detail: `Named value · ${String(value)}` });
+      else items.push({ kind: "def", label: path, insert: path, detail: `Definition · ${String(value)}` });
     }
   };
   walk(defs, "");

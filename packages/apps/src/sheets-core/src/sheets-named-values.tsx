@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
@@ -34,8 +34,8 @@ export type SheetsNamedValuesPageProps = {
 };
 
 /**
- * Named values (YCSV defs) as a page in the main area, laid out like Settings and Admin:
- * a page title, then the spreadsheet's values and each sheet's own. Names and values
+ * Definitions (YCSV defs) as a page in the main area, laid out like Settings and Admin:
+ * a page title, then the spreadsheet's values (and a sheet's own, only when a file has them). Names and values
  * autosave on Enter or blur.
  */
 export function SheetsNamedValuesPage({
@@ -56,17 +56,40 @@ export function SheetsNamedValuesPage({
         onChange={onChangeBook}
         labels={labels}
       />
-      {sheets.map((sheet) => (
-        <NamedValuesSection
-          key={sheet.id}
-          title={labels.constantsSheet(sheet.name)}
-          description={labels.constantsSheetDescription}
-          defs={sheet.defs}
-          columnRefs={sheet.columnRefs}
-          onChange={(defs) => onChangeSheet(sheet.id, defs)}
-          labels={labels}
-        />
-      ))}
+      {/*
+        Sheet-level defs (YCSV §3.4) are not made here: one name means one thing in the
+        whole spreadsheet. A file that has them shows them, with a way to move them up.
+      */}
+      {sheets
+        .filter((sheet) => Object.keys(sheet.defs).length > 0)
+        .map((sheet) => (
+          <NamedValuesSection
+            key={sheet.id}
+            title={labels.constantsSheet(sheet.name)}
+            description={labels.constantsSheetDescription}
+            defs={sheet.defs}
+            columnRefs={sheet.columnRefs}
+            onChange={(defs) => onChangeSheet(sheet.id, defs)}
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                label={labels.moveToSpreadsheet}
+                onClick={() => {
+                  // Names the spreadsheet already has stay on the sheet (no silent overwrite).
+                  const taken = new Set(Object.keys(bookDefs).map((name) => name.toLowerCase()));
+                  const moved: Record<string, unknown> = {};
+                  const kept: Record<string, unknown> = {};
+                  for (const [name, value] of Object.entries(sheet.defs))
+                    (taken.has(name.toLowerCase()) ? kept : moved)[name] = value;
+                  onChangeBook({ ...bookDefs, ...moved });
+                  onChangeSheet(sheet.id, kept);
+                }}
+              />
+            }
+            labels={labels}
+          />
+        ))}
     </div>
   );
 }
@@ -77,10 +100,13 @@ function NamedValuesSection({
   defs,
   columnRefs,
   onChange,
+  action,
   labels,
 }: {
   title: string;
   description?: string;
+  /** End of the section title; the add button when left out. */
+  action?: ReactNode;
   defs: Record<string, unknown>;
   columnRefs: readonly string[];
   onChange: (defs: Record<string, unknown>) => void;
@@ -98,15 +124,17 @@ function NamedValuesSection({
       className="sheets-named-values__section"
       title={title}
       action={
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Plus aria-hidden />}
-          label={labels.addConstant}
-          onClick={() =>
-            write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
-          }
-        />
+        action ?? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Plus aria-hidden />}
+            label={labels.addConstant}
+            onClick={() =>
+              write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
+            }
+          />
+        )
       }
     >
       {description ? <p className="sheets-constants__hint">{description}</p> : null}

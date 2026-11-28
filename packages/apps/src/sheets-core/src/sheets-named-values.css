@@ -1,6 +1,6 @@
 @import "../../styles.css" reference;
 
-/* Named values page (YCSV defs), on the Settings / Admin page layout. */
+/* Definitions page (YCSV defs), on the Settings / Admin page layout. */
 .sheets-named-values {
   @apply flex flex-col pb-10;
 }

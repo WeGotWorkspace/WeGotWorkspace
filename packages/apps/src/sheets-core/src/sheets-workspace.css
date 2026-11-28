@@ -59,7 +59,7 @@
   @apply mx-0 flex min-h-0 w-full max-w-none flex-1 flex-col px-0 py-0;
 }
 
-/* The named values page: the Settings / Admin page width and padding, scrolling itself. */
+/* The definitions page: the Settings / Admin page width and padding, scrolling itself. */
 .sheets-workspace .workspace-app-layout__main-content:has(> .sheets-named-values) {
   @apply mx-auto block overflow-y-auto px-8 py-12;
   max-width: 56rem;

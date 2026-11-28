@@ -1,5 +1,4 @@
 import { useState, type KeyboardEvent } from "react";
-import { Tag } from "lucide-react";
 import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
@@ -19,7 +18,7 @@ export type SheetsSheetNavProps = {
   onEdit: (sheetId: string) => void;
   onMove: (sheetId: string, toIndex: number) => void;
   onDelete: (sheetId: string) => void;
-  /** The named values page is open (no sheet is then the current one). */
+  /** The definitions page is open (no sheet is then the current one). */
   namedValuesOpen: boolean;
   onOpenNamedValues: () => void;
   labels?: SheetsLabels;
@@ -105,7 +104,6 @@ export function SheetsSheetNav({
         items={[
           {
             label: labels.panelConstants,
-            icon: <Tag aria-hidden />,
             selected: namedValuesOpen,
             "aria-current": namedValuesOpen ? "page" : undefined,
             onClick: onOpenNamedValues,

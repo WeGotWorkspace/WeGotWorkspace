@@ -93,7 +93,7 @@ const PILL_GAP = 12;
 
 function useFloatingChromeInset(
   chromeRef: RefObject<HTMLDivElement | null>,
-  /** Changes when the chrome remounts (back from the named values page): measure again. */
+  /** Changes when the chrome remounts (back from the definitions page): measure again. */
   mountKey: unknown,
 ): number {
   const [inset, setInset] = useState(0);
@@ -144,7 +144,7 @@ export function SheetsWorkspace({
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
-  /** The main area shows the grid, or the named values page (from the sidebar). */
+  /** The main area shows the grid, or the definitions page (from the sidebar). */
   const [page, setPage] = useState<"sheet" | "names">("sheet");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);

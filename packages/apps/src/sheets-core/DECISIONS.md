@@ -112,7 +112,7 @@ the Docs-like shell of the first pass.
   primitive later).
 - **Main area like Calendar.** No paper sheet: the grid uses the main surface, has an inset
   at the start only, and the scroller runs to the pane edge so the scrollbar is at the side.
-- **Name: "Named values".** One user-facing name for YCSV `defs`: the panel switch, its
+- **Name: "Named values"** (superseded: see "Definitions" below). One user-facing name for YCSV `defs`: the panel switch, its
   title, buttons and the suggestion list ("Named value · 0.05", kind tag "name"). Not
   "constants" or "defs" (too technical). Code keeps `defs` / `constants` internally.
 - **Freeze rows and columns (YCSV §3.8).** The spec stores `freeze: {rows, columns}` and the
@@ -151,3 +151,12 @@ the Docs-like shell of the first pass.
   follows the text colour (`currentColor`); the spec only says the renderer picks the
   thickness. The text colour icon is an A without Lucide's underline (the colour bar is
   the underline).
+- **"Definitions", spreadsheet-wide only.** Renamed from "Named values": it is what the
+  spec calls `defs`, and still plain. New definitions are spreadsheet-wide only: one name
+  means one thing in every sheet. Sheet-level defs (§3.4) from a file are kept, evaluated
+  and shown in their own section with "Move to spreadsheet" (names the spreadsheet already
+  has stay on the sheet); no add button there. Whether the spec should drop sheet-level
+  defs is open.
+- **Selection over fill.** The selection wash is a background-image over the cell fill
+  (as other spreadsheets do), so a fill chosen for a selected range shows at once. Fill
+  swatches are the "light 1" tints (clearly visible, dark text readable).

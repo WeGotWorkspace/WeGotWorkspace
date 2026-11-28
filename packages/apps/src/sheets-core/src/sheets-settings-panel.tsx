@@ -16,7 +16,7 @@ export type SheetsSettingsPanelProps = {
 /**
  * The selected column's settings (name, type, format, validation) in the right-hand panel
  * where Docs keeps its review cards. The spreadsheet is renamed from the header, sheet
- * settings open from the sheet list, named values have their own page. Changes autosave.
+ * settings open from the sheet list, definitions have their own page. Changes autosave.
  */
 export function SheetsSettingsPanel({
   column,

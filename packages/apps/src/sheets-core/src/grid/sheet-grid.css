@@ -338,7 +338,8 @@
   cursor: cell;
 }
 
-/* Spec §3.3.1 fill / color / underline / border (vars set per cell, see GridRow). */
+/* Spec §3.3.1 fill / color / underline / border (vars set per cell, see GridRow); the
+   selection wash is a background-image on top of this colour. */
 .sx-cell {
   background-color: var(--sx-cell-fill);
   color: var(--sx-cell-color, inherit);
@@ -372,8 +373,12 @@
   text-align: right;
 }
 
+/*
+ * The selection is a see-through wash over the cell's own fill (as in other
+ * spreadsheets): a fill chosen for a selected range shows at once, tinted.
+ */
 .sx-cell[aria-selected="true"]:not(.is-active) {
-  background: var(--sx-sel-fill);
+  background-image: linear-gradient(var(--sx-sel-fill), var(--sx-sel-fill));
 }
 
 /* Overlay: drawn from geometry, not from rendered cells. */
