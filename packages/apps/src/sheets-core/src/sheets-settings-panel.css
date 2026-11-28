@@ -26,22 +26,15 @@
   color: var(--workspace-label-color);
 }
 
-/* Numbers sit right like in the grid. */
+/* A ref reads as code (mono); numbers sit right like in the grid. */
 .sheets-settings-field {
   @apply relative block w-full;
 }
+.sheets-settings-field.is-code input {
+  @apply font-mono;
+}
 .sheets-settings-field.is-number input {
   @apply text-right tabular-nums;
-}
-
-/* A read-only value (the column's reference): text, no field. */
-.sheets-settings-value {
-  @apply block min-w-0 truncate text-sm;
-}
-/* A ref as it reads in a formula: mono, the ref colour is set inline from REF_COLORS. */
-.sheets-ref-token {
-  @apply font-mono;
-  user-select: all;
 }
 
 .sheets-settings-panel__empty {

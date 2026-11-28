@@ -23,11 +23,17 @@ export function SettingsTextRow({
   placeholder,
   type = "text",
   disabled,
+  readOnly,
+  code,
 }: RowBase & {
   value: string;
   onCommit: (value: string) => void;
   placeholder?: string;
   type?: "text" | "number";
+  /** Read-only but full ink (a value you can copy, not a switched-off control). */
+  readOnly?: boolean;
+  /** The value is code (a ref): mono. */
+  code?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
@@ -37,9 +43,12 @@ export function SettingsTextRow({
   };
   return (
     <FieldLabelRow layout="inline" fill label={label} description={description} htmlFor={id}>
-      <span className={cn("sheets-settings-field", type === "number" && "is-number")}>
+      <span
+        className={cn("sheets-settings-field", type === "number" && "is-number", code && "is-code")}
+      >
         <Input
           id={id}
+          readOnly={readOnly}
           type={type}
           inputMode={type === "number" ? "decimal" : undefined}
           value={draft}
@@ -54,15 +63,6 @@ export function SettingsTextRow({
           }}
         />
       </span>
-    </FieldLabelRow>
-  );
-}
-
-/** A value to read (and copy), not a control: plain text in the control column. */
-export function SettingsValueRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <FieldLabelRow layout="inline" fill label={label}>
-      <span className="sheets-settings-value">{children}</span>
     </FieldLabelRow>
   );
 }

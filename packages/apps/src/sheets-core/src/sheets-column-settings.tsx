@@ -13,9 +13,7 @@ import {
   SettingsSelectRow,
   SettingsSwitchRow,
   SettingsTextRow,
-  SettingsValueRow,
 } from "./sheets-settings-fields";
-import { REF_COLORS } from "./grid/formula-assist";
 
 export type SheetsColumnSettingsProps = {
   column: SheetColumn;
@@ -118,12 +116,13 @@ export function SheetsColumnSettings({
           placeholder={column.ref}
           onCommit={(name) => onChange({ name: name.trim() || undefined })}
         />
-        <SettingsValueRow label={labels.columnRef}>
-          {/* As the ref reads in a formula: mono, in the first ref colour. */}
-          <span className="sheets-ref-token" style={{ color: REF_COLORS[0] }}>
-            {column.ref}
-          </span>
-        </SettingsValueRow>
+        <SettingsTextRow
+          label={labels.columnRef}
+          value={column.ref}
+          readOnly
+          code
+          onCommit={() => undefined}
+        />
         <SettingsSelectRow<ColumnType>
           label={labels.columnType}
           value={type}

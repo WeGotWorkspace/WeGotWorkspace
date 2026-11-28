@@ -295,7 +295,7 @@ The Add column / Add row buttons have the shared tooltip.
 ## Column settings: half and half, ref as a token, Formatting group (2026-11-28)
 
 Caption and control split 50/50 at md and up. No type tag next to the column heading (the
-Type row says it). The reference is read-only text, not a field: mono in the first ref colour
-(`REF_COLORS[0]`), as a ref reads in the formula bar, without the `#`. Currency, decimals and
+Type row says it). The reference stays a read-only mono field, without the `#` (showing it as a coloured ref
+token was tried and reverted). Currency, decimals and
 date/time styles sit in their own "Formatting" group, like "Validation"; text and yes/no
 columns have no formatting options, so the group is not shown for them.
