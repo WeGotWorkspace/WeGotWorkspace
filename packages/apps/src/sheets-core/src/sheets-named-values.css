@@ -11,8 +11,9 @@
   --sheets-defs-wash: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
 }
 
-.sheets-defs {
-  @apply flex flex-col gap-10;
+/* Values and Lists: the Settings section headings (serif, with the add at the end). */
+.sheets-defs__section .sheets-defs__muted:only-child {
+  @apply pt-2;
 }
 
 .sheets-defs__muted {
@@ -25,17 +26,18 @@
 }
 
 .sheets-defs__group {
-  @apply flex flex-col gap-1;
+  @apply flex flex-col;
+}
+
+/* Lists under one heading: a pause between them, the hairline under each head does the rest. */
+.sheets-defs__group + .sheets-defs__group {
+  @apply mt-8;
 }
 
 /* Header: name, `=list.[key]`, "3 options" … add and menu at the end. */
 .sheets-defs__head {
   @apply flex min-h-9 items-center gap-3;
   padding-inline: 0.75rem 0.25rem;
-}
-
-.sheets-defs__title {
-  @apply m-0 text-sm font-medium;
 }
 
 /* A list's name is a ghost field sized to its text, read as the group's title. */
@@ -67,19 +69,24 @@
   padding-inline: 0.75rem;
 }
 
+/* Hairlines between rows, as in the settings panel (and one above the first row). */
 .sheets-defs__rows {
   @apply m-0 flex list-none flex-col p-0;
+  border-top: 1px solid var(--workspace-divider-color);
+}
+
+.sheets-defs__rows > li + li {
+  border-top: 1px solid var(--workspace-divider-color);
 }
 
 /* label | key | usage | menu */
 .sheets-defs__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) 5.5rem 1.75rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) 6.5rem 1.75rem;
   align-items: center;
   gap: 1rem;
   min-height: 2.75rem;
   padding-inline: 0.75rem 0.25rem;
-  border-radius: var(--control-radius);
 }
 
 .sheets-defs__row:hover,
@@ -101,13 +108,9 @@
   color: var(--workspace-foreground);
 }
 
+/* "38 cells" / "Unused" as a tag at the end of the row. */
 .sheets-defs__usage {
-  @apply text-right text-[0.8125rem] whitespace-nowrap tabular-nums;
-  color: var(--sheets-defs-muted);
-}
-
-.sheets-defs__usage.is-unused {
-  opacity: 0.7;
+  @apply flex justify-end whitespace-nowrap tabular-nums;
 }
 
 .sheets-defs__menu {

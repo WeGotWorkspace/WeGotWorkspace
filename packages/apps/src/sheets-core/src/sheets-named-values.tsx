@@ -7,7 +7,8 @@ import { Input } from "@/ui/input";
 import { defNameProblem, freeDefName, parseScalar } from "@/sheets-core/src/model/defs-text";
 import { slugSheetRef } from "@/sheets-core/src/model/sheet-ref";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { WorkspacePageHeader } from "@/workspace-shell/src/workspace-page";
+import { Tag } from "@/tag/src/tag";
+import { WorkspacePageHeader, WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
 import "./sheets-named-values.css";
 
 export type SheetsNamedValuesScope = {
@@ -52,8 +53,8 @@ function withEntry(defs: Defs, name: string, nextName: string, value: unknown): 
 }
 
 /**
- * Definitions (YCSV defs) as a page in the main area: one quiet group of values, then one
- * group per list, each a header (name, how a formula names it, how many) over rows that
+ * Definitions (YCSV defs) as a page in the main area: a Values section, then a Lists
+ * section with one group per list (name, how a formula names it, how many) over rows that
  * edit in place. A last row adds an item; usage counts say what a change would touch.
  */
 export function SheetsNamedValuesPage({
@@ -72,22 +73,11 @@ export function SheetsNamedValuesPage({
 
   return (
     <div className="sheets-named-values">
-      <WorkspacePageHeader
-        title={labels.constantsTitle}
-        description={labels.constantsIntro}
-        status={
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus aria-hidden />}
-            label={labels.newList}
-            onClick={newList}
-          />
-        }
-      />
+      <WorkspacePageHeader title={labels.constantsTitle} description={labels.constantsIntro} />
       <DefinitionGroups
         defs={bookDefs}
         onChange={onChangeBook}
+        onNewList={newList}
         shared={{ usage, columnRefs: allRefs, labels }}
       />
       {/*
@@ -131,36 +121,73 @@ export function SheetsNamedValuesPage({
 function DefinitionGroups({
   defs,
   onChange,
+  onNewList,
   shared,
 }: {
   defs: Defs;
   onChange: (defs: Defs) => void;
+  /** Spreadsheet scope only: sheet defs from a file are moved up, not added to. */
+  onNewList?: () => void;
   shared: Shared;
 }) {
+  const { labels } = shared;
+  const newValueRef = useRef<HTMLInputElement>(null);
   const names = Object.keys(defs);
   const values = Object.entries(defs).filter(([, value]) => !isList(value));
   const lists = Object.entries(defs).filter(([, value]) => isList(value));
 
   return (
-    <div className="sheets-defs">
-      <ValuesGroup
-        values={values}
-        names={names}
-        onChange={(name, nextName, value) => onChange(withEntry(defs, name, nextName, value))}
-        onAdd={(name, value) => onChange({ ...defs, [name]: value })}
-        shared={shared}
-      />
-      {lists.map(([name, value]) => (
-        <ListGroup
-          key={name}
-          name={name}
-          value={value}
-          otherNames={names.filter((other) => other !== name)}
-          onChange={(nextName, nextValue) => onChange(withEntry(defs, name, nextName, nextValue))}
+    <>
+      <WorkspacePageSection
+        className="sheets-defs__section"
+        title={labels.valuesSection}
+        action={
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Plus aria-hidden />}
+            label={labels.addValue}
+            onClick={() => newValueRef.current?.focus()}
+          />
+        }
+      >
+        <ValuesGroup
+          newRef={newValueRef}
+          values={values}
+          names={names}
+          onChange={(name, nextName, value) => onChange(withEntry(defs, name, nextName, value))}
+          onAdd={(name, value) => onChange({ ...defs, [name]: value })}
           shared={shared}
         />
-      ))}
-    </div>
+      </WorkspacePageSection>
+      <WorkspacePageSection
+        className="sheets-defs__section"
+        title={labels.listsSection}
+        action={
+          onNewList ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Plus aria-hidden />}
+              label={labels.newList}
+              onClick={onNewList}
+            />
+          ) : null
+        }
+      >
+        {lists.length === 0 ? <p className="sheets-defs__muted">{labels.listsEmpty}</p> : null}
+        {lists.map(([name, value]) => (
+          <ListGroup
+            key={name}
+            name={name}
+            value={value}
+            otherNames={names.filter((other) => other !== name)}
+            onChange={(nextName, nextValue) => onChange(withEntry(defs, name, nextName, nextValue))}
+            shared={shared}
+          />
+        ))}
+      </WorkspacePageSection>
+    </>
   );
 }
 
@@ -250,9 +277,10 @@ function RowMenu({ label, items }: { label: string; items: DropdownMenuEntry[] }
 function Usage({ shared, keyName }: { shared: Shared; keyName: string }) {
   if (!shared.usage) return <span className="sheets-defs__usage" />;
   const n = shared.usage.get(keyName.toLowerCase()) ?? 0;
+  // In use: the success wash (a change here touches cells); unused: the neutral chip.
   return (
-    <span className={cn("sheets-defs__usage", n === 0 && "is-unused")}>
-      {shared.labels.cellsUsing(n)}
+    <span className="sheets-defs__usage">
+      <Tag label={shared.labels.cellsUsing(n)} tone={n > 0 ? "success" : undefined} />
     </span>
   );
 }
@@ -383,12 +411,14 @@ function NewRow({
 }
 
 function ValuesGroup({
+  newRef,
   values,
   names,
   onChange,
   onAdd,
   shared,
 }: {
+  newRef: RefObject<HTMLInputElement | null>;
   values: [string, unknown][];
   names: readonly string[];
   onChange: (name: string, nextName: string, value: unknown) => void;
@@ -396,17 +426,9 @@ function ValuesGroup({
   shared: Shared;
 }) {
   const { labels } = shared;
-  const newRef = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   return (
-    <section className="sheets-defs__group" aria-label={labels.valuesSection}>
-      <GroupHead
-        title={<h2 className="sheets-defs__title">{labels.valuesSection}</h2>}
-        hint="=[name]"
-        count={labels.valuesCount(values.length)}
-        addLabel={labels.addValue}
-        onAdd={() => newRef.current?.focus()}
-      />
+    <div className="sheets-defs__group">
       <ul className="sheets-defs__rows">
         {values.map(([name, value]) => (
           <ValueRow
@@ -435,7 +457,7 @@ function ValuesGroup({
         />
       </ul>
       {problem ? <p className="sheets-defs__muted sheets-field-error">{problem}</p> : null}
-    </section>
+    </div>
   );
 }
 

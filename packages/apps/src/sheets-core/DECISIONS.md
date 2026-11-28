@@ -318,3 +318,7 @@ dropdown picks in columns whose `validate.list` is that list; only while the pag
 Not taken from the mockup: the coloured dots (defs have no
 colour in the spec) search and the `/` shortcut (Wouter: no search here). Phone: count hidden, formula form hidden in the
 header.
+Refined the same day: Values and Lists are page sections with the Settings heading (serif,
+add at the end: Add value, New list), so a list's name is one level down. Hairlines between
+rows (the panel divider colour) instead of rounded hover blocks. The usage count is a Tag:
+the success wash when cells use it, the neutral chip when "Unused".
