@@ -37,7 +37,7 @@
 /* Header: name, `=list.[key]`, "3 options" … add and menu at the end. */
 .sheets-defs__head {
   @apply flex min-h-11 items-center gap-3 pb-1;
-  padding-inline: 0.75rem 0.25rem;
+  padding-inline: 0 0.25rem;
 }
 
 /*
@@ -70,7 +70,7 @@
 
 .sheets-defs__head + .sheets-defs__muted,
 .sheets-defs__item > .sheets-defs__muted {
-  padding-inline: 0.75rem;
+  padding-inline: 0;
 }
 
 /* Hairlines between rows, as in the settings panel (and one above the first row). */
@@ -90,16 +90,22 @@
   align-items: center;
   gap: 1rem;
   min-height: 2.75rem;
-  padding-inline: 0.75rem 0.25rem;
+  /* No start padding: the text lines up with the headings (the ghost fields' negative margin
+   * takes their own padding back). */
+  padding-inline: 0 0.25rem;
 }
 
+/* The wash bleeds a little past both ends (shadows, so the text and hairlines stay put). */
 .sheets-defs__row:hover,
 .sheets-defs__row:focus-within {
   background-color: var(--sheets-defs-wash);
+  box-shadow:
+    -0.5rem 0 0 0 var(--sheets-defs-wash),
+    0.5rem 0 0 0 var(--sheets-defs-wash);
 }
 
 /* The row carries the wash (as in the mockup): its fields stay clear, the caret shows where. */
-.sheets-defs__row .input.input--ghost:is(:hover, :focus) {
+.sheets-defs__row .input.input--ghost:is(:hover, :focus):not(:disabled):not(:read-only) {
   background-color: transparent;
 }
 
@@ -154,7 +160,6 @@
 
 .sheets-defs__scope-head {
   @apply flex flex-col items-start gap-1;
-  padding-inline: 0.75rem;
 }
 
 .sheets-defs__scope-title {

@@ -277,10 +277,10 @@ function RowMenu({ label, items }: { label: string; items: DropdownMenuEntry[] }
 function Usage({ shared, keyName }: { shared: Shared; keyName: string }) {
   if (!shared.usage) return <span className="sheets-defs__usage" />;
   const n = shared.usage.get(keyName.toLowerCase()) ?? 0;
-  // In use: the success wash (a change here touches cells); unused: the neutral chip.
+  // In use: the warning wash (deleting or renaming it breaks those cells); unused: neutral.
   return (
     <span className="sheets-defs__usage">
-      <Tag label={shared.labels.cellsUsing(n)} tone={n > 0 ? "success" : undefined} />
+      <Tag label={shared.labels.cellsUsing(n)} tone={n > 0 ? "warning" : undefined} />
     </span>
   );
 }

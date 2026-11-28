@@ -321,4 +321,4 @@ header.
 Refined the same day: Values and Lists are page sections with the Settings heading (serif,
 add at the end: Add value, New list), so a list's name is one level down. Hairlines between
 rows (the panel divider colour) instead of rounded hover blocks. The usage count is a Tag:
-the success wash when cells use it, the neutral chip when "Unused".
+the warning wash when cells use it (Wouter: it should warn before a delete), the neutral chip when "Unused".
