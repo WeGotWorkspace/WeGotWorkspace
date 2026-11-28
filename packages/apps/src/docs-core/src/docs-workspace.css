@@ -623,7 +623,7 @@
 /* Page sheets: paper, so only barely rounded. Pages mode draws page ends inside `.breaker`;
  * give that the desk colour and round each page end, so every page reads as its own sheet. */
 .docs-workspace {
-  --docs-page-radius: 2px;
+  --docs-page-radius: var(--paper-sheet-radius, 2px);
 }
 
 @media screen and (min-width: 768px) {

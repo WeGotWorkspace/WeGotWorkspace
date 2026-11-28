@@ -238,3 +238,10 @@ beside them. Its track now starts under them, and the horizontal track right of 
 (and frozen columns), with a quiet rounded thumb. WebKit/Blink scrollbar styling only; Firefox
 keeps its own full-length bar. Moving the heads out of the scroller would do it everywhere but
 means syncing scroll positions and redoing hit-testing, so not now.
+
+## Grid inset and paper corners (2026-11-28)
+
+The grid and the formula bar line up with the header's icons (sidebar toggle at the start,
+settings toggle at the end): chrome padding plus half of a 40 px button minus its 14 px icon.
+The grid has a hairline frame and paper's barely rounded corners, from a shared token
+`--paper-sheet-radius` (2 px, in workspace-derive; Docs' page radius uses it too).

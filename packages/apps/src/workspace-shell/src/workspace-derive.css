@@ -273,6 +273,8 @@
   --sheet-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);
+  /* Paper is only barely rounded (Docs pages, the Sheets grid). */
+  --paper-sheet-radius: 2px;
   --control-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);
