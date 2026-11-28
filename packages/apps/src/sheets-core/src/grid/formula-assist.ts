@@ -275,21 +275,28 @@ export function suggest(
       });
     }
   }
-  const walk = (obj: Record<string, unknown>, prefix: string) => {
-    for (const [key, value] of Object.entries(obj)) {
-      const path = prefix ? `${prefix}.${key}` : key;
-      if (value && typeof value === "object" && !Array.isArray(value))
-        walk(value as Record<string, unknown>, path);
-      else if (path.toLowerCase().startsWith(lower))
-        items.push({
-          kind: "def",
-          label: path,
-          insert: path,
-          detail: `Definition · ${String(value)}`,
-        });
-    }
-  };
-  walk(defs, "");
+  // A definition matches by its whole path, or by a key further in: =groen offers
+  // categorieën.groente, so list items are found without typing the list's name first.
+  const byPath: Suggestion[] = [];
+  const byKey: Suggestion[] = [];
+  for (const { path, value } of defEntries(defs)) {
+    const p = path.toLowerCase();
+    const bucket = p.startsWith(lower)
+      ? byPath
+      : p
+            .split(".")
+            .slice(1)
+            .some((key) => key.startsWith(lower))
+        ? byKey
+        : null;
+    bucket?.push({
+      kind: "def",
+      label: path,
+      insert: path,
+      detail: `Definition · ${String(value)}`,
+    });
+  }
+  items.push(...byPath, ...byKey);
   for (const name of FUNCTION_NAMES) {
     if (items.length >= 8) break;
     if (name.toLowerCase().startsWith(lower)) {
@@ -307,6 +314,21 @@ export function suggest(
   if (visible.length === 1 && visible[0]?.kind !== "fn" && visible[0]?.insert === token)
     return null;
   return visible.length > 0 ? { token, items: visible } : null;
+}
+
+/** Every leaf of the definitions with its dotted path (lists and mappings nest). */
+function defEntries(defs: Record<string, unknown>): { path: string; value: unknown }[] {
+  const out: { path: string; value: unknown }[] = [];
+  const walk = (obj: Record<string, unknown>, prefix: string) => {
+    for (const [key, value] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (value && typeof value === "object" && !Array.isArray(value))
+        walk(value as Record<string, unknown>, path);
+      else out.push({ path, value });
+    }
+  };
+  walk(defs, "");
+  return out;
 }
 
 /** Everything that can start an operand: common functions, the sheet's columns, its definitions. */
@@ -331,15 +353,8 @@ function starters(
       insert: col.ref,
       detail: col.name && col.name !== col.ref ? `Column · ${col.name}` : "Column",
     });
-  const walk = (obj: Record<string, unknown>, prefix: string) => {
-    for (const [key, value] of Object.entries(obj)) {
-      const path = prefix ? `${prefix}.${key}` : key;
-      if (value && typeof value === "object" && !Array.isArray(value))
-        walk(value as Record<string, unknown>, path);
-      else items.push({ kind: "def", label: path, insert: path, detail: `Definition · ${String(value)}` });
-    }
-  };
-  walk(defs, "");
+  for (const { path, value } of defEntries(defs))
+    items.push({ kind: "def", label: path, insert: path, detail: `Definition · ${String(value)}` });
   return items.length ? { token: "", items, passive: true } : null;
 }
 

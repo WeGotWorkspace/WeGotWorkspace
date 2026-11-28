@@ -268,3 +268,14 @@ for the next one. The Add row button is sticky at the start when the sheet scrol
 `.sheets-workspace` set `overflow-x: hidden` on the shell's `.workspace-columns` box, beating
 its deliberate `overflow: clip`: focusing the new column scrolled the whole app sideways onto
 the offscreen settings panel. Now `clip`, as the shell intends.
+
+## Autocomplete finds list items by their own key (2026-11-28)
+
+Typing `=groen` offers `categorieën.groente` and inserts the whole path: a definition matches by
+its whole dotted path or by a key further in. Whole-path matches come first. One `defEntries`
+walk serves both the typed and the starter suggestions.
+
+## Format band: no line under it (2026-11-28)
+
+The full-width format bar (Sheets always, Docs below md) has no bottom border any more; the
+outline wash is the edge. Changed once in the shared `format-bar-band` utility, so Docs follows.

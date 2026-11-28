@@ -39,7 +39,7 @@
 
 /*
  * `format-bar--band`: the bar as Docs shows it. Below md the shared band (full width,
- * outline wash, hairline under it, the row centred and scrolling sideways); from md the
+ * outline wash, no line under it, the row centred and scrolling sideways); from md the
  * pill again.
  */
 .format-bar.format-bar--band {
@@ -59,6 +59,5 @@
     @apply floating-toolbar;
     width: auto;
     max-width: 100%;
-    border-bottom: 0;
   }
 }
