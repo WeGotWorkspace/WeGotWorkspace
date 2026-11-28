@@ -223,7 +223,6 @@ type Hit = {
   y: number;
 };
 
-const HEADER_H = 30;
 const DEFAULT_W = 120;
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const modKey = (e: { metaKey: boolean; ctrlKey: boolean }) => (isMac ? e.metaKey : e.ctrlKey);
@@ -490,6 +489,9 @@ export function SheetGrid({
   // The band over which the formula bar floats (when the app asks for one) and the header.
   const [barH, setBarH] = useState(0);
   const topInset = chromeInset > 0 ? chromeInset + barH : 0;
+  const coarse = useCoarsePointer();
+  /** Column header: a step taller than a row (32 / 40), so it follows the row size. */
+  const HEADER_H = coarse ? 42 : 34;
   /** Scroller top to the bottom of the column header. */
   const HEAD = topInset + HEADER_H;
   const headRef = useRef(HEAD);
@@ -541,7 +543,6 @@ export function SheetGrid({
     return () => meta.unobserve(read);
   }, [view, sheet]);
 
-  const coarse = useCoarsePointer();
   const vv = useVisualViewport();
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));

@@ -194,3 +194,5 @@ Rows 32 px with 14 px text on a mouse (was 28 / 13), 40 px with 16 px text on to
 15). 16 px on touch also keeps iOS from zooming into the editor. 40 rather than 44 on touch:
 cells are a grid of adjacent targets, and 44 would cost a phone about a fifth of its visible
 rows; pinch zoom is there for bigger. The formula bar fields follow the row height.
+The column header follows: 34 px on a mouse, 42 px on touch (a step taller than a row, as
+30 was over 28), with its captions at 13 px.
