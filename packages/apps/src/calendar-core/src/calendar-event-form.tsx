@@ -1,7 +1,10 @@
 import { MapPin } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarMeetCard } from "@/calendar-core/src/calendar-meet-card";
-import type { CalendarMeetOperations } from "@/lib/meetings/calendar-meet-link";
+import {
+  meetingHrefFromLocation,
+  type CalendarMeetOperations,
+} from "@/lib/meetings/calendar-meet-link";
 import type { RecurrenceEditScope } from "@/calendar-core/src/calendar-recurrence-scope";
 import { FieldLabelRow, FieldLabelRowIconLabels } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
@@ -17,6 +20,7 @@ import { CalendarEventFormSecondary } from "@/calendar-core/src/calendar-event-f
 import { CalendarMeetChannelEmailDialog } from "@/calendar-core/src/calendar-meet-channel-email-dialog";
 import { useCalendarMeetChannelEmailCollision } from "@/calendar-core/src/use-calendar-meet-channel-email";
 import { calendarRespondStatus } from "@/calendar-core/src/calendar-rsvp-actions";
+import { CalendarMeetJoin } from "@/calendar-core/src/calendar-meet-join";
 import { CalendarEventFormFooter } from "@/calendar-core/src/calendar-event-form-footer";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import type { CalendarSchedulingRespondStatus } from "@/lib/api/wgw/calendar-scheduling";
@@ -317,14 +321,28 @@ export function CalendarEventForm({
             labelIcon={<MapPin aria-hidden />}
             htmlFor={locationId}
           >
-            <Input
-              id={locationId}
-              size={controlSize}
-              value={form.location}
-              onChange={(event) => set("location", event.target.value)}
-              placeholder={labels.eventLocationPlaceholder}
-              disabled={fieldsDisabled}
-            />
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Input
+                id={locationId}
+                size={controlSize}
+                value={form.location}
+                onChange={(event) => set("location", event.target.value)}
+                placeholder={labels.eventLocationPlaceholder}
+                disabled={fieldsDisabled}
+              />
+              {/* A call URL in the location (no meeting link of its own): Join sits next to it. */}
+              {!form.meetingUrl.trim() && meetingHrefFromLocation(form.location) ? (
+                <CalendarMeetJoin
+                  href={meetingHrefFromLocation(form.location)}
+                  labels={labels}
+                  workspaceOrigin={workspaceOrigin}
+                  meetOperations={meetOperations}
+                  appearance="icon"
+                  size={controlSize}
+                  onJoin={onJoinMeeting}
+                />
+              ) : null}
+            </div>
           </FieldLabelRow>
         )}
 
