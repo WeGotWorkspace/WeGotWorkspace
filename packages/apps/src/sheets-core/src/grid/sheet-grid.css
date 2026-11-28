@@ -407,6 +407,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A value that breaks its column's validation: a red corner, the reason in the tooltip. */
+.sx-cell.is-invalid {
+  background-image: linear-gradient(225deg, var(--color-error, #e03131) 0 6px, transparent 6px);
+}
+
 .sx-cell.is-error {
   color: var(--sx-error);
   text-align: center;
@@ -429,6 +434,12 @@
  */
 .sx-cell[aria-selected="true"]:not(.is-active) {
   background-image: linear-gradient(var(--sx-sel-fill), var(--sx-sel-fill));
+}
+/* Selected and invalid: the corner stays on top of the wash. */
+.sx-cell.is-invalid[aria-selected="true"]:not(.is-active) {
+  background-image:
+    linear-gradient(225deg, var(--color-error, #e03131) 0 6px, transparent 6px),
+    linear-gradient(var(--sx-sel-fill), var(--sx-sel-fill));
 }
 
 /* Overlay: drawn from geometry, not from rendered cells. */

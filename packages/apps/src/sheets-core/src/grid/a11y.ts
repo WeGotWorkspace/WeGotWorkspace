@@ -44,10 +44,13 @@ export function cellName(display: string, error: string | null): string {
 export function cellDetails(opts: {
   formula?: string | null;
   errorHelp?: string | null;
+  /** A validation problem (spec §3.3.2), read before the formula. */
+  invalid?: string | null;
   peers?: string[];
 }): string {
   const parts: string[] = [];
   if (opts.errorHelp) parts.push(opts.errorHelp.replace(/\.$/, ""));
+  if (opts.invalid) parts.push(`Invalid: ${opts.invalid.replace(/\.$/, "")}`);
   if (opts.formula) parts.push(`Formula ${opts.formula}`);
   if (opts.peers?.length)
     parts.push(

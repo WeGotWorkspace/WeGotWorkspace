@@ -37,6 +37,8 @@ import { useSheetData, type SheetRow, type ValueLookup } from "./use-sheet-data"
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
 import { NameBox, WidthDialog } from "./a11y-parts";
 import { GridScrollbars } from "./grid-scrollbars";
+import { validationProblem } from "../model/validate";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { ContextMenu, type MenuItem } from "./context-menu";
 import { fillSeries } from "./fill";
 import {
@@ -287,6 +289,18 @@ type HostProps = {
   onPaste: (e: ClipboardEvent<HTMLDivElement>) => void;
 };
 
+/** Tooltip for the Add column / Add row buttons (own provider: the grid also runs alone). */
+function AddTip({ label, children }: { label: string; children: React.ReactElement }) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 type GridRowProps = {
   row: SheetRow;
   r: number;
@@ -317,6 +331,8 @@ type GridRowProps = {
   cellStyles: CellStyleMap;
   /** Columns frozen at the left: drawn in a sticky strip that stays while the row scrolls. */
   frozenCols: number;
+  /** Definitions, for validation lists that name a def. */
+  defs: Record<string, unknown>;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -355,6 +371,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
     headHandle,
     cellStyles,
     frozenCols,
+    defs,
   } = props;
   const spans = cover
     ? cover
@@ -376,6 +393,8 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
     const col = columns[c]!;
     const value = values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
+    // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
+    const invalid = err ? null : validationProblem(value, col.validate, defs);
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, col);
@@ -395,8 +414,9 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-selected={selected}
         aria-label={h || err ? name : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
-        title={err ? ERROR_HELP[value as string] : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
+        aria-invalid={invalid ? true : undefined}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,
@@ -2995,6 +3015,7 @@ export function SheetGrid({
         headHandle={headHandle}
         cellStyles={cellStyles}
         frozenCols={frozenCols}
+        defs={defs}
       />
     );
   };
@@ -3234,6 +3255,9 @@ export function SheetGrid({
     : cellDetails({
         formula: activeRaw.startsWith("=") ? activeRaw : null,
         errorHelp: isCellError(activeValue) ? (ERROR_HELP[activeValue as string] ?? null) : null,
+        invalid: isCellError(activeValue)
+          ? null
+          : validationProblem(activeValue, columns[active.c]?.validate, defs),
         peers: peers
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
@@ -3712,21 +3736,22 @@ export function SheetGrid({
                     top: HEADER_H / 2,
                   })
                 : null}
-              <button
-                type="button"
-                className="sx-add sx-add--col"
-                data-testid="add-column"
-                aria-label="Add column"
-                title="Add column"
-                style={{ left: rowHeadW + totalW, height: HEADER_H }}
-                onPointerDown={stopGrid}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  insertColsAt(colCount, 1);
-                }}
-              >
-                <Plus aria-hidden="true" />
-              </button>
+              <AddTip label="Add column">
+                <button
+                  type="button"
+                  className="sx-add sx-add--col"
+                  data-testid="add-column"
+                  aria-label="Add column"
+                  style={{ left: rowHeadW + totalW, height: HEADER_H }}
+                  onPointerDown={stopGrid}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    insertColsAt(colCount, 1);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                </button>
+              </AddTip>
               {drop?.axis === "col" ? (
                 <div
                   className="sx-o sx-o-drop"
@@ -3770,20 +3795,22 @@ export function SheetGrid({
               className="sx-add-row"
               style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
             >
-              <button
-                type="button"
-                className="sx-add sx-add--row"
-                data-testid="add-row"
-                onPointerDown={stopGrid}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  revealEnd.current = true;
-                  insertRowsAt(rowCount, 1);
-                }}
-              >
-                <Plus aria-hidden="true" />
-                Add row
-              </button>
+              <AddTip label="Add a row at the end">
+                <button
+                  type="button"
+                  className="sx-add sx-add--row"
+                  data-testid="add-row"
+                  onPointerDown={stopGrid}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    revealEnd.current = true;
+                    insertRowsAt(rowCount, 1);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  Add row
+                </button>
+              </AddTip>
             </div>
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
               {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}

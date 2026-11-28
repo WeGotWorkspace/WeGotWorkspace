@@ -279,3 +279,15 @@ walk serves both the typed and the starter suggestions.
 
 The full-width format bar (Sheets always, Docs below md) has no bottom border any more; the
 outline wash is the edge. Changed once in the shared `format-bar-band` utility, so Docs follows.
+
+## Validation shows in the grid (2026-11-28)
+
+Column `validate` rules (spec §3.3.2: required, range with min/max/whole numbers, list, pattern)
+are checked per cell by `validationProblem` (model/validate.ts). A cell that breaks a rule gets a
+red corner, the reason as its tooltip and `aria-invalid`; the active cell's screen-reader details
+say "Invalid: …". It marks, it does not block input (the spec leaves presentation to the
+renderer). A `list` names an array, a mapping def (its keys) or a list def (its items); a range
+formula list and sheet-level `validate` rules (with `at`) are not checked yet. Formula results
+are checked too; an error result is the formula's problem, not a validation one.
+
+The Add column / Add row buttons have the shared tooltip.
