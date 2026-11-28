@@ -144,7 +144,10 @@ the Docs-like shell of the first pass.
   button at the section's end). The right panel is column settings only again.
 - **Fill picker, border colour.** Fill uses the shared `SwatchColorPicker` (calendar,
   projects, task lists), now with an optional "no colour" swatch; the swatches are the
-  soft fill palette so text stays readable. Text colour stays a dropdown. The border
+  soft fill palette so text stays readable. Text colour uses the same picker (no colour =
+  Automatic). Palettes follow spreadsheet convention: the light tints for fill and the dark
+  shades for text, grey first, then red → purple; the no-colour swatch is a hairline ring
+  with a thin diagonal. The border
   follows the text colour (`currentColor`); the spec only says the renderer picks the
   thickness. The text colour icon is an A without Lucide's underline (the colour bar is
   the underline).

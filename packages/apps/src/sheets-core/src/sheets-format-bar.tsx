@@ -169,35 +169,6 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     })),
   ];
 
-  /** None / Automatic, the palette, and a colour from the file that is not in it. */
-  const colorItems = (
-    field: "color",
-    palette: typeof TEXT_COLORS,
-    noneLabel: string,
-  ): DropdownMenuEntry[] => {
-    const current = state.style[field];
-    const known = palette.some((entry) => entry.hex.toLowerCase() === current?.toLowerCase());
-    return [
-      {
-        id: "none",
-        label: noneLabel,
-        checked: current === undefined,
-        onClick: () => commands.setColor(field, undefined),
-      },
-      { type: "separator", id: `${field}-sep` },
-      ...palette.map((entry) => ({
-        id: entry.name,
-        label: labels.colorNames[entry.name],
-        icon: <ColorDot hex={entry.hex} />,
-        checked: entry.hex.toLowerCase() === current?.toLowerCase(),
-        onClick: () => commands.setColor(field, entry.hex),
-      })),
-      ...(current && !known
-        ? [{ id: "other", label: labels.otherColor(current), icon: <ColorDot hex={current} />, checked: true, onClick: () => undefined }]
-        : []),
-    ];
-  };
-
   const insertItems: DropdownMenuEntry[] = [
     { id: "row-above", label: labels.insertRowAbove, onClick: () => commands.insertRows("above") },
     { id: "row-below", label: labels.insertRowBelow, onClick: () => commands.insertRows("below") },
@@ -280,7 +251,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         value={state.style.fill ?? ""}
         onChange={(hex) => commands.setColor("fill", hex)}
         colorLabel={labels.fillColor}
-        swatches={FILL_COLORS.map((entry) => entry.hex)}
+        swatches={FILL_COLORS}
         clear={{ label: labels.noFill, onClear: () => commands.setColor("fill", undefined) }}
         align="start"
       >
@@ -290,16 +261,20 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
           icon={<ColorIcon icon={<PaintBucket aria-hidden />} hex={state.style.fill} />}
         />
       </SwatchColorPicker>
-      <DropdownMenu
-        trigger={
-          <FormatBarMenuButton
-            size={SIZE}
-            label={labels.textColor}
-            icon={<ColorIcon icon={<LetterA />} hex={state.style.color} />}
-          />
-        }
-        items={colorItems("color", TEXT_COLORS, labels.automaticColor)}
-      />
+      <SwatchColorPicker
+        value={state.style.color ?? ""}
+        onChange={(hex) => commands.setColor("color", hex)}
+        colorLabel={labels.textColor}
+        swatches={TEXT_COLORS}
+        clear={{ label: labels.automaticColor, onClear: () => commands.setColor("color", undefined) }}
+        align="start"
+      >
+        <FormatBarMenuButton
+          size={SIZE}
+          label={labels.textColor}
+          icon={<ColorIcon icon={<LetterA />} hex={state.style.color} />}
+        />
+      </SwatchColorPicker>
       <FormatBarIconButton
         size={SIZE}
         toggle
@@ -378,10 +353,6 @@ const TypeButton = forwardRef<
     </FormatBarTooltip>
   );
 });
-
-function ColorDot({ hex }: { hex: string }) {
-  return <span className="sheets-color-dot" style={{ background: hex }} aria-hidden />;
-}
 
 /** A colour command's icon with the current colour as a bar underneath. */
 function ColorIcon({ icon, hex }: { icon: ReactNode; hex: string | undefined }) {

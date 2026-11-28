@@ -98,16 +98,7 @@ export const sheetsLabels = {
   textColor: "Text colour",
   noFill: "No fill",
   automaticColor: "Automatic",
-  otherColor: (hex: string) => `Other (${hex})`,
-  colorNames: {
-    grey: "Grey",
-    yellow: "Yellow",
-    green: "Green",
-    blue: "Blue",
-    red: "Red",
-    purple: "Purple",
-    orange: "Orange",
-  },
+
   align: "Alignment",
   alignAuto: "Automatic",
   alignLeft: "Left",
