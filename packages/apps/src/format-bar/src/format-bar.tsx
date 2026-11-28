@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { IconButton } from "@/button/src/button";
 import { cn } from "@/lib/utils";
 import type { ControlSize } from "@/ui/control-size";
+import { FormatBarTooltip } from "./format-bar-tooltip";
 import "./format-bar.css";
 
 /**
@@ -59,7 +60,7 @@ export function FormatBarIconButton({
   icon,
   size,
 }: FormatBarIconButtonProps) {
-  return (
+  const button = (
     <IconButton
       label={label}
       icon={icon}
@@ -68,7 +69,15 @@ export function FormatBarIconButton({
       disabled={disabled}
       size={size}
       variant="outline"
+      showTooltip={!disabled}
       aria-pressed={toggle ? Boolean(active) : active || undefined}
     />
+  );
+  return disabled ? (
+    <FormatBarTooltip label={label} disabled>
+      {button}
+    </FormatBarTooltip>
+  ) : (
+    button
   );
 }

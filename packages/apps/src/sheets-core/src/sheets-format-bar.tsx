@@ -10,12 +10,12 @@ import {
   Italic,
   Snowflake,
   Trash2,
-  WrapText,
 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   COLUMN_TYPE_LABELS,
@@ -36,7 +36,7 @@ const SIZE = "lg" as const;
 
 /**
  * The Docs format pill with spreadsheet commands: number format, decimals,
- * bold / italic, alignment, wrap (off in v1), freeze rows and columns, insert and delete.
+ * bold / italic, alignment, freeze rows and columns, insert and delete.
  */
 export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
@@ -133,6 +133,37 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     },
   ];
 
+  // The trigger shows the alignment the cell has now, its type default included.
+  const align = state.style.align;
+  const AlignIcon =
+    (align ?? (numeric ? "right" : "left")) === "right"
+      ? AlignRight
+      : (align ?? "left") === "center"
+        ? AlignCenter
+        : AlignLeft;
+  const alignItems: DropdownMenuEntry[] = [
+    {
+      id: "auto",
+      label: labels.alignAuto,
+      checked: align === undefined,
+      onClick: () => commands.setAlign(undefined),
+    },
+    { type: "separator", id: "align-sep" },
+    ...(
+      [
+        ["left", labels.alignLeft, AlignLeft],
+        ["center", labels.alignCenter, AlignCenter],
+        ["right", labels.alignRight, AlignRight],
+      ] as const
+    ).map(([value, label, Icon]) => ({
+      id: value,
+      label,
+      icon: <Icon aria-hidden />,
+      checked: align === value,
+      onClick: () => commands.setAlign(value),
+    })),
+  ];
+
   const insertItems: DropdownMenuEntry[] = [
     { id: "row-above", label: labels.insertRowAbove, onClick: () => commands.insertRows("above") },
     { id: "row-below", label: labels.insertRowBelow, onClick: () => commands.insertRows("below") },
@@ -168,14 +199,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar">
       <DropdownMenu
         trigger={
-          <Button
-            size={SIZE}
-            variant="outline"
-            className="sheets-format-bar__type"
-            aria-label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
-            label={COLUMN_TYPE_LABELS[type]}
-            trailingIcon={<ChevronDown aria-hidden />}
-          />
+          <TypeButton type={type} labels={labels} />
         }
         items={typeItems}
       />
@@ -210,38 +234,16 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         onClick={() => commands.toggleStyle("italic")}
       />
       <FormatBarSeparator />
-      <FormatBarIconButton
-        size={SIZE}
-        toggle
-        label={labels.alignLeft}
-        icon={<AlignLeft aria-hidden />}
-        active={state.style.align === "left"}
-        onClick={() => commands.align("left")}
-      />
-      <FormatBarIconButton
-        size={SIZE}
-        toggle
-        label={labels.alignCenter}
-        icon={<AlignCenter aria-hidden />}
-        active={state.style.align === "center"}
-        onClick={() => commands.align("center")}
-      />
-      <FormatBarIconButton
-        size={SIZE}
-        toggle
-        label={labels.alignRight}
-        icon={<AlignRight aria-hidden />}
-        active={state.style.align === "right"}
-        onClick={() => commands.align("right")}
-      />
-      <FormatBarIconButton
-        size={SIZE}
-        toggle
-        label={labels.wrapText}
-        icon={<WrapText aria-hidden />}
-        active={false}
-        disabled
-        onClick={() => undefined}
+      <DropdownMenu
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.align}
+            icon={<AlignIcon aria-hidden />}
+            active={align !== undefined}
+          />
+        }
+        items={alignItems}
       />
       <FormatBarSeparator />
       <DropdownMenu
@@ -280,3 +282,24 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     </FormatBar>
   );
 }
+
+/** The column type trigger: its name as the label, "Number format" as the tooltip. */
+const TypeButton = forwardRef<
+  HTMLButtonElement,
+  { type: keyof typeof COLUMN_TYPE_LABELS; labels: SheetsLabels }
+>(function TypeButton({ type, labels, ...props }, ref) {
+  return (
+    <FormatBarTooltip label={labels.numberFormat}>
+      <Button
+        ref={ref}
+        size={SIZE}
+        variant="outline"
+        className="sheets-format-bar__type"
+        aria-label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
+        label={COLUMN_TYPE_LABELS[type]}
+        trailingIcon={<ChevronDown aria-hidden />}
+        {...props}
+      />
+    </FormatBarTooltip>
+  );
+});

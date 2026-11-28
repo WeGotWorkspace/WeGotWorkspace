@@ -126,3 +126,9 @@ the Docs-like shell of the first pass.
   (`FormatBarMenuButton`, shared). Percent is a column type, so the separate percent
   toggle is gone. Decimals is one regular dropdown: Auto / 1 / 2 /
   Custom…, then fewer / more; disabled unless the column is number, currency or percent.
+- **Format bar, round two.** Every control has a tooltip (shared `FormatBarTooltip`;
+  disabled ones hover through a wrapper). Alignment is one dropdown (Automatic / Left /
+  Centre / Right); the trigger shows the cell's alignment now, type default included, and
+  looks pressed when one is chosen. Wrap is not in the bar until the grid can grow rows
+  (a `wrap` from the file is kept). "Delete" stays: it removes rows or columns; clearing
+  contents is Backspace.

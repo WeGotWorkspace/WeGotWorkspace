@@ -31,3 +31,8 @@
   @apply flex shrink-0 items-center;
   gap: var(--floating-toolbar-gap);
 }
+
+/* Hover target for a disabled control's tooltip (see FormatBarTooltip). */
+.format-bar__disabled-tip {
+  display: inline-flex;
+}

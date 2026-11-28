@@ -45,6 +45,8 @@ export type SheetsCommands = {
   setDecimals: (digits: number | undefined) => void;
   toggleStyle: (mark: "bold" | "italic") => void;
   align: (align: CellAlign) => void;
+  /** Set the alignment; undefined goes back to the type default (numbers right). */
+  setAlign: (align: CellAlign | undefined) => void;
   freezeRows: (rows: number) => void;
   freezeColumns: (columns: number) => void;
   insertRows: (where: "above" | "below") => void;
@@ -162,6 +164,7 @@ export function useSheetsCommands(
         })),
       toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
+      setAlign: (align) => applyStyle({ align }),
       freezeRows: (rows) => setFreeze(sheet, { rows }),
       freezeColumns: (columns) => setFreeze(sheet, { columns }),
       insertRows: (where) => void insertRows(sheet, where === "above" ? range.r1 : range.r2 + 1, 1),
