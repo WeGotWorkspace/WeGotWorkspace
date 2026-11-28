@@ -4,7 +4,21 @@ import { resolveOrder } from "./order";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
 /** Spec §3.3.1 style fields the grid draws today (bold, italic, align). */
-export type CellStyle = { bold?: boolean; italic?: boolean; align?: "left" | "center" | "right" };
+/**
+ * Spec §3.3.1 style fields the grid draws. `fill` and `color` are static hex here; a
+ * conditional `IF(...)` from the file is kept in the doc but not drawn yet.
+ */
+export type CellStyle = {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: "left" | "center" | "right";
+  fill?: string;
+  color?: string;
+  border?: boolean;
+};
+
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /** Spec §3.3.2 column validation (shown in the settings panel; the grid does not enforce it yet). */
 export type ColumnValidation = {
@@ -46,7 +60,11 @@ function readStyle(v: unknown): CellStyle | undefined {
   const out: CellStyle = {};
   if (s.bold === true) out.bold = true;
   if (s.italic === true) out.italic = true;
+  if (s.underline === true) out.underline = true;
   if (align) out.align = align;
+  if (typeof s.fill === "string" && HEX.test(s.fill)) out.fill = s.fill;
+  if (typeof s.color === "string" && HEX.test(s.color)) out.color = s.color;
+  if (s.border === true) out.border = true;
   return Object.keys(out).length ? out : undefined;
 }
 

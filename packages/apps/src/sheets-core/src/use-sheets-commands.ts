@@ -43,7 +43,9 @@ export type SheetsCommands = {
   changeDecimals: (delta: -1 | 1) => void;
   /** Fixed fraction digits; undefined is automatic. */
   setDecimals: (digits: number | undefined) => void;
-  toggleStyle: (mark: "bold" | "italic") => void;
+  toggleStyle: (mark: "bold" | "italic" | "underline" | "border") => void;
+  /** Background (`fill`) or text colour as hex; undefined removes it. */
+  setColor: (field: "fill" | "color", hex: string | undefined) => void;
   align: (align: CellAlign) => void;
   /** Set the alignment; undefined goes back to the type default (numbers right). */
   setAlign: (align: CellAlign | undefined) => void;
@@ -165,6 +167,7 @@ export function useSheetsCommands(
       toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),
+      setColor: (field, hex) => applyStyle({ [field]: hex }),
       freezeRows: (rows) => setFreeze(sheet, { rows }),
       freezeColumns: (columns) => setFreeze(sheet, { columns }),
       insertRows: (where) => void insertRows(sheet, where === "above" ? range.r1 : range.r2 + 1, 1),

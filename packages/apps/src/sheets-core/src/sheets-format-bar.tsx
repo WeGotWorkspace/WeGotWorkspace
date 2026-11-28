@@ -7,12 +7,16 @@ import {
   ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
+  Baseline,
   Italic,
+  PaintBucket,
   Snowflake,
+  Square,
+  Underline,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { forwardRef, useState } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
@@ -24,6 +28,7 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
+import { FILL_COLORS, TEXT_COLORS } from "./sheets-colors";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
 
 export type SheetsFormatBarProps = {
@@ -164,6 +169,35 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
     })),
   ];
 
+  /** None / Automatic, the palette, and a colour from the file that is not in it. */
+  const colorItems = (
+    field: "fill" | "color",
+    palette: typeof FILL_COLORS,
+    noneLabel: string,
+  ): DropdownMenuEntry[] => {
+    const current = state.style[field];
+    const known = palette.some((entry) => entry.hex.toLowerCase() === current?.toLowerCase());
+    return [
+      {
+        id: "none",
+        label: noneLabel,
+        checked: current === undefined,
+        onClick: () => commands.setColor(field, undefined),
+      },
+      { type: "separator", id: `${field}-sep` },
+      ...palette.map((entry) => ({
+        id: entry.name,
+        label: labels.colorNames[entry.name],
+        icon: <ColorDot hex={entry.hex} />,
+        checked: entry.hex.toLowerCase() === current?.toLowerCase(),
+        onClick: () => commands.setColor(field, entry.hex),
+      })),
+      ...(current && !known
+        ? [{ id: "other", label: labels.otherColor(current), icon: <ColorDot hex={current} />, checked: true, onClick: () => undefined }]
+        : []),
+    ];
+  };
+
   const insertItems: DropdownMenuEntry[] = [
     { id: "row-above", label: labels.insertRowAbove, onClick: () => commands.insertRows("above") },
     { id: "row-below", label: labels.insertRowBelow, onClick: () => commands.insertRows("below") },
@@ -232,6 +266,43 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         icon={<Italic aria-hidden />}
         active={Boolean(state.style.italic)}
         onClick={() => commands.toggleStyle("italic")}
+      />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.underline}
+        icon={<Underline aria-hidden />}
+        active={Boolean(state.style.underline)}
+        onClick={() => commands.toggleStyle("underline")}
+      />
+      <FormatBarSeparator />
+      <DropdownMenu
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.fillColor}
+            icon={<ColorIcon icon={<PaintBucket aria-hidden />} hex={state.style.fill} />}
+          />
+        }
+        items={colorItems("fill", FILL_COLORS, labels.noFill)}
+      />
+      <DropdownMenu
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.textColor}
+            icon={<ColorIcon icon={<Baseline aria-hidden />} hex={state.style.color} />}
+          />
+        }
+        items={colorItems("color", TEXT_COLORS, labels.automaticColor)}
+      />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.border}
+        icon={<Square aria-hidden />}
+        active={Boolean(state.style.border)}
+        onClick={() => commands.toggleStyle("border")}
       />
       <FormatBarSeparator />
       <DropdownMenu
@@ -303,3 +374,21 @@ const TypeButton = forwardRef<
     </FormatBarTooltip>
   );
 });
+
+function ColorDot({ hex }: { hex: string }) {
+  return <span className="sheets-color-dot" style={{ background: hex }} aria-hidden />;
+}
+
+/** A colour command's icon with the current colour as a bar underneath. */
+function ColorIcon({ icon, hex }: { icon: ReactNode; hex: string | undefined }) {
+  return (
+    <span className="sheets-color-icon" aria-hidden>
+      {icon}
+      <span
+        className="sheets-color-icon__bar"
+        style={hex ? { background: hex } : undefined}
+        data-empty={hex ? undefined : "true"}
+      />
+    </span>
+  );
+}

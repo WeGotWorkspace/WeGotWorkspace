@@ -132,3 +132,9 @@ the Docs-like shell of the first pass.
   looks pressed when one is chosen. Wrap is not in the bar until the grid can grow rows
   (a `wrap` from the file is kept). "Delete" stays: it removes rows or columns; clearing
   contents is Backspace.
+- **Fill, text colour, underline, border (§3.3.1).** Two regular dropdowns (No fill /
+  Automatic, then six named colours; a hex from the file outside the palette shows as
+  "Other (#…)"), plus Underline next to B / I and a Border toggle. Stored as static hex on
+  the cell override or column style; a conditional `IF(...)` fill from the file is kept
+  but not drawn yet. Colours are vars on the cell so the selection wash still wins. Fills
+  are soft light colours; dark mode is not tuned yet.

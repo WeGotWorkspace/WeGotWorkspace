@@ -395,8 +395,14 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
             aria-label={h || err ? name : undefined}
             aria-describedby={isActive ? activeDescribedBy : undefined}
             title={err ? ERROR_HELP[value as string] : undefined}
-            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
-            style={{ left, width: widths[c] }}
+            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+            style={{
+              left,
+              width: widths[c],
+              // Vars, not inline colours: the selected-cell wash in CSS still wins.
+              ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
+              ...(look?.color ? { "--sx-cell-color": look.color } : null),
+            } as CSSProperties}
             {...(h
               ? {
                   tabIndex: 0,
