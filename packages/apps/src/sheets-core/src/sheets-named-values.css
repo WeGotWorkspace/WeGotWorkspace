@@ -1,0 +1,49 @@
+@import "../../styles.css" reference;
+
+/* Named values page (YCSV defs), on the Settings / Admin page layout. */
+.sheets-named-values {
+  @apply flex flex-col pb-10;
+}
+
+.sheets-constants__hint {
+  @apply m-0 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);
+}
+
+
+.sheets-constants__hint.sheets-field-error {
+  color: var(--color-error-text);
+}
+
+
+
+.sheets-constants__list {
+  @apply m-0 flex list-none flex-col gap-2 p-0;
+}
+
+.sheets-constants__row {
+  @apply flex flex-col gap-1;
+}
+
+.sheets-constants__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.sheets-constants__name {
+  font-variant-ligatures: none;
+}
+
+/* The multi-line value (mapping / list) is an `.input` that grows with its lines. */
+.sheets-constants__value--lines {
+  @apply w-full resize-none;
+  height: auto;
+  padding-block: 0.4rem;
+  line-height: 1.45;
+}
+
+.sheets-named-values__section .sheets-constants__hint + .sheets-constants__list {
+  @apply mt-3;
+}

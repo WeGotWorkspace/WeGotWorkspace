@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { FileSpreadsheet, Plus, Sheet, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Plus, X } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { Input } from "@/ui/input";
@@ -12,62 +12,68 @@ import {
   type DefEntry,
 } from "@/sheets-core/src/model/defs-text";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { SettingsSectionRow } from "./sheets-settings-fields";
+import { WorkspacePageHeader, WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
+import "./sheets-named-values.css";
 
-export type SheetsConstantsProps = {
+export type SheetsNamedValuesScope = {
+  id: string;
+  name: string;
+  defs: Record<string, unknown>;
+  /** Column refs of this sheet: a def with the same name is shadowed there (spec §3.4). */
+  columnRefs: readonly string[];
+};
+
+export type SheetsNamedValuesPageProps = {
   /** Spreadsheet-wide defs (frontmatter `defs`). */
   bookDefs: Record<string, unknown>;
-  /** The active sheet's own defs (they win over the spreadsheet's). */
-  sheetDefs: Record<string, unknown>;
-  sheetName: string;
-  /** Column refs of the active sheet: a def with the same name is shadowed (spec §3.4). */
-  columnRefs: readonly string[];
+  /** Every sheet with its own defs (they win over the spreadsheet's in that sheet). */
+  sheets: readonly SheetsNamedValuesScope[];
   onChangeBook: (defs: Record<string, unknown>) => void;
-  onChangeSheet: (defs: Record<string, unknown>) => void;
+  onChangeSheet: (sheetId: string, defs: Record<string, unknown>) => void;
   labels?: SheetsLabels;
 };
 
 /**
- * Constants (YCSV defs) in the right-hand panel: the spreadsheet's, then the active
- * sheet's own. Names and values autosave on Enter or blur, like the column settings.
+ * Named values (YCSV defs) as a page in the main area, laid out like Settings and Admin:
+ * a page title, then the spreadsheet's values and each sheet's own. Names and values
+ * autosave on Enter or blur.
  */
-export function SheetsConstants({
+export function SheetsNamedValuesPage({
   bookDefs,
-  sheetDefs,
-  sheetName,
-  columnRefs,
+  sheets,
   onChangeBook,
   onChangeSheet,
   labels = sheetsLabels,
-}: SheetsConstantsProps) {
+}: SheetsNamedValuesPageProps) {
+  const allRefs = sheets.flatMap((sheet) => sheet.columnRefs);
   return (
-    <div className="sheets-constants">
-      <p className="sheets-constants__intro">{labels.constantsIntro}</p>
-      <ConstantsSection
+    <div className="sheets-named-values">
+      <WorkspacePageHeader title={labels.constantsTitle} description={labels.constantsIntro} />
+      <NamedValuesSection
         title={labels.constantsSpreadsheet}
-        icon={<FileSpreadsheet className="size-4" aria-hidden />}
         defs={bookDefs}
-        columnRefs={columnRefs}
+        columnRefs={allRefs}
         onChange={onChangeBook}
         labels={labels}
       />
-      <ConstantsSection
-        title={labels.constantsSheet(sheetName)}
-        description={labels.constantsSheetDescription}
-        icon={<Sheet className="size-4" aria-hidden />}
-        defs={sheetDefs}
-        columnRefs={columnRefs}
-        onChange={onChangeSheet}
-        labels={labels}
-      />
+      {sheets.map((sheet) => (
+        <NamedValuesSection
+          key={sheet.id}
+          title={labels.constantsSheet(sheet.name)}
+          description={labels.constantsSheetDescription}
+          defs={sheet.defs}
+          columnRefs={sheet.columnRefs}
+          onChange={(defs) => onChangeSheet(sheet.id, defs)}
+          labels={labels}
+        />
+      ))}
     </div>
   );
 }
 
-function ConstantsSection({
+function NamedValuesSection({
   title,
   description,
-  icon,
   defs,
   columnRefs,
   onChange,
@@ -75,7 +81,6 @@ function ConstantsSection({
 }: {
   title: string;
   description?: string;
-  icon: ReactNode;
   defs: Record<string, unknown>;
   columnRefs: readonly string[];
   onChange: (defs: Record<string, unknown>) => void;
@@ -89,34 +94,40 @@ function ConstantsSection({
     onChange(out);
   };
   return (
-    <section className="sheets-constants__section" aria-label={title}>
-      <SettingsSectionRow label={title} icon={icon} />
+    <WorkspacePageSection
+      className="sheets-named-values__section"
+      title={title}
+      action={
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Plus aria-hidden />}
+          label={labels.addConstant}
+          onClick={() =>
+            write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
+          }
+        />
+      }
+    >
       {description ? <p className="sheets-constants__hint">{description}</p> : null}
-      {entries.length === 0 ? <p className="sheets-constants__hint">{labels.constantsEmpty}</p> : null}
-      <ul className="sheets-constants__list">
-        {entries.map((entry, index) => (
-          <ConstantRow
-            key={`${index}:${entry.name}`}
-            entry={entry}
-            otherNames={names.filter((_, i) => i !== index)}
-            shadowed={columnRefs.some((ref) => ref.toLowerCase() === entry.name.toLowerCase())}
-            onCommit={(next) => write(entries.map((e, i) => (i === index ? next : e)))}
-            onRemove={() => write(entries.filter((_, i) => i !== index))}
-            labels={labels}
-          />
-        ))}
-      </ul>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="sheets-constants__add"
-        icon={<Plus aria-hidden />}
-        label={labels.addConstant}
-        onClick={() =>
-          write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
-        }
-      />
-    </section>
+      {entries.length === 0 ? (
+        <p className="sheets-constants__hint">{labels.constantsEmpty}</p>
+      ) : (
+        <ul className="sheets-constants__list">
+          {entries.map((entry, index) => (
+            <ConstantRow
+              key={`${index}:${entry.name}`}
+              entry={entry}
+              otherNames={names.filter((_, i) => i !== index)}
+              shadowed={columnRefs.some((ref) => ref.toLowerCase() === entry.name.toLowerCase())}
+              onCommit={(next) => write(entries.map((e, i) => (i === index ? next : e)))}
+              onRemove={() => write(entries.filter((_, i) => i !== index))}
+              labels={labels}
+            />
+          ))}
+        </ul>
+      )}
+    </WorkspacePageSection>
   );
 }
 
@@ -207,7 +218,8 @@ function ConstantRow({
         ) : (
           <TextareaAutosize
             id={valueId}
-            className="sheets-constants__value sheets-constants__value--lines"
+            // The input look (same fill and radius as the one-line fields), grown to its lines.
+            className="input sheets-constants__value sheets-constants__value--lines"
             value={text}
             spellCheck={false}
             minRows={2}
@@ -227,7 +239,9 @@ function ConstantRow({
       {hint ? (
         <p
           id={hintId}
-          className={problem ? "sheets-constants__hint sheets-field-error" : "sheets-constants__hint"}
+          className={
+            problem ? "sheets-constants__hint sheets-field-error" : "sheets-constants__hint"
+          }
         >
           {hint}
         </p>

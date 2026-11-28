@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
+import { Tag } from "lucide-react";
 import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
@@ -18,6 +19,9 @@ export type SheetsSheetNavProps = {
   onEdit: (sheetId: string) => void;
   onMove: (sheetId: string, toIndex: number) => void;
   onDelete: (sheetId: string) => void;
+  /** The named values page is open (no sheet is then the current one). */
+  namedValuesOpen: boolean;
+  onOpenNamedValues: () => void;
   labels?: SheetsLabels;
 };
 
@@ -33,6 +37,8 @@ export function SheetsSheetNav({
   onEdit,
   onMove,
   onDelete,
+  namedValuesOpen,
+  onOpenNamedValues,
   labels = sheetsLabels,
 }: SheetsSheetNavProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -81,18 +87,31 @@ export function SheetsSheetNav({
               blockName="sheets-sheet-nav__row"
               name={sheet.name}
               color=""
-              selected={sheet.id === activeSheetId}
+              selected={!namedValuesOpen && sheet.id === activeSheetId}
               onSelect={() => onSelect(sheet.id)}
               menuItems={menuItems}
               menuLabel={labels.sheetActions(sheet.name)}
               rootProps={{
-                "aria-current": sheet.id === activeSheetId ? "page" : undefined,
+                "aria-current": !namedValuesOpen && sheet.id === activeSheetId ? "page" : undefined,
                 onKeyDown: (event) => onRowKeyDown(event, sheet),
               }}
             />
           );
         })}
       </SidebarSection>
+      {/* Spreadsheet-wide pages under the sheets; they open in the main area. */}
+      <SidebarSection
+        title={labels.spreadsheetSection}
+        items={[
+          {
+            label: labels.panelConstants,
+            icon: <Tag aria-hidden />,
+            selected: namedValuesOpen,
+            "aria-current": namedValuesOpen ? "page" : undefined,
+            onClick: onOpenNamedValues,
+          },
+        ]}
+      />
       <SheetsDeleteSheetDialog
         sheetName={deleting?.name}
         onCancel={() => setDeletingId(null)}

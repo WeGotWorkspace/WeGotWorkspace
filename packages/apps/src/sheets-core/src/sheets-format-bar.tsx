@@ -7,7 +7,6 @@ import {
   ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
-  Baseline,
   Italic,
   PaintBucket,
   Snowflake,
@@ -28,6 +27,7 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
+import { SwatchColorPicker } from "@/ui/swatch-color-picker";
 import { FILL_COLORS, TEXT_COLORS } from "./sheets-colors";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
 
@@ -171,8 +171,8 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
 
   /** None / Automatic, the palette, and a colour from the file that is not in it. */
   const colorItems = (
-    field: "fill" | "color",
-    palette: typeof FILL_COLORS,
+    field: "color",
+    palette: typeof TEXT_COLORS,
     noneLabel: string,
   ): DropdownMenuEntry[] => {
     const current = state.style[field];
@@ -276,22 +276,26 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         onClick={() => commands.toggleStyle("underline")}
       />
       <FormatBarSeparator />
-      <DropdownMenu
-        trigger={
-          <FormatBarMenuButton
-            size={SIZE}
-            label={labels.fillColor}
-            icon={<ColorIcon icon={<PaintBucket aria-hidden />} hex={state.style.fill} />}
-          />
-        }
-        items={colorItems("fill", FILL_COLORS, labels.noFill)}
-      />
+      <SwatchColorPicker
+        value={state.style.fill ?? ""}
+        onChange={(hex) => commands.setColor("fill", hex)}
+        colorLabel={labels.fillColor}
+        swatches={FILL_COLORS.map((entry) => entry.hex)}
+        clear={{ label: labels.noFill, onClear: () => commands.setColor("fill", undefined) }}
+        align="start"
+      >
+        <FormatBarMenuButton
+          size={SIZE}
+          label={labels.fillColor}
+          icon={<ColorIcon icon={<PaintBucket aria-hidden />} hex={state.style.fill} />}
+        />
+      </SwatchColorPicker>
       <DropdownMenu
         trigger={
           <FormatBarMenuButton
             size={SIZE}
             label={labels.textColor}
-            icon={<ColorIcon icon={<Baseline aria-hidden />} hex={state.style.color} />}
+            icon={<ColorIcon icon={<LetterA />} hex={state.style.color} />}
           />
         }
         items={colorItems("color", TEXT_COLORS, labels.automaticColor)}
@@ -300,7 +304,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         size={SIZE}
         toggle
         label={labels.border}
-        icon={<Square aria-hidden />}
+        icon={<Square aria-hidden className="sheets-format-bar__border-icon" />}
         active={Boolean(state.style.border)}
         onClick={() => commands.toggleStyle("border")}
       />
@@ -390,5 +394,25 @@ function ColorIcon({ icon, hex }: { icon: ReactNode; hex: string | undefined }) 
         data-empty={hex ? undefined : "true"}
       />
     </span>
+  );
+}
+
+/** Lucide's Baseline without its underline: the colour bar under it does that job. */
+function LetterA() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      // Shifted down 2: without the underline the letter would sit high in the box.
+      viewBox="0 -2 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="m6 16 6-12 6 12" />
+      <path d="M8 12h8" />
+    </svg>
   );
 }

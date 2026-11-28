@@ -346,8 +346,9 @@
 .sx-cell.is-underline {
   text-decoration: underline;
 }
+/* The border takes the text colour (currentColor), set or not. */
 .sx-cell.is-border {
-  box-shadow: inset 0 0 0 1px var(--sx-fg);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .sx-cell.is-num {

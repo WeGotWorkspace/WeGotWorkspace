@@ -59,6 +59,12 @@
   @apply mx-0 flex min-h-0 w-full max-w-none flex-1 flex-col px-0 py-0;
 }
 
+/* The named values page: the Settings / Admin page width and padding, scrolling itself. */
+.sheets-workspace .workspace-app-layout__main-content:has(> .sheets-named-values) {
+  @apply mx-auto block overflow-y-auto px-8 py-12;
+  max-width: 56rem;
+}
+
 /* Main column: chrome band, the paper with the grid, the stats footer. */
 .sheets-workspace__editor {
   @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
@@ -205,20 +211,31 @@
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
 }
+/* The icon keeps the slot's size; the colour bar sits just under it. */
 .sheets-color-icon {
   position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
+  display: flex;
+  line-height: 0;
+}
+.sheets-color-icon > svg {
+  width: var(--button-icon-size, 1rem);
+  height: var(--button-icon-size, 1rem);
 }
 .sheets-color-icon__bar {
-  width: 1rem;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
   height: 3px;
-  margin-top: 1px;
   border-radius: 1px;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 }
 .sheets-color-icon__bar[data-empty="true"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Lucide's square fills its whole box: a touch smaller so it weighs like B / I / U. */
+.sheets-format-bar__border-icon {
+  transform: scale(0.82);
 }

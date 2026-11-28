@@ -4,6 +4,7 @@ export const sheetsLabels = {
   untitled: "Untitled spreadsheet",
   // Sheet navigation (left sidebar)
   sheetsSection: "Sheets",
+  spreadsheetSection: "Spreadsheet",
   addSheet: "Add sheet",
   sheetActions: (name: string) => `Actions for ${name}`,
   editSheetMenu: "Edit…",
@@ -28,8 +29,6 @@ export const sheetsLabels = {
   // Settings panel (right sidebar)
   settingsTitle: "Column settings",
   closeSettings: "Close settings panel",
-  panelSwitchAria: "Show in the panel",
-  panelColumn: "Column",
   panelConstants: "Named values",
   constantsTitle: "Named values",
   constantsIntro: "Values with a name that formulas use, such as =prijs*(1+korting).",
@@ -45,7 +44,7 @@ export const sheetsLabels = {
   constantNameEmpty: "Give the value a name.",
   constantNameInvalid: "Use letters, digits and _ only, starting with a letter or _.",
   constantNameTaken: "Another named value here has this name.",
-  constantShadowed: "A column has this name: formulas in this sheet use the column.",
+  constantShadowed: "A column has this name: formulas in that sheet use the column.",
   constantMappingHint: "One key: label per line (a dropdown source).",
   constantListHint: "One item per line.",
   columnSection: (name: string) => `Column “${name}”`,

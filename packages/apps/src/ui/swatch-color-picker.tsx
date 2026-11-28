@@ -12,6 +12,9 @@ export type SwatchColorPickerProps = {
   onChange: (color: string) => void;
   colorLabel: string;
   swatches: readonly string[];
+  /** A first "no colour" swatch (a cell fill can be none); selected while `value` is "". */
+  clear?: { label: string; onClear: () => void };
+  align?: "start" | "center" | "end";
   children: ReactElement;
 };
 
@@ -24,6 +27,8 @@ export function SwatchColorPicker({
   onChange,
   colorLabel,
   swatches,
+  clear,
+  align = "end",
   children,
 }: SwatchColorPickerProps) {
   const [open, setOpen] = useState(false);
@@ -72,7 +77,7 @@ export function SwatchColorPicker({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>{children}</PopoverTrigger>
         <PopoverContent
-          align="end"
+          align={align}
           className="swatch-color-picker__content"
           onPointerDownOutside={preventDialogDismissForNestedLayer}
           onFocusOutside={preventDialogDismissForNestedLayer}
@@ -86,8 +91,24 @@ export function SwatchColorPicker({
             <span id={colorLabelId} className="sr-only">
               {colorLabel}
             </span>
+            {clear ? (
+              <button
+                type="button"
+                className={cn(
+                  "swatch-color-picker__swatch swatch-color-picker__swatch--clear",
+                  value === "" && "swatch-color-picker__swatch--selected",
+                )}
+                aria-label={clear.label}
+                aria-checked={value === ""}
+                role="radio"
+                onClick={() => {
+                  clear.onClear();
+                  setOpen(false);
+                }}
+              />
+            ) : null}
             {swatches.map((swatch) => {
-              const selected = selectedColor.toLowerCase() === swatch.toLowerCase();
+              const selected = value !== "" && selectedColor.toLowerCase() === swatch.toLowerCase();
               return (
                 <button
                   key={swatch}

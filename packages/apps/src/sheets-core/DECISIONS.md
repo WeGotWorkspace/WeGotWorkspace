@@ -138,3 +138,13 @@ the Docs-like shell of the first pass.
   the cell override or column style; a conditional `IF(...)` fill from the file is kept
   but not drawn yet. Colours are vars on the cell so the selection wash still wins. Fills
   are soft light colours; dark mode is not tuned yet.
+- **Named values page.** Not in the right panel any more (too cramped): a "Spreadsheet"
+  section under Sheets in the left sidebar opens a page in the main area on the Settings /
+  Admin layout (page title, one section per scope: the spreadsheet, then each sheet, add
+  button at the section's end). The right panel is column settings only again.
+- **Fill picker, border colour.** Fill uses the shared `SwatchColorPicker` (calendar,
+  projects, task lists), now with an optional "no colour" swatch; the swatches are the
+  soft fill palette so text stays readable. Text colour stays a dropdown. The border
+  follows the text colour (`currentColor`); the spec only says the renderer picks the
+  thickness. The text colour icon is an A without Lucide's underline (the colour bar is
+  the underline).

@@ -44,10 +44,8 @@ import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
-import {
-  SheetsSettingsPanel,
-  type SheetsPanelMode,
-} from "@/sheets-core/src/sheets-settings-panel";
+import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
+import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
@@ -93,7 +91,11 @@ const text = (value: unknown): string | undefined =>
 const FLOAT_QUERY = "(min-width: 768px)";
 const PILL_GAP = 12;
 
-function useFloatingChromeInset(chromeRef: RefObject<HTMLDivElement | null>): number {
+function useFloatingChromeInset(
+  chromeRef: RefObject<HTMLDivElement | null>,
+  /** Changes when the chrome remounts (back from the named values page): measure again. */
+  mountKey: unknown,
+): number {
   const [inset, setInset] = useState(0);
   useLayoutEffect(() => {
     const chrome = chromeRef.current;
@@ -109,7 +111,7 @@ function useFloatingChromeInset(chromeRef: RefObject<HTMLDivElement | null>): nu
       observer.disconnect();
       media.removeEventListener("change", measure);
     };
-  }, [chromeRef]);
+  }, [chromeRef, mountKey]);
   return inset;
 }
 
@@ -142,11 +144,12 @@ export function SheetsWorkspace({
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
-  const [panelMode, setPanelMode] = useState<SheetsPanelMode>("column");
+  /** The main area shows the grid, or the named values page (from the sidebar). */
+  const [page, setPage] = useState<"sheet" | "names">("sheet");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
-  const chromeInset = useFloatingChromeInset(chromeRef);
+  const chromeInset = useFloatingChromeInset(chromeRef, page);
   const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
   const openShortcuts = useCallback(() => {
     focusBeforeShortcuts.current = document.activeElement as HTMLElement | null;
@@ -175,6 +178,7 @@ export function SheetsWorkspace({
   }, [openShortcuts]);
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
+    setPage("sheet");
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
@@ -255,6 +259,8 @@ export function SheetsWorkspace({
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
               }}
               onDelete={(sheetId) => deleteSheet(doc, sheetId)}
+              namedValuesOpen={page === "names"}
+              onOpenNamedValues={() => setPage("names")}
               labels={labels}
             />
           </AppSidebar>
@@ -262,20 +268,10 @@ export function SheetsWorkspace({
         panel={
           <div
             className="workspace-app-layout__panel sheets-workspace__settings"
-            data-open={settingsOpen ? "true" : "false"}
-            inert={!settingsOpen}
+            data-open={settingsOpen && page === "sheet" ? "true" : "false"}
+            inert={!settingsOpen || page !== "sheet"}
           >
             <SheetsSettingsPanel
-              mode={panelMode}
-              onModeChange={setPanelMode}
-              constants={{
-                bookDefs: plainDefs(bookOf(doc).get("defs")),
-                sheetDefs: plainDefs(view?.meta.get("defs")),
-                sheetName: view?.name ?? activeId,
-                columnRefs: view?.columns.map((column) => column.ref) ?? [],
-                onChangeBook: (defs) => setBookDefs(doc, defs),
-                onChangeSheet: (defs) => setSheetDefs({ doc, id: activeId }, defs),
-              }}
               column={state.column}
               onChangeColumn={(colId, patch) =>
                 updateColumns({ doc, id: activeId }, [colId], patch)
@@ -310,68 +306,88 @@ export function SheetsWorkspace({
                   aria-haspopup="dialog"
                   onClick={openShortcuts}
                 />
-                <IconButton
-                  label={labels.settingsToggle}
-                  icon={<SlidersHorizontal aria-hidden />}
-                  variant="outline"
-                  active={settingsOpen}
-                  aria-pressed={settingsOpen}
-                  onClick={() => setSettingsOpen((open) => !open)}
-                />
+                {page === "sheet" ? (
+                  <IconButton
+                    label={labels.settingsToggle}
+                    icon={<SlidersHorizontal aria-hidden />}
+                    variant="outline"
+                    active={settingsOpen}
+                    aria-pressed={settingsOpen}
+                    onClick={() => setSettingsOpen((open) => !open)}
+                  />
+                ) : null}
               </>
             }
           />
         }
         main={
-          <div
-            ref={editorRef}
-            className="sheets-workspace__editor"
-            onKeyDownCapture={onEditorKeyDown}
-          >
-            <div ref={chromeRef} className="sheets-workspace__chrome">
-              <SheetsFormatBar state={state} commands={commands} labels={labels} />
-            </div>
-            <div className="sheets-workspace__paper">
-              <SheetGrid
-                key={activeId}
-                book={book}
-                sheetId={activeId}
-                values={values}
-                undo={undo}
-                onStepElsewhere={onStepElsewhere}
-                initialSel={active.id === activeId ? active.sel : undefined}
-                onSelectionChange={setSelection}
-                onStatusChange={setStatus}
-                showStatus={false}
-                awareness={awareness}
-                user={user}
-                focusModel={focusModel}
-                touchVariant={touchVariant}
-                topInset={chromeInset}
-                autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
+          page === "names" ? (
+            <SheetsNamedValuesPage
+              bookDefs={plainDefs(bookOf(doc).get("defs"))}
+              sheets={ids.map((id) => {
+                const sheetView = book.view(id);
+                return {
+                  id,
+                  name: sheetView?.name ?? id,
+                  defs: plainDefs(sheetView?.meta.get("defs")),
+                  columnRefs: sheetView?.columns.map((column) => column.ref) ?? [],
+                };
+              })}
+              onChangeBook={(defs) => setBookDefs(doc, defs)}
+              onChangeSheet={(sheetId, defs) => setSheetDefs({ doc, id: sheetId }, defs)}
+              labels={labels}
+            />
+          ) : (
+            <div
+              ref={editorRef}
+              className="sheets-workspace__editor"
+              onKeyDownCapture={onEditorKeyDown}
+            >
+              <div ref={chromeRef} className="sheets-workspace__chrome">
+                <SheetsFormatBar state={state} commands={commands} labels={labels} />
+              </div>
+              <div className="sheets-workspace__paper">
+                <SheetGrid
+                  key={activeId}
+                  book={book}
+                  sheetId={activeId}
+                  values={values}
+                  undo={undo}
+                  onStepElsewhere={onStepElsewhere}
+                  initialSel={active.id === activeId ? active.sel : undefined}
+                  onSelectionChange={setSelection}
+                  onStatusChange={setStatus}
+                  showStatus={false}
+                  awareness={awareness}
+                  user={user}
+                  focusModel={focusModel}
+                  touchVariant={touchVariant}
+                  topInset={chromeInset}
+                  autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
+                />
+              </div>
+              <WorkspaceDetailFooter
+                className="sheets-workspace__footer"
+                tags={
+                  <>
+                    <Tag label={labels.rowsTag(rowCount)} />
+                    <Tag label={labels.columnsTag(view.columns.length)} />
+                    {status.count > 1 ? (
+                      <>
+                        {status.nums > 0 ? (
+                          <Tag label={labels.sumTag(number.format(status.sum))} />
+                        ) : null}
+                        {status.nums > 0 ? (
+                          <Tag label={labels.averageTag(number.format(status.sum / status.nums))} />
+                        ) : null}
+                        <Tag label={labels.countTag(status.count)} />
+                      </>
+                    ) : null}
+                  </>
+                }
               />
             </div>
-            <WorkspaceDetailFooter
-              className="sheets-workspace__footer"
-              tags={
-                <>
-                  <Tag label={labels.rowsTag(rowCount)} />
-                  <Tag label={labels.columnsTag(view.columns.length)} />
-                  {status.count > 1 ? (
-                    <>
-                      {status.nums > 0 ? (
-                        <Tag label={labels.sumTag(number.format(status.sum))} />
-                      ) : null}
-                      {status.nums > 0 ? (
-                        <Tag label={labels.averageTag(number.format(status.sum / status.nums))} />
-                      ) : null}
-                      <Tag label={labels.countTag(status.count)} />
-                    </>
-                  ) : null}
-                </>
-              }
-            />
-          </div>
+          )
         }
       />
       <RenameFileDialog
