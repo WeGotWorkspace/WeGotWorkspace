@@ -209,17 +209,13 @@ function nameHint(
   return shadowed ? labels.constantShadowed : null;
 }
 
-/** Group header: the name, then the add button and the menu at the end. */
+/** Group header: the name, the menu at the end (the empty last row adds items). */
 function GroupHead({
   title,
-  addLabel,
-  onAdd,
   menu,
   error,
 }: {
   title: ReactNode;
-  addLabel: string;
-  onAdd: () => void;
   menu?: ReactNode;
   error?: { id: string; text: string | null; problem: boolean };
 }) {
@@ -227,16 +223,7 @@ function GroupHead({
     <>
       <header className="sheets-defs__head">
         {title}
-        <span className="sheets-defs__head-end">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus aria-hidden />}
-            label={addLabel}
-            onClick={onAdd}
-          />
-          {menu}
-        </span>
+        <span className="sheets-defs__head-end">{menu}</span>
       </header>
       {error?.text ? (
         <p
@@ -565,8 +552,6 @@ function ListGroup({
             onCommit={(next) => (problem ? setDraftName(name) : onChange(next.trim(), value))}
           />
         }
-        addLabel={labels.addOption}
-        onAdd={() => newRef.current?.focus()}
         error={{ id: hintId, text: hint, problem: Boolean(problem) }}
         menu={
           <RowMenu

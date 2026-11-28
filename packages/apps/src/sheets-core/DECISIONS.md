@@ -324,3 +324,4 @@ rows (the panel divider colour) instead of rounded hover blocks. The usage count
 the warning wash when cells use it (Wouter: it should warn before a delete), the neutral chip when "Unused".
 Then: the formula form (`=categorieën.[key]`) and the option count left the list header
 (Wouter: noise). A list header is its name, Add option and the menu.
+And no "Add option" button in a list header: the empty last row is how you add one.

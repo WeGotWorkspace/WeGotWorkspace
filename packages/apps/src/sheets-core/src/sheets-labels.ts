@@ -38,7 +38,6 @@ export const sheetsLabels = {
   listsEmpty: "No lists yet.",
   listName: "List name",
   newList: "New list",
-  addOption: "Add option",
   newOption: "New option…",
   newOptionIn: (list: string) => `New option in ${list}`,
   newValue: "New value…",
