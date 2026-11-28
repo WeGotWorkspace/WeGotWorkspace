@@ -53,3 +53,11 @@
 
 /* Constants: name | value | remove per row, a quiet hint under it. */
 
+
+/* A narrow pane with short captions and compact controls: caption two thirds, control one
+   third (the dialog norm's split the other way round). Phones keep the one-column fold. */
+@media (min-width: 768px) {
+  .sheets-settings-panel .field-label-row--inline {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}

@@ -122,7 +122,7 @@ export function SheetsColumnSettings({
   const currency = column.currency ?? "EUR";
   const Icon = type === "currency" ? null : TYPE_ICONS[type];
   const digitOptions = [
-    { value: "auto", label: `${labels.decimalsAuto} (${autoDigits(type, currency)})` },
+    { value: "auto", label: `${labels.decimalsAutomatic} (${autoDigits(type, currency)})` },
     ...DIGIT_OPTIONS.slice(1),
   ];
 
