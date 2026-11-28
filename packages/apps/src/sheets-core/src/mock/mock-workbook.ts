@@ -50,13 +50,9 @@ export function mockWorkbookText(rowCount = 3000): string {
   return `---
 ycsv_version: 1
 name: Begroting 2027
-description: Inkoop en marges per kwartaal.
-author: Finance team
-locale: nl-NL
 sheets:
   - ref: producten
     name: Producten
-    tab_color: "#16853b"
     frozen_rows: 1
     columns:
       - ref: product
@@ -68,7 +64,6 @@ sheets:
       - ref: prijs
         type: currency
         currency: EUR
-        locale: nl-NL
         validate:
           range:
             min: 0
@@ -83,31 +78,25 @@ sheets:
       - ref: totaal
         type: currency
         currency: EUR
-        locale: nl-NL
         style:
           bold: true
       - ref: besteld
         type: date
-        locale: nl-NL
   - ref: kwartalen
     name: Kwartalen
-    tab_color: "#0045ff"
     columns:
       - ref: kwartaal
       - ref: omzet
         type: currency
         currency: EUR
-        locale: nl-NL
         maximumFractionDigits: 0
       - ref: kosten
         type: currency
         currency: EUR
-        locale: nl-NL
         maximumFractionDigits: 0
       - ref: marge
         type: currency
         currency: EUR
-        locale: nl-NL
         maximumFractionDigits: 0
       - ref: "Marge %"
         type: percent
@@ -115,7 +104,6 @@ sheets:
         maximumFractionDigits: 1
   - ref: categorieën
     name: Categorieën
-    tab_color: "#0b3d1b"
     columns:
       - ref: id
       - ref: label

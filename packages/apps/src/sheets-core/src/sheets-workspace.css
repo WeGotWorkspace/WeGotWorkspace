@@ -128,3 +128,11 @@
   background: transparent;
   color: inherit;
 }
+
+/* Sheets dialogs (rename, sheet settings) carry the app's accent, as `.docs-dialog-surface`. */
+.sheets-dialog-surface {
+  --workspace-accent: var(--scheme-ink);
+  --color-emerald: var(--workspace-accent);
+  --workspace-icon-surface: var(--color-we-got-brat);
+  --workspace-icon-foreground: var(--color-we-got-soft);
+}

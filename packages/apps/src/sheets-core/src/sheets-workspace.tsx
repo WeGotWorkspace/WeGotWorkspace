@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Keyboard, SlidersHorizontal } from "lucide-react";
+import { Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { IconButton } from "@/button/src/button";
+import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
@@ -31,7 +32,8 @@ import {
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { SheetsSettingsPanel, type WorkbookMeta } from "@/sheets-core/src/sheets-settings-panel";
+import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
+import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
@@ -137,20 +139,28 @@ export function SheetsWorkspace({
 
   const navItems: SheetsNavItem[] = ids.map((id) => {
     const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id, tabColor: text(sheetView?.meta.get("tab_color")) };
+    return { id, name: sheetView?.name ?? id };
   });
-  const bookMap = bookOf(doc);
-  const meta: WorkbookMeta = {
-    title: text(bookMap.get("name")) ?? labels.untitled,
-    description: text(bookMap.get("description")),
-    author: text(bookMap.get("author")),
-    locale: text(bookMap.get("locale")),
-  };
+  // The workbook's `name` is the document name (header + file name, renamed like a Doc).
+  const title = text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
-  const number = useMemo(
-    () => new Intl.NumberFormat(meta.locale, { maximumFractionDigits: 2 }),
-    [meta.locale],
-  );
+  // Number and date formatting follow the browser; a suite-wide locale setting comes later.
+  const number = useMemo(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }), []);
+
+  const [renameDraft, setRenameDraft] = useState<string | null>(null);
+  const submitRename = () => {
+    const next = renameDraft?.trim();
+    if (next) setBookField(doc, "name", next);
+    setRenameDraft(null);
+  };
+
+  const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
+  const editingView = editingSheetId ? book.view(editingSheetId) : undefined;
+  const changeSheet = (sheetId: string, patch: SheetSettingsPatch) => {
+    if (patch.name !== undefined) setSheetField(doc, sheetId, "name", patch.name);
+    if (patch.ref !== undefined) renameSheet(doc, sheetId, patch.ref);
+    if (patch.frozenRows !== undefined) setFrozenRows({ doc, id: sheetId }, patch.frozenRows);
+  };
 
   // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -188,7 +198,7 @@ export function SheetsWorkspace({
               activeSheetId={activeId}
               onSelect={(sheetId) => selectSheet(sheetId)}
               onAdd={() => selectSheet(addSheet(doc))}
-              onRename={(sheetId, name) => setSheetField(doc, sheetId, "name", name)}
+              onEdit={setEditingSheetId}
               onMove={(sheetId, toIndex) => {
                 const others = ids.filter((id) => id !== sheetId);
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
@@ -205,26 +215,7 @@ export function SheetsWorkspace({
             inert={!settingsOpen}
           >
             <SheetsSettingsPanel
-              meta={meta}
-              sheet={{
-                name: view.name,
-                ref: view.ref,
-                frozenRows: state.frozenRows,
-                rowCount,
-                tabColor: text(view.meta.get("tab_color")),
-              }}
               column={state.column}
-              onChangeMeta={(patch) => {
-                for (const [key, value] of Object.entries(patch))
-                  setBookField(doc, key === "title" ? "name" : key, value);
-              }}
-              onChangeSheet={(patch) => {
-                if (patch.name !== undefined) setSheetField(doc, activeId, "name", patch.name);
-                if (patch.ref !== undefined) renameSheet(doc, activeId, patch.ref);
-                if (patch.frozenRows !== undefined)
-                  setFrozenRows({ doc, id: activeId }, patch.frozenRows);
-                if ("tabColor" in patch) setSheetField(doc, activeId, "tab_color", patch.tabColor);
-              }}
               onChangeColumn={(colId, patch) =>
                 updateColumns({ doc, id: activeId }, [colId], patch)
               }
@@ -235,9 +226,20 @@ export function SheetsWorkspace({
         }
         mainHeader={
           <ViewHeader
-            title={meta.title}
+            title={title}
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
+            // Rename sits on the name it changes, as in Docs.
+            titleSuffix={
+              <IconButton
+                label={labels.renameWorkbook}
+                icon={<Pencil />}
+                size="sm"
+                variant="outline"
+                className="sheets-workspace__rename"
+                onClick={() => setRenameDraft(title)}
+              />
+            }
             actions={
               <>
                 <IconButton
@@ -309,6 +311,38 @@ export function SheetsWorkspace({
             />
           </div>
         }
+      />
+      <RenameFileDialog
+        open={renameDraft !== null}
+        title={labels.renameWorkbookTitle}
+        description={labels.renameWorkbookDescription}
+        placeholder={labels.renameWorkbookTitle}
+        cancelLabel={labels.cancel}
+        confirmLabel={labels.renameWorkbookConfirm}
+        baseName={renameDraft ?? ""}
+        onBaseNameChange={setRenameDraft}
+        extension=".ycsv"
+        surfaceClassName="sheets-dialog-surface"
+        onClose={() => setRenameDraft(null)}
+        onSubmit={submitRename}
+      />
+      <SheetsSheetDialog
+        sheet={
+          editingSheetId && editingView
+            ? {
+                id: editingSheetId,
+                name: editingView.name,
+                ref: editingView.ref,
+                frozenRows: Number(editingView.meta.get("frozen_rows") ?? 0),
+                rowCount: editingView.rowIds.length,
+              }
+            : undefined
+        }
+        canDelete={ids.length > 1}
+        onChange={changeSheet}
+        onDelete={(sheetId) => deleteSheet(doc, sheetId)}
+        onClose={() => setEditingSheetId(null)}
+        labels={labels}
       />
       <SheetsShortcutsDialog
         open={shortcutsOpen}

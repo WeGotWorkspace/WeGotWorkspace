@@ -48,7 +48,7 @@ export function formatValue(value: Value, col: FormatColumn): string {
     const d = digits(col);
     const dKey = `${d.minimumFractionDigits ?? ""}|${d.maximumFractionDigits ?? ""}`;
     if (col.type === "currency") {
-      const locale = col.locale ?? "nl-NL";
+      const locale = col.locale;
       const currency = col.currency ?? "EUR";
       return fmt(
         `currency|${locale}|${currency}|${dKey}`,

@@ -36,6 +36,7 @@
 :where(.meet-workspace--split),
 :where(.admin-dialog-surface),
 :where(.docs-dialog-surface),
+:where(.sheets-dialog-surface),
 :where(.notes-dialog-surface),
 :where(.tasks-dialog-surface),
 :where(.calendar-dialog-surface),

@@ -1,7 +1,15 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { addSheet, deleteSheet, moveSheet, setSheetField } from "@/sheets-core/src/model/ops";
+import {
+  addSheet,
+  deleteSheet,
+  moveSheet,
+  renameSheet,
+  setFrozenRows,
+  setSheetField,
+} from "@/sheets-core/src/model/ops";
+import { SheetsSheetDialog } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { SheetsStoryScope, useMockDoc } from "./sheets-story-scope";
@@ -11,11 +19,9 @@ function SheetsSheetNavHarness() {
   const { book } = useSheetsBook(doc);
   const ids = book.sheetIds();
   const [active, setActive] = useState(ids[0]!);
-  const sheets = ids.map((id) => {
-    const view = book.view(id);
-    const color = view?.meta.get("tab_color");
-    return { id, name: view?.name ?? id, tabColor: typeof color === "string" ? color : undefined };
-  });
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingView = editing ? book.view(editing) : undefined;
+  const sheets = ids.map((id) => ({ id, name: book.view(id)?.name ?? id }));
   return (
     <SheetsStoryScope className="w-72 p-3">
       <SheetsSheetNav
@@ -23,9 +29,30 @@ function SheetsSheetNavHarness() {
         activeSheetId={active}
         onSelect={setActive}
         onAdd={() => setActive(addSheet(doc))}
-        onRename={(id, name) => setSheetField(doc, id, "name", name)}
+        onEdit={setEditing}
         onMove={(id, to) => moveSheet(doc, id, ids.filter((other) => other !== id)[to] ?? null)}
         onDelete={(id) => deleteSheet(doc, id)}
+      />
+      <SheetsSheetDialog
+        sheet={
+          editing && editingView
+            ? {
+                id: editing,
+                name: editingView.name,
+                ref: editingView.ref,
+                frozenRows: Number(editingView.meta.get("frozen_rows") ?? 0),
+                rowCount: editingView.rowIds.length,
+              }
+            : undefined
+        }
+        canDelete={ids.length > 1}
+        onChange={(id, patch) => {
+          if (patch.name !== undefined) setSheetField(doc, id, "name", patch.name);
+          if (patch.ref !== undefined) renameSheet(doc, id, patch.ref);
+          if (patch.frozenRows !== undefined) setFrozenRows({ doc, id }, patch.frozenRows);
+        }}
+        onDelete={(id) => deleteSheet(doc, id)}
+        onClose={() => setEditing(null)}
       />
     </SheetsStoryScope>
   );
@@ -40,13 +67,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof SheetsSheetNavHarness>;
 
-/** Three sheets, the first active; each row has a colour dot and an actions menu. */
+/** Three sheets, the first active; hover a row for its pencil and move menu. */
 export const Default: Story = {};
 
-/** Pick a sheet, add one, rename it with F2. */
-export const AddAndRename: Story = {
+/** Pick a sheet, add one, F2 opens its dialog: the name autosaves, Done closes. */
+export const AddAndEdit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(canvas.getByRole("button", { name: "Kwartalen" }));
     await expect(canvas.getByRole("button", { name: "Kwartalen" }).closest("li")).toHaveAttribute(
       "aria-current",
@@ -56,12 +84,29 @@ export const AddAndRename: Story = {
     const added = await canvas.findByRole("button", { name: "sheet4" });
     added.focus();
     await userEvent.keyboard("{F2}");
-    const field = await canvas.findByRole("textbox", { name: "Rename sheet4" });
+    const dialog = await body.findByRole("dialog", { name: "Sheet settings" });
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
     await userEvent.clear(field);
     await userEvent.type(field, "Prognose{Enter}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Prognose" })).toBeInTheDocument(),
     );
+  },
+};
+
+/** The pencil on a row opens the same dialog; frozen rows autosave to the sheet. */
+export const EditFromPencil: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Producten" }));
+    const dialog = await body.findByRole("dialog", { name: "Sheet settings" });
+    const frozen = within(dialog).getByRole("spinbutton", { name: "Frozen rows" });
+    await expect(frozen).toHaveValue(1);
+    await userEvent.clear(frozen);
+    await userEvent.type(frozen, "3{Enter}");
+    await waitFor(() => expect(frozen).toHaveValue(3));
   },
 };
 
