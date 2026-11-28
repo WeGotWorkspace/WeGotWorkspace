@@ -34,6 +34,7 @@ import {
   refHighlights,
   refText,
   REF_COLORS,
+  type Suggestion,
   segments,
   signatureAt,
   suggest,
@@ -369,7 +370,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
           width: rowHeadW,
           height: rowH,
           zIndex: headHandle ? 3 : 2,
-          background: "var(--sx-head-bg)",
+          // Background in CSS (.sx-rowhead): inline it would beat the selected state.
           borderRight: "1px solid var(--sx-line-strong)",
         }}
       >
@@ -515,6 +516,8 @@ export function SheetGrid({
     null,
   );
   const [acIndex, setAcIndex] = useState(0);
+  /** An item was chosen with the arrows (a passive list then takes Enter / Tab). */
+  const [acPicked, setAcPicked] = useState(false);
   const [acDismissed, setAcDismissed] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ axis: "row" | "col"; index: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -1054,6 +1057,9 @@ export function SheetGrid({
     return suggest(edit.draft, edit.caret, columns, defs);
   }, [edit, acDismissed, columns, defs]);
   const sigHelp = useMemo(() => (edit ? signatureAt(edit.draft, edit.caret) : null), [edit]);
+  useEffect(() => {
+    setAcPicked(false);
+  }, [suggestions?.token, suggestions?.passive]);
 
   const pick = useCallback(
     (range: Range, cursor: Cell, anchor: Cell | null) => {
@@ -1912,10 +1918,16 @@ export function SheetGrid({
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const n = ac.items.length;
-        setAcIndex((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+        // The first arrow on an unasked-for list picks its first item.
+        if (ac.passive && !acPicked) setAcIndex(e.key === "ArrowDown" ? 0 : n - 1);
+        else setAcIndex((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+        setAcPicked(true);
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      if (
+        (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) &&
+        (!ac.passive || acPicked)
+      ) {
         e.preventDefault();
         acceptSuggestion(Math.min(acIndex, ac.items.length - 1));
         return;
@@ -3072,6 +3084,28 @@ export function SheetGrid({
       });
   const isFormula = !!edit && edit.draft.startsWith("=");
   const acId = `${gridId}-ac`;
+  // A suggestion is coloured like its token in the cell; a column wears the colour its
+  // ref gets once inserted.
+  const acRefColor = (ref: string) => {
+    const keys = new Map<string, number>();
+    for (const seg of segs)
+      if (seg.kind === "ref") keys.set(seg.text.replaceAll("$", "").toLowerCase(), seg.color);
+    return keys.get(ref.toLowerCase()) ?? keys.size % REF_COLORS.length;
+  };
+  const optionLabel = (item: Suggestion) => (
+    <span
+      className={`sx-option-label ${
+        item.kind === "fn" ? "sx-t-fn" : item.kind === "def" ? "sx-t-name" : "sx-t-ref"
+      }`}
+      style={item.kind === "col" ? { color: REF_COLORS[acRefColor(item.insert)] } : undefined}
+    >
+      {item.label}
+    </span>
+  );
+  // Arrowing through a long list keeps the chosen item in view.
+  useEffect(() => {
+    document.getElementById(`${acId}-${acIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [acId, acIndex, acPicked]);
 
   const segClass = (seg: Segment) => {
     if (seg.kind === "name") {
@@ -3170,7 +3204,7 @@ export function SheetGrid({
         : {
             left: inputBox.left,
             top: inputBox.top + rowH + 4,
-            maxHeight: coarse ? Math.max(132, roomBelow - 8) : undefined,
+            maxHeight: coarse ? Math.max(132, roomBelow - 8) : 288,
           };
 
   // Variant B callout after a handle drag: the iOS-style edit menu, at the selection.
@@ -3293,7 +3327,7 @@ export function SheetGrid({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => acceptSuggestion(i)}
                 >
-                  <span className="sx-option-label">{item.label}</span>
+                  {optionLabel(item)}
                 </div>
               ))}
             </div>
@@ -3667,14 +3701,17 @@ export function SheetGrid({
                 key={`${item.kind}${item.label}`}
                 id={`${acId}-${i}`}
                 role="option"
-                aria-selected={i === Math.min(acIndex, suggestions.items.length - 1)}
+                aria-selected={
+                  (!suggestions.passive || acPicked) &&
+                  i === Math.min(acIndex, suggestions.items.length - 1)
+                }
                 className="sx-option"
                 onClick={() => acceptSuggestion(i)}
               >
                 <span className="sx-option-kind">
                   {item.kind === "fn" ? "fx" : item.kind === "col" ? "col" : "def"}
                 </span>
-                <span className="sx-option-label">{item.label}</span>
+                {optionLabel(item)}
                 <span className="sx-option-detail">{item.detail}</span>
               </div>
             ))}

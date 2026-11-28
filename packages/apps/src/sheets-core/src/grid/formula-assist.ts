@@ -218,14 +218,48 @@ export function tokenBeforeCaret(draft: string, caret: number): string | null {
   return m[0];
 }
 
+/** Functions offered before anything is typed (typing a letter searches all of them). */
+const COMMON_FUNCTIONS = [
+  "SUM",
+  "AVERAGE",
+  "COUNT",
+  "MIN",
+  "MAX",
+  "IF",
+  "ROUND",
+  "SUMIF",
+  "COUNTIF",
+  "VLOOKUP",
+  "CONCATENATE",
+  "TODAY",
+];
+
+/** The caret waits for an operand: right after `=`, `(`, `,`, `;` or an operator. */
+export function operandExpected(draft: string, caret: number): boolean {
+  if (!draft.startsWith("=")) return false;
+  const before = draft.slice(0, caret);
+  if ((before.match(/"/g) ?? []).length % 2 === 1) return false;
+  return /[=(,;+\-*/^&<>]\s*$/.test(before);
+}
+
+export type Suggestions = {
+  token: string;
+  items: Suggestion[];
+  /**
+   * Shown before anything was typed (just after `=`, `(`, …): Enter and Tab still commit
+   * or move unless the user picked an item with the arrow keys.
+   */
+  passive?: boolean;
+};
+
 export function suggest(
   draft: string,
   caret: number,
   columns: { ref: string; name?: string }[],
   defs: Record<string, unknown>,
-): { token: string; items: Suggestion[] } | null {
+): Suggestions | null {
   const token = tokenBeforeCaret(draft, caret);
-  if (!token) return null;
+  if (!token) return operandExpected(draft, caret) ? starters(columns, defs) : null;
   const lower = token.toLowerCase();
   const items: Suggestion[] = [];
   for (const col of columns) {
@@ -273,6 +307,40 @@ export function suggest(
   if (visible.length === 1 && visible[0]?.kind !== "fn" && visible[0]?.insert === token)
     return null;
   return visible.length > 0 ? { token, items: visible } : null;
+}
+
+/** Everything that can start an operand: common functions, the sheet's columns, its constants. */
+function starters(
+  columns: { ref: string; name?: string }[],
+  defs: Record<string, unknown>,
+): Suggestions | null {
+  const items: Suggestion[] = [];
+  for (const name of COMMON_FUNCTIONS) {
+    if (!FUNCTION_NAMES.includes(name)) continue;
+    items.push({
+      kind: "fn",
+      label: name,
+      insert: `${name}(`,
+      detail: signatureOf(name)?.summary ?? "Function",
+    });
+  }
+  for (const col of columns)
+    items.push({
+      kind: "col",
+      label: col.ref,
+      insert: col.ref,
+      detail: col.name && col.name !== col.ref ? `Column · ${col.name}` : "Column",
+    });
+  const walk = (obj: Record<string, unknown>, prefix: string) => {
+    for (const [key, value] of Object.entries(obj)) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (value && typeof value === "object" && !Array.isArray(value))
+        walk(value as Record<string, unknown>, path);
+      else items.push({ kind: "def", label: path, insert: path, detail: `Defined · ${String(value)}` });
+    }
+  };
+  walk(defs, "");
+  return items.length ? { token: "", items, passive: true } : null;
 }
 
 /** The innermost open call around the caret and which argument the caret is in. */

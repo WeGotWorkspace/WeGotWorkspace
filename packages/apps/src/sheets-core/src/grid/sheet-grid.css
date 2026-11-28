@@ -244,6 +244,7 @@
 .sx-rowhead {
   left: 0;
   right: 0;
+  background: var(--sx-head-bg);
   border-bottom: 1px solid var(--sx-line);
   font-variant-numeric: tabular-nums;
 }
@@ -554,8 +555,9 @@
   flex: none;
 }
 
-.sx-option-label {
-  font-weight: 500;
+/* Coloured like the tokens in the cell (sx-t-*), a step bolder to read at a glance. */
+.sx-option-label.sx-option-label {
+  font-weight: 600;
 }
 
 .sx-option-detail {
