@@ -113,7 +113,7 @@ function ConstantsSection({
         icon={<Plus aria-hidden />}
         label={labels.addConstant}
         onClick={() =>
-          write([...entries, { name: freeDefName("constant", names), kind: "scalar", text: "" }])
+          write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
         }
       />
     </section>

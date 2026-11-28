@@ -975,3 +975,22 @@ input.sx-namebox:focus {
     min-width: 0;
   }
 }
+
+/*
+ * topInset: the app floats its chrome over the top of the grid. The formula bar lies over
+ * the scroller's top band (leaving the scrollbar free), so the scroller and its scrollbar
+ * run from the very top; rows scroll under the band and the column header.
+ */
+.sx-bar-slot.is-overlay {
+  position: absolute;
+  left: 0;
+  right: 12px;
+  z-index: 6;
+}
+
+.sx-topband {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--sx-bg);
+}

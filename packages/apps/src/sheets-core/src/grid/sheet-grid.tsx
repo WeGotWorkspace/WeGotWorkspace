@@ -145,6 +145,13 @@ type Props = {
    * "b": A plus draggable range handles (fill moves into the menu).
    */
   touchVariant?: TouchVariant;
+  /**
+   * Space at the top of the scroller, above the column header, that stays put while rows
+   * scroll (the app floats its format pill there). The formula bar is laid over this band
+   * too, so the scroller and its scrollbar run from the very top. Default 0: the bar sits
+   * above the scroller as before.
+   */
+  topInset?: number;
   /** Rows rendered above and below the visible ones. Default: 4, or 12 with a finger. */
   overscan?: number;
   /** Measurement hook (spike 4 harness): called after every committed render. */
@@ -449,9 +456,27 @@ export function SheetGrid({
   remoteWindowMs = 10_000,
   autoFocus = false,
   touchVariant = "a",
+  topInset: chromeInset = 0,
   overscan,
   onRendered,
 }: Props) {
+  // The band over which the formula bar floats (when the app asks for one) and the header.
+  const [barH, setBarH] = useState(0);
+  const topInset = chromeInset > 0 ? chromeInset + barH : 0;
+  /** Scroller top to the bottom of the column header. */
+  const HEAD = topInset + HEADER_H;
+  const headRef = useRef(HEAD);
+  headRef.current = HEAD;
+  const barSlotRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = barSlotRef.current;
+    if (!el || chromeInset <= 0) return;
+    const measure = () => setBarH(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [chromeInset]);
   const cellFocus = focusModel === "cell";
   const doc = book.doc;
   const sheet = useMemo(() => ({ doc, id: sheetId }), [doc, sheetId]);
@@ -580,7 +605,7 @@ export function SheetGrid({
   const liveTop = () => scrollerRef.current?.scrollTop ?? scroll.top;
   const liveLeft = () => scrollerRef.current?.scrollLeft ?? scroll.left;
   const rowTopInView = (r: number, top = liveTop()) =>
-    r < frozen ? HEADER_H + r * rowH : HEADER_H + frozenH + (r - frozen) * rowH - top;
+    r < frozen ? HEAD + r * rowH : HEAD + frozenH + (r - frozen) * rowH - top;
 
   const hitTest = useCallback(
     (clientX: number, clientY: number): Hit | null => {
@@ -592,16 +617,16 @@ export function SheetGrid({
       const contentX = vx + el.scrollLeft - rowHeadW;
       const c = colAt(contentX);
       let r: number;
-      if (vy < HEADER_H) r = -1;
-      else if (vy < HEADER_H + frozenH) r = Math.floor((vy - HEADER_H) / rowH);
-      else r = frozen + Math.floor((vy - HEADER_H - frozenH + el.scrollTop) / rowH);
+      if (vy < HEAD) r = -1;
+      else if (vy < HEAD + frozenH) r = Math.floor((vy - HEAD) / rowH);
+      else r = frozen + Math.floor((vy - HEAD - frozenH + el.scrollTop) / rowH);
       r = Math.max(-1, Math.min(rowCount - 1, r));
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
       return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
     },
-    [colAt, frozen, frozenH, rowCount, rowH, rowHeadW],
+    [HEAD, colAt, frozen, frozenH, rowCount, rowH, rowHeadW],
   );
 
   const scrollIntoView = useCallback(
@@ -615,14 +640,14 @@ export function SheetGrid({
       else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
       if (cell.r >= frozen) {
         const y = (cell.r - frozen) * rowH;
-        const viewH = el.clientHeight - HEADER_H - frozenH;
+        const viewH = el.clientHeight - HEAD - frozenH;
         if (y < el.scrollTop) el.scrollTop = y;
         else if (y + rowH > el.scrollTop + viewH) el.scrollTop = y + rowH - viewH;
       }
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    [frozen, frozenH, lefts, rowH, widths, rowHeadW],
+    [HEAD, frozen, frozenH, lefts, rowH, widths, rowHeadW],
   );
 
   /**
@@ -1754,7 +1779,7 @@ export function SheetGrid({
   };
 
   // ---- keyboard --------------------------------------------------------------
-  const pageRows = Math.max(1, Math.floor((scroll.h - HEADER_H - frozenH) / rowH) - 1);
+  const pageRows = Math.max(1, Math.floor((scroll.h - HEAD - frozenH) / rowH) - 1);
 
   const navKey = (e: KeyboardEvent<HTMLInputElement>) => {
     const s = selRef.current;
@@ -2110,7 +2135,7 @@ export function SheetGrid({
         : left + rowHeadW + (lefts[end ? range.c2 + 1 : range.c1] ?? 0) - liveLeft();
     const y =
       axis === "col"
-        ? top + HEADER_H / 2
+        ? top + topInset + HEADER_H / 2
         : top + (end ? rowTopInView(range.r2) + rowH : rowTopInView(range.r1));
     return { x, y };
   };
@@ -2195,9 +2220,9 @@ export function SheetGrid({
         const mid = (lefts[c] ?? 0) + (widths[c] ?? 0) / 2;
         setDrop({ axis: "col", index: x < mid ? c : c + 1 });
       } else {
-        const rel = hit.y - HEADER_H;
+        const rel = hit.y - HEAD;
         const r = hit.r;
-        const top = rowTopInView(r) - HEADER_H;
+        const top = rowTopInView(r) - HEAD;
         setDrop({ axis: "row", index: rel < top + rowH / 2 ? r : r + 1 });
       }
     }
@@ -2228,7 +2253,7 @@ export function SheetGrid({
       (d.kind === "headers" && d.axis === "row") ||
       (d.kind === "handle" && d.axis === "row") ||
       (d.kind === "move" && d.axis === "row");
-    const dy = lockY ? 0 : edgeSpeed(p.y, rect.top + HEADER_H + frozenH, bottom, band);
+    const dy = lockY ? 0 : edgeSpeed(p.y, rect.top + HEAD + frozenH, bottom, band);
     const dx = lockX ? 0 : edgeSpeed(p.x, rect.left + rowHeadW, rect.left + el.clientWidth, band);
     if (!dx && !dy) return;
     const before = el.scrollTop + el.scrollLeft * 1e7;
@@ -2702,7 +2727,7 @@ export function SheetGrid({
     const el = scrollerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const visibleTop = Math.max(rect.top + HEADER_H + frozenH, vv.top);
+    const visibleTop = Math.max(rect.top + HEAD + frozenH, vv.top);
     const visibleBottom = Math.min(rect.top + el.clientHeight, vv.top + vv.height - dockH);
     if (edit.r < frozen) return;
     const cellTop = rect.top + rowTopInView(edit.r, el.scrollTop);
@@ -2710,7 +2735,7 @@ export function SheetGrid({
     if (cellBottom > visibleBottom - 8) el.scrollTop += cellBottom - (visibleBottom - 8);
     else if (cellTop < visibleTop) el.scrollTop -= visibleTop - cellTop;
     // Only when the edited cell, the keyboard or the dock changes.
-  }, [edit?.r, edit?.c, edit?.source, coarse, vv.top, vv.height, dockH]);
+  }, [edit?.r, edit?.c, edit?.source, coarse, vv.top, vv.height, dockH, HEAD]);
 
   // ---- pinch: grid zoom, not page zoom -------------------------------------------
   const geom = useRef({ zoom, rowH, rowHeadW, frozenH });
@@ -2751,7 +2776,7 @@ export function SheetGrid({
         z0: L.zoom,
         rowH0: L.rowH,
         ax: el.scrollLeft + m.x - rect.left - L.rowHeadW,
-        ay: el.scrollTop + m.y - rect.top - HEADER_H - L.frozenH,
+        ay: el.scrollTop + m.y - rect.top - headRef.current - L.frozenH,
       };
     };
     const move = (e: TouchEvent) => {
@@ -2793,7 +2818,7 @@ export function SheetGrid({
     zoomAnchor.current = null;
     const rect = el.getBoundingClientRect();
     el.scrollLeft = (a.ax * zoom) / a.z0 - (a.cx - rect.left - rowHeadW);
-    el.scrollTop = (a.ay * rowH) / a.rowH0 - (a.cy - rect.top - HEADER_H - frozenH);
+    el.scrollTop = (a.ay * rowH) / a.rowH0 - (a.cy - rect.top - headRef.current - frozenH);
   }, [zoom]);
 
   // ---- render ----------------------------------------------------------------
@@ -2801,7 +2826,7 @@ export function SheetGrid({
   // While a finger edits, leave room below the last row so it can scroll above the keyboard.
   const kbPad = edit && coarse ? vv.keyboard + dockH : 0;
   const bodyH = bodyRows * rowH + kbPad;
-  const viewH = Math.max(0, scroll.h - HEADER_H - frozenH);
+  const viewH = Math.max(0, scroll.h - HEAD - frozenH);
   // Fingers fling: render more rows ahead so momentum scrolling does not show blank rows.
   const os = overscan ?? (coarse ? 12 : 4);
   scrollStep.current = { y: Math.max(1, Math.floor(os / 2)) * rowH, x: 96 };
@@ -3065,7 +3090,7 @@ export function SheetGrid({
     ? Math.min(Math.max(cellW, textWidth(edit.draft) + 24), Math.max(cellW, scroll.w - cellX - 4))
     : cellW;
   const navX = Math.max(rowHeadW, Math.min(cellX, scroll.w - cellW));
-  const navY = Math.max(HEADER_H, Math.min(cellY, scroll.h - rowH));
+  const navY = Math.max(HEAD, Math.min(cellY, scroll.h - rowH));
   const inputBox = edit
     ? { left: cellX, top: cellY, width: editorW, height: rowH }
     : { left: navX, top: navY, width: cellW, height: rowH };
@@ -3211,7 +3236,7 @@ export function SheetGrid({
   const calloutW = 300;
   const selTopY = rowTopInView(hRange.r1);
   const calloutTop =
-    selTopY - 52 >= HEADER_H
+    selTopY - 52 >= HEAD
       ? selTopY - 52
       : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
   const calloutLeft = Math.max(
@@ -3280,7 +3305,14 @@ export function SheetGrid({
       }}
     >
       {/* The bar keeps its place in the layout; on a phone it docks above the keyboard while editing. */}
-      <div className="sx-bar-slot" style={docked ? { height: 41 } : undefined}>
+      <div
+        ref={barSlotRef}
+        className={`sx-bar-slot${chromeInset > 0 ? " is-overlay" : ""}`}
+        style={{
+          ...(docked ? { height: 41 } : null),
+          ...(chromeInset > 0 ? { top: chromeInset } : null),
+        }}
+      >
         <div
           className={docked ? "sx-dock" : "sx-bar-host"}
           data-testid="dock"
@@ -3483,15 +3515,22 @@ export function SheetGrid({
               top: 0,
               zIndex: 3,
               width: totalW + rowHeadW,
-              height: HEADER_H + frozenH,
+              height: HEAD + frozenH,
             }}
           >
+            {topInset > 0 ? (
+              <div
+                className="sx-topband"
+                aria-hidden="true"
+                style={{ height: topInset, width: Math.max(totalW + rowHeadW, scroll.w) }}
+              />
+            ) : null}
             <div
               role="row"
               aria-rowindex={1}
               className="sx-row"
               style={{
-                top: 0,
+                top: topInset,
                 height: HEADER_H,
                 width: totalW + rowHeadW,
                 background: "var(--sx-head-bg)",
@@ -3576,18 +3615,18 @@ export function SheetGrid({
                 />
               ) : null}
             </div>
-            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEADER_H + r * rowH))}
+            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + r * rowH))}
             {frozen > 0 ? (
               <div
                 className="sx-overlay"
                 aria-hidden="true"
-                style={{ top: HEADER_H, height: frozenH, zIndex: 1 }}
+                style={{ top: HEAD, height: frozenH, zIndex: 1 }}
               >
                 {overlayFor(0, frozen - 1, (r) => r * rowH)}
               </div>
             ) : null}
             {frozen > 0 && showHandles ? (
-              <div className="sx-overlay" style={{ top: HEADER_H, height: frozenH, zIndex: 2 }}>
+              <div className="sx-overlay" style={{ top: HEAD, height: frozenH, zIndex: 2 }}>
                 {handlesFor(0, frozen - 1, (r) => r * rowH)}
               </div>
             ) : null}
@@ -3709,7 +3748,7 @@ export function SheetGrid({
                 onClick={() => acceptSuggestion(i)}
               >
                 <span className="sx-option-kind">
-                  {item.kind === "fn" ? "fx" : item.kind === "col" ? "col" : "def"}
+                  {item.kind === "fn" ? "fx" : item.kind === "col" ? "col" : "name"}
                 </span>
                 {optionLabel(item)}
                 <span className="sx-option-detail">{item.detail}</span>

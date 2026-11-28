@@ -66,14 +66,31 @@
 }
 
 /*
- * Same place as the Docs pill: 0.875rem under the header, and the paper starts where the
- * Docs sheet does (5.125rem from the top: pill + 1rem desk gap). In flow here, because a
- * pill over the grid would cover cells.
+ * The format pill. Below md it sits in flow above the grid; from md (as Docs) it floats
+ * 0.875rem under the header, centred, over the grid's top band, and the grid fills the
+ * whole main area so its scroller and scrollbar start at the top (SheetGrid `topInset`).
  */
 .sheets-workspace__chrome {
   @apply flex flex-col items-stretch gap-3;
   padding-block: 0.875rem 1rem;
   padding-inline: var(--sheets-chrome-padding-x);
+}
+
+.sheets-workspace__editor {
+  position: relative;
+}
+
+@media (min-width: 768px) {
+  .sheets-workspace__chrome {
+    position: absolute;
+    z-index: 8;
+    top: 0.875rem;
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100% - 2rem);
+    padding: 0;
+  }
 }
 
 /* The Docs pill, centred over the paper (in flow: it must not cover cells). */

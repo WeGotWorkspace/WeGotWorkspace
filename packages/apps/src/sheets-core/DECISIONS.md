@@ -112,3 +112,6 @@ the Docs-like shell of the first pass.
   primitive later).
 - **Main area like Calendar.** No paper sheet: the grid uses the main surface, has an inset
   at the start only, and the scroller runs to the pane edge so the scrollbar is at the side.
+- **Name: "Named values".** One user-facing name for YCSV `defs`: the panel switch, its
+  title, buttons and the suggestion list ("Named value · 0.05", kind tag "name"). Not
+  "constants" or "defs" (too technical). Code keeps `defs` / `constants` internally.
