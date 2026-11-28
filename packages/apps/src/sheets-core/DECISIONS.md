@@ -187,3 +187,10 @@ No boxes around the cell name and the contents. Both read as code (mono, like a 
 column settings); the name and fx take the label tone. The fields keep a transparent 1px
 border so the formula colour mirror stays under the typed text; a soft wash on hover and the
 brand ring on focus still mark them as editable.
+
+## Bigger rows and text (2026-11-28)
+
+Rows 32 px with 14 px text on a mouse (was 28 / 13), 40 px with 16 px text on touch (was 36 /
+15). 16 px on touch also keeps iOS from zooming into the editor. 40 rather than 44 on touch:
+cells are a grid of adjacent targets, and 44 would cost a phone about a fifth of its visible
+rows; pinch zoom is there for bigger. The formula bar fields follow the row height.

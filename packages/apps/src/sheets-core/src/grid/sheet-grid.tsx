@@ -244,7 +244,7 @@ const fileRef = (ref: string) => (BARE.test(ref) ? ref : `'${ref.replaceAll("'",
 let measureCtx: CanvasRenderingContext2D | null = null;
 function textWidth(
   text: string,
-  font = "13px system-ui, -apple-system, 'Segoe UI', sans-serif",
+  font = "14px system-ui, -apple-system, 'Segoe UI', sans-serif",
 ): number {
   if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
   if (!measureCtx) return text.length * 7;
@@ -545,7 +545,7 @@ export function SheetGrid({
   const vv = useVisualViewport();
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
-  const rowH = Math.round((coarse ? 36 : 28) * zoom);
+  const rowH = Math.round((coarse ? 40 : 32) * zoom);
   const frozenH = frozen * rowH;
 
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
@@ -699,7 +699,7 @@ export function SheetGrid({
    * Positions read the live scrollTop/scrollLeft instead (liveTop/liveLeft).
    */
   const exactScroll = useRef(true);
-  const scrollStep = useRef({ y: 28, x: 96 });
+  const scrollStep = useRef({ y: 32, x: 96 });
   const readScroll = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const el = scrollerRef.current;
@@ -1509,7 +1509,7 @@ export function SheetGrid({
           const col = columns[c];
           if (!col) continue;
           let w =
-            textWidth(col.name ?? col.ref, "500 13px system-ui") +
+            textWidth(col.name ?? col.ref, "500 14px system-ui") +
             textWidth(col.name && col.name !== col.ref ? col.ref : "", "11px system-ui") +
             32;
           for (let r = 0; r < rows.length; r += 1) {

@@ -26,8 +26,8 @@
   --sx-popover-bg: var(--popover);
   --sx-popover-shadow: var(--control-shadow);
   --sx-hover: var(--workspace-ghost-hover-background);
-  --sx-row-h: 28px;
-  font-size: 0.8125rem;
+  --sx-row-h: 32px;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--sx-fg);
   background: var(--sx-bg);
@@ -62,8 +62,8 @@
 .sx-namebox {
   min-width: 96px;
   padding: 0 8px;
-  height: 28px;
-  line-height: 28px;
+  height: 32px;
+  line-height: 32px;
   border: 1px solid var(--sx-line-strong);
   border-radius: 0.375rem;
   color: var(--sx-muted);
@@ -79,7 +79,7 @@
 
 .sx-bar-input {
   flex: 1;
-  height: 28px;
+  height: 32px;
   padding: 0 8px;
   border: 1px solid var(--sx-line-strong);
   border-radius: 0.375rem;
@@ -782,7 +782,7 @@ input.sx-namebox:focus {
 }
 
 .sx-cell {
-  font-size: calc(13px * var(--sx-zoom, 1));
+  font-size: calc(14px * var(--sx-zoom, 1));
 }
 
 /* Variant B range handles: a knob on the corner, a 44 px hit area around it. */
@@ -959,7 +959,7 @@ input.sx-namebox:focus {
   }
 
   .sx-cell {
-    font-size: calc(15px * var(--sx-zoom, 1));
+    font-size: calc(16px * var(--sx-zoom, 1));
   }
 
   .sx-option {
