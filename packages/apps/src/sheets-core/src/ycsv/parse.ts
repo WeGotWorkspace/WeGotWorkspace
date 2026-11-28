@@ -1,5 +1,7 @@
 import YAML from "yaml";
-import { parseCsv } from "./csv";
+import { parseCsv, type CsvDelimiter } from "./csv";
+import { detectHeader } from "./header";
+import { splitYcsv } from "./split";
 import type { ColumnDef, YcsvFile } from "./types";
 
 export function headerLooksNumeric(value: string): boolean {
@@ -11,74 +13,58 @@ function usableHeader(value: string | undefined): string | undefined {
   return value;
 }
 
-export function parse(text: string): YcsvFile {
-  const normalized = text.replace(/\r\n/g, "\n");
-  if (!normalized.startsWith("---\n")) {
-    throw new Error("YCSV: missing frontmatter");
-  }
+/**
+ * One sheet: its frontmatter fields (`columns`, `header`, …) and its CSV body
+ * (spec Appendix A.4–A.5). `header` wins when present; otherwise it is detected (§4.1).
+ */
+export function parseSheet(
+  frontmatter: Record<string, unknown>,
+  body: string,
+  delimiter: CsvDelimiter = ",",
+): YcsvFile {
+  const table = parseCsv(body, delimiter);
+  const given = Array.isArray(frontmatter.columns)
+    ? (frontmatter.columns as ColumnDef[]).map((column) => ({ ...column }))
+    : undefined;
+  const hasHeader =
+    typeof frontmatter.header === "boolean" ? frontmatter.header : detectHeader(table, given);
+  const header = hasHeader ? (table[0] ?? []) : [];
+  const data = hasHeader ? table.slice(1) : table;
+  const width = Math.max(given?.length ?? 0, header.length, ...data.map((row) => row.length));
 
-  const lines = normalized.split("\n");
-  let end = -1;
-  for (let i = 1; i < lines.length; i += 1) {
-    if (lines[i] === "---") {
-      end = i;
-      break;
-    }
-  }
-  if (end === -1) throw new Error("YCSV: unterminated frontmatter");
-
-  const yamlText = lines.slice(1, end).join("\n");
-  const bodyText = lines.slice(end + 1).join("\n");
-  const parsed = YAML.parse(yamlText) as Record<string, unknown> | null | undefined;
-  const frontmatter: Record<string, unknown> = parsed ?? {};
-
-  if (bodyText.includes("\n---\n")) {
-    throw new Error("YCSV: multi-sheet not supported in prototype");
-  }
-
-  const table = parseCsv(bodyText);
-  const header = table[0] ?? [];
-  let columns: ColumnDef[];
-  if (!Array.isArray(frontmatter.columns)) {
-    // Header-only refs stay on YcsvFile.columns. Writing them into
-    // frontmatter.columns would add a columns block and break byte identity.
-    columns = header.map((cell) => {
-      const ref = usableHeader(cell);
-      return ref === undefined ? {} : { ref };
-    });
-  } else {
-    columns = frontmatter.columns as ColumnDef[];
-    for (let i = 0; i < columns.length; i += 1) {
-      const column = columns[i];
-      if (!column) continue;
-      if (typeof column.ref === "string") {
-        if (column.ref.trim() === "") throw new Error("YCSV: invalid column ref");
-      } else {
-        const ref = usableHeader(header[i]);
-        if (ref === undefined) delete column.ref;
-        else column.ref = ref;
-      }
-    }
-    frontmatter.columns = columns;
-  }
-
+  const columns: ColumnDef[] = [];
   const seen = new Set<string>();
-  for (const column of columns) {
-    const ref = column.ref;
-    if (typeof ref !== "string" || ref === "") continue;
-    if (seen.has(ref)) throw new Error(`YCSV: duplicate column ref "${ref}"`);
-    seen.add(ref);
+  for (let c = 0; c < width; c += 1) {
+    const column: ColumnDef = given?.[c] ? { ...given[c] } : {};
+    if (typeof column.ref === "string") {
+      if (column.ref.trim() === "") throw new Error("YCSV: invalid column ref");
+      if (seen.has(column.ref.toLowerCase()))
+        throw new Error(`YCSV: duplicate column ref "${column.ref}"`);
+    } else {
+      // §4.4 refs from the header text; a second column with the same header gets none (H5).
+      const ref = usableHeader(header[c]);
+      if (ref !== undefined && !seen.has(ref.toLowerCase())) column.ref = ref;
+    }
+    if (typeof column.ref === "string") seen.add(column.ref.toLowerCase());
+    columns.push(column);
   }
 
-  if (columns.length > 0 && header.length !== columns.length) {
-    throw new Error(`YCSV: header has ${header.length} columns, frontmatter has ${columns.length}`);
-  }
-
-  const rows = table.slice(1).map((row) => {
-    const next = row.slice(0, header.length);
-    while (next.length < header.length) next.push("");
+  const rows = data.map((row) => {
+    const next = row.slice(0, width);
+    while (next.length < width) next.push("");
     return next;
   });
+  const paddedHeader = hasHeader ? columns.map((_, c) => header[c] ?? "") : [];
+  const front = { ...frontmatter };
+  if (given) front.columns = columns;
+  return { frontmatter: front, columns, header: paddedHeader, rows, hasHeader };
+}
 
-  return { frontmatter, columns, header, rows };
+/** A single-sheet YCSV text (with or without frontmatter). */
+export function parse(text: string): YcsvFile {
+  const blocks = splitYcsv(text);
+  if (!blocks.hasFrontmatter) return parseSheet({}, blocks.bodies[0] ?? "");
+  const front = (YAML.parse(blocks.yaml) as Record<string, unknown> | null) ?? {};
+  if (blocks.bodies.length > 1) throw new Error("YCSV: more than one body; use parseBook");
+  return parseSheet(front, blocks.bodies[0] ?? "");
 }

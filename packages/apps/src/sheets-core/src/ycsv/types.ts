@@ -13,4 +13,6 @@ export type YcsvFile = {
   columns: ColumnDef[];
   header: string[];
   rows: string[][];
+  /** The first CSV row is a header (§4.1); false: every row is data and `header` is empty. */
+  hasHeader?: boolean;
 };

@@ -1,6 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
-import { parseBook, type ParsedBook } from "./file";
+import { CSV_DIALECT_KEY, parseBook, type ParsedBook } from "./file";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -97,6 +97,14 @@ export function applyParsedBook(doc: Y.Doc, parsed: ParsedBook, origin: unknown 
 
   doc.transact(() => {
     const book = bookOf(doc);
+    // The file's mode (plain CSV or YCSV) belongs to the file, not to the edited text.
+    const { [CSV_DIALECT_KEY]: _dialect, ...fields } = parsed.book;
+    parsed = {
+      ...parsed,
+      book: book.has(CSV_DIALECT_KEY)
+        ? { ...fields, [CSV_DIALECT_KEY]: book.get(CSV_DIALECT_KEY) }
+        : fields,
+    };
     for (const key of Array.from(book.keys())) if (!(key in parsed.book)) book.delete(key);
     for (const [key, value] of Object.entries(parsed.book)) setIfChanged(book, key, value);
 

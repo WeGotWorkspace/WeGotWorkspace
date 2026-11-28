@@ -63,11 +63,11 @@ describe("applySourceText", () => {
 
   it("adds and removes rows and columns", () => {
     const doc = new Y.Doc();
-    textToDoc("---\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,2\n3,4\n", doc);
+    textToDoc("---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,2\n3,4\n", doc);
     const sheet = firstSheet(doc);
     const [colA] = sheet.cols();
     const [row1] = sheet.rows();
-    const next = "---\ncolumns:\n  - ref: a\n  - ref: c\n---\na,c\n1,x\n";
+    const next = "---\nheader: true\ncolumns:\n  - ref: a\n  - ref: c\n---\na,c\n1,x\n";
     expect(applySourceText(doc, next).ok).toBe(true);
     expect(sheet.cols()).toHaveLength(2);
     expect(sheet.cols()[0]).toBe(colA);
@@ -78,8 +78,8 @@ describe("applySourceText", () => {
 
   it("keeps formulas pointing at the same cells", () => {
     const doc = new Y.Doc();
-    textToDoc("---\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,=a1*2\n", doc);
-    const next = "---\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n5,=a1*3\n";
+    textToDoc("---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,=a1*2\n", doc);
+    const next = "---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n5,=a1*3\n";
     expect(applySourceText(doc, next).ok).toBe(true);
     expect(docToText(doc)).toBe(next);
   });
@@ -96,10 +96,19 @@ describe("applySourceText", () => {
     expect(docToText(doc)).toBe(text);
   });
 
-  it("reports a missing frontmatter without a line", () => {
+  it("accepts a plain CSV body (§2) and keeps the file's YCSV mode", () => {
     const doc = createMockWorkbookDoc(5);
-    const result = applySourceText(doc, "a,b\n1,2\n");
-    expect(result).toEqual({ ok: false, problem: { message: "missing frontmatter" } });
+    expect(applySourceText(doc, "a,b\n1,2\n")).toEqual({ ok: true });
+    expect(docToText(doc).startsWith("---\n")).toBe(true);
+  });
+
+  it("reports an unterminated frontmatter without a line", () => {
+    const doc = createMockWorkbookDoc(5);
+    const result = applySourceText(doc, "---\nname: x\na,b\n");
+    expect(result).toEqual({
+      ok: false,
+      problem: { message: "missing frontmatter closing marker" },
+    });
   });
 
   it("is one undo step", () => {

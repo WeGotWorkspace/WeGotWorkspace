@@ -1,4 +1,6 @@
 import * as Y from "yjs";
+import { collabShapeOf } from "./collab-document-shape";
+import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
 import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
@@ -130,7 +132,7 @@ export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Prom
     return { update: null, etag: null, externalWrite: false, markdown: await res.text() };
   }
 
-  const update = new Uint8Array(await res.arrayBuffer());
+  const update = await gunzipSidecar(new Uint8Array(await res.arrayBuffer()));
   if (update.length === 0) return { update: null, etag: null, externalWrite: false };
   return {
     update,
@@ -166,7 +168,9 @@ export async function saveDocument(
   externalWriteSeen: string | null = null,
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
-  const yjsBytes = Y.encodeStateAsUpdate(ydoc);
+  const state = Y.encodeStateAsUpdate(ydoc);
+  // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
+  const yjsBytes = collabShapeOf(ydoc)?.compressSidecar ? await gzipSidecar(state) : state;
   // A document that adopted a title shared type sends it. Docs never creates that type.
   const title = noteTitleForSave(ydoc);
   const body = encodeFramedPayload(

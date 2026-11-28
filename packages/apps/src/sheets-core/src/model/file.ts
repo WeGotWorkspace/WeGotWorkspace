@@ -1,8 +1,9 @@
 import YAML from "yaml";
 import * as Y from "yjs";
-import { serializeCsv } from "../ycsv/csv";
-import { parse } from "../ycsv/parse";
+import { detectDialect, serializeCsv, type CsvDialect } from "../ycsv/csv";
+import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
+import { splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
@@ -16,14 +17,17 @@ import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf }
  * A file without `sheets` is one sheet with ref `sheet1`, and a workbook of exactly that
  * one sheet serialises back to the single-sheet form (byte-compatible with the prototype).
  *
- * This is a thin shim so the slice can load and save multi-sheet files; the real parser
- * and serializer are session sheets-interop's work (`spike/sheets-interop`). Known gap: a
- * quoted CSV field holding a line that is exactly `---` splits the body.
+ * A file without frontmatter is a plain CSV (§2.4): one sheet, header detected, and its
+ * dialect is kept in the book under {@link CSV_DIALECT_KEY} so a save writes CSV again.
+ * In a plain CSV a value starting with `=` is text, so it is read as a literal (`'=`).
  */
 export const SINGLE_SHEET_REF = "sheet1";
 
 /** Keys that belong to a sheet, not to the workbook, in a single-sheet file. */
-const SHEET_KEYS = new Set(["columns", "cells", "charts", "freeze", "frozen_rows"]);
+const SHEET_KEYS = new Set(["header", "columns", "cells", "charts", "freeze", "frozen_rows"]);
+
+/** Book key (editor-only, `_` keys never reach the file) holding a plain CSV's dialect. */
+export const CSV_DIALECT_KEY = "_csv";
 const PREFERRED_KEYS = [
   "ycsv_version",
   "name",
@@ -33,7 +37,7 @@ const PREFERRED_KEYS = [
   "defs",
   "sheets",
 ];
-const SHEET_PREFERRED = ["ref", "name", "columns", "defs", "cells", "charts"];
+const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "charts"];
 
 export type ParsedSheet = {
   ref: string;
@@ -43,52 +47,44 @@ export type ParsedSheet = {
 };
 export type ParsedBook = { book: Record<string, unknown>; sheets: ParsedSheet[] };
 
-function splitBlocks(text: string): { yaml: string; bodies: string[] } {
-  const normalized = text.replace(/\r\n/g, "\n");
-  if (!normalized.startsWith("---\n")) throw new Error("YCSV: missing frontmatter");
-  const lines = normalized.split("\n");
-  const blocks: string[][] = [];
-  let current: string[] = [];
-  for (let i = 1; i < lines.length; i += 1) {
-    if (lines[i] === "---") {
-      blocks.push(current);
-      current = [];
-    } else current.push(lines[i] as string);
-  }
-  blocks.push(current);
-  if (blocks.length < 2) throw new Error("YCSV: unterminated frontmatter");
-  return {
-    yaml: (blocks[0] as string[]).join("\n"),
-    bodies: blocks.slice(1).map((b) => b.join("\n")),
-  };
-}
+/** §7.5 for a plain CSV: `=` and `'` at the start are text, so they become literals. */
+const csvCellToModel = (text: string): string =>
+  text.startsWith("=") || text.startsWith("'") ? `'${text}` : text;
 
 export function parseBook(text: string): ParsedBook {
-  const { yaml, bodies } = splitBlocks(text);
-  const front = (YAML.parse(yaml) as Record<string, unknown> | null) ?? {};
+  const blocks = splitYcsv(text);
+  if (!blocks.hasFrontmatter) {
+    const dialect = detectDialect(text);
+    const file = parseSheet({}, blocks.bodies[0] ?? "", dialect.delimiter);
+    file.rows = file.rows.map((row) => row.map(csvCellToModel));
+    return {
+      book: { [CSV_DIALECT_KEY]: dialect },
+      sheets: [{ ref: SINGLE_SHEET_REF, file, meta: { header: file.hasHeader !== false } }],
+    };
+  }
+  const front = (YAML.parse(blocks.yaml) as Record<string, unknown> | null) ?? {};
   if (!Array.isArray(front.sheets)) {
-    const file = parse(text);
+    const sheetFront: Record<string, unknown> = {};
     const book: Record<string, unknown> = {};
     const meta: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(file.frontmatter)) {
-      if (key === "columns") continue;
-      if (SHEET_KEYS.has(key)) meta[key] = value;
+    for (const [key, value] of Object.entries(front)) {
+      if (SHEET_KEYS.has(key)) sheetFront[key] = value;
       else book[key] = value;
+      if (SHEET_KEYS.has(key) && key !== "columns") meta[key] = value;
     }
+    const file = parseSheet(sheetFront, blocks.bodies[0] ?? "");
+    meta.header = file.hasHeader !== false;
     return { book, sheets: [{ ref: SINGLE_SHEET_REF, file, meta }] };
   }
   const book: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(front)) if (key !== "sheets") book[key] = value;
   const sheets = (front.sheets as Record<string, unknown>[]).map((entry, index): ParsedSheet => {
     const ref = typeof entry.ref === "string" && entry.ref !== "" ? entry.ref : `sheet${index + 1}`;
-    const body = bodies[index] ?? "";
-    // One sheet = one single-sheet parse, so header/column rules stay those of the prototype.
-    const columns = Array.isArray(entry.columns) ? entry.columns : undefined;
-    const sub = `---\n${columns ? YAML.stringify({ columns }) : ""}---\n${body}`;
-    const file = parse(sub);
+    const file = parseSheet(entry, blocks.bodies[index] ?? "");
     const meta: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(entry))
       if (key !== "ref" && key !== "name" && key !== "columns") meta[key] = value;
+    meta.header = file.hasHeader !== false;
     return { ref, name: typeof entry.name === "string" ? entry.name : undefined, file, meta };
   });
   return { book, sheets };
@@ -242,16 +238,52 @@ export function sheetToFile(
     if (key.startsWith("_")) return;
     meta[key] = value;
   });
-  const header = colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")));
-  return { file: { frontmatter: { columns: colDefs }, columns: colDefs, header, rows }, meta };
+  const hasHeader = meta.header !== false;
+  const header = hasHeader
+    ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))
+    : [];
+  return {
+    file: { frontmatter: { columns: colDefs }, columns: colDefs, header, rows, hasHeader },
+    meta,
+  };
 }
 
 /** The canonical YCSV text of the workbook (what a save sends as the document half). */
 export function docToText(doc: Y.Doc): string {
+  const dialect = csvDialectOf(doc);
+  if (dialect) return docToCsv(doc, dialect);
+  return docToYcsv(doc);
+}
+
+/** The plain-CSV dialect when the workbook was read from a file without frontmatter. */
+export function csvDialectOf(doc: Y.Doc): CsvDialect | null {
+  const value = bookOf(doc).get(CSV_DIALECT_KEY);
+  return value && typeof value === "object" ? (value as CsvDialect) : null;
+}
+
+/** §7.5 back to plain CSV: a literal's text without its `'`. */
+const modelCellToCsv = (text: string): string => (text.startsWith("'") ? text.slice(1) : text);
+
+/**
+ * The first sheet as plain CSV in the dialect it was read with (§2.4). Only values: what
+ * CSV cannot hold (formats, other sheets) is not written; see `csv-mode.ts`.
+ */
+export function docToCsv(doc: Y.Doc, dialect: CsvDialect): string {
+  const first = sheetIds(doc)[0];
+  if (!first) return "";
+  const { file } = sheetToFile(doc, first);
+  const rows = file.rows.map((row) => row.map(modelCellToCsv));
+  const text = serializeCsv(file.hasHeader === false ? rows : [file.header, ...rows], dialect);
+  return dialect.bom ? `\uFEFF${text}` : text;
+}
+
+/** The canonical YCSV text of the workbook, frontmatter always. */
+export function docToYcsv(doc: Y.Doc): string {
   const ids = sheetIds(doc);
   const book: Record<string, unknown> = {};
   bookOf(doc).forEach((value, key) => {
-    book[key] = value;
+    // `_` keys are editor-only (the CSV dialect, …).
+    if (!key.startsWith("_")) book[key] = value;
   });
   const cache = new Map<string, RefSheet>();
   const only = ids.length === 1 ? sheetsOf(doc).get(ids[0] as string) : undefined;
@@ -262,11 +294,16 @@ export function docToText(doc: Y.Doc): string {
   const sheets = ids.map((id) => {
     const map = sheetsOf(doc).get(id) as Y.Map<unknown>;
     const { file, meta } = sheetToFile(doc, id, cache);
-    const entry: Record<string, unknown> = { ref: map.get("ref"), ...meta, columns: file.columns };
+    const entry: Record<string, unknown> = {
+      ref: map.get("ref"),
+      ...meta,
+      header: file.hasHeader !== false,
+      columns: file.columns,
+    };
     if (typeof map.get("name") === "string") entry.name = map.get("name");
     return {
       entry: ordered(entry, SHEET_PREFERRED),
-      body: serializeCsv([file.header, ...file.rows]),
+      body: serializeCsv(file.hasHeader === false ? file.rows : [file.header, ...file.rows]),
     };
   });
   const yaml = YAML.stringify(

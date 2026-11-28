@@ -1,0 +1,65 @@
+/**
+ * Step 1 of the YCSV parser (spec §2, Appendix A.2): frontmatter or not, then the
+ * CSV bodies. A `---` line separates bodies only outside a quoted CSV field.
+ */
+
+export type YcsvBlocks = {
+  /** False: the whole file is one CSV body (a plain CSV, §2.4). */
+  hasFrontmatter: boolean;
+  yaml: string;
+  bodies: string[];
+  /** The file started with a UTF-8 BOM (stripped here). */
+  bom: boolean;
+};
+
+const SEPARATOR = /^---[ \t]*$/;
+
+/** Split `text` at line ends (LF or CRLF), keeping track of RFC 4180 quote state. */
+function splitBodies(text: string): string[] {
+  const bodies: string[] = [];
+  let start = 0;
+  let quoted = false;
+  let lineStart = 0;
+  for (let i = 0; i <= text.length; i += 1) {
+    const c = text[i];
+    if (c === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (i < text.length && c !== "\n") continue;
+    // End of a line [lineStart, i). A separator only when we are outside a quoted field.
+    let line = text.slice(lineStart, i);
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    if (!quoted && SEPARATOR.test(line)) {
+      bodies.push(text.slice(start, lineStart));
+      start = Math.min(i + 1, text.length);
+    }
+    lineStart = i + 1;
+  }
+  bodies.push(text.slice(start));
+  return bodies;
+}
+
+export function splitYcsv(input: string): YcsvBlocks {
+  const bom = input.charCodeAt(0) === 0xfeff;
+  const text = bom ? input.slice(1) : input;
+  const firstEnd = text.indexOf("\n");
+  const firstLine = (firstEnd === -1 ? text : text.slice(0, firstEnd)).replace(/\r$/, "");
+  if (!SEPARATOR.test(firstLine)) {
+    return { hasFrontmatter: false, yaml: "", bodies: [text], bom };
+  }
+  const rest = firstEnd === -1 ? "" : text.slice(firstEnd + 1);
+  // The frontmatter is YAML: it ends at the next `---` line, quotes or not.
+  const lines = rest.split("\n");
+  let close = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (SEPARATOR.test((lines[i] as string).replace(/\r$/, ""))) {
+      close = i;
+      break;
+    }
+  }
+  if (close === -1) throw new Error("YCSV: missing frontmatter closing marker");
+  const yaml = lines.slice(0, close).join("\n").replace(/\r/g, "");
+  const after = lines.slice(close + 1).join("\n");
+  return { hasFrontmatter: true, yaml, bodies: splitBodies(after), bom };
+}

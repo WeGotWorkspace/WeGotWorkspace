@@ -50,6 +50,8 @@ const FAST_AGGREGATES = new Set(["SUM", "COUNT", "MIN", "MAX", "AVERAGE"]);
 
 export function literal(raw: string): Value {
   if (raw === "") return "";
+  // §7.5: a leading ' makes the rest text ('007, '=not a formula); '' is a real apostrophe.
+  if (raw.charCodeAt(0) === 39) return raw.slice(1);
   if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
   if (raw === "true") return true;
   if (raw === "false") return false;

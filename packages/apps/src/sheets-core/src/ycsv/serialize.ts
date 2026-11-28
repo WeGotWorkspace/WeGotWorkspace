@@ -8,6 +8,7 @@ const PREFERRED_KEYS = [
   "description",
   "created",
   "author",
+  "header",
   "columns",
   "defs",
   "cells",
@@ -15,12 +16,15 @@ const PREFERRED_KEYS = [
 ];
 
 export function serialize(file: YcsvFile): string {
+  const hasHeader = file.hasHeader !== false;
+  // §4.1: writers write the flag whenever they write frontmatter.
+  const front: Record<string, unknown> = { ...file.frontmatter, header: hasHeader };
   const ordered: Record<string, unknown> = {};
   for (const key of PREFERRED_KEYS) {
-    if (key in file.frontmatter) ordered[key] = file.frontmatter[key];
+    if (key in front) ordered[key] = front[key];
   }
-  for (const key of Object.keys(file.frontmatter)) {
-    if (!(key in ordered)) ordered[key] = file.frontmatter[key];
+  for (const key of Object.keys(front)) {
+    if (!(key in ordered)) ordered[key] = front[key];
   }
 
   const yamlText = YAML.stringify(ordered, {
@@ -29,6 +33,6 @@ export function serialize(file: YcsvFile): string {
     singleQuote: false,
     nullStr: "",
   });
-  const csvText = serializeCsv([file.header, ...file.rows]);
+  const csvText = serializeCsv(hasHeader ? [file.header, ...file.rows] : file.rows);
   return `---\n${yamlText}---\n${csvText}`;
 }
