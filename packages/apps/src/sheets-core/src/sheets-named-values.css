@@ -36,13 +36,17 @@
 
 /* Header: name, `=list.[key]`, "3 options" … add and menu at the end. */
 .sheets-defs__head {
-  @apply flex min-h-9 items-center gap-3;
+  @apply flex min-h-11 items-center gap-3 pb-1;
   padding-inline: 0.75rem 0.25rem;
 }
 
-/* A list's name is a ghost field sized to its text, read as the group's title. */
-.sheets-defs__head .sheets-defs__field {
-  @apply font-medium;
+/*
+ * A list's name is a ghost field sized to its text, read as the group's title: one step
+ * between the section heading (serif, 1.5rem) and the rows (14px), so the three read apart.
+ */
+.sheets-defs__head .input.sheets-defs__field {
+  @apply font-semibold;
+  font-size: 1.0625rem;
   flex: 0 1 auto;
   width: auto;
   field-sizing: content;
