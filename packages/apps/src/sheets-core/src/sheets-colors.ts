@@ -1,25 +1,12 @@
 /*
- * The colours the format bar offers for fill and text (YCSV §3.3.1 `fill` / `color`), in
- * the order spreadsheet users know (grey, then the rainbow). Fills are the "light 1" tints
- * common spreadsheets offer (clearly visible, dark text stays readable on them); text colours are the dark
- * shades. Stored as hex, so a spreadsheet looks the same in any YCSV reader.
+ * The palette the format bar offers for both fill and text (YCSV §3.3.1 `fill` / `color`),
+ * as other spreadsheets do: one grid, the same for both. Row one is the dark shades, row
+ * two the light tints; grey first, then red → purple. Stored as hex, so a spreadsheet
+ * looks the same in any YCSV reader.
  */
-export const FILL_COLORS: readonly string[] = [
-  "#d9d9d9", // light grey
-  "#ea9999", // light red
-  "#f9cb9c", // light orange
-  "#ffe599", // light yellow
-  "#b6d7a8", // light green
-  "#9fc5e8", // light blue
-  "#b4a7d6", // light purple
-];
+const DARK = ["#666666", "#cc0000", "#e69138", "#bf9000", "#38761d", "#1155cc", "#674ea7"];
+const LIGHT = ["#d9d9d9", "#ea9999", "#f9cb9c", "#ffe599", "#b6d7a8", "#9fc5e8", "#b4a7d6"];
 
-export const TEXT_COLORS: readonly string[] = [
-  "#666666", // dark grey
-  "#cc0000", // red
-  "#e69138", // orange
-  "#bf9000", // dark yellow
-  "#38761d", // green
-  "#1155cc", // blue
-  "#674ea7", // purple
-];
+/** Columns of the grid: "no colour" + seven shades on row one, seven tints + custom on two. */
+export const SHEETS_COLOR_COLUMNS = 8;
+export const SHEETS_COLORS: readonly string[] = [...DARK, ...LIGHT];

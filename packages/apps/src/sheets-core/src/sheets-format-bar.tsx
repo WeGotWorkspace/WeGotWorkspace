@@ -28,7 +28,7 @@ import {
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
-import { FILL_COLORS, TEXT_COLORS } from "./sheets-colors";
+import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
 
 export type SheetsFormatBarProps = {
@@ -251,7 +251,8 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         value={state.style.fill ?? ""}
         onChange={(hex) => commands.setColor("fill", hex)}
         colorLabel={labels.fillColor}
-        swatches={FILL_COLORS}
+        swatches={SHEETS_COLORS}
+        columns={SHEETS_COLOR_COLUMNS}
         clear={{ label: labels.noFill, onClear: () => commands.setColor("fill", undefined) }}
         align="start"
       >
@@ -265,7 +266,8 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         value={state.style.color ?? ""}
         onChange={(hex) => commands.setColor("color", hex)}
         colorLabel={labels.textColor}
-        swatches={TEXT_COLORS}
+        swatches={SHEETS_COLORS}
+        columns={SHEETS_COLOR_COLUMNS}
         clear={{ label: labels.automaticColor, onClear: () => commands.setColor("color", undefined) }}
         align="start"
       >

@@ -15,6 +15,8 @@ export type SwatchColorPickerProps = {
   /** A first "no colour" swatch (a cell fill can be none); selected while `value` is "". */
   clear?: { label: string; onClear: () => void };
   align?: "start" | "center" | "end";
+  /** Lay the swatches out in a grid of this many columns (rows of shades), not one wrap. */
+  columns?: number;
   children: ReactElement;
 };
 
@@ -29,6 +31,7 @@ export function SwatchColorPicker({
   swatches,
   clear,
   align = "end",
+  columns,
   children,
 }: SwatchColorPickerProps) {
   const [open, setOpen] = useState(false);
@@ -84,7 +87,11 @@ export function SwatchColorPicker({
           onInteractOutside={preventDialogDismissForNestedLayer}
         >
           <div
-            className="swatch-color-picker__swatches"
+            className={cn(
+              "swatch-color-picker__swatches",
+              columns && "swatch-color-picker__swatches--grid",
+            )}
+            style={columns ? { gridTemplateColumns: `repeat(${columns}, auto)` } : undefined}
             role="radiogroup"
             aria-labelledby={colorLabelId}
           >

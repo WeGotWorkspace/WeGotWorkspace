@@ -8,6 +8,10 @@
   @apply flex flex-wrap items-center gap-2;
 }
 
+.swatch-color-picker__swatches--grid {
+  @apply grid;
+}
+
 .swatch-color-picker__swatch {
   @apply inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-transparent p-0 transition-shadow;
 }

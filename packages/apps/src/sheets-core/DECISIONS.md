@@ -160,3 +160,6 @@ the Docs-like shell of the first pass.
 - **Selection over fill.** The selection wash is a background-image over the cell fill
   (as other spreadsheets do), so a fill chosen for a selected range shows at once. Fill
   swatches are the "light 1" tints (clearly visible, dark text readable).
+- **One colour grid for fill and text.** Both pickers show the same 8-column grid (as
+  other spreadsheets): "no colour" + seven dark shades, then seven light tints + custom.
+  `SwatchColorPicker` gained an optional `columns` grid layout for this.
