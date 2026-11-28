@@ -233,15 +233,19 @@ of a line between it and the grid.
 
 ## Scrollbars cover only what scrolls (2026-11-28)
 
-The column heads and frozen rows are sticky inside the scroller, so the vertical scrollbar ran
-beside them. Its track now starts under them, and the horizontal track right of the row heads
-(and frozen columns), with a quiet rounded thumb. WebKit/Blink scrollbar styling only; Firefox
-keeps its own full-length bar. Moving the heads out of the scroller would do it everywhere but
-means syncing scroll positions and redoing hit-testing, so not now.
+The column heads and frozen rows are sticky inside the scroller, so native scrollbars ran
+beside them, and Firefox ignores scrollbar-track styling. The native bars are hidden and
+`GridScrollbars` draws overlay bars over the body only: the vertical one starts under the heads
+and frozen rows, the horizontal one right of the row heads and frozen columns. They follow the
+scroller's own position through refs (the grid's scroll state moves in steps during a fling);
+dragging the thumb or clicking the track scrolls the scroller, so wheel and keys stay native.
 
-## Grid inset and paper corners (2026-11-28)
+## Grid inset: padding, not margin (2026-11-28)
 
-The grid and the formula bar line up with the header's icons (sidebar toggle at the start,
-settings toggle at the end): chrome padding plus half of a 40 px button minus its 14 px icon.
-The grid has a hairline frame and paper's barely rounded corners, from a shared token
-`--paper-sheet-radius` (2 px, in workspace-derive; Docs' page radius uses it too).
+The grid lines up with the header's icons (sidebar toggle at the start, settings toggle at the
+end): chrome padding plus half of a 40 px button minus its 14 px icon. At the end and the bottom
+that space is padding inside the scroller, so the scroll area and its bars reach the edges of
+the pane and cells scroll through it. At the start it stays an inset: the row heads are sticky
+there, and padding would shift every hit-test and show cells left of the row heads. No frame
+around the grid (Wouter: no border); the shared `--paper-sheet-radius` token (2 px, Docs' pages
+use it) stays.

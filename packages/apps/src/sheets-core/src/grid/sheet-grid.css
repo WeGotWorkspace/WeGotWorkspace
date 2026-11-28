@@ -208,32 +208,51 @@
 }
 
 /*
- * The column heads (and frozen rows) are sticky inside the scroller, so a plain scrollbar
- * would run beside them. The track starts under them instead, and the horizontal one right
- * of the row heads: the bar covers only what scrolls. WebKit/Blink only; Firefox keeps its
- * own full-length bar.
+ * The heads are sticky inside the scroller, so native bars would run beside them: they are
+ * hidden and GridScrollbars draws bars over the body only (grid-scrollbars.tsx).
  */
+.sx-scroller {
+  scrollbar-width: none;
+}
 .sx-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.sx-sbar {
+  position: absolute;
+  z-index: 5;
+}
+.sx-sbar[hidden] {
+  display: none;
+}
+.sx-sbar--y {
+  right: 0;
   width: 12px;
+}
+.sx-sbar--x {
+  bottom: 0;
   height: 12px;
 }
-.sx-scroller::-webkit-scrollbar-track,
-.sx-scroller::-webkit-scrollbar-corner {
-  background: transparent;
-}
-.sx-scroller::-webkit-scrollbar-track:vertical {
-  margin-top: var(--sx-scroll-top, 0px);
-}
-.sx-scroller::-webkit-scrollbar-track:horizontal {
-  margin-left: var(--sx-scroll-start, 0px);
-}
-.sx-scroller::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+.sx-sbar__thumb {
+  position: absolute;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--workspace-foreground) 22%, transparent) padding-box;
+  background: color-mix(in oklab, var(--workspace-foreground) 24%, transparent);
+  transition: background-color 120ms ease;
+  touch-action: none;
 }
-.sx-scroller::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 38%, transparent) padding-box;
+.sx-sbar--y .sx-sbar__thumb {
+  top: 0;
+  left: 3px;
+  right: 3px;
+}
+.sx-sbar--x .sx-sbar__thumb {
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+}
+.sx-sbar:hover .sx-sbar__thumb,
+.sx-sbar__thumb[data-dragging] {
+  background: color-mix(in oklab, var(--workspace-foreground) 40%, transparent);
 }
 
 .sx-layer {

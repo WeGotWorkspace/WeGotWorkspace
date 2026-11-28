@@ -35,6 +35,7 @@ import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../
 import { useSheetData, type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
 import { NameBox, WidthDialog } from "./a11y-parts";
+import { GridScrollbars } from "./grid-scrollbars";
 import { ContextMenu, type MenuItem } from "./context-menu";
 import { fillSeries } from "./fill";
 import {
@@ -3603,9 +3604,6 @@ export function SheetGrid({
           data-testid="grid"
           style={{
             inset: 0,
-            // The scrollbars start past the sticky heads (see .sx-scroller in the CSS).
-            ["--sx-scroll-top" as string]: `${HEAD + frozenH}px`,
-            ["--sx-scroll-start" as string]: `${rowHeadW + frozenW}px`,
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -3938,6 +3936,12 @@ export function SheetGrid({
             {toast}
           </div>
         ) : null}
+        <GridScrollbars
+          scrollerRef={scrollerRef}
+          top={HEAD + frozenH}
+          start={rowHeadW + frozenW}
+          contentKey={`${totalW}x${bodyH}`}
+        />
       </div>
       <div className="sx-status" data-testid="status" hidden={!showStatus}>
         {status.count > 1 ? (

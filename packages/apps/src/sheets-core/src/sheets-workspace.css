@@ -102,11 +102,12 @@
  */
 .sheets-workspace .sheets-workspace__paper {
   @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
-  /* The header's icon buttons are 40 px with a 14 px icon: the grid's edges line up with
-   * the icons (sidebar toggle at the start, settings toggle at the end), not the buttons. */
+  /* The header's icon buttons are 40 px with a 14 px icon: the grid lines up with the icons
+   * (sidebar toggle at the start, settings toggle at the end), not the buttons. At the start
+   * that is an inset (the row heads are sticky there, nothing scrolls); at the end and the
+   * bottom it is padding inside the scroller, so the scroll area and its bars reach the edges. */
   --sheets-grid-inset: calc(var(--sheets-chrome-padding-x) + 0.8125rem);
-  padding-inline: var(--sheets-grid-inset);
-  padding-block-end: var(--sheets-grid-inset);
+  padding-inline-start: var(--sheets-grid-inset);
 }
 
 .sheets-workspace__paper > .sx-root {
@@ -114,16 +115,15 @@
   --sx-bg: var(--sheets-surface);
 }
 
-/* The grid reads as one sheet: a hairline frame with paper's barely rounded corners. */
-.sheets-workspace__paper .sx-viewport {
-  border: 1px solid var(--sx-line-strong);
-  border-radius: var(--paper-sheet-radius, 2px);
+.sheets-workspace__paper .sx-scroller {
+  padding-inline-end: var(--sheets-grid-inset);
+  padding-block-end: var(--sheets-grid-inset);
 }
 
 .sheets-workspace__paper .sx-bar {
   /* The same space above and below the fields; space, not a line, before the grid. */
   padding-block: 0.875rem;
-  padding-inline: 0;
+  padding-inline: 0 var(--sheets-grid-inset);
   gap: 1.25rem;
   border-bottom: 0;
 }
