@@ -1,8 +1,19 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline } from "lucide-react";
-import { expect, userEvent, within } from "storybook/test";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Italic,
+  Underline,
+  WrapText,
+} from "lucide-react";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { TooltipProvider } from "@/ui/tooltip";
 
 function FormatBarHarness({ size = "lg" }: { size?: "md" | "lg" }) {
@@ -94,3 +105,67 @@ export const Default: Story = {
 
 /** Medium controls for tighter chrome. */
 export const Medium: Story = { args: { size: "md" } };
+
+function MenuButtonHarness() {
+  const [align, setAlign] = useState<"left" | "center">("left");
+  return (
+    <TooltipProvider delayDuration={0}>
+      <div className="flex justify-center p-8">
+        <FormatBar label="Formatting" size="lg">
+          <DropdownMenu
+            trigger={
+              <FormatBarMenuButton
+                size="lg"
+                label="Alignment"
+                icon={align === "left" ? <AlignLeft aria-hidden /> : <AlignCenter aria-hidden />}
+                active={align === "center"}
+              />
+            }
+            items={[
+              {
+                id: "left",
+                label: "Left",
+                checked: align === "left",
+                onClick: () => setAlign("left"),
+              },
+              {
+                id: "center",
+                label: "Centre",
+                checked: align === "center",
+                onClick: () => setAlign("center"),
+              },
+            ]}
+          />
+          <FormatBarSeparator />
+          {/* A disabled control still says what it is: FormatBarTooltip hovers through a wrapper. */}
+          <FormatBarTooltip label="Wrap text (comes later)" disabled>
+            <FormatBarIconButton
+              size="lg"
+              label="Wrap text"
+              icon={<WrapText aria-hidden />}
+              disabled
+            />
+          </FormatBarTooltip>
+        </FormatBar>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/** A menu trigger (FormatBarMenuButton: icon, chevron, tooltip) and a disabled control's tooltip. */
+export const MenuButton: StoryObj<typeof MenuButtonHarness> = {
+  render: () => <MenuButtonHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Alignment" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Centre" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Alignment" })).toHaveClass(
+        "format-bar-menu-button",
+      ),
+    );
+    await userEvent.hover(canvasElement.querySelector(".format-bar__disabled-tip") as Element);
+    await expect(await body.findByRole("tooltip")).toHaveTextContent("Wrap text (comes later)");
+  },
+};
