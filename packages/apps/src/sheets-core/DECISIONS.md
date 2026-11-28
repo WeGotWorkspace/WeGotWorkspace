@@ -171,3 +171,12 @@ Single values and lists are separate sections. Each list (a YAML sequence or a `
 mapping) is a subsection of its own: an editable name, one row per item (key and label, or
 one value), Add item and Delete list. Values and lists share one namespace, so a name is
 checked against both.
+
+## Column settings: quieter panel (2026-11-28)
+
+The column name is the panel's heading, with its type as a Tag (the currency sign for a
+currency column). Rows have no description lines any more: name, reference and required
+explain themselves, allowed values and pattern show a placeholder. Groups are split by a
+hairline under a small quiet caption, no section icons. The reference reads as code (mono,
+a quiet `#`), read-only at full ink. Decimals "Automatic (2)" says what automatic gives,
+currencies show their sign, number bounds sit right like numbers in the grid.

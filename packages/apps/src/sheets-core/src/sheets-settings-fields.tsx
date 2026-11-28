@@ -4,6 +4,7 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { Switch } from "@/ui/switch";
+import { cn } from "@/lib/utils";
 
 /*
  * Rows of the Sheets settings pane, on the dialog norm: an inline `FieldLabelRow`
@@ -22,11 +23,17 @@ export function SettingsTextRow({
   placeholder,
   type = "text",
   disabled,
+  readOnly,
+  prefix,
 }: RowBase & {
   value: string;
   onCommit: (value: string) => void;
   placeholder?: string;
   type?: "text" | "number";
+  /** Read-only but full ink (a value you can copy, not a switched-off control). */
+  readOnly?: boolean;
+  /** A quiet mark inside the field before the value (`#` before a ref). */
+  prefix?: string;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
@@ -36,21 +43,31 @@ export function SettingsTextRow({
   };
   return (
     <FieldLabelRow layout="inline" fill label={label} description={description} htmlFor={id}>
-      <Input
-        id={id}
-        type={type}
-        inputMode={type === "number" ? "decimal" : undefined}
-        value={draft}
-        placeholder={placeholder}
-        disabled={disabled}
-        spellCheck={false}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-          if (event.key === "Escape") setDraft(value);
-        }}
-      />
+      <span
+        className={cn(
+          "sheets-settings-field",
+          prefix && "has-prefix",
+          type === "number" && "is-number",
+        )}
+        data-prefix={prefix}
+      >
+        <Input
+          id={id}
+          readOnly={readOnly}
+          type={type}
+          inputMode={type === "number" ? "decimal" : undefined}
+          value={draft}
+          placeholder={placeholder}
+          disabled={disabled}
+          spellCheck={false}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+            if (event.key === "Escape") setDraft(value);
+          }}
+        />
+      </span>
     </FieldLabelRow>
   );
 }
@@ -99,12 +116,21 @@ export function SettingsSelectRow<T extends string>({
   );
 }
 
-/** A section opener inside the pane: caption a step bigger, icon before it, no control. */
-export function SettingsSectionRow({ label, icon }: { label: string; icon: ReactNode }) {
+/**
+ * A group of rows under a small quiet caption (the sidebar-section title look), split from
+ * the group above by a hairline across the pane.
+ */
+export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <FieldLabelRow layout="inline" section label={label} icon={icon}>
-      {null}
-    </FieldLabelRow>
+    <section className="sheets-settings-group" aria-labelledby={label ? id : undefined}>
+      {label ? (
+        <h3 id={id} className="field-label-row__label sheets-settings-group__title">
+          {label}
+        </h3>
+      ) : null}
+      {children}
+    </section>
   );
 }
 

@@ -5,6 +5,47 @@
   @apply flex flex-col pb-6;
 }
 
+/* Column name with its type as a tag: the pane's own heading, no section icon. */
+.sheets-column-head {
+  @apply flex min-w-0 items-center gap-2 pt-1 pb-3;
+}
+.sheets-column-head__title {
+  @apply truncate text-lg font-semibold;
+  color: var(--workspace-foreground);
+}
+.sheets-column-head__sign {
+  @apply text-xs leading-none;
+}
+
+/* A group of rows; the next group starts after a hairline across the pane. */
+.sheets-settings-group {
+  @apply flex flex-col;
+}
+.sheets-settings-group + .sheets-settings-group {
+  @apply mt-4 pt-4;
+  border-top: 1px solid var(--workspace-divider-color);
+}
+.sheets-settings-group__title {
+  @apply pb-1;
+  color: var(--workspace-label-color);
+}
+
+/* A ref reads as code: mono, a quiet # before it. Numbers sit right like in the grid. */
+.sheets-settings-field {
+  @apply relative block w-full;
+}
+.sheets-settings-field.has-prefix::before {
+  content: attr(data-prefix);
+  @apply pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm;
+  color: var(--workspace-label-color);
+}
+.sheets-settings-field.has-prefix input {
+  @apply pl-7 font-mono;
+}
+.sheets-settings-field.is-number input {
+  @apply text-right tabular-nums;
+}
+
 .sheets-settings-panel__empty {
   @apply py-4 text-sm;
   color: color-mix(in oklab, var(--workspace-foreground) 65%, transparent);

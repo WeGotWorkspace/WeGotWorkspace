@@ -1,4 +1,14 @@
-import { Columns3, ShieldCheck } from "lucide-react";
+import {
+  Calendar,
+  CalendarClock,
+  Clock,
+  Hash,
+  Percent,
+  ToggleLeft,
+  Type as TypeIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { Tag } from "@/tag/src/tag";
 import type { ColumnPatch } from "@/sheets-core/src/model/ops";
 import type { ColumnValidation, SheetColumn } from "@/sheets-core/src/model/view";
 import {
@@ -10,7 +20,7 @@ import {
 import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 import {
   parseOptionalNumber,
-  SettingsSectionRow,
+  SettingsGroup,
   SettingsSelectRow,
   SettingsSwitchRow,
   SettingsTextRow,
@@ -35,10 +45,48 @@ const STYLE_OPTIONS: { value: IntlStyle; label: string }[] = [
   { value: "long", label: "Long" },
   { value: "full", label: "Full" },
 ];
-const CURRENCY_OPTIONS = ["EUR", "USD", "GBP", "CHF", "SEK", "DKK", "NOK", "PLN"].map((code) => ({
-  value: code,
-  label: code,
-}));
+/** The currency's own sign (€, $, CHF) for the type tag; the code when Intl has none. */
+function currencySign(code: string): string {
+  try {
+    const part = new Intl.NumberFormat(undefined, { style: "currency", currency: code })
+      .formatToParts(0)
+      .find((p) => p.type === "currency");
+    return part?.value ?? code;
+  } catch {
+    return code;
+  }
+}
+
+const CURRENCY_OPTIONS = ["EUR", "USD", "GBP", "CHF", "SEK", "DKK", "NOK", "PLN"].map((code) => {
+  const sign = currencySign(code);
+  return { value: code, label: sign === code ? code : `${code} (${sign})` };
+});
+
+const TYPE_ICONS: Record<Exclude<ColumnType, "currency">, LucideIcon> = {
+  string: TypeIcon,
+  number: Hash,
+  percent: Percent,
+  date: Calendar,
+  time: Clock,
+  datetime: CalendarClock,
+  boolean: ToggleLeft,
+};
+
+/** Digits Intl shows when the column sets none, so "Automatic (2)" says what you get. */
+function autoDigits(type: ColumnType, currency: string): number {
+  if (type === "percent") return 0;
+  if (type === "currency") {
+    try {
+      return (
+        new Intl.NumberFormat(undefined, { style: "currency", currency }).resolvedOptions()
+          .maximumFractionDigits ?? 2
+      );
+    } catch {
+      return 2;
+    }
+  }
+  return 3;
+}
 
 /** Drop empty validation fields so the column def stays minimal (spec: write only what is set). */
 function cleanValidation(next: ColumnValidation): ColumnValidation | undefined {
@@ -71,124 +119,145 @@ export function SheetsColumnSettings({
     onChange({ rest: { validate: cleanValidation({ ...validate, ...patch }) } });
   const title = column.name || column.ref;
 
+  const currency = column.currency ?? "EUR";
+  const Icon = type === "currency" ? null : TYPE_ICONS[type];
+  const digitOptions = [
+    { value: "auto", label: `${labels.decimalsAuto} (${autoDigits(type, currency)})` },
+    ...DIGIT_OPTIONS.slice(1),
+  ];
+
   return (
     <>
-      <SettingsSectionRow label={labels.columnSection(title)} icon={<Columns3 aria-hidden />} />
-      <SettingsTextRow
-        label={labels.columnName}
-        description={labels.columnNameDescription}
-        value={column.name ?? ""}
-        placeholder={column.ref}
-        onCommit={(name) => onChange({ name: name.trim() || undefined })}
-      />
-      <SettingsTextRow
-        label={labels.columnRef}
-        description={labels.columnRefDescription}
-        value={column.ref}
-        disabled
-        onCommit={() => undefined}
-      />
-      <SettingsSelectRow<ColumnType>
-        label={labels.columnType}
-        value={type}
-        options={TYPE_OPTIONS}
-        onChange={(next) =>
-          onChange({
-            type: next,
-            rest: next === "currency" && !column.currency ? { currency: "EUR" } : {},
-          })
-        }
-      />
-      {type === "currency" ? (
-        <SettingsSelectRow
-          label={labels.currency}
-          value={column.currency ?? "EUR"}
-          options={CURRENCY_OPTIONS}
-          onChange={(currency) => onChange({ rest: { currency } })}
+      <div className="sheets-column-head">
+        <h3 className="sheets-column-head__title">{title}</h3>
+        <Tag
+          label={COLUMN_TYPE_LABELS[type]}
+          icon={
+            Icon ? (
+              <Icon aria-hidden />
+            ) : (
+              <span className="sheets-column-head__sign">{currencySign(currency)}</span>
+            )
+          }
         />
-      ) : null}
-      {numeric ? (
-        <SettingsSelectRow
-          label={labels.decimals}
-          value={digits === undefined ? "auto" : String(digits)}
-          options={DIGIT_OPTIONS}
-          onChange={(value) => {
-            const n = value === "auto" ? undefined : Number(value);
-            onChange({ rest: { minimumFractionDigits: n, maximumFractionDigits: n } });
-          }}
+      </div>
+      <SettingsGroup>
+        <SettingsTextRow
+          label={labels.columnName}
+          value={column.name ?? ""}
+          placeholder={column.ref}
+          onCommit={(name) => onChange({ name: name.trim() || undefined })}
         />
-      ) : null}
-      {temporal && type !== "time" ? (
-        <SettingsSelectRow<IntlStyle>
-          label={labels.dateStyle}
-          value={column.dateStyle ?? "short"}
-          options={STYLE_OPTIONS}
-          onChange={(dateStyle) => onChange({ rest: { dateStyle } })}
+        <SettingsTextRow
+          label={labels.columnRef}
+          value={column.ref}
+          prefix="#"
+          readOnly
+          onCommit={() => undefined}
         />
-      ) : null}
-      {temporal && type !== "date" ? (
-        <SettingsSelectRow<IntlStyle>
-          label={labels.timeStyle}
-          value={column.timeStyle ?? "short"}
-          options={STYLE_OPTIONS}
-          onChange={(timeStyle) => onChange({ rest: { timeStyle } })}
+        <SettingsSelectRow<ColumnType>
+          label={labels.columnType}
+          value={type}
+          options={TYPE_OPTIONS}
+          onChange={(next) =>
+            onChange({
+              type: next,
+              rest: next === "currency" && !column.currency ? { currency: "EUR" } : {},
+            })
+          }
         />
-      ) : null}
-
-      <SettingsSectionRow label={labels.validationSection} icon={<ShieldCheck aria-hidden />} />
-      <SettingsSwitchRow
-        label={labels.required}
-        description={labels.requiredDescription}
-        checked={Boolean(validate.required)}
-        onChange={(required) => setValidation({ required })}
-      />
-      {numeric ? (
-        <>
-          <SettingsTextRow
-            label={labels.minimum}
-            type="number"
-            value={range.min === undefined ? "" : String(range.min)}
-            onCommit={(text) =>
-              setValidation({ range: { ...range, min: parseOptionalNumber(text) } })
-            }
+        {type === "currency" ? (
+          <SettingsSelectRow
+            label={labels.currency}
+            value={column.currency ?? "EUR"}
+            options={CURRENCY_OPTIONS}
+            onChange={(currency) => onChange({ rest: { currency } })}
           />
-          <SettingsTextRow
-            label={labels.maximum}
-            type="number"
-            value={range.max === undefined ? "" : String(range.max)}
-            onCommit={(text) =>
-              setValidation({ range: { ...range, max: parseOptionalNumber(text) } })
-            }
-          />
-          <SettingsSwitchRow
-            label={labels.wholeNumbers}
-            checked={Boolean(range.integer)}
-            onChange={(integer) => setValidation({ range: { ...range, integer } })}
-          />
-        </>
-      ) : null}
-      {type === "string" ? (
-        <>
-          <SettingsTextRow
-            label={labels.allowedValues}
-            description={labels.allowedValuesDescription}
-            value={Array.isArray(validate.list) ? validate.list.join(", ") : (validate.list ?? "")}
-            onCommit={(text) => {
-              const list = text
-                .split(",")
-                .map((item) => item.trim())
-                .filter(Boolean);
-              setValidation({ list: list.length ? list : undefined });
+        ) : null}
+        {numeric ? (
+          <SettingsSelectRow
+            label={labels.decimals}
+            value={digits === undefined ? "auto" : String(digits)}
+            options={digitOptions}
+            onChange={(value) => {
+              const n = value === "auto" ? undefined : Number(value);
+              onChange({ rest: { minimumFractionDigits: n, maximumFractionDigits: n } });
             }}
           />
-          <SettingsTextRow
-            label={labels.pattern}
-            description={labels.patternDescription}
-            value={validate.pattern ?? ""}
-            onCommit={(pattern) => setValidation({ pattern: pattern || undefined })}
+        ) : null}
+        {temporal && type !== "time" ? (
+          <SettingsSelectRow<IntlStyle>
+            label={labels.dateStyle}
+            value={column.dateStyle ?? "short"}
+            options={STYLE_OPTIONS}
+            onChange={(dateStyle) => onChange({ rest: { dateStyle } })}
           />
-        </>
-      ) : null}
+        ) : null}
+        {temporal && type !== "date" ? (
+          <SettingsSelectRow<IntlStyle>
+            label={labels.timeStyle}
+            value={column.timeStyle ?? "short"}
+            options={STYLE_OPTIONS}
+            onChange={(timeStyle) => onChange({ rest: { timeStyle } })}
+          />
+        ) : null}
+      </SettingsGroup>
+      <SettingsGroup label={labels.validationSection}>
+        <SettingsSwitchRow
+          label={labels.required}
+          checked={Boolean(validate.required)}
+          onChange={(required) => setValidation({ required })}
+        />
+        {numeric ? (
+          <>
+            <SettingsTextRow
+              label={labels.minimum}
+              type="number"
+              value={range.min === undefined ? "" : String(range.min)}
+              onCommit={(text) =>
+                setValidation({ range: { ...range, min: parseOptionalNumber(text) } })
+              }
+            />
+            <SettingsTextRow
+              label={labels.maximum}
+              type="number"
+              value={range.max === undefined ? "" : String(range.max)}
+              onCommit={(text) =>
+                setValidation({ range: { ...range, max: parseOptionalNumber(text) } })
+              }
+            />
+            <SettingsSwitchRow
+              label={labels.wholeNumbers}
+              checked={Boolean(range.integer)}
+              onChange={(integer) => setValidation({ range: { ...range, integer } })}
+            />
+          </>
+        ) : null}
+        {type === "string" ? (
+          <>
+            <SettingsTextRow
+              label={labels.allowedValues}
+              placeholder={labels.allowedValuesPlaceholder}
+              value={
+                Array.isArray(validate.list) ? validate.list.join(", ") : (validate.list ?? "")
+              }
+              onCommit={(text) => {
+                const list = text
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter(Boolean);
+                setValidation({ list: list.length ? list : undefined });
+              }}
+            />
+            <SettingsTextRow
+              label={labels.pattern}
+              placeholder={labels.patternPlaceholder}
+              value={validate.pattern ?? ""}
+              onCommit={(pattern) => setValidation({ pattern: pattern || undefined })}
+            />
+          </>
+        ) : null}
+      </SettingsGroup>
     </>
   );
 }
