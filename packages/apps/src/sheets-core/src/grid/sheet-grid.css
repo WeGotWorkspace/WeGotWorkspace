@@ -207,6 +207,35 @@
   overscroll-behavior: contain;
 }
 
+/*
+ * The column heads (and frozen rows) are sticky inside the scroller, so a plain scrollbar
+ * would run beside them. The track starts under them instead, and the horizontal one right
+ * of the row heads: the bar covers only what scrolls. WebKit/Blink only; Firefox keeps its
+ * own full-length bar.
+ */
+.sx-scroller::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.sx-scroller::-webkit-scrollbar-track,
+.sx-scroller::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.sx-scroller::-webkit-scrollbar-track:vertical {
+  margin-top: var(--sx-scroll-top, 0px);
+}
+.sx-scroller::-webkit-scrollbar-track:horizontal {
+  margin-left: var(--sx-scroll-start, 0px);
+}
+.sx-scroller::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--workspace-foreground) 22%, transparent) padding-box;
+}
+.sx-scroller::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--workspace-foreground) 38%, transparent) padding-box;
+}
+
 .sx-layer {
   position: relative;
 }

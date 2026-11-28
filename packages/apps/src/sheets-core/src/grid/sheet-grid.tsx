@@ -371,59 +371,61 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
     />
   );
   const cell = (c: number, left: number) => {
-        const col = columns[c]!;
-        const value = values.get(`${col.ref}@${row.rowId}`);
-        const err = isCellError(value);
-        const selected = spans.some(([a, b]) => c >= a && c <= b);
-        const isActive = c === activeC;
-        const text = value === undefined || value === "" ? "" : showValue(value, col);
-        const shown = isActive && editing ? "" : text;
-        const name = cellName(shown, err ? (value as string) : null);
-        // Cell focus model: the active cell is the focus target and a plain-text editing host.
-        // Its text is drawn by CSS (data-text) so the editable content starts empty.
-        const h = isActive && !editing ? host : null;
-        const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
-        const look = own ? { ...col.style, ...own } : col.style;
-        return (
-          <div
-            key={col.colId}
-            id={`${gridId}-cell-${r}-${c}`}
-            role="gridcell"
-            aria-colindex={c + 2}
-            aria-selected={selected}
-            aria-label={h || err ? name : undefined}
-            aria-describedby={isActive ? activeDescribedBy : undefined}
-            title={err ? ERROR_HELP[value as string] : undefined}
-            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
-            style={{
-              left,
-              width: widths[c],
-              // Vars, not inline colours: the selected-cell wash in CSS still wins.
-              ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
-              ...(look?.color ? { "--sx-cell-color": look.color } : null),
-            } as CSSProperties}
-            {...(h
-              ? {
-                  tabIndex: 0,
-                  contentEditable: "plaintext-only" as const,
-                  suppressContentEditableWarning: true,
-                  spellCheck: false,
-                  inputMode: "none" as const,
-                  "data-text": shown,
-                  "data-testid": "focus-cell",
-                  onKeyDown: h.onKeyDown,
-                  onInput: h.onInput,
-                  onCompositionStart: h.onCompositionStart,
-                  onCompositionEnd: h.onCompositionEnd,
-                  onCopy: h.onCopy,
-                  onCut: h.onCut,
-                  onPaste: h.onPaste,
-                }
-              : {})}
-          >
-            {h ? null : shown}
-          </div>
-        );
+    const col = columns[c]!;
+    const value = values.get(`${col.ref}@${row.rowId}`);
+    const err = isCellError(value);
+    const selected = spans.some(([a, b]) => c >= a && c <= b);
+    const isActive = c === activeC;
+    const text = value === undefined || value === "" ? "" : showValue(value, col);
+    const shown = isActive && editing ? "" : text;
+    const name = cellName(shown, err ? (value as string) : null);
+    // Cell focus model: the active cell is the focus target and a plain-text editing host.
+    // Its text is drawn by CSS (data-text) so the editable content starts empty.
+    const h = isActive && !editing ? host : null;
+    const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
+    const look = own ? { ...col.style, ...own } : col.style;
+    return (
+      <div
+        key={col.colId}
+        id={`${gridId}-cell-${r}-${c}`}
+        role="gridcell"
+        aria-colindex={c + 2}
+        aria-selected={selected}
+        aria-label={h || err ? name : undefined}
+        aria-describedby={isActive ? activeDescribedBy : undefined}
+        title={err ? ERROR_HELP[value as string] : undefined}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        style={
+          {
+            left,
+            width: widths[c],
+            // Vars, not inline colours: the selected-cell wash in CSS still wins.
+            ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
+            ...(look?.color ? { "--sx-cell-color": look.color } : null),
+          } as CSSProperties
+        }
+        {...(h
+          ? {
+              tabIndex: 0,
+              contentEditable: "plaintext-only" as const,
+              suppressContentEditableWarning: true,
+              spellCheck: false,
+              inputMode: "none" as const,
+              "data-text": shown,
+              "data-testid": "focus-cell",
+              onKeyDown: h.onKeyDown,
+              onInput: h.onInput,
+              onCompositionStart: h.onCompositionStart,
+              onCompositionEnd: h.onCompositionEnd,
+              onCopy: h.onCopy,
+              onCut: h.onCut,
+              onPaste: h.onPaste,
+            }
+          : {})}
+      >
+        {h ? null : shown}
+      </div>
+    );
   };
   return (
     <div
@@ -730,7 +732,10 @@ export function SheetGrid({
   }, []);
 
   // ---- derived ---------------------------------------------------------------
-  const colRef = useCallback((c: number) => fileRef(columns[c]?.ref ?? columnLetters(c + 1)), [columns]);
+  const colRef = useCallback(
+    (c: number) => fileRef(columns[c]?.ref ?? columnLetters(c + 1)),
+    [columns],
+  );
   /** Column name as a screen reader user hears it in announcements. */
   const headerName = useCallback(
     (c: number) => columns[c]?.name ?? columns[c]?.ref ?? `column ${c + 1}`,
@@ -1992,10 +1997,7 @@ export function SheetGrid({
         setAcPicked(true);
         return;
       }
-      if (
-        (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) &&
-        (!ac.passive || acPicked)
-      ) {
+      if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && (!ac.passive || acPicked)) {
         e.preventDefault();
         acceptSuggestion(Math.min(acIndex, ac.items.length - 1));
         return;
@@ -2173,9 +2175,7 @@ export function SheetGrid({
     const left = rect?.left ?? 0;
     const top = rect?.top ?? 0;
     const x =
-      axis === "row"
-        ? left + rowHeadW / 2
-        : left + colLeftInView(end ? range.c2 + 1 : range.c1);
+      axis === "row" ? left + rowHeadW / 2 : left + colLeftInView(end ? range.c2 + 1 : range.c1);
     const y =
       axis === "col"
         ? top + topInset + HEADER_H / 2
@@ -3176,14 +3176,23 @@ export function SheetGrid({
     />
   );
   /** The frozen strip's overlay: sticky at the left like the strip itself. */
-  const frozenOverlay = (r0: number, r1: number, yOf: (r: number) => number, top: number, h: number) =>
+  const frozenOverlay = (
+    r0: number,
+    r1: number,
+    yOf: (r: number) => number,
+    top: number,
+    h: number,
+  ) =>
     frozenCols > 0 ? (
       <div
         className="sx-overlay sx-overlay--frozen-host"
         aria-hidden="true"
         style={{ top, height: h, bottom: "auto", zIndex: 3 }}
       >
-        <div className="sx-overlay--frozen-cols" style={{ left: rowHeadW, width: frozenW, height: h }}>
+        <div
+          className="sx-overlay--frozen-cols"
+          style={{ left: rowHeadW, width: frozenW, height: h }}
+        >
           {overlayFor(r0, r1, yOf, "frozen")}
         </div>
       </div>
@@ -3348,10 +3357,7 @@ export function SheetGrid({
     selTopY - 52 >= HEAD
       ? selTopY - 52
       : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
-  const calloutLeft = Math.max(
-    4,
-    Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)),
-  );
+  const calloutLeft = Math.max(4, Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)));
 
   // Fresh each render: the active row re-renders, the others stay memoised.
   const hostProps: HostProps | null = cellFocus
@@ -3495,59 +3501,60 @@ export function SheetGrid({
               fx
             </span>
             <div className="sx-bar-field">
-            {barIsFormula ? (
-              <div
-                ref={barMirrorRef}
-                className="sx-bar-mirror"
-                aria-hidden="true"
-                data-testid="bar-mirror"
-              >
-                {mirrorSpans(barSegs)}
-              </div>
-            ) : null}
-            <input
-              ref={barRef}
-              className={`sx-bar-input${barIsFormula ? " is-formula" : ""}`}
-              onScroll={syncBarMirror}
-              onKeyUp={syncBarMirror}
-              data-testid="formula-bar"
-              aria-label="Formula bar"
-              value={barValue}
-              onPointerDown={() => {
-                barPointer.current = true;
-              }}
-              onFocus={() => {
-                // Spike 8: only a click starts editing. Tabbing through the bar (screen reader users
-                // exploring the toolbar) must not open the cell editor; typing does (onChange).
-                if (editRef.current) setEdit({ ...editRef.current, source: "bar" });
-                else if (barPointer.current) startEdit("edit", undefined, "bar");
-                barPointer.current = false;
-              }}
-              onChange={(e) =>
-                onInputChange(
-                  e.target.value,
-                  e.target.selectionStart ?? e.target.value.length,
-                  "bar",
-                )
-              }
-              onSelect={(e) => {
-                const cur = editRef.current;
-                const caret = (e.target as HTMLInputElement).selectionStart ?? 0;
-                if (cur && cur.source === "bar" && cur.caret !== caret) setEdit({ ...cur, caret });
-              }}
-              onKeyDown={(e) => onInputKeyDown(e, "bar")}
-              onBlur={(e) => {
-                // iOS "Done", or a tap that moves focus out of the sheet, ends the edit.
-                const next = e.relatedTarget as HTMLElement | null;
-                if (
-                  editRef.current?.source === "bar" &&
-                  next !== inputRef.current &&
-                  !next?.closest?.(".sx-root")
-                )
-                  commit(null);
-              }}
-              enterKeyHint={docked ? "enter" : undefined}
-            />
+              {barIsFormula ? (
+                <div
+                  ref={barMirrorRef}
+                  className="sx-bar-mirror"
+                  aria-hidden="true"
+                  data-testid="bar-mirror"
+                >
+                  {mirrorSpans(barSegs)}
+                </div>
+              ) : null}
+              <input
+                ref={barRef}
+                className={`sx-bar-input${barIsFormula ? " is-formula" : ""}`}
+                onScroll={syncBarMirror}
+                onKeyUp={syncBarMirror}
+                data-testid="formula-bar"
+                aria-label="Formula bar"
+                value={barValue}
+                onPointerDown={() => {
+                  barPointer.current = true;
+                }}
+                onFocus={() => {
+                  // Spike 8: only a click starts editing. Tabbing through the bar (screen reader users
+                  // exploring the toolbar) must not open the cell editor; typing does (onChange).
+                  if (editRef.current) setEdit({ ...editRef.current, source: "bar" });
+                  else if (barPointer.current) startEdit("edit", undefined, "bar");
+                  barPointer.current = false;
+                }}
+                onChange={(e) =>
+                  onInputChange(
+                    e.target.value,
+                    e.target.selectionStart ?? e.target.value.length,
+                    "bar",
+                  )
+                }
+                onSelect={(e) => {
+                  const cur = editRef.current;
+                  const caret = (e.target as HTMLInputElement).selectionStart ?? 0;
+                  if (cur && cur.source === "bar" && cur.caret !== caret)
+                    setEdit({ ...cur, caret });
+                }}
+                onKeyDown={(e) => onInputKeyDown(e, "bar")}
+                onBlur={(e) => {
+                  // iOS "Done", or a tap that moves focus out of the sheet, ends the edit.
+                  const next = e.relatedTarget as HTMLElement | null;
+                  if (
+                    editRef.current?.source === "bar" &&
+                    next !== inputRef.current &&
+                    !next?.closest?.(".sx-root")
+                  )
+                    commit(null);
+                }}
+                enterKeyHint={docked ? "enter" : undefined}
+              />
             </div>
             {docked ? (
               <>
@@ -3594,7 +3601,12 @@ export function SheetGrid({
           aria-multiselectable="true"
           aria-describedby={`${gridId}-help`}
           data-testid="grid"
-          style={{ inset: 0 }}
+          style={{
+            inset: 0,
+            // The scrollbars start past the sticky heads (see .sx-scroller in the CSS).
+            ["--sx-scroll-top" as string]: `${HEAD + frozenH}px`,
+            ["--sx-scroll-start" as string]: `${rowHeadW + frozenW}px`,
+          }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -3669,9 +3681,7 @@ export function SheetGrid({
                   style={{ left: rowHeadW, width: frozenW, height: HEADER_H }}
                 >
                   {visCols.filter((c) => c < frozenCols).map((c) => colHead(c, lefts[c] ?? 0))}
-                  {visCols
-                    .filter((c) => c < frozenCols)
-                    .map((c) => resizer(c, lefts[c + 1] ?? 0))}
+                  {visCols.filter((c) => c < frozenCols).map((c) => resizer(c, lefts[c + 1] ?? 0))}
                 </div>
               ) : null}
               {visCols

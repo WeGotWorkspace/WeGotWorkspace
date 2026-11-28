@@ -230,3 +230,11 @@ nobody loses their view.
 The cell name and contents fields have no fill at rest, a very soft one on hover and a fill
 plus the brand ring on focus. The bar has a little more room (10 px top and bottom, wider gap) and space instead of a line
 between it and the grid.
+
+## Scrollbars cover only what scrolls (2026-11-28)
+
+The column heads and frozen rows are sticky inside the scroller, so the vertical scrollbar ran
+beside them. Its track now starts under them, and the horizontal track right of the row heads
+(and frozen columns), with a quiet rounded thumb. WebKit/Blink scrollbar styling only; Firefox
+keeps its own full-length bar. Moving the heads out of the scroller would do it everywhere but
+means syncing scroll positions and redoing hit-testing, so not now.
