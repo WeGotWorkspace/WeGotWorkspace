@@ -104,8 +104,8 @@
   @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
   /* The header's icon buttons are 40 px with a 14 px icon: the grid lines up with the icons
    * (sidebar toggle at the start, settings toggle at the end), not the buttons. At the start
-   * that is an inset (the row heads are sticky there, nothing scrolls); at the end and the
-   * bottom it is padding inside the scroller, so the scroll area and its bars reach the edges. */
+   * that is an inset (the row heads are sticky there, nothing scrolls); the scroller itself
+   * runs to the end and bottom edges with a little padding inside. */
   --sheets-grid-inset: calc(var(--sheets-chrome-padding-x) + 0.8125rem);
   padding-inline-start: var(--sheets-grid-inset);
 }
@@ -115,9 +115,10 @@
   --sx-bg: var(--sheets-surface);
 }
 
+/* Just a little room after the last column and row: the scroll area runs to the edges. */
 .sheets-workspace__paper .sx-scroller {
-  padding-inline-end: var(--sheets-grid-inset);
-  padding-block-end: var(--sheets-grid-inset);
+  padding-inline-end: 0.5rem;
+  padding-block-end: 0.5rem;
 }
 
 .sheets-workspace__paper .sx-bar {

@@ -243,9 +243,9 @@ dragging the thumb or clicking the track scrolls the scroller, so wheel and keys
 ## Grid inset: padding, not margin (2026-11-28)
 
 The grid lines up with the header's icons (sidebar toggle at the start, settings toggle at the
-end): chrome padding plus half of a 40 px button minus its 14 px icon. At the end and the bottom
-that space is padding inside the scroller, so the scroll area and its bars reach the edges of
-the pane and cells scroll through it. At the start it stays an inset: the row heads are sticky
+end): chrome padding plus half of a 40 px button minus its 14 px icon. The scroller runs to the
+end and bottom edges of the pane, with only 8 px padding inside after the last column and row
+(the full inset there was too much), so the scroll area and its bars reach the edges. At the start it stays an inset: the row heads are sticky
 there, and padding would shift every hit-test and show cells left of the row heads. No frame
 around the grid (Wouter: no border); the shared `--paper-sheet-radius` token (2 px, Docs' pages
 use it) stays.
