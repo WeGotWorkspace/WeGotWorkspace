@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
-import {
-  TextEditorSource,
-  type TextEditorSourceProps,
-} from "@/text-editor-core/src/text-editor-source";
+import { SourceView, type SourceViewProps } from "@/source-view/src/source-view";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 
 type TextEditorFrameProps = {
@@ -13,7 +10,7 @@ type TextEditorFrameProps = {
   sheetFill: boolean;
   viewSource: boolean;
   /** The source pane, shown beside the formatted view when `viewSource` is on. */
-  source: Omit<TextEditorSourceProps, "formatLabel" | "className">;
+  source: Omit<SourceViewProps, "formatLabel" | "className">;
   formatBar: ReactNode;
   sheet: ReactNode;
   className?: string;
@@ -43,7 +40,7 @@ export function TextEditorFrame({
     >
       {viewSource ? (
         <div className="text-editor__body min-h-0 flex-1">
-          <TextEditorSource
+          <SourceView
             {...source}
             formatLabel={formatLabel}
             className="text-editor__source min-h-0"

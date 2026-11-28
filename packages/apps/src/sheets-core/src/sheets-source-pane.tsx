@@ -1,8 +1,7 @@
 import { useDeferredValue, useMemo } from "react";
 import type * as Y from "yjs";
 import { docToText } from "@/sheets-core/src/model/file";
-import { TextEditorSource } from "@/text-editor-core/src/text-editor-source";
-import "@/text-editor-core/src/text-editor.css";
+import { SourceView } from "@/source-view/src/source-view";
 
 export type SheetsSourcePaneProps = {
   doc: Y.Doc;
@@ -22,12 +21,7 @@ export function SheetsSourcePane({ doc, version, label }: SheetsSourcePaneProps)
   const text = useMemo(() => docToText(doc), [doc, deferred]);
   return (
     <div className="sheets-workspace__source">
-      <TextEditorSource
-        value={text}
-        onChange={() => undefined}
-        editable={false}
-        formatLabel={label}
-      />
+      <SourceView value={text} onChange={() => undefined} editable={false} formatLabel={label} />
     </div>
   );
 }

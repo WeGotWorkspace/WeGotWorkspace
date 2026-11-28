@@ -1,31 +1,39 @@
 import { useState, type ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { TextEditorSource } from "@/text-editor-core/src/text-editor-source";
-import { textEditorDemoContent } from "@/text-editor-core/src/text-editor-fixtures";
+import { SourceView } from "@/source-view/src/source-view";
 
-import "@/text-editor-core/src/text-editor.css";
+const SAMPLE_HTML = `<h1>Quarterly plan</h1>
+<p>Goals for the <strong>next quarter</strong>, in order.</p>
+<ul>
+  <li>Ship the spreadsheet app</li>
+  <li>Offline sync for Drive</li>
+</ul>`;
+const SAMPLE_MARKDOWN = `# Quarterly plan
 
-const SAMPLE_HTML = textEditorDemoContent("html");
-const SAMPLE_MARKDOWN = textEditorDemoContent("markdown");
+Goals for the **next quarter**, in order.
+
+- Ship the spreadsheet app
+- Offline sync for Drive
+`;
 
 const LONG_SOURCE = Array.from({ length: 48 }, (_, index) => {
   const line = index + 1;
   return `<p>Line ${line}: Lorem ipsum dolor sit amet.</p>`;
 }).join("\n");
 
-function TextEditorSourceDemo(args: ComponentProps<typeof TextEditorSource>) {
+function SourceViewDemo(args: ComponentProps<typeof SourceView>) {
   const [value, setValue] = useState(args.value ?? "");
 
   return (
-    <div className="text-editor flex h-[28rem] max-w-3xl flex-col border border-border">
-      <TextEditorSource {...args} value={value} onChange={setValue} className="min-h-0 flex-1" />
+    <div className="flex h-[28rem] max-w-3xl flex-col border border-border">
+      <SourceView {...args} value={value} onChange={setValue} className="min-h-0 flex-1" />
     </div>
   );
 }
 
 const meta = {
-  title: "UI/Patterns/TextEditor/Components/TextEditorSource",
-  component: TextEditorSource,
+  title: "UI/Patterns/SourceView",
+  component: SourceView,
   tags: ["autodocs"],
   parameters: {
     layout: "padded",
@@ -36,12 +44,12 @@ const meta = {
       },
     },
   },
-  render: (args) => <TextEditorSourceDemo {...args} />,
+  render: (args) => <SourceViewDemo {...args} />,
   argTypes: {
     editable: { control: "boolean" },
     formatLabel: { control: "text" },
   },
-} satisfies Meta<typeof TextEditorSource>;
+} satisfies Meta<typeof SourceView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
