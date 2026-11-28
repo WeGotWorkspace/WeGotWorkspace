@@ -1024,6 +1024,27 @@ input.sx-namebox:focus {
   .sx-namebox {
     min-width: 0;
   }
+
+  /* The formula bar row follows the grid on touch: 40 px fields, 16 px text. */
+  .sx-bar .sx-namebox,
+  .sx-bar .sx-fx {
+    font-size: 16px;
+  }
+  .sx-bar .sx-namebox {
+    height: 40px;
+    line-height: 40px;
+  }
+  .sx-bar .sx-bar-input {
+    height: 40px;
+  }
+  /* The keyboard dock keeps its own 36 px fields in its 48 px band. */
+  .sx-dock .sx-bar .sx-namebox {
+    height: 36px;
+    line-height: 36px;
+  }
+  .sx-dock .sx-bar .sx-bar-input {
+    height: 36px;
+  }
 }
 
 /*

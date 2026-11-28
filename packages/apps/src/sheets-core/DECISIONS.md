@@ -196,3 +196,5 @@ cells are a grid of adjacent targets, and 44 would cost a phone about a fifth of
 rows; pinch zoom is there for bigger. The formula bar fields follow the row height.
 The column header follows: 34 px on a mouse, 42 px on touch (a step taller than a row, as
 30 was over 28), with its captions as big as the cell text (14 px mouse, 16 px touch).
+The formula bar row follows too: 32 px fields with 14 px text on a mouse, 40 px with 16 px on
+touch (cell name, fx and contents). The keyboard dock keeps its 36 px fields in its 48 px band.
