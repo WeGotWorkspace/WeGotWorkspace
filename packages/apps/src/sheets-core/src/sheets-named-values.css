@@ -1,9 +1,9 @@
 @import "../../styles.css" reference;
 
 /*
- * Definitions page (YCSV defs). Quiet: no boxes, no rules. A group is a header line
- * (name, add) over rows that edit in place; a row shows a wash on
- * hover or while one of its fields has focus, and its menu only then.
+ * Definitions page (YCSV defs). Quiet: no boxes, hairlines between rows. A list is its name
+ * (with a ⋮ menu) over rows that edit in place; a row shows a wash on hover or while one of
+ * its fields has focus, and its ⋮ menu is always there (as in Admin).
  */
 .sheets-named-values {
   @apply flex flex-col pb-10;
@@ -121,19 +121,6 @@
 
 .sheets-defs__menu {
   justify-self: end;
-}
-
-@media (hover: hover) {
-  .sheets-defs__row .sheets-defs__menu,
-  .sheets-defs__head .sheets-defs__menu {
-    opacity: 0;
-  }
-
-  .sheets-defs__row:is(:hover, :focus-within) .sheets-defs__menu,
-  .sheets-defs__head:is(:hover, :focus-within) .sheets-defs__menu,
-  .sheets-defs__menu[data-state="open"] {
-    opacity: 1;
-  }
 }
 
 /* The add row: placeholder ink, the Enter hint at the end. */

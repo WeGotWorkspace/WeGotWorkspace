@@ -325,3 +325,4 @@ the warning wash when cells use it (Wouter: it should warn before a delete), the
 Then: the formula form (`=categorieën.[key]`) and the option count left the list header
 (Wouter: noise). A list header is its name, Add option and the menu.
 And no "Add option" button in a list header: the empty last row is how you add one.
+Row and list menus use the vertical ⋮ (as in Admin) and are always visible, not on hover only.

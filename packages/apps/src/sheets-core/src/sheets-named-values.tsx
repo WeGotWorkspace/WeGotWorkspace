@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
-import { CornerDownLeft, MoreHorizontal, Plus } from "lucide-react";
+import { CornerDownLeft, EllipsisVertical, Plus } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -248,7 +248,7 @@ function RowMenu({ label, items }: { label: string; items: DropdownMenuEntry[] }
           variant="ghost"
           size="xs"
           label={label}
-          icon={<MoreHorizontal className="size-3.5" aria-hidden />}
+          icon={<EllipsisVertical className="size-3.5" aria-hidden />}
         />
       }
     />
