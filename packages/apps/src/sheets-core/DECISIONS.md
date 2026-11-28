@@ -304,3 +304,17 @@ sheets) in the same transaction: one undo step, nothing breaks. Not rewritten ye
 `validate.list` range formula that names the column (it is kept in file form). Currency, decimals and
 date/time styles sit in their own "Formatting" group, like "Validation"; text and yes/no
 columns have no formatting options, so the group is not shown for them.
+
+## Definitions page: quiet groups that edit in place (2026-11-28)
+
+Rebuilt on Wouter's mockup with the parts we have (page header, ghost inputs, the
+collection search field, the row "⋯" menu from the sidebar). No boxes or rules: one group
+for values and one per list, each a header line (name, the formula form `=categorieën.[key]`,
+a count, Add) over rows that edit in place. A row shows a wash on hover or focus and only
+then its menu (Delete). The last row of each group adds an item on Enter, with the key made
+from the label (`Vers fruit` → `vers_fruit`) unless typed; focus stays for the next one.
+"N cells" counts cells that use a def (`model/def-usage.ts`): formulas that name it, and
+dropdown picks in columns whose `validate.list` is that list; only while the page is open.
+Not taken from the mockup: the coloured dots (defs have no
+colour in the spec) search and the `/` shortcut (Wouter: no search here). Phone: count hidden, formula form hidden in the
+header.

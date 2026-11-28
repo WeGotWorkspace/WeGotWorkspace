@@ -64,7 +64,7 @@
 
 /* The definitions page: the Settings / Admin page width and padding, scrolling itself. */
 .sheets-workspace .workspace-app-layout__main-content:has(> .sheets-named-values) {
-  @apply mx-auto block overflow-y-auto px-8 py-12;
+  @apply mx-auto block overflow-y-auto px-4 py-8 md:px-8 md:py-12;
   max-width: 56rem;
 }
 

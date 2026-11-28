@@ -32,6 +32,7 @@ import {
   renameColumn,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
+import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
@@ -161,6 +162,12 @@ export function SheetsWorkspace({
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
+  // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
+  const defsUsage = useMemo(
+    () => (page === "names" ? defUsage(doc) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes on each doc edit.
+    [doc, page, version],
+  );
   // Number and date formatting follow the browser; a suite-wide locale setting comes later.
   const number = useMemo(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }), []);
 
@@ -292,6 +299,7 @@ export function SheetsWorkspace({
           page === "names" ? (
             <SheetsNamedValuesPage
               bookDefs={plainDefs(bookOf(doc).get("defs"))}
+              usage={defsUsage}
               sheets={ids.map((id) => {
                 const sheetView = book.view(id);
                 return {

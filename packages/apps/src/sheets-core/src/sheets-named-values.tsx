@@ -1,19 +1,13 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
-import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { CornerDownLeft, MoreHorizontal, Plus } from "lucide-react";
+import { Button, IconButton } from "@/button/src/button";
+import { cn } from "@/lib/utils";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { Input } from "@/ui/input";
-import { TextareaAutosize } from "@/ui/textarea-autosize";
-import {
-  defEntries,
-  defNameProblem,
-  freeDefName,
-  parseScalar,
-  textToDef,
-  type DefEntry,
-} from "@/sheets-core/src/model/defs-text";
+import { defNameProblem, freeDefName, parseScalar } from "@/sheets-core/src/model/defs-text";
+import { slugSheetRef } from "@/sheets-core/src/model/sheet-ref";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { WorkspacePageHeader, WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
+import { WorkspacePageHeader } from "@/workspace-shell/src/workspace-page";
 import "./sheets-named-values.css";
 
 export type SheetsNamedValuesScope = {
@@ -29,552 +23,611 @@ export type SheetsNamedValuesPageProps = {
   bookDefs: Record<string, unknown>;
   /** Every sheet with a `defs` key from the file (unknown since defs are file-wide). */
   sheets: readonly SheetsNamedValuesScope[];
+  /** Cells using each def, lower-case keys (`model/def-usage.ts`). Left out: no counts. */
+  usage?: ReadonlyMap<string, number>;
   onChangeBook: (defs: Record<string, unknown>) => void;
   onChangeSheet: (sheetId: string, defs: Record<string, unknown>) => void;
   labels?: SheetsLabels;
 };
 
+type Defs = Record<string, unknown>;
+type Shared = {
+  usage: ReadonlyMap<string, number> | undefined;
+  columnRefs: readonly string[];
+  labels: SheetsLabels;
+};
+
+/** Lists are YAML sequences or `key: label` mappings (spec §3.4); the rest are values. */
+const isList = (value: unknown) => typeof value === "object" && value !== null;
+const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+
+/** Rebuild defs with one entry changed (renamed, replaced or, with `undefined`, removed). */
+function withEntry(defs: Defs, name: string, nextName: string, value: unknown): Defs {
+  const out: Defs = {};
+  for (const [key, current] of Object.entries(defs)) {
+    if (key !== name) out[key] = current;
+    else if (value !== undefined) out[nextName] = value;
+  }
+  return out;
+}
+
 /**
- * Definitions (YCSV defs) as a page in the main area, laid out like Settings and Admin:
- * a page title, then the spreadsheet's values (and a sheet's own, only when a file has them). Names and values
- * autosave on Enter or blur.
+ * Definitions (YCSV defs) as a page in the main area: one quiet group of values, then one
+ * group per list, each a header (name, how a formula names it, how many) over rows that
+ * edit in place. A last row adds an item; usage counts say what a change would touch.
  */
 export function SheetsNamedValuesPage({
   bookDefs,
   sheets,
+  usage,
   onChangeBook,
   onChangeSheet,
   labels = sheetsLabels,
 }: SheetsNamedValuesPageProps) {
   const allRefs = sheets.flatMap((sheet) => sheet.columnRefs);
+  const sheetScopes = sheets.filter((sheet) => Object.keys(sheet.defs).length > 0);
+  const newList = () => {
+    onChangeBook({ ...bookDefs, [freeDefName("list", Object.keys(bookDefs))]: {} });
+  };
+
   return (
     <div className="sheets-named-values">
-      <WorkspacePageHeader title={labels.constantsTitle} description={labels.constantsIntro} />
-      <BookDefinitions
+      <WorkspacePageHeader
+        title={labels.constantsTitle}
+        description={labels.constantsIntro}
+        status={
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Plus aria-hidden />}
+            label={labels.newList}
+            onClick={newList}
+          />
+        }
+      />
+      <DefinitionGroups
         defs={bookDefs}
-        columnRefs={allRefs}
         onChange={onChangeBook}
-        labels={labels}
+        shared={{ usage, columnRefs: allRefs, labels }}
       />
       {/*
         Sheet-level defs (YCSV §3.4) are not made here: one name means one thing in the
         whole spreadsheet. A file that has them shows them, with a way to move them up.
       */}
-      {sheets
-        .filter((sheet) => Object.keys(sheet.defs).length > 0)
-        .map((sheet) => (
-          <NamedValuesSection
-            key={sheet.id}
-            title={labels.constantsSheet(sheet.name)}
-            description={labels.constantsSheetDescription}
+      {sheetScopes.map((sheet) => (
+        <section key={sheet.id} className="sheets-defs__scope" aria-label={sheet.name}>
+          <header className="sheets-defs__scope-head">
+            <h2 className="sheets-defs__scope-title">{labels.constantsSheet(sheet.name)}</h2>
+            <p className="sheets-defs__muted">{labels.constantsSheetDescription}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              label={labels.moveToSpreadsheet}
+              onClick={() => {
+                // Names the spreadsheet already has stay on the sheet (no silent overwrite).
+                const taken = new Set(Object.keys(bookDefs).map((name) => name.toLowerCase()));
+                const moved: Defs = {};
+                const kept: Defs = {};
+                for (const [name, value] of Object.entries(sheet.defs))
+                  (taken.has(name.toLowerCase()) ? kept : moved)[name] = value;
+                onChangeBook({ ...bookDefs, ...moved });
+                onChangeSheet(sheet.id, kept);
+              }}
+            />
+          </header>
+          <DefinitionGroups
             defs={sheet.defs}
-            columnRefs={sheet.columnRefs}
             onChange={(defs) => onChangeSheet(sheet.id, defs)}
-            action={
-              <Button
-                variant="ghost"
-                size="sm"
-                label={labels.moveToSpreadsheet}
-                onClick={() => {
-                  // Names the spreadsheet already has stay on the sheet (no silent overwrite).
-                  const taken = new Set(Object.keys(bookDefs).map((name) => name.toLowerCase()));
-                  const moved: Record<string, unknown> = {};
-                  const kept: Record<string, unknown> = {};
-                  for (const [name, value] of Object.entries(sheet.defs))
-                    (taken.has(name.toLowerCase()) ? kept : moved)[name] = value;
-                  onChangeBook({ ...bookDefs, ...moved });
-                  onChangeSheet(sheet.id, kept);
-                }}
-              />
-            }
-            labels={labels}
+            // Sheet defs are file-only: no counts (a sheet's names shadow the book's).
+            shared={{ usage: undefined, columnRefs: sheet.columnRefs, labels }}
           />
-        ))}
+        </section>
+      ))}
     </div>
   );
 }
 
-/** Lists are YAML sequences or `key: label` mappings (spec §3.4); the rest are values. */
-const isList = (value: unknown) => typeof value === "object" && value !== null;
-
-/**
- * The spreadsheet's definitions: single values in one section, lists in another, each
- * list a subsection of its own. Values and lists share one namespace (a formula sees both).
- */
-function BookDefinitions({
+/** Values first, then each list. Values and lists share one namespace (a formula sees both). */
+function DefinitionGroups({
   defs,
-  columnRefs,
   onChange,
-  labels,
+  shared,
 }: {
-  defs: Record<string, unknown>;
-  columnRefs: readonly string[];
-  onChange: (defs: Record<string, unknown>) => void;
-  labels: SheetsLabels;
+  defs: Defs;
+  onChange: (defs: Defs) => void;
+  shared: Shared;
 }) {
-  const values = defEntries(defs).filter((entry) => entry.kind === "scalar");
+  const names = Object.keys(defs);
+  const values = Object.entries(defs).filter(([, value]) => !isList(value));
   const lists = Object.entries(defs).filter(([, value]) => isList(value));
-  const allNames = Object.keys(defs);
-  const write = (nextValues: DefEntry[], nextLists: [string, unknown][]) => {
-    const out: Record<string, unknown> = {};
-    for (const entry of nextValues) out[entry.name] = textToDef(entry.kind, entry.text);
-    for (const [name, value] of nextLists) out[name] = value;
-    onChange(out);
-  };
-  const shadowed = (name: string) =>
-    columnRefs.some((ref) => ref.toLowerCase() === name.toLowerCase());
 
   return (
+    <div className="sheets-defs">
+      <ValuesGroup
+        values={values}
+        names={names}
+        onChange={(name, nextName, value) => onChange(withEntry(defs, name, nextName, value))}
+        onAdd={(name, value) => onChange({ ...defs, [name]: value })}
+        shared={shared}
+      />
+      {lists.map(([name, value]) => (
+        <ListGroup
+          key={name}
+          name={name}
+          value={value}
+          otherNames={names.filter((other) => other !== name)}
+          onChange={(nextName, nextValue) => onChange(withEntry(defs, name, nextName, nextValue))}
+          shared={shared}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A list's items as [key, label] pairs; a plain list's key is its position. */
+function listItems(value: unknown): [string, unknown][] {
+  return Array.isArray(value)
+    ? value.map((item, index) => [String(index), item])
+    : Object.entries(value as Defs);
+}
+
+function nameHint(
+  problem: ReturnType<typeof defNameProblem>,
+  shadowed: boolean,
+  labels: SheetsLabels,
+): string | null {
+  if (problem === "empty") return labels.constantNameEmpty;
+  if (problem === "invalid") return labels.constantNameInvalid;
+  if (problem === "taken") return labels.constantNameTaken;
+  return shadowed ? labels.constantShadowed : null;
+}
+
+/** Group header: name, the formula form, a count, the add button and (lists) a menu. */
+function GroupHead({
+  title,
+  hint,
+  count,
+  addLabel,
+  onAdd,
+  menu,
+  error,
+}: {
+  title: ReactNode;
+  hint: string;
+  count: string;
+  addLabel: string;
+  onAdd: () => void;
+  menu?: ReactNode;
+  error?: { id: string; text: string | null; problem: boolean };
+}) {
+  return (
     <>
-      <WorkspacePageSection
-        className="sheets-named-values__section"
-        title={labels.valuesSection}
-        action={
+      <header className="sheets-defs__head">
+        {title}
+        <code className="sheets-defs__hint">{hint}</code>
+        <span className="sheets-defs__count">{count}</span>
+        <span className="sheets-defs__head-end">
           <Button
             variant="ghost"
             size="sm"
             icon={<Plus aria-hidden />}
-            label={labels.addValue}
-            onClick={() =>
-              write(
-                [...values, { name: freeDefName("value", allNames), kind: "scalar", text: "" }],
-                lists,
-              )
-            }
+            label={addLabel}
+            onClick={onAdd}
           />
-        }
-      >
-        <p className="sheets-constants__hint">{labels.valuesDescription}</p>
-        {values.length === 0 ? (
-          <p className="sheets-constants__hint">{labels.valuesEmpty}</p>
-        ) : (
-          <ul className="sheets-constants__list">
-            {values.map((entry, index) => (
-              <ConstantRow
-                key={`${index}:${entry.name}`}
-                entry={entry}
-                otherNames={allNames.filter((name) => name !== entry.name)}
-                shadowed={shadowed(entry.name)}
-                onCommit={(next) =>
-                  write(
-                    values.map((e, i) => (i === index ? next : e)),
-                    lists,
-                  )
-                }
-                onRemove={() =>
-                  write(
-                    values.filter((_, i) => i !== index),
-                    lists,
-                  )
-                }
-                labels={labels}
-              />
-            ))}
-          </ul>
-        )}
-      </WorkspacePageSection>
-      <WorkspacePageSection
-        className="sheets-named-values__section"
-        title={labels.listsSection}
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus aria-hidden />}
-            label={labels.addList}
-            onClick={() => write(values, [...lists, [freeDefName("list", allNames), [""]]])}
-          />
-        }
-      >
-        <p className="sheets-constants__hint">{labels.listsDescription}</p>
-        {lists.length === 0 ? (
-          <p className="sheets-constants__hint">{labels.listsEmpty}</p>
-        ) : (
-          lists.map(([name, value], index) => (
-            <ListBlock
-              key={`${index}:${name}`}
-              name={name}
-              value={value}
-              otherNames={allNames.filter((other) => other !== name)}
-              shadowed={shadowed(name)}
-              onChange={(nextName, nextValue) =>
-                write(
-                  values,
-                  lists.map((entry, i) => (i === index ? [nextName, nextValue] : entry)),
-                )
-              }
-              onRemove={() =>
-                write(
-                  values,
-                  lists.filter((_, i) => i !== index),
-                )
-              }
-              labels={labels}
-            />
-          ))
-        )}
-      </WorkspacePageSection>
+          {menu}
+        </span>
+      </header>
+      {error?.text ? (
+        <p
+          id={error.id}
+          className={cn("sheets-defs__muted", error.problem && "sheets-field-error")}
+        >
+          {error.text}
+        </p>
+      ) : null}
     </>
   );
 }
 
-/** A text field that saves on Enter or blur, and Escape puts back what was saved. */
-function CommitInput({
+function RowMenu({ label, items }: { label: string; items: DropdownMenuEntry[] }) {
+  return (
+    <DropdownMenu
+      align="end"
+      items={items}
+      trigger={
+        <IconButton
+          className="sheets-defs__menu"
+          variant="ghost"
+          size="xs"
+          label={label}
+          icon={<MoreHorizontal className="size-3.5" aria-hidden />}
+        />
+      }
+    />
+  );
+}
+
+function Usage({ shared, keyName }: { shared: Shared; keyName: string }) {
+  if (!shared.usage) return <span className="sheets-defs__usage" />;
+  const n = shared.usage.get(keyName.toLowerCase()) ?? 0;
+  return (
+    <span className={cn("sheets-defs__usage", n === 0 && "is-unused")}>
+      {shared.labels.cellsUsing(n)}
+    </span>
+  );
+}
+
+/** A ghost field that saves on Enter or blur; Escape puts back what was saved. */
+function InlineInput({
   value,
   onCommit,
   label,
   placeholder,
+  code,
   invalid,
-  className,
   describedBy,
+  inputRef,
+  onDraft,
 }: {
   value: string;
   onCommit: (value: string) => void;
   label: string;
   placeholder?: string;
+  code?: boolean;
   invalid?: boolean;
-  className?: string;
   describedBy?: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  /** Every keystroke (to check a name while it is typed). */
+  onDraft?: (value: string) => void;
 }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const set = (next: string) => {
+    setDraft(next);
+    onDraft?.(next);
+  };
   return (
     <Input
+      ref={inputRef}
+      variant="ghost"
+      size="sm"
       aria-label={label}
-      className={className}
-      value={text}
+      className={cn("sheets-defs__field", code && "is-code")}
+      value={draft}
       spellCheck={false}
       placeholder={placeholder}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => text !== value && onCommit(text)}
+      onChange={(event) => set(event.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && text !== value) onCommit(text);
-        if (event.key === "Escape") setText(value);
+        if (event.key === "Enter" && draft !== value) onCommit(draft);
+        if (event.key === "Escape") set(value);
       }}
     />
   );
 }
 
 /**
- * One list as a subsection: its name, then one row per item. A `key: label` list (a
- * dropdown source, `=categorieën.zuivel`) shows key and label; a plain list one value.
+ * The always-there last row: type a label (and a key, or let it be made from the label)
+ * and press Enter. Focus stays, so a list is typed in one go.
  */
-function ListBlock({
-  name,
-  value,
-  otherNames,
-  shadowed,
-  onChange,
-  onRemove,
-  labels,
+function NewRow({
+  primaryLabel,
+  primaryPlaceholder,
+  codeLabel,
+  codePlaceholder,
+  keyed,
+  inputRef,
+  onAdd,
 }: {
-  name: string;
-  value: unknown;
-  otherNames: readonly string[];
-  shadowed: boolean;
-  onChange: (name: string, value: unknown) => void;
-  onRemove: () => void;
-  labels: SheetsLabels;
+  primaryLabel: string;
+  primaryPlaceholder: string;
+  codeLabel?: string;
+  /** The code field's placeholder for what is typed so far (the key it would get). */
+  codePlaceholder?: (primary: string) => string;
+  keyed: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+  /** Returns false when the row cannot be added yet (it stays as typed). */
+  onAdd: (primary: string, code: string) => boolean;
 }) {
-  const hintId = useId();
-  const [draftName, setDraftName] = useState(name);
-  useEffect(() => setDraftName(name), [name]);
-  const problem = defNameProblem(draftName, otherNames);
-  const keyed = !Array.isArray(value);
-  const items: [string, unknown][] = keyed
-    ? Object.entries(value as Record<string, unknown>)
-    : (value as unknown[]).map((item, i) => [String(i), item]);
-  const text = (item: unknown) => (item === null || item === undefined ? "" : String(item));
-  const writeItems = (next: [string, unknown][]) =>
-    onChange(name, keyed ? Object.fromEntries(next) : next.map(([, item]) => item));
-  const hint =
-    problem === "empty"
-      ? labels.constantNameEmpty
-      : problem === "invalid"
-        ? labels.constantNameInvalid
-        : problem === "taken"
-          ? labels.constantNameTaken
-          : shadowed
-            ? labels.constantShadowed
-            : null;
-
+  const [primary, setPrimary] = useState("");
+  const [code, setCode] = useState("");
+  const add = () => {
+    if (!primary.trim() && !code.trim()) return;
+    if (!onAdd(primary, code)) return;
+    setPrimary("");
+    setCode("");
+    inputRef.current?.focus();
+  };
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") add();
+    if (event.key === "Escape") {
+      setPrimary("");
+      setCode("");
+    }
+  };
   return (
-    <section className="sheets-named-values__list" aria-label={name}>
-      <div className="sheets-named-values__list-head">
-        <Input
-          aria-label={labels.listName}
-          className="sheets-named-values__list-name"
-          value={draftName}
-          spellCheck={false}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={hint ? hintId : undefined}
-          onChange={(event) => setDraftName(event.target.value)}
-          onBlur={() => !problem && draftName.trim() !== name && onChange(draftName.trim(), value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !problem && draftName.trim() !== name)
-              onChange(draftName.trim(), value);
-            if (event.key === "Escape") setDraftName(name);
-          }}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          severity="danger"
-          className="sheets-danger-text"
-          label={labels.removeList}
-          aria-label={labels.removeListNamed(name)}
-          onClick={onRemove}
-        />
-      </div>
-      {hint ? (
-        <p
-          id={hintId}
-          className={
-            problem ? "sheets-constants__hint sheets-field-error" : "sheets-constants__hint"
-          }
-        >
-          {hint}
-        </p>
-      ) : null}
-      <ul className="sheets-constants__list">
-        {items.map(([key, item], index) => (
-          <li
-            key={keyed ? `k:${key}` : `i:${index}`}
-            className={keyed ? "sheets-named-values__item is-keyed" : "sheets-named-values__item"}
-          >
-            {keyed ? (
-              <CommitInput
-                label={labels.itemKey(name)}
-                value={key}
-                className="sheets-constants__name"
-                onCommit={(nextKey) => {
-                  const trimmed = nextKey.trim();
-                  if (!trimmed || items.some(([k], i) => i !== index && k === trimmed)) return;
-                  writeItems(items.map((entry, i) => (i === index ? [trimmed, entry[1]] : entry)));
-                }}
-              />
-            ) : null}
-            <CommitInput
-              label={keyed ? labels.itemLabel(key) : labels.itemValue(name, index + 1)}
-              value={text(item)}
-              placeholder={labels.constantValuePlaceholder}
-              onCommit={(nextText) =>
-                writeItems(
-                  items.map((entry, i) =>
-                    i === index ? [entry[0], parseScalar(nextText)] : entry,
-                  ),
-                )
-              }
-            />
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={labels.removeItem}
-              icon={<X aria-hidden />}
-              onClick={() => writeItems(items.filter((_, i) => i !== index))}
-            />
-          </li>
-        ))}
-      </ul>
-      <Button
+    <li className="sheets-defs__row is-new">
+      <Input
+        ref={inputRef}
         variant="ghost"
         size="sm"
-        className="sheets-named-values__add-item"
-        icon={<Plus aria-hidden />}
-        label={labels.addItem}
-        onClick={() => {
-          if (!keyed) return writeItems([...items, [String(items.length), ""]]);
-          let n = items.length + 1;
-          while (items.some(([k]) => k === `item${n}`)) n += 1;
-          writeItems([...items, [`item${n}`, ""]]);
-        }}
+        aria-label={primaryLabel}
+        className="sheets-defs__field"
+        value={primary}
+        spellCheck={false}
+        placeholder={primaryPlaceholder}
+        onChange={(event) => setPrimary(event.target.value)}
+        onKeyDown={onKeyDown}
       />
+      {keyed && codeLabel ? (
+        <Input
+          variant="ghost"
+          size="sm"
+          aria-label={codeLabel}
+          className="sheets-defs__field is-code"
+          value={code}
+          spellCheck={false}
+          placeholder={codePlaceholder?.(primary)}
+          onChange={(event) => setCode(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      ) : (
+        <span />
+      )}
+      <span className="sheets-defs__usage" />
+      <CornerDownLeft className="sheets-defs__enter" aria-hidden />
+    </li>
+  );
+}
+
+function ValuesGroup({
+  values,
+  names,
+  onChange,
+  onAdd,
+  shared,
+}: {
+  values: [string, unknown][];
+  names: readonly string[];
+  onChange: (name: string, nextName: string, value: unknown) => void;
+  onAdd: (name: string, value: unknown) => void;
+  shared: Shared;
+}) {
+  const { labels } = shared;
+  const newRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <section className="sheets-defs__group" aria-label={labels.valuesSection}>
+      <GroupHead
+        title={<h2 className="sheets-defs__title">{labels.valuesSection}</h2>}
+        hint="=[name]"
+        count={labels.valuesCount(values.length)}
+        addLabel={labels.addValue}
+        onAdd={() => newRef.current?.focus()}
+      />
+      <ul className="sheets-defs__rows">
+        {values.map(([name, value]) => (
+          <ValueRow
+            key={name}
+            name={name}
+            value={value}
+            otherNames={names.filter((other) => other !== name)}
+            onChange={(nextName, nextValue) => onChange(name, nextName, nextValue)}
+            shared={shared}
+          />
+        ))}
+        <NewRow
+          keyed
+          inputRef={newRef}
+          primaryLabel={labels.constantName}
+          primaryPlaceholder={labels.newValue}
+          codeLabel={labels.constantValue(labels.newValue)}
+          codePlaceholder={() => labels.constantValuePlaceholder}
+          onAdd={(name, value) => {
+            const why = defNameProblem(name, names);
+            setProblem(why ? nameHint(why, false, labels) : null);
+            if (why) return false;
+            onAdd(name.trim(), parseScalar(value));
+            return true;
+          }}
+        />
+      </ul>
+      {problem ? <p className="sheets-defs__muted sheets-field-error">{problem}</p> : null}
     </section>
   );
 }
 
-function NamedValuesSection({
-  title,
-  description,
-  defs,
-  columnRefs,
-  onChange,
-  action,
-  labels,
-}: {
-  title: string;
-  description?: string;
-  /** End of the section title; the add button when left out. */
-  action?: ReactNode;
-  defs: Record<string, unknown>;
-  columnRefs: readonly string[];
-  onChange: (defs: Record<string, unknown>) => void;
-  labels: SheetsLabels;
-}) {
-  const entries = defEntries(defs);
-  const names = entries.map((entry) => entry.name);
-  const write = (next: DefEntry[]) => {
-    const out: Record<string, unknown> = {};
-    for (const entry of next) out[entry.name] = textToDef(entry.kind, entry.text);
-    onChange(out);
-  };
-  return (
-    <WorkspacePageSection
-      className="sheets-named-values__section"
-      title={title}
-      action={
-        action ?? (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus aria-hidden />}
-            label={labels.addConstant}
-            onClick={() =>
-              write([...entries, { name: freeDefName("value", names), kind: "scalar", text: "" }])
-            }
-          />
-        )
-      }
-    >
-      {description ? <p className="sheets-constants__hint">{description}</p> : null}
-      {entries.length === 0 ? (
-        <p className="sheets-constants__hint">{labels.constantsEmpty}</p>
-      ) : (
-        <ul className="sheets-constants__list">
-          {entries.map((entry, index) => (
-            <ConstantRow
-              key={`${index}:${entry.name}`}
-              entry={entry}
-              otherNames={names.filter((_, i) => i !== index)}
-              shadowed={columnRefs.some((ref) => ref.toLowerCase() === entry.name.toLowerCase())}
-              onCommit={(next) => write(entries.map((e, i) => (i === index ? next : e)))}
-              onRemove={() => write(entries.filter((_, i) => i !== index))}
-              labels={labels}
-            />
-          ))}
-        </ul>
-      )}
-    </WorkspacePageSection>
-  );
-}
-
-function ConstantRow({
-  entry,
+/** One value: its name (what formulas type) and the value, in mono. */
+function ValueRow({
+  name,
+  value,
   otherNames,
-  shadowed,
-  onCommit,
-  onRemove,
-  labels,
+  onChange,
+  shared,
 }: {
-  entry: DefEntry;
+  name: string;
+  value: unknown;
   otherNames: readonly string[];
-  shadowed: boolean;
-  onCommit: (entry: DefEntry) => void;
-  onRemove: () => void;
-  labels: SheetsLabels;
+  onChange: (name: string, value: unknown) => void;
+  shared: Shared;
 }) {
-  const nameId = useId();
-  const valueId = useId();
+  const { labels } = shared;
   const hintId = useId();
-  const [name, setName] = useState(entry.name);
-  const [text, setText] = useState(entry.text);
-  useEffect(() => setName(entry.name), [entry.name]);
-  useEffect(() => setText(entry.text), [entry.text]);
-
-  const problem = defNameProblem(name, otherNames);
-  const commit = () => {
-    if (problem) return;
-    const nextName = name.trim();
-    if (nextName !== entry.name || text !== entry.text)
-      onCommit({ ...entry, name: nextName, text });
-  };
-  const hint =
-    problem === "empty"
-      ? labels.constantNameEmpty
-      : problem === "invalid"
-        ? labels.constantNameInvalid
-        : problem === "taken"
-          ? labels.constantNameTaken
-          : shadowed
-            ? labels.constantShadowed
-            : entry.kind === "mapping"
-              ? labels.constantMappingHint
-              : entry.kind === "list"
-                ? labels.constantListHint
-                : null;
-  const keys = {
-    onBlur: commit,
-    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (event.key === "Enter" && !(event.currentTarget instanceof HTMLTextAreaElement)) commit();
-      if (event.key === "Escape") {
-        setName(entry.name);
-        setText(entry.text);
-      }
-    },
-  };
-
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const problem = defNameProblem(draft, otherNames);
+  const shadowed = shared.columnRefs.some((ref) => ref.toLowerCase() === name.toLowerCase());
+  const hint = nameHint(problem, shadowed, labels);
   return (
-    <li className="sheets-constants__row">
-      <div className="sheets-constants__fields">
-        <label className="sr-only" htmlFor={nameId}>
-          {labels.constantName}
-        </label>
-        <Input
-          id={nameId}
-          className="sheets-constants__name"
+    <li className="sheets-defs__item">
+      <div className="sheets-defs__row">
+        <InlineInput
+          label={labels.constantName}
           value={name}
-          spellCheck={false}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={hint ? hintId : undefined}
-          onChange={(event) => setName(event.target.value)}
-          {...keys}
+          invalid={Boolean(problem)}
+          describedBy={hint ? hintId : undefined}
+          onDraft={setDraft}
+          onCommit={(next) => (problem ? setDraft(name) : onChange(next.trim(), value))}
         />
-        <label className="sr-only" htmlFor={valueId}>
-          {labels.constantValue(entry.name)}
-        </label>
-        {entry.kind === "scalar" ? (
-          <Input
-            id={valueId}
-            className="sheets-constants__value"
-            value={text}
-            spellCheck={false}
-            placeholder={labels.constantValuePlaceholder}
-            onChange={(event) => setText(event.target.value)}
-            {...keys}
-          />
-        ) : (
-          <TextareaAutosize
-            id={valueId}
-            // The input look (same fill and radius as the one-line fields), grown to its lines.
-            className="input sheets-constants__value sheets-constants__value--lines"
-            value={text}
-            spellCheck={false}
-            minRows={2}
-            maxRows={8}
-            onChange={(event) => setText(event.target.value)}
-            {...keys}
-          />
-        )}
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label={labels.removeConstant(entry.name)}
-          icon={<X aria-hidden />}
-          onClick={onRemove}
+        <InlineInput
+          code
+          label={labels.constantValue(name)}
+          value={text(value)}
+          placeholder={labels.constantValuePlaceholder}
+          onCommit={(next) => onChange(name, parseScalar(next))}
+        />
+        <Usage shared={shared} keyName={name} />
+        <RowMenu
+          label={labels.optionActions(name)}
+          items={[
+            {
+              id: "delete",
+              label: labels.deleteValue,
+              severity: "danger",
+              onClick: () => onChange(name, undefined),
+            },
+          ]}
         />
       </div>
       {hint ? (
-        <p
-          id={hintId}
-          className={
-            problem ? "sheets-constants__hint sheets-field-error" : "sheets-constants__hint"
-          }
-        >
+        <p id={hintId} className={cn("sheets-defs__muted", problem && "sheets-field-error")}>
           {hint}
         </p>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * One list: the name (editable in place) over its items. A `key: label` list (a dropdown
+ * source, `=categorieën.zuivel`) shows label and key; a plain list only the value.
+ */
+function ListGroup({
+  name,
+  value,
+  otherNames,
+  onChange,
+  shared,
+}: {
+  name: string;
+  value: unknown;
+  otherNames: readonly string[];
+  onChange: (name: string, value: unknown) => void;
+  shared: Shared;
+}) {
+  const { labels } = shared;
+  const hintId = useId();
+  const newRef = useRef<HTMLInputElement>(null);
+  const [draftName, setDraftName] = useState(name);
+  useEffect(() => setDraftName(name), [name]);
+  const problem = defNameProblem(draftName, otherNames);
+  const shadowed = shared.columnRefs.some((ref) => ref.toLowerCase() === name.toLowerCase());
+  const hint = nameHint(problem, shadowed, labels);
+  const keyed = !Array.isArray(value);
+  const items = listItems(value);
+  const keys = items.map(([key]) => key);
+  const writeItems = (next: [string, unknown][]) =>
+    onChange(name, keyed ? Object.fromEntries(next) : next.map(([, item]) => item));
+  /** A key made from the label, free in this list (`Nieuwe optie` → nieuwe_optie). */
+  const keyFor = (label: string) => {
+    const base = slugSheetRef(label) || "item";
+    return freeDefName(base, keys);
+  };
+
+  return (
+    <section className="sheets-defs__group" aria-label={name}>
+      <GroupHead
+        title={
+          <InlineInput
+            label={labels.listName}
+            value={name}
+            invalid={Boolean(problem)}
+            describedBy={hint ? hintId : undefined}
+            onDraft={setDraftName}
+            onCommit={(next) => (problem ? setDraftName(name) : onChange(next.trim(), value))}
+          />
+        }
+        hint={keyed ? `=${name}.[key]` : `=${name}`}
+        count={labels.optionsCount(items.length)}
+        addLabel={labels.addOption}
+        onAdd={() => newRef.current?.focus()}
+        error={{ id: hintId, text: hint, problem: Boolean(problem) }}
+        menu={
+          <RowMenu
+            label={labels.listActions(name)}
+            items={[
+              {
+                id: "delete",
+                label: labels.removeList,
+                severity: "danger",
+                onClick: () => onChange(name, undefined),
+              },
+            ]}
+          />
+        }
+      />
+      <ul className="sheets-defs__rows">
+        {items.map(([key, label], index) => {
+          return (
+            <li key={keyed ? `k:${key}` : `i:${index}`} className="sheets-defs__row">
+              <InlineInput
+                label={keyed ? labels.itemLabel(key) : labels.itemValue(name, index + 1)}
+                value={text(label)}
+                placeholder={keyed ? key : labels.constantValuePlaceholder}
+                onCommit={(next) =>
+                  writeItems(items.map((e, i) => (i === index ? [e[0], parseScalar(next)] : e)))
+                }
+              />
+              {keyed ? (
+                <InlineInput
+                  code
+                  label={labels.itemKey(name)}
+                  value={key}
+                  onCommit={(next) => {
+                    const trimmed = next.trim();
+                    if (!trimmed || keys.some((k, i) => i !== index && k === trimmed)) return;
+                    writeItems(items.map((e, i) => (i === index ? [trimmed, e[1]] : e)));
+                  }}
+                />
+              ) : (
+                <span />
+              )}
+              <Usage shared={shared} keyName={`${name}.${keyed ? key : text(label)}`} />
+              <RowMenu
+                label={labels.optionActions(keyed ? key : text(label))}
+                items={[
+                  {
+                    id: "delete",
+                    label: labels.deleteOption,
+                    severity: "danger",
+                    onClick: () => writeItems(items.filter((_, i) => i !== index)),
+                  },
+                ]}
+              />
+            </li>
+          );
+        })}
+        <NewRow
+          keyed={keyed}
+          inputRef={newRef}
+          primaryLabel={labels.newOptionIn(name)}
+          primaryPlaceholder={labels.newOption}
+          codeLabel={labels.itemKey(name)}
+          codePlaceholder={(label) => keyFor(label || labels.newOption)}
+          onAdd={(label, code) => {
+            if (!keyed) {
+              writeItems([...items, [String(items.length), parseScalar(label)]]);
+              return true;
+            }
+            const key = code.trim() || keyFor(label);
+            if (keys.includes(key)) return false;
+            writeItems([...items, [key, label.trim() ? parseScalar(label) : key]]);
+            return true;
+          }}
+        />
+      </ul>
+    </section>
   );
 }
