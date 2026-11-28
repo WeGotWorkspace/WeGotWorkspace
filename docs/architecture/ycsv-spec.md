@@ -162,7 +162,6 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `hidden`    | boolean | Hidden sheet (Excel "hidden" and "very hidden" both map here).                                     |
 | `tab_color` | string  | Hex colour of the sheet tab.                                                                       |
 | `columns`   | array   | Column definitions. See §3.3.                                                                      |
-| `defs`      | mapping | Sheet-local defs. Merged with top-level defs; sheet-level takes precedence.                        |
 | `cells`     | mapping | Cell overrides. See §3.7.                                                                          |
 | `merges`    | array   | Merged ranges. See §3.8.                                                                           |
 | `notes`     | mapping | Cell notes. See §3.8.                                                                              |
@@ -202,8 +201,8 @@ zuivel,Zuivel
 groente,Groente
 ```
 
-Top-level `defs` are shared across all sheets. Sheet-level `defs` are local
-to that sheet.
+Defs live only at the top level (§3.4) and are shared by every sheet: one
+name means one thing in the whole file. A sheet has no `defs` of its own.
 
 ### 3.3 Column definitions
 
@@ -339,7 +338,9 @@ defs:
 ```
 
 Range defs: a def value may be a formula that yields a range. This is how
-Excel named ranges import.
+Excel named ranges import. An Excel name scoped to one sheet imports as a
+top-level def; when another def already has that name, the importer prefixes
+the sheet ref (`producten_cats`) and rewrites that sheet's formulas to match.
 
 ```yaml
 defs:
@@ -364,8 +365,9 @@ sheet share a name.
 
 ### 3.5 Cross-sheet constants
 
-Defs may also be scoped per sheet (§3.2). Sheet-level defs take precedence
-over top-level defs with the same name. A def may be a list:
+Defs are file-wide: every sheet sees the same top-level `defs`, so a formula
+means the same thing whichever sheet it is in. There are no sheet-level defs;
+a `defs` key on a sheet entry is an unknown field (§14). A def may be a list:
 
 ```yaml
 defs:
