@@ -2,7 +2,7 @@ import { MapPin } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarMeetCard } from "@/calendar-core/src/calendar-meet-card";
 import {
-  effectiveMeetingUrl,
+  meetingHrefFromLocation,
   type CalendarMeetOperations,
 } from "@/lib/meetings/calendar-meet-link";
 import type { RecurrenceEditScope } from "@/calendar-core/src/calendar-recurrence-scope";
@@ -203,15 +203,8 @@ export function CalendarEventForm({
   const answersAtOnce = invitationMode || (autosave && inviteeCanRespond);
   const showInvitationRsvp = answersAtOnce && Boolean(onRsvp);
   const showSaveCancel = !autosave && !invitationMode && (!readOnly || showInviteeRsvp);
-  // Same Join button as the read-only popover, in the footer, whenever there is a meeting URL.
-  const meetingHref = effectiveMeetingUrl(form.meetingUrl, form.location);
-  const showMeetJoin = mode === "edit" && Boolean(meetingHref);
   const showFooter =
-    showSaveCancel ||
-    showInvitationRsvp ||
-    showInviteeRsvp ||
-    showMeetJoin ||
-    (Boolean(onDelete) && !readOnly);
+    showSaveCancel || showInvitationRsvp || showInviteeRsvp || (Boolean(onDelete) && !readOnly);
   const calendarPickerInteractive = invitationMode || inviteeCanRespond;
   const [draftCalendarId, setDraftCalendarId] = useState(form.calendarId);
   const [draftRsvp, setDraftRsvp] = useState<CalendarSchedulingRespondStatus | "">(
@@ -328,14 +321,28 @@ export function CalendarEventForm({
             labelIcon={<MapPin aria-hidden />}
             htmlFor={locationId}
           >
-            <Input
-              id={locationId}
-              size={controlSize}
-              value={form.location}
-              onChange={(event) => set("location", event.target.value)}
-              placeholder={labels.eventLocationPlaceholder}
-              disabled={fieldsDisabled}
-            />
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Input
+                id={locationId}
+                size={controlSize}
+                value={form.location}
+                onChange={(event) => set("location", event.target.value)}
+                placeholder={labels.eventLocationPlaceholder}
+                disabled={fieldsDisabled}
+              />
+              {/* A call URL in the location (no meeting link of its own): Join sits next to it. */}
+              {!form.meetingUrl.trim() && meetingHrefFromLocation(form.location) ? (
+                <CalendarMeetJoin
+                  href={meetingHrefFromLocation(form.location)}
+                  labels={labels}
+                  workspaceOrigin={workspaceOrigin}
+                  meetOperations={meetOperations}
+                  appearance="icon"
+                  size={controlSize}
+                  onJoin={onJoinMeeting}
+                />
+              ) : null}
+            </div>
           </FieldLabelRow>
         )}
 
@@ -464,17 +471,6 @@ export function CalendarEventForm({
             onRsvp={onRsvp}
             onDelete={onDelete}
             onDismiss={dismiss}
-            meetJoin={
-              showMeetJoin ? (
-                <CalendarMeetJoin
-                  href={meetingHref}
-                  labels={labels}
-                  workspaceOrigin={workspaceOrigin}
-                  meetOperations={meetOperations}
-                  onJoin={onJoinMeeting}
-                />
-              ) : undefined
-            }
           />
         ) : null}
       </form>
