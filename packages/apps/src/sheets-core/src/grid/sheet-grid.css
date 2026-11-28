@@ -216,7 +216,7 @@
   position: absolute;
   box-sizing: border-box;
   color: var(--sx-muted);
-  font-size: 13px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -962,10 +962,10 @@ input.sx-namebox:focus {
     font-size: calc(16px * var(--sx-zoom, 1));
   }
 
-  /* Captions a step under the cells, as on a mouse (13 under 14). */
+  /* Captions as big as the cells, as on a mouse. */
   .sx-colhead,
   .sx-rowhead {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .sx-option {

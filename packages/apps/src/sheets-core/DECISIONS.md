@@ -195,4 +195,4 @@ Rows 32 px with 14 px text on a mouse (was 28 / 13), 40 px with 16 px text on to
 cells are a grid of adjacent targets, and 44 would cost a phone about a fifth of its visible
 rows; pinch zoom is there for bigger. The formula bar fields follow the row height.
 The column header follows: 34 px on a mouse, 42 px on touch (a step taller than a row, as
-30 was over 28), with its captions at 13 px.
+30 was over 28), with its captions as big as the cell text (14 px mouse, 16 px touch).
