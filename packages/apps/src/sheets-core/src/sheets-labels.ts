@@ -66,6 +66,7 @@ export const sheetsLabels = {
   constantShadowed: "A column has this name: formulas in that sheet use the column.",
   constantMappingHint: "One key: label per line (a dropdown source).",
   constantListHint: "One item per line.",
+  formattingSection: "Formatting",
   validationSection: "Validation",
   // Sheet dialog (pencil on a sheet in the left sidebar)
   sheetDialogTitle: "Sheet settings",

@@ -1,14 +1,3 @@
-import {
-  Calendar,
-  CalendarClock,
-  Clock,
-  Hash,
-  Percent,
-  ToggleLeft,
-  Type as TypeIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { Tag } from "@/tag/src/tag";
 import type { ColumnPatch } from "@/sheets-core/src/model/ops";
 import type { ColumnValidation, SheetColumn } from "@/sheets-core/src/model/view";
 import {
@@ -24,7 +13,9 @@ import {
   SettingsSelectRow,
   SettingsSwitchRow,
   SettingsTextRow,
+  SettingsValueRow,
 } from "./sheets-settings-fields";
+import { REF_COLORS } from "./grid/formula-assist";
 
 export type SheetsColumnSettingsProps = {
   column: SheetColumn;
@@ -45,7 +36,7 @@ const STYLE_OPTIONS: { value: IntlStyle; label: string }[] = [
   { value: "long", label: "Long" },
   { value: "full", label: "Full" },
 ];
-/** The currency's own sign (€, $, CHF) for the type tag; the code when Intl has none. */
+/** The currency's own sign (€, $, CHF) for the currency options; the code when Intl has none. */
 function currencySign(code: string): string {
   try {
     const part = new Intl.NumberFormat(undefined, { style: "currency", currency: code })
@@ -61,16 +52,6 @@ const CURRENCY_OPTIONS = ["EUR", "USD", "GBP", "CHF", "SEK", "DKK", "NOK", "PLN"
   const sign = currencySign(code);
   return { value: code, label: sign === code ? code : `${code} (${sign})` };
 });
-
-const TYPE_ICONS: Record<Exclude<ColumnType, "currency">, LucideIcon> = {
-  string: TypeIcon,
-  number: Hash,
-  percent: Percent,
-  date: Calendar,
-  time: Clock,
-  datetime: CalendarClock,
-  boolean: ToggleLeft,
-};
 
 /** Digits Intl shows when the column sets none, so "Automatic (2)" says what you get. */
 function autoDigits(type: ColumnType, currency: string): number {
@@ -120,7 +101,6 @@ export function SheetsColumnSettings({
   const title = column.name || column.ref;
 
   const currency = column.currency ?? "EUR";
-  const Icon = type === "currency" ? null : TYPE_ICONS[type];
   const digitOptions = [
     { value: "auto", label: `${labels.decimalsAutomatic} (${autoDigits(type, currency)})` },
     ...DIGIT_OPTIONS.slice(1),
@@ -130,16 +110,6 @@ export function SheetsColumnSettings({
     <>
       <div className="sheets-column-head">
         <h3 className="sheets-column-head__title">{title}</h3>
-        <Tag
-          label={COLUMN_TYPE_LABELS[type]}
-          icon={
-            Icon ? (
-              <Icon aria-hidden />
-            ) : (
-              <span className="sheets-column-head__sign">{currencySign(currency)}</span>
-            )
-          }
-        />
       </div>
       <SettingsGroup>
         <SettingsTextRow
@@ -148,13 +118,12 @@ export function SheetsColumnSettings({
           placeholder={column.ref}
           onCommit={(name) => onChange({ name: name.trim() || undefined })}
         />
-        <SettingsTextRow
-          label={labels.columnRef}
-          value={column.ref}
-          prefix="#"
-          readOnly
-          onCommit={() => undefined}
-        />
+        <SettingsValueRow label={labels.columnRef}>
+          {/* As the ref reads in a formula: mono, in the first ref colour. */}
+          <span className="sheets-ref-token" style={{ color: REF_COLORS[0] }}>
+            {column.ref}
+          </span>
+        </SettingsValueRow>
         <SettingsSelectRow<ColumnType>
           label={labels.columnType}
           value={type}
@@ -166,42 +135,47 @@ export function SheetsColumnSettings({
             })
           }
         />
-        {type === "currency" ? (
-          <SettingsSelectRow
-            label={labels.currency}
-            value={column.currency ?? "EUR"}
-            options={CURRENCY_OPTIONS}
-            onChange={(currency) => onChange({ rest: { currency } })}
-          />
-        ) : null}
-        {numeric ? (
-          <SettingsSelectRow
-            label={labels.decimals}
-            value={digits === undefined ? "auto" : String(digits)}
-            options={digitOptions}
-            onChange={(value) => {
-              const n = value === "auto" ? undefined : Number(value);
-              onChange({ rest: { minimumFractionDigits: n, maximumFractionDigits: n } });
-            }}
-          />
-        ) : null}
-        {temporal && type !== "time" ? (
-          <SettingsSelectRow<IntlStyle>
-            label={labels.dateStyle}
-            value={column.dateStyle ?? "short"}
-            options={STYLE_OPTIONS}
-            onChange={(dateStyle) => onChange({ rest: { dateStyle } })}
-          />
-        ) : null}
-        {temporal && type !== "date" ? (
-          <SettingsSelectRow<IntlStyle>
-            label={labels.timeStyle}
-            value={column.timeStyle ?? "short"}
-            options={STYLE_OPTIONS}
-            onChange={(timeStyle) => onChange({ rest: { timeStyle } })}
-          />
-        ) : null}
       </SettingsGroup>
+      {/* Formatting: only the types that have options (text and yes/no have none). */}
+      {numeric || temporal ? (
+        <SettingsGroup label={labels.formattingSection}>
+          {type === "currency" ? (
+            <SettingsSelectRow
+              label={labels.currency}
+              value={column.currency ?? "EUR"}
+              options={CURRENCY_OPTIONS}
+              onChange={(currency) => onChange({ rest: { currency } })}
+            />
+          ) : null}
+          {numeric ? (
+            <SettingsSelectRow
+              label={labels.decimals}
+              value={digits === undefined ? "auto" : String(digits)}
+              options={digitOptions}
+              onChange={(value) => {
+                const n = value === "auto" ? undefined : Number(value);
+                onChange({ rest: { minimumFractionDigits: n, maximumFractionDigits: n } });
+              }}
+            />
+          ) : null}
+          {temporal && type !== "time" ? (
+            <SettingsSelectRow<IntlStyle>
+              label={labels.dateStyle}
+              value={column.dateStyle ?? "short"}
+              options={STYLE_OPTIONS}
+              onChange={(dateStyle) => onChange({ rest: { dateStyle } })}
+            />
+          ) : null}
+          {temporal && type !== "date" ? (
+            <SettingsSelectRow<IntlStyle>
+              label={labels.timeStyle}
+              value={column.timeStyle ?? "short"}
+              options={STYLE_OPTIONS}
+              onChange={(timeStyle) => onChange({ rest: { timeStyle } })}
+            />
+          ) : null}
+        </SettingsGroup>
+      ) : null}
       <SettingsGroup label={labels.validationSection}>
         <SettingsSwitchRow
           label={labels.required}

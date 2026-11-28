@@ -5,7 +5,7 @@
   @apply flex flex-col pb-6;
 }
 
-/* Column name with its type as a tag: the pane's own heading, no section icon. */
+/* The column name: the pane's own heading, no section icon. */
 .sheets-column-head {
   @apply flex min-w-0 items-center gap-2 pt-1 pb-3;
 }
@@ -13,10 +13,6 @@
   @apply truncate text-lg font-semibold;
   color: var(--workspace-foreground);
 }
-.sheets-column-head__sign {
-  @apply text-xs leading-none;
-}
-
 /* A group of rows; the next group starts after a hairline across the pane. */
 .sheets-settings-group {
   @apply flex flex-col;
@@ -30,20 +26,22 @@
   color: var(--workspace-label-color);
 }
 
-/* A ref reads as code: mono, a quiet # before it. Numbers sit right like in the grid. */
+/* Numbers sit right like in the grid. */
 .sheets-settings-field {
   @apply relative block w-full;
 }
-.sheets-settings-field.has-prefix::before {
-  content: attr(data-prefix);
-  @apply pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm;
-  color: var(--workspace-label-color);
-}
-.sheets-settings-field.has-prefix input {
-  @apply pl-7 font-mono;
-}
 .sheets-settings-field.is-number input {
   @apply text-right tabular-nums;
+}
+
+/* A read-only value (the column's reference): text, no field. */
+.sheets-settings-value {
+  @apply block min-w-0 truncate text-sm;
+}
+/* A ref as it reads in a formula: mono, the ref colour is set inline from REF_COLORS. */
+.sheets-ref-token {
+  @apply font-mono;
+  user-select: all;
 }
 
 .sheets-settings-panel__empty {
@@ -53,11 +51,9 @@
 
 /* Constants: name | value | remove per row, a quiet hint under it. */
 
-
-/* A narrow pane with short captions and compact controls: caption two thirds, control one
-   third (the dialog norm's split the other way round). Phones keep the one-column fold. */
+/* A narrow pane: caption and control half and half. Phones keep the one-column fold. */
 @media (min-width: 768px) {
   .sheets-settings-panel .field-label-row--inline {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
