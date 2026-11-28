@@ -1121,3 +1121,52 @@ input.sx-namebox:focus {
   left: 0;
   background: var(--sx-bg);
 }
+
+/*
+ * Add column (after the last head) and Add row (under the last row): the simple way to grow
+ * the sheet, next to Insert in the menus. Quiet until hovered.
+ */
+.sx-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.sx-add:hover {
+  color: var(--sx-fg);
+  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+}
+.sx-add:focus-visible {
+  outline: 2px solid var(--sx-brand);
+  outline-offset: -2px;
+}
+.sx-add svg {
+  width: 14px;
+  height: 14px;
+}
+.sx-add--col {
+  position: absolute;
+  top: 0;
+  width: 36px;
+  justify-content: center;
+}
+.sx-add-row {
+  position: absolute;
+  left: 0;
+}
+/* Sticky, so the button stays in view when the sheet is scrolled sideways. */
+.sx-add--row {
+  position: sticky;
+  left: 0;
+  height: 100%;
+  padding: 0 var(--sx-cell-pad-x);
+  border-radius: 0 0 var(--paper-sheet-radius, 2px) var(--paper-sheet-radius, 2px);
+}

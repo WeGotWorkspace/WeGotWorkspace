@@ -257,3 +257,14 @@ Desktop rows are 36 px (were 32), the column heads 38 px (were 34), and cell tex
 either side (was 8) through `--sx-cell-pad-x`, which the editor and the column heads share, so
 a head's text now sits right above its cells' text (it was 2 px off). Touch keeps 40 px rows and
 8 px padding: on a phone width matters more than air.
+
+## Add column and Add row in the grid (2026-11-28)
+
+The simple way to grow a sheet: a quiet "+" right after the last column head (Add column) and
+an "Add row" line under the last row, beside Insert in the menus and the same commands. The new
+column or row is selected; after Add row the grid scrolls to the end so the button stays in view
+for the next one. The Add row button is sticky at the start when the sheet scrolls sideways.
+
+`.sheets-workspace` set `overflow-x: hidden` on the shell's `.workspace-columns` box, beating
+its deliberate `overflow: clip`: focusing the new column scrolled the whole app sideways onto
+the offscreen settings panel. Now `clip`, as the shell intends.

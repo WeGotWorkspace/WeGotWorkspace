@@ -16,6 +16,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { Plus } from "lucide-react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -1536,6 +1537,16 @@ export function SheetGrid({
     select(selectRows(at, at + count - 1, { rows: rowCount + count, cols: colCount }), null);
     say(`Inserted ${count === 1 ? "1 row" : `${count} rows`} at row ${at + 1}`);
   };
+  /** After Add row: once the new row is drawn, scroll to the end so the button stays in view. */
+  const revealEnd = useRef(false);
+  useLayoutEffect(() => {
+    if (!revealEnd.current) return;
+    revealEnd.current = false;
+    const el = scrollerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [rowCount]);
+  /** The add buttons sit inside the scroller: keep their press away from cell selection. */
+  const stopGrid = (e: ReactPointerEvent) => e.stopPropagation();
   const insertColsAt = (at: number, count: number) => {
     insertColumns(sheet, at, count);
     select(selectCols(at, at + count - 1, { rows: rowCount, cols: colCount + count }), null);
@@ -2869,7 +2880,8 @@ export function SheetGrid({
   const bodyRows = Math.max(0, rowCount - frozen);
   // While a finger edits, leave room below the last row so it can scroll above the keyboard.
   const kbPad = edit && coarse ? vv.keyboard + dockH : 0;
-  const bodyH = bodyRows * rowH + kbPad;
+  // One row of room under the last row for the Add row button.
+  const bodyH = (bodyRows + 1) * rowH + kbPad;
   const viewH = Math.max(0, scroll.h - HEAD - frozenH);
   // Fingers fling: render more rows ahead so momentum scrolling does not show blank rows.
   const os = overscan ?? (coarse ? 12 : 4);
@@ -3700,6 +3712,21 @@ export function SheetGrid({
                     top: HEADER_H / 2,
                   })
                 : null}
+              <button
+                type="button"
+                className="sx-add sx-add--col"
+                data-testid="add-column"
+                aria-label="Add column"
+                title="Add column"
+                style={{ left: rowHeadW + totalW, height: HEADER_H }}
+                onPointerDown={stopGrid}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  insertColsAt(colCount, 1);
+                }}
+              >
+                <Plus aria-hidden="true" />
+              </button>
               {drop?.axis === "col" ? (
                 <div
                   className="sx-o sx-o-drop"
@@ -3739,6 +3766,25 @@ export function SheetGrid({
             style={{ width: totalW + rowHeadW, height: bodyH }}
           >
             {bodyRowIdx.map((r) => renderRow(r, (r - frozen) * rowH))}
+            <div
+              className="sx-add-row"
+              style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
+            >
+              <button
+                type="button"
+                className="sx-add sx-add--row"
+                data-testid="add-row"
+                onPointerDown={stopGrid}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  revealEnd.current = true;
+                  insertRowsAt(rowCount, 1);
+                }}
+              >
+                <Plus aria-hidden="true" />
+                Add row
+              </button>
+            </div>
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
               {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
             </div>

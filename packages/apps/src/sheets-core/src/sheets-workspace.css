@@ -10,7 +10,10 @@
  * letter: a white paper sheet on the desk.
  */
 .sheets-workspace {
-  @apply min-w-0 overflow-x-hidden;
+  /* Clip, not hidden (as the shell's .workspace-columns): a hidden box still scrolls when
+   * something is focused or revealed past its edge, which shoved the whole app sideways
+   * onto the offscreen settings panel after Add column. */
+  @apply min-w-0 overflow-x-clip;
 
   --workspace-accent: var(--scheme-ink);
   --color-emerald: var(--workspace-accent);
