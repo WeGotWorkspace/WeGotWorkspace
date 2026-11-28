@@ -155,6 +155,10 @@ export const sheetsLabels = {
   sumTag: (value: string) => `Sum ${value}`,
   averageTag: (value: string) => `Average ${value}`,
   countTag: (count: number) => `Count ${count}`,
+  sourceSwitch: "Source",
+  sourceShow: "Show the spreadsheet's YCSV source",
+  sourceHide: "Hide the source",
+  sourceFormat: "YCSV",
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;

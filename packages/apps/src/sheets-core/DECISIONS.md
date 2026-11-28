@@ -198,3 +198,12 @@ The column header follows: 34 px on a mouse, 42 px on touch (a step taller than 
 30 was over 28), with its captions as big as the cell text (14 px mouse, 16 px touch).
 The formula bar row follows too: 32 px fields with 14 px text on a mouse, 40 px with 16 px on
 touch (cell name, fx and contents). The keyboard dock keeps its 36 px fields in its 48 px band.
+
+## Source view (2026-11-28)
+
+A Source switch in the footer, as in Docs (one shared `SourceSwitch` in `ui/`, Docs uses it
+too). It shows the spreadsheet as its YCSV file in the Docs source viewer, read only: editing
+the text while others edit cells would fight the collab doc. As in Docs: source on the left,
+the visual sheet on the right with the format bar as a band over it; a phone or portrait screen
+shows the source alone. The text follows edits a beat behind typing (deferred). Page sizes in
+the footer come later.

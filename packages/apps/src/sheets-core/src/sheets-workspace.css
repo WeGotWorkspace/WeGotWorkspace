@@ -82,17 +82,19 @@
 }
 
 @media (max-width: 767px) {
-  .sheets-workspace__chrome .format-bar--band {
+  .sheets-workspace__chrome .format-bar--band,
+  .sheets-workspace__editor.is-source .sheets-workspace__chrome .format-bar--band {
     padding-inline: var(--sheets-chrome-padding-x);
   }
 }
 
-.sheets-workspace__editor {
-  position: relative;
+/* The visual sheet: format bar and grid together (the source sits beside it). */
+.sheets-workspace__visual {
+  @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
 }
 
 @media (min-width: 768px) {
-  .sheets-workspace__chrome {
+  .sheets-workspace__editor:not(.is-source) .sheets-workspace__chrome {
     position: absolute;
     z-index: 8;
     top: 0.875rem;
@@ -267,4 +269,43 @@
 /* Lucide's square fills its whole box: a touch smaller so it weighs like B / I / U. */
 .sheets-format-bar__border-icon {
   transform: scale(0.82);
+}
+
+/*
+ * Source view (Docs' split): the grid and the YCSV side by side on a wide landscape screen,
+ * the source alone on a phone or in portrait.
+ */
+.sheets-workspace__body {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col;
+}
+
+.sheets-workspace__source {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 48rem) and (orientation: landscape) {
+  .sheets-workspace__body.is-source {
+    flex-direction: row;
+  }
+
+  .sheets-workspace__body.is-source .sheets-workspace__source {
+    border-top: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 47.99rem), (orientation: portrait) {
+  .sheets-workspace__body.is-source .sheets-workspace__visual {
+    display: none;
+  }
+
+  .sheets-workspace__source {
+    border-top: 0;
+  }
+}
+
+/* Source view: the format bar is the band across the top, in flow, as in Docs. */
+.sheets-workspace__editor.is-source .sheets-workspace__chrome .format-bar--band {
+  padding-inline: var(--sheets-chrome-padding-x);
 }

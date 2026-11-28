@@ -539,17 +539,6 @@
   @apply flex items-center gap-2;
 }
 
-/* Source view: a labelled switch, not a mystery </> glyph. */
-.docs-workspace__source-switch {
-  @apply inline-flex cursor-pointer select-none items-center gap-2 text-sm font-medium;
-  padding-inline: 0.5rem;
-  color: color-mix(in oklch, var(--workspace-foreground) 82%, transparent);
-}
-
-.docs-workspace__source-switch:has(button:disabled) {
-  @apply cursor-not-allowed opacity-50;
-}
-
 .docs-workspace__stats-footer .workspace-chrome-footer__group--end {
   @apply gap-0;
 }

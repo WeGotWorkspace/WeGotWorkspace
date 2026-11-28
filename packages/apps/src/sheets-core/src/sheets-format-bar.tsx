@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import {
   AlignCenter,
   AlignLeft,
@@ -35,6 +36,8 @@ export type SheetsFormatBarProps = {
   state: SheetsFormatState;
   commands: SheetsCommands;
   labels?: SheetsLabels;
+  /** The band at every width (source view, as Docs), never the floating pill. */
+  flat?: boolean;
 };
 
 const SIZE = "lg" as const;
@@ -43,7 +46,12 @@ const SIZE = "lg" as const;
  * The Docs format pill with spreadsheet commands: number format, decimals,
  * bold / italic, alignment, freeze rows and columns, insert and delete.
  */
-export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: SheetsFormatBarProps) {
+export function SheetsFormatBar({
+  state,
+  commands,
+  labels = sheetsLabels,
+  flat = false,
+}: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
   const numeric = ["number", "currency", "percent"].includes(type);
 
@@ -201,13 +209,12 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
   ];
 
   return (
-    <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--band">
-      <DropdownMenu
-        trigger={
-          <TypeButton type={type} labels={labels} />
-        }
-        items={typeItems}
-      />
+    <FormatBar
+      label={labels.formatBar}
+      size={SIZE}
+      className={cn("sheets-format-bar format-bar--band", flat && "format-bar--flat")}
+    >
+      <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
       <DropdownMenu
         disabled={!numeric}
         trigger={
@@ -268,7 +275,10 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         colorLabel={labels.textColor}
         swatches={SHEETS_COLORS}
         columns={SHEETS_COLOR_COLUMNS}
-        clear={{ label: labels.automaticColor, onClear: () => commands.setColor("color", undefined) }}
+        clear={{
+          label: labels.automaticColor,
+          onClear: () => commands.setColor("color", undefined),
+        }}
         align="start"
       >
         <FormatBarMenuButton
@@ -321,11 +331,7 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
       />
       <DropdownMenu
         trigger={
-          <FormatBarMenuButton
-            size={SIZE}
-            label={labels.remove}
-            icon={<Trash2 aria-hidden />}
-          />
+          <FormatBarMenuButton size={SIZE} label={labels.remove} icon={<Trash2 aria-hidden />} />
         }
         items={deleteItems}
         align="end"

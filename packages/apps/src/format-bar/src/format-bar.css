@@ -53,8 +53,9 @@
   justify-content: safe center;
 }
 
+/* `format-bar--flat`: the band at every width (Docs' source view). */
 @media (min-width: 768px) {
-  .format-bar.format-bar--band {
+  .format-bar.format-bar--band:not(.format-bar--flat) {
     @apply floating-toolbar;
     width: auto;
     max-width: 100%;

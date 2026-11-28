@@ -52,6 +52,8 @@ import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheet
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
+import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
+import { SourceSwitch } from "@/ui/source-switch";
 import "@/sheets-core/src/sheets-workspace.css";
 
 type User = { id: string; name: string; color: string };
@@ -95,6 +97,8 @@ function useFloatingChromeInset(
   chromeRef: RefObject<HTMLDivElement | null>,
   /** Changes when the chrome remounts (back from the definitions page): measure again. */
   mountKey: unknown,
+  /** Off in source view: the bar is a band in flow, nothing floats over the grid. */
+  floating = true,
 ): number {
   const [inset, setInset] = useState(0);
   useLayoutEffect(() => {
@@ -102,7 +106,7 @@ function useFloatingChromeInset(
     if (!chrome || typeof window === "undefined") return;
     const media = window.matchMedia(FLOAT_QUERY);
     const measure = () =>
-      setInset(media.matches ? chrome.offsetTop + chrome.offsetHeight + PILL_GAP : 0);
+      setInset(floating && media.matches ? chrome.offsetTop + chrome.offsetHeight + PILL_GAP : 0);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(chrome);
@@ -111,7 +115,7 @@ function useFloatingChromeInset(
       observer.disconnect();
       media.removeEventListener("change", measure);
     };
-  }, [chromeRef, mountKey]);
+  }, [chromeRef, mountKey, floating]);
   return inset;
 }
 
@@ -134,6 +138,7 @@ export function SheetsWorkspace({
   labels = sheetsLabels,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
+  const [viewSource, setViewSource] = useState(false);
   const ids = book.sheetIds();
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
     id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
@@ -149,7 +154,7 @@ export function SheetsWorkspace({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
-  const chromeInset = useFloatingChromeInset(chromeRef, page);
+  const chromeInset = useFloatingChromeInset(chromeRef, `${page}:${viewSource}`, !viewSource);
   const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
   const openShortcuts = useCallback(() => {
     focusBeforeShortcuts.current = document.activeElement as HTMLElement | null;
@@ -340,34 +345,54 @@ export function SheetsWorkspace({
           ) : (
             <div
               ref={editorRef}
-              className="sheets-workspace__editor"
+              className={cn("sheets-workspace__editor", viewSource && "is-source")}
               onKeyDownCapture={onEditorKeyDown}
             >
-              <div ref={chromeRef} className="sheets-workspace__chrome">
-                <SheetsFormatBar state={state} commands={commands} labels={labels} />
-              </div>
-              <div className="sheets-workspace__paper">
-                <SheetGrid
-                  key={activeId}
-                  book={book}
-                  sheetId={activeId}
-                  values={values}
-                  undo={undo}
-                  onStepElsewhere={onStepElsewhere}
-                  initialSel={active.id === activeId ? active.sel : undefined}
-                  onSelectionChange={setSelection}
-                  onStatusChange={setStatus}
-                  showStatus={false}
-                  awareness={awareness}
-                  user={user}
-                  focusModel={focusModel}
-                  touchVariant={touchVariant}
-                  topInset={chromeInset}
-                  autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
-                />
+              <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
+                {viewSource ? (
+                  <SheetsSourcePane doc={doc} version={version} label={labels.sourceFormat} />
+                ) : null}
+                <div className="sheets-workspace__visual">
+                  <div ref={chromeRef} className="sheets-workspace__chrome">
+                    <SheetsFormatBar
+                      state={state}
+                      commands={commands}
+                      labels={labels}
+                      flat={viewSource}
+                    />
+                  </div>
+                  <div className="sheets-workspace__paper">
+                    <SheetGrid
+                      key={activeId}
+                      book={book}
+                      sheetId={activeId}
+                      values={values}
+                      undo={undo}
+                      onStepElsewhere={onStepElsewhere}
+                      initialSel={active.id === activeId ? active.sel : undefined}
+                      onSelectionChange={setSelection}
+                      onStatusChange={setStatus}
+                      showStatus={false}
+                      awareness={awareness}
+                      user={user}
+                      focusModel={focusModel}
+                      touchVariant={touchVariant}
+                      topInset={chromeInset}
+                      autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
+                    />
+                  </div>
+                </div>
               </div>
               <WorkspaceDetailFooter
                 className="sheets-workspace__footer"
+                start={
+                  <SourceSwitch
+                    checked={viewSource}
+                    label={labels.sourceSwitch}
+                    ariaLabel={viewSource ? labels.sourceHide : labels.sourceShow}
+                    onToggle={() => setViewSource((on) => !on)}
+                  />
+                }
                 tags={
                   <>
                     <Tag label={labels.rowsTag(rowCount)} />
