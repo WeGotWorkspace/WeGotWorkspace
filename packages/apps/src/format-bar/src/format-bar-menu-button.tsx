@@ -24,7 +24,11 @@ export const FormatBarMenuButton = forwardRef<HTMLButtonElement, FormatBarMenuBu
           aria-label={label}
           icon={icon}
           trailingIcon={<ChevronDown aria-hidden />}
-          className={cn("format-bar-menu-button", active && ICON_BUTTON_ACTIVE_CLASSNAME, className)}
+          className={cn(
+            "format-bar-menu-button",
+            active && ICON_BUTTON_ACTIVE_CLASSNAME,
+            className,
+          )}
           {...props}
         />
       </FormatBarTooltip>

@@ -28,7 +28,6 @@ import {
   columnLetters,
   readCellStyles,
   readFreeze,
-  setFreeze,
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";

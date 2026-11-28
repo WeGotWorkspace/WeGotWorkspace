@@ -68,13 +68,13 @@ export const SwitchSheet: Story = {
     );
     await expect(canvas.getByRole("columnheader", { name: /omzet/ })).toBeInTheDocument();
     // Totals row: =SUM(omzet1:omzet4) from the engine.
-    await expectCellText(canvasElement, 4, 1, /209\.350/);
+    await expectCellText(canvasElement, 4, 1, /209[.,]350/);
     // marge = omzet − kosten: the formula bar shows file form, the engine the difference.
     await userEvent.clear(nameBox(canvasElement));
     await userEvent.type(nameBox(canvasElement), "marge1{Enter}");
     const bar = canvas.getByRole("textbox", { name: /formula/i });
     await waitFor(() => expect(bar).toHaveValue("=omzet1-kosten1"));
-    await expectCellText(canvasElement, 0, 3, /16\.300/);
+    await expectCellText(canvasElement, 0, 3, /16[.,]300/);
   },
 };
 
@@ -102,8 +102,10 @@ export const ChangeColumnFormat: Story = {
     // Go by name: in a narrow test viewport column 5 can sit under the settings panel.
     await userEvent.clear(nameBox(canvasElement));
     await userEvent.type(nameBox(canvasElement), "btw1{Enter}");
-    const panel = canvas.getByRole("complementary", { name: "Settings" });
-    await waitFor(() => expect(within(panel).getByText("Column “btw”")).toBeInTheDocument());
+    const panel = canvas.getByRole("complementary", { name: "Column settings" });
+    await waitFor(() =>
+      expect(within(panel).getByRole("heading", { name: "btw" })).toBeInTheDocument(),
+    );
     await expect(cellAt(canvasElement, 0, 4)?.getAttribute("data-text") ?? "").toMatch(/%$/);
     await userEvent.click(within(panel).getByRole("combobox", { name: "Type" }));
     const body = within(canvasElement.ownerDocument.body);

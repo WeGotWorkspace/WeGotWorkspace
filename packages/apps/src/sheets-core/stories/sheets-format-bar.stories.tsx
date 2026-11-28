@@ -37,9 +37,14 @@ export const FormatCommands: Story = {
     const canvas = within(canvasElement);
     const state = canvas.getByTestId("column-state");
     await waitFor(() => expect(state).toHaveTextContent("prijs: currency, auto decimals"));
-    await userEvent.click(canvas.getByRole("button", { name: "More decimals" }));
+    const body = within(canvasElement.ownerDocument.body);
+    // Decimals and number format are menus in the pill (More decimals keeps the menu open).
+    await userEvent.click(canvas.getByRole("button", { name: "Decimals" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "More decimals" }));
     await waitFor(() => expect(state).toHaveTextContent("prijs: currency, 3 decimals"));
-    await userEvent.click(canvas.getByRole("button", { name: "Format as percent" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: /Number format/ }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Percent" }));
     await waitFor(() => expect(state).toHaveTextContent("prijs: percent"));
     await userEvent.click(canvas.getByRole("button", { name: "Bold" }));
     await waitFor(() => expect(state).toHaveTextContent("bold"));

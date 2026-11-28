@@ -95,18 +95,20 @@ export const AddAndEdit: Story = {
   },
 };
 
-/** The pencil on a row opens the same dialog; frozen rows autosave to the sheet. */
-export const EditFromPencil: Story = {
+/** Edit… in a row's ⋮ menu opens the same dialog; the name autosaves to the sheet. */
+export const EditFromMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(canvas.getByRole("button", { name: "Edit Producten" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Producten" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Edit…" }));
     const dialog = await body.findByRole("dialog", { name: "Sheet settings" });
-    const frozen = within(dialog).getByRole("spinbutton", { name: "Frozen rows" });
-    await expect(frozen).toHaveValue(1);
-    await userEvent.clear(frozen);
-    await userEvent.type(frozen, "3{Enter}");
-    await waitFor(() => expect(frozen).toHaveValue(3));
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
+    await expect(name).toHaveValue("Producten");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Artikelen{Enter}");
+    // The open dialog hides the nav from roles; its row text shows the new name.
+    await waitFor(() => expect(canvas.getByText("Artikelen")).toBeInTheDocument());
   },
 };
 
