@@ -2,11 +2,12 @@
 
 /*
  * Definitions page (YCSV defs). Quiet: no boxes, hairlines between rows. A list is its name
- * (with a ⋮ menu) over rows that edit in place; a row shows a wash on hover or while one of
- * its fields has focus, and its ⋮ menu is always there (as in Admin).
+ * (with a ⋮ menu) over rows that read; the ⋮ menu edits in a dialog. A row shows a wash on
+ * hover (the add row also while it has focus), and its ⋮ menu is always there (as in Admin).
  */
 .sheets-named-values {
-  @apply flex flex-col pb-10;
+  @apply mx-auto flex w-full flex-col pb-10;
+  max-width: 56rem;
   --sheets-defs-muted: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
   --sheets-defs-wash: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
 }
@@ -47,17 +48,12 @@
 }
 
 /*
- * A list's name is a ghost field sized to its text, read as the group's title: one step
- * between the section heading (serif, 1.5rem) and the rows (14px), so the three read apart.
+ * A list's name, the group's title: one step between the section heading (serif, 1.5rem)
+ * and the rows (14px), so the three read apart.
  */
-.sheets-defs__head .input.sheets-defs__field {
-  @apply font-semibold;
+.sheets-defs__list-name {
+  @apply m-0 truncate font-semibold;
   font-size: 1.0625rem;
-  flex: 0 1 auto;
-  width: auto;
-  field-sizing: content;
-  min-width: 4ch;
-  max-width: 16rem;
 }
 
 .sheets-defs__head-end {
@@ -103,6 +99,16 @@
 /* The row carries the wash (as in the mockup): its fields stay clear, the caret shows where. */
 .sheets-defs__row .input.input--ghost:is(:hover, :focus):not(:disabled):not(:read-only) {
   background-color: transparent;
+}
+
+.sheets-defs__text,
+.sheets-defs__code {
+  @apply truncate text-sm;
+}
+
+.sheets-defs__code {
+  font-family: var(--font-mono);
+  color: var(--sheets-defs-muted);
 }
 
 .sheets-defs__field.is-code {

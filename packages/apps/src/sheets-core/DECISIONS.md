@@ -326,3 +326,11 @@ Then: the formula form (`=categorieën.[key]`) and the option count left the lis
 (Wouter: noise). A list header is its name, Add option and the menu.
 And no "Add option" button in a list header: the empty last row is how you add one.
 Row and list menus use the vertical ⋮ (as in Admin) and are always visible, not on hover only.
+Editing moved to dialogs (Wouter): rows read, and the ⋮ menu has Edit… (a dialog with
+Save / Cancel, the record norm) and Delete… (a confirm that says how many cells use it).
+New list asks for its name in the same dialog. A rename that cells use (a value, a list, an
+option key, a plain-list value) then asks "Update N cells?": Update cells rewrites formulas,
+`validate.list` and dropdown picks in one undo step (`model/def-rename.ts`), Keep as they are
+leaves them (they show an error). The page scrolls in the whole pane (scrollbar at its edge);
+the content keeps 56rem. Sidebar: the section is "Definitions", the item (and page title)
+"Values & Lists". The "Add value" button stays for now.

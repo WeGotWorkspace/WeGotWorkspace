@@ -27,7 +27,6 @@ import {
   setBookField,
   setSheetField,
   updateColumns,
-  setBookDefs,
   setSheetDefs,
   renameColumn,
 } from "@/sheets-core/src/model/ops";
@@ -37,6 +36,7 @@ import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
+import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
@@ -309,7 +309,7 @@ export function SheetsWorkspace({
                   columnRefs: sheetView?.columns.map((column) => column.ref) ?? [],
                 };
               })}
-              onChangeBook={(defs) => setBookDefs(doc, defs)}
+              onChangeBook={(defs, rename) => setBookDefsRenaming(doc, defs, rename)}
               onChangeSheet={(sheetId, defs) => setSheetDefs({ doc, id: sheetId }, defs)}
               labels={labels}
             />

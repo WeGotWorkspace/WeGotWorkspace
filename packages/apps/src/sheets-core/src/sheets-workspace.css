@@ -62,10 +62,10 @@
   @apply mx-0 flex min-h-0 w-full max-w-none flex-1 flex-col px-0 py-0;
 }
 
-/* The definitions page: the Settings / Admin page width and padding, scrolling itself. */
+/* The definitions page scrolls in the whole pane (scrollbar at its edge); the content keeps
+ * the Settings / Admin page width (`.sheets-named-values`). */
 .sheets-workspace .workspace-app-layout__main-content:has(> .sheets-named-values) {
-  @apply mx-auto block overflow-y-auto px-4 py-8 md:px-8 md:py-12;
-  max-width: 56rem;
+  @apply block overflow-y-auto px-4 py-8 md:px-8 md:py-12;
 }
 
 /* Main column: chrome band, the paper with the grid, the stats footer. */
