@@ -54,7 +54,7 @@ function withEntry(defs: Defs, name: string, nextName: string, value: unknown): 
 
 /**
  * Definitions (YCSV defs) as a page in the main area: a Values section, then a Lists
- * section with one group per list (name, how a formula names it, how many) over rows that
+ * section with one group per list (its name) over rows that
  * edit in place. A last row adds an item; usage counts say what a change would touch.
  */
 export function SheetsNamedValuesPage({
@@ -209,19 +209,15 @@ function nameHint(
   return shadowed ? labels.constantShadowed : null;
 }
 
-/** Group header: name, the formula form, a count, the add button and (lists) a menu. */
+/** Group header: the name, then the add button and the menu at the end. */
 function GroupHead({
   title,
-  hint,
-  count,
   addLabel,
   onAdd,
   menu,
   error,
 }: {
   title: ReactNode;
-  hint: string;
-  count: string;
   addLabel: string;
   onAdd: () => void;
   menu?: ReactNode;
@@ -231,8 +227,6 @@ function GroupHead({
     <>
       <header className="sheets-defs__head">
         {title}
-        <code className="sheets-defs__hint">{hint}</code>
-        <span className="sheets-defs__count">{count}</span>
         <span className="sheets-defs__head-end">
           <Button
             variant="ghost"
@@ -571,8 +565,6 @@ function ListGroup({
             onCommit={(next) => (problem ? setDraftName(name) : onChange(next.trim(), value))}
           />
         }
-        hint={keyed ? `=${name}.[key]` : `=${name}`}
-        count={labels.optionsCount(items.length)}
         addLabel={labels.addOption}
         onAdd={() => newRef.current?.focus()}
         error={{ id: hintId, text: hint, problem: Boolean(problem) }}

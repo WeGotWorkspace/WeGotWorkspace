@@ -2,7 +2,7 @@
 
 /*
  * Definitions page (YCSV defs). Quiet: no boxes, no rules. A group is a header line
- * (name, formula form, count, add) over rows that edit in place; a row shows a wash on
+ * (name, add) over rows that edit in place; a row shows a wash on
  * hover or while one of its fields has focus, and its menu only then.
  */
 .sheets-named-values {
@@ -58,16 +58,6 @@
   field-sizing: content;
   min-width: 4ch;
   max-width: 16rem;
-}
-
-.sheets-defs__hint,
-.sheets-defs__count {
-  @apply text-xs whitespace-nowrap;
-  color: var(--sheets-defs-muted);
-}
-
-.sheets-defs__hint {
-  font-family: var(--font-mono);
 }
 
 .sheets-defs__head-end {
@@ -181,10 +171,5 @@
 
   .sheets-defs__usage {
     visibility: hidden;
-  }
-
-  /* The formula form is long; name, count and add fit on one line without it. */
-  .sheets-defs__hint {
-    display: none;
   }
 }

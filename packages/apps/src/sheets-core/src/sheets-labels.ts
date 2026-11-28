@@ -44,7 +44,6 @@ export const sheetsLabels = {
   newValue: "New value…",
   deleteOption: "Delete option",
   deleteValue: "Delete value",
-  optionsCount: (n: number) => (n === 1 ? "1 option" : `${n} options`),
   cellsUsing: (n: number) => (n === 0 ? "Unused" : n === 1 ? "1 cell" : `${n} cells`),
   optionActions: (item: string) => `Actions for ${item}`,
   listActions: (list: string) => `Actions for list ${list}`,

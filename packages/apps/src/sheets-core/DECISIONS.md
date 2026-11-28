@@ -322,3 +322,5 @@ Refined the same day: Values and Lists are page sections with the Settings headi
 add at the end: Add value, New list), so a list's name is one level down. Hairlines between
 rows (the panel divider colour) instead of rounded hover blocks. The usage count is a Tag:
 the warning wash when cells use it (Wouter: it should warn before a delete), the neutral chip when "Unused".
+Then: the formula form (`=categorieën.[key]`) and the option count left the list header
+(Wouter: noise). A list header is its name, Add option and the menu.
