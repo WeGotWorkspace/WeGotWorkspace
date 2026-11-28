@@ -374,7 +374,19 @@ export function deleteSheet(doc: Y.Doc, sheetId: string): void {
 }
 
 export function setBookDefs(doc: Y.Doc, defs: Record<string, unknown>): void {
-  doc.transact(() => bookOf(doc).set("defs", defs), LOCAL);
+  doc.transact(() => {
+    if (Object.keys(defs).length) bookOf(doc).set("defs", defs);
+    else bookOf(doc).delete("defs");
+  }, LOCAL);
+}
+
+/** Sheet-local defs (spec §3.2): merged over the spreadsheet's, sheet wins. */
+export function setSheetDefs(sheet: SheetRef, defs: Record<string, unknown>): void {
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    if (Object.keys(defs).length) meta.set("defs", defs);
+    else meta.delete("defs");
+  }, LOCAL);
 }
 
 // ---------------------------------------------------------------- settings and formatting (app shell)

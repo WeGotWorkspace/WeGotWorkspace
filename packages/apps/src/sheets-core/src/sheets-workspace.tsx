@@ -28,13 +28,18 @@ import {
   setFrozenRows,
   setSheetField,
   updateColumns,
+  setBookDefs,
+  setSheetDefs,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
-import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
+import {
+  SheetsSettingsPanel,
+  type SheetsPanelMode,
+} from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
@@ -76,6 +81,11 @@ const text = (value: unknown): string | undefined =>
  * column ops, touch, screen reader) in the main column under the Docs format pill, and the
  * YCSV frontmatter in the right panel (where Docs has review).
  */
+const plainDefs = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
 export function SheetsWorkspace({
   doc,
   initialSheetId,
@@ -100,6 +110,7 @@ export function SheetsWorkspace({
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+  const [panelMode, setPanelMode] = useState<SheetsPanelMode>("column");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
@@ -222,6 +233,16 @@ export function SheetsWorkspace({
             inert={!settingsOpen}
           >
             <SheetsSettingsPanel
+              mode={panelMode}
+              onModeChange={setPanelMode}
+              constants={{
+                bookDefs: plainDefs(bookOf(doc).get("defs")),
+                sheetDefs: plainDefs(view?.meta.get("defs")),
+                sheetName: view?.name ?? activeId,
+                columnRefs: view?.columns.map((column) => column.ref) ?? [],
+                onChangeBook: (defs) => setBookDefs(doc, defs),
+                onChangeSheet: (defs) => setSheetDefs({ doc, id: activeId }, defs),
+              }}
               column={state.column}
               onChangeColumn={(colId, patch) =>
                 updateColumns({ doc, id: activeId }, [colId], patch)
@@ -277,7 +298,7 @@ export function SheetsWorkspace({
             <div className="sheets-workspace__chrome">
               <SheetsFormatBar state={state} commands={commands} labels={labels} />
             </div>
-            <div className="sheets-workspace__paper paper-sheet">
+            <div className="sheets-workspace__paper">
               <SheetGrid
                 key={activeId}
                 book={book}

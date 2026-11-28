@@ -1,3 +1,4 @@
+import { Button } from "@/button/src/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +33,15 @@ export function SheetsDeleteSheetDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{labels.deleteSheetConfirm}</AlertDialogAction>
+          <AlertDialogAction asChild>
+            <Button
+              variant="ghost"
+              severity="danger"
+              className="sheets-danger-wash"
+              label={labels.deleteSheetConfirm}
+              onClick={onConfirm}
+            />
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

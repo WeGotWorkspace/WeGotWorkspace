@@ -50,6 +50,13 @@ export function mockWorkbookText(rowCount = 3000): string {
   return `---
 ycsv_version: 1
 name: Begroting 2027
+defs:
+  korting: 0.05
+  valuta: EUR
+  categorieën:
+    groente: Groente
+    zuivel: Zuivel
+    bakkerij: Bakkerij
 sheets:
   - ref: producten
     name: Producten

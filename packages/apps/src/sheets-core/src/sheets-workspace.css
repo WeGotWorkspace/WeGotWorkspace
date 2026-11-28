@@ -86,17 +86,23 @@
   @apply min-w-[7.5rem] justify-between;
 }
 
-/* The grid on a paper sheet, filling the desk under the chrome band. */
+/*
+ * The grid fills the main area like Calendar's views: no paper, the same surface as the
+ * chrome, an inset only at the start. The scroller runs to the pane edge so its scrollbar
+ * sits at the side; the formula bar keeps the end inset itself.
+ */
 .sheets-workspace .sheets-workspace__paper {
   @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
-  height: auto;
-  margin-inline: var(--sheets-chrome-padding-x);
-  --paper-sheet-min-height: 0;
+  padding-inline-start: var(--sheets-chrome-padding-x);
 }
 
-/* The spike grid fills the paper. */
 .sheets-workspace__paper > .sx-root {
   @apply min-w-0 flex-1;
+  --sx-bg: var(--sheets-surface);
+}
+
+.sheets-workspace__paper .sx-bar {
+  padding-inline-end: var(--sheets-chrome-padding-x);
 }
 
 /* Keyboard shortcuts dialog: groups in two columns on wide screens. */
@@ -145,4 +151,29 @@
 
 .sheets-field-error {
   color: var(--color-error-text);
+}
+
+/*
+ * Delete (sheet dialog footer + its confirm): a danger text button with the danger wash at
+ * rest, a step stronger on hover. Built on the shared severity tokens.
+ */
+.button.sheets-danger-wash {
+  /* Ghost's colour comes later in button.css than severity's: set the red here. */
+  color: var(--button-severity-color);
+  background-color: var(--button-severity-hover-background);
+}
+
+.button.sheets-danger-wash:hover,
+.button.sheets-danger-wash:focus-visible {
+  background-color: color-mix(in oklab, var(--button-severity-color) 22%, transparent);
+}
+
+/* The sheet dialog's Delete: red text only, no wash at rest (the wash comes on hover). */
+.ui-modal-footer__start > .button.sheets-danger-text:not(:hover, :focus-visible) {
+  background-color: transparent;
+}
+
+/* Beats the footer's muted ghost colour (modal-surface.css), which would turn it grey. */
+.ui-modal-footer__start > .button.button--variant-ghost.sheets-danger-text:first-child {
+  color: var(--button-severity-color);
 }

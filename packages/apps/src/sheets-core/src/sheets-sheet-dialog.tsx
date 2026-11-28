@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { SheetsDeleteSheetDialog } from "@/sheets-core/src/sheets-delete-sheet-dialog";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -77,11 +75,11 @@ export function SheetsSheetDialog({
               <DialogFooter
                 start={
                   canDelete ? (
-                    <IconButton
-                      variant="outline"
+                    <Button
+                      variant="ghost"
                       severity="danger"
+                      className="sheets-danger-text"
                       label={labels.deleteSheet}
-                      icon={<Trash2 aria-hidden />}
                       onClick={() => setConfirmDelete(true)}
                     />
                   ) : undefined

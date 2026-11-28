@@ -94,3 +94,21 @@ the Docs-like shell of the first pass.
 - Wrap button shown but disabled (v1: wrap off). No sort/filter, no drag-reorder
   of sheets, no validation feedback in cells.
 - Narrow layout: the settings panel has no mobile drawer yet.
+
+## Constants, delete buttons, main area (2026-11-28)
+
+- **Constants in the right panel.** The panel header has the suite's segmented switch
+  (as Docs Open/Resolved, Calendar New/Responded): *Column* | *Constants*. Constants shows
+  the spreadsheet's `defs` and the active sheet's own `defs` (YCSV §3.2 sheet field, §3.5:
+  sheet wins). Scalars are one field (number / true / false / text / `=formula`); a
+  mapping is `key: label` per line; a list is one item per line. A value keeps its kind
+  when edited. Names: bare identifiers, unique case-insensitively per scope; a hint shows
+  when a column ref shadows a def (§3.4). Follow-up: renaming a def does not yet rewrite
+  formulas that use it (column rename does, #2434); changing a value's kind is not offered.
+- **Delete.** The sheet dialog's Delete is red text only (no wash at rest, wash on hover);
+  the confirm button is a red text button with the danger wash. Both use the shared
+  severity tokens; `.button--variant-ghost` comes after `.button--severity-danger` in
+  button.css, so ghost + danger loses its red without a local colour (worth fixing in the
+  primitive later).
+- **Main area like Calendar.** No paper sheet: the grid uses the main surface, has an inset
+  at the start only, and the scroller runs to the pane edge so the scrollbar is at the side.
