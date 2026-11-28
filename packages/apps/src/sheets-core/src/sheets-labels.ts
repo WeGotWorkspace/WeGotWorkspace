@@ -19,6 +19,9 @@ export const sheetsLabels = {
   lastSheetHint: "A workbook keeps at least one sheet.",
   // Header
   settingsToggle: "Sheet settings",
+  shortcutsToggle: "Keyboard shortcuts",
+  shortcutsTitle: "Keyboard shortcuts",
+  shortcutsDescription: "Keys that work in the sheet. Press ⌘/ or Ctrl+/ to open this list.",
   // Settings panel (right sidebar)
   settingsTitle: "Settings",
   closeSettings: "Close settings",

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Keyboard, SlidersHorizontal } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { IconButton } from "@/button/src/button";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -33,6 +33,8 @@ import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsSettingsPanel, type WorkbookMeta } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
+import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
+import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
 import "@/sheets-core/src/sheets-workspace.css";
@@ -94,6 +96,34 @@ export function SheetsWorkspace({
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
+  const openShortcuts = useCallback(() => {
+    focusBeforeShortcuts.current = document.activeElement as HTMLElement | null;
+    setShortcutsOpen(true);
+  }, []);
+  const returnFromShortcuts = useCallback(() => {
+    const before = focusBeforeShortcuts.current;
+    focusBeforeShortcuts.current = null;
+    if (before?.isConnected && before !== document.body) {
+      before.focus();
+      return;
+    }
+    // The cell that had focus was re-rendered: the grid's tab stop takes the keyboard.
+    editorRef.current?.querySelector<HTMLElement>('.sx-root [tabindex="0"]')?.focus();
+  }, []);
+
+  // ⌘/ (Ctrl+/) opens the shortcuts list from anywhere in the app.
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!isShortcutsHelpKey(event)) return;
+      event.preventDefault();
+      openShortcuts();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openShortcuts]);
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setSelection(sel ?? single({ r: 0, c: 0 }));
@@ -121,6 +151,16 @@ export function SheetsWorkspace({
     () => new Intl.NumberFormat(meta.locale, { maximumFractionDigits: 2 }),
     [meta.locale],
   );
+
+  // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.
+  const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
+    const run = matchFormatShortcut(event, commands);
+    if (!run) return;
+    event.preventDefault();
+    event.stopPropagation();
+    run();
+  };
 
   const session = mockWorkspaceSession;
   if (!view) return null;
@@ -199,19 +239,32 @@ export function SheetsWorkspace({
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             actions={
-              <IconButton
-                label={labels.settingsToggle}
-                icon={<SlidersHorizontal aria-hidden />}
-                variant="outline"
-                active={settingsOpen}
-                aria-pressed={settingsOpen}
-                onClick={() => setSettingsOpen((open) => !open)}
-              />
+              <>
+                <IconButton
+                  label={labels.shortcutsToggle}
+                  icon={<Keyboard aria-hidden />}
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  onClick={openShortcuts}
+                />
+                <IconButton
+                  label={labels.settingsToggle}
+                  icon={<SlidersHorizontal aria-hidden />}
+                  variant="outline"
+                  active={settingsOpen}
+                  aria-pressed={settingsOpen}
+                  onClick={() => setSettingsOpen((open) => !open)}
+                />
+              </>
             }
           />
         }
         main={
-          <div className="sheets-workspace__editor">
+          <div
+            ref={editorRef}
+            className="sheets-workspace__editor"
+            onKeyDownCapture={onEditorKeyDown}
+          >
             <div className="sheets-workspace__chrome">
               <SheetsFormatBar state={state} commands={commands} labels={labels} />
             </div>
@@ -256,6 +309,12 @@ export function SheetsWorkspace({
             />
           </div>
         }
+      />
+      <SheetsShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+        onReturnFocus={returnFromShortcuts}
+        labels={labels}
       />
     </TooltipProvider>
   );

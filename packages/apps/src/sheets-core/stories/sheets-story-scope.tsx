@@ -8,6 +8,8 @@ import { single, type Selection } from "@/sheets-core/src/grid/selection";
 import type { TouchVariant } from "@/sheets-core/src/grid/touch";
 import { createMockWorkbookDoc, workbookDocFromText } from "@/sheets-core/src/mock/mock-workbook";
 import { sheetCells } from "@/sheets-core/src/model/file";
+import { setLocalSheetPresence } from "@/sheets-core/src/collab/presence";
+import { SheetView } from "@/sheets-core/src/model/view";
 import { sheetIds } from "@/sheets-core/src/model/workbook";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
@@ -143,4 +145,74 @@ export function useMockSheetState(
   const [selection, setSelection] = useState<Selection>(() => single(initial));
   const { state, commands } = useSheetsCommands(doc, view, selection, version);
   return { doc, book, view, version, selection, setSelection, state, commands };
+}
+
+const ME = { id: "wouter", name: "You", color: "#2563eb" };
+const PEER = { id: "chris", name: "Chris", color: "#e8590c" };
+
+/**
+ * A colleague on the first sheet: "Chris" walks over a few cells and ranges, so the app
+ * story shows remote carets next to your own cursor (no second doc needed).
+ */
+export function useWalkingPeer(doc: Y.Doc, enabled = true, everyMs = 1800) {
+  const sessions = useMemo(() => {
+    const local = new Awareness(doc);
+    const bot = new Awareness(new Y.Doc());
+    for (const [from, to] of [
+      [local, bot],
+      [bot, local],
+    ] as const)
+      from.on(
+        "update",
+        (
+          { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+          origin: unknown,
+        ) => {
+          if (origin === "remote") return;
+          applyAwarenessUpdate(
+            to,
+            encodeAwarenessUpdate(from, [...added, ...updated, ...removed]),
+            "remote",
+          );
+        },
+      );
+    return { local, bot };
+  }, [doc]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const { bot } = sessions;
+    const sheetId = sheetIds(doc)[0]!;
+    const view = new SheetView(doc, sheetId);
+    const rid = (i: number) => view.rowIds[Math.min(i, view.rowIds.length - 1)]!;
+    const cid = (i: number) => view.colIds[Math.min(i, view.colIds.length - 1)]!;
+    const stops = [
+      [3, 2, 3, 2],
+      [5, 3, 8, 3],
+      [10, 0, 10, 0],
+      [6, 1, 7, 4],
+    ] as const;
+    let i = 0;
+    const step = () => {
+      const [r1, c1, r2, c2] = stops[i % stops.length]!;
+      bot.setLocalStateField("user", PEER);
+      setLocalSheetPresence(bot, {
+        sheetId,
+        active: { rowId: rid(r1), colId: cid(c1) },
+        ranges: [
+          { anchor: { rowId: rid(r1), colId: cid(c1) }, head: { rowId: rid(r2), colId: cid(c2) } },
+        ],
+        editing: false,
+      });
+      i += 1;
+    };
+    step();
+    const timer = window.setInterval(step, everyMs);
+    return () => {
+      window.clearInterval(timer);
+      view.destroy();
+    };
+  }, [doc, enabled, everyMs, sessions]);
+
+  return { awareness: sessions.local, user: ME };
 }

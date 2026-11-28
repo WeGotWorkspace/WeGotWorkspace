@@ -42,6 +42,17 @@ the Docs-like shell of the first pass.
   status (Sum / Average / Count) and the grid's own status line is hidden
   (`showStatus={false}`).
 
+## Keys and the app story
+
+- **One app story** (`Workspace/Default`): every grid key, formula assist, fill,
+  clipboard, menus, plus a colleague ("Chris") walking around for remote carets.
+- **Format keys live in the workspace**, not the grid: ⌘B, ⌘I, ⌘⇧L/E/R (align),
+  ⌘⇧1/4/5 (number / currency / percent), Google Sheets' chords. The grid keeps
+  its own map (navigation, edit, fill, rows, ⌥⇧P "where is everyone").
+- **Shortcuts dialog** on ⌘/ (Ctrl+/) and a keyboard button in the header; one
+  list in `sheets-shortcuts.ts` spelled per platform. There was no suite dialog
+  for this, so it is Sheets-only for now; other apps could lift it.
+
 ## Model choices
 
 - **No header toggle**: the spec has no `header:` key (P29); the column names

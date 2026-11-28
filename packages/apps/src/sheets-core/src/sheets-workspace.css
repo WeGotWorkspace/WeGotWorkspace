@@ -92,3 +92,39 @@
 .sheets-workspace__paper > .sx-root {
   @apply min-w-0 flex-1;
 }
+
+/* Keyboard shortcuts dialog: groups in two columns on wide screens. */
+.sheets-shortcuts-dialog {
+  --modal-max-width: 52rem;
+}
+
+/* The list scrolls (not the modal body), so it can take focus and arrow keys. */
+.sheets-shortcuts-dialog__groups {
+  @apply grid max-h-[60dvh] gap-x-8 gap-y-6 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
+}
+
+.sheets-shortcuts-dialog__title {
+  @apply mb-2 text-sm font-semibold;
+}
+
+.sheets-shortcuts-dialog__list {
+  @apply flex flex-col;
+}
+
+.sheets-shortcuts-dialog__row {
+  @apply flex items-baseline justify-between gap-3 border-b py-1.5 text-sm;
+  border-color: var(--border);
+}
+
+.sheets-shortcuts-dialog__row dd {
+  @apply flex shrink-0 flex-wrap justify-end gap-1;
+}
+
+.sheets-shortcuts-dialog__kbd {
+  @apply rounded border px-1.5 py-0.5 text-xs whitespace-nowrap;
+  font: inherit;
+  font-size: 0.75rem;
+  border-color: var(--border);
+  background: transparent;
+  color: inherit;
+}
