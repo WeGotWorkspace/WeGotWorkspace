@@ -216,7 +216,7 @@ export function compareCellValues(a: string, b: string): number {
 
 const REF = String.raw`(?:'(?:[^']|'')*'|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*)`;
 const SHEET = String.raw`[A-Za-z0-9_]+`;
-const ID = String.raw`[A-Za-z0-9_-]+`;
+const ID = String.raw`[A-Za-z0-9_]+`;
 const RANGE = new RegExp(
   `(?:(${SHEET})!)?(\\$?${REF})@(\\$?)(${ID}):(?:(${SHEET})!)?(\\$?${REF})@(\\$?)(${ID})`,
   "g",

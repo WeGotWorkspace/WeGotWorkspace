@@ -15,7 +15,7 @@ export type Span =
 // It only matters when a formula is copied or filled; evaluation ignores it.
 // Integration slice: an optional sheet prefix (`categorieën!label1`, id form `s_x!label@r_y`).
 const IDENT =
-  /(?:[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*!)?\$?[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(\$\d+)?(@\$?[A-Za-z0-9_-]+)?(\.[A-Za-z0-9_\u00C0-\u024F]+)?/y;
+  /(?:[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*!)?\$?[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(\$\d+)?(@\$?[A-Za-z0-9_]+)?(\.[A-Za-z0-9_\u00C0-\u024F]+)?/y;
 
 function isDigit(char: string | undefined): boolean {
   return char !== undefined && char >= "0" && char <= "9";
@@ -70,7 +70,7 @@ function readQuotedIdent(
       }
       let suffix = "";
       if (src[i] === "@") {
-        const rest = /^@\$?[A-Za-z0-9_-]+/.exec(src.slice(i));
+        const rest = /^@\$?[A-Za-z0-9_]+/.exec(src.slice(i));
         if (rest) {
           suffix = rest[0];
           i += rest[0].length;
