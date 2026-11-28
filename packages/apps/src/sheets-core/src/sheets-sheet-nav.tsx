@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
+import { BookA, Sheet } from "lucide-react";
 import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
@@ -86,6 +87,7 @@ export function SheetsSheetNav({
               blockName="sheets-sheet-nav__row"
               name={sheet.name}
               color=""
+              leading={<Sheet className="size-3.5" />}
               selected={!namedValuesOpen && sheet.id === activeSheetId}
               onSelect={() => onSelect(sheet.id)}
               menuItems={menuItems}
@@ -104,6 +106,7 @@ export function SheetsSheetNav({
         items={[
           {
             label: labels.panelConstants,
+            icon: <BookA className="size-3.5" />,
             selected: namedValuesOpen,
             "aria-current": namedValuesOpen ? "page" : undefined,
             onClick: onOpenNamedValues,
