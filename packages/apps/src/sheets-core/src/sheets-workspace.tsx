@@ -310,7 +310,12 @@ export function SheetsWorkspace({
             >
               <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
                 {viewSource ? (
-                  <SheetsSourcePane doc={doc} version={version} label={labels.sourceFormat} />
+                  <SheetsSourcePane
+                    doc={doc}
+                    version={version}
+                    awareness={awareness}
+                    labels={labels}
+                  />
                 ) : null}
                 <div className="sheets-workspace__visual">
                   <div className="sheets-workspace__chrome">

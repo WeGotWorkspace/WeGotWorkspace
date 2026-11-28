@@ -213,3 +213,20 @@ the footer come later.
 The Sheets format bar is the full-width band at every width (the Docs phone bar), in flow above
 the grid, never the floating pill. Nothing floats over the grid any more, so the floating-chrome
 inset is gone and the grid starts under the bar.
+
+## Source: editable, like Docs (2026-11-28)
+
+The YCSV source is editable. Typing changes a local draft; leaving the field applies it in one
+transaction (one undo step) through `applySourceText`, which only writes what differs: a sheet
+keeps its id by ref, a column by ref, a row by position, so cell styles (`_` meta keys) and
+widths keep their place. Text that does not parse stays a draft with the problem and its line
+under the source, with "Discard edits"; the grid does not change. While someone else is in the
+spreadsheet the source is read only with a one-line note (a whole-file write would fight their
+cell edits). Docs closes its source in that case; Sheets keeps it visible but read only, so
+nobody loses their view.
+
+## Formula bar: no fill at rest (2026-11-28)
+
+The cell name and contents fields have no fill at rest, a very soft one on hover and a fill
+plus the brand ring on focus. The bar has a little more room (10 px top and bottom, wider gap) and space instead of a line
+between it and the grid.

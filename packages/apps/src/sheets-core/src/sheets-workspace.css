@@ -112,29 +112,36 @@
 }
 
 .sheets-workspace__paper .sx-bar {
+  padding-block: 0.625rem;
   padding-inline-end: var(--sheets-chrome-padding-x);
-  gap: 1rem;
+  gap: 1.25rem;
+  /* Space, not a line, between the bar and the grid. */
+  border-bottom: 0;
+  margin-block-end: 0.5rem;
 }
 
 /*
  * A quiet formula bar: no boxes. The cell name and the contents read as code (mono, as a
  * reference in column settings), the name and fx in the label tone. The fields keep their
- * 1px border, only transparent, so the formula mirror stays under the typed text; a soft
- * fill (a step deeper on hover) and the brand ring on focus say "you can type here".
+ * 1px border, only transparent, so the formula mirror stays under the typed text. No fill
+ * at rest: a very soft one on hover, and a fill with the brand ring on focus.
  */
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input, .sx-bar-mirror) {
   font-family: var(--font-mono);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input) {
   border-color: transparent;
-  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+  background: transparent;
   transition: background-color 120ms ease;
 }
 .sheets-workspace__paper .sx-namebox {
   color: var(--workspace-label-color);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
+  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
 }
 .sheets-workspace__paper .sx-fx {
   color: var(--workspace-label-color);

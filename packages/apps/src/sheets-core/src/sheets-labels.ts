@@ -159,6 +159,10 @@ export const sheetsLabels = {
   sourceShow: "Show the spreadsheet's YCSV source",
   sourceHide: "Hide the source",
   sourceFormat: "YCSV",
+  sourceProblem: (message: string, line?: number) =>
+    line === undefined ? `Not applied: ${message}` : `Not applied, line ${line}: ${message}`,
+  sourceDiscard: "Discard edits",
+  sourceLocked: "Someone else is in this spreadsheet, so the source is read only.",
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;

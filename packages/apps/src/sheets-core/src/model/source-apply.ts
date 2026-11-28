@@ -1,0 +1,180 @@
+import { YAMLError } from "yaml";
+import * as Y from "yjs";
+import { parseBook, type ParsedBook } from "./file";
+import { newColId, newRowId, newSheetId } from "./ids";
+import { resolveOrder } from "./order";
+import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
+import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf } from "./workbook";
+
+/**
+ * Edited YCSV source → the live workbook doc (the Source view). Unlike `bookToDoc`, this
+ * writes into a doc that already has content, and only changes what differs, so ids stay:
+ * a sheet keeps its id by ref, a column by ref within its sheet, a row by position. Row-keyed
+ * editor state (`_` meta keys such as cell styles) and grid widths therefore survive an edit.
+ * One transaction with the LOCAL origin, so it is one undo step.
+ */
+export type SourceProblem = { message: string; line?: number };
+
+export type SourceResult = { ok: true } | { ok: false; problem: SourceProblem };
+
+/** Parse first; a parse error leaves the doc untouched. */
+export function applySourceText(doc: Y.Doc, text: string, origin: unknown = LOCAL): SourceResult {
+  let parsed: ParsedBook;
+  try {
+    parsed = parseBook(text);
+  } catch (error) {
+    return { ok: false, problem: sourceProblem(error) };
+  }
+  applyParsedBook(doc, parsed, origin);
+  return { ok: true };
+}
+
+function sourceProblem(error: unknown): SourceProblem {
+  const message = (error instanceof Error ? error.message : String(error)).replace(/^YCSV: /, "");
+  // YAML lines count from the frontmatter's first line; the file has `---` above it.
+  if (error instanceof YAMLError && error.linePos?.[0]) {
+    // Its own "at line N, column M:" counts from the frontmatter, so drop it for ours.
+    const first = (message.split("\n")[0] as string).replace(/ at line \d+, column \d+:?$/, "");
+    return { message: first, line: error.linePos[0].line + 1 };
+  }
+  return { message };
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function setIfChanged(map: Y.Map<unknown>, key: string, value: unknown): void {
+  if (value === undefined) {
+    if (map.has(key)) map.delete(key);
+  } else if (!sameJson(map.get(key), value)) map.set(key, value);
+}
+
+function replaceOrder(order: Y.Array<string>, ids: string[]): void {
+  if (sameJson(order.toArray(), ids)) return;
+  order.delete(0, order.length);
+  order.push(ids);
+}
+
+export function applyParsedBook(doc: Y.Doc, parsed: ParsedBook, origin: unknown = LOCAL): void {
+  const sheetsMap = sheetsOf(doc);
+  const existingByRef = new Map<string, string>();
+  for (const id of sheetIds(doc)) {
+    const ref = String(sheetsMap.get(id)?.get("ref") ?? "");
+    if (!existingByRef.has(ref)) existingByRef.set(ref, id);
+  }
+
+  // Ids first (formulas need the whole workbook's scope before any cell is written).
+  const refSheets: RefSheet[] = parsed.sheets.map((sheet) => {
+    const sheetId = existingByRef.get(sheet.ref) ?? newSheetId();
+    const map = sheetsMap.get(sheetId);
+    const p = map ? partsOf(map) : null;
+    const colByRef = new Map<string, string>();
+    const taken = new Set<string>(p ? Array.from(p.colData.keys()) : []);
+    if (p) {
+      for (const colId of resolveOrder(p.colOrder.toArray(), p.colData)) {
+        const ref = String(p.colData.get(colId)?.get("ref") ?? "");
+        if (!colByRef.has(ref)) colByRef.set(ref, colId);
+      }
+    }
+    const used = new Set<string>();
+    const cols = sheet.file.columns.map((column, c) => {
+      const ref = column.ref ?? "";
+      let colId = colByRef.get(ref);
+      if (!colId || used.has(colId)) {
+        colId = newColId(taken);
+        taken.add(colId);
+      }
+      used.add(colId);
+      return { colId, ref, header: sheet.file.header[c] ?? "" };
+    });
+    const oldRows = p ? resolveOrder(p.rowOrder.toArray(), p.rowData) : [];
+    const rowIds = sheet.file.rows.map((_, r) => oldRows[r] ?? newRowId());
+    return { sheetId, ref: sheet.ref, cols, rowIds };
+  });
+  const byRef = new Map(refSheets.map((sheet) => [sheet.ref, sheet]));
+  const byId = new Map(refSheets.map((sheet) => [sheet.sheetId, sheet]));
+
+  doc.transact(() => {
+    const book = bookOf(doc);
+    for (const key of Array.from(book.keys())) if (!(key in parsed.book)) book.delete(key);
+    for (const [key, value] of Object.entries(parsed.book)) setIfChanged(book, key, value);
+
+    const keep = new Set(refSheets.map((sheet) => sheet.sheetId));
+    for (const id of Array.from(sheetsMap.keys())) if (!keep.has(id)) sheetsMap.delete(id);
+
+    parsed.sheets.forEach((sheet, s) => {
+      const ref = refSheets[s] as RefSheet;
+      const scope: RefScope = {
+        self: ref,
+        byRef: (r) => byRef.get(r) ?? null,
+        byId: (id) => byId.get(id) ?? null,
+      };
+      let map = sheetsMap.get(ref.sheetId);
+      if (!map) {
+        map = newSheetMap(sheet.ref, sheet.name);
+        sheetsMap.set(ref.sheetId, map);
+      }
+      setIfChanged(map, "ref", sheet.ref);
+      setIfChanged(
+        map,
+        "name",
+        sheet.name !== undefined && sheet.name !== sheet.ref ? sheet.name : undefined,
+      );
+      const p = partsOf(map);
+
+      // Meta: file keys follow the source; `_` keys are editor state and stay.
+      for (const key of Array.from(p.meta.keys()))
+        if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
+      for (const [key, value] of Object.entries(sheet.meta)) setIfChanged(p.meta, key, value);
+
+      // Columns.
+      const colIds = ref.cols.map((col) => col.colId);
+      const keepCols = new Set(colIds);
+      for (const colId of Array.from(p.colData.keys()))
+        if (!keepCols.has(colId)) p.colData.delete(colId);
+      sheet.file.columns.forEach((column, c) => {
+        const colId = colIds[c] as string;
+        const { ref: colRef, name, type, width, ...rest } = column;
+        let colMap = p.colData.get(colId);
+        if (!colMap) {
+          colMap = new Y.Map<unknown>();
+          p.colData.set(colId, colMap);
+        }
+        setIfChanged(colMap, "ref", colRef ?? "");
+        setIfChanged(colMap, "name", name);
+        setIfChanged(colMap, "type", type);
+        setIfChanged(colMap, "rest", Object.keys(rest).length > 0 ? rest : undefined);
+        // The width in the file is the grid width (it is written from there).
+        setIfChanged(colMap, "width", typeof width === "number" ? width : undefined);
+      });
+      replaceOrder(p.colOrder, colIds);
+
+      // Rows (by position).
+      const keepRows = new Set(ref.rowIds);
+      for (const rowId of Array.from(p.rowData.keys()))
+        if (!keepRows.has(rowId)) p.rowData.delete(rowId);
+      sheet.file.rows.forEach((row, r) => {
+        const rowId = ref.rowIds[r] as string;
+        let cells = p.rowData.get(rowId);
+        if (!cells) {
+          cells = new Y.Map<string>();
+          p.rowData.set(rowId, cells);
+        }
+        const next = new Map<string, string>();
+        row.forEach((text, c) => {
+          const colId = colIds[c];
+          if (!colId || text === "") return;
+          next.set(colId, text.startsWith("=") ? bookToIdForm(text, scope) : text);
+        });
+        for (const colId of Array.from(cells.keys())) if (!next.has(colId)) cells.delete(colId);
+        for (const [colId, value] of next) if (cells.get(colId) !== value) cells.set(colId, value);
+      });
+      replaceOrder(p.rowOrder, ref.rowIds);
+    });
+    replaceOrder(
+      sheetOrderOf(doc),
+      refSheets.map((sheet) => sheet.sheetId),
+    );
+  }, origin);
+}
