@@ -533,6 +533,7 @@ export function SheetGrid({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const barRef = useRef<HTMLInputElement | null>(null);
+  const barMirrorRef = useRef<HTMLDivElement | null>(null);
   const nameBoxRef = useRef<HTMLInputElement | null>(null);
   const barPointer = useRef(false);
   const drag = useRef<Drag | null>(null);
@@ -3111,7 +3112,9 @@ export function SheetGrid({
   useEffect(() => {
     onStatusChange?.(status);
   }, [status, onStatusChange]);
-  useEffect(() => {
+  // Layout effect: the app's format bar must see the new selection before the next click
+  // (a passive effect left one quick click acting on the previous cell).
+  useLayoutEffect(() => {
     onSelectionChange?.(sel);
   }, [sel, onSelectionChange]);
 
@@ -3202,6 +3205,31 @@ export function SheetGrid({
   const lr = lastRange(sel);
   const nameBox = sel.ranges.length > 1 ? `${sel.ranges.length} ranges` : rangeLabel(lr, colRef);
   const barValue = edit ? edit.draft : rowCount && colCount ? fileFormAt(active.r, active.c) : "";
+  // The formula bar colours a formula the same way the cell editor does, editing or not.
+  const barIsFormula = barValue.startsWith("=");
+  const barSegs = !barIsFormula ? [] : edit ? segs : segments(barValue, resolver);
+  const mirrorSpans = (list: Segment[]) =>
+    list.map((seg, i) =>
+      seg.kind === "ref" ? (
+        <span
+          key={i}
+          className="sx-t-ref"
+          data-ref-color={seg.color}
+          style={{ color: REF_COLORS[seg.color] }}
+        >
+          {seg.text}
+        </span>
+      ) : (
+        <span key={i} className={segClass(seg)}>
+          {seg.text}
+        </span>
+      ),
+    );
+  const syncBarMirror = () => {
+    const input = barRef.current;
+    const mirror = barMirrorRef.current;
+    if (input && mirror) mirror.scrollLeft = input.scrollLeft;
+  };
 
   return (
     <div
@@ -3291,9 +3319,22 @@ export function SheetGrid({
             <span className="sx-fx" aria-hidden="true">
               fx
             </span>
+            <div className="sx-bar-field">
+            {barIsFormula ? (
+              <div
+                ref={barMirrorRef}
+                className="sx-bar-mirror"
+                aria-hidden="true"
+                data-testid="bar-mirror"
+              >
+                {mirrorSpans(barSegs)}
+              </div>
+            ) : null}
             <input
               ref={barRef}
-              className="sx-bar-input"
+              className={`sx-bar-input${barIsFormula ? " is-formula" : ""}`}
+              onScroll={syncBarMirror}
+              onKeyUp={syncBarMirror}
               data-testid="formula-bar"
               aria-label="Formula bar"
               value={barValue}
@@ -3332,6 +3373,7 @@ export function SheetGrid({
               }}
               enterKeyHint={docked ? "enter" : undefined}
             />
+            </div>
             {docked ? (
               <>
                 <button
@@ -3455,10 +3497,12 @@ export function SheetGrid({
                       height: HEADER_H - 1,
                     }}
                   >
-                    <span>{col.name ?? col.ref}</span>
-                    {col.name && col.name !== col.ref ? (
-                      <span className="sx-ref">{col.ref}</span>
-                    ) : null}
+                    {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
+                    {col.name ? (
+                      <span>{col.name}</span>
+                    ) : (
+                      <span className="sx-colhead-ref">{col.ref}</span>
+                    )}
                   </div>
                 ))}
               {visCols
@@ -3541,22 +3585,7 @@ export function SheetGrid({
         >
           {isFormula && edit?.source === "cell" ? (
             <div className="sx-mirror" aria-hidden="true" data-testid="mirror">
-              {segs.map((seg, i) =>
-                seg.kind === "ref" ? (
-                  <span
-                    key={i}
-                    className="sx-t-ref"
-                    data-ref-color={seg.color}
-                    style={{ color: REF_COLORS[seg.color] }}
-                  >
-                    {seg.text}
-                  </span>
-                ) : (
-                  <span key={i} className={segClass(seg)}>
-                    {seg.text}
-                  </span>
-                ),
-              )}
+              {mirrorSpans(segs)}
             </div>
           ) : null}
           <input

@@ -65,8 +65,14 @@
   background-color: var(--sheets-surface);
 }
 
+/*
+ * Same place as the Docs pill: 0.875rem under the header, and the paper starts where the
+ * Docs sheet does (5.125rem from the top: pill + 1rem desk gap). In flow here, because a
+ * pill over the grid would cover cells.
+ */
 .sheets-workspace__chrome {
-  @apply flex flex-col items-stretch gap-3 pb-3;
+  @apply flex flex-col items-stretch gap-3;
+  padding-block: 0.875rem 1rem;
   padding-inline: var(--sheets-chrome-padding-x);
 }
 

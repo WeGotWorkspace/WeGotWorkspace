@@ -45,18 +45,6 @@
 .sx-cell.is-italic {
   font-style: italic;
 }
-.sx-cell.is-align-left {
-  text-align: left;
-  justify-content: flex-start;
-}
-.sx-cell.is-align-center {
-  text-align: center;
-  justify-content: center;
-}
-.sx-cell.is-align-right {
-  text-align: right;
-  justify-content: flex-end;
-}
 
 .sheet-grid-context-menu__kbd {
   font: inherit;
@@ -99,6 +87,32 @@
   color: var(--sx-fg);
   font: inherit;
   min-width: 0;
+}
+
+.sx-bar-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.sx-bar-input.is-formula {
+  color: transparent;
+  caret-color: var(--sx-fg);
+}
+
+/* Sits exactly under the bar input's text (same border + padding) and follows its scroll. */
+.sx-bar-mirror {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 0 9px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  white-space: pre;
+  color: var(--sx-fg);
+  pointer-events: none;
 }
 
 .sx-bar-input:focus {
@@ -221,10 +235,10 @@
   white-space: nowrap;
 }
 
-.sx-colhead .sx-ref {
+/* A column without a name shows its ref, a little dimmer than a name. */
+.sx-colhead-ref {
   color: var(--sx-muted);
   font-weight: 400;
-  font-size: 11px;
 }
 
 .sx-rowhead {
@@ -246,7 +260,11 @@
   color: #fff;
 }
 
-.sx-colhead.is-whole .sx-ref {
+.sx-colhead.is-sel .sx-colhead-ref {
+  color: inherit;
+}
+
+.sx-colhead.is-whole .sx-colhead-ref {
   color: rgb(255 255 255 / 0.8);
 }
 
@@ -300,6 +318,17 @@
 .sx-cell.is-error {
   color: var(--sx-error);
   text-align: center;
+}
+
+/* After .is-num / .is-error: a chosen alignment beats the type default. */
+.sx-cell.is-align-left {
+  text-align: left;
+}
+.sx-cell.is-align-center {
+  text-align: center;
+}
+.sx-cell.is-align-right {
+  text-align: right;
 }
 
 .sx-cell[aria-selected="true"]:not(.is-active) {
@@ -690,10 +719,6 @@ input.sx-namebox:focus {
   margin-top: 16px;
 }
 
-/* Spike 8: the ref under a column name failed 4.5:1 on the selected-column tint (axe). */
-.sx-colhead .sx-ref {
-  color: var(--sx-muted);
-}
 .sx-option-kind,
 .sx-option-detail {
   color: var(--sx-muted);
@@ -882,6 +907,7 @@ input.sx-namebox:focus {
   /* iOS zooms the page into any focused input under 16 px. */
   .sx-input,
   .sx-mirror,
+  .sx-bar-mirror,
   .sx-bar-input {
     font-size: 16px;
   }
