@@ -1,0 +1,169 @@
+{
+  "node": "v26.8.2",
+  "gc": true,
+  "at": "2026-11-28T23:16:26.395Z",
+  "out": [
+    {
+      "rows": 10000,
+      "variant": "cell-num",
+      "fileBytes": 632778,
+      "docMB": 26.273170471191406,
+      "engineMB": 26.42285919189453,
+      "nodeBuildMs": 86.55862499999989,
+      "graph": {
+        "precedents": 20001,
+        "dependents": 30001,
+        "cellAst": 20002,
+        "colParsed": 0,
+        "raw": 50005
+      },
+      "diffAdded": 5002,
+      "diffRemoved": 5001,
+      "diffBytes": 646374
+    },
+    {
+      "rows": 10000,
+      "variant": "cell-bare",
+      "fileBytes": 516091,
+      "docMB": 23.200942993164062,
+      "engineMB": 22.04167938232422,
+      "nodeBuildMs": 63.33658299999979,
+      "graph": {
+        "precedents": 20001,
+        "dependents": 30001,
+        "cellAst": 20002,
+        "colParsed": 0,
+        "raw": 50005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 855
+    },
+    {
+      "rows": 10000,
+      "variant": "col",
+      "fileBytes": 236132,
+      "docMB": 15.213951110839844,
+      "engineMB": 5.6994171142578125,
+      "nodeBuildMs": 45.54466600000001,
+      "graph": {
+        "precedents": 0,
+        "dependents": 0,
+        "cellAst": 1,
+        "colParsed": 2,
+        "raw": 50005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 489
+    },
+    {
+      "rows": 50000,
+      "variant": "cell-num",
+      "fileBytes": 3296398,
+      "docMB": 130.40521240234375,
+      "engineMB": 130.00942993164062,
+      "nodeBuildMs": 474.8760830000001,
+      "graph": {
+        "precedents": 100001,
+        "dependents": 150001,
+        "cellAst": 100002,
+        "colParsed": 0,
+        "raw": 250005
+      },
+      "diffAdded": 25002,
+      "diffRemoved": 25001,
+      "diffBytes": 3380011
+    },
+    {
+      "rows": 50000,
+      "variant": "cell-bare",
+      "fileBytes": 2579711,
+      "docMB": 115.52519989013672,
+      "engineMB": 108.65811157226562,
+      "nodeBuildMs": 389.8989160000001,
+      "graph": {
+        "precedents": 100001,
+        "dependents": 150001,
+        "cellAst": 100002,
+        "colParsed": 0,
+        "raw": 250005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 859
+    },
+    {
+      "rows": 50000,
+      "variant": "col",
+      "fileBytes": 1179752,
+      "docMB": 75.25116729736328,
+      "engineMB": 26.008193969726562,
+      "nodeBuildMs": 309.8765829999993,
+      "graph": {
+        "precedents": 0,
+        "dependents": 0,
+        "cellAst": 1,
+        "colParsed": 2,
+        "raw": 250005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 493
+    },
+    {
+      "rows": 200000,
+      "variant": "cell-num",
+      "fileBytes": 13584371,
+      "docMB": 520.125373840332,
+      "engineMB": 520.47412109375,
+      "nodeBuildMs": 2543.9391670000005,
+      "graph": {
+        "precedents": 400001,
+        "dependents": 600001,
+        "cellAst": 400002,
+        "colParsed": 0,
+        "raw": 1000005
+      },
+      "diffAdded": 100002,
+      "diffRemoved": 100001,
+      "diffBytes": 14118157
+    },
+    {
+      "rows": 200000,
+      "variant": "cell-bare",
+      "fileBytes": 10317680,
+      "docMB": 460.60479736328125,
+      "engineMB": 435.03968048095703,
+      "nodeBuildMs": 2290.8131250000006,
+      "graph": {
+        "precedents": 400001,
+        "dependents": 600001,
+        "cellAst": 400002,
+        "colParsed": 0,
+        "raw": 1000005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 865
+    },
+    {
+      "rows": 200000,
+      "variant": "col",
+      "fileBytes": 4717721,
+      "docMB": 300.12904357910156,
+      "engineMB": 104.36729431152344,
+      "nodeBuildMs": 1935.0669170000037,
+      "graph": {
+        "precedents": 0,
+        "dependents": 0,
+        "cellAst": 1,
+        "colParsed": 2,
+        "raw": 1000005
+      },
+      "diffAdded": 2,
+      "diffRemoved": 1,
+      "diffBytes": 499
+    }
+  ]
+}

@@ -37,6 +37,10 @@ type SheetState = {
   colVals: Map<string, Value[]>;
   /** Spike 12: column formulas (id form) by column ref. A cell with no text in such a column is computed. */
   colFormula: Map<string, string>;
+  /** Spike 12: rows with at least one stored cell (an empty row, §7.2, computes nothing). */
+  filled: Set<string>;
+  /** Spike 12: parsed column formulas by ref (shared by every computed cell). */
+  colParsed: Map<string, Parsed>;
   defs: Record<string, unknown>;
   ctx: EvalCtx;
 };
@@ -196,6 +200,8 @@ export class WorkbookEngine {
       rowIndex: new Map(),
       colVals: new Map(),
       colFormula: new Map(),
+      filled: new Set(),
+      colParsed: new Map(),
       defs: { ...this.bookDefs(), ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}) },
       ctx: null as unknown as EvalCtx,
     };
@@ -231,7 +237,24 @@ export class WorkbookEngine {
 
   private readRowCells(state: SheetState, rowId: string): void {
     const cells = state.parts.rowData.get(rowId);
-    for (const column of state.columns) this.raw.set(cellKey(state.id, column.ref, rowId), cells?.get(column.colId) ?? "");
+    let filled = false;
+    for (const column of state.columns) {
+      const text = cells?.get(column.colId) ?? "";
+      if (text !== "") filled = true;
+      this.raw.set(cellKey(state.id, column.ref, rowId), text);
+    }
+    if (filled) state.filled.add(rowId);
+    else state.filled.delete(rowId);
+  }
+
+  private refreshFilled(state: SheetState, rowId: string): void {
+    for (const column of state.columns) {
+      if (this.raw.get(cellKey(state.id, column.ref, rowId))) {
+        state.filled.add(rowId);
+        return;
+      }
+    }
+    state.filled.delete(rowId);
   }
 
   private rebuild(): void {
@@ -271,20 +294,19 @@ export class WorkbookEngine {
 
   /** True when a row has no stored cell at all: §7.2 empty row, so column formulas give blank there. */
   private rowIsEmpty(sheet: SheetState, rowId: string): boolean {
-    const cells = sheet.parts.rowData.get(rowId);
-    if (!cells) return true;
-    for (const _ of cells.keys()) return false;
-    return true;
+    return !sheet.filled.has(rowId);
   }
 
   /** The column formula that computes `key`, or null (no formula column, an override, or an empty row). */
-  private columnFormulaOf(key: string): { sheet: SheetState; ref: string; text: string } | null {
+  private columnFormulaOf(key: string): { sheet: SheetState; ref: string; row: string; text: string; parsed: Parsed } | null {
     if (this.raw.get(key) !== "") return null;
     const { sheet: own, col, row } = splitKey(key);
     const sheet = this.sheets.get(own);
     const text = sheet?.colFormula.get(col);
-    if (!sheet || text === undefined || this.rowIsEmpty(sheet, row)) return null;
-    return { sheet, ref: col, text };
+    if (!sheet || text === undefined || !sheet.filled.has(row)) return null;
+    const hit = sheet.colParsed.get(col);
+    const parsed = hit && hit.text === text ? hit : this.colParsedFor(sheet, col, text);
+    return { sheet, ref: col, row, text, parsed };
   }
 
   /** The text that decides a cell: its own text, else the column formula (spike 12). */
@@ -313,6 +335,7 @@ export class WorkbookEngine {
     const ast = astFor(text);
     const entry = { text, ast, deps: typeof ast === "string" ? null : astDeps(ast, (path) => sheet.columnRefSet.has(path)) };
     this.colParsed.set(at, entry);
+    sheet.colParsed.set(ref, entry);
     return entry;
   }
 
@@ -512,11 +535,12 @@ export class WorkbookEngine {
     const out: string[] = [];
     let rangeOwner = key;
     let offsetOwner = key;
-    const computed = this.raw.get(key) === "" ? this.columnFormulaOf(key) : null;
+    const computed = this.columnFormulaOf(key);
     if (computed) {
       // Spike 12: a computed cell's precedents come from the shared column formula.
-      const { sheet: own, row } = splitKey(key);
-      const deps = this.colParsedFor(computed.sheet, computed.ref, computed.text).deps;
+      const own = computed.sheet.id;
+      const row = computed.row;
+      const deps = computed.parsed.deps;
       if (deps) {
         for (const col of deps.sameRowCols) {
           const point = cellKey(own, col, row);
@@ -609,12 +633,24 @@ export class WorkbookEngine {
   private evalKey(key: string): Value | undefined {
     const text = this.raw.get(key);
     if (text === undefined) return undefined;
-    const computed = text === "" ? this.columnFormulaOf(key) : null;
-    if (!computed && text.charCodeAt(0) !== 61) return literal(text);
-    const { sheet: own, row } = splitKey(key);
-    const sheet = this.sheets.get(own);
-    if (!sheet) return undefined;
-    const { ast } = computed ? this.colParsedFor(sheet, computed.ref, computed.text) : this.parsed(key, text, sheet);
+    let sheet: SheetState | undefined;
+    let own: string;
+    let row: string;
+    let ast: Node | string;
+    if (text === "") {
+      // Spike 12: a computed cell shares its column's parsed formula.
+      const computed = this.columnFormulaOf(key);
+      if (!computed) return "";
+      ({ sheet, row } = computed);
+      own = sheet.id;
+      ast = computed.parsed.ast;
+    } else {
+      if (text.charCodeAt(0) !== 61) return literal(text);
+      ({ sheet: own, row } = splitKey(key));
+      sheet = this.sheets.get(own);
+      if (!sheet) return undefined;
+      ast = this.parsed(key, text, sheet).ast;
+    }
     if (typeof ast === "string") return ast;
     if (this.fastAggregates) {
       const fast = this.fastAggregate(ast, own);
@@ -710,11 +746,7 @@ export class WorkbookEngine {
         const rowId = path[2] as string;
         if (!sheet || !sheet.rowIndex.has(rowId)) continue;
         // Spike 12: a row that turns empty or stops being empty switches its column formulas off or on.
-        let wasEmpty = false;
-        if (sheet.colFormula.size > 0) {
-          wasEmpty = true;
-          for (const column of sheet.columns) if (this.raw.get(cellKey(sheetId, column.ref, rowId))) wasEmpty = false;
-        }
+        const wasEmpty = this.rowIsEmpty(sheet, rowId);
         for (const colId of (event as Y.YMapEvent<string>).keysChanged) {
           const ref = sheet.colRefById.get(colId);
           if (ref === undefined) continue;
@@ -722,6 +754,7 @@ export class WorkbookEngine {
           this.raw.set(key, (event.target as Y.Map<string>).get(colId) ?? "");
           changed.add(key);
         }
+        this.refreshFilled(sheet, rowId);
         if (sheet.colFormula.size > 0 && wasEmpty !== this.rowIsEmpty(sheet, rowId)) {
           for (const ref of sheet.colFormula.keys()) changed.add(cellKey(sheetId, ref, rowId));
         }
@@ -772,6 +805,7 @@ export class WorkbookEngine {
     const after = new Set(nextIds);
     for (const rowId of before) {
       if (after.has(rowId)) continue;
+      sheet.filled.delete(rowId);
       for (const column of sheet.columns) {
         const key = cellKey(sheetId, column.ref, rowId);
         this.removeEdges(key);

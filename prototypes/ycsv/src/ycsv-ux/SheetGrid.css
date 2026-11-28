@@ -907,3 +907,33 @@ input.sx-namebox:focus {
     min-width: 0;
   }
 }
+
+/* Spike 12: column formulas. ƒ on the header; a corner mark on a cell that is an exception. */
+.sx-colfx {
+  margin-left: 4px;
+  font-style: italic;
+}
+.sx-cell.is-override::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: 6px solid #2e7d32;
+  border-right: 6px solid transparent;
+  pointer-events: none;
+}
+.sx-colprompt {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--sx-line-strong, #999);
+  border-radius: 6px;
+  background: var(--sx-head-bg, #fff);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  font: 13px system-ui, sans-serif;
+}

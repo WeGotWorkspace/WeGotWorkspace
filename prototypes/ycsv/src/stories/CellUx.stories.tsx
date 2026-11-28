@@ -231,3 +231,34 @@ export const WorkbookTwoUsers: Story = {
   args: { seed: MULTI_SEED, focusModel: "cell" },
   render: (args) => <TwoUsersDemo seed={args.seed} theme={args.theme} focusModel={args.focusModel} remoteWindowMs={1500} />,
 };
+
+/** Spike 12: one formula per column (frontmatter), a total row and a hand-typed value as exceptions, a running balance with OFFSET. */
+const COLFORMULA_SEED = `---
+ycsv_version: 1
+columns:
+  - ref: product
+  - ref: aantal
+    type: number
+  - ref: prijs
+    type: number
+  - ref: totaal
+    type: number
+    formula: =aantal*prijs
+  - ref: incl
+    type: number
+    formula: =totaal*(1+btw)
+  - ref: saldo
+    type: number
+    formula: =OFFSET(saldo,-1,0)+totaal
+defs:
+  btw: 0.21
+---
+product,aantal,prijs,totaal,incl,saldo
+Appels,3,0.45,,,=totaal
+Brood,1,2.99,,,
+Melk,2,1.19,,,
+,,,,,
+Kaas,1,4.5,5,,
+Totaal,,,=SUM(totaal1:totaal5),,'
+`;
+export const ColumnFormulas: Story = { args: { seed: COLFORMULA_SEED, focusModel: "cell", engine: "main" } };

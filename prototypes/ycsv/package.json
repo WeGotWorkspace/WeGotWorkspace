@@ -28,6 +28,8 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
     "playwright": "1.65.0",
     "storybook": "9.1.21",
     "typescript": "^5.9.3",

@@ -55,6 +55,7 @@ import {
   type CellWrite,
 } from "./ops";
 import { planPaste } from "./paste";
+import { applyCellToColumn, columnFormulaToCells, cellsToColumnFormula, detectColumnFormula, resetToColumnFormula } from "../sheets-core/model/colformula";
 import {
   addRange,
   clampSelection,
@@ -247,6 +248,8 @@ type GridRowProps = {
   head: "" | "sel" | "whole";
   /** Variant B row-header handles: 1 = start, 2 = end. */
   headHandle: number;
+  /** Spike 12: colIds of this row's cells that are exceptions to their column formula, ",a,b,". */
+  overrides: string;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -263,7 +266,7 @@ function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
  * window changed. Every row renders the same column set (spike 8 windowing rule).
  */
 const GridRow = memo(function GridRow(props: GridRowProps) {
-  const { row, r, top, rowH, rowHeadW, totalW, columns, values, lefts, widths, gridId, visCols, cover, activeC, editing, activeDescribedBy, host, head, headHandle } = props;
+  const { row, r, top, rowH, rowHeadW, totalW, columns, values, lefts, widths, gridId, visCols, cover, activeC, editing, activeDescribedBy, host, head, headHandle, overrides } = props;
   const spans = cover ? cover.slice(0, -1).split(",").map((x) => x.split("-").map(Number) as [number, number]) : [];
   const knob = (end: boolean) => (
     <div
@@ -309,7 +312,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
             aria-label={h || err ? name : undefined}
             aria-describedby={isActive ? activeDescribedBy : undefined}
             title={err ? ERROR_HELP[value as string] : undefined}
-            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}`}
+            className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${overrides.includes(`,${col.colId},`) ? " is-override" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}`}
             style={{ left: rowHeadW + (lefts[c] ?? 0), width: widths[c] }}
             {...(h
               ? {
@@ -360,7 +363,18 @@ export function SheetGrid({
   const cellFocus = focusModel === "cell";
   const doc = book.doc;
   const sheet = useMemo(() => ({ doc, id: sheetId }), [doc, sheetId]);
-  const { columns, rows, values, view } = useSheetData(book, sheetId, valueSource);
+  const { columns, rows, values, view, version: dataVersion } = useSheetData(book, sheetId, valueSource);
+  /** Spike 12: column formulas by colId (id form). */
+  const formulaCols = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const col of columns) {
+      const f = view.columnFormula(col.colId);
+      if (f) out.set(col.colId, f);
+    }
+    return out;
+  }, [columns, view, dataVersion]);
+  /** Spike 12: after typing a formula that differs from its column formula, offer Excel's choice. */
+  const [colPrompt, setColPrompt] = useState<{ rowId: string; colId: string } | null>(null);
   useLayoutEffect(() => onRendered?.());
   const gridId = useId().replaceAll(":", "");
   const rowCount = rows.length;
@@ -786,7 +800,13 @@ export function SheetGrid({
       const colId = snap.colIds[e.c];
       if (rowId && colId) {
         const value = e.draft.startsWith("=") ? snap.toId(e.draft) : e.draft;
-        if (value !== snap.raw(e.r, e.c)) writeCells(sheet, [{ rowId, colId, value }]);
+        if (value !== snap.raw(e.r, e.c)) {
+          writeCells(sheet, [{ rowId, colId, value }]);
+          // Spike 12: a typed formula in a formula column that is not the column formula.
+          const formula = view.columnFormula(colId);
+          if (formula && value.startsWith("=") && view.isOverride(rowId, colId)) setColPrompt({ rowId, colId });
+          else setColPrompt(null);
+        }
       }
       setEdit(null);
       setAnts(null);
@@ -1275,6 +1295,13 @@ export function SheetGrid({
     // Under a finger, open below the contact point so the lifting finger does not land on an item.
     setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind });
 
+  const applyFromCell = (rowId: string, colId: string) => {
+    const out = applyCellToColumn(sheet, rowId, colId);
+    setColPrompt(null);
+    if (out) say(`Column formula set${out.kept ? `; ${out.kept} cells keep their own value` : ""}`);
+    focusGrid();
+  };
+
   const menuItems = (kind: "cell" | "row" | "col"): MenuItem[] => {
     const range = lastRange(sel);
     const rowsN = range.r2 - range.r1 + 1;
@@ -1350,6 +1377,30 @@ export function SheetGrid({
       items.push({ id: "col-width", label: "Column width…", onSelect: () => setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }) });
     }
     if (kind === "col") items.push({ id: "autofit", label: "Fit column width to content", onSelect: () => autoFit(Array.from({ length: colsN }, (_, i) => range.c1 + i)) });
+    // Spike 12: column formulas.
+    const fcol = columns[range.c1];
+    if (fcol && colsN === 1) {
+      const fRow = rows[range.r1]?.rowId;
+      if (kind === "cell" && fRow && view.isOverride(fRow, fcol.colId)) {
+        items.push("sep", { id: "reset-colformula", label: "Reset to column formula", onSelect: () => (resetToColumnFormula(sheet, fRow, fcol.colId), say("Reset to the column formula")) });
+        if (view.rawById(fRow, fcol.colId).startsWith("=")) items.push({ id: "apply-colformula", label: "Use this formula for the whole column", onSelect: () => applyFromCell(fRow, fcol.colId) });
+      }
+      if (kind === "col") {
+        if (formulaCols.has(fcol.colId)) items.push("sep", { id: "colformula-to-cells", label: "Convert to per-cell formulas", onSelect: () => say(`Wrote the formula into ${columnFormulaToCells(sheet, fcol.colId)} cells`) });
+        else {
+          const found = detectColumnFormula(sheet, fcol.colId);
+          if (found.formula)
+            items.push("sep", {
+              id: "cells-to-colformula",
+              label: `Use as column formula (${found.matches} of ${found.rows} rows)`,
+              onSelect: () => {
+                cellsToColumnFormula(sheet, fcol.colId);
+                say(`Column formula set; ${found.exceptions.length} exceptions kept`);
+              },
+            });
+        }
+      }
+    }
     if (kind !== "col") {
       items.push(
         frozen === range.r2 + 1
@@ -2280,6 +2331,12 @@ export function SheetGrid({
       }
   }
 
+  const overridesOf = (rowId: string) => {
+    let out = ",";
+    for (const colId of formulaCols.keys()) if (view.isOverride(rowId, colId)) out += `${colId},`;
+    return out;
+  };
+
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
     if (!row) return null;
@@ -2310,6 +2367,7 @@ export function SheetGrid({
         host={cellFocus && r === active.r ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
+        overrides={overridesOf(row.rowId)}
       />
     );
   };
@@ -2680,6 +2738,11 @@ export function SheetGrid({
                   style={{ left: rowHeadW + (lefts[c] ?? 0), width: widths[c], height: HEADER_H - 1 }}
                 >
                   <span>{col.name ?? col.ref}</span>
+                  {formulaCols.has(col.colId) ? (
+                    <span className="sx-colfx" data-testid={`colformula-${c}`} title={`Column formula: ${readSnap(book, sheetId).toFile(formulaCols.get(col.colId) as string)}`}>
+                      ƒ
+                    </span>
+                  ) : null}
                   {col.name && col.name !== col.ref ? <span className="sx-ref">{col.ref}</span> : null}
                 </div>
               ))}
@@ -2931,6 +2994,24 @@ export function SheetGrid({
             focusGrid();
           }}
         />
+      ) : null}
+      {colPrompt && view.isOverride(colPrompt.rowId, colPrompt.colId) ? (
+        <div className="sx-colprompt" role="status" data-testid="colformula-prompt">
+          <span>This cell now differs from the column formula.</span>
+          <button type="button" data-testid="colformula-apply" onClick={() => applyFromCell(colPrompt.rowId, colPrompt.colId)}>
+            Use for whole column
+          </button>
+          <button
+            type="button"
+            data-testid="colformula-keep"
+            onClick={() => {
+              setColPrompt(null);
+              focusGrid();
+            }}
+          >
+            Keep as exception
+          </button>
+        </div>
       ) : null}
       {menu ? (
         <ContextMenu

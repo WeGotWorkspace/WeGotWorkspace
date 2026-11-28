@@ -202,6 +202,14 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
 
 function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
   if (fn === "OFFSET") return evalOffset(args, ctx);
+  if (fn === "IFERROR") {
+    // Spike 12: the prototype's errors are strings; formulajs's IFERROR only catches Error objects.
+    const first = args[0] ? evalAny(args[0], ctx) : "#VALUE";
+    if (Array.isArray(first)) return "#VALUE";
+    if (!isCellError(first)) return first;
+    const fallback = args[1] ? evalAny(args[1], ctx) : "";
+    return Array.isArray(fallback) ? "#VALUE" : fallback;
+  }
   if (fn === "IF") {
     const cond = args[0] ? evalAny(args[0], ctx) : "#VALUE";
     if (Array.isArray(cond)) return "#VALUE";

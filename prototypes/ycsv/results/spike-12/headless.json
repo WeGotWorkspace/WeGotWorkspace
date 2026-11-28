@@ -1,0 +1,4700 @@
+[
+ {
+  "rows": 10000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:25:57.758Z",
+  "fileBytes": 632778,
+  "fileGzip": 152529,
+  "openMs": 47.90500020980835,
+  "yjsBytes": 2102788,
+  "yjsGzip": 492873,
+  "yjsV2Bytes": 1564994,
+  "yjsV2Gzip": 439291,
+  "workerLoadMs": 34.68499994277954,
+  "timeToValuesMs": 148.45499992370605,
+  "buildMs": 89.5550000667572,
+  "collectMs": 5.505000114440918,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 14.929999828338623,
+   "graphMs": 43.90000009536743,
+   "evalMs": 30.62000012397766
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.4100000858306885,
+    "totalMs": 1.0350000858306885,
+    "workerMs": 0.5499999523162842,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 0.2849998474121094,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.08500003814697266,
+    "totalMs": 0.25,
+    "workerMs": 0.10500001907348633,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.2649998664855957,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.07000017166137695,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.15999984741210938,
+    "workerMs": 0.09999990463256836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.16500020027160645,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.14499998092651367,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 1.2649998664855957,
+    "totalMs": 5.289999961853027,
+    "workerMs": 3.9600000381469727,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.8450000286102295,
+    "totalMs": 5.2149999141693115,
+    "workerMs": 3.259999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.5699999332427979,
+    "totalMs": 4.525000095367432,
+    "workerMs": 2.9100000858306885,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.684999942779541,
+    "totalMs": 4.704999923706055,
+    "workerMs": 2.990000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2349998950958252,
+    "totalMs": 3.7149999141693115,
+    "workerMs": 2.450000047683716,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.11500000953674316,
+    "totalMs": 0.4049999713897705,
+    "workerMs": 0.2349998950958252,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05000019073486328,
+    "totalMs": 0.21000003814697266,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.18499994277954102,
+    "workerMs": 0.12000012397766113,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05000019073486328,
+    "totalMs": 0.17500019073486328,
+    "workerMs": 0.10500001907348633,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.14999985694885254,
+    "workerMs": 0.09499979019165039,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 15.459999799728394,
+    "totalMs": 94.38499999046326,
+    "workerMs": 78.02999997138977,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 12.430000066757202,
+    "totalMs": 81.125,
+    "workerMs": 67.83500003814697,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 9.414999961853027,
+    "totalMs": 70.01999998092651,
+    "workerMs": 59.91499996185303,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   21.740000009536743,
+   19.43999981880188,
+   23.37000012397766
+  ],
+  "savedBytes": 673073,
+  "yjsAfterBytes": 2478696
+ },
+ {
+  "rows": 10000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:25:58.724Z",
+  "fileBytes": 516091,
+  "fileGzip": 78831,
+  "openMs": 33.330000162124634,
+  "yjsBytes": 1712775,
+  "yjsGzip": 398174,
+  "yjsV2Bytes": 1174981,
+  "yjsV2Gzip": 284777,
+  "workerLoadMs": 49.359999895095825,
+  "timeToValuesMs": 164.40000009536743,
+  "buildMs": 85.34499979019165,
+  "collectMs": 8.200000047683716,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 20.670000076293945,
+   "graphMs": 26.619999885559082,
+   "evalMs": 37.9300000667572
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.2049999237060547,
+    "totalMs": 1.1099998950958252,
+    "workerMs": 0.7300000190734863,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.4100000858306885,
+    "workerMs": 0.24500012397766113,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.27499985694885254,
+    "workerMs": 0.19000005722045898,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.18499994277954102,
+    "workerMs": 0.13499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.18000006675720215,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.26999998092651367,
+    "workerMs": 0.18500018119812012,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.21000003814697266,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.125,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.809999942779541,
+    "totalMs": 5.565000057220459,
+    "workerMs": 4.644999980926514,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.3450000286102295,
+    "totalMs": 5.765000104904175,
+    "workerMs": 4.2799999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.3199999332427979,
+    "totalMs": 4.9700000286102295,
+    "workerMs": 3.549999952316284,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.4149999618530273,
+    "totalMs": 4.144999980926514,
+    "workerMs": 2.6599998474121094,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.3900001049041748,
+    "totalMs": 3.8450000286102295,
+    "workerMs": 2.3949999809265137,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 1.5150001049041748,
+    "workerMs": 0.24000000953674316,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.2849998474121094,
+    "workerMs": 0.1700000762939453,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05499982833862305,
+    "totalMs": 0.23000001907348633,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.15999984741210938,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05499982833862305,
+    "totalMs": 0.15999984741210938,
+    "workerMs": 0.06500005722045898,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 13.889999866485596,
+    "totalMs": 99.40999984741211,
+    "workerMs": 84.80499982833862,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 8.77999997138977,
+    "totalMs": 87.52999997138977,
+    "workerMs": 77.78999996185303,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 7.259999990463257,
+    "totalMs": 80.21000003814697,
+    "workerMs": 71.88000011444092,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   15.90999984741211,
+   13.254999876022339,
+   12.044999837875366
+  ],
+  "savedBytes": 556311,
+  "yjsAfterBytes": 2088488
+ },
+ {
+  "rows": 10000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:25:59.661Z",
+  "fileBytes": 236132,
+  "fileGzip": 71175,
+  "openMs": 20.855000019073486,
+  "yjsBytes": 1074181,
+  "yjsGzip": 326331,
+  "yjsV2Bytes": 774331,
+  "yjsV2Gzip": 271655,
+  "workerLoadMs": 22.21500015258789,
+  "timeToValuesMs": 105.88499999046326,
+  "buildMs": 44.4300000667572,
+  "collectMs": 7.494999885559082,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 10.610000133514404,
+   "graphMs": 2.1000001430511475,
+   "evalMs": 31.615000009536743
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.18500018119812012,
+    "totalMs": 2.9150002002716064,
+    "workerMs": 0.6349999904632568,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.13499999046325684,
+    "totalMs": 0.36500000953674316,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.35500001907348633,
+    "workerMs": 0.21499991416931152,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.21499991416931152,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.09999990463256836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.18000006675720215,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.15000009536743164,
+    "workerMs": 0.10500001907348633,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.1100001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.11500000953674316,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7200000286102295,
+    "totalMs": 4.724999904632568,
+    "workerMs": 3.929999828338623,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2850000858306885,
+    "totalMs": 4.615000009536743,
+    "workerMs": 3.240000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1649999618530273,
+    "totalMs": 3.8499999046325684,
+    "workerMs": 2.615000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.0750000476837158,
+    "totalMs": 3.630000114440918,
+    "workerMs": 2.5,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2450001239776611,
+    "totalMs": 4.390000104904175,
+    "workerMs": 2.950000047683716,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.3299999237060547,
+    "workerMs": 0.1700000762939453,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.040000200271606445,
+    "totalMs": 0.1550002098083496,
+    "workerMs": 0.09499979019165039,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.1399998664855957,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.2999999523162842,
+    "workerMs": 0.09000015258789062,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.32000017166137695,
+    "workerMs": 0.2049999237060547,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.08500003814697266,
+    "totalMs": 73.41000008583069,
+    "workerMs": 70.57499980926514,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.08999991416931152,
+    "totalMs": 54.954999923706055,
+    "workerMs": 51.794999837875366,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.14999985694885254,
+    "totalMs": 54.13499999046326,
+    "workerMs": 50.59000015258789,
+    "evaluated": 50030
+   }
+  ],
+  "serializeMs": [
+   3.4549999237060547,
+   6.815000057220459,
+   2.7849998474121094
+  ],
+  "savedBytes": 236196,
+  "yjsAfterBytes": 1074919
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:00.394Z",
+  "fileBytes": 3296398,
+  "fileGzip": 764521,
+  "openMs": 236.17000007629395,
+  "yjsBytes": 10566409,
+  "yjsGzip": 2459762,
+  "yjsV2Bytes": 7828615,
+  "yjsV2Gzip": 2179421,
+  "workerLoadMs": 300,
+  "timeToValuesMs": 1115.6200001239777,
+  "buildMs": 731.960000038147,
+  "collectMs": 43.61999988555908,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 127.75500011444092,
+   "graphMs": 282.3399999141693,
+   "evalMs": 321.6600000858307
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.6100001335144043,
+    "totalMs": 2.1100001335144043,
+    "workerMs": 1.2999999523162842,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.18499994277954102,
+    "totalMs": 0.8050000667572021,
+    "workerMs": 0.5550000667572021,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.49000000953674316,
+    "totalMs": 1.125,
+    "workerMs": 0.5350000858306885,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.48000001907348633,
+    "totalMs": 1.2200000286102295,
+    "workerMs": 0.6299998760223389,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.24499988555908203,
+    "totalMs": 0.8399999141693115,
+    "workerMs": 0.5199999809265137,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.24000000953674316,
+    "totalMs": 0.6099998950958252,
+    "workerMs": 0.31999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.4649999141693115,
+    "workerMs": 0.3899998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.13000011444091797,
+    "totalMs": 0.43000006675720215,
+    "workerMs": 0.27499985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.25,
+    "totalMs": 0.5750000476837158,
+    "workerMs": 0.28999996185302734,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 5.585000038146973,
+    "totalMs": 36.22000002861023,
+    "workerMs": 30.490000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 9.769999980926514,
+    "totalMs": 33.94999980926514,
+    "workerMs": 23.990000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 14.43999981880188,
+    "totalMs": 36.0699999332428,
+    "workerMs": 21.49500012397766,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 9.420000076293945,
+    "totalMs": 41.875,
+    "workerMs": 32.3050000667572,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 9.75,
+    "totalMs": 30.145000219345093,
+    "workerMs": 19.730000019073486,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.1399998664855957,
+    "totalMs": 0.684999942779541,
+    "workerMs": 0.4700000286102295,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.5399999618530273,
+    "workerMs": 0.4100000858306885,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 4.340000152587891,
+    "workerMs": 1.4900000095367432,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.38499999046325684,
+    "workerMs": 0.19000005722045898,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.10499978065490723,
+    "totalMs": 0.4799997806549072,
+    "workerMs": 0.25999999046325684,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 109.02500009536743,
+    "totalMs": 724.1000001430511,
+    "workerMs": 611.3349997997284,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 64.72000002861023,
+    "totalMs": 503.2700002193451,
+    "workerMs": 434.72500014305115,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 61.420000076293945,
+    "totalMs": 455.63499999046326,
+    "workerMs": 390.289999961853,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   101.80999994277954,
+   92.52500009536743,
+   86.9449999332428
+  ],
+  "savedBytes": 3496692,
+  "yjsAfterBytes": 12462320
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:04.800Z",
+  "fileBytes": 2579711,
+  "fileGzip": 392173,
+  "openMs": 160.125,
+  "yjsBytes": 8616396,
+  "yjsGzip": 1986771,
+  "yjsV2Bytes": 5878602,
+  "yjsV2Gzip": 1400269,
+  "workerLoadMs": 214.34999990463257,
+  "timeToValuesMs": 555.5750000476837,
+  "buildMs": 294.77999997138977,
+  "collectMs": 21.19000005722046,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 88.4850001335144,
+   "graphMs": 70.77999997138977,
+   "evalMs": 135.38499999046326
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 2.1549999713897705,
+    "totalMs": 3,
+    "workerMs": 0.6549999713897705,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.5049998760223389,
+    "workerMs": 0.33500003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.375,
+    "workerMs": 0.25499987602233887,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.27500009536743164,
+    "workerMs": 0.2049999237060547,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.2049999237060547,
+    "workerMs": 0.15000009536743164,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.20999979972839355,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.17499995231628418,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.1699998378753662,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.17499995231628418,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.309999942779541,
+    "totalMs": 19.979999780654907,
+    "workerMs": 16.585000038146973,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 7.730000019073486,
+    "totalMs": 27.889999866485596,
+    "workerMs": 20.015000104904175,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 8.849999904632568,
+    "totalMs": 31.06499981880188,
+    "workerMs": 19.59500002861023,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 8.34000015258789,
+    "totalMs": 26.210000038146973,
+    "workerMs": 17.730000019073486,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 7.5299999713897705,
+    "totalMs": 20.889999866485596,
+    "workerMs": 13.259999990463257,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 0.559999942779541,
+    "workerMs": 0.3900001049041748,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 0.6850001811981201,
+    "workerMs": 0.3599998950958252,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.75,
+    "workerMs": 0.2799999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.27500009536743164,
+    "workerMs": 0.14999985694885254,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 0.35500001907348633,
+    "workerMs": 0.18499994277954102,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 79.61500000953674,
+    "totalMs": 492.2300000190735,
+    "workerMs": 409.34500002861023,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 44.75999999046326,
+    "totalMs": 655.0950000286102,
+    "workerMs": 605.7000000476837,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 74.39999985694885,
+    "totalMs": 728.1150000095367,
+    "workerMs": 643.829999923706,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   110.52999997138977,
+   87.6800000667572,
+   88.25
+  ],
+  "savedBytes": 2779930,
+  "yjsAfterBytes": 10512112
+ },
+ {
+  "rows": 50000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:08.624Z",
+  "fileBytes": 1179752,
+  "fileGzip": 353185,
+  "openMs": 131.625,
+  "yjsBytes": 5417802,
+  "yjsGzip": 1627518,
+  "yjsV2Bytes": 3877952,
+  "yjsV2Gzip": 1333923,
+  "workerLoadMs": 286.2650001049042,
+  "timeToValuesMs": 975.875,
+  "buildMs": 559.0750000476837,
+  "collectMs": 87.84500002861023,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 172.33500003814697,
+   "graphMs": 11.444999933242798,
+   "evalMs": 375.11500000953674
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 1.494999885559082,
+    "totalMs": 3.3299999237060547,
+    "workerMs": 1.635000228881836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.24000000953674316,
+    "totalMs": 0.7799999713897705,
+    "workerMs": 0.4049999713897705,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.2650001049041748,
+    "totalMs": 0.8949999809265137,
+    "workerMs": 0.39499998092651367,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.24500012397766113,
+    "totalMs": 0.8250000476837158,
+    "workerMs": 0.39999985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.23000001907348633,
+    "totalMs": 0.5249998569488525,
+    "workerMs": 0.2350001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.14499998092651367,
+    "totalMs": 0.47499990463256836,
+    "workerMs": 0.32000017166137695,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.18999981880187988,
+    "totalMs": 0.619999885559082,
+    "workerMs": 0.3399999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.18499994277954102,
+    "totalMs": 0.6400001049041748,
+    "workerMs": 0.309999942779541,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.1399998664855957,
+    "totalMs": 0.49000000953674316,
+    "workerMs": 0.28999996185302734,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.400000095367432,
+    "totalMs": 46.55999994277954,
+    "workerMs": 34.93499994277954,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 18.180000066757202,
+    "totalMs": 55.019999980926514,
+    "workerMs": 36.47000002861023,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 35.144999980926514,
+    "totalMs": 57.08500003814697,
+    "workerMs": 21.134999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 15.980000019073486,
+    "totalMs": 41.450000047683716,
+    "workerMs": 25.289999961853027,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 15.819999933242798,
+    "totalMs": 38.08500003814697,
+    "workerMs": 22.075000047683716,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.2649998664855957,
+    "totalMs": 1.3349997997283936,
+    "workerMs": 0.9250001907348633,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.10500001907348633,
+    "totalMs": 0.6949999332427979,
+    "workerMs": 0.49000000953674316,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 0.34999990463256836,
+    "workerMs": 0.20000004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.1099998950958252,
+    "totalMs": 2.0799999237060547,
+    "workerMs": 0.25500011444091797,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 0.5499999523162842,
+    "workerMs": 0.3600001335144043,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.20000004768371582,
+    "totalMs": 690.5099999904633,
+    "workerMs": 668.7150001525879,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.19499993324279785,
+    "totalMs": 677.5899999141693,
+    "workerMs": 651.7999999523163,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.755000114440918,
+    "totalMs": 651.960000038147,
+    "workerMs": 632.6499998569489,
+    "evaluated": 250030
+   }
+  ],
+  "serializeMs": [
+   56.519999980926514,
+   47.59000015258789,
+   31.09999990463257
+  ],
+  "savedBytes": 1179815,
+  "yjsAfterBytes": 5418548
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:12.881Z",
+  "fileBytes": 13584371,
+  "fileGzip": 3062245,
+  "openMs": 1326.8499999046326,
+  "yjsBytes": 42304377,
+  "yjsGzip": 9834882,
+  "yjsV2Bytes": 31541831,
+  "yjsV2Gzip": 8763105,
+  "workerLoadMs": 1235.0350000858307,
+  "timeToValuesMs": 3980.630000114441,
+  "buildMs": 2500.8200001716614,
+  "collectMs": 118.8199999332428,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 732.0300002098083,
+   "graphMs": 957.5550000667572,
+   "evalMs": 811.0249998569489
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.5850000381469727,
+    "totalMs": 1.7850000858306885,
+    "workerMs": 1.0799999237060547,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.3450000286102295,
+    "totalMs": 1.3450000286102295,
+    "workerMs": 0.8499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.18000006675720215,
+    "totalMs": 0.690000057220459,
+    "workerMs": 0.4649999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.13000011444091797,
+    "totalMs": 0.625,
+    "workerMs": 0.4700000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.08999991416931152,
+    "totalMs": 0.49000000953674316,
+    "workerMs": 0.37000012397766113,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.12000012397766113,
+    "totalMs": 0.5250000953674316,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.12999987602233887,
+    "totalMs": 0.559999942779541,
+    "workerMs": 0.4049999713897705,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.11999988555908203,
+    "totalMs": 0.5199999809265137,
+    "workerMs": 0.375,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.14499998092651367,
+    "totalMs": 0.559999942779541,
+    "workerMs": 0.3899998664855957,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 16.24500012397766,
+    "totalMs": 80.09500002861023,
+    "workerMs": 63.545000076293945,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 30.77500009536743,
+    "totalMs": 90.84500002861023,
+    "workerMs": 59.97499990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 29.509999990463257,
+    "totalMs": 86.9449999332428,
+    "workerMs": 57.33500003814697,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.049999952316284,
+    "totalMs": 85.1949999332428,
+    "workerMs": 58.08500003814697,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 26.664999961853027,
+    "totalMs": 82.87999987602234,
+    "workerMs": 56.109999895095825,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.11500000953674316,
+    "totalMs": 0.7749998569488525,
+    "workerMs": 0.559999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.6050000190734863,
+    "workerMs": 0.5049998760223389,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.565000057220459,
+    "workerMs": 0.4650001525878906,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 0.5450000762939453,
+    "workerMs": 0.440000057220459,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.1099998950958252,
+    "totalMs": 0.5850000381469727,
+    "workerMs": 0.434999942779541,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 399.84499979019165,
+    "totalMs": 2493.9599997997284,
+    "workerMs": 2078.3849999904633,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 269.8149998188019,
+    "totalMs": 2282.8849999904633,
+    "workerMs": 1991.960000038147,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 250.92000007629395,
+    "totalMs": 1989.460000038147,
+    "workerMs": 1719.2699999809265,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   369.40500020980835,
+   495.2699999809265,
+   357.40499997138977
+  ],
+  "savedBytes": 14384680,
+  "yjsAfterBytes": 49900288
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:29.948Z",
+  "fileBytes": 10317680,
+  "fileGzip": 1567085,
+  "openMs": 585.1549999713898,
+  "yjsBytes": 34504364,
+  "yjsGzip": 7943364,
+  "yjsV2Bytes": 23741818,
+  "yjsV2Gzip": 5644674,
+  "workerLoadMs": 553.8500001430511,
+  "timeToValuesMs": 2150.9500000476837,
+  "buildMs": 1443.6500000953674,
+  "collectMs": 117.04499983787537,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 309.67000007629395,
+   "graphMs": 413.25999999046326,
+   "evalMs": 720.6000001430511
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.24499988555908203,
+    "totalMs": 1.6899998188018799,
+    "workerMs": 1.2450001239776611,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 1.0850000381469727,
+    "workerMs": 0.8499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.7699999809265137,
+    "workerMs": 0.6299998760223389,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.5850000381469727,
+    "workerMs": 0.5150001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.5849997997283936,
+    "workerMs": 0.5,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.5500001907348633,
+    "workerMs": 0.49499988555908203,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.5850000381469727,
+    "workerMs": 0.5349998474121094,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.5150001049041748,
+    "workerMs": 0.44500017166137695,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.48000001907348633,
+    "workerMs": 0.434999942779541,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.97000002861023,
+    "totalMs": 77.6800000667572,
+    "workerMs": 65.53500008583069,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 35.889999866485596,
+    "totalMs": 100.76999998092651,
+    "workerMs": 64.73000001907349,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.705000162124634,
+    "totalMs": 87.66000008583069,
+    "workerMs": 59.859999895095825,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 30.230000019073486,
+    "totalMs": 88.26500010490417,
+    "workerMs": 57.924999952316284,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 30.74500012397766,
+    "totalMs": 89.12000012397766,
+    "workerMs": 58.25500011444092,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.125,
+    "totalMs": 0.9249999523162842,
+    "workerMs": 0.7149999141693115,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 1.9549999237060547,
+    "workerMs": 0.6800000667572021,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.7100000381469727,
+    "workerMs": 0.5950000286102295,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.08999991416931152,
+    "totalMs": 0.7899999618530273,
+    "workerMs": 0.6449999809265137,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.12000012397766113,
+    "totalMs": 0.755000114440918,
+    "workerMs": 0.5850000381469727,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 289.3949999809265,
+    "totalMs": 1835.3899998664856,
+    "workerMs": 1533.130000114441,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 341.61500000953674,
+    "totalMs": 1721.045000076294,
+    "workerMs": 1366,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 237.75499987602234,
+    "totalMs": 1962.954999923706,
+    "workerMs": 1707.5550000667572,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   253.31500005722046,
+   238.8550000190735,
+   237.68999981880188
+  ],
+  "savedBytes": 11117899,
+  "yjsAfterBytes": 42100080
+ },
+ {
+  "rows": 200000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:41.339Z",
+  "fileBytes": 4717721,
+  "fileGzip": 1410264,
+  "openMs": 322.17000007629395,
+  "yjsBytes": 21705770,
+  "yjsGzip": 6507107,
+  "yjsV2Bytes": 15653792,
+  "yjsV2Gzip": 5354425,
+  "workerLoadMs": 408.6300001144409,
+  "timeToValuesMs": 1712.9049999713898,
+  "buildMs": 1099.8650000095367,
+  "collectMs": 169.70000004768372,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 304.710000038147,
+   "graphMs": 11.72000002861023,
+   "evalMs": 783.3099999427795
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.38500022888183594,
+    "totalMs": 1.4850001335144043,
+    "workerMs": 0.9749999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.6350002288818359,
+    "workerMs": 0.5149998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.5150001049041748,
+    "workerMs": 0.43000006675720215,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.5299999713897705,
+    "workerMs": 0.46000003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.39499998092651367,
+    "workerMs": 0.3450000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.375,
+    "workerMs": 0.3399999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.38000011444091797,
+    "workerMs": 0.35500001907348633,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.36500000953674316,
+    "workerMs": 0.3300001621246338,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.37999987602233887,
+    "workerMs": 0.3450000286102295,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.445000171661377,
+    "totalMs": 70.625,
+    "workerMs": 59.044999837875366,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.700000047683716,
+    "totalMs": 85.27500009536743,
+    "workerMs": 57.43499994277954,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 25.615000009536743,
+    "totalMs": 79.61500000953674,
+    "workerMs": 53.920000076293945,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 28.230000019073486,
+    "totalMs": 85.17499995231628,
+    "workerMs": 56.859999895095825,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.200000047683716,
+    "totalMs": 79.89499998092651,
+    "workerMs": 52.58999991416931,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.1700000762939453,
+    "totalMs": 0.755000114440918,
+    "workerMs": 0.5099999904632568,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.5,
+    "workerMs": 0.41499996185302734,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.4700000286102295,
+    "workerMs": 0.37999987602233887,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.5149998664855957,
+    "workerMs": 0.4100000858306885,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.4849998950958252,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 1263.1950001716614,
+    "workerMs": 1216.255000114441,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.10500001907348633,
+    "totalMs": 1304.505000114441,
+    "workerMs": 1254.960000038147,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.12999987602233887,
+    "totalMs": 1274.409999847412,
+    "workerMs": 1223.7200000286102,
+    "evaluated": 1000030
+   }
+  ],
+  "serializeMs": [
+   82.79500007629395,
+   76.26999998092651,
+   76.57999992370605
+  ],
+  "savedBytes": 4717784,
+  "yjsAfterBytes": 21706516
+ },
+ {
+  "rows": 10000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:49.285Z",
+  "fileBytes": 632778,
+  "fileGzip": 152529,
+  "openMs": 41.794999837875366,
+  "yjsBytes": 2102788,
+  "yjsGzip": 492925,
+  "yjsV2Bytes": 1564994,
+  "yjsV2Gzip": 439440,
+  "workerLoadMs": 36.97499990463257,
+  "timeToValuesMs": 152.04999995231628,
+  "buildMs": 92.44999980926514,
+  "collectMs": 5.545000076293945,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 15.390000104904175,
+   "graphMs": 42.459999799728394,
+   "evalMs": 34.485000133514404
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.18000006675720215,
+    "totalMs": 1.5550000667572021,
+    "workerMs": 0.6050000190734863,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 0.2949998378753662,
+    "workerMs": 0.14999985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.21000003814697266,
+    "workerMs": 0.11500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.19000005722045898,
+    "workerMs": 0.1100001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03000020980834961,
+    "totalMs": 0.14500021934509277,
+    "workerMs": 0.08500003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.12999987602233887,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.14499998092651367,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.12000012397766113,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.09999990463256836,
+    "workerMs": 0.07000017166137695,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7999999523162842,
+    "totalMs": 4.794999837875366,
+    "workerMs": 3.9200000762939453,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.315000057220459,
+    "totalMs": 4.6000001430511475,
+    "workerMs": 3.184999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2999999523162842,
+    "totalMs": 3.924999952316284,
+    "workerMs": 2.5749998092651367,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.255000114440918,
+    "totalMs": 3.745000123977661,
+    "workerMs": 2.4649999141693115,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2299997806549072,
+    "totalMs": 3.669999837875366,
+    "workerMs": 2.3949999809265137,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.33500003814697266,
+    "workerMs": 0.18000006675720215,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.10000014305114746,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.09499979019165039,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.09000015258789062,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.16000008583068848,
+    "workerMs": 0.10000014305114746,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 13.555000066757202,
+    "totalMs": 85.48000001907349,
+    "workerMs": 71.17499995231628,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 11.649999856948853,
+    "totalMs": 73.5699999332428,
+    "workerMs": 61.174999952316284,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 8.085000038146973,
+    "totalMs": 59.61999988555908,
+    "workerMs": 50.829999923706055,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   20.355000019073486,
+   16.200000047683716,
+   14.535000085830688
+  ],
+  "savedBytes": 673073,
+  "yjsAfterBytes": 2478696
+ },
+ {
+  "rows": 10000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:50.190Z",
+  "fileBytes": 516091,
+  "fileGzip": 78831,
+  "openMs": 44.55999994277954,
+  "yjsBytes": 1712775,
+  "yjsGzip": 397942,
+  "yjsV2Bytes": 1174981,
+  "yjsV2Gzip": 284725,
+  "workerLoadMs": 28.62999987602234,
+  "timeToValuesMs": 105.92000007629395,
+  "buildMs": 56.65499997138977,
+  "collectMs": 5.420000076293945,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 13.129999876022339,
+   "graphMs": 17.619999885559082,
+   "evalMs": 25.799999952316284
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.16499996185302734,
+    "totalMs": 0.940000057220459,
+    "workerMs": 0.5899999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05499982833862305,
+    "totalMs": 0.24000000953674316,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.20999979972839355,
+    "workerMs": 0.1399998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.19000005722045898,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.07999992370605469,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.11999988555908203,
+    "workerMs": 0.08000016212463379,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.21499991416931152,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.125,
+    "workerMs": 0.07999992370605469,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.07999992370605469,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7300000190734863,
+    "totalMs": 4.819999933242798,
+    "workerMs": 4.019999980926514,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.25,
+    "totalMs": 4.420000076293945,
+    "workerMs": 3.0149998664855957,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1499998569488525,
+    "totalMs": 4.269999980926514,
+    "workerMs": 3.0450000762939453,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1400001049041748,
+    "totalMs": 4.140000104904175,
+    "workerMs": 2.9600000381469727,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2249999046325684,
+    "totalMs": 3.384999990463257,
+    "workerMs": 2.140000104904175,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.875,
+    "workerMs": 0.13499999046325684,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.11500000953674316,
+    "workerMs": 0.06000018119812012,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.11500000953674316,
+    "workerMs": 0.06500005722045898,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.1099998950958252,
+    "workerMs": 0.05000019073486328,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 10.97000002861023,
+    "totalMs": 67.10500001907349,
+    "workerMs": 55.47000002861023,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 6.799999952316284,
+    "totalMs": 55.46499991416931,
+    "workerMs": 47.87999987602234,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 5.46999979019165,
+    "totalMs": 45.52999997138977,
+    "workerMs": 39.41000008583069,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   13.954999923706055,
+   11.305000066757202,
+   10.210000038146973
+  ],
+  "savedBytes": 556311,
+  "yjsAfterBytes": 2088488
+ },
+ {
+  "rows": 10000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:50.964Z",
+  "fileBytes": 236132,
+  "fileGzip": 71175,
+  "openMs": 22.59500002861023,
+  "yjsBytes": 1074181,
+  "yjsGzip": 326327,
+  "yjsV2Bytes": 774331,
+  "yjsV2Gzip": 271667,
+  "workerLoadMs": 21.25,
+  "timeToValuesMs": 82.42499995231628,
+  "buildMs": 39.02000021934509,
+  "collectMs": 7.1549999713897705,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 9.694999933242798,
+   "graphMs": 2.25,
+   "evalMs": 26.984999895095825
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.22499990463256836,
+    "totalMs": 0.8949999809265137,
+    "workerMs": 0.5550000667572021,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.3599998950958252,
+    "workerMs": 0.25,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.2049999237060547,
+    "workerMs": 0.11999988555908203,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.17499995231628418,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.14499998092651367,
+    "workerMs": 0.10000014305114746,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.12999987602233887,
+    "workerMs": 0.08500003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.125,
+    "workerMs": 0.09000015258789062,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.10500001907348633,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.12000012397766113,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7100000381469727,
+    "totalMs": 4.554999828338623,
+    "workerMs": 3.7849998474121094,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2250001430511475,
+    "totalMs": 4.495000123977661,
+    "workerMs": 3.1700000762939453,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.0950000286102295,
+    "totalMs": 3.7200000286102295,
+    "workerMs": 2.5850000381469727,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.125,
+    "totalMs": 3.5399999618530273,
+    "workerMs": 2.384999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1100001335144043,
+    "totalMs": 3.4150002002716064,
+    "workerMs": 2.2649998664855957,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.3100001811981201,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.125,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.2799999713897705,
+    "workerMs": 0.08500003814697266,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.125,
+    "workerMs": 0.07999992370605469,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 44.47499990463257,
+    "workerMs": 42.700000047683716,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 40.5699999332428,
+    "workerMs": 38.735000133514404,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.08000016212463379,
+    "totalMs": 38.730000019073486,
+    "workerMs": 36.9449999332428,
+    "evaluated": 50030
+   }
+  ],
+  "serializeMs": [
+   3.1649999618530273,
+   2.4700000286102295,
+   2.2849998474121094
+  ],
+  "savedBytes": 236196,
+  "yjsAfterBytes": 1074919
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:51.601Z",
+  "fileBytes": 3296398,
+  "fileGzip": 764521,
+  "openMs": 190.5199999809265,
+  "yjsBytes": 10566409,
+  "yjsGzip": 2473806,
+  "yjsV2Bytes": 7828615,
+  "yjsV2Gzip": 2179546,
+  "workerLoadMs": 158.0900001525879,
+  "timeToValuesMs": 531.5900001525879,
+  "buildMs": 333.89999985694885,
+  "collectMs": 20.12000012397766,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 58.99000000953674,
+   "graphMs": 142.43499994277954,
+   "evalMs": 132.3550000190735
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.18999981880187988,
+    "totalMs": 1.0699999332427979,
+    "workerMs": 0.684999942779541,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.07499980926513672,
+    "totalMs": 0.3149998188018799,
+    "workerMs": 0.21000003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.4500000476837158,
+    "workerMs": 0.315000057220459,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.24500012397766113,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.23000001907348633,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.2199997901916504,
+    "workerMs": 0.14999985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03000020980834961,
+    "totalMs": 0.20000004768371582,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.2050001621246338,
+    "workerMs": 0.15000009536743164,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.20999979972839355,
+    "workerMs": 0.15999984741210938,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.075000047683716,
+    "totalMs": 19.585000038146973,
+    "workerMs": 16.399999856948853,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.525000095367432,
+    "totalMs": 21.299999952316284,
+    "workerMs": 14.664999961853027,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.390000104904175,
+    "totalMs": 19.019999980926514,
+    "workerMs": 12.555000066757202,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.075000047683716,
+    "totalMs": 23.414999961853027,
+    "workerMs": 17.204999923706055,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.379999876022339,
+    "totalMs": 18.730000019073486,
+    "workerMs": 12.275000095367432,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.14499998092651367,
+    "totalMs": 0.4350001811981201,
+    "workerMs": 0.2350001335144043,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.33500003814697266,
+    "workerMs": 0.25999999046325684,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 1.934999942779541,
+    "workerMs": 0.6649999618530273,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 7.194999933242798,
+    "workerMs": 0.21000003814697266,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.2650001049041748,
+    "workerMs": 0.15999984741210938,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 77.23000001907349,
+    "totalMs": 431.92000007629395,
+    "workerMs": 351.585000038147,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 54,
+    "totalMs": 384.14999985694885,
+    "workerMs": 326.9949998855591,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 51.72000002861023,
+    "totalMs": 372.9800000190735,
+    "workerMs": 317.9800000190735,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   94.16000008583069,
+   88.64499998092651,
+   86.84500002861023
+  ],
+  "savedBytes": 3496692,
+  "yjsAfterBytes": 12462320
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:54.721Z",
+  "fileBytes": 2579711,
+  "fileGzip": 392173,
+  "openMs": 150.35000014305115,
+  "yjsBytes": 8616396,
+  "yjsGzip": 1986763,
+  "yjsV2Bytes": 5878602,
+  "yjsV2Gzip": 1400153,
+  "workerLoadMs": 138.32999992370605,
+  "timeToValuesMs": 432.65499997138977,
+  "buildMs": 254.25499987602234,
+  "collectMs": 18.975000143051147,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 51.200000047683716,
+   "graphMs": 72.15499997138977,
+   "evalMs": 130.78999996185303
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.3600001335144043,
+    "totalMs": 1.125,
+    "workerMs": 0.6650002002716064,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.3100001811981201,
+    "workerMs": 0.17999982833862305,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.26999998092651367,
+    "workerMs": 0.2050001621246338,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.3149998188018799,
+    "workerMs": 0.2049999237060547,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03000020980834961,
+    "totalMs": 0.21500015258789062,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.19499993324279785,
+    "workerMs": 0.1399998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.16000008583068848,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.1099998950958252,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.17500019073486328,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.049999952316284,
+    "totalMs": 19.274999856948853,
+    "workerMs": 16.109999895095825,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.265000104904175,
+    "totalMs": 20.539999961853027,
+    "workerMs": 14.160000085830688,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.330000162124634,
+    "totalMs": 18.420000076293945,
+    "workerMs": 12.009999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.809999942779541,
+    "totalMs": 18.08999991416931,
+    "workerMs": 12.200000047683716,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.795000076293945,
+    "totalMs": 17.210000038146973,
+    "workerMs": 11.355000019073486,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.16499996185302734,
+    "totalMs": 0.5099999904632568,
+    "workerMs": 0.27500009536743164,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06000018119812012,
+    "totalMs": 0.33500003814697266,
+    "workerMs": 0.25,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.3250000476837158,
+    "workerMs": 0.25,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.2349998950958252,
+    "workerMs": 0.1549999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.24499988555908203,
+    "workerMs": 0.1549999713897705,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 65.74500012397766,
+    "totalMs": 363.44000005722046,
+    "workerMs": 294.5199999809265,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 49.71000003814697,
+    "totalMs": 339.460000038147,
+    "workerMs": 286.6399998664856,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 42.360000133514404,
+    "totalMs": 308.86500000953674,
+    "workerMs": 263.14999985694885,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   60.75,
+   55.40499997138977,
+   53.674999952316284
+  ],
+  "savedBytes": 2779930,
+  "yjsAfterBytes": 10512112
+ },
+ {
+  "rows": 50000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:57.297Z",
+  "fileBytes": 1179752,
+  "fileGzip": 353185,
+  "openMs": 87.55999994277954,
+  "yjsBytes": 5417802,
+  "yjsGzip": 1627740,
+  "yjsV2Bytes": 3877952,
+  "yjsV2Gzip": 1333945,
+  "workerLoadMs": 101.34500002861023,
+  "timeToValuesMs": 362.9649999141693,
+  "buildMs": 198.67499995231628,
+  "collectMs": 38.3050000667572,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 51.11500000953674,
+   "graphMs": 4.5950000286102295,
+   "evalMs": 142.84500002861023
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.2050001621246338,
+    "totalMs": 1.0850000381469727,
+    "workerMs": 0.6500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.690000057220459,
+    "workerMs": 0.505000114440918,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.34999990463256836,
+    "workerMs": 0.24000000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.24000000953674316,
+    "workerMs": 0.1700000762939453,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03000020980834961,
+    "totalMs": 0.19500017166137695,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.17999982833862305,
+    "workerMs": 0.13499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.2050001621246338,
+    "workerMs": 0.16000008583068848,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.18000006675720215,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.0299999713897705,
+    "totalMs": 18.600000143051147,
+    "workerMs": 15.47000002861023,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.9700000286102295,
+    "totalMs": 20.015000104904175,
+    "workerMs": 13.944999933242798,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.2799999713897705,
+    "totalMs": 18.09500002861023,
+    "workerMs": 11.745000123977661,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.724999904632568,
+    "totalMs": 17.230000019073486,
+    "workerMs": 11.430000066757202,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.6549999713897705,
+    "totalMs": 16.69000005722046,
+    "workerMs": 10.97000002861023,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.5949997901916504,
+    "workerMs": 0.20999979972839355,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.31999993324279785,
+    "workerMs": 0.25,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.2650001049041748,
+    "workerMs": 0.20000004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.5099999904632568,
+    "workerMs": 0.11500000953674316,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.19499993324279785,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 235.9649999141693,
+    "workerMs": 226.60999989509583,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 225.875,
+    "workerMs": 216.60999989509583,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 227.65499997138977,
+    "workerMs": 218.95000004768372,
+    "evaluated": 250030
+   }
+  ],
+  "serializeMs": [
+   21.490000009536743,
+   18.5,
+   15.680000066757202
+  ],
+  "savedBytes": 1179815,
+  "yjsAfterBytes": 5418548
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:26:59.202Z",
+  "fileBytes": 13584371,
+  "fileGzip": 3062245,
+  "openMs": 786.8050000667572,
+  "yjsBytes": 42304377,
+  "yjsGzip": 9834685,
+  "yjsV2Bytes": 31541831,
+  "yjsV2Gzip": 8763915,
+  "workerLoadMs": 679.1799998283386,
+  "timeToValuesMs": 2693.7400000095367,
+  "buildMs": 1784.0550000667572,
+  "collectMs": 115.09500002861023,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 336.8699998855591,
+   "graphMs": 697.954999923706,
+   "evalMs": 749.0899999141693
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.38499999046325684,
+    "totalMs": 1.5850000381469727,
+    "workerMs": 1.0899999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 0.815000057220459,
+    "workerMs": 0.6449999809265137,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.6150000095367432,
+    "workerMs": 0.49000000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.505000114440918,
+    "workerMs": 0.43000006675720215,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.5049998760223389,
+    "workerMs": 0.4500000476837158,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.440000057220459,
+    "workerMs": 0.375,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.4700000286102295,
+    "workerMs": 0.4249999523162842,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.44500017166137695,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.4499998092651367,
+    "workerMs": 0.4099998474121094,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.96500015258789,
+    "totalMs": 74.90500020980835,
+    "workerMs": 62.80000019073486,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 29.18499994277954,
+    "totalMs": 90.375,
+    "workerMs": 61.09500002861023,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 26.505000114440918,
+    "totalMs": 84.83000016212463,
+    "workerMs": 58.22999978065491,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 28.320000171661377,
+    "totalMs": 88.70000004768372,
+    "workerMs": 60.295000076293945,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 31.81500005722046,
+    "totalMs": 88.05999994277954,
+    "workerMs": 56.144999980926514,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.15999984741210938,
+    "totalMs": 0.8399999141693115,
+    "workerMs": 0.5999999046325684,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.6050000190734863,
+    "workerMs": 0.5149998664855957,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.559999942779541,
+    "workerMs": 0.45999979972839355,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.6949999332427979,
+    "workerMs": 0.559999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 0.6050000190734863,
+    "workerMs": 0.4649999141693115,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 346.4450001716614,
+    "totalMs": 2213.960000038147,
+    "workerMs": 1847.1900000572205,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 256.50499987602234,
+    "totalMs": 1992.4199998378754,
+    "workerMs": 1716.3799998760223,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 242.57500004768372,
+    "totalMs": 1873.4750001430511,
+    "workerMs": 1614.9300000667572,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   356.1300001144409,
+   463.6599998474121,
+   345.1400001049042
+  ],
+  "savedBytes": 14384680,
+  "yjsAfterBytes": 49900288
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:12.612Z",
+  "fileBytes": 10317680,
+  "fileGzip": 1567085,
+  "openMs": 584.9000000953674,
+  "yjsBytes": 34504364,
+  "yjsGzip": 7961344,
+  "yjsV2Bytes": 23741818,
+  "yjsV2Gzip": 5644422,
+  "workerLoadMs": 602.0550000667572,
+  "timeToValuesMs": 2114.6299998760223,
+  "buildMs": 1375.7099997997284,
+  "collectMs": 102.36500000953674,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 356.67500019073486,
+   "graphMs": 353.1600000858307,
+   "evalMs": 665.7350001335144
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.36999988555908203,
+    "totalMs": 1.4800000190734863,
+    "workerMs": 1,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.7850000858306885,
+    "workerMs": 0.6399998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.7149999141693115,
+    "workerMs": 0.5800001621246338,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.040000200271606445,
+    "totalMs": 0.46000003814697266,
+    "workerMs": 0.3900001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.4550001621246338,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.4049999713897705,
+    "workerMs": 0.35500001907348633,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.41499996185302734,
+    "workerMs": 0.36500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.43000006675720215,
+    "workerMs": 0.38000011444091797,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.434999942779541,
+    "workerMs": 0.38000011444091797,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.570000171661377,
+    "totalMs": 72.58500003814697,
+    "workerMs": 60.87000012397766,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 33.75999999046326,
+    "totalMs": 92.69000005722046,
+    "workerMs": 58.81500005722046,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 26.40000009536743,
+    "totalMs": 82.45500016212463,
+    "workerMs": 55.950000047683716,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 28.549999952316284,
+    "totalMs": 84.63499999046326,
+    "workerMs": 56.019999980926514,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.740000009536743,
+    "totalMs": 81.83999991416931,
+    "workerMs": 54.019999980926514,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.10000014305114746,
+    "totalMs": 0.755000114440918,
+    "workerMs": 0.565000057220459,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.5399999618530273,
+    "workerMs": 0.4500000476837158,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.49500012397766113,
+    "workerMs": 0.4049999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.5,
+    "workerMs": 0.4050002098083496,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07500004768371582,
+    "totalMs": 0.5399999618530273,
+    "workerMs": 0.4200000762939453,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 375.5,
+    "totalMs": 1858.454999923706,
+    "workerMs": 1468.8249998092651,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 207.8199999332428,
+    "totalMs": 1535.1549999713898,
+    "workerMs": 1313.1849999427795,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 205.91499996185303,
+    "totalMs": 1981.3849999904633,
+    "workerMs": 1760.960000038147,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   256.7550001144409,
+   242.99000000953674,
+   235.84999990463257
+  ],
+  "savedBytes": 11117899,
+  "yjsAfterBytes": 42100080
+ },
+ {
+  "rows": 200000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:23.756Z",
+  "fileBytes": 4717721,
+  "fileGzip": 1410264,
+  "openMs": 333.9099998474121,
+  "yjsBytes": 21705770,
+  "yjsGzip": 6506847,
+  "yjsV2Bytes": 15653792,
+  "yjsV2Gzip": 5354394,
+  "workerLoadMs": 441.21999979019165,
+  "timeToValuesMs": 1916.6500000953674,
+  "buildMs": 1247.5650000572205,
+  "collectMs": 193.88000011444092,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 305.125,
+   "graphMs": 11.734999895095825,
+   "evalMs": 930.5800001621246
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.25999999046325684,
+    "totalMs": 1.3500001430511475,
+    "workerMs": 0.9599997997283936,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.9700000286102295,
+    "workerMs": 0.8050000667572021,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.559999942779541,
+    "workerMs": 0.4700000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.505000114440918,
+    "workerMs": 0.440000057220459,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.434999942779541,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.375,
+    "workerMs": 0.3399999141693115,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.38000011444091797,
+    "workerMs": 0.3450000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.36999988555908203,
+    "workerMs": 0.33500003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.375,
+    "workerMs": 0.35000014305114746,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.604999780654907,
+    "totalMs": 71.02999997138977,
+    "workerMs": 59.28500008583069,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.950000047683716,
+    "totalMs": 84.82999992370605,
+    "workerMs": 56.75999999046326,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 25.769999980926514,
+    "totalMs": 81.20000004768372,
+    "workerMs": 55.35000014305115,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 28.390000104904175,
+    "totalMs": 81.27999997138977,
+    "workerMs": 52.81500005722046,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.25,
+    "totalMs": 79.27999997138977,
+    "workerMs": 51.950000047683716,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.08999991416931152,
+    "totalMs": 0.7049999237060547,
+    "workerMs": 0.5349998474121094,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 1.4249999523162842,
+    "workerMs": 0.434999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06000018119812012,
+    "totalMs": 0.4650001525878906,
+    "workerMs": 0.375,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.4650001525878906,
+    "workerMs": 0.36999988555908203,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.5150001049041748,
+    "workerMs": 0.4049999713897705,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 1267.8650000095367,
+    "workerMs": 1221.2750000953674,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.11500000953674316,
+    "totalMs": 1334.5699999332428,
+    "workerMs": 1282.0700001716614,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.14999985694885254,
+    "totalMs": 1286.0899999141693,
+    "workerMs": 1235.204999923706,
+    "evaluated": 1000030
+   }
+  ],
+  "serializeMs": [
+   83.37999987602234,
+   79.00999999046326,
+   78.74500012397766
+  ],
+  "savedBytes": 4717784,
+  "yjsAfterBytes": 21706516
+ },
+ {
+  "rows": 10000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:31.928Z",
+  "fileBytes": 632778,
+  "fileGzip": 152529,
+  "openMs": 50.77999997138977,
+  "yjsBytes": 2042761,
+  "yjsGzip": 493688,
+  "yjsV2Bytes": 1564993,
+  "yjsV2Gzip": 439252,
+  "workerLoadMs": 29.05999994277954,
+  "timeToValuesMs": 131.31500005722046,
+  "buildMs": 82.11500000953674,
+  "collectMs": 4.575000047683716,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 12.75,
+   "graphMs": 40.87000012397766,
+   "evalMs": 28.40499997138977
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.315000057220459,
+    "totalMs": 0.9800000190734863,
+    "workerMs": 0.5850000381469727,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.3899998664855957,
+    "workerMs": 0.23000001907348633,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.30500006675720215,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.19499993324279785,
+    "workerMs": 0.1400001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.1400001049041748,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.12999987602233887,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.020000219345092773,
+    "totalMs": 0.14500021934509277,
+    "workerMs": 0.09999990463256836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.10500001907348633,
+    "workerMs": 0.07499980926513672,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.125,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.75,
+    "totalMs": 4.7250001430511475,
+    "workerMs": 3.884999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.3450000286102295,
+    "totalMs": 4.710000038146973,
+    "workerMs": 3.240000009536743,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2000000476837158,
+    "totalMs": 3.7300000190734863,
+    "workerMs": 2.4749999046325684,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1349999904632568,
+    "totalMs": 3.6000001430511475,
+    "workerMs": 2.440000057220459,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.25,
+    "totalMs": 3.755000114440918,
+    "workerMs": 2.4649999141693115,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.1700000762939453,
+    "totalMs": 0.38499999046325684,
+    "workerMs": 0.16000008583068848,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04499983787536621,
+    "totalMs": 0.7549998760223389,
+    "workerMs": 0.1100001335144043,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.13499999046325684,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.16000008583068848,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 13.019999980926514,
+    "totalMs": 81.1949999332428,
+    "workerMs": 67.40499997138977,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 9.415000200271606,
+    "totalMs": 67.39000010490417,
+    "workerMs": 57.269999980926514,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 7.329999923706055,
+    "totalMs": 56.72499990463257,
+    "workerMs": 48.69000005722046,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   19.47000002861023,
+   15.580000162124634,
+   14.104999780654907
+  ],
+  "savedBytes": 673073,
+  "yjsAfterBytes": 2388603
+ },
+ {
+  "rows": 10000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:32.810Z",
+  "fileBytes": 516091,
+  "fileGzip": 78831,
+  "openMs": 42.049999952316284,
+  "yjsBytes": 1712775,
+  "yjsGzip": 397877,
+  "yjsV2Bytes": 1174981,
+  "yjsV2Gzip": 284621,
+  "workerLoadMs": 27.985000133514404,
+  "timeToValuesMs": 104.61500000953674,
+  "buildMs": 56.049999952316284,
+  "collectMs": 5.309999942779541,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 12.96500015258789,
+   "graphMs": 16.990000009536743,
+   "evalMs": 26.014999866485596
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.2799999713897705,
+    "totalMs": 0.9649999141693115,
+    "workerMs": 0.6099998950958252,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.2349998950958252,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05000019073486328,
+    "totalMs": 0.47500014305114746,
+    "workerMs": 0.3250000476837158,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.16000008583068848,
+    "workerMs": 0.1100001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.08999991416931152,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.125,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.1099998950958252,
+    "workerMs": 0.07999992370605469,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.09500002861022949,
+    "workerMs": 0.059999942779541016,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.10000014305114746,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7850000858306885,
+    "totalMs": 5.180000066757202,
+    "workerMs": 4.320000171661377,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2849998474121094,
+    "totalMs": 4.504999876022339,
+    "workerMs": 3.1100001335144043,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2400000095367432,
+    "totalMs": 3.81000018119812,
+    "workerMs": 2.5149998664855957,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2249999046325684,
+    "totalMs": 3.7200000286102295,
+    "workerMs": 2.4700000286102295,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.065000057220459,
+    "totalMs": 3.4750001430511475,
+    "workerMs": 2.369999885559082,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 1.5449998378753662,
+    "workerMs": 0.3599998950958252,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.1399998664855957,
+    "workerMs": 0.08000016212463379,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.1099998950958252,
+    "workerMs": 0.06499981880187988,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.1699998378753662,
+    "workerMs": 0.06499981880187988,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 11.164999961853027,
+    "totalMs": 64.09999990463257,
+    "workerMs": 52.25500011444092,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 7.335000038146973,
+    "totalMs": 54.59999990463257,
+    "workerMs": 46.515000104904175,
+    "evaluated": 20012
+   },
+   {
+    "writeMs": 6.125,
+    "totalMs": 46.43500018119812,
+    "workerMs": 39.605000019073486,
+    "evaluated": 20012
+   }
+  ],
+  "serializeMs": [
+   13.444999933242798,
+   13.120000123977661,
+   9.72000002861023
+  ],
+  "savedBytes": 556311,
+  "yjsAfterBytes": 2088488
+ },
+ {
+  "rows": 10000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 50005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:33.579Z",
+  "fileBytes": 236132,
+  "fileGzip": 71175,
+  "openMs": 27.040000200271606,
+  "yjsBytes": 1074181,
+  "yjsGzip": 326419,
+  "yjsV2Bytes": 774331,
+  "yjsV2Gzip": 271697,
+  "workerLoadMs": 22.704999923706055,
+  "timeToValuesMs": 85.11500000953674,
+  "buildMs": 40.079999923706055,
+  "collectMs": 7.2149999141693115,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 50005,
+   "readMs": 10.194999933242798,
+   "graphMs": 2.559999942779541,
+   "evalMs": 27.255000114440918
+  },
+  "formulaCells": 20002,
+  "edit": [
+   {
+    "writeMs": 0.19499993324279785,
+    "totalMs": 0.8399999141693115,
+    "workerMs": 0.565000057220459,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.3299999237060547,
+    "workerMs": 0.21000003814697266,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.040000200271606445,
+    "totalMs": 0.22500014305114746,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.09999990463256836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.10500001907348633,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.009999990463256836,
+    "totalMs": 0.09999990463256836,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.125,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.10000014305114746,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.125,
+    "workerMs": 0.09000015258789062,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 0.7300000190734863,
+    "totalMs": 4.674999952316284,
+    "workerMs": 3.8400001525878906,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2900002002716064,
+    "totalMs": 4.5950000286102295,
+    "workerMs": 3.2099997997283936,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.2000000476837158,
+    "totalMs": 3.745000123977661,
+    "workerMs": 2.494999885559082,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.0149998664855957,
+    "totalMs": 3.5149998664855957,
+    "workerMs": 2.4700000286102295,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 1.1349999904632568,
+    "totalMs": 3.565000057220459,
+    "workerMs": 2.375,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.35500001907348633,
+    "workerMs": 0.1699998378753662,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.125,
+    "workerMs": 0.07500004768371582,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.11500000953674316,
+    "workerMs": 0.07000017166137695,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.2999999523162842,
+    "workerMs": 0.06999993324279785,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.13000011444091797,
+    "workerMs": 0.09500002861022949,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 46.59500002861023,
+    "workerMs": 44.65500020980835,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 40.56500005722046,
+    "workerMs": 38.669999837875366,
+    "evaluated": 50030
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 39.52500009536743,
+    "workerMs": 37.63499999046326,
+    "evaluated": 50030
+   }
+  ],
+  "serializeMs": [
+   3.865000009536743,
+   3.009999990463257,
+   2.759999990463257
+  ],
+  "savedBytes": 236196,
+  "yjsAfterBytes": 1074919
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:34.235Z",
+  "fileBytes": 3296398,
+  "fileGzip": 764521,
+  "openMs": 192.1800000667572,
+  "yjsBytes": 10566409,
+  "yjsGzip": 2459716,
+  "yjsV2Bytes": 7828615,
+  "yjsV2Gzip": 2179142,
+  "workerLoadMs": 165.5550000667572,
+  "timeToValuesMs": 536.1150000095367,
+  "buildMs": 329.30999994277954,
+  "collectMs": 21.44000005722046,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 54.31499981880188,
+   "graphMs": 135.70500016212463,
+   "evalMs": 139.17000007629395
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.18000006675720215,
+    "totalMs": 1.130000114440918,
+    "workerMs": 0.6850001811981201,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06000018119812012,
+    "totalMs": 0.630000114440918,
+    "workerMs": 0.4700000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.36500000953674316,
+    "workerMs": 0.2350001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.25,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.2200000286102295,
+    "workerMs": 0.15999984741210938,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.18499994277954102,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.2049999237060547,
+    "workerMs": 0.1549999713897705,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.18000006675720215,
+    "workerMs": 0.125,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.18499994277954102,
+    "workerMs": 0.13499999046325684,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.0500001907348633,
+    "totalMs": 19.875,
+    "workerMs": 16.72000002861023,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.695000171661377,
+    "totalMs": 22.130000114440918,
+    "workerMs": 15.290000200271606,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.5350000858306885,
+    "totalMs": 19.830000162124634,
+    "workerMs": 13.190000057220459,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.204999923706055,
+    "totalMs": 24.68999981880188,
+    "workerMs": 18.335000038146973,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.5350000858306885,
+    "totalMs": 20.579999923706055,
+    "workerMs": 12.964999914169312,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.09000015258789062,
+    "totalMs": 0.49500012397766113,
+    "workerMs": 0.31999993324279785,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06000018119812012,
+    "totalMs": 0.38499999046325684,
+    "workerMs": 0.28999996185302734,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 1.6949999332427979,
+    "workerMs": 0.4549999237060547,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06000018119812012,
+    "totalMs": 0.2850000858306885,
+    "workerMs": 0.18499994277954102,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 1.2200000286102295,
+    "workerMs": 0.16000008583068848,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 84.98000001907349,
+    "totalMs": 444.7550001144409,
+    "workerMs": 356.56500005722046,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 54.16499996185303,
+    "totalMs": 380.9249999523163,
+    "workerMs": 323.19000005722046,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 52.375,
+    "totalMs": 365.43499994277954,
+    "workerMs": 309.5350000858307,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   90.46000003814697,
+   85.1100001335144,
+   83.44999980926514
+  ],
+  "savedBytes": 3496692,
+  "yjsAfterBytes": 12462320
+ },
+ {
+  "rows": 50000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:37.348Z",
+  "fileBytes": 2579711,
+  "fileGzip": 392173,
+  "openMs": 144.97500014305115,
+  "yjsBytes": 8616396,
+  "yjsGzip": 1986742,
+  "yjsV2Bytes": 5878602,
+  "yjsV2Gzip": 1400185,
+  "workerLoadMs": 132.6800000667572,
+  "timeToValuesMs": 422.15499997138977,
+  "buildMs": 249.7350001335144,
+  "collectMs": 18.05999994277954,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 51.459999799728394,
+   "graphMs": 69.98499989509583,
+   "evalMs": 128.19000005722046
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.34999990463256836,
+    "totalMs": 1.130000114440918,
+    "workerMs": 0.6949999332427979,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.35000014305114746,
+    "workerMs": 0.25500011444091797,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.2349998950958252,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.040000200271606445,
+    "totalMs": 0.3000001907348633,
+    "workerMs": 0.20000004768371582,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.20000004768371582,
+    "workerMs": 0.13000011444091797,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.16499996185302734,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.17499995231628418,
+    "workerMs": 0.14499998092651367,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.014999866485595703,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.1100001335144043,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.1549999713897705,
+    "workerMs": 0.12999987602233887,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.069999933242798,
+    "totalMs": 19.325000047683716,
+    "workerMs": 16.164999961853027,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.5,
+    "totalMs": 21.115000009536743,
+    "workerMs": 14.514999866485596,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.430000066757202,
+    "totalMs": 18.81500005722046,
+    "workerMs": 12.305000066757202,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.869999885559082,
+    "totalMs": 17.75,
+    "workerMs": 11.794999837875366,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 5.829999923706055,
+    "totalMs": 17.450000047683716,
+    "workerMs": 11.554999828338623,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.19000005722045898,
+    "totalMs": 0.49500012397766113,
+    "workerMs": 0.24500012397766113,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.33500003814697266,
+    "workerMs": 0.2650001049041748,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.8700001239776611,
+    "workerMs": 0.21499991416931152,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.039999961853027344,
+    "totalMs": 0.19499993324279785,
+    "workerMs": 0.13000011444091797,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.2200000286102295,
+    "workerMs": 0.13499999046325684,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 57.0550000667572,
+    "totalMs": 340.1300001144409,
+    "workerMs": 279.72499990463257,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 40.31499981880188,
+    "totalMs": 318.5899999141693,
+    "workerMs": 274.92000007629395,
+    "evaluated": 100012
+   },
+   {
+    "writeMs": 35.875,
+    "totalMs": 288.4849998950958,
+    "workerMs": 249.34999990463257,
+    "evaluated": 100012
+   }
+  ],
+  "serializeMs": [
+   60.079999923706055,
+   54.644999980926514,
+   53.3050000667572
+  ],
+  "savedBytes": 2779930,
+  "yjsAfterBytes": 10512112
+ },
+ {
+  "rows": 50000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 250005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:39.825Z",
+  "fileBytes": 1179752,
+  "fileGzip": 353185,
+  "openMs": 88.17000007629395,
+  "yjsBytes": 5417802,
+  "yjsGzip": 1627584,
+  "yjsV2Bytes": 3877952,
+  "yjsV2Gzip": 1333984,
+  "workerLoadMs": 110.81500005722046,
+  "timeToValuesMs": 527.0299999713898,
+  "buildMs": 338.1850001811981,
+  "collectMs": 56.11500000953674,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 250005,
+   "readMs": 68.02500009536743,
+   "graphMs": 5.0950000286102295,
+   "evalMs": 264.95500016212463
+  },
+  "formulaCells": 100002,
+  "edit": [
+   {
+    "writeMs": 0.25,
+    "totalMs": 1.1600000858306885,
+    "workerMs": 0.7750000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.08500003814697266,
+    "totalMs": 0.39499998092651367,
+    "workerMs": 0.27499985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 0.26999998092651367,
+    "workerMs": 0.19000005722045898,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.28999996185302734,
+    "workerMs": 0.18499994277954102,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.22499990463256836,
+    "workerMs": 0.1549999713897705,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.2650001049041748,
+    "workerMs": 0.2050001621246338,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.21500015258789062,
+    "workerMs": 0.16499996185302734,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.034999847412109375,
+    "totalMs": 0.21000003814697266,
+    "workerMs": 0.14999985694885254,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.2349998950958252,
+    "workerMs": 0.19000005722045898,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 3.3549997806549072,
+    "totalMs": 20.819999933242798,
+    "workerMs": 17.299999952316284,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.519999980926514,
+    "totalMs": 22.824999809265137,
+    "workerMs": 16.174999952316284,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.894999980926514,
+    "totalMs": 20.265000104904175,
+    "workerMs": 13.255000114440918,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.190000057220459,
+    "totalMs": 18.87000012397766,
+    "workerMs": 12.559999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 6.400000095367432,
+    "totalMs": 18.680000066757202,
+    "workerMs": 12.180000066757202,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.08500003814697266,
+    "totalMs": 0.9500000476837158,
+    "workerMs": 0.4549999237060547,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.40000009536743164,
+    "workerMs": 0.2999999523162842,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.39499998092651367,
+    "workerMs": 0.2799999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.6399998664855957,
+    "workerMs": 0.18000006675720215,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 0.2649998664855957,
+    "workerMs": 0.1549999713897705,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 425.335000038147,
+    "workerMs": 414.14999985694885,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.07999992370605469,
+    "totalMs": 279.72499990463257,
+    "workerMs": 269.14999985694885,
+    "evaluated": 250030
+   },
+   {
+    "writeMs": 0.13499999046325684,
+    "totalMs": 256.25999999046326,
+    "workerMs": 245.7099997997284,
+    "evaluated": 250030
+   }
+  ],
+  "serializeMs": [
+   21.274999856948853,
+   17.610000133514404,
+   15.519999980926514
+  ],
+  "savedBytes": 1179815,
+  "yjsAfterBytes": 5418548
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-num",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:42.164Z",
+  "fileBytes": 13584371,
+  "fileGzip": 3062245,
+  "openMs": 761.8150000572205,
+  "yjsBytes": 42304377,
+  "yjsGzip": 9835223,
+  "yjsV2Bytes": 31541831,
+  "yjsV2Gzip": 8763683,
+  "workerLoadMs": 682.0750000476837,
+  "timeToValuesMs": 2699.75,
+  "buildMs": 1774.9499998092651,
+  "collectMs": 117.94000005722046,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 329.4100000858307,
+   "graphMs": 712.6950001716614,
+   "evalMs": 732.670000076294
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.4200000762939453,
+    "totalMs": 1.7049999237060547,
+    "workerMs": 1.119999885559082,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.8550000190734863,
+    "workerMs": 0.625,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.5799999237060547,
+    "workerMs": 0.47499990463256836,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.48000001907348633,
+    "workerMs": 0.4249999523162842,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.5049998760223389,
+    "workerMs": 0.42999982833862305,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.41499996185302734,
+    "workerMs": 0.36500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.4099998474121094,
+    "workerMs": 0.375,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.41499996185302734,
+    "workerMs": 0.36500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.4100000858306885,
+    "workerMs": 0.375,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 12.089999914169312,
+    "totalMs": 75.51999998092651,
+    "workerMs": 63.294999837875366,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 30.21499991416931,
+    "totalMs": 90.74499988555908,
+    "workerMs": 60.4449999332428,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.365000009536743,
+    "totalMs": 84.79500007629395,
+    "workerMs": 57.329999923706055,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 29.549999952316284,
+    "totalMs": 86.64499998092651,
+    "workerMs": 57.03000020980835,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 29.170000076293945,
+    "totalMs": 84.94000005722046,
+    "workerMs": 55.670000076293945,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.09999990463256836,
+    "totalMs": 0.7549998760223389,
+    "workerMs": 0.5800001621246338,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.6099998950958252,
+    "workerMs": 0.5049998760223389,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.5850000381469727,
+    "workerMs": 0.49000000953674316,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.5199999809265137,
+    "workerMs": 0.4199998378753662,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 0.5899999141693115,
+    "workerMs": 0.4549999237060547,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 345.59999990463257,
+    "totalMs": 2226.1399998664856,
+    "workerMs": 1860.3399999141693,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 253.64999985694885,
+    "totalMs": 1963.9349999427795,
+    "workerMs": 1690.4300000667572,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 243.2149999141693,
+    "totalMs": 1867.545000076294,
+    "workerMs": 1607.9100000858307,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   346.6599998474121,
+   462.90000009536743,
+   340.8349997997284
+  ],
+  "savedBytes": 14384680,
+  "yjsAfterBytes": 49900288
+ },
+ {
+  "rows": 200000,
+  "variant": "cell-bare",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:27:55.547Z",
+  "fileBytes": 10317680,
+  "fileGzip": 1567085,
+  "openMs": 577.1800000667572,
+  "yjsBytes": 34504364,
+  "yjsGzip": 7943063,
+  "yjsV2Bytes": 23741818,
+  "yjsV2Gzip": 5644219,
+  "workerLoadMs": 566.1849999427795,
+  "timeToValuesMs": 2061.239999771118,
+  "buildMs": 1348.2749998569489,
+  "collectMs": 110.86500000953674,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 336.6300001144409,
+   "graphMs": 357.67000007629395,
+   "evalMs": 653.8500001430511
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.22499990463256836,
+    "totalMs": 1.4249999523162842,
+    "workerMs": 1.0149998664855957,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.875,
+    "workerMs": 0.744999885559082,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.04500007629394531,
+    "totalMs": 0.7999999523162842,
+    "workerMs": 0.6449999809265137,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03500008583068848,
+    "totalMs": 0.5150001049041748,
+    "workerMs": 0.43000006675720215,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.4500000476837158,
+    "workerMs": 0.3900001049041748,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.4200000762939453,
+    "workerMs": 0.37000012397766113,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.4249999523162842,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.41499996185302734,
+    "workerMs": 0.36500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.015000104904174805,
+    "totalMs": 0.4050002098083496,
+    "workerMs": 0.36999988555908203,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.559999942779541,
+    "totalMs": 73.25,
+    "workerMs": 61.5699999332428,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 33.6949999332428,
+    "totalMs": 92.42499995231628,
+    "workerMs": 58.59999990463257,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 26.28500008583069,
+    "totalMs": 82.19000005722046,
+    "workerMs": 55.8050000667572,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 28.27999997138977,
+    "totalMs": 84.72000002861023,
+    "workerMs": 56.36999988555908,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.450000047683716,
+    "totalMs": 81.54500007629395,
+    "workerMs": 54,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.125,
+    "totalMs": 0.7749998569488525,
+    "workerMs": 0.5349998474121094,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.07000017166137695,
+    "totalMs": 0.6700000762939453,
+    "workerMs": 0.559999942779541,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.5,
+    "workerMs": 0.4049999713897705,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06999993324279785,
+    "totalMs": 0.5099999904632568,
+    "workerMs": 0.4100000858306885,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.09500002861022949,
+    "totalMs": 0.6099998950958252,
+    "workerMs": 0.49000000953674316,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 285.10000014305115,
+    "totalMs": 1782.1750001907349,
+    "workerMs": 1481.835000038147,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 218.6599998474121,
+    "totalMs": 1528.5049998760223,
+    "workerMs": 1295.6099998950958,
+    "evaluated": 400012
+   },
+   {
+    "writeMs": 220.25500011444092,
+    "totalMs": 1618.8300001621246,
+    "workerMs": 1384.4299998283386,
+    "evaluated": 400012
+   }
+  ],
+  "serializeMs": [
+   243.02999997138977,
+   236.55999994277954,
+   229.19500017166138
+  ],
+  "savedBytes": 11117899,
+  "yjsAfterBytes": 42100080
+ },
+ {
+  "rows": 200000,
+  "variant": "col",
+  "mode": "time",
+  "cells": 1000005,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36",
+  "at": "2026-11-28T23:28:06.141Z",
+  "fileBytes": 4717721,
+  "fileGzip": 1410264,
+  "openMs": 345.86500000953674,
+  "yjsBytes": 21705770,
+  "yjsGzip": 6506757,
+  "yjsV2Bytes": 15653792,
+  "yjsV2Gzip": 5354088,
+  "workerLoadMs": 428.15499997138977,
+  "timeToValuesMs": 1677.6150000095367,
+  "buildMs": 1047.3049998283386,
+  "collectMs": 171.20000004768372,
+  "stats": {
+   "lastChangeMs": 0,
+   "lastEvaluated": 1000005,
+   "readMs": 282.9399998188019,
+   "graphMs": 11.174999952316284,
+   "evalMs": 753.079999923706
+  },
+  "formulaCells": 400002,
+  "edit": [
+   {
+    "writeMs": 0.25499987602233887,
+    "totalMs": 1.2749998569488525,
+    "workerMs": 0.9300000667572021,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.09000015258789062,
+    "totalMs": 0.75,
+    "workerMs": 0.5850000381469727,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.05500006675720215,
+    "totalMs": 0.5450000762939453,
+    "workerMs": 0.440000057220459,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.44499993324279785,
+    "workerMs": 0.39499998092651367,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.029999971389770508,
+    "totalMs": 0.4399998188018799,
+    "workerMs": 0.36500000953674316,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.03000020980834961,
+    "totalMs": 0.40000009536743164,
+    "workerMs": 0.3400001525878906,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02500009536743164,
+    "totalMs": 0.3900001049041748,
+    "workerMs": 0.3450000286102295,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.02499985694885254,
+    "totalMs": 0.38499999046325684,
+    "workerMs": 0.3400001525878906,
+    "evaluated": 5
+   },
+   {
+    "writeMs": 0.019999980926513672,
+    "totalMs": 0.40000009536743164,
+    "workerMs": 0.35500001907348633,
+    "evaluated": 5
+   }
+  ],
+  "insert": [
+   {
+    "writeMs": 11.690000057220459,
+    "totalMs": 72.02999997138977,
+    "workerMs": 60.230000019073486,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 32.53499984741211,
+    "totalMs": 90.2649998664856,
+    "workerMs": 57.605000019073486,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 26.125,
+    "totalMs": 83.00999999046326,
+    "workerMs": 56.78999996185303,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 29.22499990463257,
+    "totalMs": 83.5699999332428,
+    "workerMs": 54.27999997138977,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 27.125,
+    "totalMs": 79.72500014305115,
+    "workerMs": 52.50500011444092,
+    "evaluated": 7
+   }
+  ],
+  "typeRow": [
+   {
+    "writeMs": 0.1400001049041748,
+    "totalMs": 0.7250001430511475,
+    "workerMs": 0.505000114440918,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 1.4900000095367432,
+    "workerMs": 0.46000003814697266,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06500005722045898,
+    "totalMs": 0.5250000953674316,
+    "workerMs": 0.43000006675720215,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.059999942779541016,
+    "totalMs": 0.48000001907348633,
+    "workerMs": 0.38499999046325684,
+    "evaluated": 7
+   },
+   {
+    "writeMs": 0.06499981880187988,
+    "totalMs": 0.47499990463256836,
+    "workerMs": 0.36999988555908203,
+    "evaluated": 7
+   }
+  ],
+  "columnEdit": [
+   {
+    "writeMs": 0.04999995231628418,
+    "totalMs": 1243.1549999713898,
+    "workerMs": 1194.8499999046326,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.10500001907348633,
+    "totalMs": 1342.3000001907349,
+    "workerMs": 1288.875,
+    "evaluated": 1000030
+   },
+   {
+    "writeMs": 0.14499998092651367,
+    "totalMs": 1286.1749999523163,
+    "workerMs": 1233.4500000476837,
+    "evaluated": 1000030
+   }
+  ],
+  "serializeMs": [
+   85.48000001907349,
+   76.61500000953674,
+   76.45499992370605
+  ],
+  "savedBytes": 4717784,
+  "yjsAfterBytes": 21706516
+ }
+]
