@@ -30,7 +30,11 @@ export function parseSheet(
     typeof frontmatter.header === "boolean" ? frontmatter.header : detectHeader(table, given);
   const header = hasHeader ? (table[0] ?? []) : [];
   const data = hasHeader ? table.slice(1) : table;
-  const width = Math.max(given?.length ?? 0, header.length, ...data.map((row) => row.length));
+  // No spread: a 100k-row body would overflow the argument list.
+  const width = data.reduce(
+    (max, row) => Math.max(max, row.length),
+    Math.max(given?.length ?? 0, header.length),
+  );
 
   const columns: ColumnDef[] = [];
   const seen = new Set<string>();

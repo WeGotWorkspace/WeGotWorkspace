@@ -1,0 +1,183 @@
+import { useEffect, useMemo } from "react";
+import * as Y from "yjs";
+import { CollectionState } from "@/collection-state/src/collection-state";
+import { useConnectivity } from "@/hooks/use-connectivity";
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+import { NoticeBar } from "@/notice-bar/src/notice-bar";
+import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
+import { Tag } from "@/tag/src/tag";
+import { DocsConflictDialog } from "@/docs-core/src/collab/docs-conflict-dialog";
+import { DocsCollabStatusIndicator } from "@/docs-core/src/collab/docs-collab-status-indicator";
+import { useDocsCollabFailedSync } from "@/docs-core/src/collab/use-docs-collab-failed-sync";
+import { useDocsCollabStatusIndicator } from "@/docs-core/src/collab/use-docs-collab-status-indicator";
+import { docsLabels } from "@/docs-core/src/docs-labels";
+import { DocsCollabPresenceChrome } from "@/text-editor-core/docs-collab/docs-collab-presence-chrome";
+import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
+import type { DocsCollabWireOperations } from "@/text-editor-core/docs-collab/docs-collab-wire";
+import { useDocsCollabAwarenessPresence } from "@/text-editor-core/docs-collab/use-docs-collab-awareness-presence";
+import {
+  useDocsExternalWritePrompt,
+  useDocsExternalWriteRequest,
+} from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
+import { type DocsCollabUrls, useDocsCollab } from "@/text-editor-core/docs-collab/use-docs-collab";
+import { readYcsv, registerYcsvShape, YCSV_SHAPE_ID } from "@/sheets-core/src/collab";
+import type { EngineMode } from "@/sheets-core/src/engine/host";
+import { LOCAL } from "@/sheets-core/src/model/workbook";
+import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
+import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
+
+registerYcsvShape();
+
+export type SheetsCollabWorkspaceProps = {
+  session: WorkspaceSession;
+  /** The name others see next to my cursor. */
+  userName: string;
+  /** The file name in the header. */
+  title: string;
+  /** Room and endpoints of the Drive file (Docs' `buildDocsEditorUrls`). */
+  urls: DocsCollabUrls;
+  wire: DocsCollabWireOperations;
+  engine?: EngineMode;
+  onRename?: () => void;
+  onLogout?: () => void;
+  /** A `.csv`: a YCSV-only change offers a `.ycsv` copy (spec §2.4). */
+  onSaveAsYcsv?: (ycsvText: string) => void;
+};
+
+/**
+ * A spreadsheet on the shared collab session (the Docs engine with the `ycsv` shape):
+ * WebRTC mesh + HTTP fallback, IndexedDB, the save queue to the file + gzip sidecar,
+ * outside-write handling and presence. The grid draws the others' cells from awareness.
+ */
+export function SheetsCollabWorkspace({
+  session,
+  userName,
+  title,
+  urls,
+  wire,
+  engine = "worker",
+  onRename,
+  onLogout,
+  onSaveAsYcsv,
+}: SheetsCollabWorkspaceProps) {
+  const shapedUrls = useMemo(
+    () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
+    [urls],
+  );
+  const externalWriteRequest = useDocsExternalWriteRequest(shapedUrls);
+  const collab = useDocsCollab({
+    userName,
+    autoJoin: true,
+    urls: externalWriteRequest.urls,
+    wire,
+  });
+  const collabSession = collab.session;
+  const doc = collabSession?.ydoc ?? null;
+  const awareness = collabSession?.awareness;
+  const { onMarkdownChange } = collab;
+
+  // Every local gesture (origin "local") and every undo/redo step is a change to save.
+  useEffect(() => {
+    if (!doc) return undefined;
+    const onUpdate = (_update: Uint8Array, origin: unknown) => {
+      if (origin === LOCAL || origin instanceof Y.UndoManager)
+        onMarkdownChange(() => readYcsv(doc));
+    };
+    doc.on("update", onUpdate);
+    return () => doc.off("update", onUpdate);
+  }, [doc, onMarkdownChange]);
+
+  const awarenessPeers = useDocsCollabAwarenessPresence(awareness);
+  const presencePeers = useMemo(
+    () =>
+      collabSession
+        ? mergeCollabPresencePeers(awarenessPeers, collab.peers, collabSession.user.name)
+        : [],
+    [awarenessPeers, collab.peers, collabSession],
+  );
+  const user = useMemo(
+    () =>
+      collabSession
+        ? {
+            id: session.user.username || collabSession.user.name,
+            name: collabSession.user.name,
+            color: collabSession.user.color,
+          }
+        : undefined,
+    [collabSession, session.user.username],
+  );
+
+  const { online } = useConnectivity();
+  const statusIndicator = useDocsCollabStatusIndicator({
+    docStatus: "",
+    online,
+    pendingSync: collab.pendingSync,
+    failedSync: collab.failedSync,
+    unreachableCount: collab.warningPeers.length,
+  });
+  const showFailedSync = useDocsCollabFailedSync(urls.room);
+  const syncNotice = useSyncRetryNotice({
+    id: "sync:sheets-document",
+    active: showFailedSync,
+    title: docsLabels.syncFailedNotice,
+    retryLabel: docsLabels.retrySync,
+    onRetry: collab.saveNow,
+  });
+  const externalWrite = useDocsExternalWritePrompt({
+    request: externalWriteRequest,
+    ydoc: doc,
+    resolveExternalWrite: collab.resolveExternalWrite,
+  });
+
+  if (!doc || !awareness || !collab.joined || collab.awaitingContent) {
+    return (
+      <div className="sheets-collab-loading" data-testid="sheets-loading">
+        <CollectionState variant="loading">{sheetsLabels.joining}</CollectionState>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <SheetsWorkspace
+        doc={doc}
+        engine={engine}
+        awareness={awareness}
+        user={user}
+        session={session}
+        title={title}
+        onRename={onRename}
+        onLogout={onLogout}
+        onSaveAsYcsv={onSaveAsYcsv}
+        defaultSettingsOpen={false}
+        headerLeading={
+          <DocsCollabPresenceChrome
+            variant="header"
+            className="sheets-workspace__header-presence"
+            localUser={{ displayName: collabSession!.user.name }}
+            peers={presencePeers}
+            connectingPeers={collab.connectingPeers}
+            warningPeers={collab.warningPeers}
+          />
+        }
+        notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
+        footerTags={
+          <Tag
+            data-testid="sheets-save-state"
+            label={collab.pendingSync ? sheetsLabels.savingTag : sheetsLabels.savedTag}
+          />
+        }
+        footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
+      />
+      <DocsConflictDialog
+        open={externalWrite.open}
+        documentTitle={title}
+        busy={externalWrite.busy}
+        keepLocalDisabled={externalWrite.keepLocalDisabled}
+        labels={docsLabels.externalWriteDialog}
+        onKeepLocal={externalWrite.keepLocal}
+        onUseServer={externalWrite.useOutside}
+      />
+    </>
+  );
+}

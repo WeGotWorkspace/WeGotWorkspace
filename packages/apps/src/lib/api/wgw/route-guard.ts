@@ -31,6 +31,7 @@ const ALLOWED_RETURN_PREFIXES = [
   "/meet",
   "/notes",
   "/settings",
+  "/sheets",
   "/tasks",
 ];
 

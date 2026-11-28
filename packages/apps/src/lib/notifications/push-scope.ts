@@ -32,6 +32,7 @@ export const PWA_MANIFEST_IDS = [
   "/meet",
   "/notes",
   "/settings",
+  "/sheets",
   "/tasks",
 ] as const;
 

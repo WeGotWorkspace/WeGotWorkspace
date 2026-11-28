@@ -6,6 +6,8 @@ import { AdminWorkspace } from "@/admin-core/src/admin-workspace";
 import { CalendarApp } from "@/calendar-core/src/calendar-app";
 import { ContactsWorkspace } from "@/contacts-core/src/contacts-workspace";
 import { DocsWorkspace } from "@/docs-core/src/docs-workspace";
+import { createMockWorkbookDoc } from "@/sheets-core/src/mock/mock-workbook";
+import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
 import { DriveWorkspace } from "@/drive-core/src/drive-workspace";
 import { InstallerWorkspace } from "@/installer-core/src/installer-workspace";
 import { createAdminAppBootstrap } from "@/lib/api/mock/admin-bootstrap";
@@ -41,6 +43,12 @@ function MockDocsRoute() {
   const onLogout = useWeGotWorkspaceLogout();
   const bootstrap = useMemo(() => createDocsAppBootstrap(), []);
   return <DocsWorkspace data={bootstrap.data} session={bootstrap.session} onLogout={onLogout} />;
+}
+
+function MockSheetsRoute() {
+  const onLogout = useWeGotWorkspaceLogout();
+  const doc = useMemo(() => createMockWorkbookDoc(200), []);
+  return <SheetsWorkspace doc={doc} onLogout={onLogout} />;
 }
 
 function MockNotesRoute() {
@@ -159,6 +167,7 @@ export const wegotworkspaceMockRoutes: WeGotWorkspaceMockRoutes = {
   notes: MockNotesRoute,
   drive: MockDriveRoute,
   docs: MockDocsRoute,
+  sheets: MockSheetsRoute,
   settings: MockSettingsRoute,
   meet: MockMeetRoute,
   admin: MockAdminRoute,

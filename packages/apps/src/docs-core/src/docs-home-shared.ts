@@ -6,6 +6,7 @@
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { DOCS_HOME_LIST_EXTENSIONS } from "@/lib/files/docs-home-listing";
+import { DOCS_HOME_KIND, fileHomeListsName, type FileHomeKind } from "@/lib/files/file-home-kind";
 
 const DOCS_HOME_EXTENSION_SET = new Set<string>(DOCS_HOME_LIST_EXTENSIONS);
 
@@ -30,9 +31,17 @@ export function isDocsHomeCompatibleExtension(fileName: string): boolean {
 export function isDocsHomeCompatibleSharedFile(
   file: Pick<DriveFile, "kind" | "title" | "apiPath">,
 ): boolean {
+  return isFileHomeListedFile(file, DOCS_HOME_KIND);
+}
+
+/** Whether a file-app home of `kind` lists `file` (no folders, its extensions only). */
+export function isFileHomeListedFile(
+  file: Pick<DriveFile, "kind" | "title" | "apiPath">,
+  kind: FileHomeKind,
+): boolean {
   if (file.kind === "folder") return false;
   const name = file.title.trim() || file.apiPath?.split("/").pop()?.trim() || "";
-  return isDocsHomeCompatibleExtension(name);
+  return fileHomeListsName(kind, name);
 }
 
 /** Client-side title filter for the Shared with me listing (no server search). */

@@ -168,7 +168,8 @@ export function DocsHomeModals({
         <DriveCreateMarkdownDialog
           open={createDialog.createDialogOpen}
           labels={docsHomeCreateDialogLabels(
-            driveLabels,
+            // The home's own "New …" (Docs: New document, Sheets: New spreadsheet).
+            { ...driveLabels, createMarkdownDialogTitle: labels.homeNewDocument },
             createDialog.createDialogImportSourceName,
             createDialog.createDialogImportCount,
           )}

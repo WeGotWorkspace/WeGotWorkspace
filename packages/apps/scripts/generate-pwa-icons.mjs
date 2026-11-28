@@ -75,10 +75,11 @@ const WORKSPACE_APPS = [
   "meet",
   "notes",
   "settings",
+  "sheets",
   "tasks",
 ];
 /** Vector only: not in the home grid yet, so no tab or install icon. */
-const FUTURE_APPS = ["reminders", "sheets", "ai"];
+const FUTURE_APPS = ["reminders", "ai"];
 /** In-app suite mark. Its tab and install icons come from `home-pwa.svg`. */
 const HOME_APP = "home";
 const HOME_INSTALL_SOURCE = "home-pwa.svg";

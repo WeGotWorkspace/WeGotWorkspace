@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { IconButton } from "@/button/src/button";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -45,6 +54,7 @@ import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheet
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
+import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
 import "@/sheets-core/src/sheets-workspace.css";
@@ -71,6 +81,26 @@ export type SheetsWorkspaceProps = {
   autoFocus?: boolean;
   onLogout?: () => void;
   labels?: SheetsLabels;
+  /** The signed-in person (sidebar footer). Default: the mock session (stories). */
+  session?: WorkspaceSession;
+  /**
+   * The spreadsheet's file name in the header. When set, renaming is the host's
+   * (`onRename`, a Drive rename); unset, the header shows the YCSV `name` (stories).
+   */
+  title?: string;
+  onRename?: () => void;
+  /** Header, before the actions: who else is here (the collab presence chrome). */
+  headerLeading?: ReactNode;
+  /** Footer: extra tags (saved / syncing) and the status at the end. */
+  footerTags?: ReactNode;
+  footerEnd?: ReactNode;
+  /** Above the grid: notices (sync failed, plain CSV). */
+  notice?: ReactNode;
+  /**
+   * A `.csv` file (YCSV §2.4): the first YCSV-only change asks first; "Save as
+   * spreadsheet" hands over the `.ycsv` text for a new file. Unset: no guard.
+   */
+  onSaveAsYcsv?: (ycsvText: string) => void;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -100,8 +130,17 @@ export function SheetsWorkspace({
   autoFocus = false,
   onLogout,
   labels = sheetsLabels,
+  session = mockWorkspaceSession,
+  title: fileTitle,
+  onRename,
+  headerLeading,
+  footerTags,
+  footerEnd,
+  notice,
+  onSaveAsYcsv,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
+  const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
   const ids = book.sheetIds();
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
@@ -160,7 +199,7 @@ export function SheetsWorkspace({
     return { id, name: sheetView?.name ?? id };
   });
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
-  const title = text(bookOf(doc).get("name")) ?? labels.untitled;
+  const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
@@ -200,7 +239,6 @@ export function SheetsWorkspace({
     run();
   };
 
-  const session = mockWorkspaceSession;
   if (!view) return null;
   const rowCount = view.rowIds.length;
 
@@ -269,11 +307,12 @@ export function SheetsWorkspace({
                 size="sm"
                 variant="outline"
                 className="sheets-workspace__rename"
-                onClick={() => setRenameDraft(title)}
+                onClick={onRename ?? (() => setRenameDraft(title))}
               />
             }
             actions={
               <>
+                {headerLeading}
                 <IconButton
                   label={labels.shortcutsToggle}
                   icon={<Keyboard aria-hidden />}
@@ -319,6 +358,7 @@ export function SheetsWorkspace({
               className="sheets-workspace__editor"
               onKeyDownCapture={onEditorKeyDown}
             >
+              {notice}
               <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
                 {viewSource ? (
                   <SheetsSourcePane
@@ -378,8 +418,11 @@ export function SheetsWorkspace({
                         <Tag label={labels.countTag(status.count)} />
                       </>
                     ) : null}
+                    {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
+                    {footerTags}
                   </>
                 }
+                end={footerEnd}
               />
             </div>
           )
@@ -426,6 +469,7 @@ export function SheetsWorkspace({
         onClose={() => setEditingSheetId(null)}
         labels={labels}
       />
+      {csvGuard.dialog}
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}

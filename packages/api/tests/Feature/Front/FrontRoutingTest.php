@@ -113,6 +113,7 @@ final class FrontRoutingTest extends TestCase
             'settings nested' => ['/settings/assistants'],
             'share' => ['/share/a4ce06285e2e44adb3c55ef3beddf65e'],
             'share trailing slash' => ['/share/'],
+            'sheets' => ['/sheets'],
             'tasks' => ['/tasks'],
             'tasks nested' => ['/tasks/lists/inbox'],
         ];

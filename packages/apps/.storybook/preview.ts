@@ -93,7 +93,6 @@ const preview: Preview = {
         createRoute({ getParentRoute: () => rootRoute, path: "tasks", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "drive", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "docs", component: renderStory }),
-        // Sheets has no app route yet (#2442); its stories still need a path of their own.
         createRoute({ getParentRoute: () => rootRoute, path: "sheets", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "install", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "settings", component: renderStory }),

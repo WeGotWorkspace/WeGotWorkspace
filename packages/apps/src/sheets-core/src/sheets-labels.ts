@@ -182,6 +182,24 @@ export const sheetsLabels = {
     line === undefined ? `Not applied: ${message}` : `Not applied, line ${line}: ${message}`,
   sourceDiscard: "Discard edits",
   sourceLocked: "Someone else is in this spreadsheet, so the source is read only.",
+  // Plain CSV (YCSV §2.4)
+  csvTag: "CSV",
+  csvGuardTitle: "Save as a spreadsheet?",
+  csvGuardDescription: (feature: "formula" | "format" | "sheet" | "setting") =>
+    `${
+      {
+        formula: "A formula",
+        format: "A column format",
+        sheet: "A second sheet",
+        setting: "This setting",
+      }[feature]
+    } can't be stored in a CSV file. Save a copy as a spreadsheet (.ycsv) to keep it, or keep the CSV without it.`,
+  csvGuardKeep: "Keep CSV",
+  csvGuardSave: "Save as spreadsheet",
+  // Collab
+  joining: "Opening spreadsheet…",
+  savedTag: "Saved",
+  savingTag: "Saving…",
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;
