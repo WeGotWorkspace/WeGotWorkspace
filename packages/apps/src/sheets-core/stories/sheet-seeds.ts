@@ -77,12 +77,12 @@ export const EMPTY_SEED = `---
 ycsv_version: 1
 name: Leeg
 columns:
-  - ref: a
-  - ref: b
-  - ref: c
-  - ref: d
+  - ref: A
+  - ref: B
+  - ref: C
+  - ref: D
 ---
-a,b,c,d
+A,B,C,D
 ${Array.from({ length: 20 }, () => ",,,").join("\n")}
 `;
 

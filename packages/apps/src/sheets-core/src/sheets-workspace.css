@@ -136,3 +136,7 @@
   --workspace-icon-surface: var(--color-we-got-brat);
   --workspace-icon-foreground: var(--color-we-got-soft);
 }
+
+.sheets-field-error {
+  color: var(--color-error-text);
+}

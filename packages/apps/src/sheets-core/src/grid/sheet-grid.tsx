@@ -22,7 +22,7 @@ import { isCellError, type Value } from "../formula/eval";
 import { formatValue } from "./format-value";
 import type { ValueSource } from "../engine/host";
 import type { CellStyle, Workbook } from "../model/view";
-import { CELL_STYLES, readCellStyles, type CellStyleMap } from "../model/ops";
+import { CELL_STYLES, columnLetters, readCellStyles, type CellStyleMap } from "../model/ops";
 import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../collab/presence";
 import { useSheetData, type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
@@ -658,7 +658,7 @@ export function SheetGrid({
   }, []);
 
   // ---- derived ---------------------------------------------------------------
-  const colRef = useCallback((c: number) => fileRef(columns[c]?.ref ?? `col${c + 1}`), [columns]);
+  const colRef = useCallback((c: number) => fileRef(columns[c]?.ref ?? columnLetters(c + 1)), [columns]);
   /** Column name as a screen reader user hears it in announcements. */
   const headerName = useCallback(
     (c: number) => columns[c]?.name ?? columns[c]?.ref ?? `column ${c + 1}`,

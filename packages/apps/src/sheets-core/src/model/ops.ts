@@ -94,10 +94,24 @@ export function moveRows(sheet: SheetRef, from: number, count: number, to: numbe
   }, LOCAL);
 }
 
+/** Spreadsheet column letters for a 1-based position: 1 → A, 26 → Z, 27 → AA. */
+export function columnLetters(position: number): string {
+  let n = position;
+  let out = "";
+  while (n > 0) {
+    const rest = (n - 1) % 26;
+    out = String.fromCharCode(65 + rest) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/** The first free default ref from `start` on (refs compare case-insensitively, §8.2). */
 function uniqueRef(used: Set<string>, start: number): string {
+  const lower = new Set([...used].map((ref) => ref.toLowerCase()));
   let k = start;
-  while (used.has(`col${k}`)) k += 1;
-  return `col${k}`;
+  while (lower.has(columnLetters(k).toLowerCase())) k += 1;
+  return columnLetters(k);
 }
 
 export function insertColumns(
@@ -305,12 +319,20 @@ function uniqueSheetRef(doc: Y.Doc, base: string): string {
 /** A new sheet with `cols` empty columns and `rows` empty rows, after `afterId` (null = end). */
 export function addSheet(
   doc: Y.Doc,
-  options: { ref?: string; cols?: number; rows?: number; beforeId?: string | null } = {},
+  options: {
+    ref?: string;
+    /** Display name (YCSV `name`); unset shows the ref. */
+    name?: string;
+    cols?: number;
+    rows?: number;
+    beforeId?: string | null;
+  } = {},
 ): string {
   const id = newSheetId();
   doc.transact(() => {
     const ref = uniqueSheetRef(doc, options.ref ?? `sheet${sheetIds(doc).length + 1}`);
     const map = newSheetMap(ref);
+    if (options.name) map.set("name", options.name);
     sheetsOf(doc).set(id, map);
     const p = partsOf(map);
     const taken = new Set<string>();
@@ -320,10 +342,7 @@ export function addSheet(
       taken.add(colId);
       colIds.push(colId);
       const col = new Y.Map<unknown>();
-      col.set(
-        "ref",
-        String.fromCharCode(97 + (c % 26)) + (c >= 26 ? String(Math.floor(c / 26)) : ""),
-      );
+      col.set("ref", columnLetters(c + 1));
       p.colData.set(colId, col);
     }
     p.colOrder.push(colIds);

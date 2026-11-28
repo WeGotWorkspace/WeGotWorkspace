@@ -32,6 +32,8 @@ import {
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
+import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
+import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
@@ -155,10 +157,15 @@ export function SheetsWorkspace({
   };
 
   const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
+  const [newSheetOpen, setNewSheetOpen] = useState(false);
   const editingView = editingSheetId ? book.view(editingSheetId) : undefined;
+  const refsExcept = (sheetId?: string) =>
+    ids.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
   const changeSheet = (sheetId: string, patch: SheetSettingsPatch) => {
     if (patch.name !== undefined) setSheetField(doc, sheetId, "name", patch.name);
-    if (patch.ref !== undefined) renameSheet(doc, sheetId, patch.ref);
+    // A ref another sheet already has (any case) is refused (YCSV §3.2).
+    if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
+      renameSheet(doc, sheetId, patch.ref);
     if (patch.frozenRows !== undefined) setFrozenRows({ doc, id: sheetId }, patch.frozenRows);
   };
 
@@ -197,7 +204,7 @@ export function SheetsWorkspace({
               sheets={navItems}
               activeSheetId={activeId}
               onSelect={(sheetId) => selectSheet(sheetId)}
-              onAdd={() => selectSheet(addSheet(doc))}
+              onAdd={() => setNewSheetOpen(true)}
               onEdit={setEditingSheetId}
               onMove={(sheetId, toIndex) => {
                 const others = ids.filter((id) => id !== sheetId);
@@ -325,6 +332,17 @@ export function SheetsWorkspace({
         surfaceClassName="sheets-dialog-surface"
         onClose={() => setRenameDraft(null)}
         onSubmit={submitRename}
+      />
+      <SheetsNewSheetDialog
+        open={newSheetOpen}
+        defaultName={labels.newSheetDefaultName(ids.length + 1)}
+        takenRefs={refsExcept()}
+        onCreate={({ name, ref }) => {
+          setNewSheetOpen(false);
+          selectSheet(addSheet(doc, { name, ref }));
+        }}
+        onClose={() => setNewSheetOpen(false)}
+        labels={labels}
       />
       <SheetsSheetDialog
         sheet={

@@ -12,8 +12,9 @@ export type SheetsSheetNavProps = {
   sheets: readonly SheetsNavItem[];
   activeSheetId: string;
   onSelect: (sheetId: string) => void;
+  /** "+" on the section: opens the new-sheet dialog (nothing is made until Create). */
   onAdd: () => void;
-  /** Pencil on the row (or F2): opens the sheet dialog. */
+  /** "Edit" in the row menu (or F2): opens the sheet dialog. */
   onEdit: (sheetId: string) => void;
   onMove: (sheetId: string, toIndex: number) => void;
   onDelete: (sheetId: string) => void;
@@ -21,9 +22,8 @@ export type SheetsSheetNavProps = {
 };
 
 /**
- * The workbook's sheets in the left sidebar (where Docs shows its outline): pick, add,
- * edit (the hover pencil or F2 opens the sheet dialog, like a calendar), move up/down from
- * the row menu. Delete/Backspace on a row asks to delete it; the last sheet cannot go.
+ * The spreadsheet's sheets in the left sidebar (where Docs shows its outline): pick, add
+ * (a dialog first), and from the row's "…" menu edit (or F2), move up and move down. Delete/Backspace on a row asks to delete it; the last sheet cannot go.
  */
 export function SheetsSheetNav({
   sheets,
@@ -60,6 +60,8 @@ export function SheetsSheetNav({
         {/* SidebarSection owns the <ul>: rows are its <li> children. */}
         {sheets.map((sheet, index) => {
           const menuItems: DropdownMenuEntry[] = [
+            { id: "edit", label: labels.editSheetMenu, onClick: () => onEdit(sheet.id) },
+            { type: "separator", id: "sep" },
             {
               id: "up",
               label: labels.moveSheetUp,
@@ -81,9 +83,7 @@ export function SheetsSheetNav({
               color=""
               selected={sheet.id === activeSheetId}
               onSelect={() => onSelect(sheet.id)}
-              onEdit={() => onEdit(sheet.id)}
-              editLabel={labels.editSheet(sheet.name)}
-              menuItems={sheets.length > 1 ? menuItems : undefined}
+              menuItems={menuItems}
               menuLabel={labels.sheetActions(sheet.name)}
               rootProps={{
                 "aria-current": sheet.id === activeSheetId ? "page" : undefined,
