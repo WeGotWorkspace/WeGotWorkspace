@@ -40,6 +40,7 @@
     "lint:boundaries": "node scripts/lint-boundaries.mjs"
   },
   "dependencies": {
+    "@formulajs/formulajs": "4.5.1",
     "@hookform/resolvers": "^7.0.5",
     "@js-temporal/polyfill": "^0.5.1",
     "@lit/context": "^1.1.6",
@@ -104,6 +105,7 @@
     "vite-tsconfig-paths": "^6.0.2",
     "y-indexeddb": "^9.0.12",
     "y-protocols": "^1.0.6",
+    "yaml": "2.9.1",
     "yjs": "^13.6.33",
     "zod": "catalog:"
   },

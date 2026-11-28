@@ -1,64 +1,78 @@
-# Sheets frontend — decisions (first pass, 2026-11-27)
+# Sheets frontend — decisions (2026-11-28)
 
-Built overnight without questions; every choice below is open for review.
+Built without questions; every choice below is open for review. The second pass
+ports the integrated spike (`spike/sheets-integration`, `prototypes/ycsv`) behind
+the Docs-like shell of the first pass.
 
 ## Shape
 
 - **Shell = Docs shell.** `WorkspaceAppLayout` + `AppSidebar` + `ViewHeader` +
-  `WorkspaceDetailFooter`, same paper (`paper-sheet`) and floating format bar.
-  Left sidebar = sheet list, right panel = settings (frontmatter).
+  `WorkspaceDetailFooter`, same paper and floating format bar. Left sidebar =
+  sheet list, right panel = settings (frontmatter).
 - **Accent:** `--workspace-icon-surface: var(--color-we-got-brat)`, the green of
-  `assets/app-icons/sheets.svg`. `.sheets-workspace` is added to the host lists
-  in `workspace-color.css` / `workspace-derive.css` so tokens recompute.
-- **Data:** `SheetsWorkbookSource` interface + `createMemoryWorkbookSource`.
-  No server, collab or Drive. The YCSV parser/serialiser is not here; the model
-  mirrors the spec (header row 0, data rows from 1, `freeze.rows` counts the
-  header, percent stored as a fraction, `cells` overrides).
-- **Formulas:** `mock-formula.ts` is a stand-in (refs, ranges, + − × ÷ ^,
-  SUM/AVERAGE/MIN/MAX/COUNT/ROUND). The real engine replaces it.
+  `assets/app-icons/sheets.svg`. `.sheets-workspace` is in the host lists of
+  `workspace-color.css` / `workspace-derive.css` so tokens recompute.
 
-## Shared pieces (lifted, not copied)
+## Ported from the spike (as-is unless noted)
 
-- `DocsCollabSidebarPanel` → `src/sidebar-panel` (`SidebarPanel`). Docs keeps a
-  re-export shim; the BEM class names stay `docs-collab-sidebar-panel*` so
-  nothing in Docs changes visually.
-- `FormatBarIconButton` + a `FormatBar` / `FormatBarSeparator` wrapper →
-  `src/format-bar`. Docs' format bar imports the button from there.
-- `CollectionSidebarRow` got optional `menuItems` (a "⋯" menu per row).
-- `AppSwitchButton` shows the future-app icon when the subtitle names a future
-  app (Sheets) that is not registered yet.
-- Reused as-is: `SidebarSection`, `FieldLabelRow` (inline), `Switch`, `Input`,
-  `Select`, `DropdownMenu`, `AlertDialog`, `Tag`, `listWindowRange`.
+- `ycsv/` (parse / serialise, + `time` type), `formula/`, `engine/`
+  (in-thread and worker value sources), `collab/` (presence), `model/` (Yjs
+  workbook: `sheets` map, `rowOrder`/`colOrder`, formulas stored in id form,
+  file form on save, per-user `Y.UndoManager`, origin `"local"`).
+- `grid/`: the spike grid with selection, editing, fill handle, formula
+  autocomplete + signature help + coloured refs, clipboard (TSV + HTML),
+  row/column ops, frozen rows, windowed rows and columns, touch variant B
+  (range handles), cell or active-descendant focus model, multi-caret presence.
+- `nanoid` 5 is not available (apps pins 3): `model/ids.ts` uses
+  `crypto.getRandomValues` with the same alphabet.
+- New deps: `yaml` (YCSV frontmatter) and `@formulajs/formulajs` (functions).
 
-## Interaction
+## Fitted to the suite
 
-- **Grid:** `role="grid"`, roving focus (one cell `tabIndex=0`), Tab leaves the
-  grid (no trap). Arrows / Ctrl+arrows / Home / End / PgUp / PgDn move;
-  Shift extends; Enter or F2 edits, Esc cancels, typing starts an edit;
-  Delete clears; Ctrl+B / Ctrl+I; Ctrl+Space column, Shift+Space row.
-- **Windowing:** rows and columns, both from `listWindowRange`. 3,000 rows
-  render ~40 row elements; 20,000-row story included.
-- **Row numbers:** grid number = formula number (data row 1 = "1"), header row
-  shows column names. `aria-rowindex` counts the header (ARIA requires it);
-  `aria-rowindextext` was dropped because axe 4.14 flags it.
-- **Formatting scope:** number format / decimals / percent apply to whole
-  columns (YCSV types are per column). Bold / italic / align go to the column
-  when whole columns are selected, otherwise to per-cell overrides.
-- **Wrap** button is shown but disabled (v1: wrap off).
-- **Settings panel:** dialog norm — inline label+description | control rows,
-  autosave (text commits on blur / Enter). Sections: Workbook, Sheet, Column.
-- **Sheet nav:** add (+), rename (F2 or menu, inline field), move up/down via
-  menu (no drag yet), delete with confirm; the last sheet cannot be deleted.
-- **Footer:** row/column counts, and Sum / Average / Count for a numeric
-  selection (Docs' word-count tag slot).
-- Strings are English in `sheets-labels.ts`, like the rest of the UI.
+- **Context menu = suite `DropdownMenu`** opened at the pointer (hidden anchor
+  button), shortcuts as `<kbd>` badges. `DropdownMenu` gained optional `open` /
+  `modal`. The spike's long-press guard stays (a finger lift after long-press
+  must not pick the item under it).
+- **Autocomplete, signature help, width dialog stay custom**: they follow the
+  caret inside the cell editor, which the suite popovers don't do.
+- **Grid colours = suite tokens** (`--paper-sheet-bg`, `--scheme-selection`,
+  divider, error text, popover); the spike's own light/dark themes are gone, so
+  dark mode comes from the suite theme.
+- The spike's formula bar / name box stay inside the grid; the footer shows the
+  status (Sum / Average / Count) and the grid's own status line is hidden
+  (`showStatus={false}`).
+
+## Model choices
+
+- **No header toggle**: the spec has no `header:` key (P29); the column names
+  row is always there. Freeze = none / first row / up to row N (data rows).
+- **Number formats are per column** (YCSV keeps the type on `columns`), via the
+  spec's Intl options (`minimumFractionDigits`, `currency`, `dateStyle`…).
+  Bold / italic / align go to the column `style` when whole columns are
+  selected, otherwise to cell overrides.
+- **Cell overrides live doc-only** in sheet meta `_cellStyles` (`rowId:colId`).
+  The file writer skips `_` keys, so they don't reach YCSV yet; mapping them to
+  the spec's `cells` block comes with load/save.
+- **Column reference rename is disabled** in the panel: `renameColumn` doesn't
+  rewrite formulas yet (#2434).
+- **Row numbers**: grid number = formula number. `aria-rowindextext` is used
+  where supported (decision 14); error cells read "value, error name" so axe's
+  label-content check passes.
+
+## Tests
+
+- Stories ported with representative play tests (type/Enter/undo, autocomplete,
+  fill handle, copy/paste, context menu, 10k rows, two users, worker engine,
+  workspace format bar / settings / sheet switch). Play tests dispatch real
+  coordinates (the grid hit-tests `clientX/Y`); `MOD` = Meta on Mac.
+- **Not ported**: the spike's Playwright e2e and its unit tests. They belong
+  with the engine/model when those land on main as their own chunk.
 
 ## Not done
 
-- No app registration (`WORKSPACE_APP_IDS`, route, rail tile) — chunk #2442.
-  Storybook has a temporary `sheets` route for the stories.
-- No YCSV load/save, collab, Drive, track changes, comments (as asked).
-- No undo/redo, clipboard, fill handle, column resize, drag-reorder of sheets,
-  sort/filter, validation feedback in cells, locale formula notation.
-- Narrow layout: the shared layout turns the sheet list into a drawer; the
-  settings panel has no mobile drawer of its own yet (it hides, toggle reopens).
+- No app registration (route, rail tile) — chunk #2442. Storybook has a
+  temporary `sheets` route.
+- No YCSV load/save to Drive, no server collab, track changes or comments.
+- Wrap button shown but disabled (v1: wrap off). No sort/filter, no drag-reorder
+  of sheets, no validation feedback in cells.
+- Narrow layout: the settings panel has no mobile drawer yet.

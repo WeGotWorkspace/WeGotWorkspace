@@ -1,6 +1,7 @@
 /** UI copy for Sheets. One object so a translation layer can replace it later. */
 export const sheetsLabels = {
   appName: "Sheets",
+  untitled: "Untitled workbook",
   // Sheet navigation (left sidebar)
   sheetsSection: "Sheets",
   addSheet: "Add sheet",
@@ -35,16 +36,15 @@ export const sheetsLabels = {
   sheetName: "Name",
   sheetRef: "Reference",
   sheetRefDescription: "Used by formulas in other sheets.",
-  header: "First row is a header",
-  headerDescription: "Row 0 names the columns; data starts at row 1.",
   frozenRows: "Frozen rows",
-  frozenRowsDescription: "Stay in view while you scroll. Shared with everyone.",
+  frozenRowsDescription:
+    "Data rows that stay under the column names while you scroll. Shared with everyone.",
   tabColor: "Colour",
   columnName: "Name",
-  columnNameDescriptionHeader: "The header text. Formulas use it as the reference.",
-  columnNameDescription: "Display name of the column.",
+  columnNameDescription: "Display name above the column. Empty shows the reference.",
   columnRef: "Reference",
-  columnRefDescription: "Overrides the header text in formulas. Leave empty to use the name.",
+  columnRefDescription:
+    "The header text formulas use. Renaming it lands with the formula model (#2434).",
   columnType: "Type",
   decimals: "Decimals",
   decimalsAuto: "Automatic",
@@ -75,7 +75,7 @@ export const sheetsLabels = {
   wrapText: "Wrap text (comes later)",
   freeze: "Freeze rows",
   freezeNone: "No frozen rows",
-  freezeHeader: "Freeze header row",
+  freezeFirstRow: "Freeze first row",
   freezeToRow: (row: number) => `Freeze up to row ${row}`,
   insert: "Insert",
   insertRowAbove: "Row above",
@@ -103,6 +103,17 @@ export const sheetsLabels = {
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;
+
+export const COLUMN_TYPES = [
+  "string",
+  "number",
+  "currency",
+  "percent",
+  "date",
+  "time",
+  "datetime",
+  "boolean",
+] as const;
 
 export const COLUMN_TYPE_LABELS = {
   string: "Text",

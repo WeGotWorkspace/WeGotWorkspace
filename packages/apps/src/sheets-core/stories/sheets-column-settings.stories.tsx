@@ -1,18 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { updateColumns } from "@/sheets-core/src/model/ops";
 import { SheetsColumnSettings } from "@/sheets-core/src/sheets-column-settings";
 import { SheetsStoryScope, useMockSheetState } from "./sheets-story-scope";
 
 function SheetsColumnSettingsHarness({ col = 3 }: { col?: number }) {
-  const { source, sheet } = useMockSheetState(10);
-  const column = sheet.columns[col]!;
+  const { doc, view } = useMockSheetState(10);
+  const column = view.columns[col]!;
   return (
     <SheetsStoryScope className="w-[24rem] p-4">
       <div className="flex flex-col">
         <SheetsColumnSettings
           column={column}
-          hasHeader={sheet.header}
-          onChange={(patch) => source.updateColumn(sheet.id, column.id, patch)}
+          onChange={(patch) => updateColumns({ doc, id: view.id }, [column.colId], patch)}
         />
       </div>
     </SheetsStoryScope>

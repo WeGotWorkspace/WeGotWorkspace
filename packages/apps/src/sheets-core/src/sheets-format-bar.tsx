@@ -16,9 +16,9 @@ import {
 import { Button, IconButton } from "@/button/src/button";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
-import { COLUMN_TYPES } from "@/sheets-core/src/model/workbook-types";
 import {
   COLUMN_TYPE_LABELS,
+  COLUMN_TYPES,
   sheetsLabels,
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
@@ -27,8 +27,6 @@ import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sh
 export type SheetsFormatBarProps = {
   state: SheetsFormatState;
   commands: SheetsCommands;
-  /** Whether the sheet has a header row (row 0); "Freeze header row" needs one. */
-  hasHeader: boolean;
   labels?: SheetsLabels;
 };
 
@@ -38,15 +36,9 @@ const SIZE = "lg" as const;
  * The Docs format pill with spreadsheet commands: number format, percent, decimals,
  * bold / italic, alignment, wrap (off in v1), freeze rows, insert and delete.
  */
-export function SheetsFormatBar({
-  state,
-  commands,
-  hasHeader,
-  labels = sheetsLabels,
-}: SheetsFormatBarProps) {
+export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
   const numeric = ["number", "currency", "percent"].includes(type);
-  const headerRows = hasHeader ? 1 : 0;
 
   const typeItems: DropdownMenuEntry[] = COLUMN_TYPES.map((value) => ({
     id: value,
@@ -55,6 +47,7 @@ export function SheetsFormatBar({
     onClick: () => commands.setType(value),
   }));
 
+  // The column header row always stays on top; frozen rows are data rows under it.
   const freezeItems: DropdownMenuEntry[] = [
     {
       id: "none",
@@ -62,21 +55,18 @@ export function SheetsFormatBar({
       checked: state.frozenRows === 0,
       onClick: () => commands.freezeRows(0),
     },
-    ...(hasHeader
-      ? [
-          {
-            id: "header",
-            label: labels.freezeHeader,
-            checked: state.frozenRows === 1,
-            onClick: () => commands.freezeRows(1),
-          },
-        ]
-      : []),
+    {
+      id: "first",
+      label: labels.freezeFirstRow,
+      checked: state.frozenRows === 1,
+      onClick: () => commands.freezeRows(1),
+    },
     {
       id: "to-row",
-      label: labels.freezeToRow(state.activeRow),
-      checked: state.frozenRows === state.activeRow + headerRows,
-      onClick: () => commands.freezeRows(state.activeRow + headerRows),
+      label: labels.freezeToRow(state.activeRow + 1),
+      checked: state.activeRow > 0 && state.frozenRows === state.activeRow + 1,
+      disabled: state.activeRow === 0,
+      onClick: () => commands.freezeRows(state.activeRow + 1),
     },
   ];
 

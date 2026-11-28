@@ -1,168 +1,938 @@
-@import "../../../styles.css" reference;
-
 /*
- * The sheet grid. Tokens come from the workspace (`.sheets-workspace`); the grid adds
- * its own few as variables so a parent can retune them. The paper is the Docs letter
- * (`--paper-sheet-*`), the selection the suite's brand-blue wash.
+ * Spike 6 grid on suite tokens. The spike's own light/dark palette is gone: every colour
+ * comes from the workspace ladder, so the grid follows the theme and the app's scope.
+ * Selection = brand blue (`--scheme-selection`), like a selected list row.
  */
-.sheet-grid {
-  --sheet-grid-row-height: 28px;
-  --sheet-grid-header-height: 32px;
-  --sheet-grid-row-header-width: 56px;
-  --sheet-grid-line: color-mix(in oklch, var(--workspace-foreground) 9%, transparent);
-  --sheet-grid-header-bg: color-mix(
+.sx-root {
+  --sx-bg: var(--paper-sheet-bg, var(--workspace-surface));
+  --sx-fg: var(--workspace-foreground);
+  --sx-muted: var(--muted-foreground);
+  --sx-head-bg: color-mix(in oklab, var(--workspace-foreground) 3%, var(--sx-bg));
+  --sx-head-sel-bg: color-mix(
     in oklab,
-    var(--workspace-foreground) 4%,
-    var(--sheet-grid-paper)
+    var(--scheme-selection) var(--scheme-selection-strength),
+    var(--sx-head-bg)
   );
-  --sheet-grid-header-color: color-mix(in oklab, var(--workspace-foreground) 72%, transparent);
-  --sheet-grid-paper: var(--sheet-grid-paper-override, var(--background, white));
-  --sheet-grid-active-ring: var(--workspace-selected-mark-border);
-  --sheet-grid-range-bg: var(--workspace-selected-background);
-  --sheet-grid-frozen-edge: color-mix(in oklch, var(--workspace-foreground) 22%, transparent);
-  @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
-  color: var(--workspace-foreground);
-  background-color: var(--sheet-grid-paper);
+  --sx-head-sel-fg: var(--workspace-foreground);
+  --sx-line: var(--workspace-divider-color);
+  --sx-line-strong: color-mix(in oklch, var(--workspace-foreground) 14%, transparent);
+  --sx-brand: var(--workspace-selected-mark-background);
+  --sx-sel-fill: color-mix(
+    in oklab,
+    var(--scheme-selection) var(--scheme-selection-strength),
+    transparent
+  );
+  --sx-error: var(--color-error-text);
+  --sx-popover-bg: var(--popover);
+  --sx-popover-shadow: var(--control-shadow);
+  --sx-hover: var(--workspace-ghost-hover-background);
+  --sx-row-h: 28px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--sx-fg);
+  background: var(--sx-bg);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
 }
 
-.sheet-grid__scroller {
-  @apply relative min-h-0 flex-1 overflow-auto;
-  overscroll-behavior: contain;
+/* Spec §3.3.1 styles from the column def or a cell override. */
+.sx-cell.is-bold {
+  font-weight: 600;
+}
+.sx-cell.is-italic {
+  font-style: italic;
+}
+.sx-cell.is-align-left {
+  text-align: left;
+  justify-content: flex-start;
+}
+.sx-cell.is-align-center {
+  text-align: center;
+  justify-content: center;
+}
+.sx-cell.is-align-right {
+  text-align: right;
+  justify-content: flex-end;
 }
 
-.sheet-grid__canvas {
-  @apply relative;
+.sheet-grid-context-menu__kbd {
+  font: inherit;
+  color: var(--muted-foreground);
 }
 
-.sheet-grid__sticky {
-  @apply sticky top-0 z-20;
-  background-color: var(--sheet-grid-paper);
-  box-shadow: 0 1px 0 var(--sheet-grid-frozen-edge);
+.sx-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--sx-line);
 }
 
-.sheet-grid__header-row {
-  @apply relative;
-  height: var(--sheet-grid-header-height);
+.sx-namebox {
+  min-width: 96px;
+  padding: 0 8px;
+  height: 28px;
+  line-height: 28px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 0.375rem;
+  color: var(--sx-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.sheet-grid__corner {
-  @apply sticky left-0 z-10 block;
-  width: var(--sheet-grid-row-header-width);
-  height: var(--sheet-grid-header-height);
-  background-color: var(--sheet-grid-header-bg);
-  border-inline-end: 1px solid var(--sheet-grid-line);
-  border-block-end: 1px solid var(--sheet-grid-line);
+.sx-fx {
+  color: var(--sx-muted);
+  font-style: italic;
+  user-select: none;
 }
 
-.sheet-grid__col-header {
-  @apply absolute top-0 flex cursor-default select-none items-center px-2 text-[0.8125rem] font-semibold;
-  height: var(--sheet-grid-header-height);
-  color: var(--workspace-foreground);
-  background-color: var(--sheet-grid-header-bg);
-  border-inline-end: 1px solid var(--sheet-grid-line);
-  border-block-end: 1px solid var(--sheet-grid-line);
+.sx-bar-input {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 0.375rem;
+  background: var(--sx-bg);
+  color: var(--sx-fg);
+  font: inherit;
+  min-width: 0;
 }
 
-.sheet-grid__col-header-text {
-  @apply truncate;
+.sx-bar-input:focus {
+  outline: 2px solid var(--sx-brand);
+  outline-offset: -1px;
 }
 
-.sheet-grid__col-header--active {
-  background-color: color-mix(in oklab, var(--scheme-selection) 10%, var(--sheet-grid-header-bg));
-  box-shadow: inset 0 -2px 0 var(--sheet-grid-active-ring);
+.sx-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.sheet-grid__col-header--selected {
-  background-color: color-mix(in oklab, var(--scheme-selection) 22%, var(--sheet-grid-header-bg));
+.sx-corner,
+.sx-colheads,
+.sx-rowheads,
+.sx-frozen,
+.sx-frozen-rowheads,
+.sx-scroller {
+  position: absolute;
 }
 
-.sheet-grid__body {
-  @apply relative;
-}
-
-.sheet-grid__row {
-  @apply relative;
-  height: var(--sheet-grid-row-height);
-}
-
-.sheet-grid__row--body {
-  @apply absolute left-0 top-0;
-  will-change: transform;
-}
-
-.sheet-grid__row-header {
-  @apply sticky left-0 z-10 flex cursor-default select-none items-center justify-end pe-2 text-xs tabular-nums;
-  width: var(--sheet-grid-row-header-width);
-  height: var(--sheet-grid-row-height);
-  color: var(--sheet-grid-header-color);
-  background-color: var(--sheet-grid-header-bg);
-  border-inline-end: 1px solid var(--sheet-grid-line);
-  border-block-end: 1px solid var(--sheet-grid-line);
-}
-
-.sheet-grid__row-header--active {
-  color: var(--workspace-foreground);
-  background-color: color-mix(in oklab, var(--scheme-selection) 10%, var(--sheet-grid-header-bg));
-  box-shadow: inset -2px 0 0 var(--sheet-grid-active-ring);
-}
-
-.sheet-grid__cell {
-  @apply absolute top-0 flex items-center overflow-hidden px-2 text-sm tabular-nums outline-none;
-  height: var(--sheet-grid-row-height);
-  border-inline-end: 1px solid var(--sheet-grid-line);
-  border-block-end: 1px solid var(--sheet-grid-line);
+.sx-corner {
+  left: 0;
+  top: 0;
+  background: var(--sx-head-bg);
+  border-right: 1px solid var(--sx-line-strong);
+  border-bottom: 1px solid var(--sx-line-strong);
+  box-sizing: border-box;
+  z-index: 4;
   cursor: cell;
 }
 
-.sheet-grid__cell[data-align="right"] {
-  @apply justify-end;
+.sx-colheads,
+.sx-frozen {
+  right: 0;
+  overflow: hidden;
 }
 
-.sheet-grid__cell[data-align="center"] {
-  @apply justify-center;
+.sx-colheads {
+  top: 0;
+  background: var(--sx-head-bg);
+  border-bottom: 1px solid var(--sx-line-strong);
+  box-sizing: border-box;
+  z-index: 3;
 }
 
-.sheet-grid__cell-text {
-  @apply truncate whitespace-pre;
+.sx-rowheads,
+.sx-frozen-rowheads {
+  left: 0;
+  overflow: hidden;
+  background: var(--sx-head-bg);
+  border-right: 1px solid var(--sx-line-strong);
+  box-sizing: border-box;
+  z-index: 3;
 }
 
-.sheet-grid__cell--bold {
-  @apply font-semibold;
+.sx-rowheads {
+  bottom: 0;
 }
 
-.sheet-grid__cell--italic {
-  @apply italic;
+.sx-frozen {
+  z-index: 2;
+  background: var(--sx-bg);
+  border-bottom: 2px solid var(--sx-line-strong);
+  box-sizing: border-box;
 }
 
-.sheet-grid__cell--error {
-  color: var(--color-error);
+.sx-frozen-rowheads {
+  border-bottom: 2px solid var(--sx-line-strong);
 }
 
-.sheet-grid__cell--selected {
-  background-color: var(--sheet-grid-range-bg);
+.sx-scroller {
+  right: 0;
+  bottom: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
-.sheet-grid__cell--active {
-  @apply z-[1];
-  box-shadow: inset 0 0 0 2px var(--sheet-grid-active-ring);
+.sx-layer {
+  position: relative;
 }
 
-.sheet-grid__cell--active.sheet-grid__cell--selected {
-  background-color: var(--sheet-grid-paper);
+.sx-colhead,
+.sx-rowhead {
+  position: absolute;
+  box-sizing: border-box;
+  color: var(--sx-muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
 }
 
-.sheet-grid__cell--active:focus-visible {
+.sx-colhead {
+  top: 0;
+  border-right: 1px solid var(--sx-line);
+  padding: 0 10px;
+  font-weight: 500;
+  color: var(--sx-fg);
+  justify-content: flex-start;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sx-colhead .sx-ref {
+  color: var(--sx-muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.sx-rowhead {
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid var(--sx-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.sx-colhead.is-sel,
+.sx-rowhead.is-sel {
+  background: var(--sx-head-sel-bg);
+  color: var(--sx-head-sel-fg);
+}
+
+.sx-colhead.is-whole,
+.sx-rowhead.is-whole {
+  background: var(--sx-brand);
+  color: #fff;
+}
+
+.sx-colhead.is-whole .sx-ref {
+  color: rgb(255 255 255 / 0.8);
+}
+
+.sx-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.sx-resize:hover,
+.sx-resize.is-active {
+  background: linear-gradient(
+    to right,
+    transparent 3px,
+    var(--sx-brand) 3px,
+    var(--sx-brand) 5px,
+    transparent 5px
+  );
+}
+
+.sx-row {
+  position: absolute;
+  left: 0;
+}
+
+.sx-cell {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: var(--sx-row-h);
+  line-height: calc(var(--sx-row-h) - 1px);
+  padding: 0 8px;
+  border-right: 1px solid var(--sx-line);
+  border-bottom: 1px solid var(--sx-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: cell;
+}
+
+.sx-cell.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sx-cell.is-error {
+  color: var(--sx-error);
+  text-align: center;
+}
+
+.sx-cell[aria-selected="true"]:not(.is-active) {
+  background: var(--sx-sel-fill);
+}
+
+/* Overlay: drawn from geometry, not from rendered cells. */
+.sx-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sx-o {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.sx-o-range {
+  border: 1px solid var(--sx-brand);
+}
+
+.sx-o-active {
+  border: 2px solid var(--sx-brand);
+}
+
+.sx-o-fill-preview {
+  border: 1px dashed var(--sx-fg);
+}
+
+.sx-o-ants {
+  border: 2px dashed var(--sx-brand);
+  animation: sx-ants 0.6s linear infinite;
+}
+
+@keyframes sx-ants {
+  50% {
+    border-color: transparent;
+  }
+}
+
+.sx-o-ref {
+  border: 2px solid currentColor;
+}
+
+.sx-o-ref::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.08;
+}
+
+.sx-o-peer {
+  border: 2px solid currentColor;
+}
+
+.sx-o-peer-range {
+  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.sx-o-peer-label {
+  position: absolute;
+  top: -16px;
+  right: -2px;
+  font-size: 10px;
+  line-height: 14px;
+  color: #fff;
+  padding: 0 4px;
+  border-radius: 3px 3px 0 0;
+  white-space: nowrap;
+}
+
+.sx-o-drop {
+  background: var(--sx-brand);
+}
+
+.sx-fill-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--sx-brand);
+  border: 1px solid var(--sx-bg);
+  box-sizing: content-box;
+  cursor: crosshair;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.sx-fill-handle::before {
+  /* A bigger hit area than the dot, more so for fingers. */
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+@media (pointer: coarse) {
+  .sx-fill-handle {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+
+  .sx-fill-handle::before {
+    inset: -12px;
+  }
+}
+
+/* The one input: focus holder in navigation, the editor while editing. */
+.sx-input-wrap {
+  position: absolute;
+  z-index: 5;
+}
+
+.sx-input-wrap.is-nav {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sx-input-wrap.is-editing {
+  background: var(--sx-bg);
   box-shadow:
-    inset 0 0 0 2px var(--sheet-grid-active-ring),
-    inset 0 0 0 4px color-mix(in oklab, var(--sheet-grid-active-ring) 25%, transparent);
+    0 0 0 2px var(--sx-brand),
+    0 4px 12px rgb(0 0 0 / 0.12);
 }
 
-.sheet-grid__editor {
-  @apply absolute inset-0 h-full w-full border-0 px-2 text-sm outline-none;
-  color: var(--workspace-foreground);
-  background-color: var(--sheet-grid-paper);
+.sx-mirror,
+.sx-input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 0 7px;
+  font: inherit;
+  line-height: calc(var(--sx-row-h) - 2px);
+  white-space: pre;
+  letter-spacing: normal;
+}
+
+.sx-mirror {
+  overflow: hidden;
+  color: var(--sx-fg);
+}
+
+.sx-input {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--sx-fg);
+  caret-color: var(--sx-fg);
+}
+
+.sx-input.is-formula {
+  color: transparent;
+}
+
+.sx-input-wrap.is-nav .sx-input {
+  caret-color: transparent;
+}
+
+.sx-t-fn {
+  color: var(--sx-fg);
+  font-weight: 600;
+}
+
+.sx-t-num {
+  color: color-mix(in oklab, #1c7ed6 70%, var(--workspace-foreground));
+}
+
+.sx-t-str {
+  color: color-mix(in oklab, #2b8a3e 70%, var(--workspace-foreground));
+}
+
+.sx-t-op {
+  color: var(--sx-muted);
+}
+
+.sx-t-err,
+.sx-t-name-unknown {
+  color: var(--sx-error);
+  text-decoration: wavy underline;
+  text-underline-offset: 3px;
+}
+
+.sx-t-name {
+  color: color-mix(in oklab, #9c36b5 70%, var(--workspace-foreground));
+}
+
+.sx-popover {
+  position: absolute;
+  z-index: 10;
+  background: var(--sx-popover-bg);
+  color: var(--sx-fg);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 0.5rem;
+  box-shadow: var(--sx-popover-shadow);
+  padding: 4px;
+  min-width: 220px;
+  max-width: 360px;
+}
+
+.sx-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 0.375rem;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.sx-option[aria-selected="true"] {
+  background: var(--sx-sel-fill);
+}
+
+.sx-option-kind {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--sx-muted);
+  width: 2.2em;
+  flex: none;
+}
+
+.sx-option-label {
+  font-weight: 500;
+}
+
+.sx-option-detail {
+  color: var(--sx-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.sx-sig {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.sx-sig b {
+  color: var(--sx-brand);
+}
+
+.sx-sig-summary {
+  color: var(--sx-muted);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.sx-menu {
+  position: fixed;
+  min-width: 240px;
+}
+
+.sx-menuitem {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 6px 10px;
+  border-radius: 0.375rem;
+  cursor: default;
+  outline: none;
+}
+
+.sx-menuitem:focus,
+.sx-menuitem:hover {
+  background: var(--sx-hover);
+}
+
+.sx-menuitem[aria-disabled="true"] {
+  color: var(--sx-muted);
+}
+
+.sx-menuitem kbd {
+  font: inherit;
+  color: var(--sx-muted);
+}
+
+.sx-menusep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--sx-line);
+}
+
+.sx-status {
+  display: flex;
+  gap: 16px;
+  justify-content: flex-end;
+  padding: 4px 12px;
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-muted);
+  font-size: 12px;
+  min-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sx-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  background: var(--sx-fg);
+  color: var(--sx-bg);
+  padding: 6px 12px;
+  border-radius: 0.375rem;
+  z-index: 20;
+}
+
+.sx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- spike 8: accessibility ---------------------------------------------- */
+/* Cell focus model: the focused cell is an empty editing host; its value is drawn here. */
+.sx-cell.is-host {
+  outline: none;
+  caret-color: transparent;
+  cursor: cell;
+}
+.sx-cell.is-host::before {
+  content: attr(data-text);
+}
+.sx-cell.is-host.is-composing::before {
+  content: none;
+}
+.sx-cell.is-host.is-composing {
+  caret-color: auto;
+  background: var(--sx-bg);
+  z-index: 3;
+}
+.sx-root:has(.sx-cell.is-host:focus-visible) .sx-o-active {
   box-shadow:
-    inset 0 0 0 2px var(--sheet-grid-active-ring),
-    0 2px 10px rgb(0 0 0 / 0.12);
-  font-family: inherit;
+    0 0 0 1px var(--sx-bg),
+    0 0 0 3px var(--sx-brand);
+}
+input.sx-namebox {
+  font: inherit;
+  background: transparent;
+  width: 120px;
+  color: inherit;
+  min-width: 0;
+}
+input.sx-namebox:focus {
+  outline: 2px solid var(--sx-brand);
+  outline-offset: -2px;
+}
+.sx-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.2);
+  display: grid;
+  place-items: center;
+  z-index: 50;
+}
+.sx-dialog {
+  background: var(--sx-bg);
+  color: inherit;
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 280px;
+  box-shadow: var(--control-shadow);
+}
+.sx-dialog-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+.sx-dialog-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.sx-dialog-row input {
+  width: 90px;
+}
+.sx-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Spike 8: the ref under a column name failed 4.5:1 on the selected-column tint (axe). */
+.sx-colhead .sx-ref {
+  color: var(--sx-muted);
+}
+.sx-option-kind,
+.sx-option-detail {
+  color: var(--sx-muted);
+}
+
+/* ---------------------------------------------------------------------------
+ * Spike 7: touch. Everything below only changes how the same grid looks and
+ * reacts under a finger; geometry still comes from widths × row height.
+ * ------------------------------------------------------------------------- */
+
+/* Native panning (with momentum) stays on; pinch is the grid's own zoom. */
+.sx-scroller {
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sx-cell {
+  font-size: calc(13px * var(--sx-zoom, 1));
+}
+
+/* Variant B range handles: a knob on the corner, a 44 px hit area around it. */
+.sx-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 2;
+}
+
+.sx-handle::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 13px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sx-brand);
+  border: 2px solid var(--sx-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+
+.sx-fill-handle.is-fill-mode {
+  border-radius: 3px;
+  width: 16px !important;
+  height: 16px !important;
+  margin: -1px 0 0 -1px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sx-brand) 30%, transparent);
+}
+
+.sx-input-wrap.is-bar-edit {
+  pointer-events: none;
+}
+
+.sx-popover {
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+
+/* Docked editor (phone): formula bar + symbol strip pinned above the keyboard. */
+.sx-dock {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--sx-head-bg);
+  border-top: 1px solid var(--sx-line-strong);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+}
+
+.sx-dock .sx-bar {
+  height: 48px;
+  box-sizing: border-box;
+  border-bottom: 0;
+  padding: 6px 6px;
+  gap: 6px;
+}
+
+.sx-dock .sx-bar-input {
+  height: 36px;
+}
+
+.sx-dock .sx-fx {
+  display: none;
+}
+
+.sx-dock-sig {
+  height: 26px;
+  line-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sx-muted);
+}
+
+.sx-dock-sig b {
+  color: var(--sx-brand);
+}
+
+.sx-dock-keys {
+  height: 48px;
+  display: flex;
+  gap: 4px;
+  padding: 2px 6px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sx-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 1px solid var(--sx-line-strong);
+  background: var(--sx-bg);
+  font-size: 15px;
+}
+
+.sx-chip[aria-selected="true"] {
+  border-color: var(--sx-brand);
+  background: var(--sx-sel-fill);
+}
+
+.sx-dock-key,
+.sx-dock-btn {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 0.375rem;
+  background: var(--sx-bg);
+  color: var(--sx-fg);
+  font:
+    500 16px/1 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  touch-action: manipulation;
+}
+
+.sx-dock-btn.is-primary {
+  background: var(--sx-brand);
+  border-color: var(--sx-brand);
+  color: #fff;
+}
+
+/* Variant B callout: the iOS-style edit menu next to the selection. */
+.sx-callout {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #27272a;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+}
+
+.sx-callout button {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid #3f3f46;
+  background: transparent;
+  color: #fafafa;
+  font:
+    500 15px system-ui,
+    -apple-system,
+    sans-serif;
+  touch-action: manipulation;
+}
+
+.sx-callout button:last-child {
+  border-right: 0;
+}
+
+@media (pointer: coarse) {
+  /* iOS zooms the page into any focused input under 16 px. */
+  .sx-input,
+  .sx-mirror,
+  .sx-bar-input {
+    font-size: 16px;
+  }
+
+  .sx-cell {
+    font-size: calc(15px * var(--sx-zoom, 1));
+  }
+
+  .sx-option {
+    min-height: 44px;
+    align-items: center;
+    padding: 0 10px;
+  }
+
+  .sx-menu {
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+  }
+
+  .sx-menuitem {
+    min-height: 44px;
+    align-items: center;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+
+  .sx-menuitem kbd {
+    display: none;
+  }
+
+  /* A finger on a header pans; only a selected column offers a resize grip. */
+  .sx-resize {
+    display: none;
+  }
+
+  .sx-resize.is-grip {
+    display: block;
+    width: 28px;
+    margin-left: -14px;
+    background: linear-gradient(
+      to right,
+      transparent 12px,
+      var(--sx-bg) 12px,
+      var(--sx-bg) 16px,
+      transparent 16px
+    );
+  }
+
+  .sx-resize.is-grip::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    top: 7px;
+    width: 8px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--sx-bg);
+    border: 1px solid var(--sx-brand);
+    box-sizing: border-box;
+  }
+
+  .sx-namebox {
+    min-width: 0;
+  }
 }

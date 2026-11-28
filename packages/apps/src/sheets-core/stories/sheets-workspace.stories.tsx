@@ -1,17 +1,27 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
-import { useMockSource } from "./sheets-story-scope";
+import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
+import { fileCells, useMockDoc } from "./sheets-story-scope";
+
+declare global {
+  interface Window {
+    __workspaceDoc?: import("yjs").Doc;
+  }
+}
 
 function SheetsWorkspaceHarness({
   rowCount = 3000,
   settingsOpen = true,
+  engine = "main",
 }: {
   rowCount?: number;
   settingsOpen?: boolean;
+  engine?: "main" | "worker";
 }) {
-  const source = useMockSource(rowCount);
-  return <SheetsWorkspace source={source} defaultSettingsOpen={settingsOpen} locale="nl-NL" />;
+  const doc = useMockDoc(rowCount);
+  window.__workspaceDoc = doc;
+  return <SheetsWorkspace doc={doc} defaultSettingsOpen={settingsOpen} engine={engine} />;
 }
 
 const meta = {
@@ -29,6 +39,9 @@ export const Default: Story = {};
 /** Settings panel closed: the grid takes the full width. */
 export const SettingsClosed: Story = { args: { settingsOpen: false } };
 
+/** Formulas in a worker replica (spike 4 engine); literals still paint at once. */
+export const WorkerEngine: Story = { args: { engine: "worker" } };
+
 /** Switch sheet in the left sidebar: the grid and the settings follow. */
 export const SwitchSheet: Story = {
   play: async ({ canvasElement }) => {
@@ -37,9 +50,9 @@ export const SwitchSheet: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("grid", { name: "Kwartalen sheet" })).toBeInTheDocument(),
     );
-    await expect(canvas.getByRole("columnheader", { name: "omzet" })).toBeInTheDocument();
-    // Totals row: =SUM(omzet1:omzet4) evaluated by the mock values.
-    await expect(canvas.getByText("Totaal")).toBeInTheDocument();
+    await expect(canvas.getByRole("columnheader", { name: /omzet/ })).toBeInTheDocument();
+    // Totals row: =SUM(omzet1:omzet4) from the engine.
+    await expectCellText(canvasElement, 4, 1, /209\.350/);
   },
 };
 
@@ -47,20 +60,15 @@ export const SwitchSheet: Story = {
 export const SelectAndEdit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const grid = await canvas.findByRole("grid", { name: "Producten sheet" });
-    const cell = within(grid)
-      .getAllByRole("gridcell")
-      .find((el) => el.dataset.cell === "2:0")!;
-    await userEvent.click(cell);
-    await expect(canvas.getByRole("textbox", { name: "Cell name" })).toHaveValue("product2");
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 1, 0);
+    await waitFor(() => expect(nameBox(canvasElement).value).toBe("product2"));
     await userEvent.keyboard("{Enter}");
-    const editor = await canvas.findByRole("textbox", { name: "Edit product2" });
-    await userEvent.clear(editor);
-    await userEvent.type(editor, "Peren{Enter}");
-    await waitFor(() =>
-      expect(canvas.getByRole("textbox", { name: "Cell name" })).toHaveValue("product3"),
-    );
-    await expect(within(grid).getByText("Peren")).toBeInTheDocument();
+    const input = await canvas.findByTestId("cell-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Peren{Enter}");
+    await waitFor(() => expect(nameBox(canvasElement).value).toBe("product3"));
+    await expectCellText(canvasElement, 1, 0, "Peren");
   },
 };
 
@@ -68,16 +76,50 @@ export const SelectAndEdit: Story = {
 export const ChangeColumnFormat: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const grid = await canvas.findByRole("grid", { name: "Producten sheet" });
-    const btw = within(grid)
-      .getAllByRole("gridcell")
-      .find((el) => el.dataset.cell === "1:4")!;
-    await userEvent.click(btw);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    // Go by name: in a narrow test viewport column 5 can sit under the settings panel.
+    await userEvent.clear(nameBox(canvasElement));
+    await userEvent.type(nameBox(canvasElement), "btw1{Enter}");
     const panel = canvas.getByRole("complementary", { name: "Settings" });
-    await expect(within(panel).getByText("Column “btw”")).toBeInTheDocument();
+    await waitFor(() => expect(within(panel).getByText("Column “btw”")).toBeInTheDocument());
+    await expect(cellAt(canvasElement, 0, 4)?.getAttribute("data-text") ?? "").toMatch(/%$/);
     await userEvent.click(within(panel).getByRole("combobox", { name: "Type" }));
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await body.findByRole("option", { name: "Number" }));
-    await waitFor(() => expect(btw.textContent).toMatch(/^0,(09|21)$/));
+    await expectCellText(canvasElement, 0, 4, /^0\.(09|21)$/);
+  },
+};
+
+/** Bold from the format bar lands on the selected cell as an override; ⌘/Ctrl+Z takes it back. */
+export const BoldFromFormatBar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Bold" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveClass("is-bold"));
+    await expect(canvas.getByRole("button", { name: "Bold" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The format bar wrote one "local" transaction: the grid's undo takes it back.
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).not.toHaveClass("is-bold"));
+  },
+};
+
+/** Insert a row from the format bar: the sheet grows by one and the file follows. */
+export const InsertRowFromFormatBar: Story = {
+  args: { rowCount: 20 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 1, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Insert" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Row above" }));
+    await waitFor(() => expect(fileCells(window.__workspaceDoc!).length).toBe(21));
+    await expect(fileCells(window.__workspaceDoc!)[1]?.join("")).toBe("");
   },
 };

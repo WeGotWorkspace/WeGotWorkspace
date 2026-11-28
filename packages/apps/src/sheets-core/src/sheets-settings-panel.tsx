@@ -1,24 +1,40 @@
 import { BookOpen, Table2 } from "lucide-react";
 import { SidebarPanel } from "@/sidebar-panel/src/sidebar-panel";
-import type { ColumnPatch, SheetPatch } from "@/sheets-core/src/model/workbook-source";
-import type { Sheet, SheetColumn, WorkbookMeta } from "@/sheets-core/src/model/workbook-types";
+import type { ColumnPatch } from "@/sheets-core/src/model/ops";
+import type { SheetColumn } from "@/sheets-core/src/model/view";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsColumnSettings } from "./sheets-column-settings";
-import {
-  SettingsSectionRow,
-  SettingsSelectRow,
-  SettingsSwitchRow,
-  SettingsTextRow,
-} from "./sheets-settings-fields";
+import { SettingsSectionRow, SettingsSelectRow, SettingsTextRow } from "./sheets-settings-fields";
 import "./sheets-settings-panel.css";
+
+/** Top-level frontmatter the panel edits (spec §3.1; the workbook title is `name`). */
+export type WorkbookMeta = {
+  title: string;
+  description?: string;
+  author?: string;
+  locale?: string;
+};
+export type SheetSettings = {
+  name: string;
+  ref: string;
+  frozenRows: number;
+  rowCount: number;
+  tabColor?: string;
+};
+export type SheetSettingsPatch = {
+  name?: string;
+  ref?: string;
+  frozenRows?: number;
+  tabColor?: string | undefined;
+};
 
 export type SheetsSettingsPanelProps = {
   meta: WorkbookMeta;
-  sheet: Sheet;
+  sheet: SheetSettings;
   /** Column of the active cell; its settings show at the bottom. */
   column: SheetColumn | undefined;
   onChangeMeta: (patch: Partial<WorkbookMeta>) => void;
-  onChangeSheet: (patch: SheetPatch) => void;
+  onChangeSheet: (patch: SheetSettingsPatch) => void;
   onChangeColumn: (colId: string, patch: ColumnPatch) => void;
   onClose: () => void;
   labels?: SheetsLabels;
@@ -37,7 +53,7 @@ const TAB_COLORS = [
 /**
  * Everything from the YCSV frontmatter, in the right-hand panel where Docs keeps its
  * review cards: the workbook (title, description, author, locale), the active sheet
- * (name, ref, header row, frozen rows, colour) and the selected column (type, format,
+ * (name, ref, frozen rows, colour) and the selected column (type, format,
  * validation). Changes autosave.
  */
 export function SheetsSettingsPanel({
@@ -50,7 +66,7 @@ export function SheetsSettingsPanel({
   onClose,
   labels = sheetsLabels,
 }: SheetsSettingsPanelProps) {
-  const frozenMax = sheet.rows.length + (sheet.header ? 1 : 0);
+  const frozenMax = sheet.rowCount;
   return (
     <SidebarPanel
       className="sheets-settings-panel"
@@ -97,12 +113,6 @@ export function SheetsSettingsPanel({
         value={sheet.ref}
         onCommit={(ref) => ref.trim() && onChangeSheet({ ref: ref.trim() })}
       />
-      <SettingsSwitchRow
-        label={labels.header}
-        description={labels.headerDescription}
-        checked={sheet.header}
-        onChange={(header) => onChangeSheet({ header })}
-      />
       <SettingsTextRow
         label={labels.frozenRows}
         description={labels.frozenRowsDescription}
@@ -124,8 +134,7 @@ export function SheetsSettingsPanel({
       {column ? (
         <SheetsColumnSettings
           column={column}
-          hasHeader={sheet.header}
-          onChange={(patch) => onChangeColumn(column.id, patch)}
+          onChange={(patch) => onChangeColumn(column.colId, patch)}
           labels={labels}
         />
       ) : (

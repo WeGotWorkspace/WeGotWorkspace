@@ -1,24 +1,31 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { addSheet, deleteSheet, moveSheet, setSheetField } from "@/sheets-core/src/model/ops";
 import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
-import { useWorkbook } from "@/sheets-core/src/model/workbook-source";
-import { SheetsStoryScope, useMockSource } from "./sheets-story-scope";
+import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import { SheetsStoryScope, useMockDoc } from "./sheets-story-scope";
 
 function SheetsSheetNavHarness() {
-  const source = useMockSource(20);
-  const workbook = useWorkbook(source);
-  const [active, setActive] = useState(workbook.sheets[0]!.id);
+  const doc = useMockDoc(20);
+  const { book } = useSheetsBook(doc);
+  const ids = book.sheetIds();
+  const [active, setActive] = useState(ids[0]!);
+  const sheets = ids.map((id) => {
+    const view = book.view(id);
+    const color = view?.meta.get("tab_color");
+    return { id, name: view?.name ?? id, tabColor: typeof color === "string" ? color : undefined };
+  });
   return (
     <SheetsStoryScope className="w-72 p-3">
       <SheetsSheetNav
-        sheets={workbook.sheets}
+        sheets={sheets}
         activeSheetId={active}
         onSelect={setActive}
-        onAdd={() => setActive(source.addSheet())}
-        onRename={(id, name) => source.updateSheet(id, { name })}
-        onMove={(id, to) => source.moveSheet(id, to)}
-        onDelete={(id) => source.deleteSheet(id)}
+        onAdd={() => setActive(addSheet(doc))}
+        onRename={(id, name) => setSheetField(doc, id, "name", name)}
+        onMove={(id, to) => moveSheet(doc, id, ids.filter((other) => other !== id)[to] ?? null)}
+        onDelete={(id) => deleteSheet(doc, id)}
       />
     </SheetsStoryScope>
   );
@@ -46,10 +53,10 @@ export const AddAndRename: Story = {
       "page",
     );
     await userEvent.click(canvas.getByRole("button", { name: "Add sheet" }));
-    const added = await canvas.findByRole("button", { name: "Sheet 4" });
+    const added = await canvas.findByRole("button", { name: "sheet4" });
     added.focus();
     await userEvent.keyboard("{F2}");
-    const field = await canvas.findByRole("textbox", { name: "Rename Sheet 4" });
+    const field = await canvas.findByRole("textbox", { name: "Rename sheet4" });
     await userEvent.clear(field);
     await userEvent.type(field, "Prognose{Enter}");
     await waitFor(() =>

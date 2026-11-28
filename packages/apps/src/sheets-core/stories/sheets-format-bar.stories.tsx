@@ -1,21 +1,17 @@
-import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { SheetsStoryScope, useMockSheetState } from "./sheets-story-scope";
 
 function SheetsFormatBarHarness({ col = 2 }: { col?: number }) {
-  const { sheet, state, commands, selection } = useMockSheetState(10);
-  const { select } = selection;
-  useEffect(() => select({ row: 1, col }), [col, select]);
-  const column = sheet.columns[selection.selection.active.col];
+  const { view, state, commands } = useMockSheetState(10, 0, { r: 1, c: col });
+  const column = view.columns[col];
   return (
     <SheetsStoryScope className="p-6">
       <div className="flex flex-col items-center gap-4">
-        <SheetsFormatBar state={state} commands={commands} hasHeader={sheet.header} />
+        <SheetsFormatBar state={state} commands={commands} />
         <p className="text-sm" data-testid="column-state">
-          {column?.name}: {column?.type}, {String(column?.format.maximumFractionDigits ?? "auto")}{" "}
-          decimals,
+          {column?.ref}: {column?.type}, {String(column?.maximumFractionDigits ?? "auto")} decimals,
           {state.style.bold ? " bold" : " regular"}
         </p>
       </div>
@@ -40,7 +36,7 @@ export const FormatCommands: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const state = canvas.getByTestId("column-state");
-    await waitFor(() => expect(state).toHaveTextContent("prijs: currency, 2 decimals"));
+    await waitFor(() => expect(state).toHaveTextContent("prijs: currency, auto decimals"));
     await userEvent.click(canvas.getByRole("button", { name: "More decimals" }));
     await waitFor(() => expect(state).toHaveTextContent("prijs: currency, 3 decimals"));
     await userEvent.click(canvas.getByRole("button", { name: "Format as percent" }));

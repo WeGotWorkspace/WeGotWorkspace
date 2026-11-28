@@ -1,79 +1,258 @@
+import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { SheetGrid } from "@/sheets-core/src/grid/sheet-grid";
-import { SheetsStoryScope, useMockSheetState } from "./sheets-story-scope";
+import type * as Y from "yjs";
+import { setLocalSheetPresence } from "@/sheets-core/src/collab/presence";
+import { SheetView } from "@/sheets-core/src/model/view";
+import { sheetIds } from "@/sheets-core/src/model/workbook";
+import {
+  cellAt,
+  centreOf,
+  clickCell,
+  drag,
+  expectCellText,
+  focusHolder,
+  MOD,
+  nameBox,
+} from "./sheet-play";
+import { bigSeed, EMPTY_SEED, MULTI_SEED, UX_SEED, wideSeed } from "./sheet-seeds";
+import {
+  fileCells,
+  SheetGridHarness,
+  useDocFromText,
+  useTwoUserSessions,
+  type SheetGridHarnessProps,
+} from "./sheets-story-scope";
 
-function SheetGridHarness({
-  rowCount = 3000,
-  sheetIndex = 0,
-}: {
-  rowCount?: number;
-  sheetIndex?: number;
-}) {
-  const { source, sheet, selection, editor, commands, focusRequest } = useMockSheetState(
-    rowCount,
-    sheetIndex,
-  );
+declare global {
+  interface Window {
+    __sheetDoc?: Y.Doc;
+  }
+}
+
+type DemoProps = Omit<SheetGridHarnessProps, "doc"> & { seed: string };
+
+function GridDemo({ seed, ...props }: DemoProps) {
+  const doc = useDocFromText(seed);
   return (
-    <SheetsStoryScope className="flex h-[100dvh] flex-col p-4">
-      <div className="sheets-workspace__paper paper-sheet">
-        <SheetGrid
-          sheet={sheet}
-          selection={selection}
-          editor={editor}
-          onClearRange={(range) => source.clearRange(sheet.id, range)}
-          onToggleStyle={commands.toggleStyle}
-          focusRequest={focusRequest}
-          locale="nl-NL"
-        />
-      </div>
-    </SheetsStoryScope>
+    <main className="flex h-dvh min-h-0 flex-col">
+      <SheetGridHarness doc={doc} onDoc={(d) => (window.__sheetDoc = d)} {...props} />
+    </main>
+  );
+}
+
+const PEOPLE = [
+  { id: "anna", name: "Anna", color: "#d6336c" },
+  { id: "ben", name: "Ben", color: "#2b8a3e" },
+];
+const CHRIS = { id: "chris", name: "Chris", color: "#e8590c" };
+
+/** Spike 6: two people on synced docs side by side, plus Chris who only walks around. */
+function TwoUsersDemo({ seed, remoteWindowMs }: { seed: string; remoteWindowMs?: number }) {
+  const { docs, awareness, bot } = useTwoUserSessions(seed);
+  useEffect(() => {
+    const doc = docs[0]!;
+    const sheetId = sheetIds(doc)[0]!;
+    const view = new SheetView(doc, sheetId);
+    const rid = (i: number) => view.rowIds[Math.min(i, view.rowIds.length - 1)]!;
+    const cid = (i: number) => view.colIds[Math.min(i, view.colIds.length - 1)]!;
+    const stops = [
+      [1, 2, 1, 2],
+      [1, 1, 3, 1],
+      [2, 0, 2, 0],
+      [5, 0, 5, 3],
+    ] as const;
+    let i = 0;
+    const step = () => {
+      const [r1, c1, r2, c2] = stops[i % stops.length]!;
+      bot.setLocalStateField("user", CHRIS);
+      setLocalSheetPresence(bot, {
+        sheetId,
+        active: { rowId: rid(r1), colId: cid(c1) },
+        ranges: [
+          { anchor: { rowId: rid(r1), colId: cid(c1) }, head: { rowId: rid(r2), colId: cid(c2) } },
+        ],
+        editing: false,
+      });
+      i += 1;
+    };
+    step();
+    const timer = window.setInterval(step, 1600);
+    return () => {
+      window.clearInterval(timer);
+      view.destroy();
+    };
+  }, [docs, bot]);
+  return (
+    <main className="grid h-dvh min-h-0 grid-cols-2 gap-2">
+      <h1 className="sr-only">Two people in one sheet</h1>
+      {docs.map((doc, i) => (
+        <section
+          key={PEOPLE[i]!.id}
+          aria-label={`${PEOPLE[i]!.name}'s screen`}
+          className="flex min-h-0 min-w-0 flex-col"
+        >
+          <SheetGridHarness
+            doc={doc}
+            awareness={awareness[i]}
+            user={PEOPLE[i]}
+            remoteWindowMs={remoteWindowMs}
+          />
+        </section>
+      ))}
+    </main>
   );
 }
 
 const meta = {
   title: "Features/Sheets/Grid",
-  component: SheetGridHarness,
+  component: GridDemo,
+  args: { seed: UX_SEED, focusModel: "cell", engine: "main", touchVariant: "b" },
+  argTypes: {
+    seed: { control: false },
+    focusModel: { control: "inline-radio", options: ["cell", "descendant"] },
+    engine: { control: "inline-radio", options: ["main", "worker"] },
+    touchVariant: { control: "inline-radio", options: ["a", "b"] },
+  },
   parameters: { layout: "fullscreen" },
-} satisfies Meta<typeof SheetGridHarness>;
+} satisfies Meta<typeof GridDemo>;
 
 export default meta;
-type Story = StoryObj<typeof SheetGridHarness>;
+type Story = StoryObj<typeof meta>;
 
-/** 3,000 rows, windowed in both directions; the header row is frozen. */
+/** Spike 6 seed: formulas, a totals row and two error cells. */
 export const Default: Story = {};
 
-/** A small sheet with formulas and a bold totals row. */
-export const Quarters: Story = { args: { sheetIndex: 1 } };
+/** One frozen data row under the column names. */
+export const FrozenRow: Story = {
+  args: { seed: bigSeed(200) },
+  play: async () => {
+    const doc = window.__sheetDoc!;
+    const view = new SheetView(doc, sheetIds(doc)[0]!);
+    doc.transact(() => view.meta.set("frozen_rows", 1), "local");
+    view.destroy();
+  },
+};
 
-/** 20,000 rows: the window keeps the DOM small. */
-export const LargeSheet: Story = { args: { rowCount: 20000 } };
-
-/** Arrows move, Shift+arrow grows the range, Enter edits, Escape cancels. */
-export const KeyboardEditing: Story = {
+/** 10,000 rows: about 30 render; select, jump to the end and the status sum still work. */
+export const TenThousandRows: Story = {
+  args: { seed: bigSeed(10_000) },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const first = canvas.getAllByRole("gridcell").find((el) => el.dataset.cell === "1:0")!;
-    await userEvent.click(first);
-    await expect(first).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
-    const moved = canvas.getAllByRole("gridcell").find((el) => el.dataset.cell === "2:1")!;
-    await waitFor(() => expect(moved).toHaveFocus());
-    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    await clickCell(canvasElement, 0, 2);
     await waitFor(() =>
-      expect(
-        canvas.getAllByRole("gridcell").filter((el) => el.getAttribute("aria-selected") === "true"),
-      ).toHaveLength(2),
+      expect(canvasElement.querySelectorAll('[role="row"]').length).toBeLessThan(80),
     );
+    focusHolder(canvasElement).focus();
+    await userEvent.keyboard(`{${MOD}>}{ArrowDown}{/${MOD}}`);
+    await waitFor(() => expect(nameBox(canvasElement).value).toBe("bedrag10000"));
+  },
+};
+
+/** Spike 8: 10,000 rows × 30 columns, rows and columns windowed. */
+export const Wide: Story = { args: { seed: wideSeed(10_000, 30) } };
+
+/** Spike 8: the one-input focus model (aria-activedescendant) instead of roving cell focus. */
+export const DescendantFocus: Story = { args: { focusModel: "descendant" } };
+
+/** An empty 4 × 20 sheet. */
+export const Empty: Story = { args: { seed: EMPTY_SEED } };
+
+/** Two sheets with cross-sheet refs; formulas evaluated in a worker. */
+export const CrossSheetWorker: Story = { args: { seed: MULTI_SEED, engine: "worker" } };
+
+/** Spike 6 multi-caret: two people side by side and a third walking around. */
+export const TwoUsers: Story = {
+  render: (args) => <TwoUsersDemo seed={args.seed} remoteWindowMs={1500} />,
+};
+
+/** Type over a cell, Enter commits and moves down; ⌘/Ctrl+Z undoes it (per-user undo). */
+export const TypeEnterUndo: Story = {
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 0, 0);
+    await waitFor(() => expect(nameBox(canvasElement).value).toBe("product1"));
     await userEvent.keyboard("{Enter}");
-    const input = await canvas.findByRole("textbox", { name: "Edit categorie2" });
-    await userEvent.type(input, "x{Escape}");
-    await waitFor(() => expect(canvas.queryByRole("textbox")).toBeNull());
-    await userEvent.keyboard("zuivel{Enter}");
-    await waitFor(() =>
-      expect(
-        canvas.getAllByRole("gridcell").find((el) => el.dataset.cell === "2:1"),
-      ).toHaveTextContent("zuivel"),
+    const input = await within(canvasElement).findByTestId("cell-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Peren{Enter}");
+    await expectCellText(canvasElement, 0, 0, "Peren");
+    await waitFor(() => expect(nameBox(canvasElement).value).toBe("product2"));
+    await expect(fileCells(window.__sheetDoc!)[0]?.[0]).toBe("Peren");
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await expectCellText(canvasElement, 0, 0, "Appels");
+  },
+};
+
+/** Spike 6 item 4: formula autocomplete, signature help and coloured refs. */
+export const FormulaAutocomplete: Story = {
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 0, 5);
+    await userEvent.keyboard("{Enter}");
+    const input = await within(canvasElement).findByTestId("cell-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "=SU");
+    const list = await within(canvasElement).findByTestId("autocomplete");
+    await expect(within(list).getAllByRole("option")[0]).toHaveTextContent("SUM");
+    await userEvent.keyboard("{Tab}");
+    await waitFor(() => expect(input).toHaveValue("=SUM("));
+    await userEvent.type(input, "aantal1:aantal4)");
+    await expect(canvasElement.querySelector(".sx-o-ref")).not.toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await expectCellText(canvasElement, 0, 5, "12");
+  },
+};
+
+/** Spike 6 item 3: drag the fill handle down; a number series continues. */
+export const FillHandle: Story = {
+  args: { seed: bigSeed(40) },
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 0, 0);
+    const handle = await within(canvasElement).findByTestId("fill-handle");
+    const target = cellAt(canvasElement, 3, 0)!;
+    // Select two cells first so the fill continues the series (1, 2 → 3, 4).
+    await clickCell(canvasElement, 1, 0, { shiftKey: true });
+    await drag(within(canvasElement).getByTestId("fill-handle") ?? handle, centreOf(target));
+    await waitFor(() => expect(fileCells(window.__sheetDoc!)[3]?.[0]).toBe("4"));
+  },
+};
+
+/** Spike 6 item 5: copy a range, paste it somewhere else (our TSV + HTML payload). */
+export const CopyPaste: Story = {
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 0, 0);
+    await clickCell(canvasElement, 1, 1, { shiftKey: true });
+    focusHolder(canvasElement).focus();
+    const data = new DataTransfer();
+    focusHolder(canvasElement).dispatchEvent(
+      new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: data }),
     );
+    await expect(data.getData("text/plain")).toBe("Appels\t6\nBrood\t2");
+    await clickCell(canvasElement, 2, 5);
+    focusHolder(canvasElement).dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }),
+    );
+    await waitFor(() => expect(fileCells(window.__sheetDoc!)[2]?.[5]).toBe("Appels"));
+  },
+};
+
+/** Spike 6 item 6: the row menu (suite dropdown at the pointer) inserts a row. */
+export const ContextMenuInsertRow: Story = {
+  play: async ({ canvasElement }) => {
+    const rowsBefore = fileCells(window.__sheetDoc!).length;
+    await clickCell(canvasElement, 1, 0);
+    const cell = cellAt(canvasElement, 1, 0)!;
+    const { x, y } = centreOf(cell);
+    cell.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    const item = await body.findByRole("menuitem", { name: /Insert 1 row above|Insert row above/ });
+    await userEvent.click(item);
+    await waitFor(() => expect(fileCells(window.__sheetDoc!).length).toBe(rowsBefore + 1));
   },
 };

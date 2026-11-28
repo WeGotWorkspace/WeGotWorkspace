@@ -1,16 +1,13 @@
 import { Columns3, ShieldCheck } from "lucide-react";
-import {
-  COLUMN_TYPES,
-  type ColumnType,
-  type DateStyle,
-  type SheetColumn,
-} from "@/sheets-core/src/model/workbook-types";
-import type { ColumnPatch } from "@/sheets-core/src/model/workbook-source";
+import type { ColumnPatch } from "@/sheets-core/src/model/ops";
+import type { ColumnValidation, SheetColumn } from "@/sheets-core/src/model/view";
 import {
   COLUMN_TYPE_LABELS,
+  COLUMN_TYPES,
   sheetsLabels,
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
+import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 import {
   parseOptionalNumber,
   SettingsSectionRow,
@@ -21,18 +18,18 @@ import {
 
 export type SheetsColumnSettingsProps = {
   column: SheetColumn;
-  /** Whether the sheet has a header row: the name is then the header text. */
-  hasHeader: boolean;
   onChange: (patch: ColumnPatch) => void;
   labels?: SheetsLabels;
 };
+
+type IntlStyle = NonNullable<SheetColumn["dateStyle"]>;
 
 const TYPE_OPTIONS = COLUMN_TYPES.map((value) => ({ value, label: COLUMN_TYPE_LABELS[value] }));
 const DIGIT_OPTIONS = [
   { value: "auto", label: sheetsLabels.decimalsAuto },
   ...Array.from({ length: 7 }, (_, digits) => ({ value: String(digits), label: String(digits) })),
 ] as const;
-const STYLE_OPTIONS: { value: DateStyle; label: string }[] = [
+const STYLE_OPTIONS: { value: IntlStyle; label: string }[] = [
   { value: "short", label: "Short" },
   { value: "medium", label: "Medium" },
   { value: "long", label: "Long" },
@@ -43,50 +40,71 @@ const CURRENCY_OPTIONS = ["EUR", "USD", "GBP", "CHF", "SEK", "DKK", "NOK", "PLN"
   label: code,
 }));
 
-/** The selected column's `columns[]` entry: name, ref, type, format and validation. */
+/** Drop empty validation fields so the column def stays minimal (spec: write only what is set). */
+function cleanValidation(next: ColumnValidation): ColumnValidation | undefined {
+  const out: ColumnValidation = {};
+  if (next.required) out.required = true;
+  const range = next.range ?? {};
+  const cleanRange: NonNullable<ColumnValidation["range"]> = {};
+  if (range.min !== undefined) cleanRange.min = range.min;
+  if (range.max !== undefined) cleanRange.max = range.max;
+  if (range.integer) cleanRange.integer = true;
+  if (Object.keys(cleanRange).length) out.range = cleanRange;
+  if (next.list && (typeof next.list === "string" || next.list.length)) out.list = next.list;
+  if (next.pattern) out.pattern = next.pattern;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The selected column's `columns[]` entry (spec §3.3): name, type, format and validation. */
 export function SheetsColumnSettings({
   column,
-  hasHeader,
   onChange,
   labels = sheetsLabels,
 }: SheetsColumnSettingsProps) {
-  const numeric =
-    column.type === "number" || column.type === "currency" || column.type === "percent";
-  const temporal = column.type === "date" || column.type === "datetime" || column.type === "time";
-  const digits = column.format.maximumFractionDigits;
-  const { validate } = column;
+  const type = column.type ?? "string";
+  const numeric = type === "number" || type === "currency" || type === "percent";
+  const temporal = type === "date" || type === "datetime" || type === "time";
+  const digits = column.maximumFractionDigits;
+  const validate = column.validate ?? {};
+  const range = validate.range ?? {};
+  const setValidation = (patch: ColumnValidation) =>
+    onChange({ rest: { validate: cleanValidation({ ...validate, ...patch }) } });
+  const title = column.name || column.ref;
 
   return (
     <>
-      <SettingsSectionRow
-        label={labels.columnSection(column.name)}
-        icon={<Columns3 aria-hidden />}
-      />
+      <SettingsSectionRow label={labels.columnSection(title)} icon={<Columns3 aria-hidden />} />
       <SettingsTextRow
         label={labels.columnName}
-        description={hasHeader ? labels.columnNameDescriptionHeader : labels.columnNameDescription}
-        value={column.name}
-        onCommit={(name) => onChange({ name })}
+        description={labels.columnNameDescription}
+        value={column.name ?? ""}
+        placeholder={column.ref}
+        onCommit={(name) => onChange({ name: name.trim() || undefined })}
       />
       <SettingsTextRow
         label={labels.columnRef}
         description={labels.columnRefDescription}
-        value={column.ref ?? ""}
-        placeholder={column.name}
-        onCommit={(ref) => onChange({ ref: ref.trim() || undefined })}
+        value={column.ref}
+        disabled
+        onCommit={() => undefined}
       />
       <SettingsSelectRow<ColumnType>
         label={labels.columnType}
-        value={column.type}
+        value={type}
         options={TYPE_OPTIONS}
-        onChange={(type) => onChange({ type })}
+        onChange={(next) =>
+          onChange({
+            type: next,
+            rest: next === "currency" && !column.currency ? { currency: "EUR" } : {},
+          })
+        }
       />
-      {column.type === "currency" ? (
+      {type === "currency" ? (
         <SettingsSelectRow
           label={labels.currency}
-          value={column.format.currency ?? "EUR"}
+          value={column.currency ?? "EUR"}
           options={CURRENCY_OPTIONS}
-          onChange={(currency) => onChange({ format: { ...column.format, currency } })}
+          onChange={(currency) => onChange({ rest: { currency } })}
         />
       ) : null}
       {numeric ? (
@@ -94,31 +112,26 @@ export function SheetsColumnSettings({
           label={labels.decimals}
           value={digits === undefined ? "auto" : String(digits)}
           options={DIGIT_OPTIONS}
-          onChange={(value) =>
-            onChange({
-              format: {
-                ...column.format,
-                minimumFractionDigits: value === "auto" ? undefined : Number(value),
-                maximumFractionDigits: value === "auto" ? undefined : Number(value),
-              },
-            })
-          }
+          onChange={(value) => {
+            const n = value === "auto" ? undefined : Number(value);
+            onChange({ rest: { minimumFractionDigits: n, maximumFractionDigits: n } });
+          }}
         />
       ) : null}
-      {temporal && column.type !== "time" ? (
-        <SettingsSelectRow<DateStyle>
+      {temporal && type !== "time" ? (
+        <SettingsSelectRow<IntlStyle>
           label={labels.dateStyle}
-          value={column.format.dateStyle ?? "medium"}
+          value={column.dateStyle ?? "short"}
           options={STYLE_OPTIONS}
-          onChange={(dateStyle) => onChange({ format: { ...column.format, dateStyle } })}
+          onChange={(dateStyle) => onChange({ rest: { dateStyle } })}
         />
       ) : null}
-      {temporal && column.type !== "date" ? (
-        <SettingsSelectRow<DateStyle>
+      {temporal && type !== "date" ? (
+        <SettingsSelectRow<IntlStyle>
           label={labels.timeStyle}
-          value={column.format.timeStyle ?? "short"}
+          value={column.timeStyle ?? "short"}
           options={STYLE_OPTIONS}
-          onChange={(timeStyle) => onChange({ format: { ...column.format, timeStyle } })}
+          onChange={(timeStyle) => onChange({ rest: { timeStyle } })}
         />
       ) : null}
 
@@ -127,58 +140,52 @@ export function SheetsColumnSettings({
         label={labels.required}
         description={labels.requiredDescription}
         checked={Boolean(validate.required)}
-        onChange={(required) =>
-          onChange({ validate: { ...validate, required: required || undefined } })
-        }
+        onChange={(required) => setValidation({ required })}
       />
       {numeric ? (
         <>
           <SettingsTextRow
             label={labels.minimum}
             type="number"
-            value={validate.min === undefined ? "" : String(validate.min)}
+            value={range.min === undefined ? "" : String(range.min)}
             onCommit={(text) =>
-              onChange({ validate: { ...validate, min: parseOptionalNumber(text) } })
+              setValidation({ range: { ...range, min: parseOptionalNumber(text) } })
             }
           />
           <SettingsTextRow
             label={labels.maximum}
             type="number"
-            value={validate.max === undefined ? "" : String(validate.max)}
+            value={range.max === undefined ? "" : String(range.max)}
             onCommit={(text) =>
-              onChange({ validate: { ...validate, max: parseOptionalNumber(text) } })
+              setValidation({ range: { ...range, max: parseOptionalNumber(text) } })
             }
           />
           <SettingsSwitchRow
             label={labels.wholeNumbers}
-            checked={Boolean(validate.integer)}
-            onChange={(integer) =>
-              onChange({ validate: { ...validate, integer: integer || undefined } })
-            }
+            checked={Boolean(range.integer)}
+            onChange={(integer) => setValidation({ range: { ...range, integer } })}
           />
         </>
       ) : null}
-      {column.type === "string" ? (
+      {type === "string" ? (
         <>
           <SettingsTextRow
             label={labels.allowedValues}
             description={labels.allowedValuesDescription}
-            value={(validate.list ?? []).join(", ")}
+            value={Array.isArray(validate.list) ? validate.list.join(", ") : (validate.list ?? "")}
             onCommit={(text) => {
               const list = text
                 .split(",")
                 .map((item) => item.trim())
                 .filter(Boolean);
-              onChange({ validate: { ...validate, list: list.length > 0 ? list : undefined } });
+              setValidation({ list: list.length ? list : undefined });
             }}
           />
           <SettingsTextRow
             label={labels.pattern}
             description={labels.patternDescription}
             value={validate.pattern ?? ""}
-            onCommit={(pattern) =>
-              onChange({ validate: { ...validate, pattern: pattern || undefined } })
-            }
+            onCommit={(pattern) => setValidation({ pattern: pattern || undefined })}
           />
         </>
       ) : null}

@@ -87,3 +87,8 @@
   margin-inline: var(--sheets-chrome-padding-x);
   --paper-sheet-min-height: 0;
 }
+
+/* The spike grid fills the paper. */
+.sheets-workspace__paper > .sx-root {
+  @apply min-w-0 flex-1;
+}

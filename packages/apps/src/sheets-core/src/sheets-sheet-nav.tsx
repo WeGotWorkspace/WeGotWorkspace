@@ -13,12 +13,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
-import type { Sheet } from "@/sheets-core/src/model/workbook-types";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import "./sheets-sheet-nav.css";
 
+export type SheetsNavItem = { id: string; name: string; tabColor?: string };
+
 export type SheetsSheetNavProps = {
-  sheets: readonly Pick<Sheet, "id" | "name" | "tabColor">[];
+  sheets: readonly SheetsNavItem[];
   activeSheetId: string;
   onSelect: (sheetId: string) => void;
   onAdd: () => void;
@@ -49,7 +50,7 @@ export function SheetsSheetNav({
   const deleting = sheets.find((sheet) => sheet.id === deletingId);
   const canDelete = sheets.length > 1;
 
-  const startRename = (sheet: Pick<Sheet, "id" | "name">) => {
+  const startRename = (sheet: SheetsNavItem) => {
     setDraft(sheet.name);
     setRenamingId(sheet.id);
   };
@@ -59,7 +60,7 @@ export function SheetsSheetNav({
     setRenamingId(null);
   };
 
-  const onRowKeyDown = (event: KeyboardEvent<HTMLLIElement>, sheet: Pick<Sheet, "id" | "name">) => {
+  const onRowKeyDown = (event: KeyboardEvent<HTMLLIElement>, sheet: SheetsNavItem) => {
     if (
       !(event.target instanceof HTMLElement) ||
       !event.target.matches(".collection-sidebar-row__select")
