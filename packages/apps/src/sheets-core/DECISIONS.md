@@ -180,3 +180,10 @@ explain themselves, allowed values and pattern show a placeholder. Groups are sp
 hairline under a small quiet caption, no section icons. The reference reads as code (mono,
 a quiet `#`), read-only at full ink. Decimals "Automatic (2)" says what automatic gives,
 currencies show their sign, number bounds sit right like numbers in the grid.
+
+## Quiet formula bar (2026-11-28)
+
+No boxes around the cell name and the contents. Both read as code (mono, like a reference in
+column settings); the name and fx take the label tone. The fields keep a transparent 1px
+border so the formula colour mirror stays under the typed text; a soft wash on hover and the
+brand ring on focus still mark them as editable.

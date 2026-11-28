@@ -128,6 +128,34 @@
 
 .sheets-workspace__paper .sx-bar {
   padding-inline-end: var(--sheets-chrome-padding-x);
+  gap: 1rem;
+}
+
+/*
+ * A quiet formula bar: no boxes. The cell name and the contents read as code (mono, as a
+ * reference in column settings), the name and fx in the label tone. The fields keep their
+ * 1px border, only transparent, so the formula mirror stays under the typed text; a soft
+ * wash on hover and the brand ring on focus still say "you can type here".
+ */
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input, .sx-bar-mirror) {
+  font-family: var(--font-mono);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input) {
+  border-color: transparent;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.sheets-workspace__paper .sx-namebox {
+  color: var(--workspace-label-color);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):hover {
+  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
+  background: transparent;
+}
+.sheets-workspace__paper .sx-fx {
+  color: var(--workspace-label-color);
 }
 
 /* Keyboard shortcuts dialog: groups in two columns on wide screens. */
