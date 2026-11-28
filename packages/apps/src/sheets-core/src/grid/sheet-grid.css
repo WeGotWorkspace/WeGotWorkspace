@@ -175,6 +175,17 @@
   border-bottom: 2px solid var(--sx-line-strong);
 }
 
+/*
+ * Frozen rows live in the sticky header layer: paper behind them so the rows scrolling
+ * underneath don't show through, and a stronger line where the frozen part ends.
+ */
+.sx-layer--sticky .sx-row {
+  background: var(--sx-bg);
+}
+.sx-layer--sticky[data-frozen="true"] {
+  box-shadow: 0 2px 0 var(--sx-line-strong);
+}
+
 .sx-scroller {
   right: 0;
   bottom: 0;

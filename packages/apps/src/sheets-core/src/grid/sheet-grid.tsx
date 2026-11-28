@@ -3400,7 +3400,8 @@ export function SheetGrid({
         >
           <div
             role="rowgroup"
-            className="sx-layer"
+            className="sx-layer sx-layer--sticky"
+            data-frozen={frozen > 0 ? "true" : undefined}
             style={{
               position: "sticky",
               top: 0,
