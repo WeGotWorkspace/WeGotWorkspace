@@ -201,6 +201,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
 }
 
 function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
+  if (fn === "OFFSET") return evalOffset(args, ctx);
   if (fn === "IF") {
     const cond = args[0] ? evalAny(args[0], ctx) : "#VALUE";
     if (Array.isArray(cond)) return "#VALUE";
@@ -220,6 +221,24 @@ function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
     evaluated.push(value);
   }
   return callFunction(fn, evaluated);
+}
+
+/**
+ * Spike 12: OFFSET with a same-row column ref and a constant row offset, so a column formula
+ * can name "the previous row" (`OFFSET(saldo,-1,0)`). Before the first data row (the header,
+ * row 0) or past the last row it is #REF; Excel would read the header text and give #VALUE!.
+ */
+function evalOffset(args: Node[], ctx: EvalCtx): Value {
+  const [target, rows, cols] = args;
+  if (!target || target.k !== "name" || target.sheet !== undefined || !ctx.isColumn(target.path)) return "#VALUE";
+  const off = rows ? evalAny(rows, ctx) : 0;
+  const colOff = cols ? evalAny(cols, ctx) : 0;
+  if (typeof off !== "number" || colOff !== 0) return "#VALUE";
+  const here = ctx.rowIndex.get(ctx.currentRow);
+  if (here === undefined) return "#REF";
+  const row = ctx.rowOrder[here + off];
+  if (row === undefined) return "#REF";
+  return ctx.cell(target.path, row);
 }
 
 export function evalNode(node: Node, ctx: EvalCtx): Value {

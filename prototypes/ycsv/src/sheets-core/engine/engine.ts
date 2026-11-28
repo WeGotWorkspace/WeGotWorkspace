@@ -22,6 +22,7 @@ import { bookOf, partsOf, sheetsOf, type SheetParts } from "../model/workbook";
 export type EngineColumn = { colId: string; ref: string };
 
 type Range = { sheet: string; cols: string[]; from: string; to: string };
+type Offset = { sheet: string; col: string; off: number };
 type Parsed = { text: string; ast: Node | string; deps: AstDeps | null };
 
 type SheetState = {
@@ -34,6 +35,8 @@ type SheetState = {
   rowIds: string[];
   rowIndex: Map<string, number>;
   colVals: Map<string, Value[]>;
+  /** Spike 12: column formulas (id form) by column ref. A cell with no text in such a column is computed. */
+  colFormula: Map<string, string>;
   defs: Record<string, unknown>;
   ctx: EvalCtx;
 };
@@ -50,6 +53,8 @@ const FAST_AGGREGATES = new Set(["SUM", "COUNT", "MIN", "MAX", "AVERAGE"]);
 
 export function literal(raw: string): Value {
   if (raw === "") return "";
+  // §7.5: a leading ' is text without it. Spike 12 uses a lone ' for "deliberately blank" in a formula column.
+  if (raw.charCodeAt(0) === 39) return raw.slice(1);
   if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
   if (raw === "true") return true;
   if (raw === "false") return false;
@@ -96,6 +101,18 @@ export class WorkbookEngine {
   private ownerRanges = new Map<string, Range[]>();
   /** `sheet!col` → keys of formulas with a range over that column. */
   private rangeOwnersByCol = new Map<string, Set<string>>();
+
+  // ---- Spike 12: column formulas. One entry per formula column, not per cell.
+  /** `sheet!F` → the parsed column formula (shared by every computed cell of F). */
+  private colParsed = new Map<string, Parsed>();
+  /** `sheet!src` → formula columns F whose formula names `src` in the same row. */
+  private sameRowColDeps = new Map<string, Set<string>>();
+  /** point key → column markers whose formula names that cell (every row depends on it). */
+  private colAbsDeps = new Map<string, Set<string>>();
+  /** `sheet!src` → owners (cell key or column marker) with OFFSET(src, off). */
+  private offsetOwnersByCol = new Map<string, Map<string, number[]>>();
+  /** owner (cell key or column marker) → its OFFSET deps. */
+  private offsetDeps = new Map<string, Offset[]>();
 
   constructor(doc: Y.Doc) {
     this.doc = doc;
@@ -178,6 +195,7 @@ export class WorkbookEngine {
       rowIds: [],
       rowIndex: new Map(),
       colVals: new Map(),
+      colFormula: new Map(),
       defs: { ...this.bookDefs(), ...(own && typeof own === "object" ? (own as Record<string, unknown>) : {}) },
       ctx: null as unknown as EvalCtx,
     };
@@ -196,6 +214,10 @@ export class WorkbookEngine {
       colOrder: state.colOrder,
       sheet: (other) => this.sheets.get(other)?.ctx ?? null,
     };
+    for (const column of columns) {
+      const formula = parts.colData.get(column.colId)?.get("formula");
+      if (typeof formula === "string" && formula.startsWith("=")) state.colFormula.set(column.ref, formula);
+    }
     const rowIds = resolveOrder(parts.rowOrder.toArray(), parts.rowData);
     for (let i = 0; i < rowIds.length; i += 1) {
       const rowId = rowIds[i] as string;
@@ -217,6 +239,7 @@ export class WorkbookEngine {
     this.sheets.clear();
     this.raw.clear();
     this.cellAst.clear();
+    this.colParsed.clear();
     this.sheetsMap.forEach((map, id) => {
       this.sheets.set(id, this.readSheet(id, map));
     });
@@ -236,8 +259,142 @@ export class WorkbookEngine {
     this.dependents.clear();
     this.ownerRanges.clear();
     this.rangeOwnersByCol.clear();
+    this.sameRowColDeps.clear();
+    this.colAbsDeps.clear();
+    this.offsetOwnersByCol.clear();
+    this.offsetDeps.clear();
     for (const [key, text] of this.raw) if (text.charCodeAt(0) === 61) this.addEdges(key, text);
+    for (const sheet of this.sheets.values()) for (const [ref, text] of sheet.colFormula) this.addColumnEdges(sheet, ref, text);
   }
+
+  // ---------------------------------------------------------------- spike 12: column formulas
+
+  /** True when a row has no stored cell at all: §7.2 empty row, so column formulas give blank there. */
+  private rowIsEmpty(sheet: SheetState, rowId: string): boolean {
+    const cells = sheet.parts.rowData.get(rowId);
+    if (!cells) return true;
+    for (const _ of cells.keys()) return false;
+    return true;
+  }
+
+  /** The column formula that computes `key`, or null (no formula column, an override, or an empty row). */
+  private columnFormulaOf(key: string): { sheet: SheetState; ref: string; text: string } | null {
+    if (this.raw.get(key) !== "") return null;
+    const { sheet: own, col, row } = splitKey(key);
+    const sheet = this.sheets.get(own);
+    const text = sheet?.colFormula.get(col);
+    if (!sheet || text === undefined || this.rowIsEmpty(sheet, row)) return null;
+    return { sheet, ref: col, text };
+  }
+
+  /** The text that decides a cell: its own text, else the column formula (spike 12). */
+  effectiveText(key: string): string | undefined {
+    const own = this.raw.get(key);
+    if (own === undefined || own !== "") return own;
+    return this.columnFormulaOf(key)?.text ?? "";
+  }
+
+  isFormula(key: string): boolean {
+    return this.effectiveText(key)?.charCodeAt(0) === 61;
+  }
+
+  /** Keys of every formula cell (per-cell or computed by a column formula). */
+  *formulaKeys(): Iterable<string> {
+    for (const [key, text] of this.raw) {
+      if (text.charCodeAt(0) === 61) yield key;
+      else if (text === "" && this.columnFormulaOf(key)) yield key;
+    }
+  }
+
+  private colParsedFor(sheet: SheetState, ref: string, text: string): Parsed {
+    const at = `${sheet.id}!${ref}`;
+    const hit = this.colParsed.get(at);
+    if (hit && hit.text === text) return hit;
+    const ast = astFor(text);
+    const entry = { text, ast, deps: typeof ast === "string" ? null : astDeps(ast, (path) => sheet.columnRefSet.has(path)) };
+    this.colParsed.set(at, entry);
+    return entry;
+  }
+
+  private static marker(sheet: string, ref: string): string {
+    return `\u0000${sheet}!${ref}`;
+  }
+
+  private static unmark(marker: string): { sheet: string; col: string } {
+    const bang = marker.indexOf("!");
+    return { sheet: marker.slice(1, bang), col: marker.slice(bang + 1) };
+  }
+
+  /** Visit every computed cell of formula column `marker` (overrides and empty rows excluded). */
+  private forEachComputed(marker: string, visit: (key: string) => void): void {
+    const { sheet: own, col } = WorkbookEngine.unmark(marker);
+    const sheet = this.sheets.get(own);
+    if (!sheet || !sheet.colFormula.has(col)) return;
+    for (const rowId of sheet.rowIds) {
+      const key = cellKey(own, col, rowId);
+      if (this.raw.get(key) === "" && !this.rowIsEmpty(sheet, rowId)) visit(key);
+    }
+  }
+
+  private addOffsetOwner(owner: string, own: string, offsets: { col: string; off: number }[] | undefined): void {
+    if (!offsets || offsets.length === 0) return;
+    const list: Offset[] = offsets.map((o) => ({ sheet: own, col: o.col, off: o.off }));
+    this.offsetDeps.set(owner, list);
+    for (const o of list) {
+      const at = `${own}!${o.col}`;
+      let owners = this.offsetOwnersByCol.get(at);
+      if (!owners) this.offsetOwnersByCol.set(at, (owners = new Map()));
+      const offs = owners.get(owner) ?? [];
+      offs.push(o.off);
+      owners.set(owner, offs);
+    }
+  }
+
+  private removeOffsetOwner(owner: string): void {
+    const list = this.offsetDeps.get(owner);
+    if (!list) return;
+    for (const o of list) this.offsetOwnersByCol.get(`${o.sheet}!${o.col}`)?.delete(owner);
+    this.offsetDeps.delete(owner);
+  }
+
+  /** Column-level edges: O(refs in the formula), independent of the number of rows. */
+  private addColumnEdges(sheet: SheetState, ref: string, text: string): void {
+    const { deps } = this.colParsedFor(sheet, ref, text);
+    if (!deps) return;
+    const own = sheet.id;
+    const marker = WorkbookEngine.marker(own, ref);
+    for (const col of deps.sameRowCols) {
+      const at = `${own}!${col}`;
+      let set = this.sameRowColDeps.get(at);
+      if (!set) this.sameRowColDeps.set(at, (set = new Set()));
+      set.add(ref);
+    }
+    for (const point of deps.absolute) {
+      const key = cellKey(point.sheet ?? own, point.col, point.row);
+      let set = this.colAbsDeps.get(key);
+      if (!set) this.colAbsDeps.set(key, (set = new Set()));
+      set.add(marker);
+    }
+    if (deps.ranges.length > 0) {
+      const ranges: Range[] = [];
+      for (const range of deps.ranges) {
+        const target = this.sheets.get(range.sheet ?? own);
+        const cols = target ? (columnsBetween(target.colOrder, range.col, range.col2) ?? [range.col]) : [range.col];
+        ranges.push({ sheet: range.sheet ?? own, cols, from: range.from, to: range.to });
+      }
+      this.ownerRanges.set(marker, ranges);
+      for (const range of ranges) {
+        for (const col of range.cols) {
+          const at = `${range.sheet}!${col}`;
+          let owners = this.rangeOwnersByCol.get(at);
+          if (!owners) this.rangeOwnersByCol.set(at, (owners = new Set()));
+          owners.add(marker);
+        }
+      }
+    }
+    this.addOffsetOwner(marker, own, deps.offsets);
+  }
+
 
   private parsed(key: string, text: string, sheet: SheetState): Parsed {
     const hit = this.cellAst.get(key);
@@ -282,6 +439,7 @@ export class WorkbookEngine {
         }
       }
     }
+    this.addOffsetOwner(key, own, deps.offsets);
   }
 
   private removeEdges(key: string): void {
@@ -295,6 +453,7 @@ export class WorkbookEngine {
       for (const range of ranges) for (const col of range.cols) this.rangeOwnersByCol.get(`${range.sheet}!${col}`)?.delete(key);
       this.ownerRanges.delete(key);
     }
+    this.removeOffsetOwner(key);
   }
 
   private rangeBounds(range: Range): [number, number] | null {
@@ -309,15 +468,40 @@ export class WorkbookEngine {
     const direct = this.dependents.get(key);
     if (direct) for (const dependent of direct) visit(dependent);
     const { sheet, col, row } = splitKey(key);
+    const state = this.sheets.get(sheet);
+    const index = state?.rowIndex.get(row);
+    // Spike 12: column formulas naming `col` in the same row.
+    const sameRow = this.sameRowColDeps.get(`${sheet}!${col}`);
+    if (sameRow && state && !this.rowIsEmpty(state, row)) {
+      for (const ref of sameRow) {
+        const dependent = cellKey(sheet, ref, row);
+        if (this.raw.get(dependent) === "") visit(dependent);
+      }
+    }
+    const markers = this.colAbsDeps.get(key);
+    if (markers) for (const marker of markers) this.forEachComputed(marker, visit);
+    const offsetOwners = this.offsetOwnersByCol.get(`${sheet}!${col}`);
+    if (offsetOwners && state && index !== undefined) {
+      for (const [owner, offs] of offsetOwners) {
+        for (const off of offs) {
+          if (owner.charCodeAt(0) === 0) {
+            const target = state.rowIds[index - off];
+            if (target === undefined) continue;
+            const dependent = cellKey(sheet, WorkbookEngine.unmark(owner).col, target);
+            if (this.raw.get(dependent) === "" && !this.rowIsEmpty(state, target)) visit(dependent);
+          } else if (state.rowIndex.get(splitKey(owner).row) === index - off) visit(owner);
+        }
+      }
+    }
     const owners = this.rangeOwnersByCol.get(`${sheet}!${col}`);
     if (!owners || owners.size === 0) return;
-    const index = this.sheets.get(sheet)?.rowIndex.get(row);
     for (const owner of owners) {
       for (const range of this.ownerRanges.get(owner) ?? []) {
         if (range.sheet !== sheet || !range.cols.includes(col)) continue;
         const bounds = this.rangeBounds(range);
         if (index === undefined || bounds === null || (index >= bounds[0] && index <= bounds[1])) {
-          visit(owner);
+          if (owner.charCodeAt(0) === 0) this.forEachComputed(owner, visit);
+          else visit(owner);
           break;
         }
       }
@@ -326,8 +510,38 @@ export class WorkbookEngine {
 
   private dirtyPrecedents(key: string, dirty: Set<string>): string[] {
     const out: string[] = [];
-    for (const point of this.precedents.get(key) ?? []) if (dirty.has(point)) out.push(point);
-    const ranges = this.ownerRanges.get(key);
+    let rangeOwner = key;
+    let offsetOwner = key;
+    const computed = this.raw.get(key) === "" ? this.columnFormulaOf(key) : null;
+    if (computed) {
+      // Spike 12: a computed cell's precedents come from the shared column formula.
+      const { sheet: own, row } = splitKey(key);
+      const deps = this.colParsedFor(computed.sheet, computed.ref, computed.text).deps;
+      if (deps) {
+        for (const col of deps.sameRowCols) {
+          const point = cellKey(own, col, row);
+          if (dirty.has(point)) out.push(point);
+        }
+        for (const ref of deps.absolute) {
+          const point = cellKey(ref.sheet ?? own, ref.col, ref.row);
+          if (dirty.has(point)) out.push(point);
+        }
+      }
+      rangeOwner = offsetOwner = WorkbookEngine.marker(own, computed.ref);
+    } else for (const point of this.precedents.get(key) ?? []) if (dirty.has(point)) out.push(point);
+    const offsets = this.offsetDeps.get(offsetOwner);
+    if (offsets) {
+      const { row } = splitKey(key);
+      for (const o of offsets) {
+        const sheet = this.sheets.get(o.sheet);
+        const index = sheet?.rowIndex.get(row);
+        const target = index === undefined ? undefined : sheet?.rowIds[index + o.off];
+        if (target === undefined) continue;
+        const point = cellKey(o.sheet, o.col, target);
+        if (dirty.has(point)) out.push(point);
+      }
+    }
+    const ranges = this.ownerRanges.get(rangeOwner);
     if (!ranges) return out;
     for (const range of ranges) {
       const bounds = this.rangeBounds(range);
@@ -395,11 +609,12 @@ export class WorkbookEngine {
   private evalKey(key: string): Value | undefined {
     const text = this.raw.get(key);
     if (text === undefined) return undefined;
-    if (text.charCodeAt(0) !== 61) return literal(text);
+    const computed = text === "" ? this.columnFormulaOf(key) : null;
+    if (!computed && text.charCodeAt(0) !== 61) return literal(text);
     const { sheet: own, row } = splitKey(key);
     const sheet = this.sheets.get(own);
     if (!sheet) return undefined;
-    const { ast } = this.parsed(key, text, sheet);
+    const { ast } = computed ? this.colParsedFor(sheet, computed.ref, computed.text) : this.parsed(key, text, sheet);
     if (typeof ast === "string") return ast;
     if (this.fastAggregates) {
       const fast = this.fastAggregate(ast, own);
@@ -494,6 +709,12 @@ export class WorkbookEngine {
         const sheet = this.sheets.get(sheetId);
         const rowId = path[2] as string;
         if (!sheet || !sheet.rowIndex.has(rowId)) continue;
+        // Spike 12: a row that turns empty or stops being empty switches its column formulas off or on.
+        let wasEmpty = false;
+        if (sheet.colFormula.size > 0) {
+          wasEmpty = true;
+          for (const column of sheet.columns) if (this.raw.get(cellKey(sheetId, column.ref, rowId))) wasEmpty = false;
+        }
         for (const colId of (event as Y.YMapEvent<string>).keysChanged) {
           const ref = sheet.colRefById.get(colId);
           if (ref === undefined) continue;
@@ -501,10 +722,14 @@ export class WorkbookEngine {
           this.raw.set(key, (event.target as Y.Map<string>).get(colId) ?? "");
           changed.add(key);
         }
+        if (sheet.colFormula.size > 0 && wasEmpty !== this.rowIsEmpty(sheet, rowId)) {
+          for (const ref of sheet.colFormula.keys()) changed.add(cellKey(sheetId, ref, rowId));
+        }
       } else if (part === "colOrder") full = true;
       else if (part === "colData") {
         // Width, name and type are display only; a new, removed or renamed column changes refs.
-        if (path.length === 2 || (event as Y.YMapEvent<unknown>).keysChanged.has("ref")) full = true;
+        const keys = (event as Y.YMapEvent<unknown>).keysChanged;
+        if (path.length === 2 || keys.has("ref") || keys.has("formula")) full = true;
       } else if (part === "meta" && (event as Y.YMapEvent<unknown>).keysChanged.has("defs")) defsChanged.add(sheetId);
     }
 
@@ -583,6 +808,12 @@ export class WorkbookEngine {
       }
     }
     // Range membership on this sheet may have changed: re-evaluate the owners of ranges into it.
-    for (const [at, owners] of this.rangeOwnersByCol) if (at.startsWith(`${sheetId}!`)) for (const owner of owners) seeds.add(owner);
+    const seedOwner = (owner: string) => {
+      if (owner.charCodeAt(0) === 0) this.forEachComputed(owner, (key) => seeds.add(key));
+      else seeds.add(owner);
+    };
+    for (const [at, owners] of this.rangeOwnersByCol) if (at.startsWith(`${sheetId}!`)) for (const owner of owners) seedOwner(owner);
+    // Spike 12: OFFSET resolves against the order, so every OFFSET owner on this sheet re-evaluates.
+    for (const [at, owners] of this.offsetOwnersByCol) if (at.startsWith(`${sheetId}!`)) for (const owner of owners.keys()) seedOwner(owner);
   }
 }

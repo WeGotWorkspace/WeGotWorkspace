@@ -17,8 +17,7 @@ self.onmessage = (event: MessageEvent<WorkerIn>) => {
     // Formula values once, so the main thread can paint without evaluating.
     const keys: string[] = [];
     const values: WorkerReady["values"] = [];
-    for (const [key, text] of engine.raw) {
-      if (text.charCodeAt(0) !== 61) continue;
+    for (const key of engine.formulaKeys()) {
       keys.push(key);
       values.push(engine.getValue(key) ?? "");
     }

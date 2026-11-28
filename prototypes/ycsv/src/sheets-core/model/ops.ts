@@ -24,18 +24,40 @@ function parts(sheet: SheetRef): SheetParts {
 const rowsNow = (p: SheetParts) => resolveOrder(p.rowOrder.toArray(), p.rowData);
 const colsNow = (p: SheetParts) => resolveOrder(p.colOrder.toArray(), p.colData);
 
-/** Writes id-form raw values. Empty string clears (the key is removed: empty cells are omitted). */
+/**
+ * Writes id-form raw values. Empty string clears (the key is removed: empty cells are omitted).
+ *
+ * Spike 12, in a column with a column formula:
+ * - writing the column formula itself removes the cell's own text (it is computed again);
+ * - clearing a cell that has its own text removes it (back to the column formula);
+ * - clearing a computed cell stores `'` (deliberately blank, §7.5: the empty text);
+ * - anything else is stored as an exception (override).
+ */
 export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
   if (writes.length === 0) return;
   sheet.doc.transact(() => {
     const p = parts(sheet);
+    const formulas = new Map<string, string | null>();
+    const formulaOf = (colId: string) => {
+      if (!formulas.has(colId)) {
+        const f = p.colData.get(colId)?.get("formula");
+        formulas.set(colId, typeof f === "string" && f.startsWith("=") ? f : null);
+      }
+      return formulas.get(colId) ?? null;
+    };
     for (const w of writes) {
       const cells = p.rowData.get(w.rowId);
       if (!cells) continue;
       const before = cells.get(w.colId) ?? "";
-      if (before === w.value) continue;
-      if (w.value === "") cells.delete(w.colId);
-      else cells.set(w.colId, w.value);
+      let value = w.value;
+      const formula = formulaOf(w.colId);
+      if (formula !== null) {
+        if (value === formula) value = "";
+        else if (value === "" && before === "" && cells.size > 0) value = "'";
+      }
+      if (before === value) continue;
+      if (value === "") cells.delete(w.colId);
+      else cells.set(w.colId, value);
     }
   }, LOCAL);
 }

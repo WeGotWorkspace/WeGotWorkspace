@@ -76,14 +76,39 @@ export type AstDeps = {
   /** `sheet`: another sheet's id (integration slice); absent = the formula's own sheet. */
   absolute: { col: string; row: string; sheet?: string }[];
   ranges: { col: string; from: string; to: string; col2?: string; sheet?: string }[];
+  /**
+   * Spike 12: `OFFSET(col, n, 0)` with a bare same-row ref and a constant row offset, the
+   * "previous row" form of a column formula (`=OFFSET(saldo,-1,0)+bedrag`). Order-dependent:
+   * the engine resolves it against the current row order.
+   */
+  offsets?: { col: string; off: number }[];
 };
 
 const depCache = new Map<string, { columnsKey: string; deps: AstDeps }>();
 
 export function astDeps(node: Node, isColumn: (path: string) => boolean): AstDeps {
-  const out: AstDeps = { sameRowCols: [], absolute: [], ranges: [] };
+  const out: AstDeps = { sameRowCols: [], absolute: [], ranges: [], offsets: [] };
   walkAst(node, isColumn, out);
   return out;
+}
+
+function constNumber(node: Node | undefined): number | null {
+  if (!node) return null;
+  if (node.k === "num") return node.v;
+  if (node.k === "unary" && node.arg.k === "num") return -node.arg.v;
+  return null;
+}
+
+/** `OFFSET(col, n)` / `OFFSET(col, n, 0)` with a same-row column ref and a constant n, else null. */
+export function staticOffset(node: Node, isColumn: (path: string) => boolean): { col: string; off: number } | null {
+  if (node.k !== "call" || node.fn !== "OFFSET") return null;
+  const [target, rows, cols] = node.args;
+  if (!target || target.k !== "name" || target.sheet !== undefined || !isColumn(target.path)) return null;
+  const off = constNumber(rows);
+  if (off === null || !Number.isInteger(off)) return null;
+  if (cols !== undefined && constNumber(cols) !== 0) return null;
+  if (node.args.length > 3) return null;
+  return { col: target.path, off };
 }
 
 function walkAst(node: Node, isColumn: (path: string) => boolean, out: AstDeps): void {
@@ -97,9 +122,15 @@ function walkAst(node: Node, isColumn: (path: string) => boolean, out: AstDeps):
     case "name":
       if (node.sheet === undefined && !node.path.includes(".") && node.path !== "#REF!" && isColumn(node.path)) out.sameRowCols.push(node.path);
       break;
-    case "call":
+    case "call": {
+      const offset = staticOffset(node, isColumn);
+      if (offset) {
+        out.offsets?.push(offset);
+        break;
+      }
       for (const arg of node.args) walkAst(arg, isColumn, out);
       break;
+    }
     case "unary":
       walkAst(node.arg, isColumn, out);
       break;

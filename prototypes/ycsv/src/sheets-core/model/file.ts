@@ -111,9 +111,11 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
       sheet.file.columns.forEach((column, c) => {
-        const { ref: colRef, name, type, ...rest } = column;
+        const { ref: colRef, name, type, formula, ...rest } = column;
         const colMap = new Y.Map<unknown>();
         colMap.set("ref", colRef ?? "");
+        // Spike 12: a column formula, stored once in id form; the column's empty cells are computed.
+        if (typeof formula === "string" && formula.startsWith("=")) colMap.set("formula", bookToIdForm(formula, scope));
         if (name !== undefined) colMap.set("name", name);
         if (type !== undefined) colMap.set("type", type);
         if (Object.keys(rest).length > 0) colMap.set("rest", rest);
@@ -172,12 +174,14 @@ export function docRefScope(doc: Y.Doc, sheetId: string, cache = new Map<string,
   };
 }
 
-function columnDef(map: Y.Map<unknown> | undefined): ColumnDef {
+function columnDef(map: Y.Map<unknown> | undefined, scope?: RefScope): ColumnDef {
   const def: ColumnDef = { ref: String(map?.get("ref") ?? "") };
   const name = map?.get("name");
   const type = map?.get("type");
   if (typeof name === "string") def.name = name;
   if (typeof type === "string") def.type = type as ColumnDef["type"];
+  const formula = map?.get("formula");
+  if (typeof formula === "string" && scope) def.formula = bookToFileForm(formula, scope);
   const rest = map?.get("rest");
   if (rest && typeof rest === "object") for (const [key, value] of Object.entries(rest as Record<string, unknown>)) def[key] = value;
   // A width set in the grid lives on the column map; it wins over the file's (spike 6).
@@ -197,7 +201,7 @@ function ordered(record: Record<string, unknown>, preferred: string[]): Record<s
 export function sheetToFile(doc: Y.Doc, sheetId: string, cache?: Map<string, RefSheet>): { file: YcsvFile; meta: Record<string, unknown> } {
   const scope = docRefScope(doc, sheetId, cache);
   const p = partsOf(sheetsOf(doc).get(sheetId) as Y.Map<unknown>);
-  const colDefs = scope.self.cols.map((col) => columnDef(p.colData.get(col.colId)));
+  const colDefs = scope.self.cols.map((col) => columnDef(p.colData.get(col.colId), scope));
   const rows = scope.self.rowIds.map((rowId) => {
     const cells = p.rowData.get(rowId);
     return scope.self.cols.map((col) => {

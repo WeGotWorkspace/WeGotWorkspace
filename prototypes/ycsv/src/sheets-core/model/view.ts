@@ -125,8 +125,30 @@ export class SheetView {
     return this.parts.meta;
   }
 
+  /**
+   * The text that decides a cell. Spike 12: in a column with a column formula, a cell without
+   * its own text shows the column formula, except in an empty row (§7.2).
+   */
   rawById(rowId: string, colId: string): string {
-    return this.parts.rowData.get(rowId)?.get(colId) ?? "";
+    const cells = this.parts.rowData.get(rowId);
+    const own = cells?.get(colId);
+    if (own !== undefined && own !== "") return own;
+    const formula = this.columnFormula(colId);
+    if (formula === null || !cells || cells.size === 0) return "";
+    return formula;
+  }
+
+  /** Spike 12: the column formula of a column (id form), or null. */
+  columnFormula(colId: string): string | null {
+    const formula = this.parts.colData.get(colId)?.get("formula");
+    return typeof formula === "string" && formula.startsWith("=") ? formula : null;
+  }
+
+  /** Spike 12: the cell is in a formula column and holds its own text (an exception). */
+  isOverride(rowId: string, colId: string): boolean {
+    if (this.columnFormula(colId) === null) return false;
+    const own = this.parts.rowData.get(rowId)?.get(colId);
+    return own !== undefined && own !== "";
   }
 
   raw(r: number, c: number): string {
