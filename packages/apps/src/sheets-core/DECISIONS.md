@@ -98,7 +98,7 @@ the Docs-like shell of the first pass.
 ## Constants, delete buttons, main area (2026-11-28)
 
 - **Constants in the right panel.** The panel header has the suite's segmented switch
-  (as Docs Open/Resolved, Calendar New/Responded): *Column* | *Constants*. Constants shows
+  (as Docs Open/Resolved, Calendar New/Responded): _Column_ | _Constants_. Constants shows
   the spreadsheet's `defs` and the active sheet's own `defs` (YCSV §3.2 sheet field, §3.5:
   sheet wins). Scalars are one field (number / true / false / text / `=formula`); a
   mapping is `key: label` per line; a list is one item per line. A value keeps its kind
@@ -228,8 +228,8 @@ nobody loses their view.
 ## Formula bar: no fill at rest (2026-11-28)
 
 The cell name and contents fields have no fill at rest, a very soft one on hover and a fill
-plus the brand ring on focus. The bar has a little more room (10 px top and bottom, wider gap) and space instead of a line
-between it and the grid.
+plus the brand ring on focus. The bar has a little more room (14 px above and below the fields, wider gap) and space instead
+of a line between it and the grid.
 
 ## Scrollbars cover only what scrolls (2026-11-28)
 

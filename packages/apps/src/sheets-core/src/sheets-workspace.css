@@ -112,12 +112,11 @@
 }
 
 .sheets-workspace__paper .sx-bar {
-  padding-block: 0.625rem;
+  /* The same space above and below the fields; space, not a line, before the grid. */
+  padding-block: 0.875rem;
   padding-inline-end: var(--sheets-chrome-padding-x);
   gap: 1.25rem;
-  /* Space, not a line, between the bar and the grid. */
   border-bottom: 0;
-  margin-block-end: 0.5rem;
 }
 
 /*
