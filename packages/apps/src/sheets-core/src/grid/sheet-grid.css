@@ -962,6 +962,12 @@ input.sx-namebox:focus {
     font-size: calc(16px * var(--sx-zoom, 1));
   }
 
+  /* Captions a step under the cells, as on a mouse (13 under 14). */
+  .sx-colhead,
+  .sx-rowhead {
+    font-size: 15px;
+  }
+
   .sx-option {
     min-height: 44px;
     align-items: center;
