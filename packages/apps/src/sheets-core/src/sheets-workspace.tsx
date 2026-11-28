@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { IconButton } from "@/button/src/button";
@@ -90,35 +81,6 @@ const text = (value: unknown): string | undefined =>
  * YCSV frontmatter in the right panel (where Docs has review).
  */
 /** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
-const FLOAT_QUERY = "(min-width: 768px)";
-const PILL_GAP = 12;
-
-function useFloatingChromeInset(
-  chromeRef: RefObject<HTMLDivElement | null>,
-  /** Changes when the chrome remounts (back from the definitions page): measure again. */
-  mountKey: unknown,
-  /** Off in source view: the bar is a band in flow, nothing floats over the grid. */
-  floating = true,
-): number {
-  const [inset, setInset] = useState(0);
-  useLayoutEffect(() => {
-    const chrome = chromeRef.current;
-    if (!chrome || typeof window === "undefined") return;
-    const media = window.matchMedia(FLOAT_QUERY);
-    const measure = () =>
-      setInset(floating && media.matches ? chrome.offsetTop + chrome.offsetHeight + PILL_GAP : 0);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(chrome);
-    media.addEventListener("change", measure);
-    return () => {
-      observer.disconnect();
-      media.removeEventListener("change", measure);
-    };
-  }, [chromeRef, mountKey, floating]);
-  return inset;
-}
-
 const plainDefs = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -153,8 +115,6 @@ export function SheetsWorkspace({
   const [page, setPage] = useState<"sheet" | "names">("sheet");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
-  const chromeRef = useRef<HTMLDivElement>(null);
-  const chromeInset = useFloatingChromeInset(chromeRef, `${page}:${viewSource}`, !viewSource);
   const focusBeforeShortcuts = useRef<HTMLElement | null>(null);
   const openShortcuts = useCallback(() => {
     focusBeforeShortcuts.current = document.activeElement as HTMLElement | null;
@@ -345,7 +305,7 @@ export function SheetsWorkspace({
           ) : (
             <div
               ref={editorRef}
-              className={cn("sheets-workspace__editor", viewSource && "is-source")}
+              className="sheets-workspace__editor"
               onKeyDownCapture={onEditorKeyDown}
             >
               <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
@@ -353,13 +313,8 @@ export function SheetsWorkspace({
                   <SheetsSourcePane doc={doc} version={version} label={labels.sourceFormat} />
                 ) : null}
                 <div className="sheets-workspace__visual">
-                  <div ref={chromeRef} className="sheets-workspace__chrome">
-                    <SheetsFormatBar
-                      state={state}
-                      commands={commands}
-                      labels={labels}
-                      flat={viewSource}
-                    />
+                  <div className="sheets-workspace__chrome">
+                    <SheetsFormatBar state={state} commands={commands} labels={labels} />
                   </div>
                   <div className="sheets-workspace__paper">
                     <SheetGrid
@@ -377,7 +332,6 @@ export function SheetsWorkspace({
                       user={user}
                       focusModel={focusModel}
                       touchVariant={touchVariant}
-                      topInset={chromeInset}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
                     />
                   </div>

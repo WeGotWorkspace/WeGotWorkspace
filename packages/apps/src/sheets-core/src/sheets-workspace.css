@@ -71,21 +71,13 @@
   background-color: var(--sheets-surface);
 }
 
-/*
- * The format pill. Below md it sits in flow above the grid; from md (as Docs) it floats
- * 0.875rem under the header, centred, over the grid's top band, and the grid fills the
- * whole main area so its scroller and scrollbar start at the top (SheetGrid `topInset`).
- */
-/* Below md the format bar is the Docs band, flush with the pane edges. */
+/* The format bar: the full-width band at every width, in flow above the grid. */
 .sheets-workspace__chrome {
   @apply flex flex-col items-stretch;
 }
 
-@media (max-width: 767px) {
-  .sheets-workspace__chrome .format-bar--band,
-  .sheets-workspace__editor.is-source .sheets-workspace__chrome .format-bar--band {
-    padding-inline: var(--sheets-chrome-padding-x);
-  }
+.sheets-workspace__chrome .format-bar--band {
+  padding-inline: var(--sheets-chrome-padding-x);
 }
 
 /* The visual sheet: format bar and grid together (the source sits beside it). */
@@ -93,20 +85,7 @@
   @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
 }
 
-@media (min-width: 768px) {
-  .sheets-workspace__editor:not(.is-source) .sheets-workspace__chrome {
-    position: absolute;
-    z-index: 8;
-    top: 0.875rem;
-    left: 50%;
-    translate: -50% 0;
-    width: max-content;
-    max-width: calc(100% - 2rem);
-    padding: 0;
-  }
-}
 
-/* The Docs pill, centred over the paper from md. */
 .sheets-workspace .sheets-format-bar {
   --button-hover-background: var(--sheets-chip-bg);
 }
@@ -303,9 +282,4 @@
   .sheets-workspace__source {
     border-top: 0;
   }
-}
-
-/* Source view: the format bar is the band across the top, in flow, as in Docs. */
-.sheets-workspace__editor.is-source .sheets-workspace__chrome .format-bar--band {
-  padding-inline: var(--sheets-chrome-padding-x);
 }

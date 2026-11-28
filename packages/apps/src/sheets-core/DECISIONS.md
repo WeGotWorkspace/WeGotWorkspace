@@ -207,3 +207,9 @@ the text while others edit cells would fight the collab doc. As in Docs: source 
 the visual sheet on the right with the format bar as a band over it; a phone or portrait screen
 shows the source alone. The text follows edits a beat behind typing (deferred). Page sizes in
 the footer come later.
+
+## Format bar: always the band (2026-11-28)
+
+The Sheets format bar is the full-width band at every width (the Docs phone bar), in flow above
+the grid, never the floating pill. Nothing floats over the grid any more, so the floating-chrome
+inset is gone and the grid starts under the bar.
