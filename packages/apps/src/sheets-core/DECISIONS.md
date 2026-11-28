@@ -292,10 +292,15 @@ are checked too; an error result is the formula's problem, not a validation one.
 
 The Add column / Add row buttons have the shared tooltip.
 
-## Column settings: half and half, ref as a token, Formatting group (2026-11-28)
+## Column settings: half and half, editable ref, Formatting group (2026-11-28)
 
 Caption and control split 50/50 at md and up. No type tag next to the column heading (the
-Type row says it). The reference stays a read-only mono field, without the `#` (showing it as a coloured ref
-token was tried and reverted). Currency, decimals and
+Type row says it). The reference is an editable mono field, without the `#` (showing it as a coloured ref
+token was tried and reverted). It must be non-empty and unique on the sheet, compared
+case-insensitively (§8.2, the sheet-ref rule); a draft that breaks that shows why and
+goes back on blur. Formulas store `ref@rowId`, so `renameColumn` rewrites every formula
+in the workbook that points at the column (same-sheet refs and `sheetId!ref@…` on other
+sheets) in the same transaction: one undo step, nothing breaks. Not rewritten yet: a
+`validate.list` range formula that names the column (it is kept in file form). Currency, decimals and
 date/time styles sit in their own "Formatting" group, like "Validation"; text and yes/no
 columns have no formatting options, so the group is not shown for them.

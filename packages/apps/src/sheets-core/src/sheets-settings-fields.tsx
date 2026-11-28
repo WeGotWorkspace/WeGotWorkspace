@@ -23,32 +23,42 @@ export function SettingsTextRow({
   placeholder,
   type = "text",
   disabled,
-  readOnly,
   code,
+  problem,
 }: RowBase & {
   value: string;
   onCommit: (value: string) => void;
   placeholder?: string;
   type?: "text" | "number";
-  /** Read-only but full ink (a value you can copy, not a switched-off control). */
-  readOnly?: boolean;
   /** The value is code (a ref): mono. */
   code?: boolean;
+  /** Why a draft cannot be saved (shown in place of the description), or null. */
+  problem?: (draft: string) => string | null;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
+  const why = problem && draft !== value ? problem(draft) : null;
   const commit = () => {
-    if (draft !== value) onCommit(draft);
+    if (draft === value) return;
+    // A draft that cannot be saved goes back to the saved value rather than half-applying.
+    if (why) setDraft(value);
+    else onCommit(draft);
   };
   return (
-    <FieldLabelRow layout="inline" fill label={label} description={description} htmlFor={id}>
+    <FieldLabelRow
+      layout="inline"
+      fill
+      label={label}
+      description={why ? <span className="sheets-field-error">{why}</span> : description}
+      htmlFor={id}
+    >
       <span
         className={cn("sheets-settings-field", type === "number" && "is-number", code && "is-code")}
       >
         <Input
           id={id}
-          readOnly={readOnly}
+          aria-invalid={why ? true : undefined}
           type={type}
           inputMode={type === "number" ? "decimal" : undefined}
           value={draft}

@@ -29,6 +29,7 @@ import {
   updateColumns,
   setBookDefs,
   setSheetDefs,
+  renameColumn,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
@@ -241,6 +242,8 @@ export function SheetsWorkspace({
               onChangeColumn={(colId, patch) =>
                 updateColumns({ doc, id: activeId }, [colId], patch)
               }
+              columnRefs={view?.columns.map((col) => col.ref) ?? []}
+              onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
               onClose={() => setSettingsOpen(false)}
               labels={labels}
             />

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { updateColumns } from "@/sheets-core/src/model/ops";
+import { renameColumn, updateColumns } from "@/sheets-core/src/model/ops";
 import { SheetsColumnSettings } from "@/sheets-core/src/sheets-column-settings";
 import { SheetsStoryScope, useMockSheetState } from "./sheets-story-scope";
 
@@ -13,6 +13,8 @@ function SheetsColumnSettingsHarness({ col = 3 }: { col?: number }) {
         <SheetsColumnSettings
           column={column}
           onChange={(patch) => updateColumns({ doc, id: view.id }, [column.colId], patch)}
+          otherRefs={view.columns.filter((c) => c !== column).map((c) => c.ref)}
+          onRename={(ref) => renameColumn({ doc, id: view.id }, column.colId, ref)}
         />
       </div>
     </SheetsStoryScope>

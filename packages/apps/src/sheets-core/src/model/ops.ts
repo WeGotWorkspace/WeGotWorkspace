@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { dropColumnRefs } from "../grid/shift";
+import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
@@ -185,12 +185,28 @@ export function moveColumnIds(sheet: SheetRef, ids: string[], beforeId: string |
 }
 
 /**
- * Set a column's ref. Known gap: formulas store `ref@rowId` (spike 6 id form), so they are
- * not rewritten here and break on rename. See integration-slice.md.
+ * Set a column's ref. Formulas store `ref@rowId` (the id form names columns by ref), so every
+ * formula in the workbook that points at this column is rewritten in the same transaction:
+ * one undo step, and no formula breaks. The caller checks the ref first (`sheetRefProblem`).
  */
 export function renameColumn(sheet: SheetRef, colId: string, ref: string): void {
   sheet.doc.transact(() => {
-    parts(sheet).colData.get(colId)?.set("ref", ref);
+    const col = parts(sheet).colData.get(colId);
+    if (!col) return;
+    const from = String(col.get("ref") ?? "");
+    if (from === ref) return;
+    col.set("ref", ref);
+    if (!from) return;
+    sheetsOf(sheet.doc).forEach((map, sheetId) => {
+      const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
+      partsOf(map).rowData.forEach((cells) => {
+        cells.forEach((value, key) => {
+          if (value.charCodeAt(0) !== 61) return;
+          const next = renameColumnRefs(value, rename);
+          if (next !== value) cells.set(key, next);
+        });
+      });
+    });
   }, LOCAL);
 }
 

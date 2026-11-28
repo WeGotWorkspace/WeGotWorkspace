@@ -6,6 +6,7 @@ import {
   sheetsLabels,
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
+import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 import {
   parseOptionalNumber,
@@ -18,6 +19,10 @@ import {
 export type SheetsColumnSettingsProps = {
   column: SheetColumn;
   onChange: (patch: ColumnPatch) => void;
+  /** The sheet's other column refs (a ref is unique per sheet, case-insensitively). */
+  otherRefs: readonly string[];
+  /** Rename the ref; formulas that use it are rewritten (`renameColumn`). */
+  onRename: (ref: string) => void;
   labels?: SheetsLabels;
 };
 
@@ -86,6 +91,8 @@ function cleanValidation(next: ColumnValidation): ColumnValidation | undefined {
 export function SheetsColumnSettings({
   column,
   onChange,
+  otherRefs,
+  onRename,
   labels = sheetsLabels,
 }: SheetsColumnSettingsProps) {
   const type = column.type ?? "string";
@@ -118,10 +125,14 @@ export function SheetsColumnSettings({
         />
         <SettingsTextRow
           label={labels.columnRef}
+          description={labels.columnRefDescription}
           value={column.ref}
-          readOnly
           code
-          onCommit={() => undefined}
+          problem={(draft) => {
+            const why = sheetRefProblem(draft, otherRefs);
+            return why === "empty" ? labels.columnRefEmpty : why ? labels.columnRefTaken : null;
+          }}
+          onCommit={(ref) => onRename(ref.trim())}
         />
         <SettingsSelectRow<ColumnType>
           label={labels.columnType}

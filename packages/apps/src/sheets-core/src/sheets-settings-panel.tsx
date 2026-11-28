@@ -9,6 +9,9 @@ export type SheetsSettingsPanelProps = {
   /** Column of the active cell. */
   column: SheetColumn | undefined;
   onChangeColumn: (colId: string, patch: ColumnPatch) => void;
+  /** Every column ref on the sheet, to keep a renamed ref unique. */
+  columnRefs: readonly string[];
+  onRenameColumn: (colId: string, ref: string) => void;
   onClose: () => void;
   labels?: SheetsLabels;
 };
@@ -21,6 +24,8 @@ export type SheetsSettingsPanelProps = {
 export function SheetsSettingsPanel({
   column,
   onChangeColumn,
+  columnRefs,
+  onRenameColumn,
   onClose,
   labels = sheetsLabels,
 }: SheetsSettingsPanelProps) {
@@ -37,6 +42,8 @@ export function SheetsSettingsPanel({
         <SheetsColumnSettings
           column={column}
           onChange={(patch) => onChangeColumn(column.colId, patch)}
+          otherRefs={columnRefs.filter((ref) => ref !== column.ref)}
+          onRename={(ref) => onRenameColumn(column.colId, ref)}
           labels={labels}
         />
       ) : (

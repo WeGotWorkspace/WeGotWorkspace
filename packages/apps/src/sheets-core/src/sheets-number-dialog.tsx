@@ -24,7 +24,11 @@ export type SheetsNumberDialogProps = {
 };
 
 /** "Custom…" from a format-bar menu: one whole number, applied on Enter or Apply. */
-export function SheetsNumberDialog({ prompt, onClose, labels = sheetsLabels }: SheetsNumberDialogProps) {
+export function SheetsNumberDialog({
+  prompt,
+  onClose,
+  labels = sheetsLabels,
+}: SheetsNumberDialogProps) {
   const id = useId();
   const [text, setText] = useState("");
   useEffect(() => {
@@ -33,7 +37,11 @@ export function SheetsNumberDialog({ prompt, onClose, labels = sheetsLabels }: S
 
   const n = Number(text);
   const valid =
-    prompt !== undefined && text.trim() !== "" && Number.isInteger(n) && n >= prompt.min && n <= prompt.max;
+    prompt !== undefined &&
+    text.trim() !== "" &&
+    Number.isInteger(n) &&
+    n >= prompt.min &&
+    n <= prompt.max;
 
   return (
     <Dialog open={prompt !== undefined} onOpenChange={(next) => !next && onClose()}>
