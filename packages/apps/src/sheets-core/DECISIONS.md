@@ -124,5 +124,5 @@ the Docs-like shell of the first pass.
   looks pressed while either is above 0. No longer in the sheet dialog.
 - **Format bar dropdowns.** Every trigger that opens a menu shows the usual chevron
   (`FormatBarMenuButton`, shared). Percent is a column type, so the separate percent
-  toggle is gone. Decimals is one dropdown (shared `FormatBarSegmentsMenu`): Auto / 1 / 2 /
+  toggle is gone. Decimals is one regular dropdown: Auto / 1 / 2 /
   Custom…, then fewer / more; disabled unless the column is number, currency or percent.

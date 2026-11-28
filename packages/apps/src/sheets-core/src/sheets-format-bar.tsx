@@ -16,10 +16,6 @@ import { Button } from "@/button/src/button";
 import { useState } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
-import {
-  FormatBarSegmentsMenu,
-  type FormatBarSegmentsSection,
-} from "@/format-bar/src/format-bar-segments-menu";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   COLUMN_TYPE_LABELS,
@@ -94,48 +90,46 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
   ];
 
   const decimals = state.decimals;
-  const decimalSections: FormatBarSegmentsSection[] = [
+  const isCustomDecimals = decimals !== undefined && decimals !== 1 && decimals !== 2;
+  const decimalItems: DropdownMenuEntry[] = [
+    { type: "heading", id: "decimals-heading", label: labels.decimals },
     {
-      id: "fixed",
-      label: labels.decimals,
-      value:
-        decimals === undefined ? "auto" : decimals === 1 ? "1" : decimals === 2 ? "2" : "custom",
-      options: [
-        { value: "auto", label: labels.decimalsAutomatic },
-        { value: "1", label: "1" },
-        { value: "2", label: "2" },
-        {
-          value: "custom",
-          label:
-            decimals !== undefined && decimals !== 1 && decimals !== 2
-              ? labels.customValue(decimals)
-              : labels.custom,
-        },
-      ],
-      dismissOn: ["custom"],
-      onChange: (next: string) => {
-        if (next === "auto") commands.setDecimals(undefined);
-        else if (next === "custom")
-          setPrompt({
-            title: labels.decimalsCustomTitle,
-            label: labels.decimalsCustomLabel,
-            value: decimals ?? 3,
-            min: 0,
-            max: 10,
-            onApply: commands.setDecimals,
-          });
-        else commands.setDecimals(Number(next));
-      },
+      id: "auto",
+      label: labels.decimalsAutomatic,
+      checked: decimals === undefined,
+      onClick: () => commands.setDecimals(undefined),
+    },
+    { id: "1", label: "1", checked: decimals === 1, onClick: () => commands.setDecimals(1) },
+    { id: "2", label: "2", checked: decimals === 2, onClick: () => commands.setDecimals(2) },
+    {
+      id: "custom",
+      label: isCustomDecimals ? labels.customValue(decimals) : labels.custom,
+      checked: isCustomDecimals,
+      onClick: () =>
+        setPrompt({
+          title: labels.decimalsCustomTitle,
+          label: labels.decimalsCustomLabel,
+          value: decimals ?? 3,
+          min: 0,
+          max: 10,
+          onApply: commands.setDecimals,
+        }),
+    },
+    { type: "separator", id: "decimals-sep" },
+    {
+      id: "less",
+      label: labels.decreaseDecimals,
+      icon: <DecimalsArrowLeft aria-hidden />,
+      // Stays open: step a few times in a row.
+      keepOpen: true,
+      onClick: () => commands.changeDecimals(-1),
     },
     {
-      id: "step",
-      label: labels.decimalsStep,
-      value: null,
-      options: [
-        { value: "less", label: labels.decreaseDecimals, icon: <DecimalsArrowLeft aria-hidden /> },
-        { value: "more", label: labels.increaseDecimals, icon: <DecimalsArrowRight aria-hidden /> },
-      ],
-      onChange: (next: string) => commands.changeDecimals(next === "less" ? -1 : 1),
+      id: "more",
+      label: labels.increaseDecimals,
+      icon: <DecimalsArrowRight aria-hidden />,
+      keepOpen: true,
+      onClick: () => commands.changeDecimals(1),
     },
   ];
 
@@ -185,13 +179,18 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         }
         items={typeItems}
       />
-      <FormatBarSegmentsMenu
-        size={SIZE}
-        label={labels.decimals}
-        icon={<DecimalsArrowRight aria-hidden />}
-        active={numeric && decimals !== undefined}
+      <DropdownMenu
         disabled={!numeric}
-        sections={decimalSections}
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.decimals}
+            icon={<DecimalsArrowRight aria-hidden />}
+            active={numeric && decimals !== undefined}
+            disabled={!numeric}
+          />
+        }
+        items={decimalItems}
       />
       <FormatBarSeparator />
       <FormatBarIconButton

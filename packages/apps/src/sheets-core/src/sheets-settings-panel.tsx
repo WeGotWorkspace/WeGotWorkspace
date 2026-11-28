@@ -1,4 +1,4 @@
-import { Columns3, Variable } from "lucide-react";
+import { Columns3, Tag } from "lucide-react";
 import { SidebarPanel } from "@/sidebar-panel/src/sidebar-panel";
 import type { ColumnPatch } from "@/sheets-core/src/model/ops";
 import type { SheetColumn } from "@/sheets-core/src/model/view";
@@ -56,7 +56,7 @@ export function SheetsSettingsPanel({
           {
             value: "constants",
             label: labels.panelConstants,
-            icon: <Variable className="size-4" aria-hidden />,
+            icon: <Tag className="size-4" aria-hidden />,
           },
         ],
       }}

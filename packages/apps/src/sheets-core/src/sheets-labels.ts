@@ -87,7 +87,6 @@ export const sheetsLabels = {
   numberFormat: "Number format",
   decimals: "Decimals",
   decimalsAutomatic: "Auto",
-  decimalsStep: "Change",
   decreaseDecimals: "Fewer decimals",
   increaseDecimals: "More decimals",
   decimalsCustomTitle: "Decimals",
