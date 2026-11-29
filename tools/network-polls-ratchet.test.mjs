@@ -157,6 +157,8 @@ const ALLOWED = {
   "meet-core/src/meet-call-broadcast.ts::setInterval":
     "no network: BroadcastChannel sweep",
   "meet-core/src/meet-call-mini-player.tsx::setInterval": "no network: clock",
+  "meet-core/src/meet-rtc-session.ts::setInterval":
+    "no network: re-applies a share's encoding when its capture size changes, only while sharing",
   "meet-core/src/meet-stream-video.tsx::setInterval":
     "no network: video metrics",
 };
