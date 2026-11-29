@@ -48,7 +48,10 @@ export function retryUntilDone(options: RetryUntilDoneOptions): RetryUntilDone {
 
   const scheduleRetry = async () => {
     if (stopped() || !getConnectivitySnapshot()) return;
-    if (await options.done().catch(() => false)) {
+    const isDone = await options.done().catch(() => false);
+    // A nudge started a pass while done() was pending; that pass schedules its own retry.
+    if (running) return;
+    if (isDone) {
       finished = true;
       return;
     }
@@ -62,6 +65,10 @@ export function retryUntilDone(options: RetryUntilDoneOptions): RetryUntilDone {
   /** The first pass always runs; retries and nudges only while not stopped. */
   const pass = (first = false) => {
     if (!first && stopped()) return;
+    if (running) {
+      again = true;
+      return;
+    }
     clearTimeout(timer);
     timer = undefined;
     running = true;

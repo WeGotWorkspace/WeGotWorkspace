@@ -82,6 +82,43 @@ describe("retryUntilDone", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it("a nudge while done() is pending never lets two passes overlap", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const releases: Array<() => void> = [];
+    const run = vi.fn(async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      if (run.mock.calls.length > 1) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      active -= 1;
+    });
+    let releaseDone = (_value: boolean) => {};
+    let holdDone = true;
+    const done = vi.fn(() =>
+      holdDone
+        ? new Promise<boolean>((resolve) => {
+            releaseDone = resolve;
+          })
+        : Promise.resolve(false),
+    );
+    const { retry } = setup(run, done);
+    await vi.advanceTimersByTimeAsync(BASE); // first pass ended, done() still pending
+    retry.nudge(); // starts pass B
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+    holdDone = false;
+    releaseDone(false);
+    await vi.advanceTimersByTimeAsync(10 * BASE); // well past the backoff
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(maxActive).toBe(1);
+    releases[0]();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.mock.calls.length).toBeGreaterThan(2);
+  });
+
   it("once done, a nudge only starts over when work came back", async () => {
     let missing = false;
     const run = vi.fn(async () => {
