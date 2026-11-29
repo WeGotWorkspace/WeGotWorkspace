@@ -363,8 +363,7 @@ Choices made while Wouter slept (UI and product: nothing pushed, all on this bra
   formulas showed nothing.
 - **Footer status like Docs**: connection phase and "Saving…" for a pending upload; no own
   "Saved" tag (it said Saved during the save delay).
-- **Not yet:** Share dialog in Sheets, Drive opening `.ycsv`/`.csv` in Sheets (Drive still
-  opens `.csv` in Docs) and "New spreadsheet" in Drive, offline for Sheets, comments.
+- **Then built (Wouter asked, 2026-11-29):** see "Drive, Share, comments, offline" below.
 
 Measured (vite dev, StrictMode, headless Chromium on this Mac; 25,000 rows × 10 columns,
 50,000 formulas, one 25,000-step running total):
@@ -382,3 +381,42 @@ Cold first open of a 250k-cell `.csv` (seed from text): about 1.0 s. Windowed ro
 and incremental recalc were already in the frontend (spike 4); nothing to port.
 Found, not changed: the engine reads a letter ref (`C1`) even when column C has a header
 ref, and the writer then saves it as `qty1`; spec §4.2 says `C1` is not that column.
+
+## Drive, Share, comments, offline (2026-11-29, Wouter asked)
+
+- **Drive** opens `.ycsv` and `.csv` in Sheets (one opener picks the app by extension:
+  `fileAppRouteForPath`). Drive's New menu has **New spreadsheet**: an empty `.ycsv`; Sheets
+  opens an empty file as a new spreadsheet with the deterministic seed, so two people opening
+  it at once build the same sheet. A Docs link to a spreadsheet goes on to Sheets.
+- **Icons:** `.md`, `.markdown` and `.txt` show the Docs icon, `.ycsv` and `.csv` the Sheets
+  icon, in Drive and on both homes (`fileAppIconFor`).
+- **Back to sheets home** is the sidebar's first row, as in Docs.
+- **Share** sits in the header (icon + label, as Docs) and opens the Drive share dialog; it shows
+  only to whoever may share the file. The server now counts `.ycsv`/`.csv` as collab documents
+  (`CollabDocFormats`: `spreadsheet`), so a spreadsheet takes **Can comment** like a Doc.
+- **Comments on cells** reuse Docs: the threads API (`/files/threads`), push + poll, and the
+  review panel (cards, replies, reactions, resolve, Open/Resolved), without suggestions.
+  A comment is pinned to a cell by its ids (sheet, row, column) in a `cellComments` map in the
+  collab doc, so it moves with its cell, like presence. The map is not in the `.ycsv` text (the
+  file stays spec-clean); it travels in the Yjs sidecar. If the sidecar is lost (outside edit),
+  the thread stays, without its flag. One open comment per cell: commenting on a commented cell
+  opens its card. Start one with the header button or ⌘⌥M / Ctrl+Alt+M. Commented cells get a
+  corner flag in the comment colour of Docs, drawn by CSS on the grid's cell ids (no grid
+  changes, the grid split lives on another branch). Writing needs Can comment; until the rights
+  are in (and offline) there is no composer. Not yet: a phone drawer for the panel, a comment
+  item in the cell menu, the open-count badge styling on the toggle.
+- **Offline** is Docs' offline: IndexedDB per room, Drive's background download, the save of
+  offline edits on reconnect. New: the offline layer asks for the document shape by extension
+  (`provideCollabDocumentShape` in `provide-collab-content-codec.ts`, loaded on first use), so a
+  spreadsheet downloaded by Drive is seeded as a workbook, offline reads return its file text,
+  and offline edits are saved as YCSV from any tab. Before, a tab without Sheets loaded read a
+  spreadsheet room as editor text, which could have saved an empty file. Creating a new
+  spreadsheet while offline is not supported yet.
+- **Server:** the files disk knows `.ycsv` as `text/csv`. finfo calls YCSV plain text and the
+  extension map had no `ycsv`, so `files/content` (downloads, previews, offline sync) answered 404.
+
+Tested in headless Chromium on the local stack: Share dialog with Can comment, a comment
+by admin seen and answered by member, flag and card after reload, card click selects the cell,
+an offline edit saved by a fresh Docs tab (the file has the edit, not empty), and a `.csv` that
+Drive downloaded opened offline in Sheets. A reply reached the other person in about 12 s on
+this stack (the relay answers 503 here, so it is the 4 s poll plus timing), as in Docs.
