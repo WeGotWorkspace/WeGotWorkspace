@@ -196,7 +196,15 @@ export function SheetGrid(props: SheetGridProps) {
           items={menuItems(menu.kind)}
           onClose={(refocus) => {
             setMenu(null);
-            if (refocus) focusGrid();
+            if (!refocus) return;
+            focusGrid();
+            // While the menu is open its focus trap pulls focus back in; once it is gone the
+            // item that had focus leaves with it and focus lands on <body>. Take it back then,
+            // unless something the item opened (the width dialog) has it.
+            setTimeout(() => {
+              const now = document.activeElement;
+              if (!now || now === document.body) focusGrid();
+            }, 0);
           }}
         />
       ) : null}

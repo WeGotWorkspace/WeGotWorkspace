@@ -256,3 +256,28 @@ export const ContextMenuInsertRow: Story = {
     await waitFor(() => expect(fileCells(window.__sheetDoc!).length).toBe(rowsBefore + 1));
   },
 };
+
+/** Escape closes the menu and the grid has the keyboard again: arrows move from the cell. */
+export const ContextMenuEscapeKeepsFocus: Story = {
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 1, 0);
+    const cell = cellAt(canvasElement, 1, 0)!;
+    const { x, y } = centreOf(cell);
+    cell.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await body.findByRole("menu");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).not.toBeInTheDocument());
+    await waitFor(() => expect(canvasElement.ownerDocument.activeElement).not.toBe(document.body));
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveClass("is-active"));
+  },
+};
