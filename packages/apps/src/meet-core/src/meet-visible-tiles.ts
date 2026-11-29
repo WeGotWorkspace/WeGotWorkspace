@@ -1,0 +1,143 @@
+/**
+ * Which remote people get a video tile (#2465). Everyone else is audio only:
+ * their tile is not mounted, so it does not register in the view registry and
+ * their sender pauses the video on this link (#2464). Their audio keeps
+ * playing and their speech level keeps being measured on this device.
+ *
+ * Speaking is detected from the audio levels this receiver already measures
+ * (`useMeetSpeechLevels`): no wire message, works with old clients, and each
+ * receiver decides its own set.
+ */
+
+/** Every tuning number in one place, so real-device tests (#2466) can retune them. */
+export const MEET_VISIBLE_TILES_TUNING = {
+  /** Remote video tiles per device class. The self tile and the featured share are extra. */
+  limits: { phone: 4, tablet: 6, desktop: 9 },
+  /** Stage width (CSS px) below which the stage counts as a phone. */
+  phoneMaxWidthPx: 640,
+  /** Stage width (CSS px) below which the stage counts as a tablet. */
+  tabletMaxWidthPx: 1024,
+  /** Speech must last this long before it takes a video slot (spike: 500 ms). */
+  promoteAfterMs: 500,
+  /** A shown tile keeps its slot until it has been silent this long (spike: 4 s). */
+  holdMs: 4000,
+  /** A tile that just got its slot keeps it at least this long, so it never flashes in and out. */
+  minShownMs: 1500,
+  /** A pause in speech shorter than this does not end a turn. */
+  speechGapMs: 400,
+  /** While people are audio only, re-check the set this often. */
+  tickMs: 500,
+} as const;
+
+export type MeetDeviceClass = keyof typeof MEET_VISIBLE_TILES_TUNING.limits;
+
+/** Device class from the width the call stage actually has, not the screen. */
+export function meetDeviceClassForWidth(widthPx: number): MeetDeviceClass {
+  if (widthPx < MEET_VISIBLE_TILES_TUNING.phoneMaxWidthPx) return "phone";
+  if (widthPx < MEET_VISIBLE_TILES_TUNING.tabletMaxWidthPx) return "tablet";
+  return "desktop";
+}
+
+export function meetVisibleTileLimit(deviceClass: MeetDeviceClass): number {
+  return MEET_VISIBLE_TILES_TUNING.limits[deviceClass];
+}
+
+/** One person's speech, as this receiver heard it. Times in ms. */
+export type MeetSpeechTurn = {
+  /** Start of the current turn, or null while silent. */
+  since: number | null;
+  /** Last moment they were heard speaking, or null if never. */
+  last: number | null;
+};
+
+/**
+ * Update one person's turn with a new sample. A short gap keeps the turn, so
+ * the pauses between words do not restart the promotion delay.
+ */
+export function nextMeetSpeechTurn(
+  turn: MeetSpeechTurn | undefined,
+  speaking: boolean,
+  now: number,
+): MeetSpeechTurn {
+  const previous = turn ?? { since: null, last: null };
+  if (speaking) return { since: previous.since ?? now, last: now };
+  if (previous.since === null) return previous;
+  if (previous.last !== null && now - previous.last <= MEET_VISIBLE_TILES_TUNING.speechGapMs) {
+    return previous;
+  }
+  return { since: null, last: previous.last };
+}
+
+export type MeetVisibleTilesInput = {
+  /** Remote people in join order. */
+  remoteIds: readonly string[];
+  /** Video slots for remote people. */
+  limit: number;
+  /** Always shown, in this order: the pinned person, the presenter. */
+  mandatory: readonly string[];
+  speech: Readonly<Record<string, MeetSpeechTurn>>;
+  /** The set shown before this decision. */
+  previous: readonly string[];
+  /** When each shown person got their slot. */
+  shownSince: Readonly<Record<string, number>>;
+  now: number;
+};
+
+function recentlyHeard(turn: MeetSpeechTurn | undefined, now: number): boolean {
+  return turn?.last != null && now - turn.last < MEET_VISIBLE_TILES_TUNING.holdMs;
+}
+
+function promoted(turn: MeetSpeechTurn | undefined, now: number): boolean {
+  return turn?.since != null && now - turn.since >= MEET_VISIBLE_TILES_TUNING.promoteAfterMs;
+}
+
+/**
+ * The remote people that get a video tile, in join order (so tiles do not
+ * jump around the grid when the set changes).
+ *
+ * Order of claim on the slots:
+ * 1. the pinned person and the presenter (always);
+ * 2. shown people who still hold their slot: heard within the hold time, or
+ *    shown for less than the minimum time (so a tile never flashes in and out);
+ * 3. people who have been speaking for at least the promotion delay;
+ * 4. other shown people (nobody needs their slot, so nothing changes);
+ * 5. recent speakers, latest first;
+ * 6. everyone else in join order.
+ */
+export function selectMeetVisibleTiles(input: MeetVisibleTilesInput): string[] {
+  const { remoteIds, now, speech } = input;
+  const limit = Math.max(0, input.limit);
+  if (remoteIds.length <= limit) return [...remoteIds];
+
+  const present = new Set(remoteIds);
+  const picked = new Set<string>();
+  const claim = (ids: Iterable<string>) => {
+    for (const id of ids) {
+      if (picked.size >= limit) return;
+      if (present.has(id)) picked.add(id);
+    }
+  };
+
+  claim(input.mandatory);
+  const previous = input.previous.filter((id) => present.has(id));
+  const holds = (id: string) => {
+    const since = input.shownSince[id];
+    const shownRecently = since !== undefined && now - since < MEET_VISIBLE_TILES_TUNING.minShownMs;
+    return shownRecently || recentlyHeard(speech[id], now);
+  };
+  claim(previous.filter(holds));
+  claim(
+    remoteIds
+      .filter((id) => promoted(speech[id], now))
+      .sort((a, b) => (speech[a]?.since ?? 0) - (speech[b]?.since ?? 0)),
+  );
+  claim(previous);
+  claim(
+    remoteIds
+      .filter((id) => speech[id]?.last != null)
+      .sort((a, b) => (speech[b]?.last ?? 0) - (speech[a]?.last ?? 0)),
+  );
+  claim(remoteIds);
+
+  return remoteIds.filter((id) => picked.has(id));
+}
