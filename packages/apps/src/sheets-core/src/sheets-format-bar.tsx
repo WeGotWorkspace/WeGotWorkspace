@@ -4,6 +4,8 @@ import {
   AlignRight,
   BetweenHorizontalStart,
   Bold,
+  CalendarDays,
+  Clock,
   ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
@@ -29,6 +31,7 @@ import {
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
 import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
+import { CURRENCY_OPTIONS, STYLE_OPTIONS } from "./sheets-format-options";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
 
 export type SheetsFormatBarProps = {
@@ -56,6 +59,7 @@ export function SheetsFormatBar({
 }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
   const numeric = ["number", "currency", "percent"].includes(type);
+  const temporal = type === "date" || type === "time" || type === "datetime";
 
   const typeItems: DropdownMenuEntry[] = COLUMN_TYPES.map((value) => ({
     id: value,
@@ -148,6 +152,55 @@ export function SheetsFormatBar({
     },
   ];
 
+  // The format menu follows the column's type; text and yes/no have nothing to format.
+  const column = state.column;
+  const styleItems = (id: "dateStyle" | "timeStyle", heading: string): DropdownMenuEntry[] => [
+    { type: "heading", id: `${id}-heading`, label: heading },
+    ...STYLE_OPTIONS.map((option) => ({
+      id: `${id}-${option.value}`,
+      label: option.label,
+      checked: (column?.[id] ?? "short") === option.value,
+      onClick: () => commands.setFormat({ [id]: option.value }),
+    })),
+  ];
+  const currencyItems: DropdownMenuEntry[] =
+    type === "currency"
+      ? [
+          { type: "heading", id: "currency-heading", label: labels.currency },
+          ...CURRENCY_OPTIONS.map((option) => ({
+            id: `currency-${option.value}`,
+            label: option.label,
+            checked: (column?.currency ?? "EUR") === option.value,
+            onClick: () => commands.setFormat({ currency: option.value }),
+          })),
+          { type: "separator", id: "currency-sep" },
+        ]
+      : [];
+  const formatItems: DropdownMenuEntry[] | null = numeric
+    ? [...currencyItems, ...decimalItems]
+    : type === "date"
+      ? styleItems("dateStyle", labels.dateStyle)
+      : type === "time"
+        ? styleItems("timeStyle", labels.timeStyle)
+        : type === "datetime"
+          ? [
+              ...styleItems("dateStyle", labels.dateStyle),
+              { type: "separator", id: "datetime-sep" },
+              ...styleItems("timeStyle", labels.timeStyle),
+            ]
+          : null;
+  const formatLabel = numeric
+    ? type === "currency"
+      ? labels.currencyFormat
+      : labels.decimals
+    : type === "time"
+      ? labels.timeStyle
+      : labels.dateTimeFormat;
+  const FormatIcon = numeric ? DecimalsArrowRight : type === "time" ? Clock : CalendarDays;
+  const formatActive = numeric
+    ? decimals !== undefined || (type === "currency" && (column?.currency ?? "EUR") !== "EUR")
+    : temporal && Boolean(column?.dateStyle || column?.timeStyle);
+
   // The trigger shows the alignment the cell has now, its type default included.
   const align = state.style.align;
   const AlignIcon =
@@ -229,19 +282,19 @@ export function SheetsFormatBar({
       className="sheets-format-bar format-bar--band format-bar--flat"
     >
       <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
-      <DropdownMenu
-        disabled={!numeric}
-        trigger={
-          <FormatBarMenuButton
-            size={SIZE}
-            label={labels.decimals}
-            icon={<DecimalsArrowRight aria-hidden />}
-            active={numeric && decimals !== undefined}
-            disabled={!numeric}
-          />
-        }
-        items={decimalItems}
-      />
+      {formatItems ? (
+        <DropdownMenu
+          trigger={
+            <FormatBarMenuButton
+              size={SIZE}
+              label={formatLabel}
+              icon={<FormatIcon aria-hidden />}
+              active={formatActive}
+            />
+          }
+          items={formatItems}
+        />
+      ) : null}
       <FormatBarSeparator />
       <FormatBarIconButton
         size={SIZE}

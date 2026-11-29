@@ -8,6 +8,11 @@ import {
 } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsAllowedValuesRow } from "@/sheets-core/src/sheets-allowed-values";
+import {
+  CURRENCY_OPTIONS,
+  STYLE_OPTIONS,
+  type IntlStyle,
+} from "@/sheets-core/src/sheets-format-options";
 import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 import {
   parseOptionalNumber,
@@ -29,35 +34,11 @@ export type SheetsColumnSettingsProps = {
   labels?: SheetsLabels;
 };
 
-type IntlStyle = NonNullable<SheetColumn["dateStyle"]>;
-
 const TYPE_OPTIONS = COLUMN_TYPES.map((value) => ({ value, label: COLUMN_TYPE_LABELS[value] }));
 const DIGIT_OPTIONS = [
   { value: "auto", label: sheetsLabels.decimalsAuto },
   ...Array.from({ length: 7 }, (_, digits) => ({ value: String(digits), label: String(digits) })),
 ] as const;
-const STYLE_OPTIONS: { value: IntlStyle; label: string }[] = [
-  { value: "short", label: "Short" },
-  { value: "medium", label: "Medium" },
-  { value: "long", label: "Long" },
-  { value: "full", label: "Full" },
-];
-/** The currency's own sign (€, $, CHF) for the currency options; the code when Intl has none. */
-function currencySign(code: string): string {
-  try {
-    const part = new Intl.NumberFormat(undefined, { style: "currency", currency: code })
-      .formatToParts(0)
-      .find((p) => p.type === "currency");
-    return part?.value ?? code;
-  } catch {
-    return code;
-  }
-}
-
-const CURRENCY_OPTIONS = ["EUR", "USD", "GBP", "CHF", "SEK", "DKK", "NOK", "PLN"].map((code) => {
-  const sign = currencySign(code);
-  return { value: code, label: sign === code ? code : `${code} (${sign})` };
-});
 
 /** Digits Intl shows when the column sets none, so "Automatic (2)" says what you get. */
 function autoDigits(type: ColumnType, currency: string): number {

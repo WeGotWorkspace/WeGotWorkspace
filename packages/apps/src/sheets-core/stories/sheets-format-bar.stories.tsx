@@ -38,8 +38,8 @@ export const FormatCommands: Story = {
     const state = canvas.getByTestId("column-state");
     await waitFor(() => expect(state).toHaveTextContent("prijs: currency, auto decimals"));
     const body = within(canvasElement.ownerDocument.body);
-    // Decimals and number format are menus in the pill (More decimals keeps the menu open).
-    await userEvent.click(canvas.getByRole("button", { name: "Decimals" }));
+    // A currency column: one format menu for the currency and decimals (More decimals keeps it open).
+    await userEvent.click(canvas.getByRole("button", { name: "Currency and decimals" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "More decimals" }));
     await waitFor(() => expect(state).toHaveTextContent("prijs: currency, 3 decimals"));
     await userEvent.keyboard("{Escape}");
@@ -52,5 +52,34 @@ export const FormatCommands: Story = {
       "aria-pressed",
       "true",
     );
+  },
+};
+
+/** A text column ("product"): nothing to format, so the format menu is not there. */
+export const TextColumn: Story = {
+  args: { col: 0 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(canvas.getByTestId("column-state")).toHaveTextContent("product: string"),
+    );
+    await expect(canvas.queryByRole("button", { name: /decimals|Date format/i })).toBeNull();
+  },
+};
+
+/** Make the column a date: the format menu turns into the date style. */
+export const DateColumn: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(canvas.getByRole("button", { name: /Number format/ }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Date" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Date format" }));
+    await userEvent.click(
+      await body
+        .findByRole("menuitemradio", { name: "Long" })
+        .catch(() => body.findByRole("menuitem", { name: "Long" })),
+    );
+    await expect(canvas.getByRole("button", { name: "Date format" })).toBeInTheDocument();
   },
 };

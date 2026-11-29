@@ -131,6 +131,8 @@ export const sheetsLabels = {
   decimalsAuto: "Automatic",
   currency: "Currency",
   dateStyle: "Date style",
+  dateTimeFormat: "Date format",
+  currencyFormat: "Currency and decimals",
   timeStyle: "Time style",
   required: "Required",
   minimum: "Minimum",

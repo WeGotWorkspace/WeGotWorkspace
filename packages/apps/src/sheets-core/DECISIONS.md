@@ -526,3 +526,11 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   key. Sort is on the cell and column menu (_Sort sheet A → Z / Z → A_, one
   column selected), sorts on the values people see (a formula by its result),
   keeps frozen rows on top, and shows a toast with Undo. Filtering stays a view.
+- **The format bar's format menu follows the type** (Wouter, 2026-11-29): numbers
+  and percent get decimals, currency gets the currency and decimals, date, time and
+  date-time get their styles. Text and yes/no have nothing to format, so the menu is
+  not there (no greyed-out decimals). The options are shared with column settings
+  (`sheets-format-options.ts`).
+- **Another sheet's ref in a formula** (`sheet1!B3`) is coloured as one ref in the
+  editor and lights nothing up on this sheet; before, `sheet1` showed as an unknown
+  name and `B3` lit up a cell on the wrong sheet.

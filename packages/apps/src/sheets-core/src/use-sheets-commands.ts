@@ -43,6 +43,8 @@ export type SheetsCommands = {
   changeDecimals: (delta: -1 | 1) => void;
   /** Fixed fraction digits; undefined is automatic. */
   setDecimals: (digits: number | undefined) => void;
+  /** Type-specific format of the selected columns: currency, date and time style. */
+  setFormat: (patch: { currency?: string; dateStyle?: string; timeStyle?: string }) => void;
   toggleStyle: (mark: "bold" | "italic" | "underline" | "border") => void;
   /** Background (`fill`) or text colour as hex; undefined removes it. */
   setColor: (field: "fill" | "color", hex: string | undefined) => void;
@@ -164,6 +166,7 @@ export function useSheetsCommands(
             maximumFractionDigits: digits,
           },
         })),
+      setFormat: (patch) => eachColumn(() => ({ rest: patch })),
       toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),
