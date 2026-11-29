@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { signalMeetLane } from "@/lib/traffic/meet-lane-client";
+import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { MeshPollLoop, type MeshPollLoopContext } from "@/lib/rtc/session/mesh-poll-loop";
 import {
   DOORBELL_HEARTBEAT_POLL_INTERVAL_MS,
@@ -269,7 +269,7 @@ describe("MeshPollLoop Meet call lane signals (#2419)", () => {
     vi.useFakeTimers();
     vi.stubGlobal("navigator", { serviceWorker: { controller: { postMessage } } });
     postMessage.mockClear();
-    signalMeetLane("left", 0);
+    signalLane("left", 0);
     postMessage.mockClear();
   });
 
@@ -305,10 +305,16 @@ describe("MeshPollLoop Meet call lane signals (#2419)", () => {
     dialling.loop.stop();
   });
 
-  it("stays silent for other channels", () => {
-    const { loop } = createLoop({ cadence: () => ({ ...stableMeetCadence(), channel: "collab" }) });
-    loop.schedule(false);
-    loop.stop();
+  it("lets a collab room ride the lane while it dials, without a call or a leave", () => {
+    const linked = createLoop({ cadence: () => ({ ...stableMeetCadence(), channel: "collab" }) });
+    linked.loop.schedule(false);
+    linked.loop.stop();
     expect(postMessage).not.toHaveBeenCalled();
+    const dialling = createLoop({
+      cadence: () => ({ ...stableMeetCadence(), channel: "collab", linkStateOf: () => null }),
+    });
+    dialling.loop.schedule(false);
+    dialling.loop.stop();
+    expect(signals()).toEqual(["negotiating"]);
   });
 });

@@ -39,6 +39,7 @@ export const liveTierSpecs = [
   "docs-collab-external-write",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
+  "docs-collab-signaling-lane",
   "docs-collab-solo-read",
   "docs-collab-suggest-save",
   "docs-comments-expired-state",
