@@ -20,22 +20,19 @@ import { readSnap } from "./snapshot";
 import { EditState } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 
-export function useGridEditing(g: GridCore) {
+export function useGridEditingPart1(g: GridCore) {
   const {
-    acDismissed,
     barRef,
     blockedWrite,
     book,
     bounds,
     caretSync,
-    colRef,
     columns,
     defs,
     doc,
     edit,
     editRef,
     focusGrid,
-    headerName,
     inputRef,
     rawAt,
     readOnlyRef,
@@ -46,7 +43,6 @@ export function useGridEditing(g: GridCore) {
     select,
     setAcDismissed,
     setAcIndex,
-    setAcPicked,
     setAnts,
     setEdit,
     setSel,
@@ -58,7 +54,6 @@ export function useGridEditing(g: GridCore) {
     (r: number, c: number) => readSnap(book, sheetId).toFile(rawAt(r, c)),
     [doc, rawAt],
   );
-
   const startEdit = useCallback(
     (
       mode: EditState["mode"],
@@ -102,7 +97,6 @@ export function useGridEditing(g: GridCore) {
       setEdit,
     ],
   );
-
   const commit = useCallback(
     (moveDir: Dir | null) => {
       if (readOnlyRef.current) return void setEdit(null);
@@ -127,13 +121,11 @@ export function useGridEditing(g: GridCore) {
     },
     [doc, bounds, select, focusGrid, editRef, readOnlyRef, selRef, setAnts, setEdit],
   );
-
   const cancel = useCallback(() => {
     setEdit(null);
     say("Edit cancelled");
     focusGrid();
   }, [focusGrid, say, setEdit]);
-
   /** Keep the editor's draft pointing at the same rows when peers insert or delete rows. */
   const idDraft = useRef<string | null>(null);
   useEffect(() => {
@@ -175,7 +167,6 @@ export function useGridEditing(g: GridCore) {
       setSel(moved);
     }
   }, [rowKey, colKey, doc, editRef, selRef, setEdit, setSel]);
-
   // Put the caret where the model says after programmatic changes.
   useLayoutEffect(() => {
     if (!edit || !caretSync.current) return;
@@ -185,7 +176,31 @@ export function useGridEditing(g: GridCore) {
     if (document.activeElement !== el) el.focus({ preventScroll: true });
     el.setSelectionRange(edit.caret, edit.caret);
   }, [edit, barRef, caretSync, inputRef]);
+  return { cancel, commit, fileFormAt, startEdit };
+}
 
+type GridEditingPart1 = ReturnType<typeof useGridEditingPart1>;
+
+export function useGridEditingTail(g: GridCore & GridEditingPart1) {
+  const {
+    acDismissed,
+    book,
+    caretSync,
+    colRef,
+    columns,
+    commit,
+    defs,
+    doc,
+    edit,
+    editRef,
+    headerName,
+    say,
+    selRef,
+    setAcIndex,
+    setAcPicked,
+    setEdit,
+    sheetId,
+  } = g;
   const resolver: RefResolver = useCallback(
     (ident: string) => {
       // `@prijs` is this row; a bare column (`prijs`) the whole column.
@@ -215,7 +230,6 @@ export function useGridEditing(g: GridCore) {
     },
     [columns, doc, editRef, selRef],
   );
-
   const segs: Segment[] = useMemo(
     () => (edit ? segments(edit.draft, resolver) : []),
     [edit, resolver],
@@ -243,7 +257,6 @@ export function useGridEditing(g: GridCore) {
   useEffect(() => {
     setAcPicked(false);
   }, [suggestions?.token, suggestions?.passive, setAcPicked]);
-
   const pick = useCallback(
     (range: Range, cursor: Cell, anchor: Cell | null) => {
       const e = editRef.current;
@@ -266,7 +279,6 @@ export function useGridEditing(g: GridCore) {
     },
     [colRef, headerName, say, caretSync, editRef, setEdit],
   );
-
   const acceptSuggestion = useCallback(
     (index: number, moveDir: Dir | null = null) => {
       const e = editRef.current;
@@ -287,22 +299,26 @@ export function useGridEditing(g: GridCore) {
     },
     [suggestions, commit, caretSync, editRef, setAcIndex, setEdit],
   );
-
   return {
     acceptSuggestion,
-    cancel,
+    cancel: g.cancel,
     columnHint,
     commit,
-    fileFormAt,
+    fileFormAt: g.fileFormAt,
     highlights,
     isColumnRef,
     pick,
     resolver,
     segs,
     sigHelp,
-    startEdit,
+    startEdit: g.startEdit,
     suggestions,
   };
+}
+
+export function useGridEditing(g: GridCore) {
+  const p1 = useGridEditingPart1(g);
+  return useGridEditingTail({ ...g, ...p1 });
 }
 
 export type GridEditing = ReturnType<typeof useGridEditing>;

@@ -1,329 +1,43 @@
 // State, geometry, derived values, undo, peers and focus for the SheetGrid.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
-import {
-  CELL_STYLES,
-  columnLetters,
-  readCellStyles,
-  readFreeze,
-  type CellStyleMap,
-  type Freeze,
-} from "../model/ops";
+import { columnLetters } from "../model/ops";
 import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../collab/presence";
-import { useSheetData } from "./use-sheet-data";
-import { type YcsvClip } from "./clipboard";
-import { guardedUndo, readSorted, type SortedBy } from "./grid-ops";
-import {
-  clampSelection,
-  rangeOf,
-  single,
-  type Cell,
-  type Range,
-  type Selection,
-} from "./selection";
+import { guardedUndo } from "./grid-ops";
+import { rangeOf, type Cell, type Range, type Selection } from "./selection";
 import { RemoteDigest } from "./a11y";
-import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
-import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY, fileRef } from "./grid-shared";
+import { Props, User, fileRef } from "./grid-shared";
 
-export function useGridCore({
-  book,
-  sheetId,
-  values: valueSource,
-  undo,
-  onStepElsewhere,
-  initialSel,
-  height = "100%",
-  onSelectionChange,
-  onStatusChange,
-  showStatus = true,
-  awareness,
-  user,
-  focusModel = "descendant",
-  announceRemoteEdits = true,
-  remoteWindowMs = 10_000,
-  autoFocus = false,
-  touchVariant = "a",
-  topInset: chromeInset = 0,
-  overscan,
-  onRendered,
-  readOnly = false,
-  onAction,
-}: Props) {
-  const readOnlyRef = useRef(readOnly);
-  readOnlyRef.current = readOnly;
-  const onActionRef = useRef(onAction);
-  onActionRef.current = onAction;
-  // The band over which the formula bar floats (when the app asks for one) and the header.
-  const [barH, setBarH] = useState(0);
-  const topInset = chromeInset > 0 ? chromeInset + barH : 0;
-  const coarse = useCoarsePointer();
-  /** Column header: a step taller than a row (32 / 40), so it follows the row size. */
-  const HEADER_H = coarse ? 42 : 38;
-  /** Scroller top to the bottom of the column header. */
-  const HEAD = topInset + HEADER_H;
-  const headRef = useRef(HEAD);
-  headRef.current = HEAD;
-  const barSlotRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const el = barSlotRef.current;
-    if (!el || chromeInset <= 0) return;
-    const measure = () => setBarH(el.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [chromeInset]);
-  const cellFocus = focusModel === "cell";
-  const doc = book.doc;
-  const sheet = useMemo(() => ({ doc, id: sheetId }), [doc, sheetId]);
-  const { columns, rows, values, view } = useSheetData(book, sheetId, valueSource);
-  useLayoutEffect(() => onRendered?.());
-  const gridId = useId().replaceAll(":", "");
-  const rowCount = rows.length;
-  const colCount = columns.length;
-  const bounds = useMemo(() => ({ rows: rowCount, cols: colCount }), [rowCount, colCount]);
+import {
+  useGridCorePart1,
+  useGridCorePart2,
+  useGridCorePart3,
+  type GridCorePart1,
+  type Peer,
+  type GridCorePart2,
+  type GridCorePart3,
+} from "./use-grid-core-state";
 
-  const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
-  useEffect(() => {
-    const meta = view.meta;
-    const read = () =>
-      setFreezeRaw((prev) => {
-        const next = readFreeze(meta);
-        return prev.rows === next.rows && prev.columns === next.columns ? prev : next;
-      });
-    read();
-    meta.observe(read);
-    return () => meta.unobserve(read);
-  }, [view]);
-  /** The column the rows were last sorted by (spec §3.8 `sorted`), shared through the file. */
-  const [sorted, setSorted] = useState<SortedBy | null>(() => readSorted(view.meta));
-  useEffect(() => {
-    const meta = view.meta;
-    const read = () =>
-      setSorted((prev) => {
-        const next = readSorted(meta);
-        return prev?.by === next?.by && prev?.order === next?.order ? prev : next;
-      });
-    read();
-    meta.observe(read);
-    return () => meta.unobserve(read);
-  }, [view]);
-  const frozen = Math.max(0, Math.min(freezeRaw.rows, rowCount));
-  /** Frozen columns; at least one column keeps scrolling. */
-  const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
-
-  const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
-  useEffect(() => {
-    const meta = view.meta;
-    const read = (event: Y.YMapEvent<unknown>) => {
-      if (event.keysChanged.has(CELL_STYLES)) setCellStyleMap(readCellStyles(sheet));
-    };
-    setCellStyleMap(readCellStyles(sheet));
-    meta.observe(read);
-    return () => meta.unobserve(read);
-  }, [view, sheet]);
-
-  const vv = useVisualViewport();
-  /** Grid zoom (pinch on touch). Per person and device, not in the document. */
-  const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
-  const rowH = Math.round((coarse ? 40 : 36) * zoom);
-  const frozenH = frozen * rowH;
-
-  const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
-  const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
-  const selRef = useRef(sel);
-  selRef.current = sel;
-
-  const [edit, setEdit] = useState<EditState | null>(null);
-  const editRef = useRef<EditState | null>(null);
-  editRef.current = edit;
-
-  const [scroll, setScroll] = useState({ top: 0, left: 0, w: 800, h: 400 });
-  /** Phone-sized: the editor docks above the keyboard instead of sitting in the cell. */
-  const compact = coarse && (scroll.w < 600 || vv.height + vv.keyboard < 500);
-  const rowHeadW = compact ? 40 : 52;
-  /** Variant B: the range "Fill" was chosen for; the fill handle shows only while the selection is still that range. */
-  const [fillFor, setFillFor] = useState<Range | null>(null);
-  /** Variant B: the range the callout belongs to (shown after a handle drag). */
-  const [callout, setCallout] = useState<Range | null>(null);
-  const lastHandleRange = useRef<Range | null>(null);
-  const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
-  const [fillPreview, setFillPreview] = useState<Range | null>(null);
-  const [ants, setAnts] = useState<Range | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; kind: "cell" | "row" | "col" } | null>(
-    null,
-  );
-  const [acIndex, setAcIndex] = useState(0);
-  /** An item was chosen with the arrows (a passive list then takes Enter / Tab). */
-  const [acPicked, setAcPicked] = useState(false);
-  const [acDismissed, setAcDismissed] = useState<string | null>(null);
-  const [drop, setDrop] = useState<{ axis: "row" | "col"; index: number } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const [peers, setPeers] = useState<
-    { clientId: number; user: User; ranges: Range[]; active: Cell; editing?: boolean }[]
-  >([]);
-  /** Polite live region. Two slots, alternated, so the same text twice is still spoken. */
-  const [live, setLive] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const say = useCallback((text: string) => {
-    if (text) setLive((l) => ({ text, n: l.n + 1 }));
-  }, []);
-  /** A key action: the app's toast (with Undo, it is also announced) or the live region. */
-  const act = useCallback(
-    (text: string) => {
-      if (onActionRef.current) onActionRef.current(text);
-      else say(text);
-    },
-    [say],
-  );
-  /** View or comment rights: refuse a write and say why. */
-  function blockedWrite(): boolean {
-    if (!readOnlyRef.current) return false;
-    flash(VIEW_ONLY);
-    say(VIEW_ONLY);
-    return true;
-  }
-  const [widthDialog, setWidthDialog] = useState<{ cols: number[] } | null>(null);
-  /** Composition (IME / dead key) running in the focused cell (cell focus model). */
-  const [composing, setComposing] = useState(false);
-
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const barRef = useRef<HTMLInputElement | null>(null);
-  const barMirrorRef = useRef<HTMLDivElement | null>(null);
-  const nameBoxRef = useRef<HTMLInputElement | null>(null);
-  const barPointer = useRef(false);
-  const drag = useRef<Drag | null>(null);
-  const lastPointer = useRef<string>("mouse");
-  const clipRef = useRef<YcsvClip | null>(null);
-  const valuesOnlyNext = useRef(false);
-  const caretSync = useRef(false);
-  const lastTap = useRef<{ t: number; r: number; c: number } | null>(null);
-  /** A double-tap opened the editor: swallow the browser's compat mouse events (they would select a word in it). */
-  const suppressCompat = useRef(false);
-  /** What the last pointerdown hit. With pointer capture, dblclick targets the scroller. */
-  const lastDown = useRef<{ kind: "handle" } | { kind: "resize"; col: number } | null>(null);
-
-  // ---- geometry ---------------------------------------------------------------
-  const widths = useMemo(
-    () =>
-      columns.map((col) => Math.round((liveWidths[col.colId] ?? col.width ?? DEFAULT_W) * zoom)),
-    [columns, liveWidths, zoom],
-  );
-  const lefts = useMemo(() => {
-    const out: number[] = [];
-    let x = 0;
-    for (const w of widths) {
-      out.push(x);
-      x += w;
-    }
-    out.push(x);
-    return out;
-  }, [widths]);
-  const totalW = lefts[lefts.length - 1] ?? 0;
-  /** Width of the frozen columns (they stay left while the rest scrolls). */
-  const frozenW = lefts[frozenCols] ?? 0;
-  const colAt = useCallback(
-    (x: number) => {
-      if (x < 0) return 0;
-      for (let c = 0; c < widths.length; c += 1) if (x < (lefts[c + 1] ?? 0)) return c;
-      return Math.max(0, widths.length - 1);
-    },
-    [lefts, widths],
-  );
-
-  /** Row top in viewport coordinates (below the column header). */
-  const liveTop = () => scrollerRef.current?.scrollTop ?? scroll.top;
-  const liveLeft = () => scrollerRef.current?.scrollLeft ?? scroll.left;
-  /** Left edge of column c in viewport coordinates (frozen columns do not scroll). */
-  const colLeftInView = (c: number, left = liveLeft()) =>
-    rowHeadW + (lefts[c] ?? 0) - (c < frozenCols ? 0 : left);
-  const rowTopInView = (r: number, top = liveTop()) =>
-    r < frozen ? HEAD + r * rowH : HEAD + frozenH + (r - frozen) * rowH - top;
-
-  const hitTest = useCallback(
-    (clientX: number, clientY: number): Hit | null => {
-      const el = scrollerRef.current;
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      const vx = clientX - rect.left;
-      const vy = clientY - rect.top;
-      // Over the frozen strip the content does not scroll.
-      const inFrozen = vx >= rowHeadW && vx < rowHeadW + frozenW;
-      const contentX = vx - rowHeadW + (inFrozen ? 0 : el.scrollLeft);
-      const c = colAt(contentX);
-      let r: number;
-      if (vy < HEAD) r = -1;
-      else if (vy < HEAD + frozenH) r = Math.floor((vy - HEAD) / rowH);
-      else r = frozen + Math.floor((vy - HEAD - frozenH + el.scrollTop) / rowH);
-      r = Math.max(-1, Math.min(rowCount - 1, r));
-      const inRowHead = vx < rowHeadW;
-      const zone =
-        r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
-      return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
-    },
-    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW],
-  );
-
-  const scrollIntoView = useCallback(
-    (cell: Cell) => {
-      const el = scrollerRef.current;
-      if (!el) return;
-      const x = lefts[cell.c] ?? 0;
-      const w = widths[cell.c] ?? DEFAULT_W;
-      const viewW = el.clientWidth - rowHeadW;
-      // A frozen column is always in view; the others must clear the frozen strip.
-      if (cell.c >= frozenCols) {
-        if (x - frozenW < el.scrollLeft) el.scrollLeft = x - frozenW;
-        else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
-      }
-      if (cell.r >= frozen) {
-        const y = (cell.r - frozen) * rowH;
-        const viewH = el.clientHeight - HEAD - frozenH;
-        if (y < el.scrollTop) el.scrollTop = y;
-        else if (y + rowH > el.scrollTop + viewH) el.scrollTop = y + rowH - viewH;
-      }
-      // Render the new window in the same pass as the selection, not a frame later on the scroll event.
-      readScroll.current();
-    },
-    [HEAD, frozen, frozenCols, frozenH, frozenW, lefts, rowH, widths, rowHeadW],
-  );
-
-  /**
-   * Scroll position as React state. While nothing is positioned in viewport
-   * coordinates (no editor, menu or callout), it moves in steps of half the
-   * overscan, so a fling re-renders every few rows instead of every frame.
-   * Positions read the live scrollTop/scrollLeft instead (liveTop/liveLeft).
-   */
-  const exactScroll = useRef(true);
-  const scrollStep = useRef({ y: 32, x: 96 });
-  const readScroll = useRef<() => void>(() => {});
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const read = () => {
-      const exact = exactScroll.current;
-      const { y, x } = scrollStep.current;
-      const top = exact ? el.scrollTop : Math.floor(el.scrollTop / y) * y;
-      const left = exact ? el.scrollLeft : Math.floor(el.scrollLeft / x) * x;
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      setScroll((prev) =>
-        prev.top === top && prev.left === left && prev.w === w && prev.h === h
-          ? prev
-          : { top, left, w, h },
-      );
-    };
-    readScroll.current = read;
-    read();
-    el.addEventListener("scroll", read, { passive: true });
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener("scroll", read);
-      ro.disconnect();
-    };
-  }, []);
-
+export function useGridCorePart4(g: GridCorePart1 & GridCorePart2 & GridCorePart3) {
+  const {
+    awareness,
+    book,
+    columns,
+    doc,
+    edit,
+    onStepElsewhere,
+    rows,
+    say,
+    sel,
+    selRef,
+    setPeers,
+    setSel,
+    sheetId,
+    undo,
+    user,
+    values,
+    view,
+  } = g;
   // ---- derived ---------------------------------------------------------------
   const colRef = useCallback(
     (c: number) => fileRef(columns[c]?.ref ?? columnLetters(c + 1)),
@@ -349,7 +63,6 @@ export function useGridCore({
   const isEmpty = useCallback((r: number, c: number) => rawAt(r, c) === "", [rawAt]);
   // Top-level defs merged with the sheet's own; `values` changes whenever the doc does.
   const defs = useMemo(() => book.defs(sheetId), [book, sheetId, values]);
-
   // ---- undo ------------------------------------------------------------------
   // One manager per person for the workbook (props). A step remembers its tab and selection;
   // undoing a step of another tab switches to it (Google Sheets does the same).
@@ -371,7 +84,7 @@ export function useGridCore({
       undo.off("stack-item-added", added);
       undo.off("stack-item-popped", popped);
     };
-  }, [undo, sheetId, onStepElsewhere]);
+  }, [undo, sheetId, onStepElsewhere, selRef, setSel]);
   const undoStep = useCallback(() => {
     if (!undo.canUndo()) return;
     const result = guardedUndo(doc, undo);
@@ -379,7 +92,6 @@ export function useGridCore({
       say("Can't undo: someone else moved or deleted that row or column since");
     else say("Undone");
   }, [doc, undo]);
-
   // ---- awareness (peers) -----------------------------------------------------
   // Spike 5's presence payload on the real collab session, with spike 6's ranges and the tab.
   useEffect(() => {
@@ -408,7 +120,7 @@ export function useGridCore({
     const read = () => {
       const rowIdx = new Map(rows.map((row, i) => [row.rowId, i]));
       const colIdx = new Map(columns.map((col, i) => [col.colId, i]));
-      const next: typeof peers = [];
+      const next: Peer[] = [];
       for (const peer of readPeerSheetPresence(awareness)) {
         if (peer.sheetId !== sheetId || !peer.active) continue;
         const r = rowIdx.get(peer.active.rowId);
@@ -436,8 +148,24 @@ export function useGridCore({
     awareness.on("change", read);
     read();
     return () => awareness.off("change", read);
-  }, [awareness, rows, columns, sheetId]);
+  }, [awareness, rows, columns, sheetId, setPeers]);
+  return { colRef, columnsRef, defs, headerName, isEmpty, rawAt, rowsRef, undoStep, valueAt };
+}
 
+type GridCorePart4 = ReturnType<typeof useGridCorePart4>;
+
+export function useGridCorePart5(g: GridCorePart1 & GridCorePart2 & GridCorePart3 & GridCorePart4) {
+  const {
+    announceRemoteEdits,
+    awareness,
+    columnsRef,
+    editRef,
+    remoteWindowMs,
+    rowsRef,
+    say,
+    selRef,
+    view,
+  } = g;
   // ---- remote changes → screen reader digest (spike 8) ---------------------------
   const digestRef = useRef<RemoteDigest | null>(null);
   useEffect(() => {
@@ -540,8 +268,16 @@ export function useGridCore({
       p.rowData.unobserveDeep(onRows);
       p.colData.unobserve(onCols);
     };
-  }, [view]);
+  }, [view, columnsRef, editRef, rowsRef, selRef]);
+  return {};
+}
 
+type GridCorePart5 = ReturnType<typeof useGridCorePart5>;
+
+export function useGridCoreTail(
+  g: GridCorePart1 & GridCorePart2 & GridCorePart3 & GridCorePart4 & GridCorePart5,
+) {
+  const { cellFocus, gridId, inputRef, scrollIntoView, selRef, setSel } = g;
   // ---- focus helpers -----------------------------------------------------------
   const rootRef = useRef<HTMLDivElement | null>(null);
   /** The grid (not the formula bar or name box) owns focus, or should get it back after a re-render. */
@@ -562,144 +298,147 @@ export function useGridCore({
     el?.focus({ preventScroll: true });
     if (el && document.activeElement === el) wantFocus.current = false;
     // gridId and selRef are stable.
-  }, [cellFocus]);
+  }, [cellFocus, inputRef]);
   /** The latest focusGrid, for timers set at mount (the rows may have loaded since). */
   const focusGridRef = useRef(focusGrid);
   focusGridRef.current = focusGrid;
-  const flash = useCallback((text: string) => {
-    setToast(text);
-    window.setTimeout(() => setToast((t) => (t === text ? null : t)), 2200);
-  }, []);
-
   const select = useCallback(
     (next: Selection, reveal: Cell | null = next.active) => {
       setSel(next);
       if (reveal) scrollIntoView(reveal);
     },
-    [scrollIntoView],
+    [scrollIntoView, setSel],
   );
-
   return {
-    HEAD,
-    HEADER_H,
-    acDismissed,
-    acIndex,
-    acPicked,
-    act,
+    HEAD: g.HEAD,
+    HEADER_H: g.HEADER_H,
+    acDismissed: g.acDismissed,
+    acIndex: g.acIndex,
+    acPicked: g.acPicked,
+    act: g.act,
     activeCellEl,
-    ants,
-    autoFocus,
-    barMirrorRef,
-    barPointer,
-    barRef,
-    barSlotRef,
-    blockedWrite,
-    book,
-    bounds,
-    callout,
-    caretSync,
+    ants: g.ants,
+    autoFocus: g.autoFocus,
+    barMirrorRef: g.barMirrorRef,
+    barPointer: g.barPointer,
+    barRef: g.barRef,
+    barSlotRef: g.barSlotRef,
+    blockedWrite: g.blockedWrite,
+    book: g.book,
+    bounds: g.bounds,
+    callout: g.callout,
+    caretSync: g.caretSync,
     cellFocus,
-    cellStyles,
-    chromeInset,
-    clipRef,
-    coarse,
-    colAt,
-    colCount,
-    colLeftInView,
-    colRef,
-    columns,
-    compact,
-    composing,
-    defs,
-    doc,
-    drag,
-    drop,
-    edit,
-    editRef,
-    exactScroll,
-    fillFor,
-    fillPreview,
-    flash,
+    cellStyles: g.cellStyles,
+    chromeInset: g.chromeInset,
+    clipRef: g.clipRef,
+    coarse: g.coarse,
+    colAt: g.colAt,
+    colCount: g.colCount,
+    colLeftInView: g.colLeftInView,
+    colRef: g.colRef,
+    columns: g.columns,
+    compact: g.compact,
+    composing: g.composing,
+    defs: g.defs,
+    doc: g.doc,
+    drag: g.drag,
+    drop: g.drop,
+    edit: g.edit,
+    editRef: g.editRef,
+    exactScroll: g.exactScroll,
+    fillFor: g.fillFor,
+    fillPreview: g.fillPreview,
+    flash: g.flash,
     focusGrid,
     focusGridRef,
-    frozen,
-    frozenCols,
-    frozenH,
-    frozenW,
+    frozen: g.frozen,
+    frozenCols: g.frozenCols,
+    frozenH: g.frozenH,
+    frozenW: g.frozenW,
     gridId,
     gridOwnsFocus,
-    headRef,
-    headerName,
-    height,
-    hitTest,
+    headRef: g.headRef,
+    headerName: g.headerName,
+    height: g.height,
+    hitTest: g.hitTest,
     inputRef,
-    isEmpty,
-    lastDown,
-    lastHandleRange,
-    lastPointer,
-    lastTap,
-    lefts,
-    live,
-    menu,
-    nameBoxRef,
-    onSelectionChange,
-    onStatusChange,
-    overscan,
-    peers,
-    rawAt,
-    readOnly,
-    readOnlyRef,
-    readScroll,
+    isEmpty: g.isEmpty,
+    lastDown: g.lastDown,
+    lastHandleRange: g.lastHandleRange,
+    lastPointer: g.lastPointer,
+    lastTap: g.lastTap,
+    lefts: g.lefts,
+    live: g.live,
+    menu: g.menu,
+    nameBoxRef: g.nameBoxRef,
+    onSelectionChange: g.onSelectionChange,
+    onStatusChange: g.onStatusChange,
+    overscan: g.overscan,
+    peers: g.peers,
+    rawAt: g.rawAt,
+    readOnly: g.readOnly,
+    readOnlyRef: g.readOnlyRef,
+    readScroll: g.readScroll,
     rootRef,
-    rowCount,
-    rowH,
-    rowHeadW,
-    rowTopInView,
-    rows,
-    say,
-    scroll,
+    rowCount: g.rowCount,
+    rowH: g.rowH,
+    rowHeadW: g.rowHeadW,
+    rowTopInView: g.rowTopInView,
+    rows: g.rows,
+    say: g.say,
+    scroll: g.scroll,
     scrollIntoView,
-    scrollStep,
-    scrollerRef,
-    sel,
+    scrollStep: g.scrollStep,
+    scrollerRef: g.scrollerRef,
+    sel: g.sel,
     selRef,
     select,
-    setAcDismissed,
-    setAcIndex,
-    setAcPicked,
-    setAnts,
-    setCallout,
-    setComposing,
-    setDrop,
-    setEdit,
-    setFillFor,
-    setFillPreview,
-    setLiveWidths,
-    setMenu,
+    setAcDismissed: g.setAcDismissed,
+    setAcIndex: g.setAcIndex,
+    setAcPicked: g.setAcPicked,
+    setAnts: g.setAnts,
+    setCallout: g.setCallout,
+    setComposing: g.setComposing,
+    setDrop: g.setDrop,
+    setEdit: g.setEdit,
+    setFillFor: g.setFillFor,
+    setFillPreview: g.setFillPreview,
+    setLiveWidths: g.setLiveWidths,
+    setMenu: g.setMenu,
     setSel,
-    setWidthDialog,
-    setZoom,
-    sheet,
-    sheetId,
-    showStatus,
-    sorted,
-    suppressCompat,
-    toast,
-    topInset,
-    totalW,
-    touchVariant,
-    undo,
-    undoStep,
-    valueAt,
-    values,
-    valuesOnlyNext,
-    view,
-    vv,
+    setWidthDialog: g.setWidthDialog,
+    setZoom: g.setZoom,
+    sheet: g.sheet,
+    sheetId: g.sheetId,
+    showStatus: g.showStatus,
+    sorted: g.sorted,
+    suppressCompat: g.suppressCompat,
+    toast: g.toast,
+    topInset: g.topInset,
+    totalW: g.totalW,
+    touchVariant: g.touchVariant,
+    undo: g.undo,
+    undoStep: g.undoStep,
+    valueAt: g.valueAt,
+    values: g.values,
+    valuesOnlyNext: g.valuesOnlyNext,
+    view: g.view,
+    vv: g.vv,
     wantFocus,
-    widthDialog,
-    widths,
-    zoom,
+    widthDialog: g.widthDialog,
+    widths: g.widths,
+    zoom: g.zoom,
   };
+}
+
+export function useGridCore(props: Props) {
+  const p1 = useGridCorePart1(props);
+  const p2 = useGridCorePart2({ ...p1 });
+  const p3 = useGridCorePart3({ ...p1, ...p2 });
+  const p4 = useGridCorePart4({ ...p1, ...p2, ...p3 });
+  const p5 = useGridCorePart5({ ...p1, ...p2, ...p3, ...p4 });
+  return useGridCoreTail({ ...p1, ...p2, ...p3, ...p4, ...p5 });
 }
 
 export type GridCore = ReturnType<typeof useGridCore>;

@@ -605,3 +605,9 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   `grid-formula-bar.tsx`. The code moved as it was; hook order and dependency lists are the
   same (refs and setters were added where the lint can no longer see they are stable).
   Downloads left `sheets-workspace.tsx` for `use-sheets-downloads.ts`.
+  Then each of those hooks went under the hook-size limit (200 lines, 4 effects): every
+  `use-grid-*` hook is a short chain of `…Part1`, `…Part2`, …, `…Tail` hooks, cut at
+  statement boundaries, called in the same order (so React sees the same hooks). The first
+  parts of core and layout live in `use-grid-core-state.ts` and `use-grid-layout-base.tsx`.
+  Two statements were too long to cut: the context menu's items are now a plain builder,
+  `grid-menu-items.ts`, and the touch long-press is its own callback, `onTouchLongPress`.

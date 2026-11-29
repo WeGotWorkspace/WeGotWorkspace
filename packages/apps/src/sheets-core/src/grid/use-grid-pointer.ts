@@ -30,69 +30,42 @@ import type { GridEdits } from "./use-grid-edits";
 import type { GridMenu } from "./use-grid-menu";
 import type { GridKeyboard } from "./use-grid-keyboard";
 
-export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard) {
+export function useGridPointerPart1(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard,
+) {
   const {
     HEAD,
     HEADER_H,
-    applyFill,
-    autoFit,
-    barPointer,
-    barRef,
-    blockedWrite,
     bounds,
     colAt,
     colCount,
     colLeftInView,
-    columns,
-    commit,
-    compact,
-    doc,
     dockH,
     drag,
-    drop,
-    editRef,
-    fillDownToNeighbour,
-    fillPreview,
-    focusGrid,
     frozenH,
     hitTest,
-    inputRef,
-    lastDown,
     lastHandleRange,
     lastPointer,
-    lastTap,
     lefts,
-    openMenuAt,
     pick,
-    readOnlyRef,
     rowCount,
     rowH,
     rowHeadW,
     rowTopInView,
     scrollerRef,
     selRef,
-    select,
-    setCallout,
     setDrop,
-    setFillFor,
     setFillPreview,
-    setLiveWidths,
-    setMenu,
     setSel,
-    sheet,
-    startEdit,
-    suppressCompat,
     topInset,
     vv,
     widths,
-    zoom,
   } = g;
   // ---- pointer ---------------------------------------------------------------
   /** Last pointer position of a drag; the edge loop re-applies it after each scroll step. */
   const dragPos = useRef<{ x: number; y: number; alt: boolean } | null>(null);
   const edgeFrame = useRef(0);
   const edgeTick = useRef<() => void>(() => {});
-
   /** Client-space position of a range handle's knob (the corner it sits on). */
   const knobPos = (range: Range, end: boolean, axis: "cell" | "row" | "col") => {
     const rect = scrollerRef.current?.getBoundingClientRect();
@@ -106,7 +79,6 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
         : top + (end ? rowTopInView(range.r2) + rowH : rowTopInView(range.r1));
     return { x, y };
   };
-
   /** Apply a drag at a client position. Called from pointer moves and from the edge auto-scroll loop. */
   const moveDrag = (clientX: number, clientY: number) => {
     const d = drag.current;
@@ -196,7 +168,6 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
   };
   const moveDragRef = useRef(moveDrag);
   moveDragRef.current = moveDrag;
-
   /**
    * Edge auto-scroll that keeps going while the pointer is still (a finger
    * resting at the bottom edge must keep extending the fill or the range).
@@ -233,7 +204,31 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
     if (!edgeFrame.current) edgeFrame.current = requestAnimationFrame(() => edgeTick.current());
   };
   useEffect(() => () => cancelAnimationFrame(edgeFrame.current), []);
+  return { dragPos, kickEdgeLoop, knobPos, moveDrag };
+}
 
+type GridPointerPart1 = ReturnType<typeof useGridPointerPart1>;
+
+export function useGridPointerPart2(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard & GridPointerPart1,
+) {
+  const {
+    barPointer,
+    barRef,
+    bounds,
+    commit,
+    compact,
+    drag,
+    editRef,
+    focusGrid,
+    inputRef,
+    openMenuAt,
+    selRef,
+    select,
+    setCallout,
+    setSel,
+    startEdit,
+  } = g;
   /**
    * Start editing from a touch. The focus() must happen synchronously inside the
    * touch handler: iOS only raises the keyboard for a focus made during the gesture.
@@ -256,7 +251,6 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
     }
     startEdit("edit");
   };
-
   /**
    * Spike 8: assistive tech "activate" (VoiceOver double-tap on iOS, VO+Space, NVDA/JAWS default
    * action in browse mode) fires a bare click with no pointer or mouse events before it. Treat
@@ -296,7 +290,69 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
       focusGrid();
     }
   };
+  /** A touch held still for 500 ms: select what is under it and open its menu. */
+  const onTouchLongPress = () => {
+    const d = drag.current;
+    if (d?.kind !== "touch" || d.moved) return;
+    drag.current = null;
+    if (editRef.current) commit(null);
+    setCallout(null);
+    const s = selRef.current;
+    const range = lastRange(s);
+    if (d.zone === "colhead") {
+      if (!(isWholeCols(range, bounds) && d.cell.c >= range.c1 && d.cell.c <= range.c2))
+        setSel(selectCols(d.cell.c, d.cell.c, bounds));
+      openMenuAt(d.startX, d.startY, "col");
+    } else if (d.zone === "rowhead") {
+      if (!(isWholeRows(range, bounds) && d.cell.r >= range.r1 && d.cell.r <= range.r2))
+        setSel(selectRows(d.cell.r, d.cell.r, bounds));
+      openMenuAt(d.startX, d.startY, "row");
+    } else if (d.zone === "cell") {
+      if (!isSelected(s, d.cell.r, d.cell.c)) setSel(single(d.cell));
+      openMenuAt(d.startX, d.startY, "cell");
+    }
+  };
+  return { beginTouchEdit, lastPointerDownAt, onAtClick, onTouchLongPress };
+}
 
+type GridPointerPart2 = ReturnType<typeof useGridPointerPart2>;
+
+export function useGridPointerPart3(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointerPart1 &
+    GridPointerPart2,
+) {
+  const {
+    bounds,
+    colCount,
+    columns,
+    commit,
+    drag,
+    dragPos,
+    editRef,
+    focusGrid,
+    hitTest,
+    knobPos,
+    lastDown,
+    lastHandleRange,
+    lastPointer,
+    lastPointerDownAt,
+    onTouchLongPress,
+    pick,
+    rowCount,
+    scrollerRef,
+    selRef,
+    select,
+    setCallout,
+    setMenu,
+    setSel,
+    widths,
+    zoom,
+  } = g;
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     lastPointerDownAt.current = performance.now();
     const el = scrollerRef.current;
@@ -323,27 +379,7 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
         return;
       }
       const zone = hit.zone;
-      const timer = window.setTimeout(() => {
-        const d = drag.current;
-        if (d?.kind !== "touch" || d.moved) return;
-        drag.current = null;
-        if (editRef.current) commit(null);
-        setCallout(null);
-        const s = selRef.current;
-        const range = lastRange(s);
-        if (d.zone === "colhead") {
-          if (!(isWholeCols(range, bounds) && d.cell.c >= range.c1 && d.cell.c <= range.c2))
-            setSel(selectCols(d.cell.c, d.cell.c, bounds));
-          openMenuAt(d.startX, d.startY, "col");
-        } else if (d.zone === "rowhead") {
-          if (!(isWholeRows(range, bounds) && d.cell.r >= range.r1 && d.cell.r <= range.r2))
-            setSel(selectRows(d.cell.r, d.cell.r, bounds));
-          openMenuAt(d.startX, d.startY, "row");
-        } else if (d.zone === "cell") {
-          if (!isSelected(s, d.cell.r, d.cell.c)) setSel(single(d.cell));
-          openMenuAt(d.startX, d.startY, "cell");
-        }
-      }, 500);
+      const timer = window.setTimeout(onTouchLongPress, 500);
       drag.current = {
         kind: "touch",
         startX: e.clientX,
@@ -483,7 +519,53 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
     drag.current = { kind: "select" };
     focusGrid();
   };
+  return { onPointerDown };
+}
 
+type GridPointerPart3 = ReturnType<typeof useGridPointerPart3>;
+
+export function useGridPointerPart4(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointerPart1 &
+    GridPointerPart2 &
+    GridPointerPart3,
+) {
+  const {
+    applyFill,
+    beginTouchEdit,
+    blockedWrite,
+    bounds,
+    commit,
+    doc,
+    drag,
+    dragPos,
+    drop,
+    editRef,
+    fillPreview,
+    focusGrid,
+    kickEdgeLoop,
+    lastHandleRange,
+    lastTap,
+    moveDrag,
+    openMenuAt,
+    pick,
+    readOnlyRef,
+    selRef,
+    select,
+    setCallout,
+    setDrop,
+    setFillFor,
+    setFillPreview,
+    setLiveWidths,
+    setSel,
+    sheet,
+    suppressCompat,
+    zoom,
+  } = g;
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
@@ -514,7 +596,6 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
     moveDrag(e.clientX, e.clientY);
     kickEdgeLoop();
   };
-
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     drag.current = null;
@@ -615,7 +696,36 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
       }
     }
   };
+  return { onPointerMove, onPointerUp };
+}
 
+type GridPointerPart4 = ReturnType<typeof useGridPointerPart4>;
+
+export function useGridPointerTail(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointerPart1 &
+    GridPointerPart2 &
+    GridPointerPart3 &
+    GridPointerPart4,
+) {
+  const {
+    autoFit,
+    bounds,
+    commit,
+    editRef,
+    fillDownToNeighbour,
+    hitTest,
+    lastDown,
+    lastPointer,
+    openMenuAt,
+    selRef,
+    setSel,
+    startEdit,
+  } = g;
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     const down = lastDown.current;
     if (down?.kind === "handle") {
@@ -639,7 +749,6 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
       startEdit("edit");
     }
   };
-
   const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     // Android fires contextmenu on a long-press too; the touch timer already handled it.
@@ -663,18 +772,25 @@ export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu 
       setSel(single({ r: hit.r, c: hit.c }));
     openMenuAt(e.clientX, e.clientY, kind);
   };
-
   // A sheet without rows (a new spreadsheet) has no cell to type in: it opens with one empty
   // row. The file does not keep an empty last row (§7.2), so nothing is saved until someone
   // types. Read from the document, not this render: a second mount adds no second row.
   return {
-    onAtClick,
+    onAtClick: g.onAtClick,
     onContextMenu,
     onDoubleClick,
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
+    onPointerDown: g.onPointerDown,
+    onPointerMove: g.onPointerMove,
+    onPointerUp: g.onPointerUp,
   };
+}
+
+export function useGridPointer(g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard) {
+  const p1 = useGridPointerPart1(g);
+  const p2 = useGridPointerPart2({ ...g, ...p1 });
+  const p3 = useGridPointerPart3({ ...g, ...p1, ...p2 });
+  const p4 = useGridPointerPart4({ ...g, ...p1, ...p2, ...p3 });
+  return useGridPointerTail({ ...g, ...p1, ...p2, ...p3, ...p4 });
 }
 
 export type GridPointer = ReturnType<typeof useGridPointer>;

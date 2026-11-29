@@ -11,11 +11,10 @@ import type { GridMenu } from "./use-grid-menu";
 import type { GridKeyboard } from "./use-grid-keyboard";
 import type { GridPointer } from "./use-grid-pointer";
 
-export function useGridViewport(
+export function useGridViewportPart1(
   g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard & GridPointer,
 ) {
   const {
-    HEAD,
     activeCellEl,
     autoFocus,
     barRef,
@@ -23,34 +22,22 @@ export function useGridViewport(
     cellFocus,
     coarse,
     columns,
-    dockH,
-    drag,
     edit,
     focusGrid,
     focusGridRef,
-    frozen,
-    frozenH,
     gridOwnsFocus,
-    headRef,
     menu,
     readOnly,
     rootRef,
-    rowH,
-    rowHeadW,
-    rowTopInView,
     scrollerRef,
-    setZoom,
     sheet,
     sheetId,
-    vv,
     wantFocus,
-    zoom,
   } = g;
   useEffect(() => {
     if (readOnly || columns.length === 0) return;
     if (readSnap(book, sheetId).rowIds.length === 0) insertRows(sheet, 0, 1);
   }, [book, sheetId, sheet, readOnly, columns.length]);
-
   useEffect(() => {
     // Not on a phone: focus there would bring up a keyboard nobody asked for.
     if (!autoFocus || coarse) return undefined;
@@ -66,12 +53,10 @@ export function useGridViewport(
     return () => timers.forEach((t) => window.clearTimeout(t));
     // Mount only.
   }, [focusGridRef, scrollerRef]);
-
   // Keep focus in the grid input when it remounts or selection changes.
   useEffect(() => {
     if (!edit && !menu && document.activeElement === document.body) focusGrid();
   }, [edit, menu, focusGrid]);
-
   // Cell focus model: DOM focus follows the active cell. Runs after every render because the
   // active cell's element can change without the selection changing (a row moved, a peer
   // inserted rows above, the window scrolled it out and back in).
@@ -92,7 +77,31 @@ export function useGridViewport(
       el.focus({ preventScroll: true });
     if (document.activeElement === el) wantFocus.current = false;
   });
+  return {};
+}
 
+type GridViewportPart1 = ReturnType<typeof useGridViewportPart1>;
+
+export function useGridViewportTail(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard & GridPointer & GridViewportPart1,
+) {
+  const {
+    HEAD,
+    coarse,
+    dockH,
+    drag,
+    edit,
+    frozen,
+    frozenH,
+    headRef,
+    rowH,
+    rowHeadW,
+    rowTopInView,
+    scrollerRef,
+    setZoom,
+    vv,
+    zoom,
+  } = g;
   // ---- keyboard: keep the edited cell above it ---------------------------------
   useEffect(() => {
     if (!edit || !coarse) return;
@@ -108,7 +117,6 @@ export function useGridViewport(
     else if (cellTop < visibleTop) el.scrollTop -= visibleTop - cellTop;
     // Only when the edited cell, the keyboard or the dock changes.
   }, [edit?.r, edit?.c, edit?.source, coarse, vv.top, vv.height, dockH, HEAD, scrollerRef]);
-
   // ---- pinch: grid zoom, not page zoom -------------------------------------------
   const geom = useRef({ zoom, rowH, rowHeadW, frozenH });
   geom.current = { zoom, rowH, rowHeadW, frozenH };
@@ -192,8 +200,14 @@ export function useGridViewport(
     el.scrollLeft = (a.ax * zoom) / a.z0 - (a.cx - rect.left - rowHeadW);
     el.scrollTop = (a.ay * rowH) / a.rowH0 - (a.cy - rect.top - headRef.current - frozenH);
   }, [zoom, headRef, scrollerRef]);
-
   return {};
+}
+
+export function useGridViewport(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard & GridPointer,
+) {
+  const p1 = useGridViewportPart1(g);
+  return useGridViewportTail({ ...g, ...p1 });
 }
 
 export type GridViewport = ReturnType<typeof useGridViewport>;

@@ -11,28 +11,8 @@ import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
-export function useGridEdits(g: GridCore & GridEditing) {
-  const {
-    act,
-    blockedWrite,
-    book,
-    bounds,
-    clipRef,
-    coarse,
-    columns,
-    doc,
-    editRef,
-    flash,
-    focusGrid,
-    say,
-    selRef,
-    setAnts,
-    setSel,
-    sheet,
-    sheetId,
-    valueAt,
-    valuesOnlyNext,
-  } = g;
+export function useGridEditsPart1(g: GridCore & GridEditing) {
+  const { act, blockedWrite, book, doc, say, selRef, setSel, sheet, sheetId } = g;
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -56,7 +36,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doc, say],
   );
-
   const applyFill = useCallback(
     (src: Range, target: Range, increment: boolean) => {
       if (blockedWrite()) return;
@@ -99,7 +78,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doc, say, setSel],
   );
-
   /** Double-click on the fill handle: fill down as far as the neighbouring column has data. */
   const fillDownToNeighbour = useCallback(() => {
     if (blockedWrite()) return;
@@ -117,7 +95,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     while (end + 1 < snap.rowIds.length && filled(end + 1, neighbour)) end += 1;
     if (end > src.r2) applyFill(src, { ...src, r2: end }, false);
   }, [doc, applyFill, selRef]);
-
   /** Cmd/Ctrl+D and +R: copy the first row/column of the range into the rest (Excel). */
   const fillCopy = useCallback(
     (axis: "down" | "right") => {
@@ -160,7 +137,31 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doc, say, selRef],
   );
+  return { applyFill, clearRanges, fillCopy, fillDownToNeighbour };
+}
 
+type GridEditsPart1 = ReturnType<typeof useGridEditsPart1>;
+
+export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
+  const {
+    act,
+    blockedWrite,
+    book,
+    bounds,
+    clipRef,
+    columns,
+    doc,
+    editRef,
+    flash,
+    say,
+    selRef,
+    setAnts,
+    setSel,
+    sheet,
+    sheetId,
+    valueAt,
+    valuesOnlyNext,
+  } = g;
   // ---- clipboard -------------------------------------------------------------
   const buildClip = useCallback(
     (cut: boolean): { clip: YcsvClip; display: string[][] } | null => {
@@ -203,7 +204,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doc, valueAt, columns, bounds, flash, selRef],
   );
-
   const onCopyOrCut = useCallback(
     (event: ClipboardEvent<HTMLInputElement>, cut: boolean) => {
       if (editRef.current) return;
@@ -219,7 +219,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [buildClip, clipRef, editRef, selRef, setAnts],
   );
-
   const doPaste = useCallback(
     (incoming: Incoming | null, valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
       if (blockedWrite()) return;
@@ -302,7 +301,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doc, columns, clipRef, selRef, setAnts, setSel],
   );
-
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLInputElement>) => {
       if (editRef.current) return;
@@ -314,7 +312,13 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doPaste, editRef, valuesOnlyNext],
   );
+  return { buildClip, doPaste, onCopyOrCut, onPaste };
+}
 
+type GridEditsPart2 = ReturnType<typeof useGridEditsPart2>;
+
+export function useGridEditsTail(g: GridCore & GridEditing & GridEditsPart1 & GridEditsPart2) {
+  const { buildClip, clipRef, coarse, doPaste, flash, focusGrid, say, selRef, setAnts } = g;
   /** Menu paste: the async Clipboard API (asks permission; Firefox/Safari show their own Paste button). */
   const pasteFromMenu = useCallback(
     async (valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
@@ -347,7 +351,6 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [doPaste, flash, focusGrid, coarse, clipRef],
   );
-
   const copyFromMenu = useCallback(
     async (cut: boolean) => {
       const built = buildClip(cut);
@@ -374,17 +377,22 @@ export function useGridEdits(g: GridCore & GridEditing) {
     },
     [buildClip, flash, focusGrid, coarse, clipRef, selRef, setAnts],
   );
-
   return {
-    applyFill,
-    clearRanges,
+    applyFill: g.applyFill,
+    clearRanges: g.clearRanges,
     copyFromMenu,
-    fillCopy,
-    fillDownToNeighbour,
-    onCopyOrCut,
-    onPaste,
+    fillCopy: g.fillCopy,
+    fillDownToNeighbour: g.fillDownToNeighbour,
+    onCopyOrCut: g.onCopyOrCut,
+    onPaste: g.onPaste,
     pasteFromMenu,
   };
+}
+
+export function useGridEdits(g: GridCore & GridEditing) {
+  const p1 = useGridEditsPart1(g);
+  const p2 = useGridEditsPart2({ ...g, ...p1 });
+  return useGridEditsTail({ ...g, ...p1, ...p2 });
 }
 
 export type GridEdits = ReturnType<typeof useGridEdits>;

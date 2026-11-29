@@ -28,33 +28,30 @@ import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
 import type { GridMenu } from "./use-grid-menu";
 
-export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu) {
+export function useGridKeyboardPart1(g: GridCore & GridEditing & GridEdits & GridMenu) {
+  const { HEAD, frozenH, rowH, scroll } = g;
+  // ---- keyboard --------------------------------------------------------------
+  const pageRows = Math.max(1, Math.floor((scroll.h - HEAD - frozenH) / rowH) - 1);
+  return { pageRows };
+}
+
+type GridKeyboardPart1 = ReturnType<typeof useGridKeyboardPart1>;
+
+export function useGridKeyboardPart2(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboardPart1,
+) {
   const {
-    HEAD,
-    acIndex,
-    acPicked,
-    acceptSuggestion,
     ants,
-    blockedWrite,
     bounds,
-    cancel,
-    caretSync,
     clearRanges,
     clipRef,
     colCount,
     colLeftInView,
     columns,
-    commit,
-    compact,
-    composing,
     defs,
     deleteSelectedCols,
     deleteSelectedRows,
-    edit,
-    editRef,
     fillCopy,
-    focusGrid,
-    frozenH,
     gridOwnsFocus,
     headerName,
     insertColsAt,
@@ -63,36 +60,22 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
     moveSelected,
     nameBoxRef,
     openMenuAt,
+    pageRows,
     pasteFromMenu,
     peers,
-    pick,
-    resolver,
     rowCount,
     rowH,
     rowTopInView,
-    rows,
     say,
-    scroll,
-    scrollIntoView,
     scrollerRef,
     selRef,
     select,
-    setAcDismissed,
-    setAcIndex,
-    setAcPicked,
     setAnts,
-    setEdit,
-    sigHelp,
     startEdit,
-    suggestions,
     undo,
     undoStep,
     valuesOnlyNext,
-    vv,
   } = g;
-  // ---- keyboard --------------------------------------------------------------
-  const pageRows = Math.max(1, Math.floor((scroll.h - HEAD - frozenH) / rowH) - 1);
-
   const navKey = (e: KeyboardEvent<HTMLInputElement>) => {
     const s = selRef.current;
     const mod = modKey(e);
@@ -254,7 +237,43 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
       );
     }
   };
+  return { navKey };
+}
 
+type GridKeyboardPart2 = ReturnType<typeof useGridKeyboardPart2>;
+
+export function useGridKeyboardPart3(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboardPart1 & GridKeyboardPart2,
+) {
+  const {
+    acIndex,
+    acPicked,
+    acceptSuggestion,
+    blockedWrite,
+    bounds,
+    cancel,
+    caretSync,
+    columns,
+    commit,
+    composing,
+    defs,
+    editRef,
+    focusGrid,
+    navKey,
+    pick,
+    resolver,
+    rows,
+    say,
+    scrollIntoView,
+    selRef,
+    select,
+    setAcDismissed,
+    setAcIndex,
+    setAcPicked,
+    setEdit,
+    startEdit,
+    suggestions,
+  } = g;
   const editKey = (e: KeyboardEvent<HTMLInputElement>, cur: EditState) => {
     if (
       e.key === "ArrowDown" &&
@@ -335,7 +354,6 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
       }
     }
   };
-
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>, source: "cell" | "bar") => {
     if (e.nativeEvent.isComposing) return;
     const cur = editRef.current;
@@ -349,13 +367,11 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
       startEdit("edit", undefined, "bar");
     }
   };
-
   /** Cell focus model: keys on the focused gridcell go through the same navigation map. */
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
     navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
-
   /**
    * Cell focus model: text arrived in the focused cell (typing, IME, dead key, dictation).
    * Move it into the real editor. During a composition wait for compositionend, so the IME
@@ -385,7 +401,6 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
     setAcIndex(0);
     caretSync.current = true;
   };
-
   const goTo = (text: string) => {
     const parts = text.trim().split(":");
     const a = parts[0] ? resolver(parts[0]) : null;
@@ -397,7 +412,36 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
     select({ active: a, anchor: a, ranges: [rangeOf(a, b)] }, a);
     focusGrid();
   };
+  return { goTo, onCellInput, onCellKeyDown, onInputKeyDown };
+}
 
+type GridKeyboardPart3 = ReturnType<typeof useGridKeyboardPart3>;
+
+export function useGridKeyboardTail(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboardPart1 &
+    GridKeyboardPart2 &
+    GridKeyboardPart3,
+) {
+  const {
+    blockedWrite,
+    caretSync,
+    columns,
+    compact,
+    edit,
+    editRef,
+    rows,
+    scrollIntoView,
+    selRef,
+    setAcDismissed,
+    setAcIndex,
+    setEdit,
+    sigHelp,
+    vv,
+  } = g;
   const onInputChange = (value: string, caret: number, source: "cell" | "bar") => {
     const cur = editRef.current;
     if (!cur) {
@@ -424,7 +468,6 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
     setEdit({ ...cur, draft: value, caret, picked: 0, pickAnchor: null, pickCursor: null, source });
     setAcIndex(0);
   };
-
   // ---- docked editor (phone) --------------------------------------------------
   /** On a phone the formula bar docks above the keyboard while editing. */
   const docked = compact && !!edit && edit.source === "bar";
@@ -434,7 +477,6 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
   const dockH = docked ? DOCK_ROW + DOCK_KEYS + (sigHelp ? DOCK_SIG : 0) : 0;
   /** Client y of the docked bar's top edge (just above the keyboard). */
   const dockTop = vv.top + vv.height - dockH;
-
   /** The symbol strip above a phone keyboard: `=`, `(`, `:` … are a layer deep there. */
   const insertSymbol = (text: string) => {
     const cur = editRef.current;
@@ -450,18 +492,24 @@ export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu
       pickCursor: null,
     });
   };
-
   return {
     dockH,
     dockTop,
     docked,
-    goTo,
+    goTo: g.goTo,
     insertSymbol,
-    onCellInput,
-    onCellKeyDown,
+    onCellInput: g.onCellInput,
+    onCellKeyDown: g.onCellKeyDown,
     onInputChange,
-    onInputKeyDown,
+    onInputKeyDown: g.onInputKeyDown,
   };
+}
+
+export function useGridKeyboard(g: GridCore & GridEditing & GridEdits & GridMenu) {
+  const p1 = useGridKeyboardPart1(g);
+  const p2 = useGridKeyboardPart2({ ...g, ...p1 });
+  const p3 = useGridKeyboardPart3({ ...g, ...p1, ...p2 });
+  return useGridKeyboardTail({ ...g, ...p1, ...p2, ...p3 });
 }
 
 export type GridKeyboard = ReturnType<typeof useGridKeyboard>;
