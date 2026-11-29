@@ -11,5 +11,7 @@ export type Node =
    */
   | { k: "range"; col: string; from: string; to: string; col2?: string; sheet?: string }
   | { k: "call"; fn: string; args: Node[] }
+  /** An omitted argument: `XLOOKUP(a, b, c, , -1)`. Only inside a call's argument list. */
+  | { k: "empty" }
   | { k: "unary"; op: "-"; arg: Node }
   | { k: "bin"; op: string; l: Node; r: Node };

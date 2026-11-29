@@ -4,6 +4,22 @@ export type FnSig = { name: string; params: string[]; summary: string };
 
 /** Signatures for the functions people use most; others still autocomplete by name. */
 const SIGS: FnSig[] = [
+  {
+    name: "XLOOKUP",
+    params: ["key", "look_in", "return_from", "[if_not_found]", "[match_mode]", "[search_mode]"],
+    summary: "Finds a key and returns the value next to it.",
+  },
+  {
+    name: "XMATCH",
+    params: ["key", "look_in", "[match_mode]", "[search_mode]"],
+    summary: "Position of a key in a list.",
+  },
+  {
+    name: "IFNA",
+    params: ["value", "value_if_na"],
+    summary: "A fallback when a lookup finds nothing.",
+  },
+  { name: "HYPERLINK", params: ["url", "[label]"], summary: "A link; the cell shows the label." },
   { name: "SUM", params: ["number1", "[number2]", "…"], summary: "Adds numbers and ranges." },
   {
     name: "AVERAGE",

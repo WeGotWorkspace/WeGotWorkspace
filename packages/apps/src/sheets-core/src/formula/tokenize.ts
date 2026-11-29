@@ -109,6 +109,9 @@ function readString(src: string, start: number): { v: string; raw: string; next:
   throw new Error("#SYNTAX");
 }
 
+/** Error values a formula may write as a literal (`=#N/A`). */
+export const ERROR_LITERALS = ["#REF!", "#N/A", "#DIV/0!", "#VALUE!", "#NAME?", "#NUM!"];
+
 export function scan(src: string): Span[] {
   const spans: Span[] = [];
   let i = 0;
@@ -127,9 +130,12 @@ export function scan(src: string): Span[] {
       i = str.next;
       continue;
     }
-    if (src.startsWith("#REF!", i)) {
-      spans.push({ t: "ident", v: "#REF!", raw: "#REF!" });
-      i += "#REF!".length;
+    // Error literals: `#REF!` (a deleted column or sheet) and the values Excel writes,
+    // such as `=#N/A`.
+    const errorLiteral = ERROR_LITERALS.find((lit) => src.startsWith(lit, i));
+    if (errorLiteral) {
+      spans.push({ t: "ident", v: errorLiteral, raw: errorLiteral });
+      i += errorLiteral.length;
       continue;
     }
     // `@'Prijs incl. BTW'`: this row of a quoted column; no row may follow.

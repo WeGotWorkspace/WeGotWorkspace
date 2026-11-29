@@ -123,7 +123,7 @@ function walkAst(node: Node, isColumn: (path: string) => boolean, out: AstDeps):
       if (
         node.sheet === undefined &&
         !node.path.includes(".") &&
-        node.path !== "#REF!" &&
+        !node.path.startsWith("#") &&
         isColumn(node.path)
       )
         out.ranges.push({ col: node.path, from: "*", to: "*" });

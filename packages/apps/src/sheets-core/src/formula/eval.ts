@@ -9,7 +9,8 @@ import {
   serialText,
 } from "./functions";
 
-export type CellError = "#SYNTAX" | "#REF" | "#NAME" | "#CYCLE" | "#VALUE" | "#DIV/0";
+export type CellError =
+  "#SYNTAX" | "#REF" | "#NAME" | "#CYCLE" | "#VALUE" | "#DIV/0" | "#N/A" | "#NUM";
 export type Value = number | string | boolean | CellError;
 
 export type EvalCtx = {
@@ -58,7 +59,28 @@ export function columnsBetween(
   return colOrder.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
-const ERRORS = new Set<string>(["#SYNTAX", "#REF", "#NAME", "#CYCLE", "#VALUE", "#DIV/0"]);
+const ERRORS = new Set<string>([
+  "#SYNTAX",
+  "#REF",
+  "#NAME",
+  "#CYCLE",
+  "#VALUE",
+  "#DIV/0",
+  "#N/A",
+  "#NUM",
+]);
+
+/** An error as Excel writes it (`#N/A`, `#DIV/0!`) → ours; formulajs returns these. */
+const FROM_EXCEL: Record<string, CellError> = {
+  "#N/A": "#N/A",
+  "#NUM!": "#NUM",
+  "#DIV/0!": "#DIV/0",
+  "#VALUE!": "#VALUE",
+  "#NAME?": "#NAME",
+  "#REF!": "#REF",
+};
+
+export const excelError = (text: string): CellError => FROM_EXCEL[text] ?? "#VALUE";
 
 export function isCellError(value: unknown): value is CellError {
   return typeof value === "string" && ERRORS.has(value);
@@ -121,12 +143,23 @@ function isTruthy(value: Value): boolean {
   return value !== "";
 }
 
+/**
+ * `=` as Excel: text case-insensitive (`"a"="A"`, spec §8.6), a blank equals 0, FALSE and
+ * "", and values of different types (5 and "5", TRUE and "TRUE") differ.
+ */
+function equal(left: Value, right: Value): boolean {
+  if (left === "" || right === "") {
+    const other = left === "" ? right : left;
+    return other === "" || other === 0 || other === false;
+  }
+  if (typeof left === "string" && typeof right === "string")
+    return left.localeCompare(right, undefined, { sensitivity: "accent" }) === 0;
+  return left === right;
+}
+
 function compare(op: string, left: Value, right: Value): Value {
   if (op === "=" || op === "<>") {
-    const same =
-      typeof left === "number" && typeof right === "number"
-        ? left === right
-        : String(left) === String(right);
+    const same = equal(left, right);
     return op === "=" ? same : !same;
   }
   if (
@@ -135,7 +168,7 @@ function compare(op: string, left: Value, right: Value): Value {
     !isCellError(left) &&
     !isCellError(right)
   ) {
-    const order = left.localeCompare(right);
+    const order = left.localeCompare(right, undefined, { sensitivity: "accent" });
     if (op === "<") return order < 0;
     if (op === ">") return order > 0;
     if (op === "<=") return order <= 0;
@@ -179,7 +212,7 @@ function callFunction(fn: string, args: unknown[]): Value {
     const result = impl(...prepareArgs(fn, args));
     if (result === undefined || (typeof result === "number" && Number.isNaN(result)))
       return "#VALUE";
-    if (result instanceof Error) return "#VALUE";
+    if (result instanceof Error) return excelError(result.message);
     if (result instanceof Date) {
       if (Number.isNaN(result.getTime())) return "#VALUE";
       return dateSerial(result, fn === "NOW");
@@ -211,7 +244,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       return row === undefined ? "#REF" : formulaValue(scope.cell(node.col, row));
     }
     case "name":
-      if (node.path === "#REF!") return "#REF";
+      if (node.path.startsWith("#")) return excelError(node.path);
       if (node.sheet !== undefined) return "#REF";
       // A bare column is the whole column (data rows): fine inside SUM, #VALUE where one
       // value is expected (`=prijs`; this row is `@prijs`).
@@ -264,6 +297,26 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
   }
 }
 
+/** One value for an argument: a range or a left-out argument is not one. */
+function single(node: Node | undefined, ctx: EvalCtx): Value {
+  if (!node || node.k === "empty") return "";
+  const value = evalAny(node, ctx);
+  return Array.isArray(value) ? "#VALUE" : value;
+}
+
+/** The error checks: they see an error instead of passing it on. */
+function evalErrorCheck(fn: string, args: Node[], ctx: EvalCtx): Value | undefined {
+  if (!["IFERROR", "IFNA", "ISERROR", "ISERR", "ISNA"].includes(fn)) return undefined;
+  if (!args[0]) return "#VALUE";
+  const value = single(args[0], ctx);
+  const caught = fn.endsWith("NA") ? value === "#N/A" : isCellError(value);
+  if (fn === "ISERR") return isCellError(value) && value !== "#N/A";
+  if (fn.startsWith("IS")) return caught;
+  if (!caught) return value;
+  // A left-out fallback (`IFERROR(x,)`) is 0, as in Excel.
+  return args[1]?.k === "empty" ? 0 : single(args[1], ctx);
+}
+
 function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
   if (fn === "IF") {
     const cond = args[0] ? evalAny(args[0], ctx) : "#VALUE";
@@ -271,16 +324,25 @@ function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
     if (isCellError(cond)) return cond;
     const branch = isTruthy(cond) ? args[1] : args[2];
     if (!branch) return false;
+    // A left-out branch (`IF(x,,1)`) is 0, as in Excel.
+    if (branch.k === "empty") return 0;
     const chosen = evalAny(branch, ctx);
     if (Array.isArray(chosen)) return "#VALUE";
     return chosen;
   }
 
-  const keepErrors = fn === "ISERROR" || fn === "IFERROR";
+  const checked = evalErrorCheck(fn, args, ctx);
+  if (checked !== undefined) return checked;
+
   const evaluated: unknown[] = [];
   for (const arg of args) {
+    // A left-out argument takes the function's default.
+    if (arg.k === "empty") {
+      evaluated.push(undefined);
+      continue;
+    }
     const value = evalAny(arg, ctx);
-    if (!Array.isArray(value) && isCellError(value) && !keepErrors) return value;
+    if (!Array.isArray(value) && isCellError(value)) return value;
     evaluated.push(asArgument(value));
   }
   return callFunction(fn, evaluated);

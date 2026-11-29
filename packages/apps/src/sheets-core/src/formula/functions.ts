@@ -49,14 +49,14 @@ function xlookup(args: unknown[]): Scalar | undefined {
   const out = flat(args[2]);
   if (keys.length === 0 || keys.length !== out.length) return undefined;
   const i = findIndex(args[0], keys, num(args[4], 0), num(args[5], 1));
-  if (i < 0) return args.length > 3 ? (args[3] as Scalar) : undefined;
+  if (i < 0) return args[3] !== undefined ? (args[3] as Scalar) : "#N/A";
   return out[i] as Scalar;
 }
 
 /** XMATCH(key, lookIn, [matchMode], [searchMode]): the 1-based position. */
 function xmatch(args: unknown[]): Scalar | undefined {
   const i = findIndex(args[0], flat(args[1]), num(args[2], 0), num(args[3], 1));
-  return i < 0 ? undefined : i + 1;
+  return i < 0 ? "#N/A" : i + 1;
 }
 
 /** HYPERLINK(url, [label]): the cell shows the label (§8.10). */

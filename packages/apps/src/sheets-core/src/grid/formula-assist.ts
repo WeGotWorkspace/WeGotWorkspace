@@ -1,5 +1,6 @@
 import type { Node } from "../formula/ast";
 import { parseFormula } from "../formula/parser";
+import { ERROR_LITERALS } from "../formula/tokenize";
 import { FUNCTION_NAMES, isFunction, signatureOf, type FnSig } from "./functions";
 import type { Range } from "./selection";
 
@@ -69,9 +70,10 @@ function lex(src: string): {
       out.push({ kind: "str", text: src.slice(start, i), start });
       continue;
     }
-    if (src.startsWith("#REF!", i)) {
-      i += 5;
-      out.push({ kind: "err", text: "#REF!", start });
+    const errorLiteral = ERROR_LITERALS.find((lit) => src.startsWith(lit, i));
+    if (errorLiteral) {
+      i += errorLiteral.length;
+      out.push({ kind: "err", text: errorLiteral, start });
       continue;
     }
     const num = /\d+(\.\d+)?|\.\d+/y;

@@ -98,7 +98,7 @@ describe("XLOOKUP and XMATCH", () => {
 
   it("falls back to if_not_found, else an error", () => {
     expect(value('=XLOOKUP("vis",categorieen!Id,categorieen!Korting,"?")')).toBe("?");
-    expect(value('=XLOOKUP("vis",categorieen!Id,categorieen!Korting)')).toBe("#VALUE");
+    expect(value('=XLOOKUP("vis",categorieen!Id,categorieen!Korting)')).toBe("#N/A");
   });
 
   it("searches from the end and takes the next smaller or larger", () => {
@@ -169,5 +169,49 @@ describe("HYPERLINK (§8.10)", () => {
   it("shows the label, else the address", () => {
     expect(value('=HYPERLINK("https://example.org/","Voorbeeld")')).toBe("Voorbeeld");
     expect(value('=HYPERLINK("https://example.org/")')).toBe("https://example.org/");
+  });
+});
+
+describe("the open points of the Q1 sheet", () => {
+  it("left-out arguments take the default", () => {
+    expect(value("=XLOOKUP(3,producten!Totaal,producten!Product,,-1)")).toBe("Appels");
+    expect(value('=XLOOKUP("vis",producten!Product,producten!Totaal,,0)')).toBe("#N/A");
+    expect(value("=IF(FALSE(),1,)")).toBe(0);
+    expect(value("=ROUND(1.26,)")).toBe(1);
+  });
+
+  it("#N/A is an error of its own: NA(), a literal, a lookup that finds nothing", () => {
+    expect(value("=NA()")).toBe("#N/A");
+    expect(value("=#N/A")).toBe("#N/A");
+    expect(value('=VLOOKUP("vis",categorieen!Id:categorieen!Korting,3,FALSE())')).toBe("#N/A");
+    expect(value('=MATCH("vis",categorieen!Id,0)')).toBe("#N/A");
+    expect(value("=SQRT(-1)")).toBe("#NUM");
+  });
+
+  it("IFERROR, IFNA and the IS checks see errors", () => {
+    expect(value('=IFERROR(1/0,"n.v.t.")')).toBe("n.v.t.");
+    expect(value('=IFNA(NA(),"geen")')).toBe("geen");
+    expect(value('=IFNA(1/0,"geen")')).toBe("#DIV/0");
+    expect(value("=ISNA(NA())")).toBe(true);
+    expect(value("=ISERR(NA())")).toBe(false);
+    expect(value("=ISERROR(1/0)")).toBe(true);
+    expect(value("=IFERROR(5,0)")).toBe(5);
+  });
+
+  it("precedence as the spec: a sign before ^, ^ from the left", () => {
+    expect(value("=-2^2")).toBe(4);
+    expect(value("=2^3^2")).toBe(64);
+    expect(value("=0-2^2")).toBe(-4);
+    expect(value("=2^-1")).toBe(0.5);
+    expect(value("=+5")).toBe(5);
+    expect(value("=-50%")).toBe(-0.5);
+  });
+
+  it("text compares case-insensitive, types stay apart", () => {
+    expect(value('="a"="A"')).toBe(true);
+    expect(value('="é"="e"')).toBe(false);
+    expect(value('="Appel"<>"appel"')).toBe(false);
+    expect(value('=TRUE()="TRUE"')).toBe(false);
+    expect(value('=producten!Product1="PEREN"')).toBe(true);
   });
 });

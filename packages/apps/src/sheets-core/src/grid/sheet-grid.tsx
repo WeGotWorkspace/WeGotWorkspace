@@ -263,6 +263,8 @@ const ERROR_HELP: Record<string, string> = {
   "#NAME": "Unknown function or name.",
   "#VALUE": "A value has the wrong type for this operation.",
   "#DIV/0": "Division by zero.",
+  "#N/A": "No value: a lookup found nothing, or NA().",
+  "#NUM": "A number is out of range.",
   "#SYNTAX": "The formula cannot be read.",
 };
 

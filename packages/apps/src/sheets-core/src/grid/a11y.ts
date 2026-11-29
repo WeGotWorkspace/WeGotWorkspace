@@ -24,6 +24,8 @@ export const ERROR_SPEECH: Record<string, string> = {
   "#NAME": "name error",
   "#VALUE": "value error",
   "#DIV/0": "division by zero error",
+  "#N/A": "not available error",
+  "#NUM": "number error",
   "#SYNTAX": "syntax error",
 };
 

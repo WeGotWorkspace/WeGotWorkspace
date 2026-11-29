@@ -48,7 +48,8 @@ type Parsed = {
 };
 
 function parseIdent(span: Extract<Span, { t: "ident" }>): Parsed | null {
-  if (span.v === "#REF!") return null;
+  // An error literal (`#REF!`, `#N/A`) is no reference.
+  if (span.v.startsWith("#")) return null;
   if (span.v.startsWith("@")) {
     const colAbs = span.v.startsWith("@$");
     const col = span.v.slice(colAbs ? 2 : 1);

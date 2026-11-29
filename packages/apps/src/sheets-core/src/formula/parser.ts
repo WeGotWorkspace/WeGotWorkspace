@@ -1,5 +1,5 @@
 import type { Node } from "./ast";
-import { tokenize, type Token } from "./tokenize";
+import { ERROR_LITERALS, tokenize, type Token } from "./tokenize";
 
 const COMPARE = new Set(["=", "<>", "<", ">", "<=", ">="]);
 const ADD = new Set(["+", "-"]);
@@ -57,23 +57,14 @@ export function parseFormula(src: string): Node {
   };
 
   const parseMul = (): Node => {
-    let left = parseUnary();
+    let left = parsePower();
     for (;;) {
       const token = peek();
       if (!token || token.t !== "op" || !MUL.has(token.v)) break;
       const op = eatOp(MUL);
-      left = { k: "bin", op, l: left, r: parseUnary() };
+      left = { k: "bin", op, l: left, r: parsePower() };
     }
     return left;
-  };
-
-  // Unary minus binds looser than ^, so -2^2 is -(2^2).
-  const parseUnary = (): Node => {
-    if (peek()?.t === "op" && peek()?.v === "-") {
-      eat();
-      return { k: "unary", op: "-", arg: parseUnary() };
-    }
-    return parsePower();
   };
 
   // Postfix `%` (spec §8.6): `50%` is 0.5, binding tighter than `^`. Modulo is `MOD()`.
@@ -86,11 +77,23 @@ export function parseFormula(src: string): Node {
     return node;
   };
 
-  const parsePower = (): Node => {
-    const left = parsePercent();
-    if (peek()?.t === "op" && peek()?.v === "^") {
+  // Spec §8.6, as Excel: a sign binds tighter than `^` (`-2^2` is 4), then `%`.
+  const parseUnary = (): Node => {
+    const token = peek();
+    if (token?.t === "op" && (token.v === "-" || token.v === "+")) {
       eat();
-      return { k: "bin", op: "^", l: left, r: parseUnary() };
+      const arg = parseUnary();
+      return token.v === "-" ? { k: "unary", op: "-", arg } : arg;
+    }
+    return parsePercent();
+  };
+
+  // `^` is left-associative: `2^3^2` is (2^3)^2 = 64.
+  const parsePower = (): Node => {
+    let left = parseUnary();
+    while (peek()?.t === "op" && peek()?.v === "^") {
+      eat();
+      left = { k: "bin", op: "^", l: left, r: parseUnary() };
     }
     return left;
   };
@@ -130,6 +133,7 @@ export function parseFormula(src: string): Node {
   };
 
   const parseIdent = (fullIdent: string, quoted: boolean): Node => {
+    if (ERROR_LITERALS.includes(fullIdent)) return { k: "name", path: fullIdent };
     const next = peek();
     const [sheet, rawIdent] =
       next?.t === "op" && next.v === "(" ? [undefined, fullIdent] : splitSheet(fullIdent);
@@ -137,11 +141,14 @@ export function parseFormula(src: string): Node {
     if (next?.t === "op" && next.v === "(") {
       eat();
       const args: Node[] = [];
+      // An argument left out between commas (`XLOOKUP(a, b, c, , -1)`) is `empty`.
+      const isSep = () => peek()?.t === "op" && (peek()?.v === "," || peek()?.v === ")");
+      const parseArg = (): Node => (isSep() ? { k: "empty" } : parseCompare());
       if (!(peek()?.t === "op" && peek()?.v === ")")) {
-        args.push(parseCompare());
+        args.push(parseArg());
         while (peek()?.t === "op" && peek()?.v === ",") {
           eat();
-          args.push(parseCompare());
+          args.push(parseArg());
         }
       }
       const close = eat();

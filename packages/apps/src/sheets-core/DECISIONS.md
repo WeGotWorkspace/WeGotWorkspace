@@ -563,10 +563,19 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   and `HYPERLINK` (the label). `TEXT` with a date or time format is ours, number formats
   stay formulajs. Criteria functions (`SUMIFS`, `COUNTIF`, …) match `TRUE`/`FALSE` against
   boolean cells. Dates from functions are local days (`toISOString` put them a day early
-  east of UTC). Still open: omitted arguments (`,,`); `#N/A` as its own error.
+  east of UTC). Since closed: see "Formula gaps, round two".
 - **Dates are serials inside a formula** (Wouter, 2026-11-29, spec §7.6): a cell's ISO date,
   datetime or time text becomes its serial when a formula reads it (any column, as Excel
   reads typed dates), so dates subtract, compare and feed `MIN`/`MAX`. A result that is a
   date (a date function, a date cell, date ± days, `MIN`/`MAX`/`IF`/`XLOOKUP`/`INDEX` of
   dates) is stored as ISO text again, like a typed date cell; date − date is days. A
   serial in a date-typed column shows as its date.
+- **Formula gaps, round two** (Wouter, 2026-11-29): a left-out argument (`XLOOKUP(a,b,c,,-1)`)
+  takes the function's default; a left-out IF branch or IFERROR fallback is 0, as in Excel.
+  `#N/A` and `#NUM` are errors of their own (NA(), `=#N/A`, a lookup that finds nothing,
+  formulajs errors mapped by their Excel text). IFERROR, IFNA, ISERROR, ISERR and ISNA are
+  ours: formulajs did not see our error values, so `IFERROR(1/0,…)` stayed #DIV/0.
+  Precedence as spec §8.6: a sign binds tighter than `^` (`-2^2` = 4), `^` from the left
+  (`2^3^2` = 64); `%` binds tighter than `^`, as Excel (the spec's sentence lists it after).
+  Text compares case-insensitive but accent-sensitive (`"a"="A"`, `"é"<>"e"`); values of
+  different types differ (`TRUE()<>"TRUE"`), a blank equals 0, FALSE and "".
