@@ -30,7 +30,7 @@ A Sheets app in the suite that edits YCSV and CSV files live with others on the 
 
 ## Affected packages
 
-- `packages/apps`: `src/lib/collab` (engine lift, shape registry, gzip sidecar), new `src/sheets-core/` (file, model, formula, engine, collab, grid), Sheets app shell on the Docs home (`src/lib/files/file-home-kind.ts`, `src/docs-core/src/docs-home-*`), route `/sheets`, Drive routing, import dialog
+- `packages/apps`: `src/lib/collab` (engine lift, shape registry), new `src/sheets-core/` (file, model, formula, engine, collab, grid), Sheets app shell, Drive routing, import dialog
 - `packages/api`: collab file registry, per-shape save caps, `.csv` / `.ycsv` collab saves
 - `docs/architecture/ycsv-spec.md`: the YCSV spec
 - repo root: one collab file registry source shared by client and API

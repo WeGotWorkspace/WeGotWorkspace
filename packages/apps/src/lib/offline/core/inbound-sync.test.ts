@@ -197,6 +197,31 @@ const noChanges = (newState: string): ScopeChanges => ({
 });
 
 describe("runScopedInbound", () => {
+  it("reads the state after the full list by default, and before it with readStateBeforeList", async () => {
+    for (const readStateBeforeList of [false, true]) {
+      const domain = fakeDomain({ server: [{ id: "n1", scope: "a", version: "1" }] });
+      const calls: string[] = [];
+      let state = "a-1";
+      const list = domain.binding.list;
+      // A write lands while the list is on its way: the server state moves on.
+      domain.binding.list = async (scope) => {
+        calls.push("list");
+        const rows = await list(scope);
+        state = "a-2";
+        return rows;
+      };
+      domain.binding.currentState = async () => {
+        calls.push("state");
+        return state;
+      };
+      domain.binding.readStateBeforeList = readStateBeforeList;
+      await runScopedInbound(["a"], domain.binding);
+      expect(calls).toEqual(readStateBeforeList ? ["state", "list"] : ["list", "state"]);
+      // Read first, the token stays before the write, so the next /changes names it.
+      expect(domain.tokens.get("a")).toBe(readStateBeforeList ? "a-1" : "a-2");
+    }
+  });
+
   it("fetches only changed ids and advances each scope's token", async () => {
     const domain = fakeDomain({
       tokens: { a: "a1", b: "b1" },
