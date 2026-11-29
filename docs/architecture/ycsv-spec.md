@@ -142,10 +142,10 @@ All fields are optional.
 
 A single-sheet file may also carry every sheet field of §3.2 (except `ref`,
 `hidden` and `tab_color`) at the top level: `header`, `columns`, `cells`,
-`merges`, `notes`, `validate`, `freeze` and `charts`.
+`merges`, `notes`, `validate`, `freeze`, `sorted` and `charts`.
 
 **When writers write frontmatter.** Only when something needs it: a type,
-format, style, validation, note, merge, def, freeze, chart, a second sheet,
+format, style, validation, note, merge, def, freeze, sort, chart, a second sheet,
 or a `header` value that detection (§4.1) would not guess. Whenever a writer
 writes frontmatter, it includes `ycsv_version` and, per sheet, `header`.
 
@@ -168,6 +168,7 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `notes`     | mapping | Cell notes. See §3.8.                                                                              |
 | `validate`  | array   | Validation rules for cell ranges. See §3.3.2.                                                      |
 | `freeze`    | mapping | Frozen rows and columns. See §3.8.                                                                 |
+| `sorted`    | mapping | The column the rows were last sorted by. See §3.8.                                                 |
 | `charts`    | array   | Chart definitions. See §12.                                                                        |
 
 A sheet `ref` follows the same rules as a column ref (§8.2): any text,
@@ -446,6 +447,14 @@ cells:
 - **`freeze`:** `{rows: n, columns: n}`, the number of frozen rows and
   columns from the top left. The header row counts as a row. Freezing is part
   of the document, shared by everyone who opens it.
+- **`sorted`:** `{by: ref, order: asc | desc}`, the column the data rows were
+  last sorted by. It describes the order the rows already have; the row order
+  itself is the data. Frozen rows are not sorted. A reader shows the sort (an
+  arrow on the column) while the rows are still in that order, and may show it
+  as out of date once they are not (a row added or a value changed). Writers
+  rename `by` with the column, drop the key when that column is deleted or the
+  rows are reordered by hand, and replace it when the rows are sorted again.
+  `order` defaults to `asc`.
 - **Sizes:** column `width` and `hidden` are on the column definition
   (§3.3). v1 has a fixed row height and stores no row heights. The key
   `row_heights` (a mapping of row numbers to CSS pixels) is reserved for a
@@ -1335,9 +1344,10 @@ widths, hidden columns and frozen rows and columns.
 
 - **Sorting is an edit, not a view.** Sorting rows rewrites their order in
   the file, so everyone sees the same order and a formula's row numbers
-  mean the same rows for every reader. There is no `sort:` key: the order
-  of the data rows is the sort. An editor keeps frozen rows in place and
-  keeps a range over the sorted rows covering the same positions.
+  mean the same rows for every reader. The order of the data rows is the
+  sort; `sorted` (§3.8) only records which column produced it. An editor
+  keeps frozen rows in place and keeps a range over the sorted rows covering
+  the same positions.
 - **Per-user view state** (filter state, scroll position, selection) may be
   stored in a `.ycsv.ui` sidecar next to the file. It is
   renderer-defined, not part of this spec, and should be `.gitignore`d or

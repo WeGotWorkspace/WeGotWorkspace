@@ -522,8 +522,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   selection without numbers shows Count. Rows and columns always show.
 - **Sorting is an edit, not a view** (Wouter: "niet puur een view"): it rewrites
   the row order in the file, so everyone sees it and row numbers in formulas
-  mean the same rows for everyone. The spec says so in §13; there is no `sort:`
-  key. Sort is on the cell and column menu (_Sort sheet A → Z / Z → A_, one
+  mean the same rows for everyone. The spec says so in §13. Sort is on the cell and column menu (_Sort sheet A → Z / Z → A_, one
   column selected), sorts on the values people see (a formula by its result),
   keeps frozen rows on top, and shows a toast with Undo. Filtering stays a view.
 - **The format bar's format menu follows the type** (Wouter, 2026-11-29): numbers
@@ -534,3 +533,11 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
 - **Another sheet's ref in a formula** (`sheet1!B3`) is coloured as one ref in the
   editor and lights nothing up on this sheet; before, `sheet1` showed as an unknown
   name and `B3` lit up a cell on the wrong sheet.
+- **You can see that a sheet is sorted** (Wouter: "we moeten wel ook kunnen zien
+  dat er gesorteerd is"; he chose this option). The file records it per sheet as
+  `sorted: {by: ref, order: asc|desc}` (§3.8): it describes the order the rows
+  already have. The column header shows an A→Z or Z→A arrow for everyone, also
+  after a reload, with `aria-sort`. When a row is added or a value changes so the
+  rows are out of order, the arrow dims ("Not in A to Z order any more. Sort
+  again") and a click sorts again; while in order, a click flips the direction.
+  Renaming the column renames `by`; deleting it or moving rows by hand drops the key.

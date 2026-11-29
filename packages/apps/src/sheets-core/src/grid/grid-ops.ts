@@ -4,6 +4,9 @@
  * imports stay put.
  */
 export {
+  compareCellValues,
+  readSorted,
+  type SortedBy,
   deleteColumns,
   deleteRows,
   insertColumns,

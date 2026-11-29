@@ -280,6 +280,35 @@ export const SortRows: Story = {
         "Appels",
       ]),
     );
+    // The header shows the sort; a changed value puts the rows out of order, a click sorts again.
+    const arrow = await within(canvasElement).findByTestId("sort-indicator");
+    await expect(arrow).toHaveAttribute("data-state", "desc");
+    await expect(within(canvasElement).getByTestId("colhead-0")).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.keyboard("{Enter}");
+    const input = await within(canvasElement).findByTestId("cell-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Zalm{Enter}");
+    await waitFor(() =>
+      expect(within(canvasElement).getByTestId("sort-indicator")).toHaveAttribute(
+        "data-state",
+        "stale",
+      ),
+    );
+    await userEvent.click(within(canvasElement).getByTestId("sort-indicator"));
+    await waitFor(() =>
+      expect(fileCells(window.__sheetDoc!).map((row) => row[0])).toEqual(["Zalm", "Kaas", "Brood"]),
+    );
+    await expect(within(canvasElement).getByTestId("sort-indicator")).toHaveAttribute(
+      "data-state",
+      "desc",
+    );
+    // Undo: the re-sort, the edit, then the first sort.
+    focusHolder(canvasElement).focus();
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}{${MOD}>}z{/${MOD}}`);
     focusHolder(canvasElement).focus();
     await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
     await waitFor(() =>

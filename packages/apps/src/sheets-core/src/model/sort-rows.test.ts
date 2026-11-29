@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { sheetCells, textToDoc } from "./file";
-import { compareCellValues, sortRows } from "./ops";
+import { docToText, sheetCells, textToDoc } from "./file";
+import {
+  compareCellValues,
+  deleteColumns,
+  moveRows,
+  readSorted,
+  renameColumn,
+  sortRows,
+} from "./ops";
 import { SheetView } from "./view";
-import { sheetIds } from "./workbook";
+import { partsOf, sheetIds, sheetsOf } from "./workbook";
 
 const TEXT = `---
 ycsv_version: 1
@@ -67,5 +74,40 @@ describe("sortRows", () => {
     const { sheet, colIds } = setup();
     sortRows(sheet, colIds[0]!, false, { keep: 1 });
     expect(sortRows(sheet, colIds[0]!, false, { keep: 1 })).toBe(false);
+  });
+});
+
+describe("sorted (§3.8)", () => {
+  const metaOf = (doc: Y.Doc, id: string) => partsOf(sheetsOf(doc).get(id)!).meta;
+
+  it("records the column and order in the file, and reads it back", () => {
+    const { doc, sheet, colIds } = setup();
+    sortRows(sheet, colIds[1]!, true, { keep: 1 });
+    expect(readSorted(metaOf(doc, sheet.id))).toEqual({ by: "prijs", order: "desc" });
+    const text = docToText(doc);
+    expect(text).toMatch(/sorted:\s*\n\s+by: prijs\n\s+order: desc/);
+    const again = new Y.Doc();
+    textToDoc(text, again);
+    expect(readSorted(metaOf(again, sheetIds(again)[0]!))).toEqual({ by: "prijs", order: "desc" });
+  });
+
+  it("records a sort even when the rows were in that order already", () => {
+    const { doc, sheet, colIds } = setup();
+    sortRows(sheet, colIds[0]!, false, { keep: 1 });
+    metaOf(doc, sheet.id).delete("sorted");
+    expect(sortRows(sheet, colIds[0]!, false, { keep: 1 })).toBe(true);
+    expect(readSorted(metaOf(doc, sheet.id))?.by).toBe("product");
+  });
+
+  it("follows a rename, and goes with the column or a hand-made order", () => {
+    const { doc, sheet, colIds } = setup();
+    sortRows(sheet, colIds[1]!, false);
+    renameColumn(sheet, colIds[1]!, "bedrag");
+    expect(readSorted(metaOf(doc, sheet.id))?.by).toBe("bedrag");
+    moveRows(sheet, 0, 1, 3);
+    expect(readSorted(metaOf(doc, sheet.id))).toBeNull();
+    sortRows(sheet, colIds[1]!, false);
+    deleteColumns(sheet, [1]);
+    expect(readSorted(metaOf(doc, sheet.id))).toBeNull();
   });
 });

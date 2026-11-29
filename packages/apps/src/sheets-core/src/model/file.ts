@@ -24,7 +24,15 @@ import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf }
 export const SINGLE_SHEET_REF = "sheet1";
 
 /** Keys that belong to a sheet, not to the workbook, in a single-sheet file. */
-const SHEET_KEYS = new Set(["header", "columns", "cells", "charts", "freeze", "frozen_rows"]);
+const SHEET_KEYS = new Set([
+  "header",
+  "columns",
+  "cells",
+  "charts",
+  "freeze",
+  "frozen_rows",
+  "sorted",
+]);
 
 /** Book key (editor-only, `_` keys never reach the file) holding a plain CSV's dialect. */
 export const CSV_DIALECT_KEY = "_csv";

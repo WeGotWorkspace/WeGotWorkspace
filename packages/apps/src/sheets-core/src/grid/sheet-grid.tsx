@@ -16,7 +16,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, ChevronDown, Plus } from "lucide-react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -66,8 +66,11 @@ import {
   moveColumns,
   moveRows,
   setColumnWidth,
+  compareCellValues,
+  readSorted,
   setFrozenRows,
   sortRows,
+  type SortedBy,
   writeCells,
   type CellWrite,
 } from "./grid-ops";
@@ -577,6 +580,19 @@ export function SheetGrid({
       setFreezeRaw((prev) => {
         const next = readFreeze(meta);
         return prev.rows === next.rows && prev.columns === next.columns ? prev : next;
+      });
+    read();
+    meta.observe(read);
+    return () => meta.unobserve(read);
+  }, [view]);
+  /** The column the rows were last sorted by (spec §3.8 `sorted`), shared through the file. */
+  const [sorted, setSorted] = useState<SortedBy | null>(() => readSorted(view.meta));
+  useEffect(() => {
+    const meta = view.meta;
+    const read = () =>
+      setSorted((prev) => {
+        const next = readSorted(meta);
+        return prev?.by === next?.by && prev?.order === next?.order ? prev : next;
       });
     read();
     meta.observe(read);
@@ -3386,20 +3402,66 @@ export function SheetGrid({
     return items;
   };
 
+  // The sorted column, and whether the rows still are in that order (a row added or a value
+  // changed since makes it out of date: the arrow dims and a click sorts again).
+  const sortState = useMemo(() => {
+    if (!sorted) return null;
+    const c = columns.findIndex((col) => col.ref === sorted.by);
+    if (c < 0) return null;
+    const text = (r: number) => {
+      const v = valueAt(r, c);
+      return v === undefined || v === null ? "" : String(v);
+    };
+    let inOrder = true;
+    for (let r = frozen + 1; r < rowCount && inOrder; r += 1) {
+      const a = text(r - 1);
+      const b = text(r);
+      let cmp = compareCellValues(a, b);
+      if (sorted.order === "desc" && a !== "" && b !== "") cmp = -cmp;
+      if (cmp > 0) inOrder = false;
+    }
+    return { c, desc: sorted.order === "desc", inOrder };
+  }, [sorted, columns, valueAt, frozen, rowCount]);
+
   const colHead = (c: number, left: number) => {
     const col = columns[c]!;
+    const sort = sortState?.c === c ? sortState : null;
+    const SortIcon = sort?.desc ? ArrowDownZA : ArrowDownAZ;
+    const sortTitle = sort
+      ? sort.inOrder
+        ? `Sorted ${sort.desc ? "Z to A" : "A to Z"}${readOnly ? "" : `. Sort ${sort.desc ? "A to Z" : "Z to A"}`}`
+        : `Not in ${sort.desc ? "Z to A" : "A to Z"} order any more${readOnly ? "" : ". Sort again"}`
+      : "";
     return (
       <div
         key={col.colId}
         role="columnheader"
         aria-colindex={c + 2}
         aria-label={headerLabel(col)}
+        aria-sort={sort?.inOrder ? (sort.desc ? "descending" : "ascending") : undefined}
         data-testid={`colhead-${c}`}
         className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}`}
         style={{ left, width: widths[c], height: HEADER_H - 1 }}
       >
         {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
         {col.name ? <span>{col.name}</span> : <span className="sx-colhead-ref">{col.ref}</span>}
+        {sort ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            className={`sx-sort${sort.inOrder ? "" : " is-stale"}`}
+            data-testid="sort-indicator"
+            data-state={sort.inOrder ? (sort.desc ? "desc" : "asc") : "stale"}
+            aria-label={sortTitle}
+            title={sortTitle}
+            disabled={readOnly}
+            onPointerDown={stopGrid}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => sortBy(c, sort.inOrder ? !sort.desc : sort.desc)}
+          >
+            <SortIcon aria-hidden />
+          </button>
+        ) : null}
       </div>
     );
   };

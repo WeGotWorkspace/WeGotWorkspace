@@ -91,6 +91,8 @@ export function moveRows(sheet: SheetRef, from: number, count: number, to: numbe
     const order = rowsNow(p);
     const ids = order.slice(from, from + count);
     moveIn(p.rowOrder, p.rowData, ids, order[to] ?? null);
+    // Rows put in place by hand: the sheet is no longer sorted by a column.
+    p.meta.delete("sorted");
   }, LOCAL);
 }
 
@@ -157,6 +159,8 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
     }
     deleteAllOccurrences(p.colOrder, new Set(gone.map((g) => g.colId)));
     for (const g of gone) p.colData.delete(g.colId);
+    const sorted = readSorted(p.meta);
+    if (sorted && gone.some((g) => g.ref === sorted.by)) p.meta.delete("sorted");
     p.rowData.forEach((cells) => {
       for (const g of gone) cells.delete(g.colId);
       cells.forEach((value, key) => {
@@ -174,6 +178,7 @@ export function moveRowIds(sheet: SheetRef, ids: string[], beforeId: string | nu
   sheet.doc.transact(() => {
     const p = parts(sheet);
     moveIn(p.rowOrder, p.rowData, ids, beforeId);
+    p.meta.delete("sorted");
   }, LOCAL);
 }
 
@@ -197,6 +202,9 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
     if (from === ref) return;
     col.set("ref", ref);
     if (!from) return;
+    const p = parts(sheet);
+    const sorted = readSorted(p.meta);
+    if (sorted?.by === from) p.meta.set("sorted", { ...sorted, by: ref });
     sheetsOf(sheet.doc).forEach((map, sheetId) => {
       const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
       partsOf(map).rowData.forEach((cells) => {
@@ -266,6 +274,17 @@ export function setFrozenRows(sheet: SheetRef, rows: number): void {
 }
 
 // ---------------------------------------------------------------- sort (spike 9)
+
+/** Spec §3.8 `sorted`: the column (by ref) the data rows were last sorted by. */
+export type SortedBy = { by: string; order: "asc" | "desc" };
+
+export function readSorted(meta: Y.Map<unknown>): SortedBy | null {
+  const value = meta.get("sorted");
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.by !== "string" || v.by === "") return null;
+  return { by: v.by, order: v.order === "desc" ? "desc" : "asc" };
+}
 
 export function compareCellValues(a: string, b: string): number {
   if (a === b) return 0;
@@ -338,7 +357,7 @@ export function rewriteRangesForSort(
  *
  * `keep`: leading rows that stay put (frozen rows: a title or header row). `valueFor`: the
  * value to sort on, so formulas sort by their result; by default the cell's raw text.
- * Returns false when the rows were in that order already (nothing to undo).
+ * Records the sort as `sorted` (§3.8). Returns false when nothing changed (nothing to undo).
  */
 export function sortRows(
   sheet: SheetRef,
@@ -362,6 +381,14 @@ export function sortRows(
       return c !== 0 ? c : x.index - y.index;
     });
     const order = [...old.slice(0, keep), ...keyed.map((k) => k.id)];
+    // Record the sort (§3.8) so everyone sees which column the order comes from.
+    const by = String(p.colData.get(colId)?.get("ref") ?? "");
+    const was = readSorted(p.meta);
+    const order_ = descending ? "desc" : "asc";
+    if (by && (was?.by !== by || was.order !== order_)) {
+      p.meta.set("sorted", { by, order: order_ });
+      changed = true;
+    }
     if (order.every((id, i) => id === old[i])) return;
     changed = true;
     const oldIndex = new Map<string, number>();
