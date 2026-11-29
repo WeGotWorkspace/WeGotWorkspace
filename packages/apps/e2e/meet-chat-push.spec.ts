@@ -1,3 +1,5 @@
+import { DEFAULT_PUSH_TIMING } from "../src/lib/jmap-client/push/event-source-transport";
+import { DEFAULT_GOVERNOR_OPTIONS } from "../src/lib/traffic/request-governor";
 import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
 import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
 
@@ -7,13 +9,25 @@ import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
  * MCP client or a peer behind a firewall that blocks WebRTC), so no browser
  * of the owner can carry a mesh preview.
  *
- * Bound: 8 s per message. While push is connected the fallback poll runs
- * every 30 s, which the spec checks first (no chat `/changes` call in a 10 s
- * idle window). Three messages in a row then each have to arrive within 8 s,
- * which a 30 s poll cannot do, so a pass proves the push path.
+ * Bound per message: one push interval of a quiet visible tab (a push read
+ * every `idleRetryMs`, 6 s, #2294), plus three paced background requests: the
+ * push read itself and the two catch-up reads its event starts (`ChatChannel`
+ * and `ChatMessage` changes). The service-worker governor lets one background
+ * request through per 60 s / `backgroundPerMinute`, 2 s (#2291). Plus a second
+ * for the rest: 13 s.
+ * While push is connected the fallback poll runs every 30 s, which the spec
+ * checks first (no chat `/changes` call in a 10 s idle window). Four messages
+ * in a row then each have to arrive within the bound, which a 30 s poll cannot
+ * do, so a pass proves the push path.
+ *
+ * Measured on a local stack: 0.3 to 9.5 s, and up to 10.5 s right after a
+ * reload. The high end is the governor queue: an idle Meet tab asks for more
+ * background requests than the budget (#2457). Once that is fixed, the bound
+ * can drop toward one push interval.
  */
 
-const PUSH_BOUND_MS = 8_000;
+const BACKGROUND_SLOT_MS = 60_000 / DEFAULT_GOVERNOR_OPTIONS.backgroundPerMinute;
+const PUSH_BOUND_MS = DEFAULT_PUSH_TIMING.idleRetryMs + 3 * BACKGROUND_SLOT_MS + 1_000;
 const IDLE_WINDOW_MS = 10_000;
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
