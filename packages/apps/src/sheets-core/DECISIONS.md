@@ -611,3 +611,23 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   parts of core and layout live in `use-grid-core-state.ts` and `use-grid-layout-base.tsx`.
   Two statements were too long to cut: the context menu's items are now a plain builder,
   `grid-menu-items.ts`, and the touch long-press is its own callback, `onTouchLongPress`.
+- **Nothing a file holds is lost on open and save** (review, 2026-11-30; decided at night,
+  Wouter asleep):
+  - A `.csv` has its own collab shape, `csv` (the same roots and file text as `ycsv`). It
+    seeds as plain CSV, so a first line `---` is a cell, not frontmatter. The Source view of
+    a `.csv` parses the same way.
+  - A header cell that differs from its column's ref becomes the column's `name`, so the
+    header row is written back as it was read (this adds `name:` to the frontmatter). A
+    `name` YAML reads as a number (`name: 2024`) is text.
+  - The Source view gives an unnamed column its letter, as opening a file does (H6).
+  - A single-sheet book is written in the short form only when no sheet key has the name of
+    a book key; otherwise it keeps `sheets:`.
+  - A `"` opens a quoted field only at the start of a field (RFC 4180), also where bodies
+    are split at `---`: `5"` no longer swallows the next sheet.
+  - A row of spaces is content, not an empty row (§7.2 drops only empty rows).
+- **A `.csv` from before Sheets** (review, 2026-11-30): Docs edited `.csv` as text before.
+  A room that has the editor fragment and none of the spreadsheet roots is read as editor
+  text by the background save and the offline read (`shapeHolding`), so an offline edit
+  from before the update is saved as written, not as an empty file. Left open: Sheets
+  opening such a room shows the server's text, not the unsaved Docs edit; the background
+  save sends that edit once it runs.

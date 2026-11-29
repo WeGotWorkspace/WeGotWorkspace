@@ -17,7 +17,8 @@ export type CsvDialect = {
 
 export const DEFAULT_DIALECT: CsvDialect = { delimiter: ",", eol: "\n", bom: false };
 
-const isEmptyRow = (row: readonly string[]): boolean => row.every((cell) => cell.trim() === "");
+// A row of spaces is content, not an empty row.
+const isEmptyRow = (row: readonly string[]): boolean => row.every((cell) => cell === "");
 
 export function parseCsv(text: string, delimiter: CsvDelimiter = ","): string[][] {
   const rows: string[][] = [];

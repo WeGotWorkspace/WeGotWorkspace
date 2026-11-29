@@ -11,6 +11,8 @@ import { SHEET_ORDER, SHEETS } from "../model/workbook";
  * sidecar.
  */
 export const YCSV_SHAPE_ID = "ycsv";
+/** A `.csv`: the same roots and file text, seeded as plain CSV (spec §2.4). */
+export const CSV_SHAPE_ID = "csv";
 
 /** Bump when the seed would build different items from the same text. v2 = workbook layout. */
 export const YCSV_SEED_VERSION = "2";
@@ -54,9 +56,9 @@ export function readYcsv(doc: Y.Doc): string {
 }
 
 /** Text the parser refuses becomes one text column, one row per line: nothing is lost (spike 5). */
-function parseOrFallback(text: string): ParsedBook {
+function parseOrFallback(text: string, plainCsv: boolean): ParsedBook {
   try {
-    return parseBook(text);
+    return parseBook(text, { plainCsv });
   } catch {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     if (lines.at(-1) === "") lines.pop();
@@ -83,7 +85,7 @@ function parseOrFallback(text: string): ParsedBook {
  * from the text (+ salt), so two clients seeding one file produce byte-identical updates.
  * Column ids are `c` + base36 index (short, spike 4); row ids hash to 11 base36 chars.
  */
-export function buildYcsvSeed(text: string, salt?: string): Uint8Array {
+export function buildYcsvSeed(text: string, salt?: string, plainCsv = false): Uint8Array {
   const scratch = new Y.Doc();
   scratch.clientID = ycsvSeedClientId(text, salt);
   if (text.trim() !== "") {
@@ -91,7 +93,7 @@ export function buildYcsvSeed(text: string, salt?: string): Uint8Array {
     const base = `${YCSV_SEED_VERSION}\u0000${digest}\u0000${salt ?? ""}`;
     const id = (kind: string, a: number, b = 0) =>
       hash53(`${base}\u0000${kind}\u0000${a}\u0000${b}`).toString(36).padStart(11, "0");
-    bookToDoc(parseOrFallback(text), scratch, {
+    bookToDoc(parseOrFallback(text, plainCsv), scratch, {
       sheetId: (s) => `s_${id("sheet", s).slice(0, 8)}`,
       rowId: (s, r) => `r_${id("row", s, r)}`,
       colId: (_s, c) => `c${c.toString(36)}`,
@@ -106,7 +108,7 @@ export function buildYcsvSeed(text: string, salt?: string): Uint8Array {
 export function seedYcsv(
   target: Y.Doc,
   text: string,
-  { origin, salt }: { origin: unknown; salt?: string },
+  { origin, salt, plainCsv = false }: { origin: unknown; salt?: string; plainCsv?: boolean },
 ): void {
-  Y.applyUpdate(target, buildYcsvSeed(text, salt), origin);
+  Y.applyUpdate(target, buildYcsvSeed(text, salt, plainCsv), origin);
 }

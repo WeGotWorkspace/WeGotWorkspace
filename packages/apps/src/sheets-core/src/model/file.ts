@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { detectDialect, serializeCsv, type CsvDialect } from "../ycsv/csv";
 import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
-import { splitYcsv } from "../ycsv/split";
+import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
 import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
@@ -60,8 +60,46 @@ export type ParsedBook = { book: Record<string, unknown>; sheets: ParsedSheet[] 
 const csvCellToModel = (text: string): string =>
   text.startsWith("=") || text.startsWith("'") ? `'${text}` : text;
 
-export function parseBook(text: string): ParsedBook {
-  const blocks = splitYcsv(text);
+/**
+ * Columns as the workbook keeps them, so a save writes the header row back as it was read:
+ * - a name YAML read as a number (`name: 2024`) is text;
+ * - §4.4 H6: a column without a ref takes its letter, unless another column has that ref;
+ * - a header cell that differs from the column's ref is kept as its name.
+ */
+function settleColumns(file: YcsvFile): void {
+  const used = new Set(
+    file.columns.flatMap((column) => (column.ref ? [column.ref.toLowerCase()] : [])),
+  );
+  const hasHeader = file.hasHeader !== false && file.header.length > 0;
+  file.columns = file.columns.map((given, c) => {
+    const column: ColumnDef = { ...given };
+    if (typeof column.name === "number" || typeof column.name === "boolean")
+      column.name = String(column.name);
+    if (!column.ref) {
+      const letter = columnLetters(c + 1);
+      if (!used.has(letter.toLowerCase())) {
+        used.add(letter.toLowerCase());
+        column.ref = letter;
+      }
+    }
+    const text = file.header[c] ?? "";
+    if (hasHeader && column.name === undefined && text !== (column.ref ?? "")) column.name = text;
+    return column;
+  });
+}
+
+/**
+ * `plainCsv`: the file is a `.csv` (spec §2.4), so it has no frontmatter, also when its
+ * first line happens to be `---`.
+ */
+export function parseBook(text: string, { plainCsv = false } = {}): ParsedBook {
+  const parsed = parseBookAsWritten(text, plainCsv);
+  for (const sheet of parsed.sheets) settleColumns(sheet.file);
+  return parsed;
+}
+
+function parseBookAsWritten(text: string, plainCsv: boolean): ParsedBook {
+  const blocks = plainCsv ? csvBlocks(text) : splitYcsv(text);
   if (!blocks.hasFrontmatter) {
     const dialect = detectDialect(text);
     const file = parseSheet({}, blocks.bodies[0] ?? "", dialect.delimiter);
@@ -108,23 +146,7 @@ export type IdSource = {
 
 /** Write a parsed workbook into `doc` (empty) in one transaction. */
 export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): void {
-  // §4.4 H6: a column without a ref takes its letter, unless another column has that ref.
-  // The header text stays its name, so the file's header row is written back unchanged.
-  const columnsOf = parsed.sheets.map((sheet) => {
-    const used = new Set(
-      sheet.file.columns.flatMap((column) => (column.ref ? [column.ref.toLowerCase()] : [])),
-    );
-    const hasHeader = sheet.file.header.length > 0;
-    return sheet.file.columns.map((column, c) => {
-      if (column.ref) return column;
-      const letter = columnLetters(c + 1);
-      if (used.has(letter.toLowerCase())) return column;
-      used.add(letter.toLowerCase());
-      const named: ColumnDef = { ...column, ref: letter };
-      if (hasHeader && named.name === undefined) named.name = sheet.file.header[c] ?? "";
-      return named;
-    });
-  });
+  const columnsOf = parsed.sheets.map((sheet) => sheet.file.columns);
   const refSheets: RefSheet[] = parsed.sheets.map((sheet, s) => {
     const taken = new Set<string>();
     const cols = (columnsOf[s] ?? []).map((column, c) => {
@@ -180,8 +202,13 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
   }, ids.origin ?? LOCAL);
 }
 
-export function textToDoc(text: string, doc: Y.Doc, ids: IdSource = {}): void {
-  bookToDoc(parseBook(text), doc, ids);
+export function textToDoc(
+  text: string,
+  doc: Y.Doc,
+  ids: IdSource = {},
+  options: { plainCsv?: boolean } = {},
+): void {
+  bookToDoc(parseBook(text, options), doc, ids);
 }
 
 /** Scope for formulas of one sheet, from the live doc (resolved orders). */
@@ -318,7 +345,9 @@ export function docToYcsv(doc: Y.Doc): string {
   const only = ids.length === 1 ? sheetsOf(doc).get(ids[0] as string) : undefined;
   if (only && only.get("ref") === SINGLE_SHEET_REF && only.get("name") === undefined) {
     const { file, meta } = sheetToFile(doc, ids[0] as string, cache);
-    return serialize({ ...file, frontmatter: { ...book, columns: file.columns, ...meta } });
+    // One frontmatter holds both: only when no sheet key would overwrite a book key.
+    if (!Object.keys(meta).some((key) => key in book))
+      return serialize({ ...file, frontmatter: { ...book, columns: file.columns, ...meta } });
   }
   const sheets = ids.map((id) => {
     const map = sheetsOf(doc).get(id) as Y.Map<unknown>;

@@ -13,6 +13,12 @@ provideCollabContentCodec(
 // Spreadsheets (Sheets): a `.ycsv` or `.csv` room holds the workbook roots, never editor text.
 provideCollabDocumentShape({
   id: "ycsv",
-  extensions: ["ycsv", "csv"],
+  extensions: ["ycsv"],
   load: () => import("@/sheets-core/src/collab/register").then((module) => module.ycsvShape),
+});
+// A `.csv` is seeded as plain CSV (spec §2.4): never frontmatter, also when it starts with `---`.
+provideCollabDocumentShape({
+  id: "csv",
+  extensions: ["csv"],
+  load: () => import("@/sheets-core/src/collab/register").then((module) => module.csvShape),
 });

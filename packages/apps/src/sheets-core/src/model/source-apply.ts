@@ -1,6 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
-import { CSV_DIALECT_KEY, parseBook, type ParsedBook } from "./file";
+import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -21,7 +21,8 @@ export type SourceResult = { ok: true } | { ok: false; problem: SourceProblem };
 export function applySourceText(doc: Y.Doc, text: string, origin: unknown = LOCAL): SourceResult {
   let parsed: ParsedBook;
   try {
-    parsed = parseBook(text);
+    // A `.csv` stays plain CSV: a first line `---` is a cell, not frontmatter.
+    parsed = parseBook(text, { plainCsv: csvDialectOf(doc) !== null });
   } catch (error) {
     return { ok: false, problem: sourceProblem(error) };
   }

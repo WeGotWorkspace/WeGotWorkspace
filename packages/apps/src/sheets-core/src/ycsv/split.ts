@@ -13,19 +13,31 @@ export type YcsvBlocks = {
 };
 
 const SEPARATOR = /^---[ \t]*$/;
+/** Characters a field can follow: the delimiters a YCSV body may use. */
+const FIELD_END = new Set([",", ";", "\t"]);
 
 /** Split `text` at line ends (LF or CRLF), keeping track of RFC 4180 quote state. */
 function splitBodies(text: string): string[] {
   const bodies: string[] = [];
   let start = 0;
   let quoted = false;
+  /** The previous character closed a quoted field: a `"` right after it is an escaped `"`. */
+  let justClosed = false;
   let lineStart = 0;
   for (let i = 0; i <= text.length; i += 1) {
     const c = text[i];
     if (c === '"') {
-      quoted = !quoted;
+      if (quoted) {
+        quoted = false;
+        justClosed = true;
+      } else if (justClosed || i === lineStart || FIELD_END.has(text[i - 1] as string)) {
+        // A quote opens a field only at its start (RFC 4180); `5"` is a literal quote.
+        quoted = true;
+        justClosed = false;
+      }
       continue;
     }
+    justClosed = false;
     if (i < text.length && c !== "\n") continue;
     // End of a line [lineStart, i). A separator only when we are outside a quoted field.
     let line = text.slice(lineStart, i);
@@ -38,6 +50,12 @@ function splitBodies(text: string): string[] {
   }
   bodies.push(text.slice(start));
   return bodies;
+}
+
+/** A `.csv` (§2.4): one body, never frontmatter, also when the first line is `---`. */
+export function csvBlocks(input: string): YcsvBlocks {
+  const bom = input.charCodeAt(0) === 0xfeff;
+  return { hasFrontmatter: false, yaml: "", bodies: [bom ? input.slice(1) : input], bom };
 }
 
 export function splitYcsv(input: string): YcsvBlocks {

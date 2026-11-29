@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as Y from "yjs";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { useConnectivity } from "@/hooks/use-connectivity";
+import { collabShapeIdForPath } from "@/lib/collab/collab-document-shape";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
@@ -85,7 +86,12 @@ export function SheetsCollabWorkspace({
   readOnly = false,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
-    () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
+    () => ({
+      ...urls,
+      documentFormat: "text" as const,
+      // `csv` for a `.csv` (seeded as plain CSV), else `ycsv`.
+      documentShape: collabShapeIdForPath(urls.room) ?? YCSV_SHAPE_ID,
+    }),
     [urls],
   );
   const externalWriteRequest = useDocsExternalWriteRequest(shapedUrls);
