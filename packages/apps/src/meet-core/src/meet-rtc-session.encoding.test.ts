@@ -123,4 +123,46 @@ describe("MeetRtcSession encodings", () => {
     );
     expect(session.isCameraSendingDisabled()).toBe(true);
   });
+
+  it("re-applies the share scale once the share reaches the sender and when its size changes", async () => {
+    vi.useFakeTimers();
+    try {
+      const video = videoSender();
+      const settingsNow = { width: 2560, height: 1440 };
+      meshFor(video, { maxVideoProfile: "p720" });
+      // The camera stream never holds the share; only the sender does.
+      const cameraTrack = { kind: "video", id: "cam", enabled: true };
+      const camera = { getVideoTracks: () => [cameraTrack] } as unknown as MediaStream;
+      const session = new MeetRtcSession({ rtcSettings: settings, getLocalStream: () => camera });
+      await session.join({ room: "room", peerId: "me", name: "Me" });
+      const scale = () =>
+        video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.scaleResolutionDownBy;
+
+      // publishScreen sets the id before replaceVideoTrack swaps the sender's track.
+      session.setEncodingPrefs({ screenTrackId: "screen" });
+      Object.assign(video.track, { id: "screen", getSettings: () => settingsNow });
+      await vi.advanceTimersByTimeAsync(1100);
+      await vi.waitFor(() => expect(scale()).toBe(2));
+
+      settingsNow.width = 1280;
+      settingsNow.height = 720;
+      await vi.advanceTimersByTimeAsync(1100);
+      await vi.waitFor(() => expect(scale()).toBe(1));
+
+      settingsNow.width = 2560;
+      settingsNow.height = 1440;
+      await vi.advanceTimersByTimeAsync(1100);
+      await vi.waitFor(() => expect(scale()).toBe(2));
+
+      const calls = video.setParameters.mock.calls.length;
+      session.setEncodingPrefs({ screenTrackId: null });
+      await vi.waitFor(() => expect(video.setParameters.mock.calls.length).toBe(calls + 1));
+      settingsNow.height = 720;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(video.setParameters.mock.calls.length).toBe(calls + 1);
+      await session.leave();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

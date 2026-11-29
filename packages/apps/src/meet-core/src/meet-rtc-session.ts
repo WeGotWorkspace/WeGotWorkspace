@@ -1,4 +1,4 @@
-import { signalMeetLane } from "@/lib/traffic/meet-lane-client";
+import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { createMediaBinding } from "@/lib/rtc/session/bindings";
 import { createRtcSession } from "@/lib/rtc/session/create-rtc-session";
 import { meetDcPokeFrame } from "@/lib/rtc/session/meet-data-channel";
@@ -15,11 +15,15 @@ import {
   type MeetEncodingPrefs,
 } from "@/meet-core/src/meet-send-encoding";
 import {
+  screenCaptureHeight,
   videoLimitsFromJoin,
   DEFAULT_VIDEO_LIMITS,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+
+/** How often a published share is checked for a capture size change. */
+const SCREEN_WATCH_MS = 1000;
 
 export type MeetRtcSessionOptions = {
   rtcSettings: RtcSettings;
@@ -58,6 +62,8 @@ export class MeetRtcSession {
   private encodingRunning = false;
 
   private encodingDirty = false;
+
+  private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
 
   constructor(private readonly options: MeetRtcSessionOptions) {}
 
@@ -170,7 +176,49 @@ export class MeetRtcSession {
   setEncodingPrefs(partial: Partial<MeetEncodingPrefs>): void {
     this.encoding = { ...this.encoding, ...partial };
     this.disableLocalCameraIfRequired();
+    this.syncScreenWatch();
     this.scheduleEncodingRefresh();
+  }
+
+  /**
+   * The published share, as the senders hold it. It is not in the camera
+   * stream `getLocalStream` returns, and it reaches the senders only after
+   * `publishScreen` set the id.
+   */
+  private screenTrack(): MediaStreamTrack | null {
+    const id = this.encoding.screenTrackId;
+    if (!id) return null;
+    for (const pc of this.peerConnections()) {
+      const track = pc.getSenders().find((sender) => sender.track?.id === id)?.track;
+      if (track) return track;
+    }
+    return null;
+  }
+
+  /**
+   * A text share has no size constraint, so the capture follows its window or
+   * tab. The scale depends on that size: apply again when the track first
+   * reaches a sender and whenever its size changes.
+   */
+  private syncScreenWatch(): void {
+    const id = this.encoding.screenTrackId;
+    if (this.screenWatch && this.screenWatch.trackId !== id) this.stopScreenWatch();
+    if (!id || this.screenWatch) return;
+    let applied: number | null = null;
+    const timer = setInterval(() => {
+      const track = this.screenTrack();
+      if (!track) return;
+      const height = screenCaptureHeight(track);
+      if (height === applied) return;
+      applied = height;
+      this.scheduleEncodingRefresh();
+    }, SCREEN_WATCH_MS);
+    this.screenWatch = { timer, trackId: id };
+  }
+
+  private stopScreenWatch(): void {
+    if (this.screenWatch) clearInterval(this.screenWatch.timer);
+    this.screenWatch = null;
   }
 
   isCameraSendingDisabled(): boolean {
@@ -234,7 +282,7 @@ export class MeetRtcSession {
     if (this.mesh) await this.leave();
     this.mesh = this.createMesh(input.room);
     // Call setup (#2419): the join and the dialling after it skip the background queue.
-    signalMeetLane("join");
+    signalLane("join");
     const joined = await this.mesh.join({ name: input.name, peerId: input.peerId });
     if (joined.superseded) return { peerId: "", peers: [] };
     this.limits = videoLimitsFromJoin(joined.limits);
@@ -263,6 +311,7 @@ export class MeetRtcSession {
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.stopScreenWatch();
     if (!this.mesh) return;
     if (opts?.sendBye !== false) {
       await this.mesh.sendByeToAll();

@@ -2,6 +2,7 @@ import {
   applyPeerVideoSenders,
   cameraMaxProfileIsAudio,
   effectiveSendProfile,
+  effectiveShareProfile,
   selectedPairIsRelay,
   DEFAULT_VIDEO_LIMITS,
   type ScreenOptimize,
@@ -39,14 +40,10 @@ export async function applyMeetSendEncodings(
       } catch {
         relayed = false;
       }
-      const profile = effectiveSendProfile({
-        remotePeers,
-        limits,
-        relayed,
-        lowData: prefs.lowData,
-      });
+      const ceilings = { limits, relayed, lowData: prefs.lowData };
       await applyPeerVideoSenders(pc, {
-        profile,
+        profile: effectiveSendProfile({ ...ceilings, remotePeers }),
+        shareProfile: effectiveShareProfile(ceilings),
         screenMode: prefs.screenMode,
         lowData: prefs.lowData,
         screenTrackId: prefs.screenTrackId,
