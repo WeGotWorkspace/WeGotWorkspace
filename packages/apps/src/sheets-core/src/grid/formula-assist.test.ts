@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggest, valueSuggestions } from "./formula-assist";
+import { segments, suggest, valueSuggestions } from "./formula-assist";
 
 const columns = [{ ref: "prijs" }, { ref: "groep", name: "Groep" }];
 const defs = {
@@ -58,5 +58,31 @@ describe("valueSuggestions", () => {
   it("leaves formulas and unmatched text alone", () => {
     expect(shown("=SU")).toBeNull();
     expect(shown("xyz")).toBeNull();
+  });
+});
+
+describe("segments: another sheet's refs", () => {
+  const here = (ref: string) => (ref === "B3" ? { r: 2, c: 1 } : null);
+  const kinds = (draft: string) =>
+    segments(draft, here)
+      .filter((seg) => seg.kind !== "op" && seg.kind !== "ws")
+      .map(
+        (seg) =>
+          `${seg.kind}:${seg.text}${seg.kind === "ref" && !seg.target ? " (elsewhere)" : ""}`,
+      );
+
+  it("colours `sheet1!B3` as one ref and lights nothing up on this sheet", () => {
+    expect(kinds("=sheet1!B3*2")).toEqual(["ref:sheet1!B3 (elsewhere)", "num:2"]);
+  });
+
+  it("takes a range on another sheet whole", () => {
+    expect(kinds("=SUM(kosten!prijs1:prijs4)")).toEqual([
+      "fn:SUM",
+      "ref:kosten!prijs1:prijs4 (elsewhere)",
+    ]);
+  });
+
+  it("still lights up a ref on this sheet", () => {
+    expect(kinds("=B3")).toEqual(["ref:B3"]);
   });
 });

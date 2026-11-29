@@ -125,6 +125,25 @@ export function segments(draft: string, resolve: RefResolver): Segment[] {
       out.push({ kind: t.kind === "other" ? "text" : t.kind, text: t.text, start: t.start, end });
       continue;
     }
+    // Another sheet's cell or range: `sheet1!B3`, `kosten!prijs1:prijs4`. It is not on
+    // this grid, so it is coloured as a ref but nothing here lights up.
+    if (tokens[i + 1]?.text === "!" && tokens[i + 2]?.kind === "ident") {
+      let j = i + 2;
+      if (tokens[j + 1]?.text === ":" && tokens[j + 2]?.kind === "ident") j += 2;
+      const last = tokens[j] as (typeof tokens)[number];
+      const refEnd = last.start + last.text.length;
+      const text = draft.slice(t.start, refEnd);
+      out.push({
+        kind: "ref",
+        text,
+        start: t.start,
+        end: refEnd,
+        color: colorFor(text.replaceAll("$", "").toLowerCase()),
+        target: null,
+      });
+      i = j;
+      continue;
+    }
     const nextNonWs = tokens.slice(i + 1).find((x) => x.kind !== "ws");
     if (nextNonWs?.text === "(") {
       out.push({ kind: isFunction(t.text) ? "fn" : "err", text: t.text, start: t.start, end });
