@@ -52,6 +52,7 @@ import {
   enqueueChatReactionToggle,
   enqueueChatReadMarker,
   enqueueChatSend,
+  enqueueInFlightChatDelete,
   findCachedDmChannelByPeer,
   getCachedChatMessage,
   hasQueuedChatSend,
