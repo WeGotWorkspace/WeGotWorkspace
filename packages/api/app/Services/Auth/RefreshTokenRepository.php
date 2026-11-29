@@ -288,7 +288,7 @@ final class RefreshTokenRepository
 
     /**
      * Reuse outside the grace window is theft: end the family and every session
-     * forked from it, so a thief cannot keep a session by forking first.
+     * forked from it, so detected theft also ends sessions forked from the family.
      */
     private function revokePresentedFamily(ApiRefreshToken $row): void
     {
