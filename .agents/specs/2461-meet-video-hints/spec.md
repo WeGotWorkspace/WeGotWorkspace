@@ -36,14 +36,16 @@ A new frame type on the existing negotiated Meet data channel (label `meet`, id 
 | `t` | string | Exactly `"view"`. |
 | `v` | integer | Exactly `1`. Any other version is ignored, so a later format can change shape. |
 | `on` | boolean | `true`: the receiver shows this sender's video. `false`: it does not; send audio only. |
-| `w`, `h` | integer | Tile size in CSS pixels, `0..8192`. Read only when `on` is `true`; then both must be at least 1. |
+| `w`, `h` | integer | Requested tile size in CSS pixels, `1..8192`. Read only when `on` is `true`. |
 | `dpr` | number | `window.devicePixelRatio`, finite, `0.5..4`. Read only when `on` is `true`. |
+
+**The receiver never builds an invalid frame.** Before it sends `on: true`, it clamps `dpr` into `0.5..4` (browser zoom can push `devicePixelRatio` to 6 or 0.25) and `w` and `h` into `1..8192`. An element that measures 0 in either dimension (a layout transition) adds no size: the receiver keeps the last size it sent for that remote, or uses 1×1 if it has none. So a resume frame is never dropped by the sender's validation, and a link cannot stay paused because of zoom or a layout jump.
 | `feat` | boolean | Optional, default `false`. `true` when this is the featured tile (a pinned person in the featured area). |
 
 - **One frame describes one sender: the one it is sent to.** The receiver sends a separate frame on each connection. A sender never learns how the receiver shows anyone else.
 - **The sender of a frame is the connection it arrived on.** The frame has no `from`, `to`, peer id or name field; any such field, and any unknown field, is ignored.
 - **Size limit:** the raw JSON is at most 256 bytes. A longer frame is dropped before `JSON.parse`.
-- **Invalid frame:** dropped. The last valid hint for that connection stays in force.
+- **Invalid frame:** dropped. The last valid hint for that connection stays in force. Only a broken or hostile client can send one, because the receiver clamps its own values (above).
 - **Each frame is a full snapshot.** The last valid frame wins. There is no sequence number; the channel is ordered.
 - **Old clients:** their parser accepts only `chat` (and `poke` in the router), so a `view` frame is ignored there. Verified in `parseMeetDcMessage`.
 - **Not a command channel.** A hint can only choose a quality within the sender's own ceilings. It cannot switch a camera on, unmute, or reach any server-recorded control.
@@ -73,28 +75,40 @@ The hint never raises anything above today's ceilings.
 1. The per-link ceiling is today's `effectiveSendProfile({ remotePeers, limits, relayed, lowData })`, which composes peer-count profile, admin limit, relay limit and low-data with `clampVideoProfile`. Relay is per connection, as today.
 2. The applied rung is the lower of the hint's rung and the ceiling profile's height. An `audio` ceiling still means no camera at all, as today.
 3. The frame rate is the lower of the hint's cap and today's frame rate for that profile.
-4. **Featured exception (#2464 only).** For a link with `feat: true`, step 1 uses `remotePeers: 1` instead of the real count. Admin, relay and low-data limits stay. Then a **sender total** applies: the sum of `maxBitrate` over all of this sender's camera links stays at or below the sum of today's per-link ceilings. While the sum is over, the sender lowers the highest featured link by one rung, repeating until the sum fits or every featured link is back at its normal ceiling. Non-featured links are never lowered by this rule; they are already at or below today. So a sender's uplink never rises above today's, and a pinned person gets a sharper picture paid for by the smaller tiles around them.
-5. A link without a valid hint uses today's profile, untouched.
+4. **Featured exception (#2464 only).** For a link with `feat: true`, step 1 uses `remotePeers: 1` instead of the real count, so the featured link can reach the 720 rung. Admin, relay and low-data limits stay per link, exactly as for every other link.
+5. **Viewer total (#2464, enforced by the receiver).** The Epic's limit is the viewer's total: "without raising a viewer's total above today's". The receiver knows every link it receives, so it enforces this. Its budget is the number of remote people times the `maxBitrate` of `profileForPeerCount(remotePeers)` clamped by the admin limit from join (today's per-link profile without relay; relay only lowers it further). Before it sends the featured frame, the receiver adds the bitrate of the rung it asks for on every shown link, counting a link with `on: false` as 0. While the sum is over budget, it lowers the featured request one rung by reporting the largest size that maps to the lower rung. It never lowers a non-featured request for this. Because the sender may clamp further, the sum is an upper bound on what the viewer actually receives.
+6. A link without a valid hint uses today's profile, untouched.
 
-A viewer's own total stays below today's in small-tile layouts: a viewer features at most one person, and the other tiles in the filmstrip are small. Example, 4 people, docked: today 3 × 500 kbps = 1 500 kbps in; with a pin, 800 + 2 × 120 = 1 040 kbps.
+**Worked examples, docked layout, dpr 2, featured tile 491×720 CSS px, filmstrip tiles 121×76 CSS px:**
+
+| People | Today, viewer in | With a pin, viewer in | Featured rung |
+|---|---|---|---|
+| 3 | 2 × 500 = 1 000 kbps | 800 + 120 = 920 kbps | 540 (today 360) |
+| 4 | 3 × 500 = 1 500 kbps | 800 + 2 × 120 = 1 040 kbps | 540 (today 360) |
+| 5 | 4 × 500 = 2 000 kbps | 800 + 3 × 120 = 1 160 kbps | 540 (today 360) |
+
+The featured tile needs `min(720, 491 × 9/16) × 2 = 552` px, so 0.85 × 552 = 469 gives the 540 rung. A filmstrip tile needs `min(76, 68) × 2 = 136` px, so the 180 rung. In a wide layout the featured tile reaches the 720 rung: 4 people, 1 200 + 2 × 120 = 1 440 kbps, still under 1 500.
+
+**What this costs the pinned person.** Their uplink is not capped by this work: if all viewers pin the same person, each of those links can reach the 720 rung (for example 5 × 1.2 Mbps at 6 people, against 5 × 500 kbps today). The Epic accepts this for a presenter, and the sender's browser still lowers quality when its own bandwidth estimate or CPU is short. A sender uplink budget that shrinks as viewers are added is a later #2461 item.
 
 ## Sender apply
 
 - `setParameters` on that connection's video sender only: `encodings[0].scaleResolutionDownBy` (capture height divided by rung height, at least 1), `maxBitrate`, `maxFramerate`, `active`. No new offer.
 - **`on: false` sets `encodings[0].active = false`.** It never sets `track.enabled = false`: one camera track feeds every connection, so that would black out everyone. The audio sender is never touched.
+- **A per-link `audio` ceiling uses `active = false` too.** Today an `audio` relay ceiling on one relayed link sets `track.enabled = false` on the shared camera track and blacks out every link (`applyVideoSender`). Chunk C fixes this while it touches the code: only the instance-wide admin `audio` ceiling still disables the track.
 - **Screen share.** When the video sender carries the screen track, only `active` follows the hint. Size, bitrate, frame rate and `contentHint` stay with the share code (#2462).
 - **A browser that ignores `maxFramerate`** (seen in one WebKit build) keeps working: resolution and bitrate carry the saving. The sender does not read the value back and does not compensate. If `setParameters` rejects, the sender retries once without `maxFramerate`; if that also rejects, the link keeps its previous parameters, as today.
-- **Coalescing.** Hints are stored per remote peer id. Applying runs through today's `scheduleEncodingRefresh` drain, so a burst of frames ends in one `setParameters` per link. At most 4 applies per second per link.
-- **Lifetime.** A peer's hint is dropped when the peer leaves or its peer connection is replaced. The new connection starts with today's profile until a new frame arrives.
+- **Coalescing.** Applying runs through today's `scheduleEncodingRefresh` drain, so a burst of frames ends in one `setParameters` per link. At most 4 applies per second per link.
+- **Keyed by connection.** A hint is stored together with the peer connection that was current for that remote when the frame arrived. At apply time, a hint whose connection is no longer the remote's current one is ignored, and it is deleted when the peer leaves. So a replaced connection starts with today's profile, and a frame that arrives early on the new connection is never wiped by the replacement.
 
 ## Receiver reporting
 
 - **Registry.** Each surface that shows a remote's video registers an element for that remote id with a `featured` flag: the stage tile (`MeetPeerTile`) and, in #2464, the mini player card. The registry derives one view per remote: `on` if any element is registered and the page counts as shown; size is the largest registered element (`getBoundingClientRect`, kept fresh with `ResizeObserver`); `feat` if any registered element is featured.
 - **Shown is a layout fact, never a media fact.** A tile registers when it is mounted with playback for a remote stream, whether or not frames arrive and whether or not the camera is announced as on. If registration waited for frames, a paused link would never resume.
-- **Not registering:** a tile with `omitPlayback` (the filmstrip copy of a pinned person) and a tile with `hideVideo` never register. So the filmstrip copy adds no link and no frame.
+- **Not registering:** a tile with `omitPlayback` (the filmstrip copy of a pinned person) never registers, so the filmstrip copy adds no link and no frame. Tiles with `hideVideo` are handled in #2464 (below); until then they register like any other tile, which keeps today's behaviour.
 - **Debounce and hysteresis, per remote:**
   - Step up (off to on, a higher rung, featured on): send after 150 ms without further change.
-  - Step down (a lower rung, on to off, featured off): send only after the lower state has held for 2 s. A rung change down also needs the need to fall 10% below the lower rung's threshold, so a tile resting on a boundary does not flap.
+  - Step down (a lower rung, on to off, featured off): send only after the lower state has held for 2 s. A rung change down from rung R to a lower rung L also needs `0.85 × need ≤ 0.9 × height(L)`, so a tile resting on a boundary does not flap. Stepping up from L to R needs only the normal rule, `0.85 × need > height(L)`.
   - The rung comparison uses the same pure function the sender uses, so both sides agree on what is a step.
   - At most 4 frames per second per connection.
 - **Re-send.** When the Meet data channel to a remote opens (also after a reconnect), the receiver sends its current view for that remote at once.
@@ -107,7 +121,7 @@ A viewer's own total stays below today's in small-tile layouts: a viewer feature
 - **Low-data suppression:** a tile with `hideVideo` does not register, so its remote reports `on: false`. Low-data mode now lowers received bytes, not only rendering. The video element can stay mounted; audio for that tile keeps playing.
 - **Mini player:** when the stage is parked and the mini player card is visible, its preview subject registers with the card's size (a small tile, `feat: false`); every other remote reports `on: false`. The subject registers whenever the card is visible, even while it shows the avatar, for the same reason as above.
 - **Picture-in-picture:** a remote video element that is the document's `pictureInPictureElement` counts as one small shown tile, also while the tab is hidden. Today only the self preview uses picture-in-picture, so in practice a hidden tab receives no video.
-- **Pinned person:** the featured tile registers with `featured: true` and its large size; the sender applies the featured exception above.
+- **Pinned person:** the featured tile registers with `featured: true` and its large size; the receiver applies the viewer total and the sender applies the featured exception above.
 
 ## Speaker detection for #2465 (open choice)
 
@@ -134,5 +148,6 @@ Recommendation for #2465: the local audio levels, because the visible set is a p
 - **Admin ceiling `audio`.** No camera is sent, whatever the hint.
 - **Encoder adapts below the cap** under poor bandwidth or CPU. The rung is a ceiling, not a target.
 - **Window resize bursts.** The 150 ms debounce collapses them into one frame; one keyframe per resolution step is the measured cost.
-- **Same person pinned by everyone.** The sender total keeps that person's uplink at today's level; their featured links share the room left by small tiles.
+- **Same person pinned by everyone.** Each viewer stays within its own total, but the pinned person's uplink can rise (see the featured exception). Their browser lowers quality on its own when bandwidth or CPU runs short.
+- **Browser zoom or a layout jump.** The receiver clamps `dpr` and size into the wire ranges and never sends a 0 size, so the sender never drops a resume frame.
 - **A hostile peer** can only change what its own link receives, within the sender's ceilings. A burst of frames is rate-limited and collapses to one apply.

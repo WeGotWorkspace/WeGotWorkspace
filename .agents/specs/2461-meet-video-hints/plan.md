@@ -50,7 +50,8 @@ Considered: the existing `applyMeetSendEncodings` and `effectiveSendProfile` pat
 - **One frame listing every remote** — rejected: it would tell each sender how the receiver shows others; one frame per connection carries only what that sender needs.
 - **Adding `p540` to `VIDEO_PROFILES_RANKED`** — rejected: that list mirrors the server's admin profiles and would need an API change; the hint ladder is send-side only.
 - **CSS-pixel sizing** (biggest savings in the spike) — rejected for now: it visibly softens tiles on high-density screens. Device pixels with dpr capped at 2 is the default; #2466 can retune the constant.
-- **A strict peer-count ceiling for the pinned tile** — rejected: a pinned person in a call of 3 or more would stay at 360p and the Epic's "sharper than today" could not be met. The featured exception keeps the sender's total at today's level instead.
+- **A strict peer-count ceiling for the pinned tile** — rejected: a pinned person in a call of 3 or more would stay at 360p and the Epic's "sharper than today" could not be met.
+- **Capping the pinned person's uplink at today's total** (first draft) — rejected in review: the room for a sharper pin would have to come from other viewers of that same person, who show them in grid tiles at 360p, so in a docked call of 3 to 5 the pin gained nothing. The Epic bounds the viewer's total, so the receiver enforces that; the sender uplink budget stays a later #2461 item.
 - **Pausing with `track.enabled = false`** — rejected: one camera track feeds every connection.
 - **Receiver-only hiding with no sender change** — that is today's behaviour, which saves no bytes.
 
@@ -64,7 +65,7 @@ Considered: the existing `applyMeetSendEncodings` and `effectiveSendProfile` pat
 2. Chunk C (sender apply) needs A and B.
 3. Chunk D (receiver registry and reporting) needs A and B. With C, it closes #2463.
 4. Chunk E (not shown: hidden tab, low data, mini player, picture-in-picture) needs #2463 merged.
-5. Chunk F (featured size and sender total) needs #2463 merged. E and F touch different files except the registry hook; F starts after E's registry change lands or rebases on it.
+5. Chunk F (featured size and viewer total) needs #2463 merged. E and F touch different files except the registry hook; F starts after E's registry change lands or rebases on it.
 6. #2462 is independent; if it lands first, chunk C rebases on its screen-share branch of `applyVideoSender`.
 
 ## Open decisions
@@ -99,7 +100,7 @@ Every choice for chunks A to F is made.
 - **id:** `chunk-b-ladder`
 - **Skill:** workspace
 - **Inputs:** `effectiveSendProfile` — `path: packages/apps/src/meet-core/src/meet-video-sender.ts:50`; profile specs — `path: packages/apps/src/lib/rtc/video-profile.ts:20`
-- **Done when:** a new pure module `meet-core/src/meet-video-hints.ts` holds the tuning constants, the five-rung ladder, `rungForView(view)` (contain-fit need, dpr capped at 2, 0.85 factor), `fpsForView(view)` (12, 15, 24 by CSS height; 24 when featured), and `clampHintToCeiling(rung, fps, ceiling)` using the ceiling from `effectiveSendProfile`. The featured exception and sender total are not in this chunk.
+- **Done when:** a new pure module `meet-core/src/meet-video-hints.ts` holds the tuning constants, the five-rung ladder, `rungForView(view)` (contain-fit need, dpr capped at 2, 0.85 factor), `fpsForView(view)` (12, 15, 24 by CSS height; 24 when featured), and `clampHintToCeiling(rung, fps, ceiling)` using the ceiling from `effectiveSendProfile`. The featured exception and viewer total are not in this chunk.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-hints.test.ts src/meet-core/src/meet-video-sender.test.ts`
 - **Parallel with:** `chunk-a-view-frame`
 
@@ -108,7 +109,7 @@ Every choice for chunks A to F is made.
 - **id:** `chunk-c-sender-apply`
 - **Skill:** workspace
 - **Inputs:** per-connection loop — `path: packages/apps/src/meet-core/src/meet-send-encoding.ts:27`; drain and `peerConnections()` — `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:110`; data frame wiring — `path: packages/apps/src/meet-core/src/use-meet-call-session.ts:150`
-- **Done when:** `MeetRtcSession` keeps the last valid hint per remote id, takes it from `onView` with the remote id of the connection, drops it on leave or when the connection is replaced, and calls `scheduleEncodingRefresh`. `applyMeetSendEncodings` receives `(remoteId, pc)` pairs and applies, per link, the clamped rung (`scaleResolutionDownBy`, `maxBitrate`), the frame rate cap and `active`. A link with no hint gets today's parameters byte for byte. The screen track follows only `active`. `active: false` never touches `track.enabled` or the audio sender. A rejected `setParameters` is retried once without `maxFramerate`. Applies per link are capped at 4 per second.
+- **Done when:** `MeetRtcSession` keeps the last valid hint per remote together with the peer connection that was current when it arrived, takes it from `onView` with the remote id of the connection, ignores a hint whose connection was replaced, deletes it on leave, and calls `scheduleEncodingRefresh`. A per-link `audio` ceiling (relay) pauses that link with `active = false` instead of disabling the shared camera track; only the instance-wide admin `audio` ceiling disables the track. `applyMeetSendEncodings` receives `(remoteId, pc)` pairs and applies, per link, the clamped rung (`scaleResolutionDownBy`, `maxBitrate`), the frame rate cap and `active`. A link with no hint gets today's parameters byte for byte. The screen track follows only `active`. `active: false` never touches `track.enabled` or the audio sender. A rejected `setParameters` is retried once without `maxFramerate`. Applies per link are capped at 4 per second.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-send-encoding.test.ts src/meet-core/src/meet-video-sender.test.ts src/meet-core/src/meet-rtc-session.test.ts`
 - **Parallel with:** `chunk-d-receiver-report` (different files; both need A and B)
 
@@ -116,7 +117,7 @@ Every choice for chunks A to F is made.
 
 - **id:** `chunk-d-receiver-report`
 - **Skill:** workspace
-- **Inputs:** tile playback mount — `path: packages/apps/src/meet-core/src/meet-peer-tile.tsx:156`; featured and filmstrip copy — `path: packages/apps/src/meet-core/src/meet-call-expanded.tsx:130`; no data channel open callback today — `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:81`
+- **Inputs:** wire ranges and 0-size rule — `spec.md` section "Wire format"; tile playback mount — `path: packages/apps/src/meet-core/src/meet-peer-tile.tsx:156`; featured and filmstrip copy — `path: packages/apps/src/meet-core/src/meet-call-expanded.tsx:130`; no data channel open callback today — `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:81`
 - **Done when:** a pure `meet-core/src/meet-view-registry.ts` aggregates registered elements per remote (largest size, featured if any) and runs the per-remote hysteresis (150 ms up, 2 s down hold, 10% band, 4 frames per second per connection) on an injected clock. A thin hook `useMeetViewReport(remoteId, ref, { featured })` registers the tile's media element with a `ResizeObserver`; `MeetPeerTile` calls it when it mounts playback and has neither `omitPlayback` nor `hideVideo`, independent of frames or camera state. The registry sends through `sendJsonTo` on the connection to that remote. `openMeetDataChannel` gets an open callback, surfaced as a mesh option `onMeetDataOpen(remoteId)`, and the registry re-sends the current view there. In this chunk the registry never reports `on: false`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-view-registry.test.ts src/meet-core/src/meet-peer-tile.test.tsx src/lib/rtc/session/meet-data-channel.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-video-hints.spec.ts`
 - **Parallel with:** `chunk-c-sender-apply`
@@ -130,12 +131,12 @@ Every choice for chunks A to F is made.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-view-registry.test.ts src/meet-core/src/meet-call-mini-player.test.tsx` and `pnpm --dir packages/apps exec playwright test e2e/meet-video-hints.spec.ts`
 - **Parallel with:** none (first chunk of #2464)
 
-### Chunk F: featured size and sender total
+### Chunk F: featured size and viewer total
 
 - **id:** `chunk-f-featured`
 - **Skill:** workspace
 - **Inputs:** ladder and clamp from chunk B; per-link apply from chunk C; featured copy — `path: packages/apps/src/meet-core/src/meet-call-expanded.tsx:130`
-- **Done when:** the featured tile registers with `featured: true`; the sender clamps a featured link with `remotePeers: 1` plus admin, relay and low-data limits, then enforces the sender total (sum of camera link `maxBitrate` at or below the sum of today's per-link ceilings) by lowering the highest featured link one rung at a time. Non-featured links are never lowered by the total. The filmstrip copy of a pinned person registers nothing.
+- **Done when:** the featured tile registers with `featured: true`; the sender clamps a featured link with `remotePeers: 1` plus admin, relay and low-data limits. Before sending the featured frame, the receiver keeps its own total (sum of the requested rung bitrates over shown links, `on: false` counting as 0) at or below its budget (remote people times today's per-link profile bitrate, admin-clamped) by lowering only the featured request one rung at a time. The worked examples in the spec (3, 4 and 5 people docked, 4 people wide) are unit tests. The filmstrip copy of a pinned person registers nothing.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-hints.test.ts src/meet-core/src/meet-send-encoding.test.ts src/meet-core/src/meet-call-expanded.test.tsx` and `pnpm --dir packages/apps exec playwright test e2e/meet-video-hints.spec.ts`
 - **Parallel with:** none (after `chunk-e-not-shown`)
 
@@ -145,7 +146,7 @@ Every choice for chunks A to F is made.
 
 Tests are named per acceptance criterion in [tasks.md](./tasks.md).
 
-- [ ] Vitest for every pure part first (frame codec, ladder, clamp, sender total, registry hysteresis on an injected clock), test commit before the code commit.
+- [ ] Vitest for every pure part first (frame codec, ladder, clamp, viewer total, registry hysteresis on an injected clock), test commit before the code commit.
 - [ ] RTL for the tile and stage wiring (`MeetPeerTile`, `MeetCallExpanded`, mini player): which elements register and with which flag.
 - [ ] Playwright `e2e/meet-video-hints.spec.ts` with fake media: resolution step costs at most one keyframe and no freeze (#2463); hidden tab stops and resumes video, keeps sending its own; low data lowers received bytes (#2464). Heavy e2e runs only in the merge queue, so the PRs add the `run-full-ci` label.
 - [ ] Manual measurement spec `e2e/meet-video-hints-measure.spec.ts`, skipped unless `WGW_MEET_MEASURE=1`: docked grid of 4 and 6, before and after, inbound and outbound kbps and encode ms per second; the table goes on the #2463 PR.
