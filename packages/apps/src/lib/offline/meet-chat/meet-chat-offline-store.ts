@@ -231,6 +231,32 @@ export async function enqueueChatDelete(
 }
 
 /**
+ * Queue a delete that is being sent right now, online. A delete sent as the
+ * page unloads (`keepalive`) never sees its answer: the row lets the next
+ * flush replay it, and a delete of a gone message counts as done. Unlike
+ * `enqueueChatDelete` it keeps the message's other queued rows. Returns the
+ * row id; the caller drops the row once the server answered.
+ */
+export async function enqueueInFlightChatDelete(
+  username: string,
+  payload: MeetChatDeleteOutboxPayload,
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await enqueueOutboxMutation(username, {
+    id,
+    domain: MEET_CHAT_DOMAIN,
+    op: "delete",
+    payload: JSON.stringify(payload),
+  });
+  return id;
+}
+
+/** Drop one queued chat row by id (a write the server has answered). */
+export async function removeQueuedChatRow(username: string, rowId: string): Promise<void> {
+  await removeOutboxMutation(username, rowId);
+}
+
+/**
  * Queue a reaction toggle. A queued toggle for the same `(messageId, emoji)`
  * cancels out (toggle twice = no-op) instead of replaying both — the server's
  * `(emoji, author)` set semantics make the pair a net zero.

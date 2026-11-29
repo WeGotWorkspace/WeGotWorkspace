@@ -402,6 +402,50 @@ describe("createHybridMeetChatOperations", () => {
     expect((await listMeetChatOutbox(username)).map((r) => r.op)).toEqual(["delete"]);
   });
 
+  describe("an online delete", () => {
+    it("is marked deleted and queued while the request is out, then the row is dropped", async () => {
+      const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FAY");
+      await upsertChatMessageInCache(username, synced, false);
+      let answer: () => void = () => undefined;
+      vi.mocked(deleteChatMessage).mockReturnValue(
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+      );
+
+      const operations = createHybridMeetChatOperations(username, author);
+      const removal = operations.deleteMessage!(synced.id);
+      // A page that unloads now never sees the answer: the reload shows the
+      // message deleted, and the next flush replays the delete.
+      await vi.waitFor(async () =>
+        expect((await listMeetChatOutbox(username)).map((r) => r.op)).toEqual(["delete"]),
+      );
+      expect(deleteChatMessage).toHaveBeenCalledWith(synced.id, undefined);
+      const row = await getCachedChatMessage(username, synced.id);
+      expect(row?.deletedAt).toBeTruthy();
+      expect(row?.body).toBe("");
+
+      answer();
+      await removal;
+      expect(await listMeetChatOutbox(username)).toHaveLength(0);
+      expect((await getCachedChatMessage(username, synced.id))?.deletedAt).toBeTruthy();
+    });
+
+    it("puts the message back and queues nothing when the server refuses it", async () => {
+      const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FAZ");
+      await upsertChatMessageInCache(username, synced, false);
+      vi.mocked(deleteChatMessage).mockRejectedValue(new MeetChatRequestError("no", 403));
+
+      const operations = createHybridMeetChatOperations(username, author);
+      await expect(operations.deleteMessage!(synced.id)).rejects.toMatchObject({ status: 403 });
+
+      expect(await listMeetChatOutbox(username)).toHaveLength(0);
+      const row = await getCachedChatMessage(username, synced.id);
+      expect(row?.deletedAt).toBeUndefined();
+      expect(row?.body).toBe(synced.body);
+    });
+  });
+
   it("rethrows a delete that was undone and queues nothing", async () => {
     vi.mocked(readBrowserOnline).mockReturnValue(false);
     const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FAX");
