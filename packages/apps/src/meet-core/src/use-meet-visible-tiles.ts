@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
   MEET_VISIBLE_TILES_TUNING,
@@ -11,10 +11,9 @@ import {
 } from "@/meet-core/src/meet-visible-tiles";
 
 /** Device class of the call stage, from its own width (a side column on a laptop counts as a phone). */
-export function useMeetStageDeviceClass(ref: RefObject<HTMLElement | null>): MeetDeviceClass {
+export function useMeetStageDeviceClass(element: HTMLElement | null): MeetDeviceClass {
   const [deviceClass, setDeviceClass] = useState<MeetDeviceClass>("desktop");
   useEffect(() => {
-    const element = ref.current;
     if (!element) return;
     const measure = () => {
       const width = element.getBoundingClientRect().width;
@@ -24,7 +23,7 @@ export function useMeetStageDeviceClass(ref: RefObject<HTMLElement | null>): Mee
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(element);
     return () => observer?.disconnect();
-  }, [ref]);
+  }, [element]);
   return deviceClass;
 }
 

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { meetCallBarMeta } from "@/meet-core/src/meet-call-bar";
@@ -136,8 +136,9 @@ export function MeetCallExpanded({
   const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
   const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
   const showFilmstrip = sharing || featuredPeer != null;
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const deviceClass = useMeetStageDeviceClass(bodyRef);
+  // The body only mounts once admitted, so measure it through a callback ref.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const deviceClass = useMeetStageDeviceClass(body);
   // Only a limited number of remote people get video on this device; the
   // pinned person and the presenter always do. Everyone else is audio only.
   const visibleIds = useMeetVisibleTiles({
@@ -268,7 +269,7 @@ export function MeetCallExpanded({
             />
           </div>
         ) : (
-          <div ref={bodyRef} className="meet-call-stage__body" data-device={deviceClass}>
+          <div ref={setBody} className="meet-call-stage__body" data-device={deviceClass}>
             {audioOnlySinks}
             {showFilmstrip ? (
               <div
