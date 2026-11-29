@@ -57,7 +57,7 @@ async function editorText(page: Page): Promise<string> {
         })
       | null;
     const doc = root?.editor?.state.doc;
-    return doc ? doc.textBetween(0, doc.content.size, "\n").replace(/ /g, " ") : "";
+    return doc ? doc.textBetween(0, doc.content.size, "\n").replace(/\u00a0/g, " ") : "";
   });
 }
 

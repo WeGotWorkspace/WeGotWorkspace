@@ -4,7 +4,8 @@ import { WGW_SIGNALING_LANE_MESSAGE, type LaneSignal } from "@/lib/traffic/reque
  * Page side of the signaling lane (#2419). It tells the service worker's
  * governor that a room is dialling a peer (Meet, collab, presence), or that a
  * Meet call is joining, in progress or over, so room polls and the doorbell
- * read skip the background queue for that short while. A message costs no request; without a controlling worker it is a no-op.
+ * read skip the background queue for that short while.
+ * A message costs no request; without a controlling worker it is a no-op.
  *
  * Repeats are throttled here: the worker's window is 30 s, so one signal every
  * few seconds keeps it open while a peer is being dialled.
