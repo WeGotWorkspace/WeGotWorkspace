@@ -1,3 +1,5 @@
+import type { Node } from "../formula/ast";
+import { parseFormula } from "../formula/parser";
 import { FUNCTION_NAMES, isFunction, signatureOf, type FnSig } from "./functions";
 import type { Range } from "./selection";
 
@@ -28,10 +30,13 @@ export type Segment =
       end: number;
     };
 
-/** Resolves one ident (`prijs`, `prijs3`, `$prijs$3`, `C3`) to a cell; null when it is not a cell ref. */
-export type RefResolver = (ident: string) => { r: number; c: number } | null;
+/**
+ * Resolves one ident (`@prijs`, `prijs3`, `$prijs$3`, `C3`) to a cell, or a whole column
+ * (`prijs`: rows `r`…`r2`); null when it is not a ref.
+ */
+export type RefResolver = (ident: string) => { r: number; c: number; r2?: number } | null;
 
-const IDENT = /\$?(?:'(?:[^']|'')*'?|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ.]*)(?:\$?\d+)?/y;
+const IDENT = /@?\$?(?:'(?:[^']|'')*'?|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ.]*)(?:\$?\d+)?/y;
 
 function lex(src: string): {
   kind: "ident" | "num" | "str" | "op" | "ws" | "err" | "other";
@@ -79,7 +84,7 @@ function lex(src: string): {
     }
     IDENT.lastIndex = i;
     const id = IDENT.exec(src);
-    if (id && id.index === i && id[0] !== "$") {
+    if (id && id.index === i && !/^@?\$?$/.test(id[0])) {
       i += id[0].length;
       out.push({ kind: "ident", text: id[0], start });
       continue;
@@ -90,11 +95,14 @@ function lex(src: string): {
   return out;
 }
 
-function rangeOf(a: { r: number; c: number }, b: { r: number; c: number }): Range {
+function rangeOf(
+  a: { r: number; c: number; r2?: number },
+  b: { r: number; c: number; r2?: number },
+): Range {
   return {
     r1: Math.min(a.r, b.r),
     c1: Math.min(a.c, b.c),
-    r2: Math.max(a.r, b.r),
+    r2: Math.max(a.r2 ?? a.r, b.r2 ?? b.r),
     c2: Math.max(a.c, b.c),
   };
 }
@@ -178,13 +186,63 @@ export function wantsRef(draft: string, caret: number, pickedLen: number): boole
   return /[=+\-*/^%&,(:<>]$/.test(before);
 }
 
-/** File-form text for a picked cell or range. Same-row picks use the bare column name. */
+/**
+ * `@` + a file-form column ref (`colRef` already quotes refs that are not bare). A bare ref
+ * never ends in a digit after `@` (`@prijs3` would read as a cell), so `@'q1'`.
+ */
+export function hereText(fileRef: string): string {
+  return fileRef.startsWith("'") || !/\d$/.test(fileRef) ? `@${fileRef}` : `@'${fileRef}'`;
+}
+
+/**
+ * File-form text for a picked cell or range. A pick on the edited row is this row:
+ * `@prijs`, and `@jan:@dec` across columns. Other rows keep their number.
+ */
 export function refText(range: Range, editRow: number, colRef: (c: number) => string): string {
   const cell = (r: number, c: number) => `${colRef(c)}${r + 1}`;
+  const sameRow = range.r1 === editRow && range.r2 === editRow;
   if (range.r1 === range.r2 && range.c1 === range.c2) {
-    return range.r1 === editRow ? colRef(range.c1) : cell(range.r1, range.c1);
+    return sameRow ? hereText(colRef(range.c1)) : cell(range.r1, range.c1);
   }
+  if (sameRow) return `${hereText(colRef(range.c1))}:${hereText(colRef(range.c2))}`;
   return `${cell(range.r1, range.c1)}:${cell(range.r2, range.c2)}`;
+}
+
+/**
+ * A bare column where one value is expected (`=prijs*2`): the whole column there is
+ * #VALUE, and the user most likely meant this row. Returns that column ref, or null.
+ * Function arguments may take a whole column (`SUM(prijs)`), except IF's.
+ */
+export function wholeColumnWhereValue(
+  draft: string,
+  isColumn: (ref: string) => boolean,
+): string | null {
+  if (!draft.startsWith("=")) return null;
+  let ast: Node;
+  try {
+    ast = parseFormula(draft.slice(1));
+  } catch {
+    return null;
+  }
+  const walk = (node: Node, single: boolean): string | null => {
+    switch (node.k) {
+      case "name":
+        return single && !node.path.includes(".") && isColumn(node.path) ? node.path : null;
+      case "unary":
+        return walk(node.arg, true);
+      case "bin":
+        return walk(node.l, true) ?? walk(node.r, true);
+      case "call":
+        for (const arg of node.args) {
+          const found = walk(arg, node.fn === "IF");
+          if (found) return found;
+        }
+        return null;
+      default:
+        return null;
+    }
+  };
+  return walk(ast, true);
 }
 
 export function insertAt(
@@ -259,22 +317,18 @@ export function suggest(
   defs: Record<string, unknown>,
 ): Suggestions | null {
   const token = tokenBeforeCaret(draft, caret);
+  const before = draft.slice(0, caret - (token?.length ?? 0));
+  // `@` typed already: only this row's columns, completed after the `@`.
+  if (before.endsWith("@")) return hereColumns(token ?? "", columns);
   if (!token) return operandExpected(draft, caret) ? starters(columns, defs) : null;
   const lower = token.toLowerCase();
-  const items: Suggestion[] = [];
-  for (const col of columns) {
-    if (
-      col.ref.toLowerCase().startsWith(lower) ||
-      (col.name ?? "").toLowerCase().startsWith(lower)
-    ) {
-      items.push({
-        kind: "col",
-        label: col.ref,
-        insert: col.ref,
-        detail: col.name && col.name !== col.ref ? `Column · ${col.name}` : "Column",
-      });
-    }
-  }
+  const items: Suggestion[] = columnItems(
+    columns.filter(
+      (col) =>
+        col.ref.toLowerCase().startsWith(lower) || (col.name ?? "").toLowerCase().startsWith(lower),
+    ),
+    signatureAt(draft, caret) !== null,
+  );
   // A definition matches by its whole path, or by a key further in: =groen offers
   // categorieën.groente, so list items are found without typing the list's name first.
   const byPath: Suggestion[] = [];
@@ -316,6 +370,52 @@ export function suggest(
   return visible.length > 0 ? { token, items: visible } : null;
 }
 
+const BARE_REF = /^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*$/;
+const quoteRef = (ref: string) => (BARE_REF.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`);
+const columnDetail = (col: { ref: string; name?: string }, what: string) =>
+  col.name && col.name !== col.ref ? `${what} · ${col.name}` : what;
+
+/**
+ * Columns as suggestions: `@prijs` (this row) is what a formula usually wants; inside a
+ * function call the whole column (`prijs`, for `SUM(prijs)`) comes first.
+ */
+function columnItems(columns: { ref: string; name?: string }[], inCall: boolean): Suggestion[] {
+  const here = columns.map((col) => {
+    const insert = hereText(quoteRef(col.ref));
+    return { kind: "col" as const, label: insert, insert, detail: columnDetail(col, "This row") };
+  });
+  if (!inCall) return here;
+  const whole = columns.map((col) => ({
+    kind: "col" as const,
+    label: quoteRef(col.ref),
+    insert: quoteRef(col.ref),
+    detail: columnDetail(col, "Whole column"),
+  }));
+  return [...whole, ...here];
+}
+
+/** After a typed `@`: this row's columns whose ref or name starts with `token`. */
+function hereColumns(token: string, columns: { ref: string; name?: string }[]): Suggestions | null {
+  const lower = token.toLowerCase();
+  const items = columns
+    .filter(
+      (col) =>
+        col.ref.toLowerCase().startsWith(lower) || (col.name ?? "").toLowerCase().startsWith(lower),
+    )
+    .slice(0, 8)
+    .map((col) => {
+      const ref = hereText(quoteRef(col.ref)).slice(1);
+      return {
+        kind: "col" as const,
+        label: `@${ref}`,
+        insert: ref,
+        detail: columnDetail(col, "This row"),
+      };
+    });
+  if (items.length === 1 && items[0]?.insert === token) return null;
+  return items.length > 0 ? { token, items, passive: token === "" } : null;
+}
+
 /** Every leaf of the definitions with its dotted path (lists and mappings nest). */
 function defEntries(defs: Record<string, unknown>): { path: string; value: unknown }[] {
   const out: { path: string; value: unknown }[] = [];
@@ -346,13 +446,7 @@ function starters(
       detail: signatureOf(name)?.summary ?? "Function",
     });
   }
-  for (const col of columns)
-    items.push({
-      kind: "col",
-      label: col.ref,
-      insert: col.ref,
-      detail: col.name && col.name !== col.ref ? `Column · ${col.name}` : "Column",
-    });
+  items.push(...columnItems(columns, false));
   for (const { path, value } of defEntries(defs))
     items.push({ kind: "def", label: path, insert: path, detail: `Definition · ${String(value)}` });
   return items.length ? { token: "", items, passive: true } : null;

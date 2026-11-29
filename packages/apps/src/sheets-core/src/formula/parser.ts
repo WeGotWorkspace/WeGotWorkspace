@@ -83,7 +83,7 @@ export function parseFormula(src: string): Node {
       if (close.t !== "op" || close.v !== ")") throw new Error("#SYNTAX");
       return inner;
     }
-    if (token.t === "ident") return parseIdent(token.v);
+    if (token.t === "ident") return parseIdent(token.v, token.quoted === true);
     throw new Error("#SYNTAX");
   };
 
@@ -96,7 +96,18 @@ export function parseFormula(src: string): Node {
       : [ident.slice(0, bang), ident.slice(bang + 1)];
   };
 
-  const parseIdent = (fullIdent: string): Node => {
+  /**
+   * `@prijs` (this row) → the column; a cell (`@prijs3`, `@prijs@r_x`) or a def path after
+   * `@` is #SYNTAX. A bare ref never ends in a digit, so `@q1` must be written `@'q1'`.
+   */
+  const hereColumn = (body: string, quoted: boolean): string => {
+    const col = body.slice(1).replaceAll("$", "");
+    if (col === "" || col.includes("@") || (!quoted && (col.includes(".") || /\d$/.test(col))))
+      throw new Error("#SYNTAX");
+    return col;
+  };
+
+  const parseIdent = (fullIdent: string, quoted: boolean): Node => {
     const next = peek();
     const [sheet, rawIdent] =
       next?.t === "op" && next.v === "(" ? [undefined, fullIdent] : splitSheet(fullIdent);
@@ -114,6 +125,24 @@ export function parseFormula(src: string): Node {
       const close = eat();
       if (close.t !== "op" || close.v !== ")") throw new Error("#SYNTAX");
       return { k: "call", fn: ident.toUpperCase(), args };
+    }
+    if (rawIdent.startsWith("@")) {
+      const col = hereColumn(rawIdent, quoted);
+      if (peek()?.t === "op" && peek()?.v === ":") {
+        eat();
+        // `@jan:@dec`: the same row, across columns.
+        const right = eat();
+        if (right.t !== "ident") throw new Error("#SYNTAX");
+        const [rightSheet, rightBody] = splitSheet(right.v);
+        if (rightSheet !== undefined && rightSheet !== sheet) throw new Error("#REF");
+        if (!rightBody.startsWith("@")) throw new Error("#SYNTAX");
+        const colRight = hereColumn(rightBody, right.quoted === true);
+        const range: Node = { k: "range", col, from: "@", to: "@" };
+        if (colRight !== col) range.col2 = colRight;
+        if (sheet !== undefined) range.sheet = sheet;
+        return range;
+      }
+      return sheet === undefined ? { k: "this", col } : { k: "this", col, sheet };
     }
     if (ident.includes("@")) {
       const at = ident.indexOf("@");
@@ -137,10 +166,26 @@ export function parseFormula(src: string): Node {
       }
       return sheet === undefined ? { k: "ref", col, row } : { k: "ref", col, row, sheet };
     }
-    if (peek()?.t === "op" && peek()?.v === ":") throw new Error("#REF");
-    // Spec §11.1/A.8: a cross-sheet ref always names a row (`p!totaal1`); "this row" has no
-    // meaning on another sheet, and a sheet-qualified def does not exist.
-    if (sheet !== undefined) throw new Error("#SYNTAX");
+    if (peek()?.t === "op" && peek()?.v === ":") {
+      // `prijs:prijs` (a reader still accepts it) or `jan:dec`: whole columns, data rows only.
+      eat();
+      const right = eat();
+      if (right.t !== "ident") throw new Error("#SYNTAX");
+      const [rightSheet, rightBody] = splitSheet(right.v);
+      if (rightSheet !== undefined && rightSheet !== sheet) throw new Error("#REF");
+      const colRight = rightBody.replaceAll("$", "");
+      if (colRight.includes("@") || ident.includes(".") || colRight.includes("."))
+        throw new Error("#REF");
+      const range: Node = { k: "range", col: ident, from: "*", to: "*" };
+      if (colRight !== ident) range.col2 = colRight;
+      if (sheet !== undefined) range.sheet = sheet;
+      return range;
+    }
+    // `producten!prijs`: the whole column of another sheet (a def is never sheet-qualified).
+    if (sheet !== undefined) {
+      if (ident.includes(".")) throw new Error("#SYNTAX");
+      return { k: "range", col: ident, from: "*", to: "*", sheet };
+    }
     return { k: "name", path: ident };
   };
 

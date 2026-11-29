@@ -420,3 +420,34 @@ by admin seen and answered by member, flag and card after reload, card click sel
 an offline edit saved by a fresh Docs tab (the file has the edit, not empty), and a `.csv` that
 Drive downloaded opened offline in Sheets. A reply reached the other person in about 12 s on
 this stack (the relay answers 503 here, so it is the 4 s poll plus timing), as in Docs.
+
+## `@ref` is this row, a bare ref the whole column (2026-11-29, Wouter decided)
+
+ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
+
+- **Forms:** `@prijs` this row; `prijs` the whole column, data rows only (the header is never
+  in it); `prijs3` one cell; `prijs1:prijs10` a range; `@jan:@dec` a same-row range (a row
+  total). `prijs:prijs` is still read and written back as `prijs`. Cross-sheet:
+  `producten!@prijs` is the row at the same place there, `producten!prijs` its column.
+- **Errors:** `@prijs3` is a syntax error (`@` never takes a row). `@` before a ref that ends
+  in a digit must be quoted: `@'q1'`. A whole column where one value is expected (`=prijs`,
+  `=prijs*2`, an IF condition) is `#VALUE`, no spill; the editor shows "Did you mean
+  `@prijs`?" while typing and in the cell's details. `=SUM(prijs)` inside `prijs` is circular.
+- **`$` on `@`:** `@$prijs` locks the column for fill right and paste; there is no row to lock.
+  Chosen over dropping `$` on `@` refs so fill right can still keep a fixed column, as `$prijs`
+  does for numbered refs.
+- **Writer:** clicking a cell in the edited row inserts `@prijs`; a range in that row
+  `@jan:@dec`; other rows keep their number. Autocomplete offers `@prijs` ("This row");
+  inside a function call the whole column `prijs` comes first. Fill down keeps `@prijs`, fill
+  right makes it `@aantal`. A row insert, delete or move rewrites no same-row formula.
+- **Breaking for drafts:** a formula saved before today as `=prijs*aantal` (the old same-row
+  meaning) now shows `#VALUE` with the hint. Only local test files had it.
+- **Code:** the AST has `this` and ranges with `*` (all rows) and `@` (own row) ends; the
+  engine turns `@` ends into the cell's own row id when it builds edges, so a same-row range
+  is an ordinary one-row range. `SUM(prijs)` stays on the fast aggregate path.
+- **XLSX** (no XLSX code yet): spec Appendix C. Export `@prijs` → the A1 cell of the row,
+  `prijs` → the A1 range over the data rows (not `B:B`). Import Excel `@col`/`[@col]` →
+  `@ref`; any other `@` (implicit intersection) keeps the value with `source_formula` and is
+  in the import report.
+- **Known:** the code names the errors `#CYCLE` and `#VALUE`; the spec says `#CIRC!` and
+  `#VALUE!`. Not changed here.

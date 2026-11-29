@@ -58,12 +58,23 @@ export function isCellError(value: unknown): value is CellError {
 
 type Result = Value | Value[];
 
+/** The row of `scope` at the place of the formula's own row (its own row on its own sheet). */
+function hereRow(ctx: EvalCtx, scope: SheetScope): string | undefined {
+  if (scope === ctx) return ctx.currentRow;
+  const index = ctx.rowIndex.get(ctx.currentRow);
+  return index === undefined ? undefined : scope.rowOrder[index];
+}
+
 function rowsBetween(
   rowOrder: string[],
   rowIndex: ReadonlyMap<string, number>,
   from: string,
   to: string,
+  here?: string,
 ): string[] | null {
+  // `*`: every data row (a whole column). `@`: the formula's own row (`@jan:@dec`).
+  if (from === "*" && to === "*") return rowOrder;
+  if (from === "@" && to === "@") return here === undefined ? null : [here];
   const start = rowIndex.get(from);
   const end = rowIndex.get(to);
   if (start === undefined || end === undefined) return null;
@@ -165,19 +176,29 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       if (!scope || (node.sheet !== undefined && !scope.isColumn(node.col))) return "#REF";
       return scope.cell(node.col, node.row);
     }
+    case "this": {
+      const scope = scopeOf(ctx, node.sheet);
+      if (!scope || !scope.isColumn(node.col)) return "#REF";
+      const row = hereRow(ctx, scope);
+      return row === undefined ? "#REF" : scope.cell(node.col, row);
+    }
     case "name":
       if (node.path === "#REF!") return "#REF";
-      // `other!prijs` has no row: "this row" means nothing on another sheet.
       if (node.sheet !== undefined) return "#REF";
+      // A bare column is the whole column (data rows): fine inside SUM, #VALUE where one
+      // value is expected (`=prijs`; this row is `@prijs`).
       if (!node.path.includes(".") && ctx.isColumn(node.path))
-        return ctx.cell(node.path, ctx.currentRow);
+        return evalAny({ k: "range", col: node.path, from: "*", to: "*" }, ctx);
       return ctx.def(node.path) ?? "#NAME";
     case "range": {
       const scope = scopeOf(ctx, node.sheet);
       if (!scope) return "#REF";
-      const rows = rowsBetween(scope.rowOrder, scope.rowIndex, node.from, node.to);
+      const here = node.from === "@" ? hereRow(ctx, scope) : undefined;
+      const rows = rowsBetween(scope.rowOrder, scope.rowIndex, node.from, node.to, here);
       const cols = columnsBetween(scope.colOrder, node.col, node.col2);
       if (!rows || !cols) return "#REF";
+      if ((node.from === "*" || node.from === "@") && !cols.every((col) => scope.isColumn(col)))
+        return "#REF";
       const values: Value[] = [];
       for (const rowId of rows) {
         for (const col of cols) {

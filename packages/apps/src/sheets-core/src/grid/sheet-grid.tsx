@@ -41,6 +41,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/t
 import { ContextMenu, type MenuItem } from "./context-menu";
 import { fillSeries } from "./fill";
 import {
+  hereText,
   insertAt,
   refHighlights,
   refText,
@@ -50,6 +51,7 @@ import {
   signatureAt,
   suggest,
   wantsRef,
+  wholeColumnWhereValue,
   type RefResolver,
   type Segment,
 } from "./formula-assist";
@@ -1118,7 +1120,9 @@ export function SheetGrid({
 
   const resolver: RefResolver = useCallback(
     (ident: string) => {
-      const plain = ident.replaceAll("$", "");
+      // `@prijs` is this row; a bare column (`prijs`) the whole column.
+      const here = ident.startsWith("@");
+      const plain = (here ? ident.slice(1) : ident).replaceAll("$", "");
       const unq = plain.startsWith("'")
         ? plain.replace(
             /^'((?:[^']|'')*)'?(\d*)$/,
@@ -1126,8 +1130,11 @@ export function SheetGrid({
           )
         : plain;
       const colIdx = columns.findIndex((col) => col.ref === unq || col.ref === plain);
-      if (colIdx >= 0) return { r: editRef.current?.r ?? selRef.current.active.r, c: colIdx };
+      if (here)
+        return colIdx < 0 ? null : { r: editRef.current?.r ?? selRef.current.active.r, c: colIdx };
       const snap = readSnap(book, sheetId);
+      if (colIdx >= 0)
+        return snap.rowIndex.size === 0 ? null : { r: 0, c: colIdx, r2: snap.rowIndex.size - 1 };
       const id = snap.toId(`=${ident}`);
       const at = id.lastIndexOf("@");
       if (at < 0) return null;
@@ -1151,6 +1158,15 @@ export function SheetGrid({
     return suggest(edit.draft, edit.caret, columns, defs);
   }, [edit, acDismissed, columns, defs]);
   const sigHelp = useMemo(() => (edit ? signatureAt(edit.draft, edit.caret) : null), [edit]);
+  // `=prijs*2`: a whole column where one value is expected; most likely `@prijs` was meant.
+  const isColumnRef = useCallback(
+    (ref: string) => columns.some((col) => col.ref === ref),
+    [columns],
+  );
+  const columnHint = useMemo(
+    () => (edit ? wholeColumnWhereValue(edit.draft, isColumnRef) : null),
+    [edit, isColumnRef],
+  );
   useEffect(() => {
     setAcPicked(false);
   }, [suggestions?.token, suggestions?.passive]);
@@ -3253,7 +3269,7 @@ export function SheetGrid({
     ? ""
     : cellDetails({
         formula: activeRaw.startsWith("=") ? activeRaw : null,
-        errorHelp: isCellError(activeValue) ? (ERROR_HELP[activeValue as string] ?? null) : null,
+        errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
         invalid: isCellError(activeValue)
           ? null
           : validationProblem(activeValue, columns[active.c]?.validate, defs),
@@ -3261,6 +3277,11 @@ export function SheetGrid({
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
       });
+  function errorHelpFor(value: string, formula: string): string | null {
+    const col = value === "#VALUE" ? wholeColumnWhereValue(formula, isColumnRef) : null;
+    if (col) return `${col} is the whole column. Did you mean ${hereText(fileRef(col))}?`;
+    return ERROR_HELP[value] ?? null;
+  }
   const isFormula = !!edit && edit.draft.startsWith("=");
   const acId = `${gridId}-ac`;
   // A suggestion is coloured like its token in the cell; a column wears the colour its
@@ -3844,7 +3865,7 @@ export function SheetGrid({
                   ? "Cell editor"
                   : "Sheet"
             }
-            aria-describedby={edit && sigHelp ? `${gridId}-sig` : undefined}
+            aria-describedby={edit && (sigHelp || columnHint) ? `${gridId}-sig` : undefined}
             aria-activedescendant={
               edit && suggestions
                 ? `${acId}-${Math.min(acIndex, suggestions.items.length - 1)}`
@@ -3926,6 +3947,24 @@ export function SheetGrid({
                 <span className="sx-option-detail">{item.detail}</span>
               </div>
             ))}
+          </div>
+        ) : null}
+        {edit && columnHint && !sigHelp && !docked ? (
+          <div
+            className="sx-popover sx-sig"
+            role="tooltip"
+            id={`${gridId}-sig`}
+            data-testid="column-hint"
+            style={
+              acPlacement === "above"
+                ? { left: inputBox.left, top: inputBox.top + rowH + 4 }
+                : { left: inputBox.left, top: Math.max(0, inputBox.top - 58) }
+            }
+          >
+            <div>
+              Did you mean <b>{hereText(fileRef(columnHint))}</b>?
+            </div>
+            <div className="sx-sig-summary">{fileRef(columnHint)} is the whole column.</div>
           </div>
         ) : null}
         {edit && sigHelp && !docked ? (

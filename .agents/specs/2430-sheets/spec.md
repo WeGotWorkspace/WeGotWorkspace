@@ -106,6 +106,7 @@ book:       Y.Map{ycsv_version, defs, …}
 ## Technical constraints
 
 - **Format:** YCSV as committed in `docs/architecture/ycsv-spec.md` (`ycsv_version: 1`; a `.csv` holds no formulas, `=` is text there, §2.4). Row 1 = first data row, header = row 0 and unnumbered in the grid; grid number = formula number. Empty rows keep their number; no blank-line skipping. `header: true|false` explicit, detected for plain CSV. `---` splits sheets only outside quoted fields. A `.csv` stays CSV until a YCSV-only feature is used (then the editor asks). Writers emit block-style YAML.
+- **References (2026-11-29, ycsv-spec §8.2):** `@prijs` is this row, a bare `prijs` the whole column (data rows; `prijs:prijs` still read, never written), `prijs3` one cell. The editor writes same-row picks and completions as `@prijs` (`@'q1'` when the ref ends in a digit); fill down keeps `@prijs`, fill right makes it `@aantal`, `@$prijs` locks the column. A whole column where one value is expected (`=prijs*2`) is `#VALUE!` with the hint "Did you mean `@prijs`?"; `=SUM(prijs)` inside `prijs` is circular. XLSX: `@prijs` ↔ the A1 cell of the row, `prijs` → the A1 range over the data rows; Excel's `@col`/`[@col]` → `@ref`, any other `@` → `source_formula` + import report (spec Appendix C).
 - **Collab:** the shared engine moves to `src/lib/collab` with a document-shape registry before Sheets plugs in. One collab file registry replaces `DOCS_COLLAB_TEXT_EXTENSIONS` (client) and `CollabDocFormats` (API).
 - **Size:** ~250k cells: gzip the Yjs sidecar and raise the text cap for the `ycsv` shape; Docs caps stay. Warn from ~150k cells. Beyond ~250k cells the route is #2446, not a further cap raise.
 - **Performance:** row + column windowing reusing `workspace-list-window.ts`; the window moves in steps; memoised rows; incremental engine in a worker on a replica `Y.Doc`; save serialisation off the main thread. A typical edit paints within one frame (16.7 ms) at 25k × 10.
@@ -141,6 +142,7 @@ Product decisions 1–18 and the spec decisions are listed in #2430. Behaviour-s
 - A save above the per-shape cap: a clear message, never a silent drop.
 - An outside write (WebDAV) while the sheet is open: the shared outside-write dialog.
 - A deleted sheet: refs to it become `#REF!`. A circular reference: `#CIRC!` on the cells of the cycle only.
+- A row inserted, deleted or moved between same-row formulas: no other formula changes, because `=@prijs*@aantal` is the same text in every row (test `sheets-core/src/formula/at-refs.test.ts`).
 - A `.csv` whose sheet is renamed: not caught as a YCSV-only change yet (the CSV keeps no sheet name, so the name is lost on reopen).
 - A formula with a letter ref (`C1`) in a sheet whose column C has a header ref: spec §4.2 says `C1` is not that column; the engine still reads it as column C and the writer saves it as the header ref. To be fixed in chunk F.
 - A `.csv` opened from Drive: Drive still opens `.csv` in Docs until chunk M routes it to Sheets.

@@ -5,7 +5,9 @@ import { scan, type Span } from "../formula/tokenize";
  * formula in Excel:
  * - `prijs@r_x` points at another row by row id. Shifting finds that row's index,
  *   adds dr and takes the row id there. `prijs@$r_x` keeps its row.
- * - A bare column name (`prijs`) means "this row", so it never needs a row shift.
+ * - `@prijs` is this row and a bare column (`prijs`) the whole column: neither names a
+ *   row, so neither needs a row shift. Fill down keeps `@prijs`; fill right makes it
+ *   `@aantal`. `@$prijs` locks the column.
  * - Column names shift by dc to the column dc places over (`$prijs` keeps its column).
  * Off the sheet edge becomes `#REF!`, like Excel.
  */
@@ -21,6 +23,12 @@ function quote(ref: string): string {
   return BARE.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`;
 }
 
+/** `@prijs`; quoted when the ref is not bare or ends in a digit (`@'q1'`, ycsv-spec §8.2). */
+export function hereRef(ref: string, colAbs = false): string {
+  const body = BARE.test(ref) && !/\d$/.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`;
+  return `@${colAbs ? "$" : ""}${body}`;
+}
+
 function isCall(spans: Span[], i: number): boolean {
   for (let j = i + 1; j < spans.length; j += 1) {
     const span = spans[j];
@@ -30,10 +38,24 @@ function isCall(spans: Span[], i: number): boolean {
   return false;
 }
 
-type Parsed = { colAbs: boolean; col: string; row: string | null; rowAbs: boolean };
+type Parsed = {
+  colAbs: boolean;
+  col: string;
+  row: string | null;
+  rowAbs: boolean;
+  /** `@prijs`: this row. */
+  here?: boolean;
+};
 
 function parseIdent(span: Extract<Span, { t: "ident" }>): Parsed | null {
-  if (span.v === "#REF!" || span.v.includes(".")) return null;
+  if (span.v === "#REF!") return null;
+  if (span.v.startsWith("@")) {
+    const colAbs = span.v.startsWith("@$");
+    const col = span.v.slice(colAbs ? 2 : 1);
+    if (col.includes("@") || (!span.quoted && col.includes("."))) return null;
+    return { colAbs, col, row: null, rowAbs: false, here: true };
+  }
+  if (span.v.includes(".")) return null;
   let v = span.v;
   let colAbs = false;
   if (!span.quoted && v.startsWith("$")) {
@@ -90,9 +112,15 @@ export function shiftFormula(src: string, dr: number, dc: number, ctx: ShiftCtx)
       }
       row = nextRow;
     }
-    out += `${parsed.colAbs ? "$" : ""}${quote(col)}${row === null ? "" : `@${parsed.rowAbs ? "$" : ""}${row}`}`;
+    out += format({ ...parsed, col, row });
   }
   return out;
+}
+
+function format(parsed: Parsed): string {
+  if (parsed.here) return hereRef(parsed.col, parsed.colAbs);
+  const row = parsed.row === null ? "" : `@${parsed.rowAbs ? "$" : ""}${parsed.row}`;
+  return `${parsed.colAbs ? "$" : ""}${quote(parsed.col)}${row}`;
 }
 
 /** Replace every reference to a deleted column with #REF! (Excel does the same). */
@@ -158,8 +186,7 @@ export function renameColumnRefs(
       out += span.raw;
       continue;
     }
-    const row = parsed.row === null ? "" : `@${parsed.rowAbs ? "$" : ""}${parsed.row}`;
-    out += `${bang >= 0 ? span.v.slice(0, bang + 1) : ""}${parsed.colAbs ? "$" : ""}${quote(rename.to)}${row}`;
+    out += `${bang >= 0 ? span.v.slice(0, bang + 1) : ""}${format({ ...parsed, col: rename.to })}`;
     changed = true;
   }
   return changed ? out : src;

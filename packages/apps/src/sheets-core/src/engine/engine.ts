@@ -283,7 +283,11 @@ export class WorkbookEngine {
         const cols = target
           ? (columnsBetween(target.colOrder, range.col, range.col2) ?? [range.col])
           : [range.col];
-        ranges.push({ sheet: range.sheet ?? own, cols, from: range.from, to: range.to });
+        // `@jan:@dec` is this row; on another sheet its row moves, so the whole column.
+        const here = range.from === "@";
+        const from = here ? (range.sheet === undefined ? row : "*") : range.from;
+        const to = here ? (range.sheet === undefined ? row : "*") : range.to;
+        ranges.push({ sheet: range.sheet ?? own, cols, from, to });
       }
       this.ownerRanges.set(key, ranges);
       for (const range of ranges) {
@@ -314,6 +318,11 @@ export class WorkbookEngine {
 
   private rangeBounds(range: Range): [number, number] | null {
     const sheet = this.sheets.get(range.sheet);
+    // `*`: the whole column, every data row as the sheet is now.
+    if (range.from === "*") {
+      const rows = sheet?.rowIds.length ?? 0;
+      return rows === 0 ? null : [0, rows - 1];
+    }
     const a = sheet?.rowIndex.get(range.from);
     const b = sheet?.rowIndex.get(range.to);
     if (a === undefined || b === undefined) return null;
@@ -371,8 +380,14 @@ export class WorkbookEngine {
   /** Spike 4 §4: `SUM(col@a:col@b)` etc. as a plain loop over the column array. */
   private fastAggregate(ast: Node, own: string): Value | null {
     if (ast.k !== "call" || ast.args.length !== 1 || !FAST_AGGREGATES.has(ast.fn)) return null;
-    const arg = ast.args[0];
+    const first = ast.args[0];
+    // `SUM(prijs)`: a bare column is the whole column.
+    const arg: Node | undefined =
+      first?.k === "name" && this.sheets.get(own)?.columnRefSet.has(first.path)
+        ? { k: "range", col: first.path, from: "*", to: "*" }
+        : first;
     if (!arg || arg.k !== "range" || (arg.col2 !== undefined && arg.col2 !== arg.col)) return null;
+    if (arg.from === "@") return null;
     const sheetId = arg.sheet ?? own;
     const sheet = this.sheets.get(sheetId);
     if (!sheet) return "#REF";
@@ -382,7 +397,7 @@ export class WorkbookEngine {
       from: arg.from,
       to: arg.to,
     });
-    if (!bounds) return "#REF";
+    if (!bounds) return arg.from === "*" ? null : "#REF";
     const column = sheet.colVals.get(arg.col);
     if (!column) return null;
     let sum = 0;

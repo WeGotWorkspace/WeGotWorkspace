@@ -113,14 +113,20 @@ function walkAst(node: Node, isColumn: (path: string) => boolean, out: AstDeps):
         sheet: node.sheet,
       });
       break;
+    case "this":
+      // Another sheet's "same place" row moves with that sheet's rows: depend on its column.
+      if (node.sheet === undefined) out.sameRowCols.push(node.col);
+      else out.ranges.push({ col: node.col, from: "*", to: "*", sheet: node.sheet });
+      break;
     case "name":
+      // A bare column is the whole column.
       if (
         node.sheet === undefined &&
         !node.path.includes(".") &&
         node.path !== "#REF!" &&
         isColumn(node.path)
       )
-        out.sameRowCols.push(node.path);
+        out.ranges.push({ col: node.path, from: "*", to: "*" });
       break;
     case "call":
       for (const arg of node.args) walkAst(arg, isColumn, out);
@@ -137,6 +143,18 @@ function walkAst(node: Node, isColumn: (path: string) => boolean, out: AstDeps):
   }
 }
 
+/** A range end as a row index: a row id, `*` (first / last data row) or `@` (own row). */
+export function rangeIndex(
+  end: string,
+  currentRow: string,
+  rowOrder: readonly string[],
+  rowIndex: ReadonlyMap<string, number>,
+  first: boolean,
+): number | undefined {
+  if (end === "*") return rowOrder.length === 0 ? undefined : first ? 0 : rowOrder.length - 1;
+  return rowIndex.get(end === "@" ? currentRow : end);
+}
+
 export function cellDeps(
   deps: AstDeps,
   currentRow: string,
@@ -149,8 +167,8 @@ export function cellDeps(
   for (const ref of deps.absolute) if (ref.sheet === undefined) keys.push(`${ref.col}@${ref.row}`);
   for (const range of deps.ranges) {
     if (range.sheet !== undefined) continue;
-    const start = rowIndex.get(range.from);
-    const end = rowIndex.get(range.to);
+    const start = rangeIndex(range.from, currentRow, rowOrder, rowIndex, true);
+    const end = rangeIndex(range.to, currentRow, rowOrder, rowIndex, false);
     if (start === undefined || end === undefined) continue;
     const lo = Math.min(start, end);
     const hi = Math.max(start, end);

@@ -1,7 +1,7 @@
 export type Token =
   | { t: "num"; v: number }
   | { t: "str"; v: string }
-  | { t: "ident"; v: string }
+  | { t: "ident"; v: string; quoted?: boolean }
   | { t: "op"; v: string };
 
 export type Span =
@@ -14,8 +14,10 @@ export type Span =
 // `$` marks an absolute column (`$prijs`) or row (`prijs$3`, id form `prijs@$r_x`).
 // It only matters when a formula is copied or filled; evaluation ignores it.
 // Integration slice: an optional sheet prefix (`categorieën!label1`, id form `s_x!label@r_y`).
+// A leading `@` is "this row" (`@prijs`, `@$prijs`, `producten!@prijs`); the parser rejects
+// it on a cell (`@prijs3`, `@prijs@r_x`).
 const IDENT =
-  /(?:[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*!)?\$?[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(\$\d+)?(@\$?[A-Za-z0-9_]+)?(\.[A-Za-z0-9_\u00C0-\u024F]+)?/y;
+  /(?:[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*!)?@?\$?[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(\$\d+)?(@\$?[A-Za-z0-9_]+)?(\.[A-Za-z0-9_\u00C0-\u024F]+)?/y;
 
 function isDigit(char: string | undefined): boolean {
   return char !== undefined && char >= "0" && char <= "9";
@@ -130,6 +132,20 @@ export function scan(src: string): Span[] {
       i += "#REF!".length;
       continue;
     }
+    // `@'Prijs incl. BTW'`: this row of a quoted column; no row may follow.
+    if (char === "@" && src[i + 1] === "'") {
+      const quoted = readQuotedIdent(src, i + 1);
+      if (quoted.sheet || quoted.suffix !== "") throw new Error("#SYNTAX");
+      spans.push({
+        t: "ident",
+        v: `@${quoted.v}`,
+        raw: `@${quoted.raw}`,
+        quoted: true,
+        suffix: "",
+      });
+      i = quoted.next;
+      continue;
+    }
     if (char === "'") {
       const quoted = readQuotedIdent(src, i);
       if (quoted.sheet) spans.push({ t: "ident", v: quoted.v, raw: quoted.raw, quotedSheet: true });
@@ -179,7 +195,10 @@ export function tokenize(src: string): Token[] {
     if (span.t === "ws") continue;
     if (span.t === "num") tokens.push({ t: "num", v: span.v });
     else if (span.t === "str") tokens.push({ t: "str", v: span.v });
-    else if (span.t === "ident") tokens.push({ t: "ident", v: span.v });
+    else if (span.t === "ident")
+      tokens.push(
+        span.quoted ? { t: "ident", v: span.v, quoted: true } : { t: "ident", v: span.v },
+      );
     else tokens.push({ t: "op", v: span.v });
   }
   return tokens;

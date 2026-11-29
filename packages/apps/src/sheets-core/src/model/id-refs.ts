@@ -121,6 +121,48 @@ function withIdMarks(result: string, marks: Marks): string {
   return `${marks.colAbs ? "$" : ""}${result.slice(0, at)}@${marks.rowAbs ? "$" : ""}${result.slice(at + 1)}`;
 }
 
+/**
+ * `prijs:prijs` → `prijs`: readers accept the long form of a whole column, writers write the
+ * bare ref (ycsv-spec §8.3). Only when both ends are the same column of this sheet.
+ */
+export function collapseColumnRanges(src: string, isColumn: (ref: string) => boolean): string {
+  if (!src.startsWith("=") || !src.includes(":")) return src;
+  let spans: Span[];
+  try {
+    spans = scan(src.slice(1));
+  } catch {
+    return src;
+  }
+  const plain = (span: Span | undefined): string | null => {
+    if (span?.t !== "ident" || span.quotedSheet || span.v.includes("@") || span.v.includes("."))
+      return null;
+    return span.v.replaceAll("$", "");
+  };
+  let out = "=";
+  let changed = false;
+  for (let i = 0; i < spans.length; i += 1) {
+    const span = spans[i] as Span;
+    const left = plain(span);
+    const colon = spans[i + 1];
+    if (
+      left !== null &&
+      !left.includes("!") &&
+      isColumn(left) &&
+      colon?.t === "op" &&
+      colon.v === ":" &&
+      plain(spans[i + 2]) === left &&
+      !isCall(spans, i + 2)
+    ) {
+      out += span.raw;
+      i += 2;
+      changed = true;
+      continue;
+    }
+    out += span.raw;
+  }
+  return changed ? out : src;
+}
+
 export function toIdForm(
   src: string,
   cols: ColInfo[],
@@ -128,7 +170,8 @@ export function toIdForm(
   rowIndex?: ReadonlyMap<string, number>,
 ): string {
   void rowIndex;
-  return rewrite(src, (span, call) => {
+  const short = collapseColumnRanges(src, (ref) => cols.some((col) => col.ref === ref));
+  return rewrite(short, (span, call) => {
     if (call) return span.raw;
     if (span.quoted) {
       const suffix = span.suffix ?? "";
@@ -163,6 +206,8 @@ export function toFileForm(
   const quoted = mustQuote ?? refsThatMustBeQuoted(cols.map((col) => col.ref));
   return rewrite(src, (span, call) => {
     if (call) return span.raw;
+    // `@prijs` (this row) has no row id: the same text in both forms.
+    if (span.v.startsWith("@")) return span.raw;
     const at = span.v.lastIndexOf("@");
     if (at < 0) return span.raw;
     let ref = span.v.slice(0, at);

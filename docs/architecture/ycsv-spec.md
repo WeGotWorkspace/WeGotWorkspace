@@ -1,7 +1,7 @@
 # YCSV Specification v1.0
 
 > Epic: #2430 (Sheets). Spec folder: [.agents/specs/2430-sheets/](../../.agents/specs/2430-sheets/spec.md).
-> This is the format the suite's Sheets app reads and writes, and this file is its source of truth. Decisions taken on 2026-11-27 are written in, and every review conflict (K1–K22) is decided. The review history (proposals P1–P34, conflicts K1–K22) stays on the `spike/sheets-interop` branch (`prototypes/ycsv/upstream/ycsv-spec-v1.md`, Appendix B); that copy may lag behind this file.
+> This is the format the suite's Sheets app reads and writes, and this file is its source of truth. Decisions taken on 2026-11-27 are written in, as is the `@ref` reference syntax of 2026-11-29 (§8.2), and every review conflict (K1–K22) is decided. The review history (proposals P1–P34, conflicts K1–K22) stays on the `spike/sheets-interop` branch (`prototypes/ycsv/upstream/ycsv-spec-v1.md`, Appendix B); that copy may lag behind this file.
 
 > **YCSV** is a plain-text tabular data format: a CSV body, optionally led by
 > a YAML frontmatter block. It adds column types, display formatting,
@@ -32,8 +32,8 @@ by one or more CSV bodies, all separated by `---` lines.
 
 ```
 product,prijs,aantal,totaal
-Appels,0.45,6,=prijs1*aantal1
-Brood,2.99,2,=prijs2*aantal2
+Appels,0.45,6,=@prijs*@aantal
+Brood,2.99,2,=@prijs*@aantal
 ```
 
 **Single sheet with frontmatter:**
@@ -228,9 +228,11 @@ Additional Intl formatting fields may be present depending on `type` (§6).
 
 Style properties live under a `style` key on a column definition or a cell
 override (§3.7). `fill`, `color` and `bold` accept either a static value or
-a conditional formula. In a styling formula, `IF` takes an implicit
-left-hand operand — the value of the current cell. `AND`, `OR`, and `NOT`
-are supported, and `IF` may be nested.
+a conditional formula. A styling formula is evaluated for each cell it
+styles, so `@ref` is that cell's row (`IF(@voorraad < min_voorraad, …)`) and
+a bare ref is the whole column, as in §8.2. In a styling formula, `IF` takes
+an implicit left-hand operand — the value of the current cell. `AND`, `OR`,
+and `NOT` are supported, and `IF` may be nested.
 
 | Style field | Type                          | Description                                   |
 | ----------- | ----------------------------- | --------------------------------------------- |
@@ -247,12 +249,12 @@ are supported, and `IF` may be nested.
 columns:
   - ref: voorraad
     style:
-      fill: IF(voorraad < min_voorraad, "#fff3cd", "#ffffff")
-      color: IF(AND(voorraad < min_voorraad, voorraad > 0), "#856404")
+      fill: IF(@voorraad < min_voorraad, "#fff3cd", "#ffffff")
+      color: IF(AND(@voorraad < min_voorraad, @voorraad > 0), "#856404")
 
   - ref: score
     style:
-      fill: IF(OR(score < 0, score > 100), "#fce4e4")
+      fill: IF(OR(@score < 0, @score > 100), "#fce4e4")
 
   - ref: notitie
     style:
@@ -386,13 +388,15 @@ grammar of §8.2 and §8.3, with the same row numbers (§7.1):
 | `prijs3`             | the cell in column `prijs`, data row 3                    |
 | `product0:totaal0`   | the header cells from `product` to `totaal` (header = row 0) |
 | `prijs1:aantal5`     | a rectangle                                               |
-| `totaal:totaal`      | the whole `totaal` column                                 |
+| `totaal`             | the whole `totaal` column (data rows)                     |
 | `"'Prijs incl. BTW'3"` | a quoted ref (§8.2); the whole YAML key is double-quoted |
 | `B4`                 | column B, row 4 — only when column B has no ref (§4.2)    |
 
 - `$` markers are allowed and ignored.
-- A bare ref without a row (`totaalwaarde`) is accepted as the whole column,
-  the same as `totaalwaarde:totaalwaarde`. Writers write the range form.
+- A bare ref without a row (`totaalwaarde`) is the whole column, as in a
+  formula (§8.3). Readers also accept `totaalwaarde:totaalwaarde`; writers
+  write the bare ref. An address never takes `@`: it names cells, not "this
+  row".
 - **YAML quoting.** A key that contains a quoted ref is invalid YAML when
   written bare (`'Prijs incl. BTW'3:`), so writers double-quote the whole key:
   `"'Prijs incl. BTW'3":`. Plain refs and ranges (`product0:totaal0`,
@@ -427,10 +431,10 @@ cells:
     style:
       bold: true
       border: true
-  totaalwaarde:totaalwaarde:
+  totaalwaarde:
     style:
-      bold: IF(totaalwaarde > 200)
-      color: IF(totaalwaarde > 200, "#2e7d32")
+      bold: IF(@totaalwaarde > 200)
+      color: IF(@totaalwaarde > 200, "#2e7d32")
 ```
 
 ### 3.8 Merges, notes, freeze and sizes
@@ -782,8 +786,9 @@ literal text `#N/A`.
 ## 8. Formulas
 
 A cell value starting with `=` is a formula (in a `.ycsv` file; see §2.4 for
-`.csv`). Formulas follow Excel's grammar, with one change: **columns are
-named by their ref** instead of a letter.
+`.csv`). Formulas follow Excel's grammar, with two changes: **columns are
+named by their ref** instead of a letter, and **`@ref` is this row** while a
+bare ref is the whole column (§8.2).
 
 ### 8.1 Function set
 
@@ -814,10 +819,18 @@ document it. Function names are English in the file and in every locale.
 
 ### 8.2 References
 
-A reference is a column ref followed by a row number:
+A reference names a column by its ref, and says which rows:
+
+| Form | Means | Example |
+|---|---|---|
+| `@prijs` | this row's prijs: the cell in the formula's own row | `=@prijs*@aantal` |
+| `prijs` | the whole column: every data row (§8.3) | `=SUM(prijs)` |
+| `prijs3` | one cell: prijs in row 3 (§7.1) | `=prijs3*2` |
+| `prijs1:prijs10` | a range (§8.3) | `=SUM(prijs1:prijs10)` |
 
 ```
-=aantal1*prijs1
+=@aantal*@prijs
+=@'Prijs incl. BTW'*2
 ='Prijs incl. BTW'3*2
 =A1*B1          (only in a sheet whose columns have no refs)
 ```
@@ -830,10 +843,21 @@ A reference is a column ref followed by a row number:
 - **Letters** are refs only for columns without a ref (§4.2).
 - **Absolute markers:** `$prijs$2`, `$prijs2`, `prijs$2`. `$` has no effect on
   evaluation; it matters when a formula is filled or pasted (§8.9).
-- **Same row:** a bare ref without a row number (`prijs`) means the cell in
-  the same row as the formula.
+- **This row:** `@` before a ref (`@prijs`) means the cell in the same row
+  as the formula. `@` takes no row number: `@prijs3` is a syntax error. A
+  quoted ref follows the `@`: `@'Prijs incl. BTW'`, and `@'q1'` for a ref
+  that ends in a digit. `@` is only special directly before a ref; inside a
+  string (`"a@b.nl"`) it is text. `@jan:@dec` is a range within this row
+  (`=SUM(@jan:@dec)` is a row total). `@$prijs` locks the column when the
+  formula is filled or pasted (§8.9); there is no row to lock.
+- **Whole column:** a bare ref without a row number (`prijs`) is the whole
+  column (§8.3). Where one value is expected (`=prijs`, `=prijs*2`) that is
+  `#VALUE!` (§8.7); there is no spill. Editors may hint "did you mean
+  `@prijs`?".
 - **Cross-sheet:** the sheet ref and `!` go before the ref; the sheet ref is
-  quoted by the same rule: `categorieën!label1`, `'Q1 overzicht'!B4`.
+  quoted by the same rule: `categorieën!label1`, `'Q1 overzicht'!B4`,
+  `producten!@prijs` (the row at the same place in that sheet: row 3 for a
+  formula in row 3) and `producten!prijs` (that sheet's whole column).
 
 ### 8.3 Ranges
 
@@ -841,13 +865,21 @@ A reference is a column ref followed by a row number:
 =SUM(totaal1:totaal4)
 =SUMPRODUCT(prijs1:prijs5,aantal1:aantal5)
 =VLOOKUP("fruit",categorieën!$id$1:$korting$3,3,FALSE)
-=SUM(totaal:totaal)
+=SUM(totaal)
 =SUM(producten!totaal1:totaal5)
+=SUM(@jan:@dec)
 ```
 
 - A range `start:end` is a rectangle; start and end may name different
   columns (`id1:korting3`).
-- `ref:ref` is a whole column.
+- A bare ref (`totaal`) is the whole column: every data row, from row 1 to
+  the last row. The header row is never part of it. Readers also accept
+  `totaal:totaal`; writers write `totaal`. `jan:dec` covers the whole
+  columns `jan` through `dec`.
+- A whole-column range inside its own column (`=SUM(totaal)` in a `totaal`
+  cell) includes the formula's own cell, so it is circular (§8.7). Put a
+  total in another column, another sheet or a def's place instead.
+- `@jan:@dec` is a range within the formula's own row.
 - A cross-sheet range names the sheet once: `producten!totaal1:totaal5`.
   Readers also accept the sheet repeated on the end
   (`producten!totaal1:producten!totaal5`) when both name the same sheet.
@@ -896,7 +928,8 @@ rest of a workbook unreadable:
 | Case | Cell value |
 | ---- | ---------- |
 | Unknown column ref or sheet ref | `#REF!` |
-| Circular reference | `#CIRC!` (Excel and Sheets show their own circular error) |
+| Circular reference, including a whole column summed inside itself (`=SUM(prijs)` in a `prijs` cell) | `#CIRC!` (Excel and Sheets show their own circular error) |
+| A whole column (`prijs`) or a range where one value is expected (`=prijs`, `=prijs*2`, `=IF(prijs>1,…)`) | `#VALUE!`; no spill. This row is `@prijs` |
 | Errors in arguments | propagate; `IFERROR`, `IFNA`, `ISERROR` and `ISNA` catch them |
 
 A **blank cell** (an empty cell, or a cell of an empty row) is `0` in
@@ -923,6 +956,15 @@ are here because they decide which refs a writer writes.
   column to the right refers to the next column's ref (`prijs1` becomes
   `aantal1` when `aantal` is the next column), and one row down to the next
   row. A `$` marker locks the column or the row.
+- **`@` refs** have no row, so filling or pasting down leaves them as they
+  are: `=@prijs*@aantal` is the same text in every row. Filling right shifts
+  the column (`@prijs` becomes `@aantal`); `@$prijs` keeps it. A whole
+  column (`prijs`) shifts the same way. Because same-row formulas are the
+  same text in every row, inserting, deleting or moving a row rewrites no
+  other formula.
+- **Pointing:** when the user clicks a cell in the formula's own row while
+  editing, the editor writes `@prijs`; a cell in another row is written
+  with its number (`prijs3`).
 - **Cut and paste** moves cells, and every formula and address that referred
   to the moved cells is rewritten to their new place.
 
@@ -949,9 +991,9 @@ The first row has numbers, so there is no header (§4.1, D4); columns are
 
 ```
 product,aantal,prijs,totaal
-Appels,6,0.45,=prijs1*aantal1
-Brood,2,2.99,=prijs2*aantal2
-Melk,3,1.19,=prijs3*aantal3
+Appels,6,0.45,=@prijs*@aantal
+Brood,2,2.99,=@prijs*@aantal
+Melk,3,1.19,=@prijs*@aantal
 ```
 
 The header names are the refs (§4.4).
@@ -971,8 +1013,8 @@ columns:
   - ref: aantal
     type: number
     style:
-      fill: IF(aantal < min_voorraad, "#fff3cd")
-      color: IF(aantal < min_voorraad, "#856404")
+      fill: IF(@aantal < min_voorraad, "#fff3cd")
+      color: IF(@aantal < min_voorraad, "#856404")
     validate:
       range:
         min: 0
@@ -993,9 +1035,9 @@ cells:
       fill: "#f5f5f5"
 ---
 product,aantal,Prijs ex. BTW,Prijs incl. BTW
-Appels,6,0.45,=prijs1*aantal1*(1+btw)
-Brood,2,2.99,=prijs2*aantal2*(1+btw)
-Melk,3,1.19,=prijs3*aantal3*(1+btw)
+Appels,6,0.45,=@prijs*@aantal*(1+btw)
+Brood,2,2.99,=@prijs*@aantal*(1+btw)
+Melk,3,1.19,=@prijs*@aantal*(1+btw)
 ,,Totaal,=SUM(totaal1:totaal3)
 ```
 
@@ -1106,7 +1148,12 @@ Use `sheetref!` before a reference or range (§8.2, §8.3):
 ```
 =categorieën!label1
 =SUM(producten!totaal1:totaal10)
+=@aantal*producten!@prijs
+=SUM(producten!totaal)
 ```
+
+`producten!@prijs` is the row at the same place in `producten` (row 3 for a
+formula in row 3); `producten!prijs` is its whole column.
 
 ### 11.2 Circular references
 
@@ -1300,6 +1347,10 @@ widths, hidden columns and frozen rows and columns.
 ## 14. Versioning and forward compatibility
 
 The `ycsv_version` field is an integer. A file without it is version 1.
+
+v1 changed before its first release (2026-11-29): a bare ref without a row
+was "same row" and is now the whole column; "same row" is `@ref` (§8.2).
+No released file used the old meaning, so the version stays 1.
 Readers that meet a version higher than they support warn the user and
 attempt a best-effort parse.
 
@@ -1426,11 +1477,16 @@ evaluate in dependency order:
   cells in a cycle → #CIRC!
   unknown column ref or sheet ref → #REF!
   <ref><row>              → value of that cell (blank if empty)
-  <ref>                   → same row
+  @<ref>                  → the cell of <ref> in the formula's own row
+  @<ref><digits>          → syntax error (write @'<ref>' for a ref ending in a digit)
+  @<a>:@<b>               → the formula's own row, columns <a> through <b>
+  <ref>                   → whole column, every data row (§8.3)
+  <ref>:<ref>             → the same (readers accept it; writers write <ref>)
   <start>:<end>           → rectangle of values
-  <ref>:<ref>             → whole column
-  <sheet>!...             → the same in another sheet
+  <sheet>!...             → the same in another sheet; @ there is the row
+                            at the same place as the formula's row
   <name>                  → defs[name] (column refs win, §3.4)
+  a whole column or range where one value is expected → #VALUE!
 
 for non-formula cells, parse by type (column type, or cell override):
   number / currency / percent → number grammar (§7)
@@ -1449,16 +1505,20 @@ for each cell:
     1. column-level style from columns[]
     2. cells{} entries whose address covers the cell, in file order
   static value → apply
-  conditional formula → evaluate with implicit LHS = the cell's value
+  conditional formula → evaluate with implicit LHS = the cell's value;
+    @<ref> is the styled cell's row
 ```
 
 ### A.8 Cross-sheet references
 
 ```
-for <sheetref>!<ref><row>:
+for <sheetref>!<ref><row>, <sheetref>!@<ref> or <sheetref>!<ref>:
   find <sheetref> in the sheets array (case-insensitive)
   not found → #REF! in this cell
-  return the evaluated value of <ref><row> in that sheet
+  <ref><row> → the evaluated value of that cell in that sheet
+  @<ref>     → the cell of <ref> in that sheet's row with the same number
+               as the formula's row (none there → blank)
+  <ref>      → that sheet's whole column
 ```
 
 ### A.9 Chart injection
@@ -1498,7 +1558,11 @@ What a writer does, in one place:
   include `ycsv_version` and `header` per sheet.
 - Write YAML 1.2 in block style; double-quote keys that contain a quoted
   ref (§3.6).
-- Write addresses in the ref grammar (§3.6); `ref:ref` for whole columns.
+- Write addresses in the ref grammar (§3.6); a bare ref for a whole column.
+- Write same-row references as `@ref` (`=@prijs*@aantal`), quoted when the
+  ref ends in a digit (`@'q1'`), and whole columns as the bare ref
+  (`=SUM(prijs)`), never `prijs:prijs`. References to other rows keep their
+  number (`prijs3`). Fill and paste keep `@ref` (§8.9).
 - Quote every CSV cell whose value contains a `---` line (§2), and in a file
   without frontmatter a first cell whose value is `---`.
 - Use LF, no BOM, `.` decimals and `-` for negatives in `.ycsv` (§2.2, §2.3,
@@ -1526,6 +1590,17 @@ What a writer does, in one place:
   without formulas says so once, with the way to keep them.
 - **Row numbers.** A1 row numbers map to YCSV rows by the header offset only
   (§7.1, §7.2).
+- **`@` on import.** Excel's `@col` and `[@col]` (a structured "this row"
+  reference in a table) become `@ref`. Any other `@` is Excel's implicit
+  intersection (`=@A1:A10`, `=@INDEX(…)`): the cell keeps its cached value,
+  the original formula goes to `cells.<address>.source_formula` (§3.7), and
+  the import report lists it (§8.1).
+- **`@` on export.** `@prijs` becomes the A1 cell of that column in the
+  formula's row (`=@prijs*@aantal` in data row 3 with a header is `=B4*C4`).
+  A whole column `prijs` becomes the A1 range over its data rows
+  (`SUM(prijs)` is `SUM(B2:B4)` for three data rows), not `B:B`, which
+  would include the header and any total below. Cross-sheet refs map the
+  same way with the sheet name.
 - **Cached values on export.** An XLSX or ODS export writes either correct
   cached values for every formula, or none at all plus "recalculate on
   load". It never writes values the engine got wrong, because some
