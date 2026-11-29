@@ -2,6 +2,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMeetAppBootstrap } from "@/lib/api/mock/meet-bootstrap";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
+import { readMeetChatBootstrapFromCache } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { syncMeetChatInboundFromRest } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import { useMeetChatAPI } from "./use-meet-chat-api";
 
 const bootstrap = {
@@ -106,5 +108,22 @@ describe("useMeetChatAPI", () => {
     });
     await waitFor(() => expect(result.current.syncing).toBe(false));
     expect(result.current.listLoading).toBe(false);
+  });
+
+  it("shows what the reconnect flush did before the paced pull ends", async () => {
+    vi.mocked(syncMeetChatInboundFromRest).mockReturnValue(new Promise(() => undefined));
+    renderHook(() => useMeetChatAPI({ loadBootstrap: vi.fn(), createOperations: () => undefined }));
+    await waitFor(() => expect(syncMeetChatInboundFromRest).toHaveBeenCalled());
+    vi.mocked(readMeetChatBootstrapFromCache).mockClear();
+    vi.mocked(syncMeetChatInboundFromRest).mockClear();
+
+    await act(async () => {
+      mockOnReconnect();
+    });
+
+    // The pull never ends here; the cache is re-read after the flush anyway.
+    await waitFor(() => expect(syncMeetChatInboundFromRest).toHaveBeenCalled());
+    expect(mockFlush).toHaveBeenCalled();
+    expect(readMeetChatBootstrapFromCache).toHaveBeenCalledWith("demo@example.com");
   });
 });

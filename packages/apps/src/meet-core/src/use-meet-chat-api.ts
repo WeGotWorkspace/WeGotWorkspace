@@ -142,6 +142,10 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     flush: async () => {
       if (!offlineUsername) return;
       await getMeetChatSyncRunner(offlineUsername).flush();
+      // Show what the flush did (sent, or refused: "Not sent") now. The pull
+      // below is paced per channel and can take many seconds, and the flush
+      // only tells the other tabs.
+      await patchFromCache().catch(() => undefined);
       // A failed pull keeps what it applied; the live poll tries again.
       await applyInboundRefresh().catch(() => undefined);
     },
