@@ -23,9 +23,26 @@ permissions:
 
 jobs:
   live-specs:
-    name: Live Playwright specs
+    # The live tier has about 250 cases. On one runner it needs close to three
+    # hours, so it hit the 60-minute timeout every night and never reported.
+    # It runs in 6 shards (whole spec files per shard), and the chaos and relay
+    # tiers run as their own jobs. Each job boots its own PHP, Vite, and
+    # SQLite, so the jobs share nothing.
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Live Playwright specs (1/6), suite: live, shard: 1, shards: 6 }
+          - { name: Live Playwright specs (2/6), suite: live, shard: 2, shards: 6 }
+          - { name: Live Playwright specs (3/6), suite: live, shard: 3, shards: 6 }
+          - { name: Live Playwright specs (4/6), suite: live, shard: 4, shards: 6 }
+          - { name: Live Playwright specs (5/6), suite: live, shard: 5, shards: 6 }
+          - { name: Live Playwright specs (6/6), suite: live, shard: 6, shards: 6 }
+          - { name: Real-time chaos specs, suite: chaos, shard: 1, shards: 1 }
+          - { name: Relay e2e specs, suite: relay, shard: 1, shards: 1 }
     env:
       WGW_DISABLE_LOGIN_THROTTLE: "1"
       WGW_PROXY_TARGET: http://127.0.0.1:9080
@@ -90,32 +107,36 @@ jobs:
         run: php packages/api/artisan wgw:dev-install
 
       - name: Run live e2e specs
+        if: matrix.suite == 'live'
         working-directory: packages/apps
-        run: pnpm exec playwright test --config playwright.live.config.mjs
+        run: pnpm exec playwright test --config playwright.live.config.mjs --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       - name: Run real-time chaos specs
+        if: matrix.suite == 'chaos'
         working-directory: packages/apps
         run: pnpm exec playwright test --config playwright.chaos.config.mjs
 
       - name: Run relay e2e specs
+        if: matrix.suite == 'relay'
         run: bash tools/coturn/run-relay-e2e.sh
 
+      # Also on a timeout (a cancel), so a slow run still leaves its traces.
       - name: Upload Playwright artifacts
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: live-e2e-artifacts
+          name: ${{ matrix.suite }}-e2e-artifacts-${{ matrix.shard }}
           path: |
             packages/apps/playwright-report/
             packages/apps/test-results/
           if-no-files-found: ignore
 
       - name: Upload coturn logs
-        if: failure()
+        if: matrix.suite == 'relay' && failure()
         run: docker logs wgw-coturn > coturn.log 2>&1 || true
 
       - name: Upload coturn log artifact
-        if: failure()
+        if: matrix.suite == 'relay' && failure()
         uses: actions/upload-artifact@v7
         with:
           name: coturn-logs
@@ -255,7 +276,7 @@ jobs:
               "",
               `Run: ${runUrl}`,
               "",
-              "Download the `live-e2e-artifacts`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>` or `meet-chat-sync-matrix-artifacts-<shard>` artifact from that run for the HTML report and traces.",
+              "Download the `live-e2e-artifacts-<shard>`, `chaos-e2e-artifacts-1`, `relay-e2e-artifacts-1`, `notes-sync-matrix-artifacts-<shard>`, `tasks-sync-matrix-artifacts-<shard>`, `docs-sync-matrix-artifacts-<shard>`, `contacts-sync-matrix-artifacts-<shard>`, `calendar-sync-matrix-artifacts-<shard>` or `meet-chat-sync-matrix-artifacts-<shard>` artifact from that run for the HTML report and traces.",
             ].join("\n");
 
             const issues = await github.paginate(github.rest.issues.listForRepo, {
