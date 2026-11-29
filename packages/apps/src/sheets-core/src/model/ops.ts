@@ -278,7 +278,9 @@ export function compareCellValues(a: string, b: string): number {
   if (aNum && bNum) return na - nb;
   if (aNum) return -1;
   if (bNum) return 1;
-  return a < b ? -1 : 1;
+  // Text as people read it: "item 2" before "item 10", case only breaks ties.
+  const c = a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  return c !== 0 ? c : a < b ? -1 : 1;
 }
 
 const REF = String.raw`(?:'(?:[^']|'')*'|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*)`;
@@ -330,18 +332,38 @@ export function rewriteRangesForSort(
   );
 }
 
-/** Sort all rows of a sheet by one column's raw value (numbers first, blanks last, stable). */
-export function sortRows(sheet: SheetRef, colId: string, descending = false): void {
+/**
+ * Sort the rows of a sheet by one column (numbers first, blanks last, stable). The new
+ * order is the file's row order: everyone sees it, and undo takes it back.
+ *
+ * `keep`: leading rows that stay put (frozen rows: a title or header row). `valueFor`: the
+ * value to sort on, so formulas sort by their result; by default the cell's raw text.
+ * Returns false when the rows were in that order already (nothing to undo).
+ */
+export function sortRows(
+  sheet: SheetRef,
+  colId: string,
+  descending = false,
+  options: { keep?: number; valueFor?: (rowId: string) => unknown } = {},
+): boolean {
+  let changed = false;
   sheet.doc.transact(() => {
     const p = parts(sheet);
     const old = rowsNow(p);
-    const keyed = old.map((id, index) => ({ id, index, v: p.rowData.get(id)?.get(colId) ?? "" }));
+    const keep = Math.max(0, Math.min(options.keep ?? 0, old.length));
+    const text = (rowId: string) => {
+      const v = options.valueFor ? options.valueFor(rowId) : p.rowData.get(rowId)?.get(colId);
+      return v === undefined || v === null ? "" : String(v);
+    };
+    const keyed = old.slice(keep).map((id, index) => ({ id, index, v: text(id) }));
     keyed.sort((x, y) => {
       let c = compareCellValues(x.v, y.v);
       if (descending && x.v !== "" && y.v !== "") c = -c;
       return c !== 0 ? c : x.index - y.index;
     });
-    const order = keyed.map((k) => k.id);
+    const order = [...old.slice(0, keep), ...keyed.map((k) => k.id)];
+    if (order.every((id, i) => id === old[i])) return;
+    changed = true;
     const oldIndex = new Map<string, number>();
     old.forEach((id, i) => oldIndex.set(id, i));
     sheetsOf(sheet.doc).forEach((map, ownId) => {
@@ -356,6 +378,7 @@ export function sortRows(sheet: SheetRef, colId: string, descending = false): vo
     p.rowOrder.delete(0, p.rowOrder.length);
     p.rowOrder.insert(0, order);
   }, LOCAL);
+  return changed;
 }
 
 // ---------------------------------------------------------------- sheets

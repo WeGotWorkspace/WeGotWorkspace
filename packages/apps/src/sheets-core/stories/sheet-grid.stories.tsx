@@ -255,6 +255,43 @@ export const AllowedValuesDropdown: Story = {
   },
 };
 
+/** Sort from the cell menu: the rows move in the file; ⌘/Ctrl+Z puts them back. */
+export const SortRows: Story = {
+  args: { seed: LIST_SEED },
+  play: async ({ canvasElement }) => {
+    await clickCell(canvasElement, 0, 0);
+    const cell = cellAt(canvasElement, 0, 0)!;
+    const { x, y } = centreOf(cell);
+    cell.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Sort sheet Z → A" }));
+    await waitFor(() =>
+      expect(fileCells(window.__sheetDoc!).map((row) => row[0])).toEqual([
+        "Kaas",
+        "Brood",
+        "Appels",
+      ]),
+    );
+    focusHolder(canvasElement).focus();
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await waitFor(() =>
+      expect(fileCells(window.__sheetDoc!).map((row) => row[0])).toEqual([
+        "Appels",
+        "Kaas",
+        "Brood",
+      ]),
+    );
+  },
+};
+
 /** Spike 6 item 3: drag the fill handle down; a number series continues. */
 export const FillHandle: Story = {
   args: { seed: bigSeed(40) },

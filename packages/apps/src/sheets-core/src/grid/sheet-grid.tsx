@@ -67,6 +67,7 @@ import {
   moveRows,
   setColumnWidth,
   setFrozenRows,
+  sortRows,
   writeCells,
   type CellWrite,
 } from "./grid-ops";
@@ -1723,6 +1724,25 @@ export function SheetGrid({
   };
 
   // ---- menu ------------------------------------------------------------------
+  /**
+   * Sort the sheet's rows by one column, on the values people see (a formula by its result).
+   * Frozen rows stay on top. The order is the file's: everyone sees it, Undo takes it back.
+   */
+  const sortBy = (c: number, descending: boolean) => {
+    if (blockedWrite()) return;
+    const col = columns[c];
+    if (!col) return;
+    const snap = readSnap(book, sheetId);
+    const byRow = new Map(snap.rowIds.map((rowId, r) => [rowId, valueAt(r, c)]));
+    const changed = sortRows(sheet, col.colId, descending, {
+      keep: frozen,
+      valueFor: (rowId) => byRow.get(rowId),
+    });
+    const how = `${headerName(c)}, ${descending ? "Z to A" : "A to Z"}`;
+    if (changed) act(`Sorted by ${how}`);
+    else say(`Already sorted by ${how}`);
+  };
+
   const openMenuAt = (x: number, y: number, kind: "cell" | "row" | "col") =>
     // Under a finger, open below the contact point so the lifting finger does not land on an item.
     setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind });
@@ -1945,6 +1965,23 @@ export function SheetGrid({
           setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
       });
     }
+    if (kind !== "row" && colsN === 1)
+      items.push(
+        "sep",
+        {
+          id: "sort-asc",
+          label: "Sort sheet A → Z",
+          disabled: rowCount - frozen < 2,
+          onSelect: () => sortBy(range.c1, false),
+        },
+        {
+          id: "sort-desc",
+          label: "Sort sheet Z → A",
+          disabled: rowCount - frozen < 2,
+          onSelect: () => sortBy(range.c1, true),
+        },
+        "sep",
+      );
     if (kind === "col")
       items.push({
         id: "autofit",

@@ -1333,8 +1333,13 @@ charts:
 The file holds everything that is shared: data, formulas, formats, column
 widths, hidden columns and frozen rows and columns.
 
-- **Per-user view state** (sort and filter state, scroll position,
-  selection) may be stored in a `.ycsv.ui` sidecar next to the file. It is
+- **Sorting is an edit, not a view.** Sorting rows rewrites their order in
+  the file, so everyone sees the same order and a formula's row numbers
+  mean the same rows for every reader. There is no `sort:` key: the order
+  of the data rows is the sort. An editor keeps frozen rows in place and
+  keeps a range over the sorted rows covering the same positions.
+- **Per-user view state** (filter state, scroll position, selection) may be
+  stored in a `.ycsv.ui` sidecar next to the file. It is
   renderer-defined, not part of this spec, and should be `.gitignore`d or
   treated as non-canonical.
 - **Collaboration state** of an editor (for example a CRDT document next to

@@ -504,3 +504,25 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
 - **Audit:** exceljs brings `uuid@8.3.2` (moderate advisory on v3/v5/v6 with a caller's
   buffer); exceljs only calls `v4()`, so it is not reachable. No override.
 - **`&`** (spec §8.6) was missing from the parser; added (looser than `+`, tighter than `=`).
+
+## Allowed values, cell dropdown, footer total, sorting (2026-11-29, Wouter asked)
+
+- **Allowed values is a select**, not a text field: _Any value_, the lists and
+  mappings in Values & Lists (a mapping allows its keys), or _Custom…_, which
+  opens a dialog for comma-separated values. A list that was removed from
+  Values & Lists still shows, with a note, so the select never lies.
+- **A list-validated cell gets a dropdown** on the active cell (not on every
+  cell: calmer, and the grid draws less). ⌥↓ / Alt+↓ opens it from the keyboard,
+  in nav and in edit mode. Typing completes from the list: values that start
+  with the text first, then values that contain it. Choosing a value saves the
+  cell (Enter moves down, Tab right, a click stays).
+- **One aggregate tag in the footer** instead of Sum, Average and Count side by
+  side. Sum by default; its menu shows every value and picks Average, Min, Max
+  or Count. The choice is this device's (`wgw.ui.sheets.aggregate`). A
+  selection without numbers shows Count. Rows and columns always show.
+- **Sorting is an edit, not a view** (Wouter: "niet puur een view"): it rewrites
+  the row order in the file, so everyone sees it and row numbers in formulas
+  mean the same rows for everyone. The spec says so in §13; there is no `sort:`
+  key. Sort is on the cell and column menu (_Sort sheet A → Z / Z → A_, one
+  column selected), sorts on the values people see (a formula by its result),
+  keeps frozen rows on top, and shows a toast with Undo. Filtering stays a view.
