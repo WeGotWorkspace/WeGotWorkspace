@@ -7,10 +7,16 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ArrowLeft, Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowLeft,
+  Keyboard,
+  Pencil,
+  SlidersHorizontal,
+  SquareArrowOutUpRight,
+} from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
-import { IconButton } from "@/button/src/button";
+import { Button, IconButton } from "@/button/src/button";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
@@ -92,6 +98,8 @@ export type SheetsWorkspaceProps = {
   onRename?: () => void;
   /** Header, before the actions: who else is here (the collab presence chrome). */
   headerLeading?: ReactNode;
+  /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
+  onShare?: () => void;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
   footerTags?: ReactNode;
   footerEnd?: ReactNode;
@@ -137,6 +145,7 @@ export function SheetsWorkspace({
   title: fileTitle,
   onRename,
   headerLeading,
+  onShare,
   footerTags,
   footerEnd,
   notice,
@@ -329,6 +338,16 @@ export function SheetsWorkspace({
             actions={
               <>
                 {headerLeading}
+                {onShare ? (
+                  <Button
+                    label={labels.share}
+                    icon={<SquareArrowOutUpRight aria-hidden />}
+                    size="md"
+                    variant="outline"
+                    className="sheets-workspace__share"
+                    onClick={onShare}
+                  />
+                ) : null}
                 <IconButton
                   label={labels.shortcutsToggle}
                   icon={<Keyboard aria-hidden />}

@@ -50,6 +50,7 @@ export type SheetsCollabWorkspaceProps = {
   /** A `.csv`: a YCSV-only change offers a `.ycsv` copy (spec §2.4). */
   onSaveAsYcsv?: (ycsvText: string) => void;
   onBackToHome?: () => void;
+  onShare?: () => void;
 };
 
 /**
@@ -68,6 +69,7 @@ export function SheetsCollabWorkspace({
   onLogout,
   onSaveAsYcsv,
   onBackToHome,
+  onShare,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
@@ -171,6 +173,7 @@ export function SheetsCollabWorkspace({
         onLogout={onLogout}
         onSaveAsYcsv={onSaveAsYcsv}
         onBackToHome={onBackToHome}
+        onShare={onShare}
         defaultSettingsOpen={false}
         headerLeading={
           <DocsCollabPresenceChrome

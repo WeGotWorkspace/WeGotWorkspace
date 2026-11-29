@@ -3,6 +3,12 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { WorkspaceLiveAppShell } from "@/lib/live/workspace-live-app-shell";
 import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
+import { createWgwDriveShareOperations } from "@/lib/api/wgw/drive-shares";
+import { createMockDriveShareOperations } from "@/lib/api/mock/drive-share-mock";
+import { mocksInBuild } from "@/lib/api/create-workspace-source";
+import { useDriveShareDialog } from "@/drive-core/src/use-drive-share-dialog";
+import { useDriveShareMyRights } from "@/drive-core/src/use-drive-share-my-rights";
+import { ShareDialog } from "@/share-ui/share-dialog";
 import {
   isAccessTokenExpired,
   wgwCompleteLogoutNavigation,
@@ -99,6 +105,24 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     onRenamed: (apiPath: string) => void followPath(apiPath),
   });
 
+  // Share, as Docs: the Drive share dialog, shown to whoever may share this file.
+  const shareOperations = useMemo(
+    () =>
+      mocksInBuild && !wgwLiveApiEnabled()
+        ? createMockDriveShareOperations()
+        : createWgwDriveShareOperations(),
+    [],
+  );
+  const shareDialog = useDriveShareDialog({
+    shareOperations,
+    username: session.user.username ?? "",
+  });
+  const { mayShare } = useDriveShareMyRights({
+    path: filePath ?? "",
+    operations: shareOperations,
+    enabled: Boolean(filePath?.trim() && !isGuestSession),
+  });
+
   const createSpreadsheet = useCallback(
     (apiPath: string, text: string = NEW_SPREADSHEET_TEXT) => {
       void (async () => {
@@ -184,6 +208,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
             offlineUsername={offlineUsername}
             operations={driveOperations}
             onOpenFile={openFile}
+            shareOperations={shareOperations}
             onCreateDocument={isGuestSession ? undefined : (apiPath) => createSpreadsheet(apiPath)}
             onLogout={handleLogout}
           />
@@ -208,8 +233,21 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               onLogout={handleLogout}
               onSaveAsYcsv={fileName.toLowerCase().endsWith(".csv") ? saveAsYcsv : undefined}
               onBackToHome={isGuestSession ? undefined : () => void navigate({ to: ROUTE })}
+              onShare={
+                mayShare === true
+                  ? () => shareDialog.openShareDialog(filePath, fileName)
+                  : undefined
+              }
             />
             {rename.dialog}
+            <ShareDialog
+              path={shareDialog.shareDialog.path}
+              title={shareDialog.shareDialog.title}
+              open={shareDialog.shareDialog.open}
+              onOpenChange={shareDialog.handleShareDialogOpenChange}
+              shareOperations={shareOperations}
+              dialogSurfaceClassName="docs-dialog-surface"
+            />
           </>
         )
       }

@@ -4,6 +4,7 @@ export const sheetsLabels = {
   untitled: "Untitled spreadsheet",
   // Sheet navigation (left sidebar)
   backToHome: "Back to sheets home",
+  share: "Share",
   sheetsSection: "Sheets",
   spreadsheetSection: "Definitions",
   addSheet: "Add sheet",
