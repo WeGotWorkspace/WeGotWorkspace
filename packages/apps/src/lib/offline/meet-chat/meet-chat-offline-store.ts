@@ -30,6 +30,7 @@ import {
   meetChatMessagesTable,
 } from "@/lib/offline/meet-chat/meet-chat-schema";
 import { rememberOfflineMeetChatUsername } from "@/lib/offline/core/offline-session";
+import { takeExitChatDeletes } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
 
 export {
   enqueueOutboxMutation,
@@ -228,32 +229,6 @@ export async function enqueueChatDelete(
     payload: JSON.stringify(payload),
   });
   return { serverDeleteQueued: true };
-}
-
-/**
- * Queue a delete that is being sent right now, online. A delete sent as the
- * page unloads (`keepalive`) never sees its answer: the row lets the next
- * flush replay it, and a delete of a gone message counts as done. Unlike
- * `enqueueChatDelete` it keeps the message's other queued rows. Returns the
- * row id; the caller drops the row once the server answered.
- */
-export async function enqueueInFlightChatDelete(
-  username: string,
-  payload: MeetChatDeleteOutboxPayload,
-): Promise<string> {
-  const id = crypto.randomUUID();
-  await enqueueOutboxMutation(username, {
-    id,
-    domain: MEET_CHAT_DOMAIN,
-    op: "delete",
-    payload: JSON.stringify(payload),
-  });
-  return id;
-}
-
-/** Drop one queued chat row by id (a write the server has answered). */
-export async function removeQueuedChatRow(username: string, rowId: string): Promise<void> {
-  await removeOutboxMutation(username, rowId);
 }
 
 /**
@@ -574,9 +549,33 @@ function parseJsonMeta<T>(value: string | undefined): T | undefined {
 }
 
 /** Cache snapshot for offline mount; null until a live bootstrap has been cached. */
+/**
+ * Deletes the last page sent as it was left (`meet-chat-exit-deletes.ts`):
+ * mark each message deleted and queue its delete, as an offline delete does.
+ * The replay of a delete that did reach the server finds the message gone,
+ * which counts as done.
+ */
+async function applyExitChatDeletes(username: string): Promise<void> {
+  for (const messageId of takeExitChatDeletes(username)) {
+    const existing = await getCachedChatMessage(username, messageId);
+    const { serverDeleteQueued } = await enqueueChatDelete(username, { messageId });
+    if (!serverDeleteQueued) {
+      await removeChatMessageFromCache(username, messageId);
+      continue;
+    }
+    if (!existing || existing.deletedAt) continue;
+    await upsertChatMessageInCache(
+      username,
+      { ...existing, body: "", deletedAt: Date.now(), previews: [], mentions: [] },
+      true,
+    );
+  }
+}
+
 export async function readMeetChatBootstrapFromCache(
   username: string,
 ): Promise<MeetChatCachedBootstrap | null> {
+  await applyExitChatDeletes(username);
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
   const session = await readMirrorSession<WorkspaceSession>(db, META_SESSION);
   const rtc = await readMirrorSession<MeetRtcSettings>(db, META_RTC);

@@ -238,8 +238,11 @@ export function wrapMeetChatOperationsWithMesh(
       : undefined,
     deleteMessage: operations.deleteMessage
       ? async (messageId, opts) => {
-          const prior = await port.resolveMessage(messageId);
+          // Read the message first, but start the delete before awaiting it: on
+          // page exit the request must leave before any IndexedDB read settles.
+          const priorRead = port.resolveMessage(messageId);
           await operations.deleteMessage!(messageId, opts);
+          const prior = await priorRead;
           if (prior) {
             send(prior.channelId, {
               v: 1,

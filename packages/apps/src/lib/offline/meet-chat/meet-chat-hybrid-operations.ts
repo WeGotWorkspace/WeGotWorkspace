@@ -48,7 +48,6 @@ import {
 } from "@/lib/offline/meet-chat/meet-chat-read-marker";
 import {
   enqueueChatDelete,
-  enqueueInFlightChatDelete,
   enqueueChatEdit,
   enqueueChatReactionToggle,
   enqueueChatReadMarker,
@@ -59,7 +58,6 @@ import {
   readMeetChatBootstrapFromCache,
   removeChatChannelFromCache,
   removeChatMessageFromCache,
-  removeQueuedChatRow,
   uiChatMessageForCache,
   upsertChatChannelInCache,
   upsertChatMessageInCache,
@@ -73,6 +71,8 @@ import {
   type MeetChatOutboxFlushResult,
 } from "@/lib/offline/meet-chat/meet-chat-outbox-flush";
 import { readOfflineMeetChatUsername } from "@/lib/offline/core/offline-session";
+import { rememberExitChatDelete } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
+import { pageIsExiting } from "@/lib/page-exit";
 import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
 
 export type MeetChatAuthor = {
@@ -339,6 +339,18 @@ export function createHybridMeetChatOperations(
       return writeMessage(messageId, () => patchChatMessage(messageId, { body }), queueEdit);
     },
     deleteMessage: async (messageId, opts) => {
+      // Leaving the page (#1794): the request goes out before any IndexedDB read
+      // or lock wait, and the delete is remembered synchronously for the next
+      // page (`meet-chat-exit-deletes.ts`). A reload served from the service
+      // worker replaces this page before those reads settle. A delete held in
+      // the Undo window is of a message the server has: the caller cancels a
+      // queued send at once instead.
+      let exitRequest: Promise<void> | null = null;
+      if (pageIsExiting() && readBrowserOnline() && !opts?.signal?.aborted) {
+        exitRequest = deleteChatMessage(messageId, opts);
+        exitRequest.catch(() => undefined);
+        rememberExitChatDelete(username, messageId);
+      }
       const existing = await getCachedChatMessage(username, messageId);
       const tombstone: ChatMessage | undefined = existing
         ? { ...existing, body: "", deletedAt: Date.now(), previews: [], mentions: [] }
@@ -356,36 +368,23 @@ export function createHybridMeetChatOperations(
         if (tombstone) await upsertChatMessageInCache(username, tombstone, true);
         notifyMeetChatCacheChanged(username);
       };
-      if (await queueUnderLock(messageId, queueDelete)) return;
-      throwIfAborted(opts?.signal);
-      // The request goes first: on page exit (`keepalive`) it must leave before
-      // the page does, and its answer never arrives. Meanwhile the message is
-      // marked deleted and the delete queued, so the reloaded page shows it
-      // deleted at once instead of after the paced inbound pull, and the next
-      // flush replays the delete if it never reached the server.
-      const request = deleteChatMessage(messageId, opts);
-      request.catch(() => undefined);
-      const inFlightRowId = await enqueueInFlightChatDelete(username, { messageId });
-      if (tombstone) await upsertChatMessageInCache(username, tombstone, false);
+      if (!exitRequest && (await queueUnderLock(messageId, queueDelete))) return;
       try {
-        await request;
+        throwIfAborted(opts?.signal);
+        await (exitRequest ?? deleteChatMessage(messageId, opts));
+        if (tombstone) await upsertChatMessageInCache(username, tombstone, false);
+        notifyMeetChatCacheChanged(username);
+        await runner.flush();
       } catch (error) {
-        await removeQueuedChatRow(username, inFlightRowId);
         if (isMeetChatGone(error)) {
           await removeChatMessageFromCache(username, messageId);
           return;
         }
         if (!shouldQueueChatWrite(error, opts?.signal)) {
-          // Refused or undone: the message is back as it was.
-          if (existing) await upsertChatMessageInCache(username, existing, false);
           rethrowUnlessOfflineQueue(error, opts?.signal);
         }
         await queueDelete();
-        return;
       }
-      await removeQueuedChatRow(username, inFlightRowId);
-      notifyMeetChatCacheChanged(username);
-      await runner.flush();
     },
     react: async (messageId, emoji) => {
       const existing = await getCachedChatMessage(username, messageId);
