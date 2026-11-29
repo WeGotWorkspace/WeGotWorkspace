@@ -20,6 +20,11 @@ import {
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { NoticeBar, type Notice } from "@/notice-bar/src/notice-bar";
+
+/** Spec decision 11: v1 is built for ~250k cells; it warns from ~150k. */
+const SIZE_WARN_CELLS = 150_000;
+const SIZE_LIMIT_CELLS = 250_000;
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { Button, IconButton } from "@/button/src/button";
@@ -308,6 +313,28 @@ export function SheetsWorkspace({
     else comments.startDraft(anchor, activeCellLabel);
     setCommentsOpen(true);
   };
+  // Spec §2 / decision 11: v1 saves the whole state, so big books warn before they stop saving.
+  const cells = useMemo(
+    () =>
+      ids.reduce((sum, id) => {
+        const sheetView = book.view(id);
+        return sum + (sheetView ? sheetView.rowIds.length * sheetView.colIds.length : 0);
+      }, 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes on each doc edit.
+    [book, version],
+  );
+  const sizeNotice: Notice | null =
+    cells >= SIZE_WARN_CELLS
+      ? {
+          id: "sheets:size",
+          tone: cells >= SIZE_LIMIT_CELLS ? "error" : "info",
+          title:
+            cells >= SIZE_LIMIT_CELLS
+              ? labels.sizeOverLimit(cells.toLocaleString())
+              : labels.sizeLarge(cells.toLocaleString()),
+        }
+      : null;
+
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
   const toast = useAppToast();
@@ -551,6 +578,7 @@ export function SheetsWorkspace({
               onKeyDownCapture={onEditorKeyDown}
             >
               {notice}
+              <NoticeBar label={labels.sizeNoticeRegion} notices={[sizeNotice]} />
               <div className={cn("sheets-workspace__body", viewSource && "is-source")}>
                 {viewSource ? (
                   <SheetsSourcePane

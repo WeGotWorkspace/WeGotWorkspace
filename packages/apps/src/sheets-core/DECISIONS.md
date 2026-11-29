@@ -449,5 +449,20 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   `prijs` → the A1 range over the data rows (not `B:B`). Import Excel `@col`/`[@col]` →
   `@ref`; any other `@` (implicit intersection) keeps the value with `source_formula` and is
   in the import report.
-- **Known:** the code names the errors `#CYCLE` and `#VALUE`; the spec says `#CIRC!` and
-  `#VALUE!`. Not changed here.
+- **Error names:** the engine keeps its short codes (`#CYCLE`, `#VALUE`); a cell shows the
+  spec's spelling (`#CIRC!`, `#VALUE!`, `#NAME?`, `#REF!`, `#DIV/0!`) via `errorText`.
+
+## View rights, toasts with Undo, size warning (2026-11-29, Wouter asked)
+
+- **View and comment shares are read-only**, locked while the rights load (as Docs). Every
+  grid write path refuses with "You can view this spreadsheet, not edit it." (typing, paste,
+  cut, fill, insert, delete, move, resize, freeze); the context menu keeps Copy; Add row,
+  Add column and the fill handle are gone. Sheets cannot be added, edited, moved or deleted;
+  column settings, rename and source editing are off; the definitions page is a disabled
+  fieldset. The format bar keeps only the comment button (Docs' comment-only bar).
+- **Toasts with Undo** (the suite's `useAppToast`) for delete rows/columns, clear (2+
+  cells), paste, fill and delete sheet. The grid hands the message to the app instead of
+  its live region (the toast is announced). Undo takes back exactly that step: after any
+  later edit of mine, the toast's Undo does nothing, so it never undoes something else.
+- **Size:** from 150,000 cells a notice says it may stop saving above about 250,000; from
+  250,000 the notice is an error. Cells = rows × columns over all sheets.

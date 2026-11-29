@@ -20,7 +20,7 @@ import { Plus } from "lucide-react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
-import { formatValue } from "./format-value";
+import { errorText, formatValue } from "./format-value";
 import type { ValueSource } from "../engine/host";
 import type { CellStyle, Workbook } from "../model/view";
 import {
@@ -280,7 +280,7 @@ function showValue(value: Value, col: Parameters<typeof formatValue>[1]): string
 
 function valueToString(value: Value | undefined): string {
   if (value === undefined) return "";
-  if (isCellError(value)) return `${value}!`;
+  if (isCellError(value)) return errorText(value);
   return String(value);
 }
 

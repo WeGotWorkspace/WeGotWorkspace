@@ -38,6 +38,11 @@ export const sheetsLabels = {
   renameSpreadsheetConfirm: "Rename",
   settingsToggle: "Settings panel",
   moreActions: "More actions",
+  sizeNoticeRegion: "About this spreadsheet",
+  sizeLarge: (cells: string) =>
+    `This spreadsheet has ${cells} cells. Above about 250,000 cells it may stop saving; move sheets into a new spreadsheet before then.`,
+  sizeOverLimit: (cells: string) =>
+    `This spreadsheet has ${cells} cells, more than Sheets can save reliably (about 250,000). Move sheets into a new spreadsheet.`,
   sheetDeleted: (name: string) => `Deleted sheet ${name}`,
   shortcutsToggle: "Keyboard shortcuts",
   shortcutsTitle: "Keyboard shortcuts",

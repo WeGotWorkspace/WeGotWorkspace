@@ -40,9 +40,16 @@ function digits(col: FormatColumn): {
   return out;
 }
 
+/**
+ * How an error shows in a cell (spec §8.7, Excel's spelling): the engine's codes stay short
+ * (`#CYCLE`), the cell says `#CIRC!`, `#VALUE!`, `#NAME?`.
+ */
+const ERROR_TEXT: Record<string, string> = { "#CYCLE": "#CIRC!", "#NAME": "#NAME?" };
+export const errorText = (code: string): string => ERROR_TEXT[code] ?? `${code}!`;
+
 /** Spec §6: Intl formatting from the column's options. Never changes the stored value. */
 export function formatValue(value: Value, col: FormatColumn): string {
-  if (isCellError(value)) return `${value}!`;
+  if (isCellError(value)) return errorText(value);
   if (col.type === "currency" || col.type === "percent" || col.type === "number") {
     if (typeof value !== "number") return String(value);
     const d = digits(col);
