@@ -526,6 +526,30 @@
   touch-action: none;
 }
 
+/* The active cell's dropdown in a column with allowed values. */
+.sx-cell-list {
+  position: absolute;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sx-muted);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sx-cell-list:hover {
+  color: var(--sx-fg);
+}
+
+.sx-cell-list svg {
+  width: 14px;
+  height: 14px;
+}
+
 .sx-fill-handle::before {
   /* A bigger hit area than the dot, more so for fingers. */
   content: "";

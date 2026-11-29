@@ -16,7 +16,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -36,7 +36,7 @@ import { useSheetData, type SheetRow, type ValueLookup } from "./use-sheet-data"
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
 import { NameBox, WidthDialog } from "./a11y-parts";
 import { GridScrollbars } from "./grid-scrollbars";
-import { validationProblem } from "../model/validate";
+import { listValues, validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { ContextMenu, type MenuItem } from "./context-menu";
 import { fillSeries } from "./fill";
@@ -50,6 +50,7 @@ import {
   segments,
   signatureAt,
   suggest,
+  valueSuggestions,
   wantsRef,
   wholeColumnWhereValue,
   type RefResolver,
@@ -190,6 +191,8 @@ type EditState = {
   pickAnchor: Cell | null;
   pickCursor: Cell | null;
   source: "cell" | "bar";
+  /** The draft when the allowed-values list was asked for (dropdown, ⌥↓): all values show until it changes. */
+  listFrom?: string | null;
 };
 
 type Drag =
@@ -1044,11 +1047,17 @@ export function SheetGrid({
   );
 
   const startEdit = useCallback(
-    (mode: EditState["mode"], initial?: string, source: EditState["source"] = "cell") => {
+    (
+      mode: EditState["mode"],
+      initial?: string,
+      source: EditState["source"] = "cell",
+      listAll = false,
+    ) => {
       if (blockedWrite()) return;
       const { r, c } = selRef.current.active;
       if (!rows[r] || !columns[c]) return;
       const draft = initial ?? fileFormAt(r, c);
+      const values = listAll ? listValues(columns[c]?.validate?.list, defs) : null;
       scrollIntoView({ r, c });
       setEdit({
         r,
@@ -1060,12 +1069,14 @@ export function SheetGrid({
         pickAnchor: null,
         pickCursor: null,
         source,
+        listFrom: values ? draft : null,
       });
       setAcDismissed(null);
-      setAcIndex(0);
+      // The dropdown opens on the cell's own value.
+      setAcIndex(values ? Math.max(0, values.indexOf(draft)) : 0);
       caretSync.current = true;
     },
-    [rows, columns, fileFormAt, scrollIntoView],
+    [rows, columns, defs, fileFormAt, scrollIntoView],
   );
 
   const commit = useCallback(
@@ -1188,6 +1199,11 @@ export function SheetGrid({
   const highlights = useMemo(() => refHighlights(segs), [segs]);
   const suggestions = useMemo(() => {
     if (!edit || edit.draft === acDismissed) return null;
+    // A column with allowed values completes plain values from that list.
+    const values = edit.draft.startsWith("=")
+      ? null
+      : listValues(columns[edit.c]?.validate?.list, defs);
+    if (values) return valueSuggestions(edit.draft, values, edit.listFrom === edit.draft);
     return suggest(edit.draft, edit.caret, columns, defs);
   }, [edit, acDismissed, columns, defs]);
   const sigHelp = useMemo(() => (edit ? signatureAt(edit.draft, edit.caret) : null), [edit]);
@@ -1228,17 +1244,24 @@ export function SheetGrid({
   );
 
   const acceptSuggestion = useCallback(
-    (index: number) => {
+    (index: number, moveDir: Dir | null = null) => {
       const e = editRef.current;
       const s = suggestions;
       const item = s?.items[index];
       if (!e || !s || !item) return;
+      if (item.kind === "value") {
+        // An allowed value is the whole cell: choosing it saves, as a dropdown does.
+        editRef.current = { ...e, draft: item.insert };
+        setAcIndex(0);
+        commit(moveDir);
+        return;
+      }
       const next = insertAt(e.draft, e.caret, s.token.length, item.insert);
       caretSync.current = true;
       setEdit({ ...e, draft: next.draft, caret: next.caret, picked: 0 });
       setAcIndex(0);
     },
-    [suggestions],
+    [suggestions, commit],
   );
 
   // ---- mutations -------------------------------------------------------------
@@ -1954,6 +1977,12 @@ export function SheetGrid({
     }
     if (dir) {
       e.preventDefault();
+      if (e.altKey && dir === "down" && !mod && !e.shiftKey) {
+        // ⌥↓ opens the cell's allowed values, as the dropdown does.
+        if (listValues(columns[s.active.c]?.validate?.list, defs))
+          startEdit("edit", undefined, "cell", true);
+        return;
+      }
       if (e.altKey) return;
       let next: Selection;
       if (mod && e.shiftKey) next = extendToEdge(s, dir, bounds, isEmpty);
@@ -2093,6 +2122,19 @@ export function SheetGrid({
   };
 
   const editKey = (e: KeyboardEvent<HTMLInputElement>, cur: EditState) => {
+    if (
+      e.key === "ArrowDown" &&
+      e.altKey &&
+      !e.shiftKey &&
+      !modKey(e) &&
+      !cur.draft.startsWith("=") &&
+      listValues(columns[cur.c]?.validate?.list, defs)
+    ) {
+      e.preventDefault();
+      setAcDismissed(null);
+      setEdit({ ...cur, listFrom: cur.draft });
+      return;
+    }
     const ac = suggestions;
     if (ac && ac.items.length > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -2106,7 +2148,10 @@ export function SheetGrid({
       }
       if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && (!ac.passive || acPicked)) {
         e.preventDefault();
-        acceptSuggestion(Math.min(acIndex, ac.items.length - 1));
+        acceptSuggestion(
+          Math.min(acIndex, ac.items.length - 1),
+          e.key === "Tab" ? (e.shiftKey ? "left" : "right") : "down",
+        );
         return;
       }
       if (e.key === "Escape") {
@@ -3193,6 +3238,35 @@ export function SheetGrid({
       items.push(
         <div key="active" className="sx-o sx-o-active" data-testid="active-outline" style={a} />,
       );
+    // A column with allowed values: a dropdown on the active cell lists them.
+    if (
+      a &&
+      !edit &&
+      !readOnly &&
+      a.width >= 48 &&
+      listValues(columns[active.c]?.validate?.list, defs)
+    )
+      items.push(
+        <button
+          key="list"
+          type="button"
+          tabIndex={-1}
+          className="sx-cell-list"
+          data-testid="cell-list-button"
+          aria-label="Show allowed values"
+          title={`Show allowed values (${isMac ? "⌥↓" : "Alt+↓"})`}
+          style={{
+            left: a.left + a.width - 22,
+            top: a.top,
+            height: a.height,
+          }}
+          onPointerDown={stopGrid}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => startEdit("edit", undefined, "cell", true)}
+        >
+          <ChevronDown aria-hidden />
+        </button>,
+      );
     if (ants) {
       const b = box(ants);
       if (b)
@@ -3364,7 +3438,13 @@ export function SheetGrid({
   const optionLabel = (item: Suggestion) => (
     <span
       className={`sx-option-label ${
-        item.kind === "fn" ? "sx-t-fn" : item.kind === "def" ? "sx-t-name" : "sx-t-ref"
+        item.kind === "fn"
+          ? "sx-t-fn"
+          : item.kind === "def"
+            ? "sx-t-name"
+            : item.kind === "value"
+              ? ""
+              : "sx-t-ref"
       }`}
       style={item.kind === "col" ? { color: REF_COLORS[acRefColor(item.insert)] } : undefined}
     >
@@ -4012,9 +4092,11 @@ export function SheetGrid({
                 className="sx-option"
                 onClick={() => acceptSuggestion(i)}
               >
-                <span className="sx-option-kind">
-                  {item.kind === "fn" ? "fx" : item.kind === "col" ? "col" : "name"}
-                </span>
+                {item.kind === "value" ? null : (
+                  <span className="sx-option-kind">
+                    {item.kind === "fn" ? "fx" : item.kind === "col" ? "col" : "name"}
+                  </span>
+                )}
                 {optionLabel(item)}
                 <span className="sx-option-detail">{item.detail}</span>
               </div>

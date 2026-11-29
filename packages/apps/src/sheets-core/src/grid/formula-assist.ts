@@ -257,11 +257,40 @@ export function insertAt(
 }
 
 export type Suggestion = {
-  kind: "fn" | "col" | "def";
+  kind: "fn" | "col" | "def" | "value";
   label: string;
   insert: string;
   detail: string;
 };
+
+/**
+ * A column's allowed values (validate.list) while typing a plain value: the ones that start
+ * with the draft first, then the ones that contain it. `all` (the cell's dropdown, ⌥↓) lists
+ * every value. An empty draft shows them all, passively: Enter still saves the empty cell.
+ */
+export function valueSuggestions(
+  draft: string,
+  values: readonly string[],
+  all = false,
+): Suggestions | null {
+  if (draft.startsWith("=")) return null;
+  const lower = draft.trim().toLowerCase();
+  const unique = [...new Set(values)];
+  const items = (
+    all || !lower
+      ? unique
+      : [
+          ...unique.filter((v) => v.toLowerCase().startsWith(lower)),
+          ...unique.filter(
+            (v) => !v.toLowerCase().startsWith(lower) && v.toLowerCase().includes(lower),
+          ),
+        ]
+  )
+    .slice(0, 100)
+    .map((value) => ({ kind: "value" as const, label: value, insert: value, detail: "" }));
+  if (!all && items.length === 1 && items[0]?.insert === draft) return null;
+  return items.length ? { token: draft, items, passive: !all && !lower } : null;
+}
 
 /** The identifier being typed just before the caret, if any. */
 export function tokenBeforeCaret(draft: string, caret: number): string | null {

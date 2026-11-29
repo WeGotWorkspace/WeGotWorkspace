@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggest } from "./formula-assist";
+import { suggest, valueSuggestions } from "./formula-assist";
 
 const columns = [{ ref: "prijs" }, { ref: "groep", name: "Groep" }];
 const defs = {
@@ -29,5 +29,34 @@ describe("suggest: definitions", () => {
 
   it("does not match the list name as a key further in", () => {
     expect(labels("=zuivelx")).toEqual([]);
+  });
+});
+
+describe("valueSuggestions", () => {
+  const values = ["groente", "zuivel", "bakkerij", "dranken"];
+  const shown = (draft: string, all = false) =>
+    valueSuggestions(draft, values, all)?.items.map((item) => item.label) ?? null;
+
+  it("puts values that start with the draft before values that contain it", () => {
+    expect(shown("e")).toEqual(["groente", "zuivel", "bakkerij", "dranken"]);
+    expect(shown("ker")).toEqual(["bakkerij"]);
+    expect(shown("Dr")).toEqual(["dranken"]);
+  });
+
+  it("shows every value for an empty draft, passively", () => {
+    const s = valueSuggestions("", values);
+    expect(s?.items).toHaveLength(4);
+    expect(s?.passive).toBe(true);
+  });
+
+  it("lists every value when asked for, even for a finished value", () => {
+    expect(shown("zuivel")).toBeNull();
+    expect(shown("zuivel", true)).toEqual(values);
+    expect(valueSuggestions("zuivel", values, true)?.passive).toBe(false);
+  });
+
+  it("leaves formulas and unmatched text alone", () => {
+    expect(shown("=SU")).toBeNull();
+    expect(shown("xyz")).toBeNull();
   });
 });

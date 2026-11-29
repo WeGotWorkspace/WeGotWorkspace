@@ -47,7 +47,7 @@ export function validationProblem(
 }
 
 /** The values a `list` allows: an array, or a def by name (a mapping's keys, a list's items). */
-function listValues(
+export function listValues(
   list: ColumnValidation["list"],
   defs: Record<string, unknown>,
 ): string[] | null {

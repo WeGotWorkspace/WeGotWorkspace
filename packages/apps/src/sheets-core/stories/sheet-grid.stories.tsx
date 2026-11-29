@@ -201,6 +201,60 @@ export const FormulaAutocomplete: Story = {
   },
 };
 
+const LIST_SEED = `---
+ycsv_version: 1
+name: Boodschappen
+columns:
+  - ref: product
+    type: string
+  - ref: categorie
+    type: string
+    validate:
+      list: [groente, zuivel, bakkerij]
+---
+product,categorie
+Appels,groente
+Kaas,zuivel
+Brood,
+`;
+
+/** A column with allowed values: the cell's dropdown, ⌥↓, and typing completes from the list. */
+export const AllowedValuesDropdown: Story = {
+  args: { seed: LIST_SEED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await clickCell(canvasElement, 2, 1);
+    await userEvent.click(await canvas.findByTestId("cell-list-button"));
+    const list = await canvas.findByTestId("autocomplete");
+    await expect(
+      within(list)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["groente", "zuivel", "bakkerij"]);
+    await userEvent.click(within(list).getByRole("option", { name: "bakkerij" }));
+    await expectCellText(canvasElement, 2, 1, "bakkerij");
+
+    await clickCell(canvasElement, 0, 1);
+    await userEvent.keyboard("{Enter}");
+    const input = await canvas.findByTestId("cell-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "zu");
+    const typed = await canvas.findByTestId("autocomplete");
+    await expect(within(typed).getAllByRole("option")).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await expectCellText(canvasElement, 0, 1, "zuivel");
+
+    await clickCell(canvasElement, 1, 1);
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    const opened = await canvas.findByTestId("autocomplete");
+    await expect(within(opened).getByRole("option", { selected: true })).toHaveTextContent(
+      "zuivel",
+    );
+    await userEvent.keyboard("{Escape}{Escape}");
+    await expectCellText(canvasElement, 1, 1, "zuivel");
+  },
+};
+
 /** Spike 6 item 3: drag the fill handle down; a number series continues. */
 export const FillHandle: Story = {
   args: { seed: bigSeed(40) },
