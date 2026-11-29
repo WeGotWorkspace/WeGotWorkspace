@@ -1,5 +1,18 @@
-import { registerCollabDocumentShape } from "@/lib/collab/collab-document-shape";
+import {
+  registerCollabDocumentShape,
+  type CollabDocumentShape,
+} from "@/lib/collab/collab-document-shape";
 import { YCSV_SHAPE_ID, isYcsvEmpty, readYcsv, recognisesYcsv, seedYcsv } from "./shape";
+
+/** The `ycsv` shape: `.ycsv` files and plain `.csv` (spec §2.4), both edited in Sheets. */
+export const ycsvShape: CollabDocumentShape = {
+  id: YCSV_SHAPE_ID,
+  recognises: recognisesYcsv,
+  isEmpty: isYcsvEmpty,
+  read: readYcsv,
+  seed: (target, text, { origin, salt }) => seedYcsv(target, text, { origin, salt }),
+  compressSidecar: true,
+};
 
 let registered = false;
 
@@ -11,12 +24,5 @@ let registered = false;
 export function registerYcsvShape(): void {
   if (registered) return;
   registered = true;
-  registerCollabDocumentShape({
-    id: YCSV_SHAPE_ID,
-    recognises: recognisesYcsv,
-    isEmpty: isYcsvEmpty,
-    read: readYcsv,
-    seed: (target, text, { origin, salt }) => seedYcsv(target, text, { origin, salt }),
-    compressSidecar: true,
-  });
+  registerCollabDocumentShape(ycsvShape);
 }

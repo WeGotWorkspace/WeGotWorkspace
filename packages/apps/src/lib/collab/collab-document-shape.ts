@@ -54,3 +54,45 @@ export function collabShapeOf(doc: Y.Doc): CollabDocumentShape | null {
   }
   return null;
 }
+
+/**
+ * A shape by file extension, loaded on first use. The offline layer (pin hydrate, offline
+ * reads, the background save of offline edits) runs where the app that owns the file may not
+ * be loaded yet; it asks here by path, so a `.ycsv` is never read or seeded as editor text.
+ * An entry point provides the loaders (`src/provide-collab-content-codec.ts`).
+ */
+export type CollabDocumentShapeProvider = {
+  id: string;
+  extensions: readonly string[];
+  load: () => Promise<CollabDocumentShape>;
+};
+
+const providers = new Map<string, CollabDocumentShapeProvider>();
+
+export function provideCollabDocumentShape(provider: CollabDocumentShapeProvider): void {
+  for (const extension of provider.extensions) providers.set(extension.toLowerCase(), provider);
+}
+
+function providerForPath(path: string | null | undefined): CollabDocumentShapeProvider | null {
+  const name = (path ?? "").trim().replace(/\/+$/, "").split("/").pop() ?? "";
+  if (!name.includes(".")) return null;
+  return providers.get((name.split(".").pop() ?? "").toLowerCase()) ?? null;
+}
+
+/** The shape id a file's extension names (`ycsv` for `.ycsv` and `.csv`), without loading it. */
+export function collabShapeIdForPath(path: string | null | undefined): string | undefined {
+  return providerForPath(path)?.id;
+}
+
+/** The shape for a file, registered on first load; null for an editor (Docs/Notes) file. */
+export async function loadCollabShapeForPath(
+  path: string | null | undefined,
+): Promise<CollabDocumentShape | null> {
+  const provider = providerForPath(path);
+  if (!provider) return null;
+  const known = shapes.get(provider.id);
+  if (known) return known;
+  const shape = await provider.load();
+  registerCollabDocumentShape(shape);
+  return shape;
+}

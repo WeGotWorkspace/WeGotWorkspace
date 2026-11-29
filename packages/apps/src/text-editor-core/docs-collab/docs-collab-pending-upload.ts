@@ -4,7 +4,11 @@ import { wgwEnsureFreshAccessToken } from "@/lib/api/wgw/http";
 import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import { collabDatabaseHasPendingSave } from "@/lib/offline/core/offline-wipe";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
-import { collabDocumentShapeById, collabShapeOf } from "@/lib/collab/collab-document-shape";
+import {
+  collabDocumentShapeById,
+  collabShapeOf,
+  loadCollabShapeForPath,
+} from "@/lib/collab/collab-document-shape";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import { isTextFieldsDoc, readTextFields, TEXT_FIELDS_SHAPE } from "./docs-collab-text-fields";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
@@ -72,7 +76,12 @@ async function uploadPendingCollabRoom({
       // editor fragment: reading the fragment would save empty notes.
       const textFields = urls.documentShape === TEXT_FIELDS_SHAPE || isTextFieldsDoc(ydoc);
       // A registered shape (Sheets: YCSV) reads its own file text.
-      const shape = collabDocumentShapeById(urls.documentShape) ?? collabShapeOf(ydoc);
+      // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
+      // editor text would save an empty file.
+      const shape =
+        collabDocumentShapeById(urls.documentShape) ??
+        (await loadCollabShapeForPath(room)) ??
+        collabShapeOf(ydoc);
       const read = () =>
         textFields
           ? readTextFields(ydoc).description

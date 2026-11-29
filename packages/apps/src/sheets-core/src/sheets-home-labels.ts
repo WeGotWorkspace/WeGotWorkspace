@@ -14,7 +14,8 @@ export const sheetsHomeLabels = {
   homeLoading: "Loading spreadsheets…",
   homeLoadError: "Could not load spreadsheets.",
   homeNotAvailableOffline: "This spreadsheet is not available offline.",
-  homeNotSyncedOfflineHint: "Sheets does not work offline yet.",
+  homeNotSyncedOfflineHint:
+    "Open Sheets once while you're online. After that it works offline too.",
   homeNewDocument: "New spreadsheet",
   homeCreateError: "Could not create a new spreadsheet.",
   homeAllDocs: "All spreadsheets",

@@ -14,9 +14,13 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use League\Flysystem\Filesystem;
+use League\Flysystem\Local\FallbackMimeTypeDetector;
 use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use League\Flysystem\Visibility;
+use League\MimeTypeDetection\FinfoMimeTypeDetector;
+use League\MimeTypeDetection\GeneratedExtensionToMimeTypeMap;
+use League\MimeTypeDetection\OverridingExtensionToMimeTypeMap;
 
 /**
  * Feeds RequestTimings (#2244): database time from query and commit events,
@@ -55,7 +59,7 @@ final class RequestTimingServiceProvider extends ServiceProvider
             $config['directory_visibility'] ?? $config['visibility'] ?? Visibility::PRIVATE,
         );
         $links = ($config['links'] ?? null) === 'skip' ? LocalAdapter::SKIP_LINKS : LocalAdapter::DISALLOW_LINKS;
-        $adapter = new LocalAdapter($config['root'], $visibility, $config['lock'] ?? LOCK_EX, $links);
+        $adapter = new LocalAdapter($config['root'], $visibility, $config['lock'] ?? LOCK_EX, $links, self::mimeTypes());
 
         $flysystem = new Filesystem(new TimedFilesystemAdapter($adapter, $timings), array_intersect_key($config, array_flip([
             'directory_visibility',
@@ -67,5 +71,20 @@ final class RequestTimingServiceProvider extends ServiceProvider
         ])));
 
         return new LocalFilesystemAdapter($flysystem, $adapter, $config);
+    }
+
+    /**
+     * Flysystem's detector, knowing the suite's own formats. finfo calls a YCSV file plain
+     * text, which sends it to the extension map; without `ycsv` there the lookup fails and
+     * every read that asks for the type (download, content, previews) answers 404.
+     */
+    public static function mimeTypes(): FallbackMimeTypeDetector
+    {
+        // Flysystem's own default (finfo, then the extension when finfo is inconclusive), with more extensions.
+        return new FallbackMimeTypeDetector(new FinfoMimeTypeDetector('', new OverridingExtensionToMimeTypeMap(
+            new GeneratedExtensionToMimeTypeMap,
+            // Sheets: CSV with YAML frontmatter (docs/architecture/ycsv-spec.md).
+            ['ycsv' => 'text/csv'],
+        )));
     }
 }

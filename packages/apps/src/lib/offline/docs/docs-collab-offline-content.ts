@@ -1,16 +1,21 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
+import { loadCollabShapeForPath, markCollabShapeDoc } from "@/lib/collab/collab-document-shape";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { docsCollabReadNames, docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import { collabDocumentFormat, isYDocEmpty } from "@/lib/collab/docs-collab-utils";
 
 async function readCollabRoomContent(roomKey: string, apiPath: string): Promise<string | null> {
   const ydoc = new Y.Doc();
+  // A spreadsheet reads back as its file text, not as editor text.
+  const shape = await loadCollabShapeForPath(apiPath).catch(() => null);
+  if (shape) markCollabShapeDoc(ydoc, shape);
   const persistence = new IndexeddbPersistence(roomKey, ydoc);
   try {
     await persistence.whenSynced;
     if (isYDocEmpty(ydoc)) return null;
+    if (shape) return shape.read(ydoc);
     const format = collabDocumentFormat(apiPath);
     const { readContentFromYDoc } = await loadCollabContentCodec();
     return readContentFromYDoc(ydoc, format);

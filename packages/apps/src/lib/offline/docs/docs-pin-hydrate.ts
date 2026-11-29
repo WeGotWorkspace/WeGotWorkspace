@@ -1,6 +1,7 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
+import { loadCollabShapeForPath, markCollabShapeDoc } from "@/lib/collab/collab-document-shape";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { wgwApiBaseUrl, wgwEnsureFreshAccessToken } from "@/lib/api/wgw/http";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
@@ -46,6 +47,8 @@ export async function seedEmptyDocsCollabOffline(apiPath: string): Promise<void>
   const room = docsCollabRoomKey(apiPath);
   if (!isDocsCollabEditablePath(room)) return;
 
+  // A spreadsheet starts empty and is seeded by Sheets when opened (a new spreadsheet).
+  if (await loadCollabShapeForPath(room)) return;
   const documentFormat = collabDocumentFormat(room);
   const { applyContentSeedToYDoc } = await loadCollabContentCodec();
   const database = await resolveDocsCollabDatabase(room);
@@ -89,9 +92,14 @@ export async function hydrateDocsCollabForOffline({
 
   const urls = buildDocsCollabUrlsForPath(room);
   const documentFormat = collabDocumentFormat(room);
-  const { applyContentSeedToYDoc } = await loadCollabContentCodec();
+  // A spreadsheet (`.ycsv`/`.csv`) is seeded as its workbook roots, as Sheets does when it joins.
+  const shape = await loadCollabShapeForPath(room);
+  const { applyContentSeedToYDoc } = shape
+    ? { applyContentSeedToYDoc: null }
+    : await loadCollabContentCodec();
   const database = await resolveDocsCollabDatabase(room);
   const ydoc = new Y.Doc();
+  if (shape) markCollabShapeDoc(ydoc, shape);
   const persistence = new IndexeddbPersistence(database.name, ydoc);
 
   try {
@@ -138,7 +146,10 @@ export async function hydrateDocsCollabForOffline({
           if (shouldWrite && !shouldWrite()) return;
         }
         rememberSidecarEtag(room, null);
-        if (markdown && isYDocEmpty(ydoc)) applyContentSeedToYDoc(ydoc, markdown, documentFormat);
+        if (markdown && isYDocEmpty(ydoc)) {
+          if (shape) shape.seed(ydoc, markdown, { origin: SERVER_ORIGIN });
+          else applyContentSeedToYDoc?.(ydoc, markdown, documentFormat);
+        }
       }
     } else if (isYDocEmpty(ydoc)) {
       throw new Error("Go online once to download this document for offline use.");
