@@ -11053,6 +11053,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a separate session for an installed web app from a copied refresh cookie
+         * @description iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description No usable refresh cookie. The response expires wgw_refresh. */
+                401: {
+                    headers: {
+                        /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many forks from this client (10 per minute). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {

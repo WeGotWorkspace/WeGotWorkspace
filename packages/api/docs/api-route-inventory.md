@@ -8,6 +8,7 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 |-------|--------|-------|
 | `POST /api/v1/auth/token` | guest | Issue bearer token. Sets the HttpOnly `wgw_refresh` cookie. JSON has no `refresh_token`. |
 | `POST /api/v1/auth/refresh` | guest | Rotate the access token from the `wgw_refresh` cookie. No request body. A 401 clears the cookie. |
+| `POST /api/v1/auth/fork` | guest | Fork the `wgw_refresh` cookie into an own session for an installed web app. No request body. |
 | `POST /api/v1/auth/revoke` | guest | Revoke the bearer and the `wgw_refresh` cookie. No request body. |
 | `GET /api/v1/me` | user | Current principal. |
 | `GET /api/v1/health` | guest | Liveness. |

@@ -138,6 +138,7 @@ final class OwnershipRegistry
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',

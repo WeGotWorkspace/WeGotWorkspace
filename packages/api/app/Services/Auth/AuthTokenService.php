@@ -111,6 +111,41 @@ final class AuthTokenService
     }
 
     /**
+     * New sign-in session for an installed web app, forked from the session
+     * whose refresh token its cookie jar copied (RefreshTokenRepository::forkable).
+     *
+     * @return array{
+     *   access_token: string,
+     *   refresh_token: string,
+     *   token_type: string,
+     *   expires_in: int,
+     *   refresh_expires_in: int,
+     *   role: 'guest'|'user'|'admin',
+     *   username: string
+     * }
+     */
+    public function fork(string $refreshToken): array
+    {
+        if ($refreshToken === '') {
+            throw new ApiHttpException(400, 'refresh_token is required.', 'bad_request');
+        }
+        if ($this->jwtConfig->signingConfig() === null) {
+            throw new ApiHttpException(503, 'JWT key configuration missing.', 'config_error');
+        }
+
+        $parent = $this->refreshTokens->forkable($refreshToken);
+        if ($parent === null) {
+            throw new ApiHttpException(401, 'Invalid refresh token.', 'unauthorized');
+        }
+        $username = $parent['username'];
+        $this->requireEnabled($username);
+        $role = $this->roleFor($username);
+        $forked = $this->refreshTokens->issueForked($username, $role, $parent['family_id'], $parent['epoch']);
+
+        return $this->tokenResponse($username, $role, $forked);
+    }
+
+    /**
      * @param  array{username: string, role: 'guest'|'user'|'admin', sid?: string}  $principal
      */
     public function revoke(?array $principal, ?string $bearerToken, ?string $refreshToken): void
