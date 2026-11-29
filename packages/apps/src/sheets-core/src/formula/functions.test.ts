@@ -139,6 +139,32 @@ describe("dates from functions stay on their day", () => {
   });
 });
 
+describe("dates are serial numbers inside a formula (§7.6)", () => {
+  it("date cells subtract, compare and feed MIN and MAX", () => {
+    expect(value("=MAX(producten!Datum)-MIN(producten!Datum)")).toBe(85);
+    expect(value("=producten!Datum1>producten!Datum2")).toBe(true);
+    expect(value("=producten!Datum3=DATE(2026,1,5)")).toBe(true);
+    expect(value("=YEAR(producten!Datum1)")).toBe(2026);
+  });
+
+  it("a date result stays a date: functions, MIN/MAX, a date plus days", () => {
+    expect(value("=MIN(producten!Datum)")).toBe("2026-01-05");
+    expect(value("=producten!Datum3+7")).toBe("2026-01-12");
+    expect(value("=EOMONTH(producten!Datum3,0)+1")).toBe("2026-02-01");
+    expect(value("=IF(TRUE(),producten!Datum2,0)")).toBe("2026-02-01");
+  });
+
+  it("days and counts stay numbers", () => {
+    expect(value("=DAYS(producten!Datum1,producten!Datum3)")).toBe(85);
+    expect(value("=NETWORKDAYS(producten!Datum3,producten!Datum1)")).toBe(62);
+    expect(value("=COUNT(producten!Datum)")).toBe(4);
+  });
+
+  it("times are fractions of a day", () => {
+    expect(value("=TIME(9,30,0)*24")).toBe(9.5);
+  });
+});
+
 describe("HYPERLINK (§8.10)", () => {
   it("shows the label, else the address", () => {
     expect(value('=HYPERLINK("https://example.org/","Voorbeeld")')).toBe("Voorbeeld");

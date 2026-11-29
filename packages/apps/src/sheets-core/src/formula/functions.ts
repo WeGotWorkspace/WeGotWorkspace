@@ -70,6 +70,8 @@ function hyperlink(args: unknown[]): Scalar {
 const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 const TIME = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
 const DAY_MS = 86_400_000;
+/** Days from 1899-12-30 to 1970-01-01: serial 25569 is the Unix epoch. */
+const EPOCH = 25_569;
 
 type Parts = { y: number; mo: number; d: number; h: number; mi: number; s: number };
 
@@ -77,7 +79,7 @@ type Parts = { y: number; mo: number; d: number; h: number; mi: number; s: numbe
 function dateParts(value: unknown): Parts | null {
   if (typeof value === "number") {
     // Serial: days since 1899-12-30, the time of day as the fraction.
-    const ms = Math.round((value - 25_569) * DAY_MS);
+    const ms = Math.round((value - EPOCH) * DAY_MS);
     const at = new Date(ms);
     return {
       y: at.getUTCFullYear(),
@@ -214,13 +216,54 @@ export function prepareArgs(fn: string, args: unknown[]): unknown[] {
   return CRITERIA.has(fn) ? args.map(boolText) : args;
 }
 
+// --- Dates as serial numbers (§7.6) -------------------------------------------------------
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function partsSerial(p: Parts): number {
+  return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) / DAY_MS + EPOCH;
+}
+
 /**
- * A `Date` formulajs returns as the ISO text date cells keep (§7.6), in local time: its
- * dates are local midnights, which `toISOString()` moved to the day before east of UTC.
+ * A cell as a formula sees it: ISO date, datetime or time text (how date cells are kept)
+ * becomes its serial number, so dates add, subtract and compare (`MAX(datum)-MIN(datum)`).
  */
-export function localIso(date: Date, withTime: boolean): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  if (!withTime) return day;
-  return `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+export function formulaValue<T>(value: T): T | number {
+  if (typeof value !== "string" || value.length < 5 || value.length > 19) return value;
+  const iso = ISO.exec(value);
+  if (iso) {
+    const [, y, mo, d, h = "0", mi = "0", s = "0"] = iso;
+    return partsSerial({ y: +y!, mo: +mo!, d: +d!, h: +h, mi: +mi, s: +s });
+  }
+  const time = TIME.exec(value);
+  if (time) {
+    const [, h, mi, s = "0"] = time;
+    return (+h! * 3600 + +mi! * 60 + +s) / 86_400;
+  }
+  return value;
+}
+
+/**
+ * A `Date` formulajs returns, as a serial. Its dates are local midnights (`toISOString()`
+ * put them a day early east of UTC); only `NOW` keeps the time of day.
+ */
+export function dateSerial(date: Date, withTime: boolean): number {
+  const p: Parts = {
+    y: date.getFullYear(),
+    mo: date.getMonth() + 1,
+    d: date.getDate(),
+    h: withTime ? date.getHours() : 0,
+    mi: withTime ? date.getMinutes() : 0,
+    s: withTime ? date.getSeconds() : 0,
+  };
+  return partsSerial(p);
+}
+
+/** A serial as the ISO text a date cell keeps: a date, a datetime, or a time below 1. */
+export function serialText(serial: number): string {
+  const p = dateParts(serial)!;
+  const time = `${pad2(p.h)}:${pad2(p.mi)}:${pad2(p.s)}`;
+  if (serial >= 0 && serial < 1) return time;
+  const day = `${p.y}-${pad2(p.mo)}-${pad2(p.d)}`;
+  return p.h === 0 && p.mi === 0 && p.s === 0 ? day : `${day}T${time}`;
 }

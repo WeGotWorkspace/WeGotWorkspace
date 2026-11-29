@@ -1,6 +1,13 @@
 import * as formulajs from "@formulajs/formulajs";
 import type { Node } from "./ast";
-import { OWN_FUNCTIONS, localIso, ownText, prepareArgs } from "./functions";
+import {
+  OWN_FUNCTIONS,
+  dateSerial,
+  formulaValue,
+  ownText,
+  prepareArgs,
+  serialText,
+} from "./functions";
 
 export type CellError = "#SYNTAX" | "#REF" | "#NAME" | "#CYCLE" | "#VALUE" | "#DIV/0";
 export type Value = number | string | boolean | CellError;
@@ -175,7 +182,7 @@ function callFunction(fn: string, args: unknown[]): Value {
     if (result instanceof Error) return "#VALUE";
     if (result instanceof Date) {
       if (Number.isNaN(result.getTime())) return "#VALUE";
-      return localIso(result, fn === "NOW");
+      return dateSerial(result, fn === "NOW");
     }
     if (typeof result === "number" || typeof result === "string" || typeof result === "boolean") {
       if (isCellError(result)) return result;
@@ -195,13 +202,13 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
     case "ref": {
       const scope = scopeOf(ctx, node.sheet);
       if (!scope || (node.sheet !== undefined && !scope.isColumn(node.col))) return "#REF";
-      return scope.cell(node.col, node.row);
+      return formulaValue(scope.cell(node.col, node.row));
     }
     case "this": {
       const scope = scopeOf(ctx, node.sheet);
       if (!scope || !scope.isColumn(node.col)) return "#REF";
       const row = hereRow(ctx, scope);
-      return row === undefined ? "#REF" : scope.cell(node.col, row);
+      return row === undefined ? "#REF" : formulaValue(scope.cell(node.col, row));
     }
     case "name":
       if (node.path === "#REF!") return "#REF";
@@ -225,7 +232,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
         for (const col of cols) {
           const value = scope.cell(col, rowId);
           if (isCellError(value)) return value;
-          values.push(value);
+          values.push(formulaValue(value));
         }
       }
       if (cols.length > 1) rangeWidth.set(values, cols.length);
@@ -285,8 +292,74 @@ function concatText(value: Value): string {
   return String(value);
 }
 
+/** Functions whose result is a date (formulajs hands back a `Date`). */
+const DATE_FNS = new Set(["DATE", "TODAY", "NOW", "EDATE", "EOMONTH", "WORKDAY", "DATEVALUE"]);
+/** Functions that hand back one of their arguments: a date when that argument is one. */
+const PICK_FNS = new Set(["MIN", "MAX", "MEDIAN", "IF", "IFERROR", "IFNA", "IFS", "CHOOSE"]);
+
+const isDateText = (value: Value): boolean =>
+  typeof value === "string" && typeof formulaValue(value) === "number";
+
+/** The first filled cell of a range, as stored. */
+function firstOfRange(node: Extract<Node, { k: "range" }>, ctx: EvalCtx): Value | undefined {
+  const scope = scopeOf(ctx, node.sheet);
+  if (!scope) return undefined;
+  const here = node.from === "@" ? hereRow(ctx, scope) : undefined;
+  const rows = rowsBetween(scope.rowOrder, scope.rowIndex, node.from, node.to, here) ?? [];
+  const cols = columnsBetween(scope.colOrder, node.col, node.col2) ?? [];
+  for (const row of rows)
+    for (const col of cols) {
+      const value = scope.cell(col, row);
+      if (value !== "") return value;
+    }
+  return undefined;
+}
+
+/**
+ * Whether a formula's result is a date, as Excel would format it: a date function, a date
+ * cell, a date plus or minus days, or MIN/MAX/IF… of dates. A date minus a date is days.
+ */
+function isDateExpr(node: Node, ctx: EvalCtx): boolean {
+  switch (node.k) {
+    case "ref":
+    case "this": {
+      const scope = scopeOf(ctx, node.sheet);
+      if (!scope) return false;
+      const row = node.k === "ref" ? node.row : hereRow(ctx, scope);
+      return row !== undefined && isDateText(scope.cell(node.col, row));
+    }
+    case "range": {
+      const first = firstOfRange(node, ctx);
+      return first !== undefined && isDateText(first);
+    }
+    case "name":
+      if (!node.path.includes(".") && ctx.isColumn(node.path))
+        return isDateExpr({ k: "range", col: node.path, from: "*", to: "*" }, ctx);
+      return false;
+    case "call":
+      if (DATE_FNS.has(node.fn)) return true;
+      if (node.fn === "XLOOKUP" && node.args[2]) return isDateExpr(node.args[2], ctx);
+      if (node.fn === "INDEX" && node.args[0]) return isDateExpr(node.args[0], ctx);
+      if (!PICK_FNS.has(node.fn)) return false;
+      // IF's condition never makes the result a date.
+      return (node.fn === "IF" ? node.args.slice(1) : node.args).some((arg) =>
+        isDateExpr(arg, ctx),
+      );
+    case "bin":
+      if (node.op === "+") return isDateExpr(node.l, ctx) !== isDateExpr(node.r, ctx);
+      if (node.op === "-") return isDateExpr(node.l, ctx) && !isDateExpr(node.r, ctx);
+      return false;
+    default:
+      return false;
+  }
+}
+
 export function evalNode(node: Node, ctx: EvalCtx): Value {
   const value = evalAny(node, ctx);
   if (Array.isArray(value)) return "#VALUE";
+  // Dates count as serials inside the formula (§7.6); a date result is kept as ISO text,
+  // like a typed date cell.
+  if (typeof value === "number" && Number.isFinite(value) && isDateExpr(node, ctx))
+    return serialText(value);
   return value;
 }

@@ -1,5 +1,6 @@
 import type { ColumnType } from "../ycsv/types";
 import { isCellError, type Value } from "../formula/eval";
+import { serialText } from "../formula/functions";
 
 const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
 let formatMisses = 0;
@@ -77,10 +78,12 @@ export function formatValue(value: Value, col: FormatColumn): string {
   }
   if (col.type === "date" || col.type === "datetime" || col.type === "time") {
     if (typeof value === "boolean") return String(value);
+    // A serial (a formula such as `=46027` or `=@datum*1`) shows as the date it is (§7.6).
+    const text = typeof value === "number" ? serialText(value) : value;
     const date =
-      col.type === "time" && typeof value === "string" && /^\d{1,2}:\d{2}/.test(value)
-        ? new Date(`1970-01-01T${value}`)
-        : new Date(value);
+      col.type === "time" && /^\d{1,2}:\d{2}/.test(text)
+        ? new Date(`1970-01-01T${text}`)
+        : new Date(text);
     if (Number.isNaN(date.getTime())) return String(value);
     const dateStyle = col.type === "time" ? undefined : (col.dateStyle ?? "short");
     const timeStyle = col.type === "date" ? undefined : (col.timeStyle ?? "short");
