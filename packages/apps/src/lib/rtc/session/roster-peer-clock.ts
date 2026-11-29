@@ -1,3 +1,5 @@
+import type { RtcLinkState } from "@/lib/rtc/types";
+
 /**
  * How long a rostered peer may hold a room at the fast poll without a link.
  * A peer that can never link (a page that closed without its leave beacon, or
@@ -5,6 +7,14 @@
  * the connecting cadence until the server times it out, or forever (#2156).
  */
 export const UNLINKED_PEER_FAST_WINDOW_MS = 20_000;
+
+/**
+ * How long a dial may ride the signaling lane (#2419, #2460). A healthy dial
+ * links in a few seconds; a peer that has not linked by then, or whose link
+ * failed, polls at the fast cadence but from the background budget, so a stale
+ * roster entry cannot push a room past the host's per-IP limit.
+ */
+export const LANE_DIAL_MS = 6_000;
 
 /**
  * Remembers when each rostered peer appeared and when a link to it last
@@ -55,6 +65,21 @@ export class RosterPeerClock {
       return false;
     }
     return this.unlinkedForMs(peerId, false) < UNLINKED_PEER_FAST_WINDOW_MS;
+  }
+
+  /**
+   * True while a dial is fresh enough for the signaling lane: unlinked for less
+   * than `LANE_DIAL_MS`, and its link has not failed or closed. A rejoin or a
+   * dropped link starts a fresh dial.
+   */
+  isFreshDial(peerId: string, linkedNow: boolean, state: RtcLinkState | null): boolean {
+    if (linkedNow) {
+      this.unlinkedForMs(peerId, true);
+      return false;
+    }
+    const waited = this.unlinkedForMs(peerId, false);
+    if (state === "failed" || state === "closed") return false;
+    return waited < LANE_DIAL_MS;
   }
 
   /**

@@ -511,6 +511,8 @@ export class RtcPeerMesh {
       hidden: this.visibility?.getState() === "hidden",
       peerConnectionCount: this.peers.size,
       isDialing: (peerId, linkedNow) => this.rosterClock.isDialing(peerId, linkedNow),
+      isFreshDial: (peerId, linkedNow, state) =>
+        this.rosterClock.isFreshDial(peerId, linkedNow, state),
       linkedElsewhere: this.options.linkedElsewhere,
     };
   }

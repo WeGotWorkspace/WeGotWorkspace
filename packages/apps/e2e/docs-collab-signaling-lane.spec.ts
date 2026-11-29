@@ -5,8 +5,9 @@
 // the data channel took 7 to 8 s to open. The lane lets them through, and the
 // governor never goes into debt, so the first minute stays under the 60 requests
 // per IP the host allows. `docs-collab-doorbell` neither waits for a controlling
-// worker nor fails at 7 to 8 s.
-import { expect, test, type Page } from "./helpers/live-test";
+// worker nor fails at 7 to 8 s. A peer that died without its leave stays on the
+// roster; its dial rides the lane only while fresh, or the first minute overshoots.
+import { expect, test, type Browser, type Page } from "./helpers/live-test";
 import { openUser, OWNER, putDoc, removeQuietly, TEAMMATE } from "./helpers/docs-matrix";
 import { docsUrlForFile } from "./helpers/docs-live";
 import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
@@ -60,15 +61,21 @@ async function editorText(page: Page): Promise<string> {
   });
 }
 
-test("a second peer connects to a settled collab room within 4 s and stays under 60 requests", async ({
-  browser,
-}) => {
+/**
+ * The owner sits in a settled room; the teammate opens the doc and must link
+ * within 4 s, and keep its first minute under the host's per-IP limit. With
+ * `stale`, a third peer (the owner's phone) was in the room and died without its
+ * leave, so the teammate also finds a roster entry that never answers (#2460).
+ */
+async function joinSettledRoom(browser: Browser, stale: boolean): Promise<void> {
   const stamp = Date.now();
   const apiPath = `/groups/team/e2e-signaling-lane-${stamp}.md`;
   const owner = await openUser(browser, OWNER);
   const teammate = await openUser(browser, TEAMMATE);
+  const phone = stale ? await openUser(browser, OWNER) : null;
   try {
     for (const context of [owner, teammate]) await context.addInitScript(spyOnMesh);
+    await teammate.addInitScript(() => {});
     const a = await owner.newPage();
     const b = await teammate.newPage();
     const meter = new TrafficMeter(teammate);
@@ -79,7 +86,23 @@ test("a second peer connects to a settled collab room within 4 s and stays under
     await putDoc(OWNER, apiPath, "# Lane\n\nShared intro.\n");
     await a.goto(docsUrlForFile(apiPath));
     await expect(a.locator(".ProseMirror")).toContainText("Shared intro.", { timeout: 30_000 });
-    // Alone: the owner's room settles behind the doorbell.
+
+    if (phone) {
+      // The phone is in the Team's presence room, not in this document's room.
+      await phone.addInitScript(spyOnMesh);
+      const c = await phone.newPage();
+      await workerControls(c);
+      await expect
+        .poll(() => meshOpen(c), { timeout: 30_000, message: "the phone links to the owner" })
+        .toBeGreaterThan(0);
+      // The phone dies: no leave reaches the server, so it stays on the roster.
+      await phone.route("**/participants/**", (route) =>
+        route.request().method() === "DELETE" ? route.abort() : route.fallback(),
+      );
+      await phone.setOffline(true);
+      await phone.close();
+    }
+    // The owner's room settles behind the doorbell.
     await a.waitForTimeout(5_000);
 
     meter.start();
@@ -101,7 +124,7 @@ test("a second peer connects to a settled collab room within 4 s and stays under
       .toContain(line);
 
     await b.waitForTimeout(Math.max(0, 62_000 - (Date.now() - opened)));
-    const report = meter.report("docs-collab-signaling-lane");
+    const report = meter.report(`docs-collab-signaling-lane${stale ? "-stale" : ""}`);
     const timeline = report.timeline as [number, string, string][];
     const polls = timeline.filter(
       ([, tab, group]) => tab === "sw" && /^GET \/rooms\/\{id\}\/events/.test(group),
@@ -111,6 +134,18 @@ test("a second peer connects to a settled collab room within 4 s and stays under
     expect(timeline.filter(([at]) => at < 60).length).toBeLessThan(PER_MINUTE);
   } finally {
     await removeQuietly(OWNER, [apiPath]);
-    await Promise.all([owner.close(), teammate.close()]);
+    await Promise.all([owner.close(), teammate.close(), phone?.close()]);
   }
+}
+
+test("a second peer connects to a settled collab room within 4 s and stays under 60 requests", async ({
+  browser,
+}) => {
+  await joinSettledRoom(browser, false);
+});
+
+test("a stale peer on the roster does not slow the join or push it past 60 requests", async ({
+  browser,
+}) => {
+  await joinSettledRoom(browser, true);
 });
