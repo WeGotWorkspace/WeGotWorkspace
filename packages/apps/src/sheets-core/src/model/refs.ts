@@ -45,9 +45,12 @@ function isCall(spans: Span[], i: number): boolean {
 function sheetPart(span: Ident): { sheet: string; rest: string } | null {
   const bang = span.v.indexOf("!");
   if (bang < 0) return null;
+  // A quoted sheet or a quoted column: the column part as written (quotes, row, marks).
   const rest = span.quotedSheet
     ? span.raw.slice(span.raw.lastIndexOf("!") + 1)
-    : span.v.slice(bang + 1);
+    : span.quoted
+      ? span.raw.slice(span.raw.indexOf("!") + 1)
+      : span.v.slice(bang + 1);
   return { sheet: span.v.slice(0, bang), rest };
 }
 

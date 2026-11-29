@@ -36,8 +36,10 @@ function matchLabel(
   const ranked = cols
     .map((col, index) => ({ col, index, label: labelOf(col) }))
     .sort((a, b) => b.label.length - a.label.length);
+  const lower = ident.toLowerCase();
   for (const item of ranked) {
-    if (!item.label || !ident.startsWith(item.label)) continue;
+    // §4.4 H3: refs compare case-insensitively; the column's own spelling is written.
+    if (!item.label || !lower.startsWith(item.label.toLowerCase())) continue;
     const rest = ident.slice(item.label.length);
     if (!/^\d+$/.test(rest)) continue;
     return rowRef(item.col, Number(rest), rowIds);
@@ -64,7 +66,8 @@ export function refsThatMustBeQuoted(refs: string[]): Set<string> {
   const present = refs.filter((ref) => ref !== "");
   const quoted = new Set<string>();
   for (const ref of present) {
-    if (!BARE_REF.test(ref)) {
+    // §4.4 H2: bare only when an identifier that does not end in a digit (`kw1` → `'kw1'3`).
+    if (!BARE_REF.test(ref) || /\d$/.test(ref)) {
       quoted.add(ref);
       continue;
     }
@@ -170,21 +173,35 @@ export function toIdForm(
   rowIndex?: ReadonlyMap<string, number>,
 ): string {
   void rowIndex;
-  const short = collapseColumnRanges(src, (ref) => cols.some((col) => col.ref === ref));
+  // §4.4 H3: a ref finds its column whatever its case; the id form keeps the column's spelling.
+  const byLower = new Map<string, string>();
+  for (const col of cols) if (col.ref) byLower.set(col.ref.toLowerCase(), col.ref);
+  const canon = (name: string) => byLower.get(name.toLowerCase());
+  const short = collapseColumnRanges(src, (ref) => canon(ref) !== undefined);
   return rewrite(short, (span, call) => {
     if (call) return span.raw;
     if (span.quoted) {
+      const name = canon(span.v) ?? span.v;
       const suffix = span.suffix ?? "";
-      if (!/^\d+$/.test(suffix)) return span.raw;
+      if (!/^\d+$/.test(suffix)) return name === span.v ? span.raw : quoteRef(name) + suffix;
       const rowNumber = Number(suffix);
       if (rowNumber < 1 || rowNumber > rowIds.length) return "#REF!";
-      return `${quoteRef(span.v)}@${rowIds[rowNumber - 1]}`;
+      return `${quoteRef(name)}@${rowIds[rowNumber - 1]}`;
     }
-    if (span.v.includes(".") || span.v.includes("@")) return span.raw;
+    if (span.v.includes(".")) return span.raw;
+    if (span.v.includes("@")) {
+      // `@prijs` / `@$prijs` (this row): the name after the marks, in its own spelling.
+      const here = /^@(\$?)(.+)$/.exec(span.v);
+      const name = here ? canon(here[2] as string) : undefined;
+      return here && name ? `@${here[1]}${name}` : span.raw;
+    }
     const marks = splitFileMarks(span.v);
     const v = marks.plain;
     // Digits inside the column name are not a row suffix. q1 is the column.
-    if (cols.some((col) => col.ref === v) || !/\d/.test(v)) return span.raw;
+    const column = canon(v);
+    if (column !== undefined)
+      return column === v ? span.raw : `${marks.colAbs ? "$" : ""}${column}`;
+    if (!/\d/.test(v)) return span.raw;
     const byRef = matchLabel(v, cols, rowIds, (col) => col.ref);
     if (byRef) return withIdMarks(byRef, marks);
     const byHeader = matchLabel(v, cols, rowIds, (col) =>

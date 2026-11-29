@@ -48,7 +48,7 @@ describe("A1 → YCSV (import)", () => {
   });
   test("refs that are not identifiers, or clash with a prefix, are quoted", () => {
     expect(t("D2").text).toBe("'Prijs incl. BTW'1");
-    expect(t("E2+F2").text).toBe("'q'1+q11");
+    expect(t("E2+F2").text).toBe("'q'1+'q1'1"); // §4.4 H2: ends in a digit
   });
   test("cross-sheet refs use the sheet ref", () => {
     expect(t("'Mijn blad'!B2").text).toBe("mijn_blad!b1");

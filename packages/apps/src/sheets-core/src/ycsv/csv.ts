@@ -79,8 +79,8 @@ export function parseCsv(text: string, delimiter: CsvDelimiter = ","): string[][
   return rows.map((entry) => (entry.length === 1 && entry[0] === "" ? [] : entry));
 }
 
-/** Writers quote a cell holding a line that is exactly `---` (§2), so naive splitters still work. */
-const SEPARATOR_LINE = /(^|\n)---(\r?\n|$)/;
+/** Writers quote a cell holding a separator line, `---` plus optional spaces or tabs (§2), as readers split there. */
+const SEPARATOR_LINE = /(^|\n)---[ \t]*(\r?\n|$)/;
 
 function escapeField(value: string, delimiter: string): string {
   if (

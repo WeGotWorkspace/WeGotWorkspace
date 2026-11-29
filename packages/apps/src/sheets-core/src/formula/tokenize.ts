@@ -19,6 +19,8 @@ export type Span =
 const IDENT =
   /(?:[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*!)?@?\$?[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(\$\d+)?(@\$?[A-Za-z0-9_]+)?(\.[A-Za-z0-9_\u00C0-\u024F]+)?/y;
 
+const SHEET_BANG = /^([A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)!'/;
+
 function isDigit(char: string | undefined): boolean {
   return char !== undefined && char >= "0" && char <= "9";
 }
@@ -58,6 +60,18 @@ function readQuotedIdent(
       i += 1;
       // Integration slice: a quoted sheet name, `'Mijn blad'!prijs3`.
       if (src[i] === "!") {
+        // `'Mijn blad'!'Prijs incl'3`: a quoted column on a quoted sheet.
+        if (src[i + 1] === "'") {
+          const column = readQuotedIdent(src, i + 1);
+          if (column.sheet) throw new Error("#SYNTAX");
+          return {
+            v: `${name}!${column.v}`,
+            raw: src.slice(start, column.next),
+            next: column.next,
+            suffix: column.suffix,
+            sheet: true,
+          };
+        }
         IDENT.lastIndex = i + 1;
         const rest = IDENT.exec(src);
         if (!rest || rest.index !== i + 1 || rest[0].includes("!")) throw new Error("#SYNTAX");
@@ -148,6 +162,22 @@ export function scan(src: string): Span[] {
         raw: `@${quoted.raw}`,
         quoted: true,
         suffix: "",
+      });
+      i = quoted.next;
+      continue;
+    }
+    // `p!'Prijs incl'3`: a quoted column on another sheet (file form and id form).
+    const sheetBang = SHEET_BANG.exec(src.slice(i));
+    if (sheetBang) {
+      const sheet = sheetBang[1] as string;
+      const quoted = readQuotedIdent(src, i + sheet.length + 1);
+      if (quoted.sheet) throw new Error("#SYNTAX");
+      spans.push({
+        t: "ident",
+        v: `${sheet}!${quoted.v}`,
+        raw: src.slice(i, quoted.next),
+        quoted: true,
+        suffix: quoted.suffix,
       });
       i = quoted.next;
       continue;
