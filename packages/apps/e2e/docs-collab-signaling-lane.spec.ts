@@ -34,8 +34,7 @@ async function typeAtEnd(page: Page, line: string): Promise<void> {
   await editor.click();
   await page.evaluate(() => {
     const root = document.querySelector(".ProseMirror") as
-      | (HTMLElement & { editor?: { commands: { focus: (at: "end") => boolean } } })
-      | null;
+      (HTMLElement & { editor?: { commands: { focus: (at: "end") => boolean } } }) | null;
     root?.editor?.commands.focus("end");
   });
   await page.keyboard.press("Enter");
