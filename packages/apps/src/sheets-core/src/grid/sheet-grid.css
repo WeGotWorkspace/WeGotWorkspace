@@ -319,7 +319,7 @@
 .sx-colhead.is-whole,
 .sx-rowhead.is-whole {
   background: var(--sx-brand);
-  color: #fff;
+  color: var(--workspace-selected-mark-color);
 }
 
 .sx-colhead.is-sel .sx-colhead-ref {
@@ -327,7 +327,7 @@
 }
 
 .sx-colhead.is-whole .sx-colhead-ref {
-  color: rgb(255 255 255 / 0.8);
+  color: color-mix(in oklab, var(--workspace-selected-mark-color) 80%, transparent);
 }
 
 .sx-resize {
@@ -420,7 +420,7 @@
 
 /* A value that breaks its column's validation: a red corner, the reason in the tooltip. */
 .sx-cell.is-invalid {
-  background-image: linear-gradient(225deg, var(--color-error, #e03131) 0 6px, transparent 6px);
+  background-image: linear-gradient(225deg, var(--color-error) 0 6px, transparent 6px);
 }
 
 .sx-cell.is-error {
@@ -449,7 +449,7 @@
 /* Selected and invalid: the corner stays on top of the wash. */
 .sx-cell.is-invalid[aria-selected="true"]:not(.is-active) {
   background-image:
-    linear-gradient(225deg, var(--color-error, #e03131) 0 6px, transparent 6px),
+    linear-gradient(225deg, var(--color-error) 0 6px, transparent 6px),
     linear-gradient(var(--sx-sel-fill), var(--sx-sel-fill));
 }
 
@@ -515,7 +515,7 @@
   right: -2px;
   font-size: 10px;
   line-height: 14px;
-  color: #fff;
+  color: var(--workspace-selected-mark-color);
   padding: 0 4px;
   border-radius: 3px 3px 0 0;
   white-space: nowrap;
@@ -595,7 +595,7 @@
   background: var(--sx-bg);
   box-shadow:
     0 0 0 2px var(--sx-brand),
-    0 4px 12px rgb(0 0 0 / 0.12);
+    0 4px 12px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
 
 .sx-mirror,
@@ -640,11 +640,11 @@
 }
 
 .sx-t-num {
-  color: color-mix(in oklab, #1c7ed6 70%, var(--workspace-foreground));
+  color: color-mix(in oklab, var(--color-info) 70%, var(--workspace-foreground));
 }
 
 .sx-t-str {
-  color: color-mix(in oklab, #2b8a3e 70%, var(--workspace-foreground));
+  color: color-mix(in oklab, var(--color-success) 70%, var(--workspace-foreground));
 }
 
 .sx-t-op {
@@ -659,7 +659,7 @@
 }
 
 .sx-t-name {
-  color: color-mix(in oklab, #9c36b5 70%, var(--workspace-foreground));
+  color: color-mix(in oklab, var(--color-chart-1) 70%, var(--workspace-foreground));
 }
 
 .sx-popover {
@@ -828,7 +828,7 @@ input.sx-namebox:focus {
 .sx-dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.2);
+  background: color-mix(in oklab, var(--workspace-foreground) 20%, transparent);
   display: grid;
   place-items: center;
   z-index: 50;
@@ -903,7 +903,7 @@ input.sx-namebox:focus {
   border-radius: 50%;
   background: var(--sx-brand);
   border: 2px solid var(--sx-bg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  box-shadow: 0 1px 3px color-mix(in oklab, var(--workspace-foreground) 30%, transparent);
 }
 
 .sx-fill-handle.is-fill-mode {
@@ -933,7 +933,7 @@ input.sx-namebox:focus {
   box-sizing: border-box;
   background: var(--sx-head-bg);
   border-top: 1px solid var(--sx-line-strong);
-  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+  box-shadow: 0 -4px 16px color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
 }
 
 .sx-dock .sx-bar {
@@ -1014,7 +1014,7 @@ input.sx-namebox:focus {
 .sx-dock-btn.is-primary {
   background: var(--sx-brand);
   border-color: var(--sx-brand);
-  color: #fff;
+  color: var(--workspace-selected-mark-color);
 }
 
 /* Variant B callout: the iOS-style edit menu next to the selection. */
@@ -1024,17 +1024,17 @@ input.sx-namebox:focus {
   display: flex;
   border-radius: 0.5rem;
   overflow: hidden;
-  background: #27272a;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  background: var(--workspace-foreground);
+  box-shadow: var(--frost-shadow);
 }
 
 .sx-callout button {
   height: 44px;
   padding: 0 14px;
   border: 0;
-  border-right: 1px solid #3f3f46;
+  border-right: 1px solid color-mix(in oklab, var(--workspace-surface) 20%, transparent);
   background: transparent;
-  color: #fafafa;
+  color: var(--workspace-surface);
   font:
     500 15px system-ui,
     -apple-system,

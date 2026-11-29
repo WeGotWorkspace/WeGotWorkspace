@@ -254,7 +254,7 @@
   width: 0.875rem;
   height: 0.875rem;
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 15%, transparent);
 }
 /* The icon keeps the slot's size; the colour bar sits just under it. */
 .sheets-color-icon {
@@ -273,7 +273,7 @@
   bottom: -4px;
   height: 3px;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
 }
 .sheets-color-icon__bar[data-empty="true"] {
   background: transparent;
