@@ -23,12 +23,24 @@ export function parseFormula(src: string): Node {
   };
 
   const parseCompare = (): Node => {
-    let left = parseAdd();
+    let left = parseConcat();
     for (;;) {
       const token = peek();
       if (!token || token.t !== "op" || !COMPARE.has(token.v)) break;
       const op = eatOp(COMPARE);
-      left = { k: "bin", op, l: left, r: parseAdd() };
+      left = { k: "bin", op, l: left, r: parseConcat() };
+    }
+    return left;
+  };
+
+  // `&` (spec §8.6): looser than + and −, tighter than comparison, as in Excel.
+  const parseConcat = (): Node => {
+    let left = parseAdd();
+    for (;;) {
+      const token = peek();
+      if (!token || token.t !== "op" || token.v !== "&") break;
+      eat();
+      left = { k: "bin", op: "&", l: left, r: parseAdd() };
     }
     return left;
   };

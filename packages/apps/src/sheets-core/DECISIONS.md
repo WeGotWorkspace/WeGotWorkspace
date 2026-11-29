@@ -445,7 +445,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
 - **Code:** the AST has `this` and ranges with `*` (all rows) and `@` (own row) ends; the
   engine turns `@` ends into the cell's own row id when it builds edges, so a same-row range
   is an ordinary one-row range. `SUM(prijs)` stays on the fast aggregate path.
-- **XLSX** (no XLSX code yet): spec Appendix C. Export `@prijs` → the A1 cell of the row,
+- **XLSX** (built 2026-11-29, see below): spec Appendix C. Export `@prijs` → the A1 cell of the row,
   `prijs` → the A1 range over the data rows (not `B:B`). Import Excel `@col`/`[@col]` →
   `@ref`; any other `@` (implicit intersection) keeps the value with `source_formula` and is
   in the import report.
@@ -466,3 +466,41 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   later edit of mine, the toast's Undo does nothing, so it never undoes something else.
 - **Size:** from 150,000 cells a notice says it may stop saving above about 250,000; from
   250,000 the notice is an error. Cells = rows × columns over all sheets.
+
+## Import and export (#2443, #2444; 2026-11-29, Wouter: "ga dat maar bouwen")
+
+- **Libraries:** exceljs 4.4.0 writes XLSX and reads XLSX (it gives freeze, validation,
+  bold and notes without spike 11's raw-XML reader). SheetJS CE 0.20.3 from the SheetJS CDN
+  tarball (npm `xlsx` 0.18.5 has known CVEs) reads ODS, Numbers and old `.xls`. Both load
+  only in a worker that ends after one job.
+- **Import** lives on the Sheets home: "New ▾ → Import Excel, ODS or Numbers file", the
+  same name-and-folder dialog as Docs' Word import, then the new `.ycsv` opens with its
+  import report (shown once, in memory, as Docs). One file at a time.
+- **What is kept:** values, formulas (A1 → column refs with the header offset; a range
+  over every data row becomes the whole column, so new rows count; ranges past the data
+  are clipped), cross-sheet refs, column types from number formats (date, datetime, time,
+  percent, currency, number with decimals), widths, frozen rows/columns, list and
+  number-range validation per column, bold for a whole column, named constants as `defs`,
+  named ranges written out into the formulas. Duplicate headers become `omzet 2`; empty
+  headers take the column letter. Empty rows keep their number.
+- **What the report lists:** notes (Sheets has comments), bold in single cells (cell
+  styles do not reach the file yet), merged cells (split, value in the first cell), hidden
+  sheets (shown), links and mixed styles (plain text), error values and error literals,
+  formulas that cannot be expressed (implicit intersection, structured refs, Google-only
+  functions: value kept, original in `cells.<address>.source_formula`), and every formula
+  whose Sheets result differs from the file's saved value (TODAY/NOW/RAND/OFFSET/INDIRECT
+  are not compared). Numbers files come in as values only, with the hint to export as Excel.
+- **Not yet:** flagging the mismatched cells in the grid until accepted (Appendix C asks for
+  it; the report lists them once). CSV import stays the existing "open a .csv" path.
+- **Limits:** 20 MB file, 250,000 cells (the editor's limit), 8 MiB of YCSV (the save cap).
+- **Export** in the ⋮ menu: the whole spreadsheet as Excel; the open sheet as CSV with
+  comma or with semicolon (Dutch Excel). XLSX formulas carry no cached values and the file
+  asks for a full recalculation on load (Appendix C). Defs are written into the formulas as
+  constants (Excel names cannot hold YCSV defs). CSV: values, canonical numbers, TRUE/FALSE,
+  a BOM (Excel reads UTF-8 only with one), CRLF; a text value starting with `=`, `+`, `-`,
+  `@`, tab or CR gets a leading `'` (formula injection), numbers do not.
+- **Round trip:** `interop/libreoffice.test.ts` imports the spike 11 workbook, exports it,
+  lets LibreOffice recalculate both, and compares every value (skipped without `soffice`).
+- **Audit:** exceljs brings `uuid@8.3.2` (moderate advisory on v3/v5/v6 with a caller's
+  buffer); exceljs only calls `v4()`, so it is not reachable. No override.
+- **`&`** (spec §8.6) was missing from the parser; added (looser than `+`, tighter than `=`).

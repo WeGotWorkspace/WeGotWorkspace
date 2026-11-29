@@ -70,8 +70,11 @@ export function sheetsShortcutGroups(mac = isMac()): ShortcutGroup[] {
       id: "rows",
       title: "Rows and columns",
       rows: [
-        { label: "Insert rows or columns", keys: [`${mod}${alt}=`] },
-        { label: "Delete rows or columns", keys: [`${mod}${alt}-`] },
+        {
+          label: "Insert rows above (columns when whole columns are selected)",
+          keys: [`${mod}${alt}=`],
+        },
+        { label: "Delete rows (columns when whole columns are selected)", keys: [`${mod}${alt}-`] },
         { label: "Move rows up / down", keys: [`${alt}${shift}↑`, `${alt}${shift}↓`] },
         { label: "Move columns left / right", keys: [`${alt}${shift}←`, `${alt}${shift}→`] },
         { label: "Open the cell menu", keys: [`${shift}F10`, "Menu"] },

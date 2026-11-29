@@ -38,6 +38,11 @@ export const sheetsLabels = {
   renameSpreadsheetConfirm: "Rename",
   settingsToggle: "Settings panel",
   moreActions: "More actions",
+  downloadXlsx: "Download as Excel (.xlsx)",
+  downloadCsvComma: "Download sheet as CSV (comma)",
+  downloadCsvSemicolon: "Download sheet as CSV (semicolon, for Dutch Excel)",
+  exportingXlsx: "Preparing the Excel file…",
+  exportFailed: "Could not make the Excel file. Nothing was downloaded.",
   sizeNoticeRegion: "About this spreadsheet",
   sizeLarge: (cells: string) =>
     `This spreadsheet has ${cells} cells. Above about 250,000 cells it may stop saving; move sheets into a new spreadsheet before then.`,

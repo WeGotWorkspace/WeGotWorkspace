@@ -10,6 +10,8 @@ import {
 import {
   ArrowLeft,
   EllipsisVertical,
+  FileDown,
+  FileSpreadsheet,
   Keyboard,
   MessageSquare,
   MessageSquarePlus,
@@ -18,6 +20,9 @@ import {
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
+import { saveBlob } from "@/lib/files/save-blob";
+import { xlsxInWorker } from "@/sheets-core/src/interop/client";
+import { sheetToCsv } from "@/sheets-core/src/interop/export";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar, type Notice } from "@/notice-bar/src/notice-bar";
@@ -354,8 +359,57 @@ export function SheetsWorkspace({
     if (undo.undoStack.length > before) showAction(labels.sheetDeleted(name));
   };
 
+  // Downloads (#2444): the whole workbook as Excel, the open sheet as CSV.
+  const baseName = (fileTitle ?? title).replace(/\.[^.]+$/, "").trim() || labels.untitled;
+  const downloadXlsx = () => {
+    toast.show(labels.exportingXlsx);
+    void xlsxInWorker(doc)
+      .then((bytes) =>
+        saveBlob(
+          new Blob([bytes as BlobPart], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+          `${baseName}.xlsx`,
+        ),
+      )
+      .catch(() => toast.showError(labels.exportFailed));
+  };
+  const downloadCsv = (delimiter: "," | ";") => {
+    if (!activeId) return;
+    const text = sheetToCsv(
+      doc,
+      activeId,
+      (sheetId, ref, rowId) => values.formulaValue(sheetId, ref, rowId),
+      delimiter,
+    );
+    const sheetName = book.view(activeId)?.name ?? "";
+    const suffix = ids.length > 1 && sheetName ? ` - ${sheetName}` : "";
+    saveBlob(new Blob([text], { type: "text/csv;charset=utf-8" }), `${baseName}${suffix}.csv`);
+  };
+
   // Less used header actions sit behind ⋮; the column settings only for a sheet page.
   const moreItems: DropdownMenuEntry[] = [
+    {
+      id: "download-xlsx",
+      label: labels.downloadXlsx,
+      icon: <FileSpreadsheet aria-hidden />,
+      onClick: downloadXlsx,
+    },
+    {
+      id: "download-csv",
+      label: labels.downloadCsvComma,
+      icon: <FileDown aria-hidden />,
+      disabled: page !== "sheet",
+      onClick: () => downloadCsv(","),
+    },
+    {
+      id: "download-csv-semicolon",
+      label: labels.downloadCsvSemicolon,
+      icon: <FileDown aria-hidden />,
+      disabled: page !== "sheet",
+      onClick: () => downloadCsv(";"),
+    },
+    { type: "separator", id: "download-sep" },
     {
       id: "shortcuts",
       label: labels.shortcutsToggle,

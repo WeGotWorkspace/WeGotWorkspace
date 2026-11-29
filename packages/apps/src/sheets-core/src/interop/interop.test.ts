@@ -1,0 +1,238 @@
+import { loadFixture } from "./__tests__/fixtures/load-fixture";
+import { describe, expect, test } from "vitest";
+import * as Y from "yjs";
+import { refsThatMustBeQuoted } from "../model/id-refs";
+import { docToYcsv, textToDoc } from "../model/file";
+import { sheetIds } from "../model/workbook";
+import { InThreadValues } from "../engine/host";
+import { a1ToFileForm, openFormulaToA1, type ImportSheet } from "./a1";
+import { docToXlsx, escapeCsvValue, excelSheetNames, sheetToCsv } from "./export";
+import {
+  canonicalNumber,
+  cellText,
+  convertBook,
+  importSpreadsheet,
+  readXlsx,
+  type ImportReport,
+} from "./import";
+
+const sheet = (over: Partial<ImportSheet> & { refs: string[] }): ImportSheet => ({
+  name: "Blad1",
+  ref: "blad1",
+  header: true,
+  rows: 5,
+  quoted: refsThatMustBeQuoted(over.refs),
+  ...over,
+});
+
+const fixture = loadFixture;
+
+const mismatches = (report: ImportReport) => report.items.filter((i) => i.kind === "mismatch");
+
+describe("A1 → YCSV (import)", () => {
+  const products = sheet({ refs: ["product", "prijs", "aantal", "Prijs incl. BTW", "q", "q1"] });
+  const other = sheet({ name: "Mijn blad", ref: "mijn_blad", refs: ["a", "b"], rows: 3 });
+  const ctx = { sheets: [products, other], self: 0, names: new Map(), row: 2 };
+  const t = (f: string) => a1ToFileForm(f, ctx);
+
+  test("header offset: A1 row 2 is data row 1", () => {
+    expect(t("B2*C2").text).toBe("prijs1*aantal1");
+    expect(t("$B$3+B$4").text).toBe("$prijs$2+prijs$3");
+  });
+  test("a range over every data row is the whole column; a partial range stays", () => {
+    expect(t("SUM(B2:B6)").text).toBe("SUM(prijs)");
+    expect(t("SUM(B2:B100)").text).toBe("SUM(prijs)");
+    expect(t("SUM(B2:B5)").text).toBe("SUM(prijs1:prijs4)");
+    expect(t("SUM(B:B)").text).toBe("SUM(prijs)");
+    expect(t("SUM(B2:C6)").text).toBe("SUM(prijs:aantal)");
+  });
+  test("refs that are not identifiers, or clash with a prefix, are quoted", () => {
+    expect(t("D2").text).toBe("'Prijs incl. BTW'1");
+    expect(t("E2+F2").text).toBe("'q'1+q11");
+  });
+  test("cross-sheet refs use the sheet ref", () => {
+    expect(t("'Mijn blad'!B2").text).toBe("mijn_blad!b1");
+    expect(t("SUM('Mijn blad'!A2:A4)").text).toBe("SUM(mijn_blad!a)");
+  });
+  test("strings, functions and _xlfn are kept", () => {
+    expect(t('IF(B2>1,"B2",_xlfn.IFS(TRUE,1))').text).toBe('IF(prijs1>1,"B2",IFS(TRUE,1))');
+  });
+  test("[@col] is this row; implicit intersection falls back to the value", () => {
+    expect(t("[@prijs]*[@aantal]").text).toBe("@prijs*@aantal");
+    expect(t("@B2:B6").fallback).toBe(true);
+  });
+  test("losses are reported", () => {
+    expect(t("B1").issues[0]?.what).toMatch(/header/);
+    expect(t("B99").text).toBe("#REF!");
+    expect(t("Nope!A2").issues[0]?.what).toMatch(/Nope/);
+  });
+  test("named ranges are written out", () => {
+    const names = new Map([["tarief", "mijn_blad!b1"]]);
+    expect(a1ToFileForm("B2*Tarief", { ...ctx, names }).text).toBe("prijs1*mijn_blad!b1");
+  });
+  test("OpenFormula (ODS) → A1", () => {
+    expect(openFormulaToA1("of:=SUM([.B2:.B6];[$'Mijn blad'.A2])")).toBe(
+      "SUM(B2:B6,'Mijn blad'!A2)",
+    );
+  });
+});
+
+describe("values", () => {
+  test("numbers are canonical, typed-looking text is a literal", () => {
+    expect(canonicalNumber(0.1 + 0.2)).toBe("0.3");
+    expect(canonicalNumber(1e-7)).toBe("0.0000001");
+    expect(cellText("007")).toBe("'007");
+    expect(cellText("=x")).toBe("'=x");
+    expect(cellText("true")).toBe("'true");
+    expect(cellText(new Date(Date.UTC(2026, 0, 5)))).toBe("2026-01-05");
+    expect(cellText(new Date(Date.UTC(1899, 11, 30, 9, 30)))).toBe("09:30:00");
+    expect(cellText({ error: "#N/A" })).toBe("'#N/A");
+  });
+});
+
+describe("export", () => {
+  const TEXT = [
+    "---",
+    "ycsv_version: 1",
+    "defs:",
+    "  btw: 0.21",
+    "sheets:",
+    "  - ref: producten",
+    "    name: Producten",
+    "    header: true",
+    "    columns:",
+    "      - ref: product",
+    "      - ref: prijs",
+    "        type: currency",
+    "        currency: EUR",
+    "      - ref: aantal",
+    "        validate:",
+    "          list: [1, 2, 3]",
+    "      - ref: totaal",
+    "  - ref: overzicht",
+    "    header: true",
+    "    columns:",
+    "      - ref: wat",
+    "      - ref: waarde",
+    "---",
+    "product,prijs,aantal,totaal",
+    "Appels,0.45,6,=@prijs*@aantal",
+    "Brood,2.99,2,=prijs2*aantal2*(1+btw)",
+    "'=hack,1,1,=SUM(prijs)",
+    "---",
+    "wat,waarde",
+    "omzet,=SUM(producten!totaal1:producten!totaal2)",
+    "",
+  ].join("\n");
+
+  test("XLSX: A1 formulas with the header offset, whole columns as data ranges", async () => {
+    const doc = new Y.Doc();
+    textToDoc(TEXT, doc);
+    const { bytes, issues } = await docToXlsx(doc);
+    expect(issues).toEqual([]);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const formulas = book.sheets.map((s) =>
+      s.grid.flat().flatMap((c) => (c?.formula ? [c.formula] : [])),
+    );
+    expect(formulas[0]).toEqual(["B2*C2", "B3*C3*(1+0.21)", "SUM(B2:B4)"]);
+    expect(formulas[1]).toEqual(["SUM(Producten!D2:D3)"]);
+    expect(book.sheets[0]?.grid[3]?.[0]?.value).toBe("=hack");
+    expect(book.sheets[0]?.validations.get("C2")?.type).toBe("list");
+  });
+
+  test("XLSX round trip keeps every formula", async () => {
+    const doc = new Y.Doc();
+    textToDoc(TEXT, doc);
+    const { bytes } = await docToXlsx(doc);
+    const back = convertBook(await readXlsx(bytes.buffer.slice(0) as ArrayBuffer), "x.xlsx");
+    expect(back.text).toContain("=prijs1*aantal1");
+    expect(back.text).toContain("=SUM(prijs)");
+    expect(back.text).toMatch(/=SUM\(producten!totaal1:(producten!)?totaal2\)/);
+    expect(back.text).toContain("'=hack");
+  });
+
+  test("CSV: values, injection escaped, BOM and CRLF", () => {
+    const doc = new Y.Doc();
+    textToDoc(TEXT, doc);
+    const values = new InThreadValues(doc);
+    const first = sheetIds(doc)[0] as string;
+    const csv = sheetToCsv(doc, first, (s, r, row) => values.formulaValue(s, r, row), ";");
+    values.destroy();
+    expect(csv.startsWith("﻿")).toBe(true);
+    expect(csv.slice(1).split("\r\n")).toEqual([
+      "product;prijs;aantal;totaal",
+      "Appels;0.45;6;2.7",
+      "Brood;2.99;2;7.2358",
+      "'=hack;1;1;4.44",
+      "",
+    ]);
+  });
+
+  test("escapeCsvValue", () => {
+    expect(escapeCsvValue("-5")).toBe("-5");
+    expect(escapeCsvValue("-x")).toBe("'-x");
+    expect(escapeCsvValue("@SUM(1)")).toBe("'@SUM(1)");
+    expect(escapeCsvValue("+31 6")).toBe("'+31 6");
+    expect(escapeCsvValue("plain")).toBe("plain");
+  });
+
+  test("Excel sheet names: valid and unique", () => {
+    expect(excelSheetNames(["a/b", "A B", "a b", "x".repeat(40)])).toEqual([
+      "a b",
+      "A B 2",
+      "a b 3",
+      "x".repeat(31),
+    ]);
+  });
+});
+
+describe("spike 11 fixtures", () => {
+  test("LibreOffice XLSX: four sheets, every loss reported, most formulas match", async () => {
+    const { text, report } = await importSpreadsheet(
+      fixture("studio.libreoffice.xlsx"),
+      "studio.xlsx",
+    );
+    expect(report.sheets).toBe(4);
+    expect(report.formulas).toBe(42);
+    // Spike 11 measured 29 of 37 engine values equal to LibreOffice's; the rest are engine gaps.
+    expect(mismatches(report).length).toBeLessThanOrEqual(12);
+    const whats = report.items.map((i) => i.what).join("\n");
+    expect(whats).toMatch(/Merged cells/);
+    expect(whats).toMatch(/Notes are not kept/);
+    expect(whats).toMatch(/hidden sheet/);
+    // Empty rows keep their number (§7.2): the Q1 sheet's second row is empty.
+    expect(text).toContain("---\nOverzicht Q1 2026,\n\nKengetal,Waarde\n");
+    const doc = new Y.Doc();
+    textToDoc(text, doc);
+    expect(docToYcsv(doc)).toBe(text);
+  });
+
+  test("ODS reads the same workbook", async () => {
+    const { report } = await importSpreadsheet(fixture("studio.libreoffice.ods"), "studio.ods");
+    expect(report.sheets).toBe(4);
+    expect(report.formulas).toBe(42);
+    expect(mismatches(report).length).toBeLessThanOrEqual(12);
+  });
+
+  test("Numbers: values only, and the report says how to keep formulas", async () => {
+    const { text, report } = await importSpreadsheet(fixture("native-plain.numbers"), "b.numbers");
+    expect(report.formulas).toBe(0);
+    expect(report.items.some((i) => i.kind === "note" && /Excel/.test(i.what))).toBe(true);
+    expect(text).toContain("Huur,1250.5");
+  });
+
+  test("Google Sheets-only functions keep their value and the original formula", async () => {
+    const { text } = await importSpreadsheet(fixture("google-shape.xlsx"), "g.xlsx");
+    expect(text).toMatch(/source_formula: =IFERROR\(__xludf\.DUMMYFUNCTION/);
+    expect(text).toContain("=SUM(Bedrag1:Bedrag3)");
+  });
+
+  test("refuses what it cannot read", async () => {
+    await expect(importSpreadsheet(new ArrayBuffer(4), "x.docx")).rejects.toMatchObject({
+      code: "unsupported",
+    });
+    await expect(importSpreadsheet(new ArrayBuffer(4), "x.xlsx")).rejects.toMatchObject({
+      code: "unreadable",
+    });
+  });
+});

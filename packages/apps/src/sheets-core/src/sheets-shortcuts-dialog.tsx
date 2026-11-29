@@ -26,6 +26,12 @@ export function SheetsShortcutsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="sheets-shortcuts-dialog"
+        // Radix focuses the first tabbable element: the scrolling list, which then shows its
+        // focus ring as if it were a field. Focus the dialog itself; Tab still reaches the list.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
         onCloseAutoFocus={(event) => {
           if (!onReturnFocus) return;
           event.preventDefault();

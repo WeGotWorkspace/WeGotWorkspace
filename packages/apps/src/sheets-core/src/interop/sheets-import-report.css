@@ -1,0 +1,46 @@
+@import "../../../styles.css" reference;
+
+/* Import report: groups with a serif title, as the shortcuts list; colours from the surface. */
+.sheets-import-report__body {
+  @apply flex max-h-[60vh] flex-col gap-6 overflow-y-auto text-sm outline-none;
+}
+
+.sheets-import-report__title {
+  @apply mb-2 text-lg font-normal;
+  font-family: var(--font-serif);
+}
+
+.sheets-import-report__list {
+  @apply flex list-none flex-col gap-2 p-0;
+}
+
+.sheets-import-report__item {
+  @apply flex flex-col gap-0.5;
+}
+
+.sheets-import-report__cells,
+.sheets-import-report__intro {
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+}
+
+.sheets-import-report__intro {
+  @apply mb-3;
+}
+
+.sheets-import-report__table {
+  @apply w-full border-collapse text-left;
+}
+
+.sheets-import-report__table :is(th, td) {
+  @apply px-2 py-2 align-top;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+
+.sheets-import-report__table th {
+  @apply font-medium;
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+}
+
+.sheets-import-report__table code {
+  @apply break-all text-xs;
+}

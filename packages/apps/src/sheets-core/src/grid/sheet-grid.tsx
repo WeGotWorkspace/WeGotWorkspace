@@ -1789,6 +1789,8 @@ export function SheetGrid({
         {
           id: "insert-rows-above",
           label: `Insert ${plural(rowsN, "row", "rows")} above`,
+          // ⌥⌘= / ⌥⌘− act on rows unless whole columns are selected (onKeyDown).
+          shortcut: `${isMac ? "⌥⌘" : "Ctrl+Alt+"}=`,
           onSelect: () => insertRowsAt(range.r1, rowsN),
         },
         {
@@ -1806,6 +1808,7 @@ export function SheetGrid({
       items.push({
         id: "delete-rows",
         label: `Delete ${plural(rowsN, "row", "rows")}`,
+        shortcut: `${isMac ? "⌥⌘" : "Ctrl+Alt+"}−`,
         onSelect: deleteSelectedRows,
       });
     }
@@ -1814,6 +1817,7 @@ export function SheetGrid({
         {
           id: "insert-cols-left",
           label: `Insert ${plural(colsN, "column", "columns")} left`,
+          shortcut: kind === "col" ? `${isMac ? "⌥⌘" : "Ctrl+Alt+"}=` : undefined,
           onSelect: () => insertColsAt(range.c1, colsN),
         },
         {
@@ -1831,6 +1835,7 @@ export function SheetGrid({
       items.push({
         id: "delete-cols",
         label: `Delete ${plural(colsN, "column", "columns")}`,
+        shortcut: kind === "col" ? `${isMac ? "⌥⌘" : "Ctrl+Alt+"}−` : undefined,
         onSelect: deleteSelectedCols,
       });
     }

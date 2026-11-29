@@ -224,6 +224,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       const right = evalAny(node.r, ctx);
       if (Array.isArray(right)) return "#VALUE";
       if (isCellError(right)) return right;
+      if (node.op === "&") return concatText(left) + concatText(right);
       if ("+-*/^%".includes(node.op)) return arithmetic(node.op, left, right);
       return compare(node.op, left, right);
     }
@@ -254,6 +255,12 @@ function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
     evaluated.push(value);
   }
   return callFunction(fn, evaluated);
+}
+
+/** A value as `&` joins it: TRUE/FALSE in capitals, numbers as written, empty as "". */
+function concatText(value: Value): string {
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  return String(value);
 }
 
 export function evalNode(node: Node, ctx: EvalCtx): Value {

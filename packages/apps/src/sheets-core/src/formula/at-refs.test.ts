@@ -282,3 +282,12 @@ describe("editor", () => {
     expect(wholeColumnWhereValue("=@prijs*2", isColumn)).toBeNull();
   });
 });
+
+describe("& joins text (spec §8.6)", () => {
+  it("joins values, looser than + and tighter than =", () => {
+    const { column } = open(
+      'naam,n,uit\nAppels,2,"=@naam&"" (""&@n+1&"")"""\nPeren,TRUE,"=@naam&@n=""PerenTRUE"""\n',
+    );
+    expect(column("uit")).toEqual(["Appels (3)", true]);
+  });
+});

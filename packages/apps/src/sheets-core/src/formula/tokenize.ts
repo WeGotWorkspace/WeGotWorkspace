@@ -179,7 +179,7 @@ export function scan(src: string): Span[] {
       i += 2;
       continue;
     }
-    if ("+-*/^%=<>:,()".includes(char)) {
+    if ("+-*/^%=<>:,()&".includes(char)) {
       spans.push({ t: "op", v: char, raw: char });
       i += 1;
       continue;

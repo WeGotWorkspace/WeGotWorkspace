@@ -59,6 +59,9 @@ import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-f
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
+import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { ReactNode } from "react";
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/docs-home-workspace.css";
 
@@ -96,6 +99,20 @@ export type DocsHomeWorkspaceProps = {
    * The same home serves both apps; only the kind and the labels differ.
    */
   kind?: FileHomeKind;
+  /**
+   * An app's own file import (Sheets: Excel, ODS, Numbers), through the same name-and-folder
+   * dialog as Docs' Word import. The app owns the picker, the conversion and its dialogs.
+   */
+  fileImport?: FileHomeImport;
+};
+
+export type FileHomeImport = {
+  menuItems: DropdownMenuItemProps[];
+  /** The hidden file input; `onPick` opens the name-and-folder dialog. */
+  picker: (onPick: (files: File[]) => void) => ReactNode;
+  onImportFiles: (entries: DocxImportEntry[]) => void;
+  dialogLabels: { title: string; description: (name: string) => string; confirm: string };
+  dialogs?: ReactNode;
 };
 
 export function DocsHomeWorkspace({
@@ -110,6 +127,7 @@ export function DocsHomeWorkspace({
   labels: labelOverrides,
   className,
   kind = DOCS_HOME_KIND,
+  fileImport,
 }: DocsHomeWorkspaceProps) {
   const labels = mergeDocsLabels(labelOverrides);
   const username = session.user.username ?? "";
@@ -394,7 +412,7 @@ export function DocsHomeWorkspace({
   const createDialog = useDocsHomeCreateDialog({
     username,
     onCreateDocument,
-    onImportWordFiles: importWordFile.importFiles,
+    onImportWordFiles: fileImport?.onImportFiles ?? importWordFile.importFiles,
     browsePathPrefix,
     listingOperations,
     files,
@@ -423,7 +441,7 @@ export function DocsHomeWorkspace({
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}
-            newDocumentMenuItems={importWordFile.menuItems}
+            newDocumentMenuItems={[...importWordFile.menuItems, ...(fileImport?.menuItems ?? [])]}
             session={session}
             onLogout={onLogout}
             primaryItems={primaryItems}
@@ -484,9 +502,12 @@ export function DocsHomeWorkspace({
         operations={listingOperations}
         shareOperations={shareOperations}
         createDialog={createDialog}
+        importLabels={fileImport?.dialogLabels}
       />
       {saveAsMarkdown.dialogs}
       {importWordFile.dialogs}
+      {fileImport?.picker(createDialog.handleImportWordFiles)}
+      {fileImport?.dialogs}
       <WordFilePickerInput
         inputRef={importWordFile.inputRef}
         onPick={createDialog.handleImportWordFiles}

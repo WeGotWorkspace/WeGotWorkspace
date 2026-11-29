@@ -38,6 +38,8 @@ import { sheetsHomeLabels } from "@/sheets-core/src/sheets-home-labels";
 import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsCollabWorkspace } from "@/sheets-core/src/sheets-collab-workspace";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
+import { useSheetsImport } from "@/sheets-core/src/interop/use-sheets-import";
+import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import "@/sheets-core/src/sheets-workspace.css";
 
 const ROUTE = "/sheets" as const;
@@ -142,6 +144,8 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     [navigate, networkOperations, showError],
   );
 
+  const fileImport = useSheetsImport({ enabled: !isGuestSession, create: createSpreadsheet });
+
   // Spec §2.4 "save as .ycsv": a new file next to the CSV, named after it.
   const saveAsYcsv = useCallback(
     (ycsvText: string) => {
@@ -214,6 +218,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
             onOpenFile={openFile}
             shareOperations={shareOperations}
             onCreateDocument={isGuestSession ? undefined : (apiPath) => createSpreadsheet(apiPath)}
+            fileImport={fileImport}
             onLogout={handleLogout}
           />
         ) : !collabUrls || !docsSessionKnown(phase, session.user.username) ? (
@@ -252,6 +257,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               }
             />
             {rename.dialog}
+            <SheetsImportReportFor apiPath={filePath} />
             <ShareDialog
               path={shareDialog.shareDialog.path}
               title={shareDialog.shareDialog.title}
