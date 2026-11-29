@@ -166,12 +166,12 @@
 
 /* The list scrolls (not the modal body), so it can take focus and arrow keys. */
 .sheets-shortcuts-dialog__groups {
-  @apply grid max-h-[60dvh] gap-x-10 gap-y-8 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
+  @apply mt-6 grid max-h-[60dvh] gap-x-12 gap-y-12 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
 }
 
 /* Group headings (Move, Select, …) in the display serif, as section titles elsewhere. */
 .sheets-shortcuts-dialog__title {
-  @apply mb-2 text-2xl font-normal leading-tight;
+  @apply mb-3 text-2xl font-normal leading-tight;
   font-family: var(--font-serif);
 }
 
@@ -181,20 +181,34 @@
 
 .sheets-shortcuts-dialog__row {
   @apply flex items-baseline justify-between gap-4 border-b px-1 py-3 text-sm;
-  border-color: var(--border);
+  /* Quiet rules and labels: the keys are what the eye looks for. */
+  border-color: color-mix(in oklch, var(--border) 55%, transparent);
+  color: color-mix(in oklch, var(--foreground) 78%, transparent);
+}
+
+.sheets-shortcuts-dialog__row dt {
+  color: color-mix(in oklch, var(--foreground) 72%, transparent);
+}
+
+.sheets-shortcuts-dialog__row:last-child {
+  border-bottom: 0;
 }
 
 .sheets-shortcuts-dialog__row dd {
   @apply flex shrink-0 flex-wrap justify-end gap-1;
 }
 
+/* Keys as soft caps: a faint wash and a shadow line underneath, dimmed text. */
 .sheets-shortcuts-dialog__kbd {
-  @apply rounded border px-2 py-1 text-xs whitespace-nowrap;
+  @apply rounded-md px-2 py-1 text-xs whitespace-nowrap;
   font: inherit;
   font-size: 0.75rem;
-  border-color: var(--border);
-  background: transparent;
-  color: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--border) 90%, transparent);
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  color: color-mix(in oklch, var(--foreground) 60%, transparent);
 }
 
 /* Sheets dialogs (rename, sheet settings) carry the app's accent, as `.docs-dialog-surface`. */
