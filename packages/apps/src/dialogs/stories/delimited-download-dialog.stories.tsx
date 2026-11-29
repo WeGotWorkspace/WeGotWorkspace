@@ -69,7 +69,10 @@ export const SemicolonOneSheet: Story = {
     );
     await userEvent.click(screen.getByRole("combobox", { name: "Decimal mark" }));
     await userEvent.click(await screen.findByRole("option", { name: "Comma (1,5)" }));
-    await userEvent.click(screen.getByRole("switch", { name: "For Excel" }));
+    const encoding = screen.getByRole("combobox", { name: "Encoding" });
+    await expect(encoding).toHaveTextContent("UTF-8 with BOM");
+    await userEvent.click(encoding);
+    await userEvent.click(await screen.findByRole("option", { name: "UTF-8" }));
     await userEvent.click(screen.getByRole("button", { name: "Download" }));
     await expect(args.onDownload).toHaveBeenCalledWith({
       delimiter: ";",

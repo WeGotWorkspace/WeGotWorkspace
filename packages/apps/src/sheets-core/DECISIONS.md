@@ -550,7 +550,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   sheet of nothing but formula rows sorts them all. Spec §3.8 says so.
 - **CSV / TSV download through a dialog** (Wouter, 2026-11-29): one menu item opens
   `DelimitedDownloadDialog` (shared, `src/dialogs/src/`): separator (comma, semicolon,
-  tab → `.tsv`), decimal mark, "For Excel" BOM (on). The separator starts at the
+  tab → `.tsv`), decimal mark, encoding (UTF-8 with BOM, the default, or UTF-8; Wouter: name the encoding, not "For Excel"). The separator starts at the
   file's own CSV dialect, else the language's (`;` where the decimal mark is `,`); the
   decimal mark follows it (point next to `,`). Numbers in text-typed columns stay as
   typed; raw CSV text (`1250,75`) goes out as stored. Only the current sheet; the

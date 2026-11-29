@@ -11,7 +11,6 @@ import {
 } from "@/ui/dialog";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
-import { Switch } from "@/ui/switch";
 
 /** Separator of a delimited text file; a tab makes it a `.tsv`. */
 export type TextDelimiter = "," | ";" | "\t";
@@ -36,8 +35,10 @@ export type DelimitedDownloadLabels = {
   decimalMarkDescription: string;
   point: string;
   decimalComma: string;
-  bom: string;
-  bomDescription: string;
+  encoding: string;
+  encodingDescription: string;
+  utf8: string;
+  utf8Bom: string;
   cancel: string;
   download: string;
 };
@@ -54,8 +55,10 @@ export const delimitedDownloadLabels: DelimitedDownloadLabels = {
   decimalMarkDescription: "How numbers are written: 1.5 or 1,5.",
   point: "Point (1.5)",
   decimalComma: "Comma (1,5)",
-  bom: "For Excel",
-  bomDescription: "Marks the file as UTF-8 so Excel shows accents right.",
+  encoding: "Encoding",
+  encodingDescription: "UTF-8 with BOM helps Excel open special characters correctly.",
+  utf8: "UTF-8",
+  utf8Bom: "UTF-8 with BOM",
   cancel: "Cancel",
   download: "Download",
 };
@@ -98,7 +101,7 @@ export type DelimitedDownloadDialogProps = {
 
 /**
  * Download a table as delimited text (CSV / TSV): the separator, the decimal mark and
- * Excel's byte order mark. A one-off action: Download and Cancel (dialog norm).
+ * the encoding (UTF-8, with or without a byte order mark). A one-off action: Download and Cancel (dialog norm).
  */
 export function DelimitedDownloadDialog({
   open,
@@ -191,11 +194,24 @@ export function DelimitedDownloadDialog({
           </FieldLabelRow>
           <FieldLabelRow
             layout="inline"
-            label={labels.bom}
-            description={labels.bomDescription}
+            label={labels.encoding}
+            description={labels.encodingDescription}
             htmlFor={ids.bom}
           >
-            <Switch id={ids.bom} checked={bom} onCheckedChange={setBom} />
+            <Select
+              value={bom ? "utf-8-bom" : "utf-8"}
+              onValueChange={(v) => setBom(v === "utf-8-bom")}
+            >
+              <CollectionGhostSelectTrigger
+                id={ids.bom}
+                data-testid="download-encoding"
+                label={<SelectValue />}
+              />
+              <SelectContent align="end">
+                <SelectItem value="utf-8-bom">{labels.utf8Bom}</SelectItem>
+                <SelectItem value="utf-8">{labels.utf8}</SelectItem>
+              </SelectContent>
+            </Select>
           </FieldLabelRow>
           <DialogFooter>
             <Button
