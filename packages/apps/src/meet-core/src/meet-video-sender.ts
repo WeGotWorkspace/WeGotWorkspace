@@ -8,6 +8,12 @@ import {
 /** Capture height the camera constraint asks for. Scale is relative to this. */
 const CAMERA_CAPTURE_HEIGHT = 720;
 
+/**
+ * Height a screen share is sent at: text is unreadable at 360p, soft at 540p
+ * and clean at 720p. Motion mode keeps the same target.
+ */
+const SCREEN_SHARE_TARGET_HEIGHT = 720;
+
 export const CAMERA_MAX_FRAMERATE = 24;
 
 export type ScreenOptimize = "text" | "video";
@@ -60,6 +66,34 @@ export function effectiveSendProfile(input: {
   return profile;
 }
 
+/**
+ * The ceiling for a screen share: every cap of `effectiveSendProfile` except the
+ * peer count, which sizes the camera, not a share people need to read.
+ */
+export function effectiveShareProfile(input: {
+  limits: VideoLimits;
+  relayed: boolean;
+  lowData: boolean;
+}): VideoProfile {
+  return effectiveSendProfile({ ...input, remotePeers: 1 });
+}
+
+/**
+ * The capture's short edge (its height for a landscape screen), or the camera
+ * reference when the browser does not report a size.
+ */
+export function screenCaptureHeight(track: MediaStreamTrack): number {
+  const { width, height } = track.getSettings?.() ?? {};
+  if (!height) return CAMERA_CAPTURE_HEIGHT;
+  return width ? Math.min(width, height) : height;
+}
+
+/** Down-scale for a share: 720p or the ceiling, whichever is lower. Never up. */
+function screenShareScale(captureHeight: number, ceilingHeight: number | null): number {
+  const target = Math.min(SCREEN_SHARE_TARGET_HEIGHT, ceilingHeight ?? SCREEN_SHARE_TARGET_HEIGHT);
+  return captureHeight > target ? captureHeight / target : 1;
+}
+
 export function screenMaxFramerate(mode: ScreenOptimize, lowData: boolean): number {
   if (lowData) return 4;
   return mode === "video" ? 24 : 8;
@@ -74,7 +108,10 @@ export function screenDegradation(mode: ScreenOptimize): RTCDegradationPreferenc
 }
 
 export type SenderApply = {
+  /** Camera profile; a share takes its bitrate cap from this too. */
   profile: VideoProfile;
+  /** Size ceiling for a share, from `effectiveShareProfile`. */
+  shareProfile: VideoProfile;
   screen: boolean;
   screenMode: ScreenOptimize;
   lowData: boolean;
@@ -101,7 +138,7 @@ export async function applyVideoSender(sender: RTCRtpSender, apply: SenderApply)
   // a camera the user switched off.
   if (!apply.screen && apply.cameraOn === true) track.enabled = true;
 
-  const spec = VIDEO_PROFILE_SPECS[apply.screen ? apply.profile : apply.profile];
+  const spec = VIDEO_PROFILE_SPECS[apply.profile];
   const params = sender.getParameters();
   if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
   const encoding = params.encodings[0] ?? {};
@@ -111,9 +148,10 @@ export async function applyVideoSender(sender: RTCRtpSender, apply: SenderApply)
     track.contentHint = screenContentHint(apply.screenMode);
     encoding.maxFramerate = screenMaxFramerate(apply.screenMode, apply.lowData);
     params.degradationPreference = screenDegradation(apply.screenMode);
-    const height = apply.screenMode === "video" ? 720 : spec.height;
-    encoding.scaleResolutionDownBy =
-      height && height < CAMERA_CAPTURE_HEIGHT ? CAMERA_CAPTURE_HEIGHT / height : 1;
+    encoding.scaleResolutionDownBy = screenShareScale(
+      screenCaptureHeight(track),
+      VIDEO_PROFILE_SPECS[apply.shareProfile].height,
+    );
     if (spec.maxBitrate) encoding.maxBitrate = spec.maxBitrate;
   } else if (spec.height && spec.maxBitrate) {
     encoding.maxBitrate = spec.maxBitrate;

@@ -71,6 +71,8 @@ import {
   type MeetChatOutboxFlushResult,
 } from "@/lib/offline/meet-chat/meet-chat-outbox-flush";
 import { readOfflineMeetChatUsername } from "@/lib/offline/core/offline-session";
+import { rememberExitChatDelete } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
+import { pageIsExiting } from "@/lib/page-exit";
 import { OfflineNotCachedError } from "@/lib/offline/core/offline-not-cached-error";
 
 export type MeetChatAuthor = {
@@ -337,6 +339,18 @@ export function createHybridMeetChatOperations(
       return writeMessage(messageId, () => patchChatMessage(messageId, { body }), queueEdit);
     },
     deleteMessage: async (messageId, opts) => {
+      // Leaving the page (#1794): the request goes out before any IndexedDB read
+      // or lock wait, and the delete is remembered synchronously for the next
+      // page (`meet-chat-exit-deletes.ts`). A reload served from the service
+      // worker replaces this page before those reads settle. A delete held in
+      // the Undo window is of a message the server has: the caller cancels a
+      // queued send at once instead.
+      let exitRequest: Promise<void> | null = null;
+      if (pageIsExiting() && readBrowserOnline() && !opts?.signal?.aborted) {
+        exitRequest = deleteChatMessage(messageId, opts);
+        exitRequest.catch(() => undefined);
+        rememberExitChatDelete(username, messageId);
+      }
       const existing = await getCachedChatMessage(username, messageId);
       const tombstone: ChatMessage | undefined = existing
         ? { ...existing, body: "", deletedAt: Date.now(), previews: [], mentions: [] }
@@ -354,10 +368,10 @@ export function createHybridMeetChatOperations(
         if (tombstone) await upsertChatMessageInCache(username, tombstone, true);
         notifyMeetChatCacheChanged(username);
       };
-      if (await queueUnderLock(messageId, queueDelete)) return;
+      if (!exitRequest && (await queueUnderLock(messageId, queueDelete))) return;
       try {
         throwIfAborted(opts?.signal);
-        await deleteChatMessage(messageId, opts);
+        await (exitRequest ?? deleteChatMessage(messageId, opts));
         if (tombstone) await upsertChatMessageInCache(username, tombstone, false);
         notifyMeetChatCacheChanged(username);
         await runner.flush();

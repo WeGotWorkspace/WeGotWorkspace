@@ -287,6 +287,25 @@ describe("wrapMeetChatOperationsWithMesh", () => {
     };
   }
 
+  it("starts a delete before the message read settles, and still sends its destroy", async () => {
+    const deleteMessage = vi.fn().mockResolvedValue(undefined);
+    const mesh = port();
+    let settleRead: () => void = () => undefined;
+    const resolveMessage = mesh.resolveMessage;
+    mesh.resolveMessage = (id: string) =>
+      new Promise((resolve) => {
+        settleRead = () => void resolveMessage(id).then(resolve);
+      });
+    const wrapped = wrapMeetChatOperationsWithMesh({ deleteMessage }, "alice", null, mesh);
+
+    const removal = wrapped.deleteMessage!("m1");
+    // On page exit the request must not wait for an IndexedDB read.
+    expect(deleteMessage).toHaveBeenCalledWith("m1", undefined);
+    settleRead();
+    await removal;
+    expect(mesh.sent.map((row) => row.envelope.kind)).toEqual(["channel-message-destroy"]);
+  });
+
   it("fans edit, delete, react previews and a check-now after every successful write", async () => {
     const ops: MeetChatOperations = {
       editMessage: vi.fn().mockResolvedValue(

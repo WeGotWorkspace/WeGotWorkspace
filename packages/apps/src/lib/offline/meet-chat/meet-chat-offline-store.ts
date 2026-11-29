@@ -30,6 +30,7 @@ import {
   meetChatMessagesTable,
 } from "@/lib/offline/meet-chat/meet-chat-schema";
 import { rememberOfflineMeetChatUsername } from "@/lib/offline/core/offline-session";
+import { takeExitChatDeletes } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
 
 export {
   enqueueOutboxMutation,
@@ -547,10 +548,34 @@ function parseJsonMeta<T>(value: string | undefined): T | undefined {
   }
 }
 
+/**
+ * Deletes the last page sent as it was left (`meet-chat-exit-deletes.ts`):
+ * mark each message deleted and queue its delete, as an offline delete does.
+ * The replay of a delete that did reach the server finds the message gone,
+ * which counts as done.
+ */
+async function applyExitChatDeletes(username: string): Promise<void> {
+  for (const messageId of takeExitChatDeletes(username)) {
+    const existing = await getCachedChatMessage(username, messageId);
+    const { serverDeleteQueued } = await enqueueChatDelete(username, { messageId });
+    if (!serverDeleteQueued) {
+      await removeChatMessageFromCache(username, messageId);
+      continue;
+    }
+    if (!existing || existing.deletedAt) continue;
+    await upsertChatMessageInCache(
+      username,
+      { ...existing, body: "", deletedAt: Date.now(), previews: [], mentions: [] },
+      true,
+    );
+  }
+}
+
 /** Cache snapshot for offline mount; null until a live bootstrap has been cached. */
 export async function readMeetChatBootstrapFromCache(
   username: string,
 ): Promise<MeetChatCachedBootstrap | null> {
+  await applyExitChatDeletes(username);
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
   const session = await readMirrorSession<WorkspaceSession>(db, META_SESSION);
   const rtc = await readMirrorSession<MeetRtcSettings>(db, META_RTC);
