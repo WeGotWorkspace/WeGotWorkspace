@@ -7,6 +7,9 @@ import {
 import { readLoggedOutMarker } from "@/lib/api/wgw/logged-out-marker";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 
+/** main.tsx waits for the fork before the first render, so a stalled connection must not hold it. */
+const FORK_TIMEOUT_MS = 8_000;
+
 let attempted = false;
 
 /** True when the page runs as an installed web app (Home Screen, Dock, desktop PWA window). */
@@ -37,6 +40,7 @@ export async function wgwRestoreInstalledAppSession(): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: "{}",
       credentials: "same-origin",
+      signal: AbortSignal.timeout(FORK_TIMEOUT_MS),
     });
     if (!res.ok) return false;
     wgwApplyMemberTokens(await res.json());

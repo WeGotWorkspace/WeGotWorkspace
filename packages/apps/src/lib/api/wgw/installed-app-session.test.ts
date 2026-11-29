@@ -86,7 +86,38 @@ describe("wgwRestoreInstalledAppSession", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("waits for a connection instead of spending its one try offline", async () => {
+  it("gives up on a call that never answers so the app can render", async () => {
+    vi.useFakeTimers();
+    try {
+      let timeoutMs = 0;
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+        timeoutMs = ms;
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      });
+      fetchMock.mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("", "TimeoutError")),
+            );
+          }),
+      );
+
+      const result = wgwRestoreInstalledAppSession();
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      await expect(result).resolves.toBe(false);
+      expect(timeoutMs).toBeGreaterThan(0);
+      expect(timeoutMs).toBeLessThan(60_000);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("does not spend its one try while offline", async () => {
     vi.mocked(readBrowserOnline).mockReturnValue(false);
     await expect(wgwRestoreInstalledAppSession()).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
