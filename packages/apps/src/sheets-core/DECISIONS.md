@@ -576,6 +576,11 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   formulajs errors mapped by their Excel text). IFERROR, IFNA, ISERROR, ISERR and ISNA are
   ours: formulajs did not see our error values, so `IFERROR(1/0,…)` stayed #DIV/0.
   Precedence as spec §8.6: a sign binds tighter than `^` (`-2^2` = 4), `^` from the left
-  (`2^3^2` = 64); `%` binds tighter than `^`, as Excel (the spec's sentence lists it after).
+  (`2^3^2` = 64); `%` binds tighter than `^`, as Excel (§8.6 now says so too).
   Text compares case-insensitive but accent-sensitive (`"a"="A"`, `"é"<>"e"`); values of
   different types differ (`TRUE()<>"TRUE"`), a blank equals 0, FALSE and "".
+- **Imported error values are formulas** (Wouter, 2026-11-29, spec §7.7): an error cell in an
+  imported file becomes the formula that gives it, `=NA()` for `#N/A` and the literal for the
+  others (`=#DIV/0!`); an error our formulas do not know (`#NULL!`, `#SPILL!`) becomes
+  `=#VALUE!`. An error literal inside an imported formula stays in it, and goes out to XLSX
+  as it is. Before, both came in as the text `'#N/A`.

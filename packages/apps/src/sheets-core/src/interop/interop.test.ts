@@ -64,6 +64,10 @@ describe("A1 → YCSV (import)", () => {
   test("losses are reported", () => {
     expect(t("B1").issues[0]?.what).toMatch(/header/);
     expect(t("B99").text).toBe("#REF!");
+    // Error literals our grammar knows stay in the formula; others keep the cached value.
+    expect(t("IFERROR(B2,#N/A)").fallback).toBe(false);
+    expect(t("IFERROR(B2,#N/A)").text).toContain("#N/A");
+    expect(t("IFERROR(B2,#NULL!)").fallback).toBe(true);
     expect(t("Nope!A2").issues[0]?.what).toMatch(/Nope/);
   });
   test("named ranges are written out", () => {
@@ -86,7 +90,10 @@ describe("values", () => {
     expect(cellText("true")).toBe("'true");
     expect(cellText(new Date(Date.UTC(2026, 0, 5)))).toBe("2026-01-05");
     expect(cellText(new Date(Date.UTC(1899, 11, 30, 9, 30)))).toBe("09:30:00");
-    expect(cellText({ error: "#N/A" })).toBe("'#N/A");
+    // Error values are formulas that give them (§7.7), never text.
+    expect(cellText({ error: "#N/A" })).toBe("=NA()");
+    expect(cellText({ error: "#DIV/0!" })).toBe("=#DIV/0!");
+    expect(cellText({ error: "#SPILL!" })).toBe("=#VALUE!");
   });
 });
 

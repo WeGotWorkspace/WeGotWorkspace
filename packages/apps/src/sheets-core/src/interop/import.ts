@@ -3,6 +3,7 @@ import type ExcelJS from "exceljs";
 import type * as XLSX from "xlsx";
 import { isCellError, type Value } from "../formula/eval";
 import { WorkbookEngine } from "../engine/engine";
+import { ERROR_LITERALS } from "../formula/tokenize";
 import { errorText } from "../grid/format-value";
 import { bookToDoc, docToYcsv, type ParsedBook, type ParsedSheet } from "../model/file";
 import { refsThatMustBeQuoted } from "../model/id-refs";
@@ -316,13 +317,23 @@ export function isoOf(date: Date): string {
   return seconds === 0 ? day : `${day}T${time}`;
 }
 
+/**
+ * An error value as the formula that gives it (§7.7): `#N/A` is `=NA()`, the others their
+ * literal (`=#DIV/0!`). An error our formulas do not know (`#NULL!`, `#SPILL!`) is `#VALUE!`.
+ */
+export function errorFormula(error: string): string {
+  const upper = error.toUpperCase();
+  if (upper === "#N/A") return "=NA()";
+  return ERROR_LITERALS.includes(upper) ? `=${upper}` : "=#VALUE!";
+}
+
 /** A source value as YCSV cell text (§7). */
 export function cellText(value: SourceValue): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return canonicalNumber(value);
   if (typeof value === "boolean") return value ? "true" : "false";
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : isoOf(value);
-  if (typeof value === "object") return `'${value.error}`;
+  if (typeof value === "object") return errorFormula(value.error);
   // Text that would read as a number, date, boolean or formula is a literal (§7.5).
   if (value.startsWith("=") || value.startsWith("'") || TYPED_TEXT.test(value)) return `'${value}`;
   return value;
@@ -614,7 +625,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           continue;
         }
         if (typeof cell.value === "object" && cell.value !== null && !(cell.value instanceof Date))
-          report.add("changed", "Error values were kept as text", addr(r, c));
+          report.add("changed", "Error values were kept as formulas that give them", addr(r, c));
         out.push(cellText(cell.value));
       }
       return out;

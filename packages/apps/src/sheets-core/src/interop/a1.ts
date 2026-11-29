@@ -1,4 +1,4 @@
-import { scan, type Span } from "../formula/tokenize";
+import { ERROR_LITERALS, scan, type Span } from "../formula/tokenize";
 
 /**
  * Formulas between Excel's A1 notation and YCSV (ycsv-spec Appendix C, spike 11).
@@ -132,9 +132,11 @@ export function a1ToFileForm(
       continue;
     }
     if (g[2] !== undefined) {
-      // An error literal (`=#N/A`): the formula grammar has none (§8.7), keep the value.
-      issues.push({ kind: "lost", what: `the error value ${g[2]} inside a formula` });
-      fallback = true;
+      // An error literal (`=#N/A`): ours where the grammar knows it, else the value is kept.
+      if (!ERROR_LITERALS.includes(g[2].toUpperCase())) {
+        issues.push({ kind: "lost", what: `the error value ${g[2]} inside a formula` });
+        fallback = true;
+      }
       out += m[0];
       continue;
     }
@@ -420,6 +422,11 @@ export function idFormToA1(src: string, ctx: ExportContext): { text: string; iss
     if (isCall(spans, i)) {
       const fn = span.v.toUpperCase();
       out += XLFN.has(fn) ? `_xlfn.${XLWS.has(fn) ? "_xlws." : ""}${fn}` : fn;
+      continue;
+    }
+    // An error literal (`#N/A`) goes out as it is.
+    if (span.v.startsWith("#")) {
+      out += span.v;
       continue;
     }
     const p = parseIdent(span);

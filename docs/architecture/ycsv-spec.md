@@ -927,9 +927,9 @@ A reference names a column by its ref, and says which rows:
 | `=` `<>` `<` `>` `<=` `>=` | comparison |
 | `-` (unary) | negation |
 
-Precedence follows Excel: unary minus binds tighter than `^` (`-2^2` = 4),
-`^` is left-associative (`2^3^2` = 64), then `%`, `*` and `/`, `+` and `-`,
-`&`, comparison. Text comparison is case-insensitive (`"a"="A"` is TRUE).
+Precedence follows Excel, tightest first: postfix `%` and unary minus
+(`-50%` = -0.5, `-2^2` = 4), then `^`, which is left-associative
+(`2^3^2` = 64), then `*` and `/`, `+` and `-`, `&`, and comparison last. Text comparison is case-insensitive (`"a"="A"` is TRUE).
 
 ### 8.7 Evaluation
 
