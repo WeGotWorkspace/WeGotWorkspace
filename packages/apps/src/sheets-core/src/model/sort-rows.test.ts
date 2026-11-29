@@ -8,6 +8,7 @@ import {
   readSorted,
   renameColumn,
   sortRows,
+  trailingSummaryRows,
 } from "./ops";
 import { SheetView } from "./view";
 import { partsOf, sheetIds, sheetsOf } from "./workbook";
@@ -109,5 +110,49 @@ describe("sorted (§3.8)", () => {
     sortRows(sheet, colIds[1]!, false);
     deleteColumns(sheet, [1]);
     expect(readSorted(metaOf(doc, sheet.id))).toBeNull();
+  });
+});
+
+describe("summary rows", () => {
+  const STUDIO = `---
+ycsv_version: 1
+columns:
+  - ref: product
+  - ref: totaal
+---
+product,totaal
+Appels,2.7
+Brood,5.98
+Kaas,8.5
+Totaal,=SUM(totaal1:totaal3)
+`;
+
+  it("stay at the bottom, so a total does not count itself", () => {
+    const doc = new Y.Doc();
+    textToDoc(STUDIO, doc);
+    const id = sheetIds(doc)[0]!;
+    const view = new SheetView(doc, id);
+    expect(trailingSummaryRows({ doc, id })).toBe(1);
+    sortRows({ doc, id }, view.colIds[0]!, true);
+    const rows = sheetCells(doc, id);
+    expect(rows.map((row) => row[0])).toEqual(["Kaas", "Brood", "Appels", "Totaal"]);
+    expect(rows[3]?.[1]).toBe("=SUM(totaal1:totaal3)");
+  });
+
+  it("a sheet of only formula rows sorts them all", () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+ycsv_version: 1
+columns:
+  - ref: a
+---
+a
+=SUM(1)
+=MAX(3)
+`,
+      doc,
+    );
+    expect(trailingSummaryRows({ doc, id: sheetIds(doc)[0]! })).toBe(0);
   });
 });

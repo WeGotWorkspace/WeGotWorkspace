@@ -69,6 +69,7 @@ import {
   compareCellValues,
   readSorted,
   setFrozenRows,
+  trailingSummaryRows,
   sortRows,
   type SortedBy,
   writeCells,
@@ -3413,7 +3414,8 @@ export function SheetGrid({
       return v === undefined || v === null ? "" : String(v);
     };
     let inOrder = true;
-    for (let r = frozen + 1; r < rowCount && inOrder; r += 1) {
+    const end = rowCount - trailingSummaryRows(sheet, frozen);
+    for (let r = frozen + 1; r < end && inOrder; r += 1) {
       const a = text(r - 1);
       const b = text(r);
       let cmp = compareCellValues(a, b);
@@ -3421,7 +3423,7 @@ export function SheetGrid({
       if (cmp > 0) inOrder = false;
     }
     return { c, desc: sorted.order === "desc", inOrder };
-  }, [sorted, columns, valueAt, frozen, rowCount]);
+  }, [sorted, columns, valueAt, frozen, rowCount, sheet]);
 
   const colHead = (c: number, left: number) => {
     const col = columns[c]!;

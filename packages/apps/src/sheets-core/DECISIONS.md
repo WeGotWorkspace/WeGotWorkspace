@@ -543,3 +543,8 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   sorting is on the cell and column menu (Wouter: clicking the arrow to sort
   felt odd).
   Renaming the column renames `by`; deleting it or moving rows by hand drops the key.
+- **Total rows stay at the bottom when sorting** (Wouter found `Totaal` jumping to
+  the top with `#CIRC!`: `=SUM(Totaal1:Totaal5)` keeps its positions, so it counted
+  itself). Trailing rows with a summing formula (a range, or SUM, AVERAGE, COUNT,
+  MIN, MAX, …) are not sorted, like Excel's table total row; no setting needed. A
+  sheet of nothing but formula rows sorts them all. Spec §3.8 says so.

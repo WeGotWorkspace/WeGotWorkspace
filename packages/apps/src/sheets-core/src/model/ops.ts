@@ -351,11 +351,38 @@ export function rewriteRangesForSort(
   );
 }
 
+const SUMMARY_CALL =
+  /\b(?:SUM|SUMIF|SUMIFS|AVERAGE|AVERAGEIF|COUNT|COUNTA|COUNTIF|MIN|MAX|MEDIAN|SUBTOTAL|PRODUCT)\s*\(/i;
+
+/**
+ * Rows at the bottom that sum up the rows above (a "Totaal" row): a formula with a range
+ * or an aggregate (SUM, AVERAGE, COUNT, …). A sort leaves them at the bottom, as Excel's
+ * table total row; sorted in, `=SUM(totaal1:totaal5)` would count itself.
+ */
+export function trailingSummaryRows(sheet: SheetRef, keep = 0): number {
+  const p = parts(sheet);
+  const rows = rowsNow(p);
+  let n = 0;
+  for (let i = rows.length - 1; i >= keep; i -= 1) {
+    let summary = false;
+    p.rowData.get(rows[i] ?? "")?.forEach((value) => {
+      if (summary || value.charCodeAt(0) !== 61) return;
+      RANGE.lastIndex = 0;
+      if (RANGE.test(value) || SUMMARY_CALL.test(value)) summary = true;
+    });
+    if (!summary) break;
+    n += 1;
+  }
+  // A sheet of nothing but formulas has no rows to sum up: sort them all.
+  return n >= rows.length - keep - 1 ? 0 : n;
+}
+
 /**
  * Sort the rows of a sheet by one column (numbers first, blanks last, stable). The new
  * order is the file's row order: everyone sees it, and undo takes it back.
  *
- * `keep`: leading rows that stay put (frozen rows: a title or header row). `valueFor`: the
+ * `keep`: leading rows that stay put (frozen rows: a title or header row); summary rows
+ * at the bottom stay put too ({@link trailingSummaryRows}). `valueFor`: the
  * value to sort on, so formulas sort by their result; by default the cell's raw text.
  * Records the sort as `sorted` (§3.8). Returns false when nothing changed (nothing to undo).
  */
@@ -370,17 +397,24 @@ export function sortRows(
     const p = parts(sheet);
     const old = rowsNow(p);
     const keep = Math.max(0, Math.min(options.keep ?? 0, old.length));
+    const tail = trailingSummaryRows(sheet, keep);
     const text = (rowId: string) => {
       const v = options.valueFor ? options.valueFor(rowId) : p.rowData.get(rowId)?.get(colId);
       return v === undefined || v === null ? "" : String(v);
     };
-    const keyed = old.slice(keep).map((id, index) => ({ id, index, v: text(id) }));
+    const keyed = old
+      .slice(keep, old.length - tail)
+      .map((id, index) => ({ id, index, v: text(id) }));
     keyed.sort((x, y) => {
       let c = compareCellValues(x.v, y.v);
       if (descending && x.v !== "" && y.v !== "") c = -c;
       return c !== 0 ? c : x.index - y.index;
     });
-    const order = [...old.slice(0, keep), ...keyed.map((k) => k.id)];
+    const order = [
+      ...old.slice(0, keep),
+      ...keyed.map((k) => k.id),
+      ...old.slice(old.length - tail),
+    ];
     // Record the sort (§3.8) so everyone sees which column the order comes from.
     const by = String(p.colData.get(colId)?.get("ref") ?? "");
     const was = readSorted(p.meta);

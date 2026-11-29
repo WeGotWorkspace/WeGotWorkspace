@@ -6,6 +6,7 @@
 export {
   compareCellValues,
   readSorted,
+  trailingSummaryRows,
   type SortedBy,
   deleteColumns,
   deleteRows,

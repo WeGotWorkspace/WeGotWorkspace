@@ -449,7 +449,10 @@ cells:
   of the document, shared by everyone who opens it.
 - **`sorted`:** `{by: ref, order: asc | desc}`, the column the data rows were
   last sorted by. It describes the order the rows already have; the row order
-  itself is the data. Frozen rows are not sorted. A reader shows the sort (an
+  itself is the data. Frozen rows are not sorted, and neither are summary
+  rows at the bottom: trailing rows whose formulas sum up the rows above (a
+  range, or SUM, AVERAGE, COUNT, MIN, MAX and the like). They stay last, so a
+  total never ends up inside the range it counts. A reader shows the sort (an
   arrow on the column) while the rows are still in that order, and may show it
   as out of date once they are not (a row added or a value changed). Writers
   rename `by` with the column, drop the key when that column is deleted or the
