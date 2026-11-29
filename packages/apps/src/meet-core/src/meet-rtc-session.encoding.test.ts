@@ -123,4 +123,40 @@ describe("MeetRtcSession encodings", () => {
     );
     expect(session.isCameraSendingDisabled()).toBe(true);
   });
+
+  it("re-applies the share scale when the capture height changes", async () => {
+    vi.useFakeTimers();
+    try {
+      const video = videoSender();
+      const settingsNow = { width: 2560, height: 1440 };
+      const track = Object.assign(video.track, {
+        id: "screen",
+        getSettings: () => settingsNow,
+      });
+      meshFor(video, { maxVideoProfile: "p720" });
+      const session = new MeetRtcSession({
+        rtcSettings: settings,
+        getLocalStream: () => ({ getVideoTracks: () => [track] }) as unknown as MediaStream,
+      });
+      await session.join({ room: "room", peerId: "me", name: "Me" });
+      session.setEncodingPrefs({ screenTrackId: "screen" });
+      await vi.waitFor(() => expect(video.setParameters).toHaveBeenCalled());
+      const scale = () =>
+        video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.scaleResolutionDownBy;
+      expect(scale()).toBe(2);
+
+      settingsNow.width = 1280;
+      settingsNow.height = 720;
+      await vi.advanceTimersByTimeAsync(1100);
+      await vi.waitFor(() => expect(scale()).toBe(1));
+
+      settingsNow.width = 2560;
+      settingsNow.height = 1440;
+      await vi.advanceTimersByTimeAsync(1100);
+      await vi.waitFor(() => expect(scale()).toBe(2));
+      await session.leave();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -15,11 +15,15 @@ import {
   type MeetEncodingPrefs,
 } from "@/meet-core/src/meet-send-encoding";
 import {
+  screenCaptureHeight,
   videoLimitsFromJoin,
   DEFAULT_VIDEO_LIMITS,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+
+/** How often a published share is checked for a capture size change. */
+const SCREEN_WATCH_MS = 1000;
 
 export type MeetRtcSessionOptions = {
   rtcSettings: RtcSettings;
@@ -58,6 +62,10 @@ export class MeetRtcSession {
   private encodingRunning = false;
 
   private encodingDirty = false;
+
+  private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
+
+  private screenWatchHeight = 0;
 
   constructor(private readonly options: MeetRtcSessionOptions) {}
 
@@ -170,7 +178,46 @@ export class MeetRtcSession {
   setEncodingPrefs(partial: Partial<MeetEncodingPrefs>): void {
     this.encoding = { ...this.encoding, ...partial };
     this.disableLocalCameraIfRequired();
+    this.syncScreenWatch();
     this.scheduleEncodingRefresh();
+  }
+
+  private screenTrack(): MediaStreamTrack | null {
+    const id = this.encoding.screenTrackId;
+    if (!id) return null;
+    return (
+      this.options
+        .getLocalStream()
+        ?.getVideoTracks()
+        .find((t) => t.id === id) ?? null
+    );
+  }
+
+  /**
+   * A text share has no size constraint, so the capture follows its window or
+   * tab. The scale depends on that size: re-apply when it changes.
+   */
+  private syncScreenWatch(): void {
+    const id = this.encoding.screenTrackId;
+    if (this.screenWatch && this.screenWatch.trackId !== id) this.stopScreenWatch();
+    if (!id || this.screenWatch) return;
+    const track = this.screenTrack();
+    if (!track) return;
+    this.screenWatchHeight = screenCaptureHeight(track);
+    const timer = setInterval(() => {
+      const current = this.screenTrack();
+      if (!current) return;
+      const height = screenCaptureHeight(current);
+      if (height === this.screenWatchHeight) return;
+      this.screenWatchHeight = height;
+      this.scheduleEncodingRefresh();
+    }, SCREEN_WATCH_MS);
+    this.screenWatch = { timer, trackId: id };
+  }
+
+  private stopScreenWatch(): void {
+    if (this.screenWatch) clearInterval(this.screenWatch.timer);
+    this.screenWatch = null;
   }
 
   isCameraSendingDisabled(): boolean {
@@ -263,6 +310,7 @@ export class MeetRtcSession {
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
+    this.stopScreenWatch();
     if (!this.mesh) return;
     if (opts?.sendBye !== false) {
       await this.mesh.sendByeToAll();

@@ -82,14 +82,14 @@ export function effectiveShareProfile(input: {
  * The capture's short edge (its height for a landscape screen), or the camera
  * reference when the browser does not report a size.
  */
-function screenCaptureHeight(track: MediaStreamTrack): number {
+export function screenCaptureHeight(track: MediaStreamTrack): number {
   const { width, height } = track.getSettings?.() ?? {};
   if (!height) return CAMERA_CAPTURE_HEIGHT;
   return width ? Math.min(width, height) : height;
 }
 
 /** Down-scale for a share: 720p or the ceiling, whichever is lower. Never up. */
-export function screenShareScale(captureHeight: number, ceilingHeight: number | null): number {
+function screenShareScale(captureHeight: number, ceilingHeight: number | null): number {
   const target = Math.min(SCREEN_SHARE_TARGET_HEIGHT, ceilingHeight ?? SCREEN_SHARE_TARGET_HEIGHT);
   return captureHeight > target ? captureHeight / target : 1;
 }
