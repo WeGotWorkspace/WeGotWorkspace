@@ -16,7 +16,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ArrowDownAZ, ArrowDownZA, ChevronDown, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus } from "lucide-react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -3426,11 +3426,12 @@ export function SheetGrid({
   const colHead = (c: number, left: number) => {
     const col = columns[c]!;
     const sort = sortState?.c === c ? sortState : null;
-    const SortIcon = sort?.desc ? ArrowDownZA : ArrowDownAZ;
+    // The suite list's arrow (Drive, Docs): up for A to Z, down for Z to A.
+    const SortIcon = sort?.desc ? ArrowDown : ArrowUp;
     const sortTitle = sort
       ? sort.inOrder
-        ? `Sorted ${sort.desc ? "Z to A" : "A to Z"}${readOnly ? "" : `. Sort ${sort.desc ? "A to Z" : "Z to A"}`}`
-        : `Not in ${sort.desc ? "Z to A" : "A to Z"} order any more${readOnly ? "" : ". Sort again"}`
+        ? `Sorted ${sort.desc ? "Z to A" : "A to Z"}`
+        : `Sorted ${sort.desc ? "Z to A" : "A to Z"} before; the rows are out of that order now`
       : "";
     return (
       <div
@@ -3446,21 +3447,14 @@ export function SheetGrid({
         {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
         {col.name ? <span>{col.name}</span> : <span className="sx-colhead-ref">{col.ref}</span>}
         {sort ? (
-          <button
-            type="button"
-            tabIndex={-1}
+          <SortIcon
             className={`sx-sort${sort.inOrder ? "" : " is-stale"}`}
             data-testid="sort-indicator"
             data-state={sort.inOrder ? (sort.desc ? "desc" : "asc") : "stale"}
-            aria-label={sortTitle}
-            title={sortTitle}
-            disabled={readOnly}
-            onPointerDown={stopGrid}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => sortBy(c, sort.inOrder ? !sort.desc : sort.desc)}
+            aria-hidden
           >
-            <SortIcon aria-hidden />
-          </button>
+            <title>{sortTitle}</title>
+          </SortIcon>
         ) : null}
       </div>
     );

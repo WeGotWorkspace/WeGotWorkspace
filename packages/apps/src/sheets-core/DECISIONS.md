@@ -538,6 +538,8 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   `sorted: {by: ref, order: asc|desc}` (§3.8): it describes the order the rows
   already have. The column header shows an A→Z or Z→A arrow for everyone, also
   after a reload, with `aria-sort`. When a row is added or a value changes so the
-  rows are out of order, the arrow dims ("Not in A to Z order any more. Sort
-  again") and a click sorts again; while in order, a click flips the direction.
+  rows are out of order, the arrow dims. The arrow is the suite list's (Drive,
+  Docs: ↑ A to Z, ↓ Z to A, right after the name) and only shows the state;
+  sorting is on the cell and column menu (Wouter: clicking the arrow to sort
+  felt odd).
   Renaming the column renames `by`; deleting it or moving rows by hand drops the key.

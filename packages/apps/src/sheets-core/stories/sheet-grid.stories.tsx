@@ -280,7 +280,7 @@ export const SortRows: Story = {
         "Appels",
       ]),
     );
-    // The header shows the sort; a changed value puts the rows out of order, a click sorts again.
+    // The header shows the sort; a changed value puts the rows out of order.
     const arrow = await within(canvasElement).findByTestId("sort-indicator");
     await expect(arrow).toHaveAttribute("data-state", "desc");
     await expect(within(canvasElement).getByTestId("colhead-0")).toHaveAttribute(
@@ -298,7 +298,19 @@ export const SortRows: Story = {
         "stale",
       ),
     );
-    await userEvent.click(within(canvasElement).getByTestId("sort-indicator"));
+    // Sorting again goes through the menu; the arrow only shows the state.
+    const head = cellAt(canvasElement, 0, 0)!;
+    const at = centreOf(head);
+    head.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: at.x,
+        clientY: at.y,
+        button: 2,
+      }),
+    );
+    await userEvent.click(await body.findByRole("menuitem", { name: "Sort sheet Z → A" }));
     await waitFor(() =>
       expect(fileCells(window.__sheetDoc!).map((row) => row[0])).toEqual(["Zalm", "Kaas", "Brood"]),
     );

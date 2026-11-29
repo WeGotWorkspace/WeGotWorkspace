@@ -273,35 +273,15 @@
   cursor: default;
 }
 
-/* The sorted column's arrow (spec §3.8 sorted); dimmed once the rows are out of order. */
+/* The sorted column's arrow, as in the suite's lists (Drive, Docs); faint once out of order. */
 .sx-sort {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  padding: 2px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--sx-brand);
-  cursor: pointer;
-}
-
-.sx-sort svg {
   width: 14px;
   height: 14px;
-}
-
-.sx-sort:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--sx-brand) 12%, transparent);
+  flex-shrink: 0;
 }
 
 .sx-sort.is-stale {
-  color: var(--sx-muted);
-  opacity: 0.6;
-}
-
-.sx-sort:disabled {
-  cursor: default;
+  opacity: 0.35;
 }
 
 .sx-colhead {
