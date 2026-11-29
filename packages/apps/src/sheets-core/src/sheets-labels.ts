@@ -212,9 +212,15 @@ export const sheetsLabels = {
   // Footer
   rowsTag: (count: number) => `${count.toLocaleString()} rows`,
   columnsTag: (count: number) => `${count} columns`,
-  sumTag: (value: string) => `Sum ${value}`,
-  averageTag: (value: string) => `Average ${value}`,
-  countTag: (count: number) => `Count ${count}`,
+  aggregateName: {
+    sum: "Sum",
+    average: "Average",
+    min: "Min",
+    max: "Max",
+    count: "Count",
+  } as Record<"sum" | "average" | "min" | "max" | "count", string>,
+  aggregateMenu: (name: string, value: string) =>
+    `${name} of the selection: ${value}. Choose what to show`,
   sourceSwitch: "Source",
   sourceShow: "Show the spreadsheet's YCSV source",
   sourceHide: "Hide the source",

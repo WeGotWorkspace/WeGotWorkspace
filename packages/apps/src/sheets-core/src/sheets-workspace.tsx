@@ -38,6 +38,7 @@ import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
+import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
@@ -48,7 +49,7 @@ import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-fo
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
-import { SheetGrid } from "@/sheets-core/src/grid/sheet-grid";
+import { SheetGrid, type SelectionStatus } from "@/sheets-core/src/grid/sheet-grid";
 import { single, type Selection } from "@/sheets-core/src/grid/selection";
 import type { TouchVariant } from "@/sheets-core/src/grid/touch";
 import {
@@ -195,7 +196,13 @@ export function SheetsWorkspace({
   const activeId = ids.includes(active.id) ? active.id : (ids[0] ?? "");
   const view = book.view(activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
-  const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
+  const [status, setStatus] = useState<SelectionStatus>({
+    count: 0,
+    nums: 0,
+    sum: 0,
+    min: 0,
+    max: 0,
+  });
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpenState, setSettingsOpenState] = useState(defaultSettingsOpen);
   // Column settings write the file: not for view or comment rights.
@@ -715,17 +722,11 @@ export function SheetsWorkspace({
                   <>
                     <Tag label={labels.rowsTag(rowCount)} />
                     <Tag label={labels.columnsTag(view.columns.length)} />
-                    {status.count > 1 ? (
-                      <>
-                        {status.nums > 0 ? (
-                          <Tag label={labels.sumTag(number.format(status.sum))} />
-                        ) : null}
-                        {status.nums > 0 ? (
-                          <Tag label={labels.averageTag(number.format(status.sum / status.nums))} />
-                        ) : null}
-                        <Tag label={labels.countTag(status.count)} />
-                      </>
-                    ) : null}
+                    <SheetsAggregateTag
+                      status={status}
+                      format={(value) => number.format(value)}
+                      labels={labels}
+                    />
                     {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
                     {footerTags}
                   </>

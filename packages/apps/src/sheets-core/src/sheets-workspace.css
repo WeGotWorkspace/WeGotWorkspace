@@ -318,3 +318,18 @@
     border-top: 0;
   }
 }
+
+/* The selection's aggregate: a tag that opens a menu (Sum, Average, Min, Max, Count). */
+.sheets-aggregate-tag {
+  display: inline-flex;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sheets-aggregate-tag:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

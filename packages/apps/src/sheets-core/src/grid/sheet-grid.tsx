@@ -137,7 +137,7 @@ type Props = {
   /** The selection changed (the app shell's format bar and column settings follow it). */
   onSelectionChange?: (sel: Selection) => void;
   /** Sum / average / count of the selection, for a footer outside the grid. */
-  onStatusChange?: (status: { count: number; nums: number; sum: number }) => void;
+  onStatusChange?: (status: SelectionStatus) => void;
   /** Draw the grid's own status line (spike look). The app shell shows the numbers in its footer. */
   showStatus?: boolean;
   awareness?: Awareness;
@@ -177,6 +177,15 @@ type Props = {
   readOnly?: boolean;
   /** A key action done (delete rows, clear, paste, …): the app shows it with an Undo. */
   onAction?: (message: string) => void;
+};
+
+/** What the footer sums up about the selection: filled cells, and the numbers among them. */
+export type SelectionStatus = {
+  count: number;
+  nums: number;
+  sum: number;
+  min: number;
+  max: number;
 };
 
 type EditState = {
@@ -3476,6 +3485,8 @@ export function SheetGrid({
     let sum = 0;
     let count = 0;
     let nums = 0;
+    let min = Infinity;
+    let max = -Infinity;
     let seen = 0;
     for (const range of sel.ranges) {
       for (let r = range.r1; r <= range.r2 && seen < 200_000; r += 1)
@@ -3487,10 +3498,12 @@ export function SheetGrid({
           if (typeof v === "number") {
             sum += v;
             nums += 1;
+            if (v < min) min = v;
+            if (v > max) max = v;
           }
         }
     }
-    return { sum, count, nums };
+    return { sum, count, nums, min, max };
   }, [sel, valueAt]);
   useEffect(() => {
     onStatusChange?.(status);
