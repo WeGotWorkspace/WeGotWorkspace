@@ -5,6 +5,7 @@ import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
 import { splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
+import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -107,9 +108,26 @@ export type IdSource = {
 
 /** Write a parsed workbook into `doc` (empty) in one transaction. */
 export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): void {
+  // §4.4 H6: a column without a ref takes its letter, unless another column has that ref.
+  // The header text stays its name, so the file's header row is written back unchanged.
+  const columnsOf = parsed.sheets.map((sheet) => {
+    const used = new Set(
+      sheet.file.columns.flatMap((column) => (column.ref ? [column.ref.toLowerCase()] : [])),
+    );
+    const hasHeader = sheet.file.header.length > 0;
+    return sheet.file.columns.map((column, c) => {
+      if (column.ref) return column;
+      const letter = columnLetters(c + 1);
+      if (used.has(letter.toLowerCase())) return column;
+      used.add(letter.toLowerCase());
+      const named: ColumnDef = { ...column, ref: letter };
+      if (hasHeader && named.name === undefined) named.name = sheet.file.header[c] ?? "";
+      return named;
+    });
+  });
   const refSheets: RefSheet[] = parsed.sheets.map((sheet, s) => {
     const taken = new Set<string>();
-    const cols = sheet.file.columns.map((column, c) => {
+    const cols = (columnsOf[s] ?? []).map((column, c) => {
       const colId = ids.colId?.(s, c) ?? newColId(taken);
       taken.add(colId);
       return { colId, ref: column.ref ?? "", header: sheet.file.header[c] ?? "" };
@@ -135,7 +153,7 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
-      sheet.file.columns.forEach((column, c) => {
+      (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
         colMap.set("ref", colRef ?? "");
@@ -203,7 +221,9 @@ export function docRefScope(
 }
 
 function columnDef(map: Y.Map<unknown> | undefined): ColumnDef {
-  const def: ColumnDef = { ref: String(map?.get("ref") ?? "") };
+  // An empty ref is no ref: it is never written (a reader would refuse it, §4.4 H4/H6).
+  const ref = String(map?.get("ref") ?? "");
+  const def: ColumnDef = ref === "" ? {} : { ref };
   const name = map?.get("name");
   const type = map?.get("type");
   if (typeof name === "string") def.name = name;

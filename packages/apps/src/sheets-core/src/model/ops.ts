@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
+import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
@@ -94,18 +95,6 @@ export function moveRows(sheet: SheetRef, from: number, count: number, to: numbe
     // Rows put in place by hand: the sheet is no longer sorted by a column.
     p.meta.delete("sorted");
   }, LOCAL);
-}
-
-/** Spreadsheet column letters for a 1-based position: 1 → A, 26 → Z, 27 → AA. */
-export function columnLetters(position: number): string {
-  let n = position;
-  let out = "";
-  while (n > 0) {
-    const rest = (n - 1) % 26;
-    out = String.fromCharCode(65 + rest) + out;
-    n = Math.floor((n - 1) / 26);
-  }
-  return out;
 }
 
 /** The first free default ref from `start` on (refs compare case-insensitively, §8.2). */
@@ -635,3 +624,5 @@ export function setBookField(doc: Y.Doc, key: string, value: string | undefined)
     else bookOf(doc).delete(key);
   }, LOCAL);
 }
+
+export { columnLetters } from "./column-letters";

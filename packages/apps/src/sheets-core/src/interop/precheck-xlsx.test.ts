@@ -1,0 +1,44 @@
+// A small XLSX that would make exceljs build billions of cells is refused before exceljs
+// reads it: one merge over a whole sheet, or merges that add up past the workbook limit.
+import { strToU8, zipSync } from "fflate";
+import { describe, expect, it } from "vitest";
+import { ImportError, precheckXlsx } from "./import";
+
+function xlsx(sheets: Record<string, string[]>): ArrayBuffer {
+  const files: Record<string, Uint8Array> = { "[Content_Types].xml": strToU8("<Types/>") };
+  for (const [name, merges] of Object.entries(sheets)) {
+    const cells = merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("");
+    files[`xl/worksheets/${name}.xml`] = strToU8(
+      `<worksheet><sheetData/><mergeCells count="${merges.length}">${cells}</mergeCells></worksheet>`,
+    );
+  }
+  const zip = zipSync(files);
+  return zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer;
+}
+
+const code = (bytes: ArrayBuffer) => {
+  try {
+    precheckXlsx(bytes);
+    return null;
+  } catch (error) {
+    return error instanceof ImportError ? error.code : String(error);
+  }
+};
+
+describe("precheckXlsx", () => {
+  it("refuses a merge over a whole sheet", () => {
+    expect(code(xlsx({ sheet1: ["A1:XFD1048576"] }))).toBe("too-large");
+  });
+
+  it("adds merges up across sheets", () => {
+    expect(code(xlsx({ sheet1: ["A1:Z5000"], sheet2: ["A1:Z5000"] }))).toBe("too-large");
+  });
+
+  it("lets ordinary merges through", () => {
+    expect(code(xlsx({ sheet1: ["A1:C1", "B3:B10"] }))).toBeNull();
+  });
+
+  it("calls bytes that are no zip unreadable", () => {
+    expect(code(new TextEncoder().encode("not a zip").buffer as ArrayBuffer)).toBe("unreadable");
+  });
+});

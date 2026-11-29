@@ -16,15 +16,24 @@ export class InteropFailure extends Error {
   }
 }
 
-/** One worker per job: started on demand, ended when it answers. */
+/** How long one import or export may take before its worker is stopped. */
+export const INTEROP_TIMEOUT_MS = 120_000;
+
+/** One worker per job: started on demand, ended when it answers or runs out of time. */
 function run(request: InteropRequest, transfer: Transferable[]): Promise<InteropResponse> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./interop.worker", import.meta.url), { type: "module" });
+    const timer = setTimeout(() => {
+      worker.terminate();
+      reject(new InteropFailure("too-slow"));
+    }, INTEROP_TIMEOUT_MS);
     worker.onmessage = (event: MessageEvent<InteropResponse>) => {
+      clearTimeout(timer);
       worker.terminate();
       resolve(event.data);
     };
     worker.onerror = (event) => {
+      clearTimeout(timer);
       worker.terminate();
       reject(new Error(event.message || "interop worker failed"));
     };

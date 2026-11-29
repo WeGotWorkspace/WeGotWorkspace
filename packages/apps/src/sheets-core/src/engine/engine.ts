@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import type { Node } from "../formula/ast";
-import { columnsBetween, evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval";
-import { astDeps, astFor, type AstDeps } from "../formula/graph";
+import { columnsBetween, isCellError, type EvalCtx, type Value } from "../formula/eval";
+import { astDeps, astFor, evalCell, type AstDeps } from "../formula/graph";
 import { resolveOrder } from "../model/order";
 import { readColumn } from "../model/view";
 import { bookOf, partsOf, sheetsOf, type SheetParts } from "../model/workbook";
@@ -441,7 +441,7 @@ export class WorkbookEngine {
       if (fast !== null) return fast;
     }
     sheet.ctx.currentRow = row;
-    return evalNode(ast, sheet.ctx);
+    return evalCell(ast, sheet.ctx);
   }
 
   private propagate(seeds: Iterable<string>, expand = true): number {

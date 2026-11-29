@@ -24,12 +24,41 @@ export function astFor(src: string): Node | CellError {
   let n: Node | CellError;
   try {
     n = parseFormula(src.slice(1));
+    // A very deep formula (thousands of chained `+`) would overflow the stack in every
+    // recursive walk after this one (dependencies, evaluation): refuse it here, once.
+    if (astDepth(n) > MAX_AST_DEPTH) n = "#VALUE";
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     n = isCellError(message) ? message : "#SYNTAX";
   }
   astCache.set(src, n);
   return n;
+}
+
+/** Deeper than any real formula (a sum of a thousand cells), far below the stack limit. */
+export const MAX_AST_DEPTH = 1000;
+
+/** The nesting depth of a formula tree, without recursion. */
+export function astDepth(root: Node): number {
+  let max = 0;
+  const stack: [Node, number][] = [[root, 1]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop() as [Node, number];
+    if (depth > max) max = depth;
+    if (node.k === "bin") stack.push([node.l, depth + 1], [node.r, depth + 1]);
+    else if (node.k === "unary") stack.push([node.arg, depth + 1]);
+    else if (node.k === "call") for (const arg of node.args) stack.push([arg, depth + 1]);
+  }
+  return max;
+}
+
+/** One cell's value; an error inside one formula never stops the rest of the sheet. */
+export function evalCell(ast: Node, ctx: EvalCtx): Value {
+  try {
+    return evalNode(ast, ctx);
+  } catch {
+    return "#VALUE";
+  }
 }
 
 export function astCacheStats(): { entries: number; misses: number } {
@@ -284,7 +313,7 @@ export function evaluateAll(
       return;
     }
     ctx.currentRow = splitKey(key).row;
-    values.set(key, evalNode(item.ast, ctx));
+    values.set(key, evalCell(item.ast, ctx));
   };
 
   for (const key of items.keys()) {

@@ -1,9 +1,19 @@
-/** Random id from an alphabet (the spike used nanoid's customAlphabet; the app has no nanoid 5). */
+/**
+ * Random id from an alphabet (the spike used nanoid's customAlphabet; the app has no nanoid 5).
+ * Unbiased: each byte is masked to the next power of two and bytes past the alphabet are
+ * skipped, so every character is equally likely (a plain modulo favours the first ones).
+ */
 function customAlphabet(alphabet: string, size: number): () => string {
+  const mask = (2 << (31 - Math.clz32((alphabet.length - 1) | 1))) - 1;
   return () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(size));
     let out = "";
-    for (const byte of bytes) out += alphabet[byte % alphabet.length];
+    while (out.length < size) {
+      for (const byte of crypto.getRandomValues(new Uint8Array(size * 2))) {
+        const index = byte & mask;
+        if (index < alphabet.length) out += alphabet[index];
+        if (out.length === size) break;
+      }
+    }
     return out;
   };
 }

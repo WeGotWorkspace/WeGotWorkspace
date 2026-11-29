@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import type ExcelJS from "exceljs";
+import { unzipSync } from "fflate";
 import type * as XLSX from "xlsx";
 import { isCellError, type Value } from "../formula/eval";
 import { WorkbookEngine } from "../engine/engine";
@@ -96,7 +97,7 @@ export type ImportResult = { text: string; report: ImportReport };
 
 export class ImportError extends Error {
   constructor(
-    readonly code: "too-big" | "too-large" | "unsupported" | "unreadable" | "empty",
+    readonly code: "too-big" | "too-large" | "too-slow" | "unsupported" | "unreadable" | "empty",
     message?: string,
   ) {
     super(message ?? code);
@@ -161,7 +162,53 @@ function excelValue(cell: ExcelJS.Cell): SourceCell {
   return out;
 }
 
+/** The uncompressed worksheet XML a precheck reads at most (a zip bomb stops here). */
+export const IMPORT_MAX_XML = 256 * 1024 * 1024;
+
+function columnNumber(letters: string): number {
+  let n = 0;
+  for (const char of letters) n = n * 26 + (char.charCodeAt(0) - 64);
+  return n;
+}
+
+/**
+ * Refuses an XLSX before exceljs reads it when exceljs would build more cells than Sheets
+ * keeps: exceljs makes a cell for every merged position, so one merge over a whole sheet in
+ * a small file is billions of cells. Every merge in the workbook counts, together.
+ */
+export function precheckXlsx(bytes: ArrayBuffer): void {
+  let unpacked = 0;
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(new Uint8Array(bytes), {
+      filter: (file) => {
+        if (!/^xl\/worksheets\/[^/]+\.xml$/.test(file.name)) return false;
+        unpacked += file.originalSize;
+        if (unpacked > IMPORT_MAX_XML) throw new ImportError("too-large");
+        return true;
+      },
+    });
+  } catch (error) {
+    if (error instanceof ImportError) throw error;
+    throw new ImportError("unreadable");
+  }
+  const decoder = new TextDecoder();
+  let merged = 0;
+  for (const data of Object.values(files)) {
+    const xml = decoder.decode(data);
+    for (const m of xml.matchAll(
+      /<mergeCell\b[^>]*\bref="\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)"/g,
+    )) {
+      const cols = Math.abs(columnNumber(m[3] as string) - columnNumber(m[1] as string)) + 1;
+      const rows = Math.abs(Number(m[4]) - Number(m[2])) + 1;
+      merged += cols * rows;
+      if (merged > IMPORT_MAX_CELLS) throw new ImportError("too-large");
+    }
+  }
+}
+
 export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
+  precheckXlsx(bytes);
   const { default: ExcelJSLib } = (await import("exceljs")) as unknown as {
     default: typeof ExcelJS;
   };
@@ -172,9 +219,10 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     throw new ImportError("unreadable");
   }
   const sheetNames = wb.worksheets.map((ws) => ws.name);
+  // The limit is for the whole workbook, as in the SheetJS path.
+  let cells = 0;
   const sheets = wb.worksheets.map((ws): SourceSheet => {
     const grid: (SourceCell | undefined)[][] = [];
-    let cells = 0;
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         if (cell.type === 1 /* Merge */) return;

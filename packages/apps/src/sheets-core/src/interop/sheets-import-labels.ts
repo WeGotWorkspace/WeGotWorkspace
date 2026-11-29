@@ -14,6 +14,7 @@ export const sheetsImportLabels = {
     ({
       "too-big": "The file is larger than 20 MB.",
       "too-large": "It has more than 250,000 cells, more than Sheets can keep in one spreadsheet.",
+      "too-slow": "Reading it took too long. It may be very large or damaged.",
       unsupported: "Sheets imports .xlsx, .xlsm, .xls, .ods and .numbers files.",
       unreadable: "The file could not be read. It may be damaged or password protected.",
       empty: "The file has no sheets.",

@@ -40,8 +40,9 @@ export function parseSheet(
   const seen = new Set<string>();
   for (let c = 0; c < width; c += 1) {
     const column: ColumnDef = given?.[c] ? { ...given[c] } : {};
+    // An empty `ref` (older saves wrote one for an unnamed column) is read as no ref.
+    if (typeof column.ref === "string" && column.ref.trim() === "") delete column.ref;
     if (typeof column.ref === "string") {
-      if (column.ref.trim() === "") throw new Error("YCSV: invalid column ref");
       if (seen.has(column.ref.toLowerCase()))
         throw new Error(`YCSV: duplicate column ref "${column.ref}"`);
     } else {
