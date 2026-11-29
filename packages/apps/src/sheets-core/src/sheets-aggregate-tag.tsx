@@ -75,7 +75,7 @@ export function SheetsAggregateTag({
           end={<ChevronDown aria-hidden className="size-3" />}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top">
+      <DropdownMenuContent align="end" side="top" className="min-w-44">
         <DropdownMenuRadioGroup
           value={kind}
           onValueChange={(next) => {
@@ -87,7 +87,7 @@ export function SheetsAggregateTag({
             const value = text(k);
             return (
               <DropdownMenuRadioItem key={k} value={k} disabled={value === null}>
-                <span className="flex-1">{labels.aggregateName[k]}</span>
+                <span className="flex-1 pe-6">{labels.aggregateName[k]}</span>
                 <span className="text-muted-foreground tabular-nums">{value ?? "–"}</span>
               </DropdownMenuRadioItem>
             );
