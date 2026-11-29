@@ -81,9 +81,16 @@ flush lands.
   tombstones of **old** messages force a full channel re-list because the REST
   surface has no message-by-id GET (deliberate: the JMAP path is the efficient
   live channel).
-- **Backfill:** first sight of a channel pages the **entire** history with the
-  `before` ULID cursor (200/page) into Dexie, then primes the changes token —
-  local-first reads with history available offline, per the spec.
+- **Backfill:** first sight of a channel reads the changes token, then pages
+  the **entire** history with the `before` ULID cursor (200/page) into Dexie —
+  local-first reads with history available offline, per the spec. The token is
+  read first (`readStateBeforeList`), so a message posted while the pages load
+  comes back on the next changes call instead of falling behind the token.
+- **Missing history is retried:** a channel whose backfill failed (a 503, a
+  dropped connection) has no `meet-chat:backfill:{channelId}` marker, and
+  `useMeetChatHistoryCatchUp` pulls it again with a backoff (2 s doubling to
+  60 s), at once when a chat push rings and when the person opens a channel.
+  It stops once every cached channel has its marker; there is no timed poll.
 
 ## JMAP contract assumptions (verified against chunk D)
 

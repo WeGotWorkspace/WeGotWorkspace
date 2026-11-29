@@ -23,6 +23,7 @@ import {
   readChatProtectedMessageIds,
 } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
 import {
+  isChatChannelBackfilled,
   listCachedChatChannels,
   listCachedChatMessageIdsForChannel,
   markChatChannelBackfilled,
@@ -148,6 +149,8 @@ function chatMessagesBinding(
       return list;
     },
     currentState: async (scope) => (await listChatMessageChanges(scope, null)).newState,
+    // A message posted while the history pages load must not fall behind the token.
+    readStateBeforeList: true,
     rowId: (row) => row.id,
     fetch: async (id) => rows.get(id) ?? null,
     readCached: async () => {
@@ -195,6 +198,40 @@ export async function backfillChatChannelHistory(
   channelId: string,
 ): Promise<void> {
   await syncChatChannelMessages(username, channelId);
+}
+
+/** Cached channels whose whole history this device has not pulled yet. */
+export async function listChatChannelsMissingHistory(username: string): Promise<string[]> {
+  const missing: string[] = [];
+  for (const channel of await listCachedChatChannels(username)) {
+    if (!(await isChatChannelBackfilled(username, channel.id))) missing.push(channel.id);
+  }
+  return missing;
+}
+
+/**
+ * Pull the history of every cached channel that has none yet: a first backfill
+ * that failed (a 503, a dropped connection) would otherwise leave the channel
+ * empty until a reload. Each channel gets its turn; the first error is rethrown
+ * once all had one, so the caller retries.
+ */
+export async function catchUpMissingChatHistory(
+  username: string,
+): Promise<MeetChatInboundSyncResult> {
+  let changed = false;
+  let usedFullResync = false;
+  let failure: { error: unknown } | null = null;
+  for (const channelId of await listChatChannelsMissingHistory(username)) {
+    try {
+      const result = await syncChatChannelMessages(username, channelId);
+      changed = changed || result.changed;
+      usedFullResync = usedFullResync || result.usedFullResync;
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  if (failure) throw failure.error;
+  return { changed, usedFullResync };
 }
 
 async function syncChannels(username: string): Promise<MeetChatInboundSyncResult> {
