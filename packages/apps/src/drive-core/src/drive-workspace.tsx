@@ -529,6 +529,7 @@ function DriveSidebar({
     setSidebarOpen,
     createFolder,
     createMarkdown,
+    createSpreadsheet,
     fileInputRef,
     folderInputRef,
     canUploadFolders,
@@ -560,6 +561,9 @@ function DriveSidebar({
             onUploadFolder={canUploadFolders ? () => folderInputRef.current?.click() : undefined}
             onCreateMarkdown={
               structureEnabled && uploadEnabled && onOpenDocsFile ? createMarkdown : undefined
+            }
+            onCreateSpreadsheet={
+              structureEnabled && uploadEnabled && onOpenDocsFile ? createSpreadsheet : undefined
             }
           />
         ) : null

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as Y from "yjs";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -20,7 +20,14 @@ import {
   useDocsExternalWriteRequest,
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
 import { type DocsCollabUrls, useDocsCollab } from "@/text-editor-core/docs-collab/use-docs-collab";
-import { readYcsv, registerYcsvShape, YCSV_SHAPE_ID } from "@/sheets-core/src/collab";
+import {
+  isYcsvEmpty,
+  readYcsv,
+  registerYcsvShape,
+  seedYcsv,
+  YCSV_SHAPE_ID,
+} from "@/sheets-core/src/collab";
+import { NEW_SPREADSHEET_TEXT } from "@/sheets-core/src/sheets-files";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { LOCAL } from "@/sheets-core/src/model/workbook";
 import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -42,6 +49,7 @@ export type SheetsCollabWorkspaceProps = {
   onLogout?: () => void;
   /** A `.csv`: a YCSV-only change offers a `.ycsv` copy (spec §2.4). */
   onSaveAsYcsv?: (ycsvText: string) => void;
+  onBackToHome?: () => void;
 };
 
 /**
@@ -59,6 +67,7 @@ export function SheetsCollabWorkspace({
   onRename,
   onLogout,
   onSaveAsYcsv,
+  onBackToHome,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
@@ -86,6 +95,17 @@ export function SheetsCollabWorkspace({
     doc.on("update", onUpdate);
     return () => doc.off("update", onUpdate);
   }, [doc, onMarkdownChange]);
+
+  // An empty file (Drive's "New spreadsheet", an empty upload) opens as a new spreadsheet.
+  // The seed is deterministic, so two people opening it at once build the same sheet.
+  const ready = Boolean(doc && collab.joined && !collab.awaitingContent);
+  const [, setSeeded] = useState(0);
+  useEffect(() => {
+    if (!doc || !ready || !isYcsvEmpty(doc)) return;
+    const plainCsv = title.toLowerCase().endsWith(".csv");
+    seedYcsv(doc, plainCsv ? "A,B,C,D,E,F\n" : NEW_SPREADSHEET_TEXT, { origin: "seed" });
+    setSeeded((count) => count + 1);
+  }, [doc, ready, title]);
 
   const awarenessPeers = useDocsCollabAwarenessPresence(awareness);
   const presencePeers = useMemo(
@@ -130,7 +150,7 @@ export function SheetsCollabWorkspace({
     resolveExternalWrite: collab.resolveExternalWrite,
   });
 
-  if (!doc || !awareness || !collab.joined || collab.awaitingContent) {
+  if (!doc || !awareness || !collab.joined || collab.awaitingContent || isYcsvEmpty(doc)) {
     return (
       <div className="sheets-collab-loading" data-testid="sheets-loading">
         <CollectionState variant="loading">{sheetsLabels.joining}</CollectionState>
@@ -150,6 +170,7 @@ export function SheetsCollabWorkspace({
         onRename={onRename}
         onLogout={onLogout}
         onSaveAsYcsv={onSaveAsYcsv}
+        onBackToHome={onBackToHome}
         defaultSettingsOpen={false}
         headerLeading={
           <DocsCollabPresenceChrome

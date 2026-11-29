@@ -4,6 +4,7 @@ import {
   DOCS_HOME_LIST_EXTENSIONS,
 } from "@/lib/files/docs-home-listing";
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
+import type { FileAppRoute } from "@/lib/files/docs-route-search";
 
 /**
  * What a file-app home (Docs home, Sheets home) lists and creates. The home itself is
@@ -52,4 +53,37 @@ export const SHEETS_HOME_KIND: FileHomeKind = {
 
 export function fileHomeListsName(kind: FileHomeKind, fileName: string): boolean {
   return kind.listExtensions.includes(extensionFromFileName(fileName));
+}
+
+/**
+ * A new spreadsheet: one sheet, header row A–F, no data rows yet (the grid's empty last
+ * row takes the first value). With frontmatter, so it is YCSV and formulas are allowed.
+ */
+export const NEW_SPREADSHEET_TEXT = "---\nycsv_version: 1\nheader: true\n---\nA,B,C,D,E,F\n";
+
+function fileNameOfPath(path: string): string {
+  const trimmed = path.trim().replace(/\/+$/, "");
+  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+}
+
+/** A `.ycsv` or `.csv`: Sheets opens it (Drive, links, the Sheets home). */
+export function isSheetsFilePath(path: string | null | undefined): boolean {
+  if (typeof path !== "string" || path.trim() === "") return false;
+  return SHEETS_HOME_KIND.openExtensions.includes(extensionFromFileName(fileNameOfPath(path)));
+}
+
+/** The file app that opens `path`: Sheets for spreadsheets, Docs for every other text file. */
+export function fileAppRouteForPath(path: string): FileAppRoute {
+  return isSheetsFilePath(path) ? "/sheets" : "/docs";
+}
+
+/**
+ * The suite app whose icon a file shows in Drive, the file homes and pickers: Docs for
+ * Markdown and plain text, Sheets for spreadsheets. Null: the extension label.
+ */
+export function fileAppIconFor(fileName: string): "docs" | "sheets" | null {
+  const extension = extensionFromFileName(fileName);
+  if (SHEETS_HOME_KIND.openExtensions.includes(extension)) return "sheets";
+  if ((DOCS_HOME_EXTENSIONS as readonly string[]).includes(extension)) return "docs";
+  return null;
 }

@@ -1,4 +1,4 @@
-import { FolderUp, Upload, ScrollText } from "lucide-react";
+import { FolderUp, Sheet, Upload, ScrollText } from "lucide-react";
 import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
 import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
@@ -6,7 +6,12 @@ import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 export type DriveNewMenuProps = {
   labels: Pick<
     DriveUILabels,
-    "newFolder" | "newButtonMenu" | "uploadFiles" | "uploadFolder" | "newMarkdown"
+    | "newFolder"
+    | "newButtonMenu"
+    | "uploadFiles"
+    | "uploadFolder"
+    | "newMarkdown"
+    | "newSpreadsheet"
   >;
   /** Omitted for a share-link guest, who cannot create folders (#1712). */
   onCreateFolder?: () => void;
@@ -15,6 +20,8 @@ export type DriveNewMenuProps = {
   /** Omitted without the upload queue: folders upload through it only (#1620). */
   onUploadFolder?: () => void;
   onCreateMarkdown?: () => void;
+  /** New spreadsheet: an empty `.ycsv` that opens in Sheets. */
+  onCreateSpreadsheet?: () => void;
 };
 
 export function DriveNewMenu({
@@ -23,6 +30,7 @@ export function DriveNewMenu({
   onUploadFiles,
   onUploadFolder,
   onCreateMarkdown,
+  onCreateSpreadsheet,
 }: DriveNewMenuProps) {
   if (!onCreateFolder) {
     // A guest on a link that allows uploads: uploading is the only action.
@@ -58,6 +66,14 @@ export function DriveNewMenu({
       label: labels.newMarkdown,
       icon: <ScrollText aria-hidden />,
       onClick: onCreateMarkdown,
+    });
+  }
+  if (onCreateSpreadsheet) {
+    items.push({
+      id: "create-spreadsheet",
+      label: labels.newSpreadsheet,
+      icon: <Sheet aria-hidden />,
+      onClick: onCreateSpreadsheet,
     });
   }
 

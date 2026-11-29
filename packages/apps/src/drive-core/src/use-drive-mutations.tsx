@@ -25,6 +25,8 @@ import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { joinFileNameForRename, splitFileNameForRename } from "@/lib/files/filename-rename";
 
+export type DriveNewFileKind = "document" | "spreadsheet";
+
 /**
  * The guest session flag counts too: the workspace mounts with placeholder or
  * cached member data (`role: "user"`) before guest data replaces it.
@@ -151,6 +153,8 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
   );
   const [moveDialog, setMoveDialog] = useState<{ ids: string[]; rows: DriveFile[] } | null>(null);
   const [markdownDialogOpen, setMarkdownDialogOpen] = useState(false);
+  /** The "New …" file the dialog makes: a document (Docs) or a spreadsheet (Sheets). */
+  const [newFileKind, setNewFileKind] = useState<DriveNewFileKind>("document");
   const [markdownDialogSubmitting, setMarkdownDialogSubmitting] = useState(false);
   const [markdownDialogError, setMarkdownDialogError] = useState<string | null>(null);
   const [dropUploadActive, setDropUploadActive] = useState(false);
@@ -353,12 +357,22 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     }
   };
 
-  const createMarkdown = useCallback(() => {
-    if (!onOpenDocsFile || !structureEnabled) return;
-    jumpToPersonalForCreate();
-    setMarkdownDialogError(null);
-    setMarkdownDialogOpen(true);
-  }, [jumpToPersonalForCreate, onOpenDocsFile, structureEnabled]);
+  const openNewFileDialog = useCallback(
+    (kind: DriveNewFileKind) => {
+      if (!onOpenDocsFile || !structureEnabled) return;
+      jumpToPersonalForCreate();
+      setNewFileKind(kind);
+      setMarkdownDialogError(null);
+      setMarkdownDialogOpen(true);
+    },
+    [jumpToPersonalForCreate, onOpenDocsFile, structureEnabled],
+  );
+  const createMarkdown = useCallback(() => openNewFileDialog("document"), [openNewFileDialog]);
+  // An empty `.ycsv`: Sheets opens it as a new spreadsheet (one sheet, columns A–F).
+  const createSpreadsheet = useCallback(
+    () => openNewFileDialog("spreadsheet"),
+    [openNewFileDialog],
+  );
 
   const closeMarkdownDialog = useCallback(() => {
     if (markdownDialogSubmitting) return;
@@ -432,7 +446,11 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     ],
   );
 
-  const markdownDialogDefaults = resolveCreateMarkdownDialogDefaults(view, files);
+  const markdownDialogDefaults = resolveCreateMarkdownDialogDefaults(
+    view,
+    files,
+    newFileKind === "spreadsheet" ? "ycsv" : "md",
+  );
 
   useDriveDeleteShortcut({
     selectedIds,
@@ -470,6 +488,7 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     setMoveDialog,
     markdownDialogOpen,
     markdownDialogDefaults,
+    newFileKind,
     markdownDialogSubmitting,
     markdownDialogError,
     closeMarkdownDialog,
@@ -501,6 +520,7 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     createFolder,
     submitCreateFolder,
     createMarkdown,
+    createSpreadsheet,
     resetRenameDialog,
   };
 }

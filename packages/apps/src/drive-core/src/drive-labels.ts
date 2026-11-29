@@ -137,6 +137,7 @@ export const driveLabels = {
   uploadsTargetFolder: (folder: string) => `Uploading to ${folder}`,
   uploadsNoMatch: "No uploads match your search",
   newMarkdown: "New document",
+  newSpreadsheet: "New spreadsheet",
   gridView: "Grid view",
   listView: "List view",
   detailPanelToggle: "Details panel",
@@ -180,6 +181,7 @@ export const driveLabels = {
   fileSelectDialogInsert: "Insert",
   fileSelectEmpty: "No images in this folder",
   createMarkdownDialogTitle: "New document",
+  createSpreadsheetDialogTitle: "New spreadsheet",
   /** Empty: the fields say it. Docs imports fill it with the file being imported. */
   createMarkdownDialogDescription: "",
   createMarkdownDialogNamePlaceholder: workspaceLabels.dialog.nameField,

@@ -3,6 +3,7 @@ export const sheetsLabels = {
   appName: "Sheets",
   untitled: "Untitled spreadsheet",
   // Sheet navigation (left sidebar)
+  backToHome: "Back to sheets home",
   sheetsSection: "Sheets",
   spreadsheetSection: "Definitions",
   addSheet: "Add sheet",

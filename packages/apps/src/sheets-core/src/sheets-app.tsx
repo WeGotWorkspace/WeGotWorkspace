@@ -207,6 +207,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               onRename={rename.open}
               onLogout={handleLogout}
               onSaveAsYcsv={fileName.toLowerCase().endsWith(".csv") ? saveAsYcsv : undefined}
+              onBackToHome={isGuestSession ? undefined : () => void navigate({ to: ROUTE })}
             />
             {rename.dialog}
           </>

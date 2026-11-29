@@ -7,8 +7,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Keyboard, Pencil, SlidersHorizontal } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
+import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { IconButton } from "@/button/src/button";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
@@ -101,6 +102,8 @@ export type SheetsWorkspaceProps = {
    * spreadsheet" hands over the `.ycsv` text for a new file. Unset: no guard.
    */
   onSaveAsYcsv?: (ycsvText: string) => void;
+  /** The way back to Sheets home, the sidebar's first row (as Docs). Unset: no row (stories, guests). */
+  onBackToHome?: () => void;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -138,6 +141,7 @@ export function SheetsWorkspace({
   footerEnd,
   notice,
   onSaveAsYcsv,
+  onBackToHome,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -259,6 +263,18 @@ export function SheetsWorkspace({
               />
             }
           >
+            {onBackToHome ? (
+              <SidebarSection
+                items={[
+                  {
+                    label: labels.backToHome,
+                    icon: <ArrowLeft className="size-4" aria-hidden />,
+                    onClick: onBackToHome,
+                    className: "sheets-workspace__back",
+                  },
+                ]}
+              />
+            ) : null}
             <SheetsSheetNav
               sheets={navItems}
               activeSheetId={activeId}

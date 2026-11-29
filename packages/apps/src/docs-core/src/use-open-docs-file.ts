@@ -5,6 +5,7 @@ import {
   docsSearchFromNodeId,
   type FileAppRoute,
 } from "@/lib/files/docs-route-search";
+import { fileAppRouteForPath } from "@/lib/files/file-home-kind";
 import {
   createDocsLocatorDeps,
   rememberDocsLocation,
@@ -24,7 +25,7 @@ export type UseOpenDocsFileOptions = {
    */
   holdPathLookup?: boolean;
   deps?: Pick<DocsLocatorDeps, "ownedByQueuedWrite" | "recordLocation">;
-  /** The app that opens the file. Default Docs. */
+  /** The app that opens the file. Default: by extension (Sheets for `.ycsv`/`.csv`, else Docs). */
   route?: FileAppRoute;
 };
 
@@ -43,12 +44,13 @@ export function useOpenDocsFile({
   username,
   holdPathLookup = false,
   deps,
-  route = "/docs",
+  route: fixedRoute,
 }: UseOpenDocsFileOptions = {}) {
   const navigate = useNavigate();
   const locator = useMemo(() => deps ?? createDocsLocatorDeps(username), [deps, username]);
   return useCallback(
     (apiPath: string, nodeId?: string) => {
+      const route = fixedRoute ?? fileAppRouteForPath(apiPath);
       const openByPath = () => void navigate({ to: route, search: docsSearchFromApiPath(apiPath) });
       if (!canOpenById || holdPathLookup || !nodeId) {
         openByPath();
@@ -66,6 +68,6 @@ export function useOpenDocsFile({
         void navigate({ to: route, search: docsSearchFromNodeId(nodeId) });
       })();
     },
-    [canOpenById, holdPathLookup, locator, navigate, route],
+    [canOpenById, fixedRoute, holdPathLookup, locator, navigate],
   );
 }
