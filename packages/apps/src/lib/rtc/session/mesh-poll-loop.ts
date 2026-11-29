@@ -15,7 +15,7 @@ import {
   pushHeartbeatIncludes,
   registerPushHeartbeatPeer,
 } from "@/lib/rtc/session/push-heartbeat-peers";
-import { signalMeetLane } from "@/lib/traffic/meet-lane-client";
+import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { pushRoomDoorbell, type RoomDoorbell } from "@/lib/rtc/session/room-doorbell";
 import type { RtcPollIntervals } from "@/lib/rtc/types";
 
@@ -96,7 +96,7 @@ export class MeshPollLoop {
     this.listenToDoorbell();
     const intervals = this.context.pollIntervals();
     const base = this.context.cadence();
-    this.signalMeetLane(base, steady);
+    this.signalLane(base, steady);
     const pushHeartbeat = this.doorbell !== null && this.holdHeartbeat(base.channel);
     const cadence = { ...base, doorbell: this.doorbell?.connected === true, pushHeartbeat };
     const delay = steady ? steadyPollDelayMs(intervals, cadence) : intervals.connectingMs;
@@ -127,19 +127,20 @@ export class MeshPollLoop {
   }
 
   /**
-   * Meet call setup lane (#2419): a Meet room tells the worker it is in a call
-   * and, while a peer is still being dialled, that it is negotiating.
+   * Signaling lane (#2419): every room tells the worker while a peer is still being
+   * dialled, so its polls skip the background queue; a join is quick, and once linked
+   * the peers talk over WebRTC. A Meet room also says it is in a call.
    */
-  private signalMeetLane(base: MeshPollCadenceSnapshot, steady: boolean): void {
+  private signalLane(base: MeshPollCadenceSnapshot, steady: boolean): void {
+    if (!steady && isAnyPeerConnecting(base)) signalLane("negotiating");
     if (base.channel !== "meet") return;
-    signalMeetLane("call");
+    signalLane("call");
     // Behind the doorbell a quiet room schedules nothing, yet the worker's call
     // window is short: re-send it while the room runs.
     this.callKeepAlive ??= setTimeout(() => {
       this.callKeepAlive = null;
-      if (this.running) this.signalMeetLane(this.context.cadence(), true);
+      if (this.running) this.signalLane(this.context.cadence(), true);
     }, MEET_CALL_KEEPALIVE_MS);
-    if (!steady && isAnyPeerConnecting(base)) signalMeetLane("negotiating");
   }
 
   private dropCallKeepAlive(): void {
@@ -149,7 +150,7 @@ export class MeshPollLoop {
   }
 
   stop(): void {
-    if (this.running && this.context.cadence().channel === "meet") signalMeetLane("left");
+    if (this.running && this.context.cadence().channel === "meet") signalLane("left");
     this.dropCallKeepAlive();
     this.running = false;
     this.clearTimer();
@@ -186,7 +187,7 @@ export class MeshPollLoop {
 
   /** Drop the in-flight guard, the logged delay and the doorbell so the next join polls cleanly. */
   release(): void {
-    if (this.running && this.context.cadence().channel === "meet") signalMeetLane("left");
+    if (this.running && this.context.cadence().channel === "meet") signalLane("left");
     this.dropCallKeepAlive();
     this.running = false;
     this.pollInFlight = false;
@@ -208,7 +209,8 @@ export class MeshPollLoop {
     const unsubscribeRing = doorbell.subscribe(() => {
       if (!this.running) return;
       this.context.log("doorbell-ring");
-      if (this.context.cadence().channel === "meet") signalMeetLane("negotiating");
+      // A ring means a newcomer: the poll that finds them rides the lane too.
+      signalLane("negotiating");
       this.kick();
     });
     const unsubscribeStatus = doorbell.subscribeStatus(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MEET_LANE, RequestGovernor } from "./request-governor";
+import { SIGNALING_LANE, RequestGovernor } from "./request-governor";
 
 function harness(options: { status?: number; burst?: number } = {}) {
   const burst = options.burst ?? 3;
@@ -42,7 +42,7 @@ async function waited(h: ReturnType<typeof harness>, request: Request) {
 
 const MEET_POLL = "/rooms/call-1/events?peerId=a";
 
-describe("Meet signaling lane (#2419)", () => {
+describe("signaling lane (#2419)", () => {
   it("queues a Meet room poll behind the background budget while the lane is closed", async () => {
     const h = harness();
     await emptyBucket(h);
@@ -52,51 +52,55 @@ describe("Meet signaling lane (#2419)", () => {
   it("lets Meet room polls and the doorbell read skip the queue after a join", async () => {
     const h = harness();
     await emptyBucket(h);
-    h.governor.signalMeetLane("join");
+    h.governor.signalLane("join");
     expect(await waited(h, member(MEET_POLL))).toBe(0);
     expect(await waited(h, member("/jmap/events/*/state/0"))).toBe(0);
-    expect(h.governor.meetLaneOpen()).toBe(true);
+    expect(h.governor.laneOpen()).toBe(true);
   });
 
-  it("closes the window after MEET_LANE.windowMs without a signal", async () => {
+  it("closes the window after SIGNALING_LANE.windowMs without a signal", async () => {
     const h = harness();
-    h.governor.signalMeetLane("join");
-    h.advance(MEET_LANE.windowMs - 1);
-    expect(h.governor.meetLaneOpen()).toBe(true);
+    h.governor.signalLane("join");
+    h.advance(SIGNALING_LANE.windowMs - 1);
+    expect(h.governor.laneOpen()).toBe(true);
     h.advance(2);
-    expect(h.governor.meetLaneOpen()).toBe(false);
+    expect(h.governor.laneOpen()).toBe(false);
     await emptyBucket(h);
     expect(await waited(h, member(MEET_POLL))).toBeGreaterThan(1_000);
   });
 
   it("extends on negotiating signals but never beyond maxOpenMs", () => {
     const h = harness();
-    h.governor.signalMeetLane("join");
+    h.governor.signalLane("join");
     h.advance(20_000);
-    h.governor.signalMeetLane("negotiating");
-    h.advance(MEET_LANE.maxOpenMs - 20_000 + 1);
-    expect(h.governor.meetLaneOpen()).toBe(false);
+    h.governor.signalLane("negotiating");
+    h.advance(SIGNALING_LANE.maxOpenMs - 20_000 + 1);
+    expect(h.governor.laneOpen()).toBe(false);
   });
 
   it("closes at once on left", async () => {
     const h = harness();
-    h.governor.signalMeetLane("join");
-    h.governor.signalMeetLane("left");
-    expect(h.governor.meetLaneOpen()).toBe(false);
+    h.governor.signalLane("join");
+    h.governor.signalLane("left");
+    expect(h.governor.laneOpen()).toBe(false);
     await emptyBucket(h);
     expect(await waited(h, member("/jmap/events/*/state/0"))).toBeGreaterThan(0);
   });
 
-  it("never applies to non-Meet traffic, however open the lane is", async () => {
+  it("carries the polls of collab and presence rooms while they dial a peer", async () => {
     const h = harness();
     await emptyBucket(h);
-    h.governor.signalMeetLane("join");
-    const others = [
-      "/rooms/p_workspace/events?peerId=a", // presence room
-      "/rooms/f_abc/events?peerId=a", // collab file room
-      "/files/threads/changes",
-      "/notifications",
-    ];
+    h.governor.signalLane("negotiating");
+    expect(await waited(h, member("/rooms/f_abc/events?peerId=a"))).toBe(0); // collab file room
+    expect(await waited(h, member("/rooms/p_workspace/events?peerId=a"))).toBe(0); // presence
+    expect(await waited(h, member("/jmap/events/*/state/0"))).toBe(0); // the doorbell read
+  });
+
+  it("never applies to other background traffic, however open the lane is", async () => {
+    const h = harness();
+    await emptyBucket(h);
+    h.governor.signalLane("join");
+    const others = ["/files/threads/changes", "/notifications", "/files/x/changes"];
     for (const path of others) {
       expect(await waited(h, member(path))).toBeGreaterThan(0);
       await emptyBucket(h);
@@ -108,7 +112,7 @@ describe("Meet signaling lane (#2419)", () => {
     await emptyBucket(h);
     expect(await waited(h, member("/jmap/events/*/state/0"))).toBeGreaterThan(0);
     await emptyBucket(h);
-    h.governor.signalMeetLane("call");
+    h.governor.signalLane("call");
     expect(await waited(h, member("/jmap/events/*/state/0"))).toBe(0);
     // A call alone does not open the room-poll lane.
     await emptyBucket(h);
@@ -118,75 +122,60 @@ describe("Meet signaling lane (#2419)", () => {
   it("bounds the lane: past its bucket a poll waits in the queue again", async () => {
     const h = harness({ burst: 40 });
     await emptyBucket(h);
-    h.governor.signalMeetLane("join");
+    h.governor.signalLane("join");
     let free = 0;
     for (let i = 0; i < 40; i += 1) {
       if ((await waited(h, member(MEET_POLL))) === 0) free += 1;
       else break;
     }
-    expect(free).toBe(MEET_LANE.burst);
+    expect(free).toBe(SIGNALING_LANE.burst);
   });
 
-  it("charges the lane to the background bucket so the average stays at the budget", async () => {
+  it("takes a background token when one is there, so the average stays near the budget", async () => {
+    const h = harness({ burst: 10 });
+    h.governor.signalLane("join");
+    for (let i = 0; i < 10; i += 1) await h.governor.handle(member(MEET_POLL), "background");
+    h.governor.signalLane("left");
+    // The lane used the bucket's tokens: the next background poll waits for a refill.
+    expect(await waited(h, member("/files/x/changes"))).toBeGreaterThan(0);
+  });
+
+  it("never puts the background bucket in debt: after the lane, a poll waits one token at most", async () => {
     const h = harness({ burst: 10 });
     await emptyBucket(h);
-    h.governor.signalMeetLane("join");
-    for (let i = 0; i < 5; i += 1) await h.governor.handle(member(MEET_POLL), "background");
-    h.governor.signalMeetLane("left");
-    // The bucket is in debt: the next background poll waits for it to recover.
-    expect(await waited(h, member("/files/x/changes"))).toBeGreaterThan(5_000);
-  });
-
-  it("stops a member's lane at half a burst of debt", async () => {
-    const h = harness({ burst: 10 });
-    h.governor.signalMeetLane("join");
-    let free = 0;
-    for (let i = 0; i < 12; i += 1) {
-      if ((await waited(h, member(MEET_POLL))) !== 0) break;
-      free += 1;
-    }
-    // 10 tokens, floor -5: 15 charged polls at most, the lane bucket (10) ends it first.
-    expect(free).toBe(MEET_LANE.burst);
-    const tight = harness({ burst: 4 });
-    tight.governor.signalMeetLane("join");
-    let tightFree = 0;
-    for (let i = 0; i < 12; i += 1) {
-      if ((await waited(tight, member(MEET_POLL))) !== 0) break;
-      tightFree += 1;
-    }
-    // 4 tokens, floor -2: six charged polls, then the queue.
-    expect(tightFree).toBe(6);
+    h.governor.signalLane("join");
+    for (let i = 0; i < SIGNALING_LANE.burst; i += 1)
+      expect(await waited(h, member(MEET_POLL))).toBe(0);
+    h.governor.signalLane("left");
+    // 30 a minute: one token is 2 s away, however many lane polls went.
+    expect(await waited(h, member("/files/x/changes"))).toBeLessThanOrEqual(2_000);
   });
 
   it("gives an unauthenticated guest one uncharged bonus per join, then charges like a member", async () => {
     const h = harness({ burst: 10 });
     await emptyBucket(h);
     await emptyBucket(h);
-    h.governor.signalMeetLane("join");
+    h.governor.signalLane("join");
     let free = 0;
     for (let i = 0; i < 60; i += 1) {
       if ((await waited(h, get(MEET_POLL))) === 0) free += 1;
       else break;
     }
-    // The bonus first, then the lane bucket (10) down to the debt floor.
-    expect(free).toBeLessThanOrEqual(MEET_LANE.guestBonus + MEET_LANE.burst);
-    expect(free).toBeGreaterThanOrEqual(MEET_LANE.guestBonus);
-    // Only the bonus was free: the lane polls after it went on the background bucket.
-    h.governor.signalMeetLane("left");
-    expect(await waited(h, member("/files/x/changes"))).toBeGreaterThan(0);
+    // The bonus first, then the lane bucket (10).
+    expect(free).toBe(SIGNALING_LANE.guestBonus + SIGNALING_LANE.burst);
   });
 
   describe("a guest polling every 400 ms while a peer is dialled", () => {
     async function run(idleMs: number) {
       const h = harness({ burst: 10 });
       h.advance(idleMs);
-      h.governor.signalMeetLane("join");
+      h.governor.signalLane("join");
       const start = h.now();
       const perMinute: number[] = [0, 0, 0];
       let nextSignal = start;
       while (h.now() < start + 180_000) {
         if (h.now() >= nextSignal) {
-          h.governor.signalMeetLane("negotiating");
+          h.governor.signalLane("negotiating");
           nextSignal += 2_000;
         }
         await h.governor.handle(get(MEET_POLL), "background");
@@ -198,24 +187,31 @@ describe("Meet signaling lane (#2419)", () => {
     }
     const budget = 30;
 
-    it("stays within the budget plus one burst and the bonus, then within the budget", async () => {
+    // The lane adds at most its own rate to the budget: 30 + 20 stays under 60 per IP.
+    const cap = budget + SIGNALING_LANE.perMinute;
+
+    it("stays within the budget plus the lane, a burst and the bonus in the first minute", async () => {
       const [first, second, third] = await run(0);
-      expect(first).toBeLessThanOrEqual(budget + 10 + MEET_LANE.guestBonus);
-      expect(second).toBeLessThanOrEqual(budget);
-      expect(third).toBeLessThanOrEqual(budget);
+      expect(first).toBeLessThanOrEqual(
+        cap + 10 + SIGNALING_LANE.burst + SIGNALING_LANE.guestBonus,
+      );
+      expect(second).toBeLessThanOrEqual(cap);
+      expect(third).toBeLessThanOrEqual(cap);
     });
 
     it("holds the same bounds after two idle minutes", async () => {
       const [first, second, third] = await run(120_000);
-      expect(first).toBeLessThanOrEqual(budget + 10 + MEET_LANE.guestBonus);
-      expect(second).toBeLessThanOrEqual(budget);
-      expect(third).toBeLessThanOrEqual(budget);
+      expect(first).toBeLessThanOrEqual(
+        cap + 10 + SIGNALING_LANE.burst + SIGNALING_LANE.guestBonus,
+      );
+      expect(second).toBeLessThanOrEqual(cap);
+      expect(third).toBeLessThanOrEqual(cap);
     });
   });
 
   it("respects the shared brake: a 503 sends lane polls back to the queue", async () => {
     const h = harness({ status: 503 });
-    h.governor.signalMeetLane("join");
+    h.governor.signalLane("join");
     await h.governor.handle(member(MEET_POLL), "background");
     expect(await waited(h, member(MEET_POLL))).toBeGreaterThan(0);
   });

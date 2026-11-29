@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signalMeetLane } from "./meet-lane-client";
-import { WGW_MEET_LANE_MESSAGE } from "./request-governor";
+import { signalLane } from "./signaling-lane-client";
+import { WGW_SIGNALING_LANE_MESSAGE } from "./request-governor";
 
 function controller() {
   const postMessage = vi.fn();
@@ -9,30 +9,30 @@ function controller() {
 }
 
 afterEach(() => {
-  signalMeetLane("left", 0);
+  signalLane("left", 0);
   vi.unstubAllGlobals();
 });
 
-describe("signalMeetLane", () => {
+describe("signalLane", () => {
   it("posts the signal to the controlling worker and throttles repeats", () => {
     const post = controller();
-    signalMeetLane("negotiating", 10_000);
-    signalMeetLane("negotiating", 10_500);
-    signalMeetLane("negotiating", 12_001);
+    signalLane("negotiating", 10_000);
+    signalLane("negotiating", 10_500);
+    signalLane("negotiating", 12_001);
     expect(post).toHaveBeenCalledTimes(2);
-    expect(post).toHaveBeenCalledWith({ type: WGW_MEET_LANE_MESSAGE, signal: "negotiating" });
+    expect(post).toHaveBeenCalledWith({ type: WGW_SIGNALING_LANE_MESSAGE, signal: "negotiating" });
   });
 
   it("always sends join and left", () => {
     const post = controller();
-    signalMeetLane("join", 1);
-    signalMeetLane("join", 2);
-    signalMeetLane("left", 3);
+    signalLane("join", 1);
+    signalLane("join", 2);
+    signalLane("left", 3);
     expect(post).toHaveBeenCalledTimes(3);
   });
 
   it("is a no-op without a controlling worker", () => {
     vi.stubGlobal("navigator", { serviceWorker: { controller: null } });
-    expect(() => signalMeetLane("join")).not.toThrow();
+    expect(() => signalLane("join")).not.toThrow();
   });
 });
