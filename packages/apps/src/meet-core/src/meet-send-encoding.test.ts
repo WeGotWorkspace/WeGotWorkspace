@@ -127,4 +127,23 @@ describe("applyMeetSendEncodings", () => {
     expect(video.setParameters).not.toHaveBeenCalled();
     expect(direct.createOffer).not.toHaveBeenCalled();
   });
+
+  it("sends a text share at 720p in a bigger call and lowers it on a relay pair", async () => {
+    const video = sender();
+    Object.assign(video.track, {
+      id: "screen",
+      getSettings: () => ({ width: 1920, height: 1080 }),
+    });
+    const prefs = { lowData: false, screenMode: "text" as const, screenTrackId: "screen" };
+
+    await applyMeetSendEncodings([connection(false, video).pc], 3, limits, prefs);
+    const direct = video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0];
+    expect(direct?.scaleResolutionDownBy).toBe(1.5);
+    expect(direct?.maxBitrate).toBe(VIDEO_PROFILE_SPECS.p360.maxBitrate);
+
+    await applyMeetSendEncodings([connection(true, video).pc], 3, limits, prefs);
+    expect(video.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.scaleResolutionDownBy).toBe(
+      3,
+    );
+  });
 });
