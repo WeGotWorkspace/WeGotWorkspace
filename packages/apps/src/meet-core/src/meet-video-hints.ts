@@ -32,6 +32,11 @@ export const VIEW_HINT_TUNING = {
   downHoldMs: 2000,
   /** Both sides: at most 4 frames (receiver) or applies (sender) per second per link. */
   minIntervalMs: 250,
+  /**
+   * A remote video in picture-in-picture counts as one small shown tile
+   * (#2464), in CSS pixels: about the size of a default browser PiP window.
+   */
+  pictureInPictureTile: { w: 320, h: 180 },
 } as const;
 
 /** Tiles draw video with `object-fit: contain`; the camera is 16:9. */
@@ -116,4 +121,112 @@ export function hintEncodingForView(
 ): HintEncoding | "paused" {
   if (!view.on) return "paused";
   return clampHintToCeiling(rungForView(view), fpsForView(view), ceiling) ?? "paused";
+}
+
+/**
+ * Featured exception (#2464): a link whose receiver shows this sender as the
+ * featured tile is ceilinged as if it were the only remote person. Admin,
+ * relay and low-data limits still apply per link.
+ */
+export function hintPeerCount(view: MeetDcView | null | undefined, remotePeers: number): number {
+  return view?.on && view.feat ? 1 : remotePeers;
+}
+
+/**
+ * What the receiver knows about its call for the viewer total: how many
+ * remote people, today's per-link profile (peer count and admin limit, no
+ * relay), and the featured link's ceiling (one peer and admin limit).
+ */
+export type ViewerCall = {
+  remotePeers: number;
+  perLink: VideoProfile;
+  featuredCeiling: VideoProfile;
+};
+
+function profileBitrate(profile: VideoProfile): number {
+  return VIDEO_PROFILE_SPECS[profile].maxBitrate ?? 0;
+}
+
+/** The viewer's budget: today's total, remote people times today's per-link bitrate. */
+export function viewerBudgetBps(call: ViewerCall): number {
+  return call.remotePeers * profileBitrate(call.perLink);
+}
+
+/**
+ * The bitrate one link asks for within a ceiling. Not shown: 0. Null means
+ * that sender has heard no view yet and sends today's profile.
+ */
+export function viewBitrateBps(view: MeetDcView | null, ceiling: VideoProfile): number {
+  if (view === null) return profileBitrate(ceiling);
+  if (!view.on) return 0;
+  return clampHintToCeiling(rungForView(view), fpsForView(view), ceiling)?.maxBitrate ?? 0;
+}
+
+/**
+ * The viewer's total with this featured request: the featured rung within its
+ * ceiling, every other link within today's per-link profile, and remote people
+ * without a view at today's bitrate. An upper bound: senders may clamp further.
+ */
+export function viewerTotalBps(
+  featured: ShownView,
+  others: readonly (MeetDcView | null)[],
+  call: ViewerCall,
+): number {
+  const unreported = Math.max(0, call.remotePeers - 1 - others.length);
+  return (
+    viewBitrateBps(featured, call.featuredCeiling) +
+    others.reduce((sum, view) => sum + viewBitrateBps(view, call.perLink), 0) +
+    unreported * profileBitrate(call.perLink)
+  );
+}
+
+/**
+ * The largest size, same shape, that maps to `rung` or lower: the receiver
+ * reports this instead of the real tile size to ask for one rung less.
+ */
+function largestViewForRung(view: ShownView, rung: HintRung): ShownView {
+  const pictureHeight = Math.min(view.h, view.w * CAMERA_ASPECT);
+  const wantedPicture =
+    rung.height / VIEW_HINT_TUNING.coverFactor / Math.min(view.dpr, VIEW_HINT_TUNING.dprCap);
+  const scale = Math.min(1, wantedPicture / pictureHeight);
+  let next: ShownView = {
+    ...view,
+    w: Math.max(1, Math.floor(view.w * scale)),
+    h: Math.max(1, Math.floor(view.h * scale)),
+  };
+  // Rounding can leave the picture a fraction too tall: shrink both sides in step.
+  for (let shrink = 0.99; rungForView(next).height > rung.height && shrink > 0; shrink -= 0.01) {
+    next = {
+      ...view,
+      w: Math.max(1, Math.floor(view.w * scale * shrink)),
+      h: Math.max(1, Math.floor(view.h * scale * shrink)),
+    };
+  }
+  return next;
+}
+
+/**
+ * Viewer total (#2464): while the sum over every link is above today's
+ * total, lower only the featured request, one rung at a time, down to the
+ * bottom rung. Non-featured requests are never lowered for this.
+ */
+export function fitFeaturedView(
+  featured: ShownView,
+  others: readonly (MeetDcView | null)[],
+  call: ViewerCall,
+): ShownView {
+  const budget = viewerBudgetBps(call);
+  let fitted = featured;
+  while (viewerTotalBps(fitted, others, call) > budget) {
+    const applied = clampHintToCeiling(
+      rungForView(fitted),
+      fpsForView(fitted),
+      call.featuredCeiling,
+    );
+    const index = applied ? HINT_RUNGS.findIndex((rung) => rung.height === applied.height) : 0;
+    const lower = HINT_RUNGS[index - 1];
+    if (!lower) break;
+    fitted = largestViewForRung(fitted, lower);
+  }
+  return fitted;
 }

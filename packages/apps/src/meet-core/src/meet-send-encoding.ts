@@ -9,6 +9,7 @@ import {
   type ScreenOptimize,
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
+import { hintPeerCount } from "@/meet-core/src/meet-video-hints";
 
 export type MeetEncodingPrefs = {
   lowData: boolean;
@@ -45,8 +46,9 @@ export function viewHintForLink(
 /**
  * `setParameters` on every video sender, per connection: today's profile for
  * that link (peer count, admin, relay, low data), then that link's view hint
- * within it. No offer: the change stays on the existing peer connection,
- * including after a relay pair is selected.
+ * within it. A featured hint counts one remote person for the peer-count
+ * step. No offer: the change stays on the existing peer connection, including
+ * after a relay pair is selected.
  */
 export async function applyMeetSendEncodings(
   links: readonly MeetSendLink[],
@@ -67,15 +69,20 @@ export async function applyMeetSendEncodings(
         relayed = false;
       }
       const ceilings = { limits, relayed, lowData: prefs.lowData };
+      const view = viewHintForLink(link, hints);
       await applyPeerVideoSenders(pc, {
-        profile: effectiveSendProfile({ ...ceilings, remotePeers }),
+        // A featured link is ceilinged as if it were the only remote person (#2464).
+        profile: effectiveSendProfile({
+          ...ceilings,
+          remotePeers: hintPeerCount(view, remotePeers),
+        }),
         shareProfile: effectiveShareProfile(ceilings),
         screenMode: prefs.screenMode,
         lowData: prefs.lowData,
         screenTrackId: prefs.screenTrackId,
         cameraOn,
         cameraBlocked,
-        view: viewHintForLink(link, hints),
+        view,
       });
     }),
   );

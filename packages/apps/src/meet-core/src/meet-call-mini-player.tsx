@@ -16,6 +16,7 @@ import type { MeetCallStore } from "@/meet-core/src/meet-call-store";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { resolveMeetMiniPlayerPreview } from "@/meet-core/src/meet-mini-player-subject";
 import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
+import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
 import {
   meetClampMiniPlayerPosition,
   meetMiniPlayerDragExceededThreshold,
@@ -49,6 +50,7 @@ function MeetCallMiniPlayerCard({ store }: { store: MeetCallStore }) {
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLButtonElement | null>(null);
   const dragStartRef = useRef<{
     x: number;
     y: number;
@@ -112,6 +114,11 @@ function MeetCallMiniPlayerCard({ store }: { store: MeetCallStore }) {
   useEffect(() => {
     previousSubjectIdRef.current = visible ? previewId : null;
   }, [previewId, visible]);
+  // The card's preview is the one shown tile while the call is parked (#2464):
+  // its subject gets a small picture, everyone else audio only. It registers
+  // while the card shows the avatar too, so a paused link can resume.
+  const previewRemoteId = preview && preview.id !== selfId ? preview.id : null;
+  useMeetViewReport(previewRemoteId, previewRef, { featured: false });
   const showVideo = preview?.showVideo === true;
   const previewStream = showVideo ? (preview?.stream ?? null) : null;
   const remoteAudioPeers = visible
@@ -262,6 +269,7 @@ function MeetCallMiniPlayerCard({ store }: { store: MeetCallStore }) {
         <MeetRemoteAudio key={peer.id} stream={peer.stream} playNonce={audioPlayNonce} />
       ))}
       <button
+        ref={previewRef}
         type="button"
         className="meet-mini-player__preview"
         onClick={() => {
