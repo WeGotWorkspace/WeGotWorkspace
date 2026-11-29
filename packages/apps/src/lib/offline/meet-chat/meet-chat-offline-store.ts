@@ -548,7 +548,6 @@ function parseJsonMeta<T>(value: string | undefined): T | undefined {
   }
 }
 
-/** Cache snapshot for offline mount; null until a live bootstrap has been cached. */
 /**
  * Deletes the last page sent as it was left (`meet-chat-exit-deletes.ts`):
  * mark each message deleted and queue its delete, as an offline delete does.
@@ -572,6 +571,7 @@ async function applyExitChatDeletes(username: string): Promise<void> {
   }
 }
 
+/** Cache snapshot for offline mount; null until a live bootstrap has been cached. */
 export async function readMeetChatBootstrapFromCache(
   username: string,
 ): Promise<MeetChatCachedBootstrap | null> {
