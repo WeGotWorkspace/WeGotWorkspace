@@ -302,3 +302,57 @@ describe("applyMeetSendEncodings", () => {
     });
   });
 });
+
+describe("featured view hints (#2464)", () => {
+  const prefs = { lowData: false, screenMode: "text" as const, screenTrackId: null };
+  const large = { on: true as const, w: 1280, h: 720, dpr: 2 };
+
+  it("applies the featured exception to that link only", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const a = sender(camera);
+    const b = sender(camera);
+    const linkA = connection(false, a);
+    const linkB = connection(false, b);
+    const hints: MeetViewHints = new Map([
+      ["A", { pc: linkA.pc, view: { ...large, feat: true } }],
+      ["B", { pc: linkB.pc, view: { ...large, feat: false } }],
+    ]);
+    await applyLinks(
+      [
+        { remoteId: "A", pc: linkA.pc },
+        { remoteId: "B", pc: linkB.pc },
+      ],
+      4,
+      limits,
+      prefs,
+      true,
+      hints,
+    );
+    // Four remote people: today's 360p for B, the 720 rung for the featured link A.
+    expect(a.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toEqual({
+      maxBitrate: 1_200_000,
+      maxFramerate: 24,
+      scaleResolutionDownBy: 1,
+    });
+    expect(b.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toEqual({
+      maxBitrate: VIDEO_PROFILE_SPECS.p360.maxBitrate,
+      maxFramerate: 24,
+      scaleResolutionDownBy: 2,
+    });
+
+    // A relayed featured link keeps the relay limit.
+    const relayed = connection(true, sender(camera));
+    const c = relayed.pc.getSenders()[0] as unknown as { setParameters: typeof a.setParameters };
+    await applyLinks(
+      [{ remoteId: "C", pc: relayed.pc }],
+      4,
+      limits,
+      prefs,
+      true,
+      new Map([["C", { pc: relayed.pc, view: { ...large, feat: true } }]]),
+    );
+    expect(c.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: VIDEO_PROFILE_SPECS.p360.maxBitrate,
+    });
+  });
+});

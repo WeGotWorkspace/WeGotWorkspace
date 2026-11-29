@@ -10,6 +10,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeetCallMiniPlayer } from "@/meet-core/src/meet-call-mini-player";
 import { MeetCallProvider } from "@/meet-core/src/meet-call-provider";
+import { meetViewRegistry } from "@/meet-core/src/meet-view-registry";
+import { trackViewRegistrations } from "@/meet-core/src/test-utils/view-registry-harness";
 import { createMeetCallStore, type MeetCallStore } from "@/meet-core/src/meet-call-store";
 import type { MeetRemotePeer } from "@/meet-core/src/meet-call-types";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -198,6 +200,60 @@ describe("MeetCallMiniPlayer active speaker", () => {
 
     await waitFor(() => {
       expect(document.querySelector(".meet-mini-player__preview")?.textContent).toContain("FB");
+    });
+    expect(previewVideo()).toBeNull();
+  });
+});
+
+describe("MeetCallMiniPlayer view report", () => {
+  beforeEach(() => {
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("the mini player registers its subject as one small shown tile", async () => {
+    installLoudAudioContext();
+    const live = trackViewRegistrations(vi.spyOn);
+    const store = engagedStore(loudStream(["audio", "video"], false));
+    store.setPeers([
+      peer("maya", "Maya Lindqvist", loudStream(["audio", "video"], false), {
+        camera: true,
+        mic: true,
+      }),
+      peer("felix", "Felix Bauer", loudStream(["audio", "video"], true), {
+        camera: true,
+        mic: true,
+      }),
+    ]);
+
+    await renderMiniPlayer(store);
+
+    // The card's preview is the one shown tile: Felix talks, Maya gets audio only.
+    await waitFor(() => {
+      expect(previewVideo()?.srcObject).toBeTruthy();
+      expect(live()).toEqual([{ remoteId: "felix", featured: false }]);
+    });
+    expect(meetViewRegistry.register).toHaveBeenLastCalledWith("felix", { featured: false });
+  });
+
+  it("the mini player registers its subject while it shows the avatar", async () => {
+    installLoudAudioContext();
+    const register = vi.spyOn(meetViewRegistry, "register");
+    const store = engagedStore(loudStream(["audio", "video"], false));
+    store.setPeers([
+      peer("felix", "Felix Bauer", loudStream(["audio"], true), { camera: false, mic: true }),
+    ]);
+
+    await renderMiniPlayer(store);
+
+    await waitFor(() => {
+      expect(document.querySelector(".meet-mini-player__preview")?.textContent).toContain("FB");
+      expect(register).toHaveBeenLastCalledWith("felix", { featured: false });
     });
     expect(previewVideo()).toBeNull();
   });

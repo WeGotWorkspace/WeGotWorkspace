@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { selectedPairIsRelay as selectedPairIsRelayFromStats } from "@/lib/rtc/stats";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import {
+  applyPeerVideoSenders,
   applyVideoSender,
   effectiveSendProfile,
   effectiveShareProfile,
@@ -252,5 +253,44 @@ describe("applyVideoSender with a view hint", () => {
     await expect(applyVideoSender(video.rtp, apply)).resolves.toBeUndefined();
     expect(video.set).toHaveBeenCalledTimes(2);
     expect(video.track.enabled).toBe(true);
+  });
+
+  it("pauses only the video encoding of that link", async () => {
+    const video = videoSender(async () => {});
+    await applyVideoSender(video.rtp, { ...apply, view: { on: false } });
+    expect(video.set).toHaveBeenCalledTimes(1);
+    expect(video.set.mock.calls[0]?.[0].encodings?.[0]?.active).toBe(false);
+    expect(video.track.enabled).toBe(true);
+
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set.mock.calls[1]?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+      scaleResolutionDownBy: 4,
+    });
+  });
+
+  it("never disables the shared camera track or the audio sender for a pause", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const mic = { kind: "audio", id: "mic", enabled: true };
+    const videoSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const audioSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const pc = {
+      getSenders: () => [
+        { track: camera, getParameters: () => ({ encodings: [{}] }), setParameters: videoSet },
+        { track: mic, getParameters: () => ({ encodings: [{}] }), setParameters: audioSet },
+      ],
+    } as unknown as RTCPeerConnection;
+    await applyPeerVideoSenders(pc, {
+      profile: "p360",
+      shareProfile: "p720",
+      screenMode: "text",
+      lowData: false,
+      cameraOn: true,
+      view: { on: false },
+    });
+    expect(videoSet.mock.calls[0]?.[0].encodings?.[0]?.active).toBe(false);
+    expect(camera.enabled).toBe(true);
+    expect(audioSet).not.toHaveBeenCalled();
+    expect(mic.enabled).toBe(true);
   });
 });

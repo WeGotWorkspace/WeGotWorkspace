@@ -197,7 +197,7 @@ describe("MeetPeerTile view report", () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
   });
 
-  it("registers a remote tile that mounts playback, before any frame arrives", () => {
+  it("a tile registers its view before any frame arrives", () => {
     const register = vi.spyOn(meetViewRegistry, "register");
     const { unmount } = renderTile({
       name: "Ada",
@@ -218,6 +218,21 @@ describe("MeetPeerTile view report", () => {
     renderTile({ name: "Ada", remoteId: "ada", stream: audioOnlyStream(), omitPlayback: true });
     renderTile({ name: "You", self: true, stream: audioOnlyStream() });
     renderTile({ name: "Bob", remoteId: "bob", stream: null });
+    expect(register).not.toHaveBeenCalled();
+    register.mockRestore();
+  });
+
+  it("a tile with hideVideo registers no view", () => {
+    const register = vi.spyOn(meetViewRegistry, "register");
+    // Low data: the stream stays mounted so audio plays, but no picture is shown.
+    const { container } = renderTile({
+      name: "Ada",
+      remoteId: "ada",
+      stream: audioOnlyStream(),
+      disclosedMedia: { camera: true, mic: true },
+      hideVideo: true,
+    });
+    expect(container.querySelector("video")).not.toBeNull();
     expect(register).not.toHaveBeenCalled();
     register.mockRestore();
   });

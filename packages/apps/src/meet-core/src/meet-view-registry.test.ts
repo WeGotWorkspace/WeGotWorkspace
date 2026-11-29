@@ -1,42 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MeetViewRegistry } from "@/meet-core/src/meet-view-registry";
+import { parseMeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
+import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 
-/** Manual clock and timers: nothing here waits for real time. */
 function harness(dpr = 1) {
-  let now = 0;
-  let nextId = 1;
-  const timers = new Map<number, { at: number; fn: () => void }>();
-  const sent: Array<{ remoteId: string; frame: Record<string, unknown>; at: number }> = [];
-  const state = { dpr };
-  const registry = new MeetViewRegistry({
-    now: () => now,
-    setTimeout: (fn, ms) => {
-      const id = nextId++;
-      timers.set(id, { at: now + ms, fn });
-      return id;
-    },
-    clearTimeout: (id) => {
-      timers.delete(id as number);
-    },
-    dpr: () => state.dpr,
-  });
-  registry.attach({
-    send: (remoteId, frame) => sent.push({ remoteId, frame: { ...frame }, at: now }),
-  });
-  const advance = (ms: number) => {
-    const end = now + ms;
-    for (;;) {
-      const due = [...timers.entries()]
-        .filter(([, timer]) => timer.at <= end)
-        .sort((a, b) => a[1].at - b[1].at)[0];
-      if (!due) break;
-      timers.delete(due[0]);
-      now = due[1].at;
-      due[1].fn();
-    }
-    now = end;
-  };
-  return { registry, sent, advance, state };
+  return viewRegistryHarness({ dpr });
 }
 
 describe("MeetViewRegistry", () => {
@@ -219,7 +187,7 @@ describe("MeetViewRegistry", () => {
     expect(sent.at(-1)).toMatchObject({ remoteId: "bob" });
   });
 
-  it("uses the largest element and never reports a remote as not shown", () => {
+  it("uses the largest element", () => {
     const { registry, sent, advance } = harness();
     const small = registry.register("ada", { featured: false });
     const large = registry.register("ada", { featured: false });
@@ -228,9 +196,8 @@ describe("MeetViewRegistry", () => {
     advance(150);
     expect(sent.at(-1)?.frame).toMatchObject({ w: 640, h: 360 });
     large.unregister();
-    small.unregister();
     advance(5_000);
-    expect(sent.every((entry) => entry.frame.on === true)).toBe(true);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 160, h: 90 });
   });
 
   it("sends nothing while detached", () => {
@@ -240,5 +207,146 @@ describe("MeetViewRegistry", () => {
     tile.update({ w: 640, h: 360 });
     advance(1_000);
     expect(sent).toEqual([]);
+  });
+
+  describe("not shown (#2464)", () => {
+    const off = { t: "view", v: 1, on: false };
+
+    it("reports nothing shown while the document is hidden, after the hold", () => {
+      const { registry, sent, advance, state } = harness();
+      const ada = registry.register("ada", { featured: false });
+      const bob = registry.register("bob", { featured: false });
+      ada.update({ w: 640, h: 360 });
+      bob.update({ w: 320, h: 180 });
+      advance(150);
+      expect(sent).toHaveLength(2);
+
+      // A quick tab switch costs nothing.
+      state.hidden = true;
+      registry.visibilityChanged();
+      advance(1_000);
+      state.hidden = false;
+      registry.visibilityChanged();
+      advance(5_000);
+      expect(sent).toHaveLength(2);
+
+      state.hidden = true;
+      registry.visibilityChanged();
+      advance(1_999);
+      expect(sent).toHaveLength(2);
+      advance(1);
+      expect(sent.slice(2)).toEqual([
+        { remoteId: "ada", frame: off, at: 8_150 },
+        { remoteId: "bob", frame: off, at: 8_150 },
+      ]);
+      // A tile that grows while the tab is hidden is still not shown.
+      ada.update({ w: 1280, h: 720 });
+      advance(5_000);
+      expect(sent).toHaveLength(4);
+    });
+
+    it("reports shown again through the up path when visible", () => {
+      const { registry, sent, advance, state } = harness();
+      const ada = registry.register("ada", { featured: false });
+      ada.update({ w: 640, h: 360 });
+      advance(150);
+      state.hidden = true;
+      registry.visibilityChanged();
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toEqual(off);
+      advance(1_000);
+
+      state.hidden = false;
+      registry.visibilityChanged();
+      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
+      expect(sent).toHaveLength(2);
+      advance(1);
+      expect(sent.at(-1)?.frame).toEqual({
+        t: "view",
+        v: 1,
+        on: true,
+        w: 640,
+        h: 360,
+        dpr: 1,
+        feat: false,
+      });
+    });
+
+    it("resumes a paused link when the receiver's dpr is outside the wire range", () => {
+      // Browser zoom: 6 above the range, then 0.25 below it.
+      for (const [dpr, wire] of [
+        [6, 4],
+        [0.25, 0.5],
+      ] as const) {
+        const { registry, sent, advance, state } = harness(dpr);
+        const ada = registry.register("ada", { featured: false });
+        ada.update({ w: 640, h: 360 });
+        advance(150);
+        state.hidden = true;
+        registry.visibilityChanged();
+        advance(2_000);
+        expect(sent.at(-1)?.frame).toEqual(off);
+        advance(1_000);
+        state.hidden = false;
+        registry.visibilityChanged();
+        advance(150);
+        const resume = sent.at(-1)?.frame;
+        expect(resume).toMatchObject({ on: true, dpr: wire });
+        // The sender's own validation accepts it, so the link cannot stay paused.
+        expect(parseMeetDcView(JSON.stringify(resume))).toMatchObject({ on: true });
+      }
+    });
+
+    it("reports not shown for a remote with no registered element", () => {
+      const { registry, sent, advance } = harness();
+      // Low data turns a tile into an avatar: it unregisters.
+      const ada = registry.register("ada", { featured: false });
+      ada.update({ w: 640, h: 360 });
+      advance(150);
+      ada.unregister();
+      advance(1_999);
+      expect(sent).toHaveLength(1);
+      advance(1);
+      expect(sent.at(-1)).toEqual({ remoteId: "ada", frame: off, at: 2_150 });
+
+      // A channel opens to someone no tile shows: not shown, after the same hold.
+      registry.channelOpened("bob");
+      advance(1_999);
+      expect(sent).toHaveLength(2);
+      advance(1);
+      expect(sent.at(-1)).toEqual({ remoteId: "bob", frame: off, at: 4_150 });
+
+      // The tile comes back: shown again through the up path.
+      const again = registry.register("ada", { featured: false });
+      again.update({ w: 640, h: 360 });
+      advance(150);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
+    });
+
+    it("a remote video in picture-in-picture counts as one small shown tile while the document is hidden", () => {
+      const { registry, sent, advance, state } = harness(2);
+      const ada = registry.register("ada", { featured: false });
+      const bob = registry.register("bob", { featured: false });
+      ada.update({ w: 1280, h: 720 });
+      bob.update({ w: 1280, h: 720 });
+      advance(150);
+      ada.setPictureInPicture(true);
+      state.hidden = true;
+      registry.visibilityChanged();
+      advance(2_000);
+      const { w, h } = VIEW_HINT_TUNING.pictureInPictureTile;
+      expect(sent.slice(2)).toEqual([
+        {
+          remoteId: "ada",
+          frame: { t: "view", v: 1, on: true, w, h, dpr: 2, feat: false },
+          at: 2_150,
+        },
+        { remoteId: "bob", frame: off, at: 2_150 },
+      ]);
+      // Leaving picture-in-picture while hidden: nothing is shown.
+      ada.setPictureInPicture(false);
+      advance(2_000);
+      expect(sent.at(-1)).toEqual({ remoteId: "ada", frame: off, at: 4_150 });
+    });
   });
 });
