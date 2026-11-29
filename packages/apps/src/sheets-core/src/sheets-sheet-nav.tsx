@@ -19,6 +19,8 @@ export type SheetsSheetNavProps = {
   onEdit: (sheetId: string) => void;
   onMove: (sheetId: string, toIndex: number) => void;
   onDelete: (sheetId: string) => void;
+  /** View or comment rights: the sheets can be opened, not added, edited, moved or deleted. */
+  readOnly?: boolean;
   /** The definitions page is open (no sheet is then the current one). */
   namedValuesOpen: boolean;
   onOpenNamedValues: () => void;
@@ -37,6 +39,7 @@ export function SheetsSheetNav({
   onEdit,
   onMove,
   onDelete,
+  readOnly = false,
   namedValuesOpen,
   onOpenNamedValues,
   labels = sheetsLabels,
@@ -47,6 +50,7 @@ export function SheetsSheetNav({
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLLIElement>, sheet: SheetsNavItem) => {
     if (
+      readOnly ||
       !(event.target instanceof HTMLElement) ||
       !event.target.matches(".collection-sidebar-row__select")
     )
@@ -62,7 +66,11 @@ export function SheetsSheetNav({
 
   return (
     <>
-      <SidebarSection title={labels.sheetsSection} onAdd={onAdd} addLabel={labels.addSheet}>
+      <SidebarSection
+        title={labels.sheetsSection}
+        onAdd={readOnly ? undefined : onAdd}
+        addLabel={labels.addSheet}
+      >
         {/* SidebarSection owns the <ul>: rows are its <li> children. */}
         {sheets.map((sheet, index) => {
           const menuItems: DropdownMenuEntry[] = [
@@ -90,7 +98,7 @@ export function SheetsSheetNav({
               leading={<Sheet className="size-3.5" />}
               selected={!namedValuesOpen && sheet.id === activeSheetId}
               onSelect={() => onSelect(sheet.id)}
-              menuItems={menuItems}
+              menuItems={readOnly ? undefined : menuItems}
               menuLabel={labels.sheetActions(sheet.name)}
               rootProps={{
                 "aria-current": !namedValuesOpen && sheet.id === activeSheetId ? "page" : undefined,

@@ -1181,3 +1181,8 @@ input.sx-namebox:focus {
   padding: 0 var(--sx-cell-pad-x);
   border-radius: 0 0 var(--paper-sheet-radius, 2px) var(--paper-sheet-radius, 2px);
 }
+
+/* View or comment rights: no Add row. */
+.sx-add-row[hidden] {
+  display: none;
+}

@@ -169,6 +169,13 @@ type Props = {
   overscan?: number;
   /** Measurement hook (spike 4 harness): called after every committed render. */
   onRendered?: () => void;
+  /**
+   * View or comment rights: select, copy, point and read; every write (typing, paste, cut,
+   * fill, insert, delete, move, resize, freeze) is refused with a short notice.
+   */
+  readOnly?: boolean;
+  /** A key action done (delete rows, clear, paste, …): the app shows it with an Undo. */
+  onAction?: (message: string) => void;
 };
 
 type EditState = {
@@ -241,6 +248,8 @@ const ERROR_HELP: Record<string, string> = {
   "#DIV/0": "Division by zero.",
   "#SYNTAX": "The formula cannot be read.",
 };
+
+const VIEW_ONLY = "You can view this spreadsheet, not edit it.";
 
 const BARE = /^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*$/;
 const fileRef = (ref: string) => (BARE.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`);
@@ -510,7 +519,14 @@ export function SheetGrid({
   topInset: chromeInset = 0,
   overscan,
   onRendered,
+  readOnly = false,
+  onAction,
 }: Props) {
+  // Read through refs: the write paths are callbacks with their own dependency lists.
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
   // The band over which the formula bar floats (when the app asks for one) and the header.
   const [barH, setBarH] = useState(0);
   const topInset = chromeInset > 0 ? chromeInset + barH : 0;
@@ -612,6 +628,21 @@ export function SheetGrid({
   const say = useCallback((text: string) => {
     if (text) setLive((l) => ({ text, n: l.n + 1 }));
   }, []);
+  /** A key action: the app's toast (with Undo, it is also announced) or the live region. */
+  const act = useCallback(
+    (text: string) => {
+      if (onActionRef.current) onActionRef.current(text);
+      else say(text);
+    },
+    [say],
+  );
+  /** View or comment rights: refuse a write and say why. */
+  function blockedWrite(): boolean {
+    if (!readOnlyRef.current) return false;
+    flash(VIEW_ONLY);
+    say(VIEW_ONLY);
+    return true;
+  }
   const [widthDialog, setWidthDialog] = useState<{ cols: number[] } | null>(null);
   /** Composition (IME / dead key) running in the focused cell (cell focus model). */
   const [composing, setComposing] = useState(false);
@@ -1014,6 +1045,7 @@ export function SheetGrid({
 
   const startEdit = useCallback(
     (mode: EditState["mode"], initial?: string, source: EditState["source"] = "cell") => {
+      if (blockedWrite()) return;
       const { r, c } = selRef.current.active;
       if (!rows[r] || !columns[c]) return;
       const draft = initial ?? fileFormAt(r, c);
@@ -1038,6 +1070,7 @@ export function SheetGrid({
 
   const commit = useCallback(
     (moveDir: Dir | null) => {
+      if (readOnlyRef.current) return void setEdit(null);
       const e = editRef.current;
       if (!e) return;
       // Focus moves below; a blur handler must not commit this edit a second time.
@@ -1211,6 +1244,7 @@ export function SheetGrid({
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
+      if (blockedWrite()) return;
       const snap = readSnap(book, sheetId);
       const writes: CellWrite[] = [];
       for (const range of ranges) {
@@ -1222,7 +1256,7 @@ export function SheetGrid({
         }
       }
       writeCells(sheet, writes);
-      say(
+      (writes.length > 1 ? act : say)(
         writes.length
           ? `Cleared ${writes.length === 1 ? "1 cell" : `${writes.length} cells`}`
           : "Nothing to clear",
@@ -1233,6 +1267,7 @@ export function SheetGrid({
 
   const applyFill = useCallback(
     (src: Range, target: Range, increment: boolean) => {
+      if (blockedWrite()) return;
       const snap = readSnap(book, sheetId);
       const ctx = { colRefs: snap.colRefs, rowIds: snap.rowIds, rowIndex: snap.rowIndex };
       const writes: CellWrite[] = [];
@@ -1268,13 +1303,14 @@ export function SheetGrid({
       }
       writeCells(sheet, writes);
       setSel((s) => ({ ...s, anchor: { r: target.r1, c: target.c1 }, ranges: [target] }));
-      say(`Filled ${writes.length === 1 ? "1 cell" : `${writes.length} cells`}`);
+      act(`Filled ${writes.length === 1 ? "1 cell" : `${writes.length} cells`}`);
     },
     [doc, say],
   );
 
   /** Double-click on the fill handle: fill down as far as the neighbouring column has data. */
   const fillDownToNeighbour = useCallback(() => {
+    if (blockedWrite()) return;
     const src = lastRange(selRef.current);
     const snap = readSnap(book, sheetId);
     const filled = (r: number, c: number) =>
@@ -1293,6 +1329,7 @@ export function SheetGrid({
   /** Cmd/Ctrl+D and +R: copy the first row/column of the range into the rest (Excel). */
   const fillCopy = useCallback(
     (axis: "down" | "right") => {
+      if (blockedWrite()) return;
       const range = lastRange(selRef.current);
       const snap = readSnap(book, sheetId);
       const ctx = { colRefs: snap.colRefs, rowIds: snap.rowIds, rowIndex: snap.rowIndex };
@@ -1323,7 +1360,7 @@ export function SheetGrid({
           }
       }
       writeCells(sheet, writes);
-      say(
+      (writes.length ? act : say)(
         writes.length
           ? `Filled ${axis} ${writes.length === 1 ? "1 cell" : `${writes.length} cells`}`
           : "Nothing to fill",
@@ -1379,6 +1416,7 @@ export function SheetGrid({
     (event: ClipboardEvent<HTMLInputElement>, cut: boolean) => {
       if (editRef.current) return;
       event.preventDefault();
+      if (cut && blockedWrite()) return;
       const built = buildClip(cut);
       if (!built) return;
       event.clipboardData.setData("text/plain", toTsv(built.display));
@@ -1392,6 +1430,7 @@ export function SheetGrid({
 
   const doPaste = useCallback(
     (incoming: Incoming | null, valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
+      if (blockedWrite()) return;
       if (!incoming) return;
       const target = lastRange(selRef.current);
       const commaDecimal = (columns[target.c1]?.locale ?? navigator.language).startsWith("nl");
@@ -1466,7 +1505,7 @@ export function SheetGrid({
           clipRef.current = null;
           setAnts(null);
         }
-        say(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
+        act(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
       }
     },
     [doc, columns],
@@ -1547,6 +1586,7 @@ export function SheetGrid({
   // ---- row / column ops ------------------------------------------------------
   const autoFit = useCallback(
     (cs: number[]) => {
+      if (blockedWrite()) return;
       doc.transact(() => {
         for (const c of cs) {
           const col = columns[c];
@@ -1568,6 +1608,7 @@ export function SheetGrid({
   );
 
   const insertRowsAt = (at: number, count: number) => {
+    if (blockedWrite()) return;
     insertRows(sheet, at, count);
     select(selectRows(at, at + count - 1, { rows: rowCount + count, cols: colCount }), null);
     say(`Inserted ${count === 1 ? "1 row" : `${count} rows`} at row ${at + 1}`);
@@ -1583,12 +1624,14 @@ export function SheetGrid({
   /** The add buttons sit inside the scroller: keep their press away from cell selection. */
   const stopGrid = (e: ReactPointerEvent) => e.stopPropagation();
   const insertColsAt = (at: number, count: number) => {
+    if (blockedWrite()) return;
     insertColumns(sheet, at, count);
     select(selectCols(at, at + count - 1, { rows: rowCount, cols: colCount + count }), null);
     say(`Inserted ${count === 1 ? "1 column" : `${count} columns`}`);
   };
   /** Keyboard route for what header drag does with the mouse. */
   const moveSelected = (axis: "row" | "col", delta: -1 | 1) => {
+    if (blockedWrite()) return;
     const range = lastRange(selRef.current);
     const from = axis === "row" ? range.r1 : range.c1;
     const count = axis === "row" ? range.r2 - range.r1 + 1 : range.c2 - range.c1 + 1;
@@ -1618,6 +1661,7 @@ export function SheetGrid({
   };
   /** Keyboard route for fill-handle drags: extend the series at the top of the range into the rest. */
   const fillSeriesDown = () => {
+    if (blockedWrite()) return;
     const range = lastRange(selRef.current);
     let end = range.r1;
     while (end + 1 < range.r2 && rawAt(end + 1, range.c1) !== "") end += 1;
@@ -1628,20 +1672,22 @@ export function SheetGrid({
     applyFill({ ...range, r2: end }, range, false);
   };
   const deleteSelectedRows = () => {
+    if (blockedWrite()) return;
     const idx = new Set<number>();
     for (const range of selRef.current.ranges)
       for (let r = range.r1; r <= range.r2; r += 1) idx.add(r);
     deleteRows(sheet, [...idx]);
     setSel(single({ r: Math.min(...idx), c: selRef.current.active.c }));
-    say(`Deleted ${idx.size === 1 ? "1 row" : `${idx.size} rows`}`);
+    act(`Deleted ${idx.size === 1 ? "1 row" : `${idx.size} rows`}`);
   };
   const deleteSelectedCols = () => {
+    if (blockedWrite()) return;
     const idx = new Set<number>();
     for (const range of selRef.current.ranges)
       for (let c = range.c1; c <= range.c2; c += 1) idx.add(c);
     deleteColumns(sheet, [...idx]);
     setSel(single({ r: selRef.current.active.r, c: Math.min(...idx) }));
-    say(`Deleted ${idx.size === 1 ? "1 column" : `${idx.size} columns`}`);
+    act(`Deleted ${idx.size === 1 ? "1 column" : `${idx.size} columns`}`);
   };
 
   // ---- menu ------------------------------------------------------------------
@@ -1650,6 +1696,15 @@ export function SheetGrid({
     setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind });
 
   const menuItems = (kind: "cell" | "row" | "col"): MenuItem[] => {
+    if (readOnly)
+      return [
+        {
+          id: "copy",
+          label: "Copy",
+          shortcut: `${MOD}C`,
+          onSelect: () => void copyFromMenu(false),
+        },
+      ];
     const range = lastRange(sel);
     const rowsN = range.r2 - range.r1 + 1;
     const colsN = range.c2 - range.c1 + 1;
@@ -2127,6 +2182,7 @@ export function SheetGrid({
     const text = el.textContent ?? "";
     if (!text) return;
     el.textContent = "";
+    if (blockedWrite()) return;
     const { r, c } = selRef.current.active;
     if (!rows[r] || !columns[c]) return;
     scrollIntoView({ r, c });
@@ -2161,6 +2217,7 @@ export function SheetGrid({
   const onInputChange = (value: string, caret: number, source: "cell" | "bar") => {
     const cur = editRef.current;
     if (!cur) {
+      if (blockedWrite()) return;
       // First keystroke over a cell replaces it (type-to-replace).
       const { r, c } = selRef.current.active;
       if (!rows[r] || !columns[c]) return;
@@ -2617,6 +2674,13 @@ export function SheetGrid({
       }
       return;
     }
+    if ((d.kind === "resize" || d.kind === "move") && readOnlyRef.current) {
+      setLiveWidths({});
+      setDrop(null);
+      if (d.kind === "move" && d.moved) blockedWrite();
+      if (d.kind === "resize") blockedWrite();
+      return;
+    }
     if (d.kind === "resize") {
       const w = Math.round(Math.max(32, d.startW + (e.clientX - d.startX) / zoom));
       setLiveWidths(Object.fromEntries(d.colIds.map((id) => [id, w])));
@@ -2967,7 +3031,7 @@ export function SheetGrid({
     !fillMode &&
     sel.ranges.length === 1 &&
     !(hWholeRows && hWholeCols);
-  const showFillHandle = !coarse || touchVariant === "a" || fillMode;
+  const showFillHandle = !readOnly && (!coarse || touchVariant === "a" || fillMode);
   const handle = (end: boolean, axis: "cell" | "row" | "col", style: CSSProperties) => (
     <div
       key={`handle-${end ? "end" : "start"}`}
@@ -3756,22 +3820,24 @@ export function SheetGrid({
                     top: HEADER_H / 2,
                   })
                 : null}
-              <AddTip label="Add column">
-                <button
-                  type="button"
-                  className="sx-add sx-add--col"
-                  data-testid="add-column"
-                  aria-label="Add column"
-                  style={{ left: rowHeadW + totalW, height: HEADER_H }}
-                  onPointerDown={stopGrid}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    insertColsAt(colCount, 1);
-                  }}
-                >
-                  <Plus aria-hidden="true" />
-                </button>
-              </AddTip>
+              {readOnly ? null : (
+                <AddTip label="Add column">
+                  <button
+                    type="button"
+                    className="sx-add sx-add--col"
+                    data-testid="add-column"
+                    aria-label="Add column"
+                    style={{ left: rowHeadW + totalW, height: HEADER_H }}
+                    onPointerDown={stopGrid}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      insertColsAt(colCount, 1);
+                    }}
+                  >
+                    <Plus aria-hidden="true" />
+                  </button>
+                </AddTip>
+              )}
               {drop?.axis === "col" ? (
                 <div
                   className="sx-o sx-o-drop"
@@ -3812,6 +3878,7 @@ export function SheetGrid({
           >
             {bodyRowIdx.map((r) => renderRow(r, (r - frozen) * rowH))}
             <div
+              hidden={readOnly}
               className="sx-add-row"
               style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
             >

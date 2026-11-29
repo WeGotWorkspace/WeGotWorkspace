@@ -37,6 +37,8 @@ export type SheetsFormatBarProps = {
   labels?: SheetsLabels;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
+  /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
+  readOnly?: boolean;
 };
 
 const SIZE = "lg" as const;
@@ -50,6 +52,7 @@ export function SheetsFormatBar({
   commands,
   labels = sheetsLabels,
   comment,
+  readOnly = false,
 }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
   const numeric = ["number", "currency", "percent"].includes(type);
@@ -206,6 +209,18 @@ export function SheetsFormatBar({
       onClick: commands.deleteColumns,
     },
   ];
+
+  if (readOnly) {
+    return comment ? (
+      <FormatBar
+        label={labels.formatBar}
+        size={SIZE}
+        className="sheets-format-bar format-bar--band format-bar--flat"
+      >
+        {comment}
+      </FormatBar>
+    ) : null;
+  }
 
   return (
     <FormatBar

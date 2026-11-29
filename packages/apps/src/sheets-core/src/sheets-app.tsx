@@ -117,7 +117,11 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     shareOperations,
     username: session.user.username ?? "",
   });
-  const { mayShare, myRights } = useDriveShareMyRights({
+  const {
+    mayShare,
+    myRights,
+    loading: rightsLoading,
+  } = useDriveShareMyRights({
     path: filePath ?? "",
     operations: shareOperations,
     enabled: Boolean(filePath?.trim() && !isGuestSession),
@@ -236,6 +240,11 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               comments={!isGuestSession}
               // Until the rights are in, as Docs: a view-only share must not get a composer.
               canComment={myRights?.mayComment === true}
+              // As Docs: locked while the rights load, so a view share never flashes editable.
+              readOnly={
+                !isGuestSession &&
+                (myRights ? myRights.mayEditContent !== true : Boolean(filePath && rightsLoading))
+              }
               onShare={
                 mayShare === true
                   ? () => shareDialog.openShareDialog(filePath, fileName)

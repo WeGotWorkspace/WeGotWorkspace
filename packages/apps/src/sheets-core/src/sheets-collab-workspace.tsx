@@ -59,6 +59,8 @@ export type SheetsCollabWorkspaceProps = {
    */
   comments?: boolean;
   canComment?: boolean;
+  /** View or comment rights: no writes to the spreadsheet (the server refuses them too). */
+  readOnly?: boolean;
 };
 
 /**
@@ -80,6 +82,7 @@ export function SheetsCollabWorkspace({
   onShare,
   comments: commentsEnabled = true,
   canComment = true,
+  readOnly = false,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
@@ -197,6 +200,7 @@ export function SheetsCollabWorkspace({
         onBackToHome={onBackToHome}
         onShare={onShare}
         comments={commentsEnabled ? comments : undefined}
+        readOnly={readOnly}
         defaultSettingsOpen={false}
         headerLeading={
           <DocsCollabPresenceChrome

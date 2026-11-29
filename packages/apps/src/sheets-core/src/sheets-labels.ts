@@ -38,6 +38,7 @@ export const sheetsLabels = {
   renameSpreadsheetConfirm: "Rename",
   settingsToggle: "Settings panel",
   moreActions: "More actions",
+  sheetDeleted: (name: string) => `Deleted sheet ${name}`,
   shortcutsToggle: "Keyboard shortcuts",
   shortcutsTitle: "Keyboard shortcuts",
   shortcutsDescription: "Keys that work in the sheet. Press ⌘/ or Ctrl+/ to open this list.",

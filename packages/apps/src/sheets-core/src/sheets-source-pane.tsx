@@ -13,6 +13,8 @@ export type SheetsSourcePaneProps = {
   /** The workbook's change counter: the text follows every edit, a beat behind typing. */
   version: number;
   awareness?: Awareness;
+  /** View or comment rights: the text shows, it cannot be changed. */
+  readOnly?: boolean;
   labels: SheetsLabels;
 };
 
@@ -43,7 +45,13 @@ function useOthersPresent(awareness: Awareness | undefined): boolean {
  * grid does not change. While someone else is in the spreadsheet the source is read only,
  * because a whole-file write would fight their cell edits (Docs locks its source too).
  */
-export function SheetsSourcePane({ doc, version, awareness, labels }: SheetsSourcePaneProps) {
+export function SheetsSourcePane({
+  doc,
+  version,
+  awareness,
+  readOnly = false,
+  labels,
+}: SheetsSourcePaneProps) {
   const deferred = useDeferredValue(version);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the doc mutates in place; version says when
   const text = useMemo(() => docToText(doc), [doc, deferred]);
@@ -56,7 +64,7 @@ export function SheetsSourcePane({ doc, version, awareness, labels }: SheetsSour
   }, []);
   const [problem, setProblem] = useState<SourceProblem | null>(null);
   const othersPresent = useOthersPresent(awareness);
-  const editable = !othersPresent;
+  const editable = !othersPresent && !readOnly;
 
   // Someone joined mid-edit: drop the draft rather than write over their work later.
   useEffect(() => {

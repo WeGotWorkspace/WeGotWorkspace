@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { useAppToast } from "@/hooks/use-app-toast";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { Button, IconButton } from "@/button/src/button";
@@ -127,6 +128,11 @@ export type SheetsWorkspaceProps = {
   onBackToHome?: () => void;
   /** Comments on cells (the collab session's threads). Unset: no comments (stories, guests). */
   comments?: SheetsComments;
+  /**
+   * View or comment rights (the file's share): read, select, copy and comment, no writes.
+   * The format bar keeps only the comment button; sheets, settings and source are locked.
+   */
+  readOnly?: boolean;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -167,6 +173,7 @@ export function SheetsWorkspace({
   onSaveAsYcsv,
   onBackToHome,
   comments,
+  readOnly = false,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -180,7 +187,9 @@ export function SheetsWorkspace({
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [settingsOpen, setSettingsOpenState] = useState(defaultSettingsOpen);
+  const [settingsOpenState, setSettingsOpenState] = useState(defaultSettingsOpen);
+  // Column settings write the file: not for view or comment rights.
+  const settingsOpen = settingsOpenState && !readOnly;
   // One right panel at a time: column settings or comments.
   const [commentsOpen, setCommentsOpenState] = useState(false);
   const setSettingsOpen = useCallback((next: boolean | ((open: boolean) => boolean)) => {
@@ -299,6 +308,25 @@ export function SheetsWorkspace({
     else comments.startDraft(anchor, activeCellLabel);
     setCommentsOpen(true);
   };
+  // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
+  // takes back that step only: after another edit the toast's Undo does nothing.
+  const toast = useAppToast();
+  const showAction = (message: string) => {
+    const step = undo.undoStack[undo.undoStack.length - 1];
+    toast.show(message, {
+      canUndo: step !== undefined,
+      onUndo: () => {
+        if (undo.undoStack[undo.undoStack.length - 1] === step) undo.undo();
+      },
+    });
+  };
+  const deleteSheetWithUndo = (sheetId: string) => {
+    const name = book.view(sheetId)?.name ?? "";
+    const before = undo.undoStack.length;
+    deleteSheet(doc, sheetId);
+    if (undo.undoStack.length > before) showAction(labels.sheetDeleted(name));
+  };
+
   // Less used header actions sit behind ⋮; the column settings only for a sheet page.
   const moreItems: DropdownMenuEntry[] = [
     {
@@ -307,7 +335,7 @@ export function SheetsWorkspace({
       icon: <Keyboard aria-hidden />,
       onClick: openShortcuts,
     },
-    ...(page === "sheet"
+    ...(page === "sheet" && !readOnly
       ? [
           {
             id: "column-settings",
@@ -390,7 +418,8 @@ export function SheetsWorkspace({
                 const others = ids.filter((id) => id !== sheetId);
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
               }}
-              onDelete={(sheetId) => deleteSheet(doc, sheetId)}
+              onDelete={deleteSheetWithUndo}
+              readOnly={readOnly}
               namedValuesOpen={page === "names"}
               onOpenNamedValues={() => setPage("names")}
               labels={labels}
@@ -441,14 +470,16 @@ export function SheetsWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             // Rename sits on the name it changes, as in Docs.
             titleSuffix={
-              <IconButton
-                label={labels.renameSpreadsheet}
-                icon={<Pencil />}
-                size="sm"
-                variant="outline"
-                className="sheets-workspace__rename"
-                onClick={onRename ?? (() => setRenameDraft(title))}
-              />
+              readOnly ? undefined : (
+                <IconButton
+                  label={labels.renameSpreadsheet}
+                  icon={<Pencil />}
+                  size="sm"
+                  variant="outline"
+                  className="sheets-workspace__rename"
+                  onClick={onRename ?? (() => setRenameDraft(title))}
+                />
+              )
             }
             actions={
               <>
@@ -494,22 +525,25 @@ export function SheetsWorkspace({
         }
         main={
           page === "names" ? (
-            <SheetsNamedValuesPage
-              bookDefs={plainDefs(bookOf(doc).get("defs"))}
-              usage={defsUsage}
-              sheets={ids.map((id) => {
-                const sheetView = book.view(id);
-                return {
-                  id,
-                  name: sheetView?.name ?? id,
-                  defs: plainDefs(sheetView?.meta.get("defs")),
-                  columnRefs: sheetView?.columns.map((column) => column.ref) ?? [],
-                };
-              })}
-              onChangeBook={(defs, rename) => setBookDefsRenaming(doc, defs, rename)}
-              onChangeSheet={(sheetId, defs) => setSheetDefs({ doc, id: sheetId }, defs)}
-              labels={labels}
-            />
+            // View rights: every field and button of the page is disabled at once.
+            <fieldset disabled={readOnly} className="contents">
+              <SheetsNamedValuesPage
+                bookDefs={plainDefs(bookOf(doc).get("defs"))}
+                usage={defsUsage}
+                sheets={ids.map((id) => {
+                  const sheetView = book.view(id);
+                  return {
+                    id,
+                    name: sheetView?.name ?? id,
+                    defs: plainDefs(sheetView?.meta.get("defs")),
+                    columnRefs: sheetView?.columns.map((column) => column.ref) ?? [],
+                  };
+                })}
+                onChangeBook={(defs, rename) => setBookDefsRenaming(doc, defs, rename)}
+                onChangeSheet={(sheetId, defs) => setSheetDefs({ doc, id: sheetId }, defs)}
+                labels={labels}
+              />
+            </fieldset>
           ) : (
             <div
               ref={editorRef}
@@ -523,6 +557,7 @@ export function SheetsWorkspace({
                     doc={doc}
                     version={version}
                     awareness={awareness}
+                    readOnly={readOnly}
                     labels={labels}
                   />
                 ) : null}
@@ -532,6 +567,7 @@ export function SheetsWorkspace({
                       state={state}
                       commands={commands}
                       labels={labels}
+                      readOnly={readOnly}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -557,6 +593,8 @@ export function SheetsWorkspace({
                       sheetId={activeId}
                       values={values}
                       undo={undo}
+                      readOnly={readOnly}
+                      onAction={showAction}
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
@@ -643,7 +681,7 @@ export function SheetsWorkspace({
         }
         canDelete={ids.length > 1}
         onChange={changeSheet}
-        onDelete={(sheetId) => deleteSheet(doc, sheetId)}
+        onDelete={deleteSheetWithUndo}
         onClose={() => setEditingSheetId(null)}
         labels={labels}
       />
