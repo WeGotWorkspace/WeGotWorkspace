@@ -1,3 +1,4 @@
+import type { MeshPollCadenceSnapshot } from "@/lib/rtc/session/poll-cadence";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
 /**
@@ -80,6 +81,14 @@ export class RosterPeerClock {
     const waited = this.unlinkedForMs(peerId, false);
     if (state === "failed" || state === "closed") return false;
     return waited < LANE_DIAL_MS;
+  }
+
+  /** The clock's answers for a `MeshPollCadenceSnapshot`. */
+  cadenceHooks(): Pick<MeshPollCadenceSnapshot, "isDialing" | "isFreshDial"> {
+    return {
+      isDialing: (peerId, linkedNow) => this.isDialing(peerId, linkedNow),
+      isFreshDial: (peerId, linkedNow, state) => this.isFreshDial(peerId, linkedNow, state),
+    };
   }
 
   /**
