@@ -597,3 +597,11 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   file is not changed for it: an empty last row is not kept (§7.2), so `NEW_SPREADSHEET_TEXT`
   stays header-only. The grid also takes the keyboard when a spreadsheet opens (not on a
   phone: no keyboard nobody asked for), retrying while a closing dialog still holds focus.
+- **The grid split under 800 lines** (Wouter, 2026-11-29): `SheetGrid` was one component of
+  4416 lines. It is now a chain of hooks, each taking what the ones before it give:
+  `use-grid-core` (state, geometry, undo, peers, focus) → `-editing` → `-edits` (writes,
+  clipboard) → `-menu` → `-keyboard` → `-pointer` → `-viewport` → `-layout`, with the row in
+  `grid-row.tsx`, shared types and constants in `grid-shared.ts` and the formula bar in
+  `grid-formula-bar.tsx`. The code moved as it was; hook order and dependency lists are the
+  same (refs and setters were added where the lint can no longer see they are stable).
+  Downloads left `sheets-workspace.tsx` for `use-sheets-downloads.ts`.

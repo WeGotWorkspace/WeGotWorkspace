@@ -21,14 +21,7 @@ import {
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
-import { saveBlob } from "@/lib/files/save-blob";
-import { xlsxInWorker } from "@/sheets-core/src/interop/client";
-import { sheetToCsv } from "@/sheets-core/src/interop/export";
-import {
-  DelimitedDownloadDialog,
-  defaultDelimiter,
-  type DelimitedDownloadOptions,
-} from "@/dialogs/src/delimited-download-dialog";
+import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
 import { csvDialectOf } from "@/sheets-core/src/model/file";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -84,6 +77,7 @@ import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-she
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
 import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
@@ -383,41 +377,16 @@ export function SheetsWorkspace({
           .map(([name]) => name)
       : [];
 
-  // Downloads (#2444): the whole workbook as Excel, the open sheet as CSV.
-  const baseName = (fileTitle ?? title).replace(/\.[^.]+$/, "").trim() || labels.untitled;
-  const downloadXlsx = () => {
-    toast.show(labels.exportingXlsx);
-    void xlsxInWorker(doc)
-      .then((bytes) =>
-        saveBlob(
-          new Blob([bytes as BlobPart], {
-            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          }),
-          `${baseName}.xlsx`,
-        ),
-      )
-      .catch(() => toast.showError(labels.exportFailed));
-  };
-  // CSV / TSV download (one sheet): a dialog picks the separator, decimal mark and BOM.
-  const [csvOpen, setCsvOpen] = useState(false);
-  const downloadCsv = (options: DelimitedDownloadOptions) => {
-    if (!activeId) return;
-    const text = sheetToCsv(
-      doc,
-      activeId,
-      (sheetId, ref, rowId) => values.formulaValue(sheetId, ref, rowId),
-      options,
-    );
-    const sheetName = book.view(activeId)?.name ?? "";
-    const suffix = ids.length > 1 && sheetName ? ` - ${sheetName}` : "";
-    const tsv = options.delimiter === "\t";
-    saveBlob(
-      new Blob([text], {
-        type: tsv ? "text/tab-separated-values;charset=utf-8" : "text/csv;charset=utf-8",
-      }),
-      `${baseName}${suffix}.${tsv ? "tsv" : "csv"}`,
-    );
-  };
+  const { downloadXlsx, downloadCsv, csvOpen, setCsvOpen } = useSheetsDownloads({
+    doc,
+    book,
+    values,
+    activeId,
+    sheetCount: ids.length,
+    title: fileTitle ?? title,
+    labels,
+    toast,
+  });
 
   // Less used header actions sit behind ⋮; the column settings only for a sheet page.
   const moreItems: DropdownMenuEntry[] = [
