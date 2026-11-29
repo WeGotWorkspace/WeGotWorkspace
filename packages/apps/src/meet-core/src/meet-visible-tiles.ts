@@ -100,7 +100,7 @@ function promoted(turn: MeetSpeechTurn | undefined, now: number): boolean {
  * 2. shown people who still hold their slot: heard within the hold time, or
  *    shown for less than the minimum time (so a tile never flashes in and out);
  * 3. people who have been speaking for at least the promotion delay;
- * 4. other shown people (nobody needs their slot, so nothing changes);
+ * 4. other shown people, latest speaker first (nobody needs their slot);
  * 5. recent speakers, latest first;
  * 6. everyone else in join order.
  */
@@ -131,12 +131,10 @@ export function selectMeetVisibleTiles(input: MeetVisibleTilesInput): string[] {
       .filter((id) => promoted(speech[id], now))
       .sort((a, b) => (speech[a]?.since ?? 0) - (speech[b]?.since ?? 0)),
   );
-  claim(previous);
-  claim(
-    remoteIds
-      .filter((id) => speech[id]?.last != null)
-      .sort((a, b) => (speech[b]?.last ?? 0) - (speech[a]?.last ?? 0)),
-  );
+  // Latest speaker first; people never heard keep join order at the end.
+  const latestFirst = (a: string, b: string) => (speech[b]?.last ?? -1) - (speech[a]?.last ?? -1);
+  claim([...previous].sort(latestFirst));
+  claim(remoteIds.filter((id) => speech[id]?.last != null).sort(latestFirst));
   claim(remoteIds);
 
   return remoteIds.filter((id) => picked.has(id));
