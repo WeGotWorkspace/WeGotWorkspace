@@ -7,6 +7,7 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
+import { SheetsAllowedValuesRow } from "@/sheets-core/src/sheets-allowed-values";
 import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 import {
   parseOptionalNumber,
@@ -23,6 +24,8 @@ export type SheetsColumnSettingsProps = {
   otherRefs: readonly string[];
   /** Rename the ref; formulas that use it are rewritten (`renameColumn`). */
   onRename: (ref: string) => void;
+  /** Names of the lists in Values & Lists, for Allowed values. */
+  lists?: readonly string[];
   labels?: SheetsLabels;
 };
 
@@ -93,6 +96,7 @@ export function SheetsColumnSettings({
   onChange,
   otherRefs,
   onRename,
+  lists = [],
   labels = sheetsLabels,
 }: SheetsColumnSettingsProps) {
   const type = column.type ?? "string";
@@ -219,19 +223,11 @@ export function SheetsColumnSettings({
         ) : null}
         {type === "string" ? (
           <>
-            <SettingsTextRow
-              label={labels.allowedValues}
-              placeholder={labels.allowedValuesPlaceholder}
-              value={
-                Array.isArray(validate.list) ? validate.list.join(", ") : (validate.list ?? "")
-              }
-              onCommit={(text) => {
-                const list = text
-                  .split(",")
-                  .map((item) => item.trim())
-                  .filter(Boolean);
-                setValidation({ list: list.length ? list : undefined });
-              }}
+            <SheetsAllowedValuesRow
+              value={validate.list}
+              lists={lists}
+              onChange={(list) => setValidation({ list })}
+              labels={labels}
             />
             <SettingsTextRow
               label={labels.pattern}

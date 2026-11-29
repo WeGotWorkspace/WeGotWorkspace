@@ -359,6 +359,15 @@ export function SheetsWorkspace({
     if (undo.undoStack.length > before) showAction(labels.sheetDeleted(name));
   };
 
+  // Lists and mappings in Values & Lists: what a column's Allowed values can point at.
+  const bookDefsNow = bookOf(doc).get("defs");
+  const listNames =
+    bookDefsNow && typeof bookDefsNow === "object"
+      ? Object.entries(bookDefsNow as Record<string, unknown>)
+          .filter(([, value]) => value !== null && typeof value === "object")
+          .map(([name]) => name)
+      : [];
+
   // Downloads (#2444): the whole workbook as Excel, the open sheet as CSV.
   const baseName = (fileTitle ?? title).replace(/\.[^.]+$/, "").trim() || labels.untitled;
   const downloadXlsx = () => {
@@ -539,6 +548,7 @@ export function SheetsWorkspace({
                 columnRefs={view?.columns.map((col) => col.ref) ?? []}
                 onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
                 onClose={() => setSettingsOpen(false)}
+                lists={listNames}
                 labels={labels}
               />
             </div>

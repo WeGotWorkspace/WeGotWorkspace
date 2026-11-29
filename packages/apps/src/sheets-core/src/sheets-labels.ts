@@ -138,6 +138,21 @@ export const sheetsLabels = {
   wholeNumbers: "Whole numbers",
   allowedValues: "Allowed values",
   allowedValuesPlaceholder: "a, b, c",
+  allowedValuesAny: "Any value",
+  allowedValuesLists: "Lists",
+  allowedValuesCustom: "Custom…",
+  allowedValuesEditCustom: "Edit custom values…",
+  allowedValuesCustomNow: (values: readonly string[]) =>
+    values.length > 3 ? `${values.slice(0, 3).join(", ")}, …` : values.join(", "),
+  allowedValuesMissing: "This list is no longer in Values & Lists.",
+  allowedValuesDialogTitle: "Custom values",
+  allowedValuesDialogDescription:
+    "The values a cell in this column may hold, separated by commas. Leave it empty to allow any value.",
+  allowedValuesField: "Values",
+  allowedValuesCount: (count: number) =>
+    count === 0
+      ? "No values: any value is allowed."
+      : `${count} ${count === 1 ? "value" : "values"}`,
   pattern: "Pattern",
   patternPlaceholder: "Regular expression",
   noColumn: "Select a cell to edit its column.",

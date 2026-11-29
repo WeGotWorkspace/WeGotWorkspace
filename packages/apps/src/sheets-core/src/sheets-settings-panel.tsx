@@ -13,6 +13,8 @@ export type SheetsSettingsPanelProps = {
   columnRefs: readonly string[];
   onRenameColumn: (colId: string, ref: string) => void;
   onClose: () => void;
+  /** Names of the lists in Values & Lists, for Allowed values. */
+  lists?: readonly string[];
   labels?: SheetsLabels;
 };
 
@@ -27,6 +29,7 @@ export function SheetsSettingsPanel({
   columnRefs,
   onRenameColumn,
   onClose,
+  lists,
   labels = sheetsLabels,
 }: SheetsSettingsPanelProps) {
   return (
@@ -44,6 +47,7 @@ export function SheetsSettingsPanel({
           onChange={(patch) => onChangeColumn(column.colId, patch)}
           otherRefs={columnRefs.filter((ref) => ref !== column.ref)}
           onRename={(ref) => onRenameColumn(column.colId, ref)}
+          lists={lists}
           labels={labels}
         />
       ) : (
