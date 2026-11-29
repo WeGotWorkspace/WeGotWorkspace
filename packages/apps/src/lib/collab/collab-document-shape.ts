@@ -55,6 +55,24 @@ export function collabShapeOf(doc: Y.Doc): CollabDocumentShape | null {
   return null;
 }
 
+/** The editor's Yjs root (Docs, Notes). */
+const EDITOR_ROOT = "default";
+
+/**
+ * `shape` when it holds `doc`, else null. A room written before its file had a shape keeps
+ * the editor's root and none of the shape's: a `.csv` that Docs edited before Sheets took
+ * `.csv` over. Such a room is read the way the editor wrote it, so an offline edit made
+ * before the update is saved (and read offline) as written, never as an empty spreadsheet.
+ */
+export function shapeHolding(
+  shape: CollabDocumentShape | null,
+  doc: Y.Doc,
+): CollabDocumentShape | null {
+  if (!shape) return null;
+  if (!shape.recognises(doc) && doc.share.has(EDITOR_ROOT)) return null;
+  return shape;
+}
+
 /**
  * A shape by file extension, loaded on first use. The offline layer (pin hydrate, offline
  * reads, the background save of offline edits) runs where the app that owns the file may not

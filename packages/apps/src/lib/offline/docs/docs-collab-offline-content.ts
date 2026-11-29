@@ -1,7 +1,11 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
-import { loadCollabShapeForPath, markCollabShapeDoc } from "@/lib/collab/collab-document-shape";
+import {
+  loadCollabShapeForPath,
+  markCollabShapeDoc,
+  shapeHolding,
+} from "@/lib/collab/collab-document-shape";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { docsCollabReadNames, docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import { collabDocumentFormat, isYDocEmpty } from "@/lib/collab/docs-collab-utils";
@@ -14,8 +18,10 @@ async function readCollabRoomContent(roomKey: string, apiPath: string): Promise<
   const persistence = new IndexeddbPersistence(roomKey, ydoc);
   try {
     await persistence.whenSynced;
-    if (isYDocEmpty(ydoc)) return null;
-    if (shape) return shape.read(ydoc);
+    const own = shapeHolding(shape, ydoc);
+    if (own) return own.isEmpty(ydoc) ? null : own.read(ydoc);
+    // An editor room, or one from before its file had a shape (a `.csv` Docs edited).
+    if (shape ? ydoc.getXmlFragment("default").length === 0 : isYDocEmpty(ydoc)) return null;
     const format = collabDocumentFormat(apiPath);
     const { readContentFromYDoc } = await loadCollabContentCodec();
     return readContentFromYDoc(ydoc, format);

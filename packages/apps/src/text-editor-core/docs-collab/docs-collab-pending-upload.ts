@@ -8,6 +8,7 @@ import {
   collabDocumentShapeById,
   collabShapeOf,
   loadCollabShapeForPath,
+  shapeHolding,
 } from "@/lib/collab/collab-document-shape";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import { isTextFieldsDoc, readTextFields, TEXT_FIELDS_SHAPE } from "./docs-collab-text-fields";
@@ -78,10 +79,13 @@ async function uploadPendingCollabRoom({
       // A registered shape (Sheets: YCSV) reads its own file text.
       // Asked by path too: Sheets may not be loaded in this tab, and a spreadsheet read as
       // editor text would save an empty file.
-      const shape =
+      // A room from before the file had a shape (a `.csv` Docs edited) reads as editor text.
+      const shape = shapeHolding(
         collabDocumentShapeById(urls.documentShape) ??
-        (await loadCollabShapeForPath(room)) ??
-        collabShapeOf(ydoc);
+          (await loadCollabShapeForPath(room)) ??
+          collabShapeOf(ydoc),
+        ydoc,
+      );
       const read = () =>
         textFields
           ? readTextFields(ydoc).description
