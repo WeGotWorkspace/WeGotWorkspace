@@ -100,9 +100,9 @@ sheets:     Y.Map<sheetId, Y.Map{
               ref, name?,
               rowOrder: Y.Array<rowId>,  rowData: Y.Map<rowId, Y.Map<colId, idFormText>>,
               colOrder: Y.Array<colId>,  colData: Y.Map<colId, Y.Map{ref, name, type, rest, width}>,
-              meta:     Y.Map{frozen_rows, defs, cells, …} }>
+              meta:     Y.Map{frozen_rows, cells, …} }>
 sheetOrder: Y.Array<sheetId>
-book:       Y.Map{ycsv_version, defs, …}
+book:       Y.Map{ycsv_version, defs, …}     (defs are file-wide only, YCSV §3.5)
 ```
 
 - Read rule on `sheetOrder`, `rowOrder`, `colOrder`: the first occurrence with data wins; `repair()` on save writes the rule back.
