@@ -141,6 +141,7 @@ export function MeetCallExpanded({
         self={isSelf}
         muted={playbackMuted}
         omitPlayback={filmstripCopy}
+        remoteId={isSelf ? undefined : peer.id}
         spotlight={!showFilmstrip && peers.length === 1}
         speaking={(levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}

@@ -57,11 +57,11 @@ describe("MeetViewRegistry", () => {
         at: 250,
       },
     ]);
-    // A higher rung later is also sent after 150 ms.
+    // A higher rung right after a send waits out the four-per-second limit.
     tile.update({ w: 1280, h: 720 });
-    advance(150);
+    advance(250);
     expect(sent.at(-1)?.frame).toMatchObject({ w: 1280, h: 720 });
-    expect(sent.at(-1)?.at).toBe(400);
+    expect(sent.at(-1)?.at).toBe(500);
   });
 
   it("sends a step down only after the hold", () => {
@@ -80,7 +80,7 @@ describe("MeetViewRegistry", () => {
 
     // A short dip that comes back before the hold ends sends nothing.
     tile.update({ w: 1280, h: 720 });
-    advance(150);
+    advance(250);
     expect(sent).toHaveLength(3);
     tile.update({ w: 200, h: 112 });
     advance(1_000);
@@ -150,7 +150,7 @@ describe("MeetViewRegistry", () => {
     expect(sent.at(-1)?.frame).toMatchObject({ w: 507, h: 285 });
     // Stepping up again needs only 0.85 × need > 270.
     tile.update({ w: 568, h: 319 });
-    advance(150);
+    advance(250);
     expect(sent).toHaveLength(3);
   });
 

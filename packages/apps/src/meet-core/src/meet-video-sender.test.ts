@@ -214,6 +214,7 @@ describe("applyVideoSender with a view hint", () => {
 
   const apply = {
     profile: "p360" as const,
+    shareProfile: "p720" as const,
     screen: false,
     screenMode: "text" as const,
     lowData: false,
