@@ -155,7 +155,6 @@ export function SheetsAllowedValuesDialog({
           <DialogDescription>{labels.allowedValuesDialogDescription}</DialogDescription>
         </DialogHeader>
         <form
-          className="contents"
           onSubmit={(event) => {
             event.preventDefault();
             onApply(parsed);

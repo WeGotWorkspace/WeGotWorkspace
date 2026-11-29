@@ -289,16 +289,35 @@ function valueText(value: Value | undefined): string {
   return String(value);
 }
 
+export type CsvExportOptions = {
+  delimiter?: CsvDelimiter;
+  /** `,` writes numbers as `1,5` (Excel's regional CSV next to `;`); default `.`. */
+  decimalMark?: "." | ",";
+  /** UTF-8 byte order mark so Excel reads accents; default on. */
+  bom?: boolean;
+};
+
+/** Column types whose text is never a number, so `1.5` there stays as typed. */
+const TEXT_TYPES = new Set(["string", "date", "time", "datetime", "boolean"]);
+
 /**
- * One sheet as CSV: values only (formulas as their result), canonical notation (`.`
- * decimals, ISO dates), a BOM so Excel reads UTF-8, CRLF line ends.
+ * One sheet as CSV or TSV: values only (formulas as their result), ISO dates, CRLF line
+ * ends. Numbers are canonical (`1.5`) unless `decimalMark` is `,`; numbers in a column
+ * typed as text stay as typed. Quoting follows RFC 4180 for every separator.
  */
 export function sheetToCsv(
   doc: Y.Doc,
   sheetId: string,
   formulaValue: (sheetId: string, ref: string, rowId: string) => Value | undefined,
-  delimiter: CsvDelimiter = ",",
+  options: CsvExportOptions | CsvDelimiter = {},
 ): string {
+  const {
+    delimiter = ",",
+    decimalMark = ".",
+    bom = true,
+  } = typeof options === "string" ? { delimiter: options } : options;
+  const mark = (text: string) =>
+    decimalMark === "," && NUMBER.test(text) ? text.replace(".", ",") : text;
   const sheet = collect(doc).find((s) => s.id === sheetId);
   if (!sheet) return "";
   const rows: string[][] = [];
@@ -308,13 +327,16 @@ export function sheetToCsv(
     rows.push(
       sheet.columns.map((col) => {
         const raw = cells?.get(col.colId) ?? "";
-        if (raw.startsWith("="))
-          return escapeCsvValue(valueText(formulaValue(sheetId, col.ref, rowId)));
+        if (raw.startsWith("=")) {
+          const value = formulaValue(sheetId, col.ref, rowId);
+          const text = escapeCsvValue(valueText(value));
+          return typeof value === "number" ? mark(text) : text;
+        }
         if (raw.startsWith("'")) return escapeCsvValue(raw.slice(1));
         if (raw === "true" || raw === "false") return raw.toUpperCase();
-        return escapeCsvValue(raw);
+        return TEXT_TYPES.has(col.type ?? "") ? escapeCsvValue(raw) : mark(escapeCsvValue(raw));
       }),
     );
   }
-  return `\uFEFF${serializeCsv(rows, { delimiter, eol: "\r\n" })}`;
+  return `${bom ? "\uFEFF" : ""}${serializeCsv(rows, { delimiter, eol: "\r\n" })}`;
 }

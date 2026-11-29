@@ -168,6 +168,71 @@ describe("export", () => {
     ]);
   });
 
+  describe("CSV and TSV download options", () => {
+    const TRICKY = `---
+ycsv_version: 1
+columns:
+  - ref: naam
+    type: string
+  - ref: code
+    type: string
+  - ref: prijs
+    type: number
+  - ref: dubbel
+    type: number
+---
+naam,code,prijs,dubbel
+"Kaas, oud",1.5,4.5,=prijs1*2
+"tab	here",007,-1.25,=prijs2*2
+"zegt ""hoi""",x,10,=prijs3*2
+"twee
+regels",,,
+`;
+    const run = (options: Parameters<typeof sheetToCsv>[3]) => {
+      const doc = new Y.Doc();
+      textToDoc(TRICKY, doc);
+      const values = new InThreadValues(doc);
+      const out = sheetToCsv(
+        doc,
+        sheetIds(doc)[0] as string,
+        (s, r, row) => values.formulaValue(s, r, row),
+        options,
+      );
+      values.destroy();
+      return out;
+    };
+
+    test("comma: quotes values with a comma, quote or line break; point decimals", () => {
+      expect(run({ delimiter: ",", bom: false })).toBe(
+        [
+          "naam,code,prijs,dubbel",
+          '"Kaas, oud",1.5,4.5,9',
+          "tab\there,007,-1.25,-2.5",
+          '"zegt ""hoi""",x,10,20',
+          '"twee\nregels",,,',
+          "",
+        ].join("\r\n"),
+      );
+    });
+
+    test("semicolon with a comma decimal mark: numbers only, text columns as typed", () => {
+      const lines = run({ delimiter: ";", decimalMark: "," }).slice(1).split("\r\n");
+      expect(lines.slice(0, 3)).toEqual([
+        "naam;code;prijs;dubbel",
+        "Kaas, oud;1.5;4,5;9",
+        "tab\there;007;-1,25;-2,5",
+      ]);
+    });
+
+    test("tab: a value with a tab is quoted, a comma is not; BOM on by default", () => {
+      const out = run({ delimiter: "\t" });
+      expect(out.startsWith("\uFEFF")).toBe(true);
+      const lines = out.slice(1).split("\r\n");
+      expect(lines[1]).toBe("Kaas, oud\t1.5\t4.5\t9");
+      expect(lines[2]).toBe('"tab\there"\t007\t-1.25\t-2.5');
+    });
+  });
+
   test("escapeCsvValue", () => {
     expect(escapeCsvValue("-5")).toBe("-5");
     expect(escapeCsvValue("-x")).toBe("'-x");

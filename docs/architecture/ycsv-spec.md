@@ -1623,3 +1623,12 @@ What a writer does, in one place:
   cached values for every formula, or none at all plus "recalculate on
   load". It never writes values the engine got wrong, because some
   applications show cached values as they are.
+- **CSV and TSV export.** A delimited export holds one sheet and values
+  only: a formula goes out as its result (§2.4). The separator is `,`, `;`
+  or tab (a `.tsv`, `text/tab-separated-values`); every separator quotes
+  per RFC 4180 (a value with the separator, a quote or a line break). Line
+  ends are CRLF. Numbers are canonical (`1.5`) unless the user asks for a
+  `,` decimal mark (Excel's regional CSV next to `;`); text columns stay as
+  typed. A UTF-8 byte order mark is written by default, so Excel reads
+  accents. A value that would run as a formula elsewhere (`=`, `+`, `-`,
+  `@`) gets a leading `'`.

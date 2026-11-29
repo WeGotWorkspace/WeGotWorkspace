@@ -59,6 +59,12 @@ A Sheets app in the suite that edits YCSV and CSV files live with others on the 
 - The first YCSV-only change in a CSV — a formula, a column type or format, a style, a second sheet, a setting — asks: **Keep CSV** (that change is undone, one undo step) or **Save as spreadsheet** (a `.ycsv` copy with the change is written next to the CSV under a free name and opened; the CSV is left without it).
 - Writers always write `ycsv_version: 1` and `header` per sheet, also for a spreadsheet first read from CSV.
 
+## CSV / TSV download
+
+- ⋮ → **Download as CSV or TSV…** opens a dialog (`DelimitedDownloadDialog` in `src/dialogs/src/`, shared by default) with inline rows: **Separator** (comma, semicolon, tab → `.tsv`), **Decimal mark** (point or comma), **For Excel** (UTF-8 BOM, on). Download / Cancel.
+- The separator starts at the file's own (a spreadsheet opened from a `.csv`, `_csv` dialect), else the language's: `;` where the decimal mark is `,` (nl-NL), else `,`. The decimal mark follows the separator: point with `,`, the language's with `;` or tab.
+- Only the current sheet goes in the file; with more sheets the dialog says so and the file name gets ` - <sheet>`. Values only (formulas as their result), CRLF, YCSV Appendix C. The plain-CSV save path ("Keep CSV") is separate and unchanged.
+
 ## Module boundaries (`packages/apps/src/sheets-core/src/`)
 
 ```

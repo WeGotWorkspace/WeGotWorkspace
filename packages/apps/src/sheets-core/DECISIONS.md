@@ -548,3 +548,10 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   itself). Trailing rows with a summing formula (a range, or SUM, AVERAGE, COUNT,
   MIN, MAX, …) are not sorted, like Excel's table total row; no setting needed. A
   sheet of nothing but formula rows sorts them all. Spec §3.8 says so.
+- **CSV / TSV download through a dialog** (Wouter, 2026-11-29): one menu item opens
+  `DelimitedDownloadDialog` (shared, `src/dialogs/src/`): separator (comma, semicolon,
+  tab → `.tsv`), decimal mark, "For Excel" BOM (on). The separator starts at the
+  file's own CSV dialect, else the language's (`;` where the decimal mark is `,`); the
+  decimal mark follows it (point next to `,`). Numbers in text-typed columns stay as
+  typed; raw CSV text (`1250,75`) goes out as stored. Only the current sheet; the
+  dialog says so when there are more. The "Keep CSV" save path is separate.
