@@ -117,7 +117,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
     shareOperations,
     username: session.user.username ?? "",
   });
-  const { mayShare } = useDriveShareMyRights({
+  const { mayShare, myRights } = useDriveShareMyRights({
     path: filePath ?? "",
     operations: shareOperations,
     enabled: Boolean(filePath?.trim() && !isGuestSession),
@@ -233,6 +233,9 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               onLogout={handleLogout}
               onSaveAsYcsv={fileName.toLowerCase().endsWith(".csv") ? saveAsYcsv : undefined}
               onBackToHome={isGuestSession ? undefined : () => void navigate({ to: ROUTE })}
+              comments={!isGuestSession}
+              // Until the rights are in, as Docs: a view-only share must not get a composer.
+              canComment={myRights?.mayComment === true}
               onShare={
                 mayShare === true
                   ? () => shareDialog.openShareDialog(filePath, fileName)

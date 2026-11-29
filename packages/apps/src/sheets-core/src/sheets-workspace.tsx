@@ -10,6 +10,8 @@ import {
 import {
   ArrowLeft,
   Keyboard,
+  MessageSquare,
+  MessageSquarePlus,
   Pencil,
   SlidersHorizontal,
   SquareArrowOutUpRight,
@@ -64,6 +66,14 @@ import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
 import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
+import { anchorAt, cellLabel } from "@/sheets-core/src/comments/cell-comments";
+import { SheetsCommentsPanel } from "@/sheets-core/src/comments/sheets-comments-panel";
+import {
+  cellKey,
+  commentMarkerCss,
+  useSheetsCommentCells,
+} from "@/sheets-core/src/comments/use-sheets-comment-cells";
+import type { SheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
 import "@/sheets-core/src/sheets-workspace.css";
 
 type User = { id: string; name: string; color: string };
@@ -112,6 +122,8 @@ export type SheetsWorkspaceProps = {
   onSaveAsYcsv?: (ycsvText: string) => void;
   /** The way back to Sheets home, the sidebar's first row (as Docs). Unset: no row (stories, guests). */
   onBackToHome?: () => void;
+  /** Comments on cells (the collab session's threads). Unset: no comments (stories, guests). */
+  comments?: SheetsComments;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -151,6 +163,7 @@ export function SheetsWorkspace({
   notice,
   onSaveAsYcsv,
   onBackToHome,
+  comments,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -164,7 +177,23 @@ export function SheetsWorkspace({
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState({ count: 0, nums: 0, sum: 0 });
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(defaultSettingsOpen);
+  const [settingsOpen, setSettingsOpenState] = useState(defaultSettingsOpen);
+  // One right panel at a time: column settings or comments.
+  const [commentsOpen, setCommentsOpenState] = useState(false);
+  const setSettingsOpen = useCallback((next: boolean | ((open: boolean) => boolean)) => {
+    setSettingsOpenState((open) => {
+      const value = typeof next === "function" ? next(open) : next;
+      if (value) setCommentsOpenState(false);
+      return value;
+    });
+  }, []);
+  const setCommentsOpen = useCallback((value: boolean) => {
+    setCommentsOpenState(value);
+    if (value) setSettingsOpenState(false);
+  }, []);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  /** Bumped to move the grid to a cell on the sheet it already shows (a comment card click). */
+  const [jump, setJump] = useState(0);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
   const [page, setPage] = useState<"sheet" | "names">("sheet");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -195,6 +224,20 @@ export function SheetsWorkspace({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openShortcuts]);
+
+  const commentCells = useSheetsCommentCells(doc, book, version, comments);
+  const draftId = commentCells.draft?.id ?? null;
+  // A new comment's card is the active one.
+  useEffect(() => {
+    if (draftId) setActiveThreadId(draftId);
+  }, [draftId]);
+  // Stepping onto a commented cell lights its card.
+  const activeCellThread = commentCells.openAt.get(
+    cellKey(activeId, selection.active.r, selection.active.c),
+  );
+  useEffect(() => {
+    if (activeCellThread) setActiveThreadId(activeCellThread);
+  }, [activeCellThread]);
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setPage("sheet");
@@ -243,8 +286,38 @@ export function SheetsWorkspace({
   };
 
   // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.
+  const activeCellLabel = cellLabel(book, activeId, selection.active.r, selection.active.c);
+  const startComment = () => {
+    if (!comments?.canComment) return;
+    const anchor = anchorAt(book, activeId, selection.active.r, selection.active.c);
+    if (!anchor) return;
+    // One comment per cell: a cell that has one opens its card.
+    if (activeCellThread) setActiveThreadId(activeCellThread);
+    else comments.startDraft(anchor, activeCellLabel);
+    setCommentsOpen(true);
+  };
+  const selectThread = (threadId: string) => {
+    setActiveThreadId(threadId);
+    const cell = commentCells.placed.get(threadId);
+    if (!cell) return;
+    selectSheet(cell.sheetId, single({ r: cell.r, c: cell.c }));
+    setJump((count) => count + 1);
+  };
+
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
+    // ⌘⌥M / Ctrl+Alt+M: comment on the active cell (as Docs and other spreadsheets).
+    if (
+      comments?.canComment &&
+      event.code === "KeyM" &&
+      event.altKey &&
+      (event.metaKey || event.ctrlKey)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      startComment();
+      return;
+    }
     const run = matchFormatShortcut(event, commands);
     if (!run) return;
     event.preventDefault();
@@ -302,22 +375,41 @@ export function SheetsWorkspace({
           </AppSidebar>
         }
         panel={
-          <div
-            className="workspace-app-layout__panel sheets-workspace__settings"
-            data-open={settingsOpen && page === "sheet" ? "true" : "false"}
-            inert={!settingsOpen || page !== "sheet"}
-          >
-            <SheetsSettingsPanel
-              column={state.column}
-              onChangeColumn={(colId, patch) =>
-                updateColumns({ doc, id: activeId }, [colId], patch)
-              }
-              columnRefs={view?.columns.map((col) => col.ref) ?? []}
-              onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
-              onClose={() => setSettingsOpen(false)}
-              labels={labels}
-            />
-          </div>
+          <>
+            {comments ? (
+              <div
+                className="workspace-app-layout__panel docs-workspace__review-panel sheets-workspace__comments"
+                data-open={commentsOpen ? "true" : "false"}
+                inert={!commentsOpen}
+              >
+                <SheetsCommentsPanel
+                  comments={comments}
+                  threads={commentCells.threads}
+                  draft={commentCells.draft}
+                  activeThreadId={activeThreadId}
+                  onSelectThread={selectThread}
+                  onClose={() => setCommentsOpen(false)}
+                  labels={labels}
+                />
+              </div>
+            ) : null}
+            <div
+              className="workspace-app-layout__panel sheets-workspace__settings"
+              data-open={settingsOpen && page === "sheet" ? "true" : "false"}
+              inert={!settingsOpen || page !== "sheet"}
+            >
+              <SheetsSettingsPanel
+                column={state.column}
+                onChangeColumn={(colId, patch) =>
+                  updateColumns({ doc, id: activeId }, [colId], patch)
+                }
+                columnRefs={view?.columns.map((col) => col.ref) ?? []}
+                onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
+                onClose={() => setSettingsOpen(false)}
+                labels={labels}
+              />
+            </div>
+          </>
         }
         mainHeader={
           <ViewHeader
@@ -338,6 +430,27 @@ export function SheetsWorkspace({
             actions={
               <>
                 {headerLeading}
+                {comments?.canComment && page === "sheet" ? (
+                  <IconButton
+                    label={labels.commentOnCell(activeCellLabel)}
+                    icon={<MessageSquarePlus aria-hidden />}
+                    variant="outline"
+                    className="sheets-workspace__comment"
+                    onClick={startComment}
+                  />
+                ) : null}
+                {comments ? (
+                  <IconButton
+                    label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
+                    icon={<MessageSquare aria-hidden />}
+                    variant="outline"
+                    active={commentsOpen}
+                    aria-pressed={commentsOpen}
+                    className="sheets-workspace__comments-toggle docs-workspace__review-toggle"
+                    data-count={commentCells.openCount > 0 ? commentCells.openCount : undefined}
+                    onClick={() => setCommentsOpen(!commentsOpen)}
+                  />
+                ) : null}
                 {onShare ? (
                   <Button
                     label={labels.share}
@@ -408,8 +521,9 @@ export function SheetsWorkspace({
                     <SheetsFormatBar state={state} commands={commands} labels={labels} />
                   </div>
                   <div className="sheets-workspace__paper">
+                    {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}
                     <SheetGrid
-                      key={activeId}
+                      key={`${activeId}:${jump}`}
                       book={book}
                       sheetId={activeId}
                       values={values}

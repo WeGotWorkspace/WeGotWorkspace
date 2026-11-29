@@ -5,6 +5,17 @@ export const sheetsLabels = {
   // Sheet navigation (left sidebar)
   backToHome: "Back to sheets home",
   share: "Share",
+  // Comments on cells (the Docs comment panel)
+  commentsTitle: "Comments",
+  commentsToggleShow: "Show comments",
+  commentsToggleHide: "Hide comments",
+  commentsClose: "Close comments",
+  commentsEmpty: "No comments yet. Select a cell and click Comment.",
+  commentsEmptyResolved: "No resolved comments yet.",
+  commentsCountOne: "1 open",
+  commentsCountMany: (count: number) => `${count} open`,
+  commentsFilterAria: "Comment status",
+  commentOnCell: (cell: string) => `Comment on ${cell}`,
   sheetsSection: "Sheets",
   spreadsheetSection: "Definitions",
   addSheet: "Add sheet",

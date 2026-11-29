@@ -32,6 +32,8 @@ import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { LOCAL } from "@/sheets-core/src/model/workbook";
 import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
+import { useSheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
+import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 
 registerYcsvShape();
 
@@ -51,6 +53,12 @@ export type SheetsCollabWorkspaceProps = {
   onSaveAsYcsv?: (ycsvText: string) => void;
   onBackToHome?: () => void;
   onShare?: () => void;
+  /**
+   * Comments on cells: on (the default) unless the host turns them off; writing needs
+   * `canComment` (the file's share rights, as Docs).
+   */
+  comments?: boolean;
+  canComment?: boolean;
 };
 
 /**
@@ -70,6 +78,8 @@ export function SheetsCollabWorkspace({
   onSaveAsYcsv,
   onBackToHome,
   onShare,
+  comments: commentsEnabled = true,
+  canComment = true,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({ ...urls, documentFormat: "text" as const, documentShape: YCSV_SHAPE_ID }),
@@ -108,6 +118,18 @@ export function SheetsCollabWorkspace({
     seedYcsv(doc, plainCsv ? "A,B,C,D,E,F\n" : NEW_SPREADSHEET_TEXT, { origin: "seed" });
     setSeeded((count) => count + 1);
   }, [doc, ready, title]);
+
+  const commentAuthor = useMemo(
+    () => ({ id: session.user.username || userName, name: userName }),
+    [session.user.username, userName],
+  );
+  const comments = useSheetsComments({
+    doc,
+    room: urls.room,
+    live: wgwLiveApiEnabled(),
+    currentUser: commentAuthor,
+    canComment,
+  });
 
   const awarenessPeers = useDocsCollabAwarenessPresence(awareness);
   const presencePeers = useMemo(
@@ -174,6 +196,7 @@ export function SheetsCollabWorkspace({
         onSaveAsYcsv={onSaveAsYcsv}
         onBackToHome={onBackToHome}
         onShare={onShare}
+        comments={commentsEnabled ? comments : undefined}
         defaultSettingsOpen={false}
         headerLeading={
           <DocsCollabPresenceChrome
