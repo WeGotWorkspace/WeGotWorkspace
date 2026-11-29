@@ -65,8 +65,6 @@ export class MeetRtcSession {
 
   private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
 
-  private screenWatchHeight = 0;
-
   constructor(private readonly options: MeetRtcSessionOptions) {}
 
   private createMesh(room: string): RtcPeerMesh {
@@ -182,34 +180,37 @@ export class MeetRtcSession {
     this.scheduleEncodingRefresh();
   }
 
+  /**
+   * The published share, as the senders hold it. It is not in the camera
+   * stream `getLocalStream` returns, and it reaches the senders only after
+   * `publishScreen` set the id.
+   */
   private screenTrack(): MediaStreamTrack | null {
     const id = this.encoding.screenTrackId;
     if (!id) return null;
-    return (
-      this.options
-        .getLocalStream()
-        ?.getVideoTracks()
-        .find((t) => t.id === id) ?? null
-    );
+    for (const pc of this.peerConnections()) {
+      const track = pc.getSenders().find((sender) => sender.track?.id === id)?.track;
+      if (track) return track;
+    }
+    return null;
   }
 
   /**
    * A text share has no size constraint, so the capture follows its window or
-   * tab. The scale depends on that size: re-apply when it changes.
+   * tab. The scale depends on that size: apply again when the track first
+   * reaches a sender and whenever its size changes.
    */
   private syncScreenWatch(): void {
     const id = this.encoding.screenTrackId;
     if (this.screenWatch && this.screenWatch.trackId !== id) this.stopScreenWatch();
     if (!id || this.screenWatch) return;
-    const track = this.screenTrack();
-    if (!track) return;
-    this.screenWatchHeight = screenCaptureHeight(track);
+    let applied: number | null = null;
     const timer = setInterval(() => {
-      const current = this.screenTrack();
-      if (!current) return;
-      const height = screenCaptureHeight(current);
-      if (height === this.screenWatchHeight) return;
-      this.screenWatchHeight = height;
+      const track = this.screenTrack();
+      if (!track) return;
+      const height = screenCaptureHeight(track);
+      if (height === applied) return;
+      applied = height;
       this.scheduleEncodingRefresh();
     }, SCREEN_WATCH_MS);
     this.screenWatch = { timer, trackId: id };
