@@ -127,6 +127,7 @@ export const liveTierSpecs = [
   "sheets-app",
   "sheets-collab",
   "sheets-grid-ops",
+  "sheets-offline",
   "sheets-touch",
   "sync-notice-bar",
   "tasks-assignees",
