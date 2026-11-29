@@ -42,9 +42,9 @@ test.describe("Sheets app", () => {
       created = `/users/${OWNER}/${name}-new.ycsv`;
       await expect(page).toHaveURL(/\/sheets\?(id|file)=/, { timeout: 30_000 });
       await expect(page.getByTestId("namebox")).toBeVisible({ timeout: 30_000 });
-      // A new spreadsheet has no rows yet: the first one comes from Add row.
-      await page.getByTestId("add-row").click();
-      await expect(page.locator('[role="gridcell"]').first()).toBeFocused();
+      // A new spreadsheet opens with one empty row, its first cell ready for typing.
+      await expect(page.locator('[role="row"][aria-rowindex="3"]')).toHaveCount(0);
+      await expect(page.getByRole("gridcell").first()).toBeFocused();
       await page.keyboard.type("hallo", { delay: 10 });
       await page.keyboard.press("Enter");
       await expectFileHas(OWNER, created, ["hallo"]);

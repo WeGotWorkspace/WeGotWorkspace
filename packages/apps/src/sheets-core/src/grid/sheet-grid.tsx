@@ -1056,6 +1056,9 @@ export function SheetGrid({
     if (el && document.activeElement === el) wantFocus.current = false;
     // gridId and selRef are stable.
   }, [cellFocus]);
+  /** The latest focusGrid, for timers set at mount (the rows may have loaded since). */
+  const focusGridRef = useRef(focusGrid);
+  focusGridRef.current = focusGrid;
   const flash = useCallback((text: string) => {
     setToast(text);
     window.setTimeout(() => setToast((t) => (t === text ? null : t)), 2200);
@@ -2959,8 +2962,27 @@ export function SheetGrid({
     openMenuAt(e.clientX, e.clientY, kind);
   };
 
+  // A sheet without rows (a new spreadsheet) has no cell to type in: it opens with one empty
+  // row. The file does not keep an empty last row (§7.2), so nothing is saved until someone
+  // types. Read from the document, not this render: a second mount adds no second row.
   useEffect(() => {
-    if (autoFocus) window.setTimeout(focusGrid, 50);
+    if (readOnly || columns.length === 0) return;
+    if (readSnap(book, sheetId).rowIds.length === 0) insertRows(sheet, 0, 1);
+  }, [book, sheetId, sheet, readOnly, columns.length]);
+
+  useEffect(() => {
+    // Not on a phone: focus there would bring up a keyboard nobody asked for.
+    if (!autoFocus || coarse) return undefined;
+    // Opened from a dialog (New spreadsheet), the page is inert until it closes and focus
+    // then goes back to a button that unmounts. Try again while focus is nowhere.
+    const timers = [50, 250, 600, 1200].map((ms) =>
+      window.setTimeout(() => {
+        const at = document.activeElement;
+        if (at && at !== document.body && !scrollerRef.current?.contains(at)) return;
+        if (!scrollerRef.current?.contains(at)) focusGridRef.current();
+      }, ms),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
     // Mount only.
   }, []);
 

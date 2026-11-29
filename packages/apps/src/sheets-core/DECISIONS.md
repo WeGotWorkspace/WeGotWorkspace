@@ -590,6 +590,10 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   as Docs home does.
 - **Live e2e** (2026-11-29): `sheets-app`, `sheets-collab` (three peers: the owner on two
   devices and a teammate), `sheets-grid-ops`, `sheets-touch` and `sheets-a11y` run in the
-  live tier. Found and left open for Wouter: a new spreadsheet has no row, so typing does
-  nothing until Add row; a file changed outside the app while it is open shows only on the
-  next open (Docs does the same).
+  live tier. Found and left open for Wouter: a file changed outside the app while it is
+  open shows only on the next open (Docs does the same).
+- **A new spreadsheet opens with one empty row** (Wouter, 2026-11-29): a sheet without rows
+  gets one empty row when it opens with write rights, so there is a cell to type in. The
+  file is not changed for it: an empty last row is not kept (§7.2), so `NEW_SPREADSHEET_TEXT`
+  stays header-only. The grid also takes the keyboard when a spreadsheet opens (not on a
+  phone: no keyboard nobody asked for), retrying while a closing dialog still holds focus.

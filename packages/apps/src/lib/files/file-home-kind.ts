@@ -56,8 +56,9 @@ export function fileHomeListsName(kind: FileHomeKind, fileName: string): boolean
 }
 
 /**
- * A new spreadsheet: one sheet, header row A–F, no data rows yet (the grid's empty last
- * row takes the first value). With frontmatter, so it is YCSV and formulas are allowed.
+ * A new spreadsheet: one sheet, header row A–F, no data rows yet (the file cannot keep an
+ * empty last row, §7.2; typing in the empty grid adds the first one). With frontmatter, so
+ * it is YCSV and formulas are allowed.
  */
 export const NEW_SPREADSHEET_TEXT = "---\nycsv_version: 1\nheader: true\n---\nA,B,C,D,E,F\n";
 

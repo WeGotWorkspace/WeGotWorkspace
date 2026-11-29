@@ -201,6 +201,8 @@ export function SheetsCollabWorkspace({
         onShare={onShare}
         comments={commentsEnabled ? comments : undefined}
         readOnly={readOnly}
+        // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
+        autoFocus
         defaultSettingsOpen={false}
         headerLeading={
           <DocsCollabPresenceChrome
