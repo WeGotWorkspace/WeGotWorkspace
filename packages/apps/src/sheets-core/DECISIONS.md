@@ -584,3 +584,12 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   others (`=#DIV/0!`); an error our formulas do not know (`#NULL!`, `#SPILL!`) becomes
   `=#VALUE!`. An error literal inside an imported formula stays in it, and goes out to XLSX
   as it is. Before, both came in as the text `'#N/A`.
+- **Phone: the sidebar starts closed** (2026-11-29, found by `e2e/sheets-touch.spec.ts`): an
+  opened spreadsheet starts with the sidebar closed where it is a drawer, as Docs does
+  (`isSidebarOverlayViewport`); it covered the grid on a phone. Sheets home keeps it open,
+  as Docs home does.
+- **Live e2e** (2026-11-29): `sheets-app`, `sheets-collab` (three peers: the owner on two
+  devices and a teammate), `sheets-grid-ops`, `sheets-touch` and `sheets-a11y` run in the
+  live tier. Found and left open for Wouter: a new spreadsheet has no row, so typing does
+  nothing until Add row; a file changed outside the app while it is open shows only on the
+  next open (Docs does the same).

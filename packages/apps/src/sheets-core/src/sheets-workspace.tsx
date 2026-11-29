@@ -1,3 +1,4 @@
+import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
   useEffect,
@@ -209,7 +210,8 @@ export function SheetsWorkspace({
     min: 0,
     max: 0,
   });
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Closed on a phone, as in Docs: there the sidebar is a drawer over the grid.
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isSidebarOverlayViewport());
   const [settingsOpenState, setSettingsOpenState] = useState(defaultSettingsOpen);
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
