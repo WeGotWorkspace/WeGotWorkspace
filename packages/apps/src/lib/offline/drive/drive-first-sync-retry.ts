@@ -1,12 +1,16 @@
-import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
+import {
+  retryUntilDone,
+  RETRY_UNTIL_DONE_BASE_MS,
+  RETRY_UNTIL_DONE_MAX_MS,
+} from "@/lib/offline/core/retry-until-done";
 import {
   readDriveTreeFirstSyncDone,
   readDriveTreeLastPass,
 } from "@/lib/offline/drive/drive-tree-sync";
 
 /** A first sync that did not finish runs again after this, doubling up to the max (#2063 C3). */
-export const FIRST_SYNC_RETRY_BASE_MS = 2_000;
-export const FIRST_SYNC_RETRY_MAX_MS = 60_000;
+export const FIRST_SYNC_RETRY_BASE_MS = RETRY_UNTIL_DONE_BASE_MS;
+export const FIRST_SYNC_RETRY_MAX_MS = RETRY_UNTIL_DONE_MAX_MS;
 
 /**
  * True once this device finished a pass: the tree walk, or on a server without
@@ -36,23 +40,10 @@ export function syncUntilFirstSyncDone(
   sync: () => Promise<unknown>,
   options: { signal: AbortSignal; isCurrent: () => boolean },
 ): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let attempt = 0;
-  const stopped = () => options.signal.aborted || !options.isCurrent();
-
-  const retryIfUnfinished = async () => {
-    if (stopped() || !getConnectivitySnapshot()) return;
-    if (await readDriveFirstPassDone(username).catch(() => true)) return;
-    if (stopped()) return;
-    const delay = Math.min(FIRST_SYNC_RETRY_BASE_MS * 2 ** attempt, FIRST_SYNC_RETRY_MAX_MS);
-    attempt += 1;
-    timer = setTimeout(run, delay);
-  };
-  const run = () => {
-    void sync()
-      .catch(() => undefined)
-      .finally(() => void retryIfUnfinished());
-  };
-  run();
-  return () => clearTimeout(timer);
+  return retryUntilDone({
+    run: sync,
+    done: () => readDriveFirstPassDone(username).catch(() => true),
+    signal: options.signal,
+    isCurrent: options.isCurrent,
+  }).cancel;
 }

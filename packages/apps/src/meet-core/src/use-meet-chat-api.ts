@@ -23,6 +23,7 @@ import {
   createDefaultMeetChatApiSource,
   type MeetChatApiSource,
 } from "@/meet-core/src/meet-chat-api-source";
+import { useMeetChatHistoryCatchUp } from "@/meet-core/src/use-meet-chat-history-catch-up";
 import { useMeetChatLiveInbound } from "@/meet-core/src/use-meet-chat-live-inbound";
 
 export function useMeetChatAPI(source?: MeetChatApiSource) {
@@ -137,18 +138,26 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
       });
   }, [applyInboundRefresh, listRefreshing]);
 
+  const { start: startHistoryCatchUp, nudge: nudgeHistoryCatchUp } = useMeetChatHistoryCatchUp(
+    offlineUsername,
+    patchFromCache,
+  );
+
   const reconnectSyncing = useOfflineReconnectFlush({
     enabled: Boolean(offlineUsername),
     flush: async () => {
       if (!offlineUsername) return;
       await getMeetChatSyncRunner(offlineUsername).flush();
-      // A failed pull keeps what it applied; the live poll tries again.
+      // A failed pull keeps what it applied; channels still without history retry.
       await applyInboundRefresh().catch(() => undefined);
+      startHistoryCatchUp();
     },
   });
 
   const applyInboundRefreshRef = useRef(applyInboundRefresh);
   applyInboundRefreshRef.current = applyInboundRefresh;
+  const startHistoryCatchUpRef = useRef(startHistoryCatchUp);
+  startHistoryCatchUpRef.current = startHistoryCatchUp;
   const didInitialInboundRef = useRef(false);
   useEffect(() => {
     didInitialInboundRef.current = false;
@@ -170,7 +179,10 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
         if (cancelled) return;
         return applyInboundRefreshRef.current();
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) startHistoryCatchUpRef.current();
+      });
     return () => {
       cancelled = true;
     };
@@ -180,6 +192,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     username: offlineUsername,
     enabled: online && phase === "ready",
     patchFromCache,
+    onPush: nudgeHistoryCatchUp,
   });
 
   return {
@@ -195,5 +208,7 @@ export function useMeetChatAPI(source?: MeetChatApiSource) {
     data: data?.data ?? placeholderData,
     operations,
     patchFromCache,
+    /** The person opened a channel: pull any history this device still lacks now. */
+    nudgeHistoryCatchUp,
   };
 }
