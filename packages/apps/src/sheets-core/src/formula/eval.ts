@@ -1,5 +1,6 @@
 import * as formulajs from "@formulajs/formulajs";
 import type { Node } from "./ast";
+import { OWN_FUNCTIONS, localIso, ownText, prepareArgs } from "./functions";
 
 export type CellError = "#SYNTAX" | "#REF" | "#NAME" | "#CYCLE" | "#VALUE" | "#DIV/0";
 export type Value = number | string | boolean | CellError;
@@ -57,6 +58,21 @@ export function isCellError(value: unknown): value is CellError {
 }
 
 type Result = Value | Value[];
+
+/**
+ * Columns of a range that spans more than one, so a table function gets rows of cells
+ * (`VLOOKUP("fruit", id:korting, 3)`) where one column stays a flat list.
+ */
+const rangeWidth = new WeakMap<Value[], number>();
+
+function asArgument(value: Result): unknown {
+  if (!Array.isArray(value)) return value;
+  const width = rangeWidth.get(value);
+  if (!width || width < 2) return value;
+  const rows: Value[][] = [];
+  for (let i = 0; i < value.length; i += width) rows.push(value.slice(i, i + width));
+  return rows;
+}
 
 /** The row of `scope` at the place of the formula's own row (its own row on its own sheet). */
 function hereRow(ctx: EvalCtx, scope: SheetScope): string | undefined {
@@ -133,28 +149,33 @@ function arithmetic(op: string, left: Value, right: Value): Value {
   const rn = toNumber(right);
   if (isCellError(ln)) return ln;
   if (isCellError(rn)) return rn;
-  if ((op === "/" || op === "%") && rn === 0) return "#DIV/0";
+  if (op === "/" && rn === 0) return "#DIV/0";
   if (op === "+") return ln + rn;
   if (op === "-") return ln - rn;
   if (op === "*") return ln * rn;
   if (op === "/") return ln / rn;
-  if (op === "%") return ln % rn;
   return ln ** rn;
 }
 
 const functions = formulajs as unknown as Record<string, (...args: unknown[]) => unknown>;
 
 function callFunction(fn: string, args: unknown[]): Value {
+  const own = OWN_FUNCTIONS[fn];
+  if (own) return own(args) ?? "#VALUE";
+  if (fn === "TEXT") {
+    const text = ownText(args);
+    if (text !== undefined) return text;
+  }
   const impl = functions[fn];
   if (typeof impl !== "function") return "#NAME";
   try {
-    const result = impl(...args);
+    const result = impl(...prepareArgs(fn, args));
     if (result === undefined || (typeof result === "number" && Number.isNaN(result)))
       return "#VALUE";
     if (result instanceof Error) return "#VALUE";
     if (result instanceof Date) {
-      if (fn === "TODAY" || fn === "DATE") return result.toISOString().slice(0, 10);
-      return result.toISOString();
+      if (Number.isNaN(result.getTime())) return "#VALUE";
+      return localIso(result, fn === "NOW");
     }
     if (typeof result === "number" || typeof result === "string" || typeof result === "boolean") {
       if (isCellError(result)) return result;
@@ -207,6 +228,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
           values.push(value);
         }
       }
+      if (cols.length > 1) rangeWidth.set(values, cols.length);
       return values;
     }
     case "unary": {
@@ -225,7 +247,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       if (Array.isArray(right)) return "#VALUE";
       if (isCellError(right)) return right;
       if (node.op === "&") return concatText(left) + concatText(right);
-      if ("+-*/^%".includes(node.op)) return arithmetic(node.op, left, right);
+      if ("+-*/^".includes(node.op)) return arithmetic(node.op, left, right);
       return compare(node.op, left, right);
     }
     case "call":
@@ -252,7 +274,7 @@ function evalCall(fn: string, args: Node[], ctx: EvalCtx): Value {
   for (const arg of args) {
     const value = evalAny(arg, ctx);
     if (!Array.isArray(value) && isCellError(value) && !keepErrors) return value;
-    evaluated.push(value);
+    evaluated.push(asArgument(value));
   }
   return callFunction(fn, evaluated);
 }

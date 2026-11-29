@@ -202,7 +202,7 @@ export function wantsRef(draft: string, caret: number, pickedLen: number): boole
   if (!draft.startsWith("=")) return false;
   if (pickedLen > 0) return true;
   const before = draft.slice(0, caret).trimEnd();
-  return /[=+\-*/^%&,(:<>]$/.test(before);
+  return /[=+\-*/^&,(:<>]$/.test(before);
 }
 
 /**

@@ -555,3 +555,13 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   decimal mark follows it (point next to `,`). Numbers in text-typed columns stay as
   typed; raw CSV text (`1250,75`) goes out as stored. Only the current sheet; the
   dialog says so when there are more. The "Keep CSV" save path is separate.
+- **Formula gaps from the Q1 sheet** (Wouter, 2026-11-29): formulajs stays the function
+  library; `formula/functions.ts` adds what it lacks or gets wrong. `%` is postfix percent
+  (`50%` = 0.5, binding tighter than `^` as in Excel; modulo only `MOD()`). A range over
+  several columns reaches functions as rows, so `VLOOKUP` works on `id:korting`; one
+  column stays a list. Own `XLOOKUP`, `XMATCH` (case-insensitive, match and search modes)
+  and `HYPERLINK` (the label). `TEXT` with a date or time format is ours, number formats
+  stay formulajs. Criteria functions (`SUMIFS`, `COUNTIF`, …) match `TRUE`/`FALSE` against
+  boolean cells. Dates from functions are local days (`toISOString` put them a day early
+  east of UTC). Still open: date cells are ISO text in formulas, not serials (§7.6), so
+  `MIN`/`MAX` over dates give 0; omitted arguments (`,,`); `#N/A` as its own error.

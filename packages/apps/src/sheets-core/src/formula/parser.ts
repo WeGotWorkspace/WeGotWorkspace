@@ -3,7 +3,7 @@ import { tokenize, type Token } from "./tokenize";
 
 const COMPARE = new Set(["=", "<>", "<", ">", "<=", ">="]);
 const ADD = new Set(["+", "-"]);
-const MUL = new Set(["*", "/", "%"]);
+const MUL = new Set(["*", "/"]);
 
 export function parseFormula(src: string): Node {
   const tokens = tokenize(src);
@@ -76,8 +76,18 @@ export function parseFormula(src: string): Node {
     return parsePower();
   };
 
+  // Postfix `%` (spec §8.6): `50%` is 0.5, binding tighter than `^`. Modulo is `MOD()`.
+  const parsePercent = (): Node => {
+    let node = parsePrimary();
+    while (peek()?.t === "op" && peek()?.v === "%") {
+      eat();
+      node = { k: "bin", op: "/", l: node, r: { k: "num", v: 100 } };
+    }
+    return node;
+  };
+
   const parsePower = (): Node => {
-    const left = parsePrimary();
+    const left = parsePercent();
     if (peek()?.t === "op" && peek()?.v === "^") {
       eat();
       return { k: "bin", op: "^", l: left, r: parseUnary() };
