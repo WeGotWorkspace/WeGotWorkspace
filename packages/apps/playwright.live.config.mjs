@@ -16,6 +16,9 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // The nightly job runs the live tier in shards with a 60-minute timeout. A
+  // shard that runs long ends here with a report instead of being cancelled.
+  globalTimeout: process.env.CI ? 50 * 60_000 : 0,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",

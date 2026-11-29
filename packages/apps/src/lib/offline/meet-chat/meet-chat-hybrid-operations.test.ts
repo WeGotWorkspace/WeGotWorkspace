@@ -55,6 +55,12 @@ vi.mock("@/lib/api/wgw/meet-chat", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/page-exit", () => ({ pageIsExiting: vi.fn(() => false) }));
+vi.mock("@/lib/offline/meet-chat/meet-chat-exit-deletes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline/meet-chat/meet-chat-exit-deletes")>()),
+  rememberExitChatDelete: vi.fn(),
+}));
+
 vi.mock("@/lib/api/wgw/calendar", () => ({
   searchCollectionSharePrincipals: vi.fn(async () => [
     { id: "bob", displayName: "Bob", principalType: "user" },
@@ -76,6 +82,8 @@ import {
 } from "@/lib/api/wgw/meet-chat";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { rememberExitChatDelete } from "@/lib/offline/meet-chat/meet-chat-exit-deletes";
+import { pageIsExiting } from "@/lib/page-exit";
 
 function wireMessage(
   overrides: Partial<WgwChatMessage> & Pick<WgwChatMessage, "id">,
@@ -400,6 +408,24 @@ describe("createHybridMeetChatOperations", () => {
     expect(row?.deletedAt).toBeTruthy();
     expect(row?.body).toBe("");
     expect((await listMeetChatOutbox(username)).map((r) => r.op)).toEqual(["delete"]);
+  });
+
+  it("on page exit sends the delete before any cache read and remembers it for the next page", async () => {
+    const synced = cachedMessage("01ARZ3NDEKTSV4RRFFQ69G5FB0");
+    await upsertChatMessageInCache(username, synced, false);
+    vi.mocked(pageIsExiting).mockReturnValue(true);
+    vi.mocked(deleteChatMessage).mockResolvedValue(undefined);
+
+    const operations = createHybridMeetChatOperations(username, author);
+    const removal = operations.deleteMessage!(synced.id);
+    // In the same task: a page that is replaced now still sends it.
+    expect(deleteChatMessage).toHaveBeenCalledWith(synced.id, undefined);
+    expect(rememberExitChatDelete).toHaveBeenCalledWith(username, synced.id);
+    await removal;
+    vi.mocked(pageIsExiting).mockReturnValue(false);
+
+    expect(deleteChatMessage).toHaveBeenCalledTimes(1);
+    expect((await getCachedChatMessage(username, synced.id))?.deletedAt).toBeTruthy();
   });
 
   it("rethrows a delete that was undone and queues nothing", async () => {
