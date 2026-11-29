@@ -102,6 +102,8 @@ export async function syncNotesInboundFromRest(
     // lacks was deleted elsewhere. Its rows are ingested as they are (no GET each).
     list: (notebookId) => listNotes({ notebookId }),
     currentState: async (notebookId) => (await listNoteChanges(notebookId, null)).newState,
+    // A note saved while the notebook is listed must not fall behind the token.
+    readStateBeforeList: true,
     rowId: (row) => row.id,
     fetch: (id) => getNote(id),
     readCached: async () => {
