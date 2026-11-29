@@ -35,6 +35,8 @@ export type SheetsFormatBarProps = {
   state: SheetsFormatState;
   commands: SheetsCommands;
   labels?: SheetsLabels;
+  /** The comment button, last in the bar as in Docs. */
+  comment?: ReactNode;
 };
 
 const SIZE = "lg" as const;
@@ -43,7 +45,12 @@ const SIZE = "lg" as const;
  * The Docs format pill with spreadsheet commands: number format, decimals,
  * bold / italic, alignment, freeze rows and columns, insert and delete.
  */
-export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: SheetsFormatBarProps) {
+export function SheetsFormatBar({
+  state,
+  commands,
+  labels = sheetsLabels,
+  comment,
+}: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
   const numeric = ["number", "currency", "percent"].includes(type);
 
@@ -328,6 +335,12 @@ export function SheetsFormatBar({ state, commands, labels = sheetsLabels }: Shee
         items={deleteItems}
         align="end"
       />
+      {comment ? (
+        <>
+          <FormatBarSeparator />
+          {comment}
+        </>
+      ) : null}
       <SheetsNumberDialog prompt={prompt} onClose={() => setPrompt(undefined)} labels={labels} />
     </FormatBar>
   );

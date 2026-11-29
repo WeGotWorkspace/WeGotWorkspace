@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  EllipsisVertical,
   Keyboard,
   MessageSquare,
   MessageSquarePlus,
@@ -17,6 +18,8 @@ import {
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { Button, IconButton } from "@/button/src/button";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
@@ -296,6 +299,26 @@ export function SheetsWorkspace({
     else comments.startDraft(anchor, activeCellLabel);
     setCommentsOpen(true);
   };
+  // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  const moreItems: DropdownMenuEntry[] = [
+    {
+      id: "shortcuts",
+      label: labels.shortcutsToggle,
+      icon: <Keyboard aria-hidden />,
+      onClick: openShortcuts,
+    },
+    ...(page === "sheet"
+      ? [
+          {
+            id: "column-settings",
+            label: labels.settingsTitle,
+            icon: <SlidersHorizontal aria-hidden />,
+            checked: settingsOpen,
+            onClick: () => setSettingsOpen((open) => !open),
+          },
+        ]
+      : []),
+  ];
   const selectThread = (threadId: string) => {
     setActiveThreadId(threadId);
     const cell = commentCells.placed.get(threadId);
@@ -430,27 +453,6 @@ export function SheetsWorkspace({
             actions={
               <>
                 {headerLeading}
-                {comments?.canComment && page === "sheet" ? (
-                  <IconButton
-                    label={labels.commentOnCell(activeCellLabel)}
-                    icon={<MessageSquarePlus aria-hidden />}
-                    variant="outline"
-                    className="sheets-workspace__comment"
-                    onClick={startComment}
-                  />
-                ) : null}
-                {comments ? (
-                  <IconButton
-                    label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
-                    icon={<MessageSquare aria-hidden />}
-                    variant="outline"
-                    active={commentsOpen}
-                    aria-pressed={commentsOpen}
-                    className="sheets-workspace__comments-toggle docs-workspace__review-toggle"
-                    data-count={commentCells.openCount > 0 ? commentCells.openCount : undefined}
-                    onClick={() => setCommentsOpen(!commentsOpen)}
-                  />
-                ) : null}
                 {onShare ? (
                   <Button
                     label={labels.share}
@@ -461,21 +463,29 @@ export function SheetsWorkspace({
                     onClick={onShare}
                   />
                 ) : null}
-                <IconButton
-                  label={labels.shortcutsToggle}
-                  icon={<Keyboard aria-hidden />}
-                  variant="outline"
-                  aria-haspopup="dialog"
-                  onClick={openShortcuts}
+                <DropdownMenu
+                  align="end"
+                  trigger={
+                    <IconButton
+                      label={labels.moreActions}
+                      icon={<EllipsisVertical aria-hidden />}
+                      variant="outline"
+                      className="sheets-workspace__more"
+                    />
+                  }
+                  items={moreItems}
                 />
-                {page === "sheet" ? (
+                {/* Last, at the far right, next to the panel it opens (as in Docs). */}
+                {comments ? (
                   <IconButton
-                    label={labels.settingsToggle}
-                    icon={<SlidersHorizontal aria-hidden />}
+                    label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
+                    icon={<MessageSquare aria-hidden />}
                     variant="outline"
-                    active={settingsOpen}
-                    aria-pressed={settingsOpen}
-                    onClick={() => setSettingsOpen((open) => !open)}
+                    active={commentsOpen}
+                    aria-pressed={commentsOpen}
+                    className="sheets-workspace__comments-toggle docs-workspace__review-toggle"
+                    data-count={commentCells.openCount > 0 ? commentCells.openCount : undefined}
+                    onClick={() => setCommentsOpen(!commentsOpen)}
                   />
                 ) : null}
               </>
@@ -518,7 +528,26 @@ export function SheetsWorkspace({
                 ) : null}
                 <div className="sheets-workspace__visual">
                   <div className="sheets-workspace__chrome">
-                    <SheetsFormatBar state={state} commands={commands} labels={labels} />
+                    <SheetsFormatBar
+                      state={state}
+                      commands={commands}
+                      labels={labels}
+                      comment={
+                        comments ? (
+                          <FormatBarIconButton
+                            size="lg"
+                            label={
+                              comments.canComment
+                                ? labels.commentOnCell(activeCellLabel)
+                                : labels.commentReadOnly
+                            }
+                            icon={<MessageSquarePlus aria-hidden />}
+                            disabled={!comments.canComment}
+                            onClick={startComment}
+                          />
+                        ) : null
+                      }
+                    />
                   </div>
                   <div className="sheets-workspace__paper">
                     {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}

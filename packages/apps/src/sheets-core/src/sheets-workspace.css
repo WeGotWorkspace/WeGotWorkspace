@@ -166,11 +166,13 @@
 
 /* The list scrolls (not the modal body), so it can take focus and arrow keys. */
 .sheets-shortcuts-dialog__groups {
-  @apply grid max-h-[60dvh] gap-x-8 gap-y-6 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
+  @apply grid max-h-[60dvh] gap-x-10 gap-y-8 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
 }
 
+/* Group headings (Move, Select, …) in the display serif, as section titles elsewhere. */
 .sheets-shortcuts-dialog__title {
-  @apply mb-2 text-sm font-semibold;
+  @apply mb-2 text-2xl font-normal leading-tight;
+  font-family: var(--font-serif);
 }
 
 .sheets-shortcuts-dialog__list {
@@ -178,7 +180,7 @@
 }
 
 .sheets-shortcuts-dialog__row {
-  @apply flex items-baseline justify-between gap-3 border-b py-1.5 text-sm;
+  @apply flex items-baseline justify-between gap-4 border-b px-1 py-3 text-sm;
   border-color: var(--border);
 }
 
@@ -187,7 +189,7 @@
 }
 
 .sheets-shortcuts-dialog__kbd {
-  @apply rounded border px-1.5 py-0.5 text-xs whitespace-nowrap;
+  @apply rounded border px-2 py-1 text-xs whitespace-nowrap;
   font: inherit;
   font-size: 0.75rem;
   border-color: var(--border);
