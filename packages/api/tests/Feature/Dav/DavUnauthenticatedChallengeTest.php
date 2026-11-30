@@ -124,6 +124,35 @@ final class DavUnauthenticatedChallengeTest extends WgwDatabaseTestCase
         $this->assertFalse($response->headers->has('WWW-Authenticate'));
     }
 
+    /** A path outside the tree answers the same with or without credentials, so it is no password oracle. */
+    public function test_path_outside_dav_tree_ignores_credentials(): void
+    {
+        $this->dav('GET', '/favicon.ico', username: 'alice')->assertStatus(404);
+        $wrong = $this->dav('GET', '/favicon.ico', username: 'alice', password: 'wrong');
+        $wrong->assertStatus(404);
+        $this->assertFalse($wrong->headers->has('WWW-Authenticate'));
+    }
+
+    /** The walk CalDAV/CardDAV clients make: discovery, challenge on the root, principal, homes. */
+    public function test_client_discovery_walk_still_challenges_and_signs_in(): void
+    {
+        $this->call('PROPFIND', '/.well-known/caldav')->assertStatus(301);
+        $this->call('PROPFIND', '/.well-known/carddav')->assertStatus(301);
+
+        $anonymous = $this->dav('PROPFIND', '/');
+        $anonymous->assertStatus(401);
+        $this->assertStringStartsWith('Basic', (string) $anonymous->headers->get('WWW-Authenticate'));
+
+        $root = $this->dav('PROPFIND', '/', username: 'alice');
+        $root->assertStatus(207);
+        $this->dav('PROPFIND', '/principals/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/calendars/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/addressbooks/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/files/users/alice/', username: 'alice')->assertStatus(207);
+
+        $this->dav('PROPFIND', '/', username: 'alice', password: 'wrong')->assertStatus(401);
+    }
+
     public function test_other_user_still_cannot_read_address_book_home(): void
     {
         $status = $this->dav('PROPFIND', '/addressbooks/alice/', username: 'bob')->getStatusCode();
