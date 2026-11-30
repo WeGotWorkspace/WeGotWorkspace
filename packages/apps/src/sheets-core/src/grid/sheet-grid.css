@@ -1208,12 +1208,13 @@ input.sx-namebox:focus {
   position: absolute;
   left: 0;
 }
-/* Sticky, so the button stays in view when the sheet is scrolled sideways. */
+/* Icon only, under the row numbers as Add column sits after the heads. Sticky, so it stays
+   in view when the sheet is scrolled sideways. */
 .sx-add--row {
   position: sticky;
   left: 0;
   height: 100%;
-  padding: 0 var(--sx-cell-pad-x);
+  justify-content: center;
   border-radius: 0 0 var(--paper-sheet-radius, 2px) var(--paper-sheet-radius, 2px);
 }
 

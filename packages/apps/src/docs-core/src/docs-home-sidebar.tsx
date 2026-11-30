@@ -4,7 +4,7 @@ import { useItemsWithAppSettingsRow } from "@/app-sidebar/src/app-sidebar-primar
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import type { MenuItemProps } from "@/menu-item/src/menu-item";
-import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
@@ -21,7 +21,7 @@ export type DocsHomeSidebarProps = {
   newDocumentLabel: string;
   newDocumentMenuLabel: string;
   /** More ways to make a Doc, such as Import docx file(s) (#1619). */
-  newDocumentMenuItems?: readonly DropdownMenuItemProps[];
+  newDocumentMenuItems?: readonly DropdownMenuEntry[];
   session: WorkspaceSession;
   onLogout?: () => void;
   primaryItems: MenuItemProps[];

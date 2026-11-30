@@ -1,6 +1,9 @@
 import { FolderUp, Sheet, Upload, ScrollText } from "lucide-react";
 import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
-import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
+import {
+  SidebarSegmentedNewMenu,
+  type SidebarSegmentedNewMenuVariant,
+} from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 
 export type DriveNewMenuProps = {
@@ -22,6 +25,8 @@ export type DriveNewMenuProps = {
   onCreateMarkdown?: () => void;
   /** New spreadsheet: an empty `.ycsv` that opens in Sheets. */
   onCreateSpreadsheet?: () => void;
+  /** `stroke` under an empty folder; the sidebar keeps the primary fill. */
+  variant?: SidebarSegmentedNewMenuVariant;
 };
 
 export function DriveNewMenu({
@@ -31,11 +36,13 @@ export function DriveNewMenu({
   onUploadFolder,
   onCreateMarkdown,
   onCreateSpreadsheet,
+  variant,
 }: DriveNewMenuProps) {
   if (!onCreateFolder) {
     // A guest on a link that allows uploads: uploading is the only action.
     return onUploadFiles ? (
       <SidebarSegmentedNewMenu
+        variant={variant}
         mainLabel={labels.uploadFiles}
         menuLabel={labels.newButtonMenu}
         onMainAction={onUploadFiles}
@@ -79,6 +86,7 @@ export function DriveNewMenu({
 
   return (
     <SidebarSegmentedNewMenu
+      variant={variant}
       mainLabel={labels.newFolder}
       menuLabel={labels.newButtonMenu}
       onMainAction={onCreateFolder}

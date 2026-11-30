@@ -93,6 +93,19 @@ test.describe("Project filter across two apps", () => {
     expect(created.status, "POST /projects").toBeLessThan(300);
     await page.reload();
     await expect(filterTrigger(page)).toBeVisible({ timeout: 30_000 });
+    // The reloaded page first shows the list this browser kept (one read per browser, Epic #2284)
+    // and takes the new Project when the push for it arrives, a moment later.
+    await expect
+      .poll(
+        async () => {
+          await filterTrigger(page).click();
+          const shown = await page.getByRole("option", { name, exact: true }).count();
+          await page.keyboard.press("Escape");
+          return shown;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
     await pickFilter(page, name);
     await expect(filterTrigger(page)).toContainText(name);
     expect(await storedFilter(page)).toMatch(/^p:/);

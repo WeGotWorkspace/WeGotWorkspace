@@ -1,8 +1,7 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useEffect, useState } from "react";
 import { workspaceLabels } from "@/lib/workspace/workspace-labels";
-import { Trash2 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
 import { Input } from "@/ui/input";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import {
@@ -349,12 +348,7 @@ export function CalendarCalendarDialog({
             <DialogFooter
               start={
                 canRemove ? (
-                  <IconButton
-                    type="button"
-                    variant="outline"
-                    severity="danger"
-                    size="md"
-                    icon={<Trash2 className="size-3.5" aria-hidden />}
+                  <DialogDangerButton
                     label={removeLabel}
                     disabled={busy}
                     onClick={() => setConfirmDeleteOpen(true)}

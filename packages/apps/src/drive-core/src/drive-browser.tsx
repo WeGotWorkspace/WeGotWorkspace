@@ -71,6 +71,7 @@ export function DriveGridView({
   extraFileActions,
   pinLoadingId,
   itemChrome = "manage",
+  isItemDisabled,
 }: {
   items: DriveFile[];
   /** The current item (keyboard focus lands here). */
@@ -116,6 +117,8 @@ export function DriveGridView({
    * Used by Drive folder-picker file-select mode.
    */
   itemChrome?: "manage" | "picker";
+  /** Greyed, not openable (Docs: other files with All files on). */
+  isItemDisabled?: (file: DriveFile) => boolean;
 }) {
   const { folders, files } = useMemo(
     () => ({
@@ -155,7 +158,15 @@ export function DriveGridView({
       itemChrome={itemChrome}
     />
   );
-  const renderFileTile = (f: DriveFile) => (
+  const renderFileTile = (f: DriveFile) =>
+    isItemDisabled?.(f) ? (
+      <div key={f.id} className="drive-grid-item--disabled" aria-disabled="true">
+        {renderEnabledFileTile(f)}
+      </div>
+    ) : (
+      renderEnabledFileTile(f)
+    );
+  const renderEnabledFileTile = (f: DriveFile) => (
     <FileTile
       key={f.id}
       file={f}

@@ -53,6 +53,19 @@ export function meetDirectMessagePeople(
     });
 }
 
+/**
+ * The DM rows a Team or Project filter keeps: the people of that Team. `members` is null
+ * when the filter names no Team (All, Personal): then every DM stays.
+ */
+export function meetDirectMessagePeopleInTeam(
+  people: readonly MeetDirectMessagePerson[],
+  members: readonly { username: string }[] | null,
+): MeetDirectMessagePerson[] {
+  if (members === null) return [...people];
+  const usernames = new Set(members.map((member) => member.username));
+  return people.filter((person) => usernames.has(person.id));
+}
+
 export function findMeetDirectMessagePerson(
   people: readonly MeetDirectMessagePerson[],
   channelId: string | null,

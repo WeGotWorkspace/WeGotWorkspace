@@ -1,3 +1,4 @@
+import { useDocsHomeRouteView } from "@/docs-core/src/docs-home-route";
 import { moveDocsPageSetupOverride, startDocWithDefaultPageSetup } from "@/lib/docs-page-setup";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOnReconnect } from "@/hooks/use-connectivity";
@@ -55,6 +56,7 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
   const navigate = useNavigate();
   const { showError } = useAppToast();
   const search = useSearch({ strict: false });
+  const homeRoute = useDocsHomeRouteView("/docs");
 
   const { phase, error, retry, successVersion, session, data, networkOperations } =
     useDocsAPI(apiSource);
@@ -290,6 +292,8 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
             <DocsRouteStatus document={routeDocument} onRetry={retryRouteDocument} />
           ) : filePath === null ? (
             <DocsHomeWorkspace
+              view={homeRoute.view}
+              onViewChange={homeRoute.onViewChange}
               session={session}
               offlineUsername={resolveDocsOfflineUsername(session.user.username)}
               operations={driveOperations}

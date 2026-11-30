@@ -1,5 +1,12 @@
-import { wgwApiBaseUrl, wgwCurrentAccessToken, wgwSettingsStateRead } from "@/lib/api/wgw/http";
-import { fetchRtcSettings } from "@/lib/api/wgw/rtc";
+import {
+  wgwApiBaseUrl,
+  wgwCurrentAccessToken,
+  wgwSettingsStateRead,
+  wgwSignedInUsername,
+} from "@/lib/api/wgw/http";
+import { fallbackRtcSettings, fetchRtcSettings } from "@/lib/api/wgw/rtc";
+import { createSharedAccountRead } from "@/lib/api/wgw/shared-account-read";
+import { serverRtcDebugEnabled, setRtcDebugEnabled } from "@/lib/rtc/debug";
 import { resolveRoomId } from "@/lib/rtc/room-id";
 import type { RtcSettings } from "@/lib/rtc/types";
 import { presenceGroupRoom } from "@/presence-core/src/presence-types";
@@ -33,11 +40,37 @@ export async function fetchOwnTeamRooms(): Promise<string[]> {
   return teamRoomsFromSettingsState(read.json);
 }
 
-/** RTC settings are the same for every room; ask through a room the caller may use. */
-export function fetchTeamRoomRtcSettings(room: string): Promise<RtcSettings> {
-  const roomId = resolveRoomId("principal", room);
-  return fetchRtcSettings({
-    url: `${wgwApiBaseUrl()}/rooms/${encodeURIComponent(roomId)}/configuration`,
-    bearerToken: wgwCurrentAccessToken() ?? undefined,
-  });
+/** The room the shared read asks through; set by the caller just before it reads. */
+let askThroughRoom = "";
+
+/**
+ * RTC settings are the same for every room: one read per browser, not one per tab. Only an
+ * answer from the server is kept; a failure (or the fallback defaults) is asked again later.
+ * The admin's debug switch travels with the answer, so a tab that did not ask still follows it.
+ */
+const teamRoomRtcRead = createSharedAccountRead({
+  name: "team-room-rtc",
+  identity: () => wgwSignedInUsername(),
+  load: async () => {
+    const roomId = resolveRoomId("principal", askThroughRoom);
+    const settings = await fetchRtcSettings({
+      url: `${wgwApiBaseUrl()}/rooms/${encodeURIComponent(roomId)}/configuration`,
+      bearerToken: wgwCurrentAccessToken() ?? undefined,
+    });
+    if (settings.source !== "server") return { ok: false, status: 0 };
+    return { ok: true, status: 200, json: { settings, debug: serverRtcDebugEnabled() } };
+  },
+});
+
+/** Ask through a room the caller may use. */
+export async function fetchTeamRoomRtcSettings(room: string): Promise<RtcSettings> {
+  askThroughRoom = room;
+  const result = await teamRoomRtcRead.read();
+  if (!result.ok) return fallbackRtcSettings();
+  setRtcDebugEnabled(result.json.debug === true);
+  return result.json.settings as RtcSettings;
+}
+
+export function resetTeamRoomRtcReadForTests(): void {
+  teamRoomRtcRead.resetForTests();
 }
