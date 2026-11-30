@@ -82,7 +82,6 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 
 ## Open decisions
 
-- [ ] Chunk A2: the spec's default is that only people with edit access see history (lists and content). The product lead confirms or changes this before A2's routes merge. A1, B, C and D do not wait.
 - [ ] Chunk Q: whether history counts toward the per-tenant storage, and any limit beyond thinning. Until then history does not count. Only chunk Q waits on it.
 
 ## Invariants
@@ -140,7 +139,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **Skill:** api, security
 - **Inputs:** A1; spec.md § API, § Who sees history, § Offline.
 - **Done when:**
-  - The routes replace the chunk 0 stubs, with the edit-access check (or whatever the open decision settles).
+  - The routes replace the chunk 0 stubs, with the edit-access check (only editors see history; decided 2026-11-30).
   - Checkpoint upload: idempotent, all-or-nothing, `base_missing`.
   - Collab PUT headers: `X-Wgw-Restored-From` (checked against the document), `X-Wgw-Editors` (filtered to editors), `X-Wgw-Merges-Checkpoint`.
   - Server-side restore for every text file.

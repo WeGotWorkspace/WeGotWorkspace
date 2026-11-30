@@ -1,4 +1,4 @@
-Source: #2399 (body-hash: f8010e9b)
+Source: #2399 (body-hash: fa16fa93)
 Goal: WeGotWorkspace/Product#160 (also WeGotWorkspace/Product#45)
 
 # Version history for text files in Drive, Docs and Sheets
@@ -57,7 +57,7 @@ History holds text that was later removed (passwords, redacted passages). So:
 
 - Listing and reading versions require **edit access** (`DriveShareAuthorizer::assertMayEditContent`), not read access.
 - Viewers and guest sessions (`liveGuestSession`) see no history; the routes return 404 for them.
-- *Default proposed in this spec; the product lead confirms (Open decisions in plan.md).*
+- Decided by the product lead on 2026-11-30.
 
 ### Recording
 
