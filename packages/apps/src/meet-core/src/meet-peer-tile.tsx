@@ -91,10 +91,14 @@ export function MeetPeerTile({
   const pinned = pinnedProp ?? uncontrolledPinned;
   const { cameraRendering, micLive } = usePeerStreamPresence(stream);
   const [remoteVideoOk, setRemoteVideoOk] = useState(true);
+  // A remote tile shows the avatar until its first frame arrives (#2465): a
+  // new speaker's link resumes from paused, and a black box reads as broken.
+  const [framed, setFramed] = useState(false);
 
   const onPresentationViable = useCallback((viable: boolean) => {
     setRemoteVideoOk(viable);
   }, []);
+  const onFirstFrame = useCallback(() => setFramed(true), []);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -119,9 +123,13 @@ export function MeetPeerTile({
     : disclosedMedia
       ? disclosedMedia.mic
       : micFromTracks;
-  const showAvatarFill = !showRemoteVideo || !remoteVideoOk;
-  const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
+  useEffect(() => {
+    setFramed(false);
+  }, [playbackStream, showRemoteVideo]);
+  const awaitingFirstFrame = !self && showRemoteVideo && !framed;
+  const showAvatarFill = !showRemoteVideo || !remoteVideoOk || awaitingFirstFrame;
+  const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   // A layout fact, not a media fact: report the tile while it mounts playback,
   // whether or not frames arrive, so a paused link can always resume. A
   // low-data avatar tile reports nothing, so its sender sends audio only.
@@ -178,6 +186,7 @@ export function MeetPeerTile({
             mirrored={mirrored}
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
+            onFirstFrame={showRemoteVideo && !self ? onFirstFrame : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",

@@ -123,14 +123,30 @@ The featured tile needs `min(720, 491 × 9/16) × 2 = 552` px, so 0.85 × 552 = 
 - **Picture-in-picture:** a remote video element that is the document's `pictureInPictureElement` counts as one small shown tile, also while the tab is hidden. Today only the self preview uses picture-in-picture, so in practice a hidden tab receives no video.
 - **Pinned person:** the featured tile registers with `featured: true` and its large size; the receiver applies the viewer total and the sender applies the featured exception above.
 
-## Speaker detection for #2465 (open choice)
+## Visible tiles and speakers (#2465)
 
-Not needed for #2463 or #2464. Two sources exist:
+**Speaker detection: decided.** The receiver's own audio levels (`useMeetSpeechLevels`, threshold `MEET_MINI_PLAYER_SPEECH_ON`). No wire traffic, works with old clients, and the visible set is a per-receiver decision that needs no agreement. `vad` and `rank` on channel id 2 stay reserved and unopened. Audio keeps flowing for every person, so a person on audio only is still heard and measured.
 
-- the per-peer audio levels the receiver already computes (`useMeetSpeechLevels`): no wire traffic, works with old clients, each receiver decides its own visible set;
-- `vad` and `rank` messages on channel id 2 from #1097: one shared order for everyone, more traffic, needs the unreliable channel and a ranking protocol.
+**Limit per device class.** The class comes from the width of the call stage, not the screen, so a narrow side column on a laptop counts as a phone. Below 640 CSS px: phone, 4 remote videos. Below 1024: tablet, 6. Otherwise desktop, 9. The self tile is extra. A featured remote (pinned person or presenter) is one of the slots; the local screen preview is not (it is not received). **Never hide exactly one person:** when the limit would leave a single remote without a slot, that person gets video too (`meetEveryoneFits`: up to the limit plus one, everyone is shown). So a phone shows everyone at 6 people in the call, and at 7 it shows 4 plus "+2 audio only". The same rule holds on every device class.
 
-Recommendation for #2465: the local audio levels, because the visible set is a per-receiver decision and needs no agreement. #2465 confirms or changes this in its own spec update. The registry already supports it: a tile that #2465 does not mount, or mounts as an avatar with `hideVideo`, reports `on: false`.
+**Who gets a slot** (pure function `selectMeetVisibleTiles`, in claim order):
+
+1. the pinned person and the remote presenter, always;
+2. shown people who still hold their slot: heard in the last 4 s, or shown for less than 1.5 s;
+3. people who have spoken for at least 500 ms (earliest turn first);
+4. other shown people (nothing needs their slot, so nothing changes);
+5. recent speakers, latest first;
+6. everyone else in join order.
+
+A pause shorter than 400 ms does not end a turn. Shown tiles keep join order, so tiles do not move when the set changes. The set is checked again every 500 ms while someone is audio only. All numbers live in `MEET_VISIBLE_TILES_TUNING` for #2466 to retune.
+
+**Not shown means not mounted.** A person outside the set has no tile, so no element registers for them in the view registry and (with #2464) their link reports `on: false`: the sender pauses that video. Their audio plays from a hidden audio element on the stage.
+
+**"+N audio only".** N is always 2 or more. People outside the set share one tile-sized chip at the end of the grid or filmstrip, with up to three overlapping avatars (a speaker waiting for a slot first, and the speaking ring when one of them talks). The chip opens a list with each person's state and a pin button; pinning gives that person a slot at once.
+
+**Avatar until the first frame.** A remote tile shows the avatar until its video element reports a frame, so a resumed link never shows a black box.
+
+**Screen share.** A remote share takes the featured area for every viewer, pinned or not (before, only a viewer who pinned the presenter saw it large). The presenter also keeps a small tile in the filmstrip (the camera is not sent during a share, so it shows the avatar, name, mic and speaking ring) and is never moved to the chip. The local share still wins over a remote one; a pin takes the featured area once no one shares.
 
 ## Technical constraints
 
@@ -151,3 +167,7 @@ Recommendation for #2465: the local audio levels, because the visible set is a p
 - **Same person pinned by everyone.** Each viewer stays within its own total, but the pinned person's uplink can rise (see the featured exception). Their browser lowers quality on its own when bandwidth or CPU runs short.
 - **Browser zoom or a layout jump.** The receiver clamps `dpr` and size into the wire ranges and never sends a 0 size, so the sender never drops a resume frame.
 - **A hostile peer** can only change what its own link receives, within the sender's ceilings. A burst of frames is rate-limited and collapses to one apply.
+
+## Removed since previous revision
+
+- renamed Speaker detection for #2465 (open choice) → Visible tiles and speakers (#2465) because the choice is now made: receiver-local audio levels.
