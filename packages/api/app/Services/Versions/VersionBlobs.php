@@ -35,6 +35,16 @@ final class VersionBlobs
         return 'versions/'.$documentId.'/'.$versionId.$suffix;
     }
 
+    /**
+     * A key no blob of this version has used yet: a re-store never writes
+     * over the blob the row still names, so a step that stops half way
+     * leaves the old blob and row intact.
+     */
+    public static function freshKey(string $documentId, string $versionId, string $suffix): string
+    {
+        return 'versions/'.$documentId.'/'.$versionId.'-'.bin2hex(random_bytes(6)).$suffix;
+    }
+
     public static function isRawKeyframe(?string $blobKey): bool
     {
         return $blobKey !== null && str_ends_with($blobKey, self::RAW_KEYFRAME);

@@ -30,6 +30,9 @@ use Illuminate\Support\Str;
  */
 final class VersionRecorder
 {
+    /** `meta` key: the kind of the head's last write. */
+    private const META_WRITE_KIND = 'write_kind';
+
     /** @var array<string, string> storage key → document id waiting for the node that replaces it */
     private array $heldForReplace = [];
 
@@ -72,17 +75,17 @@ final class VersionRecorder
             return null;
         }
 
-        return $this->guarded($node, function () use ($node, $sha256, $actor, $content): ?FileVersion {
+        return $this->guarded($node, function () use ($node, $sha256, $actor, $kind, $content): ?FileVersion {
             $adoptFrom = $this->heldForReplace[(string) $node->storage_key] ?? null;
             $ids = $adoptFrom === null ? [(string) $node->node_id] : [(string) $node->node_id, $adoptFrom];
 
-            return $this->locks->with($ids, function () use ($node, $sha256, $actor, $content, $adoptFrom): ?FileVersion {
+            return $this->locks->with($ids, function () use ($node, $sha256, $actor, $kind, $content, $adoptFrom): ?FileVersion {
                 if ($adoptFrom !== null && $adoptFrom !== (string) $node->node_id) {
                     $this->store->adopt($adoptFrom, (string) $node->node_id, dropTarget: true);
                     unset($this->heldForReplace[(string) $node->storage_key]);
                 }
 
-                return $this->recordWritten($node, $sha256, $actor, $content);
+                return $this->recordWritten($node, $sha256, $actor, $kind, $content);
             });
         });
     }
@@ -168,7 +171,10 @@ final class VersionRecorder
                 return $this->sealHead($head, $node, $label ?? ($force ? null : FileVersion::LABEL_BEFORE_OVERWRITE));
             }
 
-            return $this->expired($head) ? $this->sealHead($head, $node, null) : null;
+            // An outside overwrite stays its own version: a collab save does not join its head.
+            $afterOutside = $kind === WriteKind::Collab && ($head->meta[self::META_WRITE_KIND] ?? null) === WriteKind::Outside->value;
+
+            return $this->expired($head) || $afterOutside ? $this->sealHead($head, $node, null) : null;
         }
         // No open head here, so a sealed version exists (genesis returned above).
         if ($forced && $label !== null && $newest->label === null) {
@@ -182,7 +188,7 @@ final class VersionRecorder
         return $newest;
     }
 
-    private function recordWritten(JmapFileNode $node, string $sha256, ?WriteActor $actor, ?string $content): ?FileVersion
+    private function recordWritten(JmapFileNode $node, string $sha256, ?WriteActor $actor, WriteKind $kind, ?string $content): ?FileVersion
     {
         $documentId = (string) $node->node_id;
         $observed = $this->observe((string) $node->storage_key);
@@ -207,6 +213,7 @@ final class VersionRecorder
             $head->saved_by = self::withActor($head->saved_by, $actor);
             $head->observed_size = $observed['size'];
             $head->observed_mtime = $observed['mtime'];
+            $head->meta = self::withWriteKind($head->meta, $kind);
             $head->save();
 
             return $head;
@@ -232,6 +239,7 @@ final class VersionRecorder
             'label' => $newest !== null && $newest->gap_after ? FileVersion::LABEL_AFTER_GAP : null,
             'observed_size' => $observed['size'],
             'observed_mtime' => $observed['mtime'],
+            'meta' => self::withWriteKind(null, $kind),
         ]);
     }
 
@@ -434,6 +442,15 @@ final class VersionRecorder
         }
 
         return $ids;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $meta
+     * @return array<string, mixed>
+     */
+    private static function withWriteKind(?array $meta, WriteKind $kind): array
+    {
+        return [...($meta ?? []), self::META_WRITE_KIND => $kind->value];
     }
 
     public static function recording(): bool

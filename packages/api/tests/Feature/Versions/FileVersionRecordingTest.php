@@ -10,8 +10,11 @@ use App\Models\JmapFileNode;
 use App\Services\Drive\DocAttachmentsService;
 use App\Services\Drive\DriveService;
 use App\Services\Versions\VersionHeaders;
+use App\Services\Versions\VersionMaintenance;
 use App\Services\Versions\WriteActor;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -229,6 +232,19 @@ final class FileVersionRecordingTest extends VersionHistoryTestCase
         $this->assertSame([], $this->versionsOf($this->liveNode('users/alice/essay.txt~')->node_id));
     }
 
+    /** A collab save right after an outside overwrite does not fold into it (spec § Edge cases). */
+    public function test_an_outside_overwrite_stays_its_own_version_under_a_quick_collab_save(): void
+    {
+        $this->collabSave('users/alice/notes.md', "# mine\n");
+        $this->travel(5)->seconds();
+        $this->dav('PUT', 'users/alice/notes.md', "# theirs\n")->assertSuccessful();
+        $this->travel(5)->seconds();
+        $this->collabSave('users/alice/notes.md', "# merged\n");
+
+        $id = $this->nodeId('users/alice/notes.md');
+        $this->assertSame(["# mine\n", "# theirs\n", "# merged\n"], $this->contentsOf($id));
+    }
+
     public function test_a_rename_to_a_temp_name_without_a_swap_back_keeps_the_history_on_the_node(): void
     {
         $this->dav('PUT', 'users/alice/keep.txt', "kept\n")->assertSuccessful();
@@ -353,5 +369,33 @@ final class FileVersionRecordingTest extends VersionHistoryTestCase
         $this->assertSame([FileVersion::KIND_DELTA, FileVersion::KIND_KEYFRAME, FileVersion::KIND_OPEN], array_map(fn (FileVersion $v): string => $v->kind, $versions));
         $this->assertSame([$base, $base."more\n", "first\n".$base."more\n"], $this->contentsOf($id));
         $this->assertLessThan(200, $versions[0]->stored_bytes);
+    }
+
+    /** A fold that stops half way leaves every version rebuilding (fresh blob keys, one commit). */
+    public function test_a_fold_that_fails_before_its_commit_keeps_the_chain_intact(): void
+    {
+        $base = implode('', array_map(static fn (int $i): string => "line {$i}\n", range(1, 200)));
+        $texts = [$base, $base."more\n", "first\n".$base."more\n", "first\n".$base."more\nlast\n"];
+        foreach ($texts as $text) {
+            $this->dav('PUT', 'users/alice/long.txt', $text)->assertSuccessful();
+        }
+        $id = $this->liveNode('users/alice/long.txt')->node_id;
+        $versions = $this->versionsOf($id);
+        $this->assertSame(FileVersion::KIND_DELTA, $versions[0]->kind);
+        $this->assertSame(FileVersion::KIND_DELTA, $versions[1]->kind);
+
+        DB::listen(static function (QueryExecuted $query): void {
+            if (str_starts_with(strtolower($query->sql), 'delete from') && str_contains($query->sql, 'file_versions')) {
+                throw new \RuntimeException('stopped before the commit');
+            }
+        });
+        try {
+            app(VersionMaintenance::class)->fold($versions[1]);
+            $this->fail('The fold should have stopped.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('stopped before the commit', $e->getMessage());
+        }
+
+        $this->assertSame($texts, $this->contentsOf($id));
     }
 }

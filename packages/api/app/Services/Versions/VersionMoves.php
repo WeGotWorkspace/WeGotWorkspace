@@ -54,7 +54,7 @@ final class VersionMoves
         $movedId = (string) $moved->node_id;
         $target = $this->documentAt($toKey, $saveSwap);
         // A temp file moved onto a document is the document's new content: its own history goes.
-        $tempOntoDocument = $saveSwap && $this->isTempName($fromKey);
+        $tempOntoDocument = $saveSwap && self::isSwapTempName($fromKey);
         $adopted = false;
         if ($target !== null && (string) $target->node_id !== $movedId) {
             $this->attempt(fn () => $this->locks->with(
@@ -69,7 +69,9 @@ final class VersionMoves
             if ($tempOntoDocument && $adopted && $node !== null) {
                 $this->recorder->afterWrite($node, null, $actor, WriteKind::Outside);
             }
-            if ($saveSwap && $this->isTempName($toKey) && ! $this->isTempName($fromKey)) {
+            // Every document moved onto a temp name gets a ledger row, also when it overwrote an
+            // old backup there: an editor that keeps its backup swaps `doc → doc~` over it on every save.
+            if ($saveSwap && self::isSwapTempName($toKey) && ! self::isSwapTempName($fromKey)) {
                 $this->attempt(fn () => $this->writeLedger($fromKey, $movedId));
             }
         };
@@ -115,15 +117,22 @@ final class VersionMoves
         $this->attempt(fn () => FileVersionSwap::query()->where('path_key_hash', self::keyHash($pathKey))->delete());
     }
 
-    private function isTempName(?string $key): bool
+    /**
+     * Office and editor temp names (`~doc`, `doc~`, `doc.tmp`, `.~lock.doc#`,
+     * `.#doc`). The one list for the DAV save-swap check and the ledger.
+     */
+    public static function isSwapTempName(?string $key): bool
     {
         if ($key === null) {
             return false;
         }
         $name = basename($key);
+        if ($name === '' || $name === '.' || $name === '..') {
+            return false;
+        }
 
-        return $name !== '' && (str_starts_with($name, '~') || str_ends_with($name, '.tmp')
-            || str_starts_with($name, '.~lock.') || str_ends_with($name, '~') || str_starts_with($name, '.#'));
+        return str_starts_with($name, '~') || str_ends_with($name, '.tmp')
+            || str_starts_with($name, '.~lock.') || str_ends_with($name, '~') || str_starts_with($name, '.#');
     }
 
     private static function keyHash(string $key): string

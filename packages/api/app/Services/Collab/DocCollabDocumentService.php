@@ -63,8 +63,13 @@ final class DocCollabDocumentService
         private EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
-    /** @var array<string, array{path: string, mayEditContent: bool}> one auth pass per request and room */
-    private array $readable = [];
+    /**
+     * One auth pass per request and room. Keyed by the Request object itself,
+     * so a freed request's id can never hand its answer to the next caller.
+     *
+     * @var \WeakMap<Request, array<string, array{path: string, mayEditContent: bool}>>|null
+     */
+    private ?\WeakMap $readable = null;
 
     public function getMarkdown(Request $request, mixed $room): string
     {
@@ -504,9 +509,13 @@ final class DocCollabDocumentService
      */
     private function readableDocument(Request $request, mixed $room): array
     {
-        $memo = spl_object_id($request).'|'.(is_scalar($room) ? (string) $room : '');
+        $this->readable ??= new \WeakMap;
+        $byRoom = $this->readable[$request] ?? [];
+        $memo = is_scalar($room) ? (string) $room : '';
+        $byRoom[$memo] ??= $this->authorizeReadable($request, $room);
+        $this->readable[$request] = $byRoom;
 
-        return $this->readable[$memo] ??= $this->authorizeReadable($request, $room);
+        return $byRoom[$memo];
     }
 
     /** @return array{path: string, mayEditContent: bool} */

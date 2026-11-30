@@ -215,25 +215,11 @@ final class FileNodeIndexPlugin extends ServerPlugin
      */
     private function isSaveSwap(string $fromKey, string $toKey, string $destDavPath): bool
     {
-        if (! $this->isSwapTempName($fromKey) && ! $this->isSwapTempName($toKey)) {
+        if (! VersionMoves::isSwapTempName($fromKey) && ! VersionMoves::isSwapTempName($toKey)) {
             return false;
         }
 
         return ! $this->isCollection($destDavPath);
-    }
-
-    private function isSwapTempName(string $key): bool
-    {
-        $name = basename($key);
-        if ($name === '' || $name === '.' || $name === '..') {
-            return false;
-        }
-
-        return str_starts_with($name, '~')
-            || str_ends_with($name, '.tmp')
-            || str_starts_with($name, '.~lock.')
-            || str_ends_with($name, '~')
-            || str_starts_with($name, '.#');
     }
 
     /**

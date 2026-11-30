@@ -7,7 +7,6 @@ namespace App\Services\Versions;
 use App\Models\FileVersion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 /**
  * The deferred step after a seal (spec § Storage, § Thinning, § Request cost):
@@ -97,42 +96,47 @@ final class VersionMaintenance
 
     /**
      * Writes `$version` as a delta from `$base` (its upper neighbour's content)
-     * or, with no script, as a settled keyframe; then drops the old blob. The
-     * new blob has a fresh key, so the old one stays readable until the row
-     * points at the new one. A folded row is deleted in the same transaction.
+     * or, with no script, as a settled keyframe. The new blob goes under a
+     * fresh key; the row update (and the removal of a folded version) commit
+     * together, and old blobs go only after that.
      *
      * @param  array<string, mixed>|null  $script
      */
     private function restore(FileVersion $version, string $content, ?array $script, ?string $base, ?FileVersion $folded = null): void
     {
-        $fresh = (string) $version->version_id.'-'.Str::ulid();
         $oldBlob = $version->blob_key;
+        $documentId = (string) $version->document_id;
+        $versionId = (string) $version->version_id;
         if ($script !== null && $base !== null) {
             if (! hash_equals($version->content_sha256, hash('sha256', EditScript::apply($base, $script)))) {
                 throw new VersionCorrupt('A new delta does not rebuild its version.');
             }
-            $blobKey = VersionBlobs::key((string) $version->document_id, $fresh, VersionBlobs::DELTA);
+            $blobKey = VersionBlobs::freshKey($documentId, $versionId, VersionBlobs::DELTA);
             $version->stored_bytes = $this->blobs->putDelta($blobKey, $script);
             $version->kind = FileVersion::KIND_DELTA;
+        } elseif ($folded !== null && $base === null) {
+            // Folding the newest version: its lower neighbour becomes the newest, a raw keyframe.
+            $blobKey = VersionBlobs::freshKey($documentId, $versionId, VersionBlobs::RAW_KEYFRAME);
+            $version->stored_bytes = $this->blobs->putRawKeyframe($blobKey, $content);
+            $version->kind = FileVersion::KIND_KEYFRAME;
         } else {
-            $blobKey = VersionBlobs::key((string) $version->document_id, $fresh, VersionBlobs::KEYFRAME);
+            $blobKey = VersionBlobs::freshKey($documentId, $versionId, VersionBlobs::KEYFRAME);
             $version->stored_bytes = $this->blobs->putKeyframe($blobKey, $content);
             $version->kind = FileVersion::KIND_KEYFRAME;
         }
         $version->blob_key = $blobKey;
-        $this->commitRow($version, $folded);
-        $this->blobs->delete([$oldBlob]);
-    }
-
-    /** Saves a re-stored row and deletes the folded row in one transaction. */
-    private function commitRow(FileVersion $version, ?FileVersion $folded): void
-    {
-        DB::connection((new FileVersion)->getConnectionName())->transaction(function () use ($version, $folded): void {
-            $version->save();
-            if ($folded !== null) {
-                FileVersion::query()->whereKey($folded->id)->delete();
-            }
-        });
+        try {
+            DB::connection($version->getConnectionName())->transaction(function () use ($version, $folded): void {
+                $version->save();
+                if ($folded !== null) {
+                    FileVersion::query()->whereKey($folded->id)->delete();
+                }
+            });
+        } catch (\Throwable $e) {
+            $this->blobs->delete([$blobKey]);
+            throw $e;
+        }
+        $this->blobs->delete([$oldBlob, $folded?->blob_key]);
     }
 
     /** Deflated bytes of the deltas from `$version` up to the next keyframe. */
@@ -189,27 +193,16 @@ final class VersionMaintenance
     {
         $documentId = (string) $version->document_id;
         $lower = $this->store->below($documentId, (int) $version->seq);
-        $rowDeleted = false;
         if ($lower !== null && $lower->kind === FileVersion::KIND_DELTA) {
             $lowerContent = $this->content->of($lower);
             $upper = $this->store->above($documentId, (int) $version->seq);
-            if ($upper === null) {
-                $oldBlob = $lower->blob_key;
-                $blobKey = VersionBlobs::key($documentId, $lower->version_id.'-'.Str::ulid(), VersionBlobs::RAW_KEYFRAME);
-                $lower->stored_bytes = $this->blobs->putRawKeyframe($blobKey, $lowerContent);
-                $lower->kind = FileVersion::KIND_KEYFRAME;
-                $lower->blob_key = $blobKey;
-                $this->commitRow($lower, $version);
-                $this->blobs->delete([$oldBlob]);
-            } else {
-                $base = $this->content->of($upper);
-                $this->restore($lower, $lowerContent, LineDiff::script($base, $lowerContent), $base, $version);
-            }
-            $rowDeleted = true;
+            $base = $upper === null ? null : $this->content->of($upper);
+            $script = $base === null ? null : LineDiff::script($base, $lowerContent);
+            $this->restore($lower, $lowerContent, $script, $base, $version);
+
+            return;
         }
-        if (! $rowDeleted) {
-            FileVersion::query()->whereKey($version->id)->delete();
-        }
+        FileVersion::query()->whereKey($version->id)->delete();
         $this->blobs->delete([$version->blob_key]);
     }
 
