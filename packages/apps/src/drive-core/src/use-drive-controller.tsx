@@ -58,7 +58,7 @@ export function useDriveController({
     shell,
     list,
     onOpenDocsFile,
-    requestTagSelected: shell.operations?.setTags ? tags.openBulk : undefined,
+    requestTagSelected: shell.operations?.setTags && !shell.inTrashView ? tags.openBulk : undefined,
   });
   const resetRenameRef = useRef(mutations.resetRenameDialog);
   resetRenameRef.current = mutations.resetRenameDialog;

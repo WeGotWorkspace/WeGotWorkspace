@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Tag as TagIcon } from "lucide-react";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
@@ -129,9 +129,15 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     [canEditTags, fileById, selectedIds],
   );
   const bulkIds = useMemo(() => bulk.writable.map((file) => file.id), [bulk.writable]);
-  const openBulk = useCallback(() => setBulkOpen(true), []);
+  const hasWritable = bulk.writable.length > 0;
+  // The flag follows the click: nothing to tag means no open, and it drops when the
+  // dialog stops being shown, so a later selection does not open it unasked.
+  const openBulk = useCallback(() => setBulkOpen(hasWritable), [hasWritable]);
+  useEffect(() => {
+    if (!hasWritable) setBulkOpen(false);
+  }, [hasWritable]);
   const bulkDialog = {
-    open: bulkOpen && bulk.writable.length > 0,
+    open: bulkOpen && hasWritable,
     count: bulk.writable.length,
     skipped: bulk.skipped,
     tags: bulk.tags,
