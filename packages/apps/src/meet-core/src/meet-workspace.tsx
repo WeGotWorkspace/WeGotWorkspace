@@ -64,7 +64,9 @@ import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   findMeetDirectMessagePerson,
   meetDirectMessagePeople,
+  meetDirectMessagePeopleInTeam,
 } from "@/lib/meetings/meet-direct-messages";
+import { useTeamMembers } from "@/lib/teams/use-team-members";
 import type { ChatMessage, MeetChannel } from "@/lib/models/meet-types";
 import {
   meetInitialCallLayoutForChannel,
@@ -288,6 +290,12 @@ export function MeetWorkspace({
         unreadByPrincipalId: data.dmUnread,
       }),
     [data.directory, data.dmUnread, session.user.username],
+  );
+  // A Team or Project filter keeps the DMs with that Team's people; an open DM stays open.
+  const filterTeamMembers = useTeamMembers(projectTeamSlug);
+  const sidebarDmPeople = useMemo(
+    () => meetDirectMessagePeopleInTeam(dmPeople, projectTeamSlug ? filterTeamMembers : null),
+    [dmPeople, filterTeamMembers, projectTeamSlug],
   );
   const selectedDm = findMeetDirectMessagePerson(dmPeople, selectedId);
   const conversationOpen = Boolean(selected || selectedDm);
@@ -641,7 +649,7 @@ export function MeetWorkspace({
             teamNames={teamNames}
             todayMeetings={todayMeetings}
             leftoverUpcoming={leftoverUpcoming}
-            directMessagePeople={dmPeople}
+            directMessagePeople={sidebarDmPeople}
             noTeam={noTeam}
             selectedId={selectedId}
             onSelect={setSelectedId}
