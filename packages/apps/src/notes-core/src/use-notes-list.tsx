@@ -5,9 +5,9 @@ import { useIsTouch } from "@/hooks/use-is-touch";
 import { useWorkspaceListController } from "@/hooks/use-workspace-list-controller";
 import type { Note } from "@/lib/models/note";
 import { afterViewTransition } from "@/lib/view-transition";
-import { useOpenNote } from "./use-open-note";
 import { useNotesVisibleList } from "./use-notes-visible-list";
 import type { NotesShellState } from "./use-notes-shell";
+import { useOpenNote } from "./use-open-note";
 
 const WRITE_QUEUE_DELAY_MS = 2500;
 
