@@ -1,14 +1,31 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ChatAuthorPresenceMap } from "@/lib/models/chat-types";
-import { usePresenceStoreContext } from "@/presence-core/src/presence-provider";
-import type { PresenceCoworker, PresenceSnapshot } from "@/presence-core/src/presence-types";
+
+/** The part of the suite presence snapshot the status dots read. */
+export type AuthorPresenceSnapshot = {
+  status: string;
+  selfUsername: string | null;
+  roster: readonly { username: string; status: "online" | "away" }[];
+};
+
+/** What presence-core's store offers to shared UI: subscribe plus the current roster. */
+export type AuthorPresenceSource = {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => AuthorPresenceSnapshot;
+};
+
+/**
+ * Filled by presence-core's provider with the live store, so shared UI (avatar stacks,
+ * comment avatars) can show status dots without depending on presence-core itself.
+ */
+export const AuthorPresenceSourceContext = createContext<AuthorPresenceSource | null>(null);
 
 const noopSubscribe = () => () => {};
-const noSnapshot = (): PresenceSnapshot | null => null;
+const noSnapshot = (): AuthorPresenceSnapshot | null => null;
 
 /** Roster usernames → online/away (anyone absent is treated offline). */
 export function authorPresenceFromRoster(
-  roster: readonly PresenceCoworker[],
+  roster: AuthorPresenceSnapshot["roster"],
 ): ChatAuthorPresenceMap {
   const map: Record<string, NonNullable<ChatAuthorPresenceMap[string]>> = {};
   for (const coworker of roster) {
@@ -24,7 +41,7 @@ export function authorPresenceFromRoster(
  * without a store (Storybook/mock trees) so fixture maps stay in control.
  */
 export function useAuthorPresence(): ChatAuthorPresenceMap | undefined {
-  const store = usePresenceStoreContext();
+  const store = useContext(AuthorPresenceSourceContext);
   const snapshot = useSyncExternalStore(
     store?.subscribe ?? noopSubscribe,
     store ? () => store.getSnapshot() : noSnapshot,

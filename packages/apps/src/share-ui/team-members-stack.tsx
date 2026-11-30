@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { ChatAuthorPresence } from "@/lib/models/chat-types";
 import { useTeamMembers, type TeamMemberSummary } from "@/lib/teams/use-team-members";
-import { useAuthorPresence } from "@/presence-core/src/use-author-presence";
+import { useAuthorPresence } from "@/lib/presence/author-presence";
 import { teamMembersLabels as labels } from "@/share-ui/team-members-labels";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { PersonAvatar } from "@/user-avatar/src/person-avatar";

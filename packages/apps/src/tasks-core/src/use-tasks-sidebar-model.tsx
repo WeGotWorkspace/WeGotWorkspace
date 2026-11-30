@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { Calendar, CalendarClock, CircleAlert, LayoutList } from "lucide-react";
-import { useAuthorPresence } from "@/presence-core/src/use-author-presence";
+import { useAuthorPresence } from "@/lib/presence/author-presence";
 import { SidebarUserAvatar } from "@/user-avatar/src/sidebar-user-avatar";
 import { partitionOwnedAndShared } from "@/collection-sidebar/src/collection-sidebar-partition";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
