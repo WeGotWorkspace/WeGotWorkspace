@@ -210,8 +210,7 @@ export const meetLabels = {
   chatInChannel: (name: string) => `Chat — ${name}`,
   speaking: "Speaking",
   audioOnlyCount: (count: number) => `+${count} audio only`,
-  audioOnlyOpen: (count: number) =>
-    count === 1 ? "Show 1 person on audio only" : `Show ${count} people on audio only`,
+  audioOnlyListTitle: "People on audio only",
   audioOnlyHint: "Heard, not shown, to keep the call light. Pin someone to see them.",
   audioOnlyListening: "Audio only",
   audioOnlyMuted: "Muted",

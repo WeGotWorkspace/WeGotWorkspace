@@ -38,7 +38,6 @@ export function MeetCallAudioOnly({
         <button
           type="button"
           className={cn("meet-audio-only", speaking && "meet-audio-only--speaking")}
-          aria-label={meetLabels.audioOnlyOpen(people.length)}
         >
           <span className="meet-audio-only__avatars" aria-hidden>
             {ordered.slice(0, STACKED_AVATARS).map((person) => (
@@ -55,7 +54,16 @@ export function MeetCallAudioOnly({
           <span className="meet-audio-only__label">{meetLabels.audioOnlyCount(people.length)}</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="center" className="meet-popover-surface meet-audio-only__list w-72 p-3">
+      <PopoverContent
+        align="center"
+        className="meet-popover-surface meet-audio-only__list w-72 p-3"
+        aria-label={meetLabels.audioOnlyListTitle}
+        onOpenAutoFocus={(event) => {
+          // Focus the list itself: on the first pin button, its tooltip would cover the hint.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
         <p className="meet-audio-only__hint">{meetLabels.audioOnlyHint}</p>
         <AvatarList>
           {ordered.map((person) => (

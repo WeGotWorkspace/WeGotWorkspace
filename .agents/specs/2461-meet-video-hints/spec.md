@@ -167,3 +167,7 @@ A pause shorter than 400 ms does not end a turn. Shown tiles keep join order, so
 - **Same person pinned by everyone.** Each viewer stays within its own total, but the pinned person's uplink can rise (see the featured exception). Their browser lowers quality on its own when bandwidth or CPU runs short.
 - **Browser zoom or a layout jump.** The receiver clamps `dpr` and size into the wire ranges and never sends a 0 size, so the sender never drops a resume frame.
 - **A hostile peer** can only change what its own link receives, within the sender's ceilings. A burst of frames is rate-limited and collapses to one apply.
+
+## Removed since previous revision
+
+- renamed Speaker detection for #2465 (open choice) → Visible tiles and speakers (#2465) because the choice is now made: receiver-local audio levels.
