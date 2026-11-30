@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MEET_VISIBLE_TILES_TUNING as T,
   meetDeviceClassForWidth,
+  meetEveryoneFits,
   meetVisibleTileLimit,
   nextMeetSpeechTurn,
   selectMeetVisibleTiles,
@@ -44,6 +45,17 @@ describe("meetDeviceClassForWidth", () => {
   });
 });
 
+describe("meetEveryoneFits", () => {
+  it("never hides exactly one person, on every device class", () => {
+    for (const deviceClass of ["phone", "tablet", "desktop"] as const) {
+      const limit = meetVisibleTileLimit(deviceClass);
+      expect(meetEveryoneFits(limit, limit)).toBe(true);
+      expect(meetEveryoneFits(limit + 1, limit)).toBe(true);
+      expect(meetEveryoneFits(limit + 2, limit)).toBe(false);
+    }
+  });
+});
+
 describe("nextMeetSpeechTurn", () => {
   it("starts a turn on speech and keeps its start while speech goes on", () => {
     const first = nextMeetSpeechTurn(undefined, true, 1000);
@@ -68,6 +80,14 @@ describe("nextMeetSpeechTurn", () => {
 describe("selectMeetVisibleTiles", () => {
   it("shows everyone when they fit", () => {
     expect(select({ remoteIds: ["a", "b", "c"] })).toEqual(["a", "b", "c"]);
+  });
+
+  it("shows everyone when hiding would leave exactly one person out", () => {
+    expect(select({ remoteIds: ["a", "b", "c", "d", "e"] })).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("hides two or more people once there are more than the limit plus one", () => {
+    expect(select({})).toHaveLength(4);
   });
 
   it("fills the slots in join order when nobody has spoken", () => {
