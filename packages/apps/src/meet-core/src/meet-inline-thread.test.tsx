@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
-import type { ChatMessage } from "@/lib/models/chat-types";
+import type { ChatMessage } from "@/lib/models/meet-types";
 import { TooltipProvider } from "@/ui/tooltip";
 import { MeetChatColumn } from "@/meet-core/src/meet-chat-column";
 
@@ -11,6 +11,7 @@ afterEach(cleanup);
 function msg(id: string): ChatMessage {
   return {
     id,
+    channelId: "c",
     authorId: "other",
     authorName: "other",
     body: `body ${id}`,
