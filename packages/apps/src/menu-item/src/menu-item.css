@@ -204,10 +204,7 @@
     --sidebar-badge-bg,
     color-mix(in oklab, var(--workspace-foreground) 16%, transparent)
   );
-  color: var(
-    --sidebar-badge-fg,
-    color-mix(in oklab, var(--workspace-foreground) 85%, transparent)
-  );
+  color: var(--sidebar-badge-fg, color-mix(in oklab, var(--workspace-foreground) 85%, transparent));
 }
 
 /* ----- Checked ----- */
