@@ -476,7 +476,7 @@ export function DocsHomeWorkspace({
   });
 
   const tagEditor = useDocsTagEditor({
-    operations: paneOperations,
+    operations: listingOperations,
     files,
     inTrash: isTrashView,
     queueMutation: actions.queueMutation,

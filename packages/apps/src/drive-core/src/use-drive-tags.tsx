@@ -108,6 +108,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     canEdit: canEditTags,
     change,
     suggestions: tagSuggestions,
+    onNothingWritable: () => showError(driveLabels.tagsNoneWritable),
   });
   /** The selection bar's Tag action: the dialog over the selection. */
   const openBulk = useCallback(() => openFor(selectedIds), [openFor, selectedIds]);

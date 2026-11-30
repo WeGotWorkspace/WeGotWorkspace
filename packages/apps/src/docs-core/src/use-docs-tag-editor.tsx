@@ -83,7 +83,13 @@ export function useDocsTagEditor({
   const fileById = useCallback((id: string) => filesById.get(id), [filesById]);
   // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
   const suggestions = useFileTreeTags(username, entryFilter);
-  const { openFor, dialog } = useTagDialog({ fileById, canEdit, change, suggestions });
+  const { openFor, dialog } = useTagDialog({
+    fileById,
+    canEdit,
+    change,
+    suggestions,
+    onNothingWritable: () => showError(driveLabels.tagsNoneWritable),
+  });
 
   const actionsFor = useCallback(
     (file: DriveFile): DriveFileMenuAction[] =>

@@ -5,8 +5,9 @@ import type { QueueMutation } from "@/hooks/use-queued-mutation";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
 
+const showError = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-app-toast", () => ({
-  useAppToast: () => ({ show: vi.fn(), showError: vi.fn() }),
+  useAppToast: () => ({ show: vi.fn(), showError }),
 }));
 
 afterEach(cleanup);
@@ -139,5 +140,17 @@ describe("useDocsTagEditor (#2402)", () => {
       queued as unknown as { revert: (c: ReadonlySet<string> | null) => Promise<void> }
     ).revert(new Set(["/users/ada/a.md"]));
     expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsRemove: ["review"] });
+  });
+
+  it("tells the person when no selected item may be tagged, and opens nothing", () => {
+    showError.mockClear();
+    const operations = { setTags: vi.fn() } as unknown as DriveAPIOperations;
+    const readOnly = file({ mayManageStructure: false, mayEditContent: false });
+    const { result } = renderHook(() =>
+      useDocsTagEditor({ operations, files: [readOnly], inTrash: false, username: "" }),
+    );
+    act(() => result.current.openBulk([readOnly.id]));
+    expect(result.current.dialog.open).toBe(false);
+    expect(showError).toHaveBeenCalledTimes(1);
   });
 });

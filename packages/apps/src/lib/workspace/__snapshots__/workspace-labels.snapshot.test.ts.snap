@@ -1321,7 +1321,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: drive 1`
   ],
   "tagsBulkTitle": [
     "Tag 0 items",
-    "Tag 1 items",
+    "Tag 1 item",
     "Tag 2 items",
     "Tag Alpha items",
     "Tag Alpha items",
@@ -1330,6 +1330,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: drive 1`
   ],
   "tagsDialogDescription": "Add or remove tags. Changes are saved as you make them.",
   "tagsDialogDone": "Done",
+  "tagsNoneWritable": "You can't change the tags of the selected items.",
   "tagsShowAll": [
     "Show all 0 tags",
     "Show all 1 tags",

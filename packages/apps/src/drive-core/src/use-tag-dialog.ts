@@ -10,6 +10,8 @@ type UseTagDialogArgs = {
   change: (rows: readonly DriveFile[], delta: TagDelta) => Promise<void>;
   /** Every tag in use, for autocomplete. */
   suggestions: readonly string[];
+  /** Called when a request to open finds nothing the person may tag (say so, do not stay silent). */
+  onNothingWritable?: () => void;
 };
 
 /**
@@ -17,7 +19,13 @@ type UseTagDialogArgs = {
  * selection (from the selection bar), the same dialog either way. Opens over the ids it is
  * given and closes when none of them can be tagged any more.
  */
-export function useTagDialog({ fileById, canEdit, change, suggestions }: UseTagDialogArgs) {
+export function useTagDialog({
+  fileById,
+  canEdit,
+  change,
+  suggestions,
+  onNothingWritable,
+}: UseTagDialogArgs) {
   const [ids, setIds] = useState<readonly string[] | null>(null);
   const selection = useMemo(
     () =>
@@ -33,7 +41,18 @@ export function useTagDialog({ fileById, canEdit, change, suggestions }: UseTagD
     if (ids !== null && !hasWritable) setIds(null);
   }, [hasWritable, ids]);
 
-  const openFor = useCallback((next: readonly string[]) => setIds(next), []);
+  const openFor = useCallback(
+    (next: readonly string[]) => {
+      const rows = next.flatMap((id) => fileById(id) ?? []);
+      if (bulkTagSelection(rows, canEdit).writable.length === 0) {
+        setIds(null);
+        onNothingWritable?.();
+        return;
+      }
+      setIds(next);
+    },
+    [canEdit, fileById, onNothingWritable],
+  );
   const dialog = {
     open: ids !== null && hasWritable,
     count: selection.writable.length,

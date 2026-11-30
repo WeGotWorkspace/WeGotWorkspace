@@ -57,6 +57,7 @@ export const liveTierSpecs = [
   "docs-page-break-two-tabs",
   "docs-print",
   "docs-suggestion-reaction-author",
+  "docs-tags",
   "drive-file-node-push",
   "drive-first-sync",
   "drive-first-sync-concurrent-write",

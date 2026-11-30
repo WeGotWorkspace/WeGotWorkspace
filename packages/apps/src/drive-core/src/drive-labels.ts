@@ -162,7 +162,9 @@ export const driveLabels = {
   selectionStar: "Star",
   /** Selection bar action: tag every selected item at once (#2402). */
   selectionTag: "Tag",
-  tagsBulkTitle: (count: number) => `Tag ${count} items`,
+  tagsBulkTitle: (count: number) => (count === 1 ? "Tag 1 item" : `Tag ${count} items`),
+  /** Selection bar Tag, when every selected item is read-only. */
+  tagsNoneWritable: "You can't change the tags of the selected items.",
   tagsBulkDescription: (skipped: number) =>
     skipped > 0
       ? `Changes apply to every selected item you may tag. ${skipped} ${skipped === 1 ? "item is" : "items are"} read-only and left out.`
