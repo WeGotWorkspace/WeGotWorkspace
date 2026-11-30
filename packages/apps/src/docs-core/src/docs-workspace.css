@@ -155,6 +155,11 @@
   .docs-workspace__header-actions-menu {
     display: inline-flex;
   }
+
+  /* Edit and Suggest moved into the ⋯ menu (doubled: beats the base rule further down). */
+  .docs-workspace__header-actions-trailing.docs-workspace__header-actions-trailing--in-menu {
+    display: none;
+  }
 }
 
 .docs-workspace__doc-status {

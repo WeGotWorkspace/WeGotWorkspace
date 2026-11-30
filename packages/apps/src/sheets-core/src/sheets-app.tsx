@@ -1,3 +1,4 @@
+import { docsHomeReturnSearch, useDocsHomeRouteView } from "@/docs-core/src/docs-home-route";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -64,6 +65,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
   const navigate = useNavigate();
   const { showError } = useAppToast();
   const search = useSearch({ strict: false });
+  const homeRoute = useDocsHomeRouteView(ROUTE);
   const { phase, error, retry, successVersion, session, networkOperations } = useDocsAPI(apiSource);
   const routeSearch = useMemo(
     () => parseDocsRouteSearch(search as Record<string, unknown>),
@@ -209,6 +211,8 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
           />
         ) : filePath === null ? (
           <DocsHomeWorkspace
+            view={homeRoute.view}
+            onViewChange={homeRoute.onViewChange}
             className="sheets-home-workspace"
             kind={SHEETS_HOME_KIND}
             labels={sheetsHomeLabels}
@@ -241,7 +245,11 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               onRename={rename.open}
               onLogout={handleLogout}
               onSaveAsYcsv={fileName.toLowerCase().endsWith(".csv") ? saveAsYcsv : undefined}
-              onBackToHome={isGuestSession ? undefined : () => void navigate({ to: ROUTE })}
+              onBackToHome={
+                isGuestSession
+                  ? undefined
+                  : () => void navigate({ to: ROUTE, search: docsHomeReturnSearch(ROUTE) })
+              }
               comments={!isGuestSession}
               // Until the rights are in, as Docs: a view-only share must not get a composer.
               canComment={myRights?.mayComment === true}

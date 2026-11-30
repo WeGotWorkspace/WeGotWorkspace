@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { Cloud, CloudAlert, CloudOff, Download, FolderX } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -44,6 +44,8 @@ export type DriveMainPaneProps = {
   onOpenShare?: (apiPath: string, title: string) => void;
   activeMayShare?: boolean;
   activeMayManageStructure?: boolean;
+  /** Under an empty folder's copy: the New menu, as in Docs and Sheets. */
+  emptyFolderAction?: ReactNode;
 };
 
 /** Drive folder listing only — file detail docks from DriveWorkspace (layout panel / drawer). */
@@ -62,6 +64,7 @@ export function DriveMainPane({
   onOpenShare,
   activeMayShare,
   activeMayManageStructure,
+  emptyFolderAction,
 }: DriveMainPaneProps) {
   const {
     labels,
@@ -298,7 +301,10 @@ export function DriveMainPane({
               onOpenFolder={(path) => selectView({ type: "folder", path })}
             />
           ) : visibleItems.length === 0 ? (
-            <CollectionState icon={<Cloud className="size-12" />}>
+            <CollectionState
+              icon={<Cloud className="size-12" />}
+              action={view.type === "folder" && !searchActive ? emptyFolderAction : undefined}
+            >
               {view.type === "all" ? labels.allFilesEmpty : labels.emptyFolder}
             </CollectionState>
           ) : viewMode === "grid" ? (

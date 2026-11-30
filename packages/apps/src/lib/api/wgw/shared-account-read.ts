@@ -16,10 +16,18 @@ export const ACCOUNT_READ_MAX_AGE_MS = 60_000;
 const STORAGE_PREFIX = "wgw.account-read.v1.";
 const CHANNEL_PREFIX = "wgw.account-read.";
 
-type Stored = { identity: string; at: number; json: Record<string, unknown> };
+/** `state`: the push state the answer was read for (`readForState`), null for a plain read. */
+type Stored = { identity: string; at: number; state: string | null; json: Record<string, unknown> };
 
 type Message =
-  { type: "set"; identity: string; at: number; json: Record<string, unknown> } | { type: "clear" };
+  | {
+      type: "set";
+      identity: string;
+      at: number;
+      state: string | null;
+      json: Record<string, unknown>;
+    }
+  | { type: "clear" };
 
 function isMessage(value: unknown): value is Message {
   const type = (value as Message | null)?.type;
@@ -36,6 +44,11 @@ export type SharedAccountReadOptions = {
    * read is then only shared while in flight, never kept.
    */
   identity: () => string | null;
+  /**
+   * The push state a kept answer reflects, when the answer names it (`GET /projects` does).
+   * Lets the first read of a start serve the first push state instead of a second read.
+   */
+  stateOf?: (json: Record<string, unknown>) => string | null;
   maxAgeMs?: number;
   now?: () => number;
 };
@@ -43,6 +56,13 @@ export type SharedAccountReadOptions = {
 export type SharedAccountRead = {
   /** The shared answer: from memory, another tab's copy, or one network read. */
   read: () => Promise<AccountRead>;
+  /**
+   * The answer for a push state: the kept answer when it was read for that same
+   * state (another tab or this one already reacted to the push), otherwise one
+   * network read, kept under that state. For push-driven reloads, so five tabs
+   * that hear the same push read once.
+   */
+  readForState: (state: string) => Promise<AccountRead>;
   /** Read again from the server (the account changed in a way the client cannot see). */
   readFresh: () => Promise<AccountRead>;
   /** A write returned the new value: every open tab uses it from now on. */
@@ -78,13 +98,28 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
   const listeners = new Set<(json: Record<string, unknown>) => void>();
 
   let memory: Stored | null = null;
-  let inflight: { identity: string | null; promise: Promise<AccountRead> } | null = null;
+  let inflight: {
+    identity: string | null;
+    state: string | null;
+    promise: Promise<AccountRead>;
+  } | null = null;
   /** Bumped by every set/invalidate so a read that started earlier cannot overwrite it. */
   let generation = 0;
   let subscribed = false;
 
-  const fresh = (entry: Stored | null | undefined, identity: string | null): entry is Stored =>
-    !!entry && identity !== null && entry.identity === identity && now() - entry.at < maxAge;
+  /**
+   * Usable for this read: same account, and either read for the asked push
+   * state (the state proves it current) or, for a plain read, young enough.
+   */
+  const fresh = (
+    entry: Stored | null | undefined,
+    identity: string | null,
+    state: string | null = null,
+  ): entry is Stored => {
+    if (!entry || identity === null || entry.identity !== identity) return false;
+    if (state !== null) return entry.state === state || options.stateOf?.(entry.json) === state;
+    return now() - entry.at < maxAge;
+  };
 
   const readStored = (): Stored | null => {
     try {
@@ -98,7 +133,10 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
         parsed.json &&
         typeof parsed.json === "object"
       ) {
-        return parsed as Stored;
+        return {
+          ...parsed,
+          state: typeof parsed.state === "string" ? parsed.state : null,
+        } as Stored;
       }
     } catch {
       // Unreadable copy: ask the server.
@@ -124,7 +162,12 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
       writeStored(null);
       return;
     }
-    memory = { identity: message.identity, at: message.at, json: message.json };
+    memory = {
+      identity: message.identity,
+      at: message.at,
+      state: message.state ?? null,
+      json: message.json,
+    };
     writeStored(memory);
     for (const listener of listeners) listener(message.json);
   };
@@ -136,37 +179,39 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
     topic.subscribe(adopt);
   };
 
-  const store = (identity: string, json: Record<string, unknown>) => {
-    const entry: Stored = { identity, at: now(), json };
+  const store = (identity: string, json: Record<string, unknown>, state: string | null) => {
+    const entry: Stored = { identity, at: now(), state, json };
     memory = entry;
     writeStored(entry);
     return entry;
   };
 
-  const network = async (identity: string | null): Promise<AccountRead> => {
+  const network = async (identity: string | null, state: string | null): Promise<AccountRead> => {
     const startedAt = generation;
     const load = async (): Promise<AccountRead> => {
       // A tab that waited for the lock finds the holder's answer here.
       if (identity !== null) {
         const stored = readStored();
-        if (fresh(stored, identity)) {
+        if (fresh(stored, identity, state)) {
           memory = stored;
           return { ok: true, status: 200, json: stored.json };
         }
       }
       const result = await options.load();
       if (result.ok && identity !== null && startedAt === generation) {
-        store(identity, result.json);
+        store(identity, result.json, state);
       }
       return result;
     };
     return identity === null ? load() : withCrossTabLock(`wgw-account-read-${options.name}`, load);
   };
 
-  const start = (identity: string | null): Promise<AccountRead> => {
-    if (inflight && inflight.identity === identity) return inflight.promise;
-    const promise = network(identity);
-    const entry = { identity, promise };
+  const start = (identity: string | null, state: string | null = null): Promise<AccountRead> => {
+    if (inflight && inflight.identity === identity && inflight.state === state) {
+      return inflight.promise;
+    }
+    const promise = network(identity, state);
+    const entry = { identity, state, promise };
     inflight = entry;
     const clear = () => {
       if (inflight === entry) inflight = null;
@@ -189,6 +234,14 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
         return Promise.resolve({ ok: true, status: 200, json: memory.json });
       return start(identity);
     },
+    readForState(state) {
+      ensureSubscribed();
+      const identity = options.identity();
+      if (fresh(memory, identity, state)) {
+        return Promise.resolve({ ok: true, status: 200, json: memory.json });
+      }
+      return start(identity, state);
+    },
     readFresh() {
       invalidate();
       inflight = null;
@@ -198,8 +251,8 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
       ensureSubscribed();
       const identity = options.identity();
       if (identity === null) return;
-      const entry = store(identity, json);
-      const message: Message = { type: "set", identity, at: entry.at, json };
+      const entry = store(identity, json, null);
+      const message: Message = { type: "set", identity, at: entry.at, state: null, json };
       adopt(message);
       topic.publish(message, { otherTabsOnly: true });
     },
@@ -223,12 +276,14 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
 export type AccountReads = {
   settings: SharedAccountRead;
   me: SharedAccountRead;
-  /** Both reads ask the server again (sign-out, or a change the client cannot see). */
+  /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
+  projects: SharedAccountRead;
+  /** Every read asks the server again (sign-out, or a change the client cannot see). */
   invalidateAll: () => void;
   resetForTests: () => void;
 };
 
-/** The two account-level reads every app needs, each shared per browser. */
+/** The account-level reads every app needs (settings, me, Projects), each shared per browser. */
 export function createAccountReads(deps: {
   fetch: (path: string) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;
@@ -250,16 +305,25 @@ export function createAccountReads(deps: {
     identity: deps.identity,
   });
   const me = createSharedAccountRead({ name: "me", load: load("/me"), identity: deps.identity });
+  const projects = createSharedAccountRead({
+    name: "projects",
+    load: load("/projects"),
+    identity: deps.identity,
+    stateOf: (json) => (typeof json.state === "string" ? json.state : null),
+  });
   return {
     settings,
     me,
+    projects,
     invalidateAll: () => {
       settings.invalidate();
       me.invalidate();
+      projects.invalidate();
     },
     resetForTests: () => {
       settings.resetForTests();
       me.resetForTests();
+      projects.resetForTests();
     },
   };
 }

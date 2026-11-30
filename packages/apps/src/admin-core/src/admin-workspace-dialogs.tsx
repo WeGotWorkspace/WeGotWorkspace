@@ -1,6 +1,6 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useEffect, useId, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
+import { Button } from "@/button/src/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -158,12 +158,7 @@ export function UserDialog({
           <DialogFooter
             start={
               canDelete ? (
-                <IconButton
-                  type="button"
-                  variant="outline"
-                  severity="danger"
-                  size="md"
-                  icon={<Trash2 className="size-3.5" aria-hidden />}
+                <DialogDangerButton
                   label="Delete user"
                   onClick={() => setConfirmDeleteOpen(true)}
                 />

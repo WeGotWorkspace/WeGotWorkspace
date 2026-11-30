@@ -70,7 +70,7 @@ Considered: the existing `applyMeetSendEncodings` and `effectiveSendProfile` pat
 
 ## Open decisions
 
-- [ ] Speaker-detection source for #2465 (not a chunk of this plan; no chunk here depends on it). Recommendation recorded in [spec.md](./spec.md#speaker-detection-for-2465-open-choice): the receiver's local audio levels. #2465 confirms it in its own spec update.
+- [x] Speaker-detection source for #2465: the receiver's local audio levels, decided in [spec.md](./spec.md#visible-tiles-and-speakers-2465).
 
 Every choice for chunks A to F is made.
 

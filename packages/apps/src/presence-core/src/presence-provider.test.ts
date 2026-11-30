@@ -5,6 +5,7 @@ import { act, render, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchRtcSettings } from "@/lib/api/wgw/rtc";
+import { resetTeamRoomRtcReadForTests } from "@/presence-core/src/presence-team-rooms";
 import { PresenceProvider } from "@/presence-core/src/presence-provider";
 import { createPresenceStore } from "@/presence-core/src/presence-store";
 import { PRESENCE_BOOT_RETRY_DELAYS_MS } from "@/presence-core/src/presence-types";
@@ -19,6 +20,7 @@ const settingsState = vi.hoisted(() => ({
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwApiBaseUrl: () => "/api/v1",
   wgwCurrentAccessToken: () => "member-token",
+  wgwSignedInUsername: () => "member",
   wgwHasAuthenticatedSession: () => true,
   wgwIsGuestSession: () => false,
   wgwFetchPrincipal: vi.fn(async () => ({
@@ -37,10 +39,18 @@ const SERVER_SETTINGS = {
   stunUrls: "stun:example.test:3478",
   turnAvailable: true,
   forceRelay: false,
+  source: "server" as const,
 };
+
+// One window: the lock has nobody to wait for, and its settle delay would only slow the tests.
+vi.mock("@/lib/cross-tab/cross-tab-lock", () => ({
+  withCrossTabLock: (_name: string, task: (context: { signal: AbortSignal }) => unknown) =>
+    task({ signal: new AbortController().signal }),
+}));
 
 vi.mock("@/lib/api/wgw/rtc", () => ({
   fetchRtcSettings: vi.fn(async () => SERVER_SETTINGS),
+  fallbackRtcSettings: () => ({ stunUrls: "", turnAvailable: false, forceRelay: false }),
 }));
 
 vi.mock("@/presence-core/src/presence-rtc-session", () => ({
@@ -81,6 +91,11 @@ afterEach(() => {
 });
 
 describe("PresenceProvider", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetTeamRoomRtcReadForTests();
+  });
+
   it("fetches ICE settings through an own Team room with the member bearer token", async () => {
     renderProvider();
 

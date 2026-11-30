@@ -62,6 +62,9 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         // dave: plain member of T1. carol: not in T1. bob: team admin of T1, not of T2.
         foreach ([['dave', 't1'], ['carol', 't1'], ['erin', 't1'], ['bob', 't2']] as [$caller, $team]) {
             foreach ($calls as $name => $call) {
+                if ($caller === 'dave' && $name === 'list members') {
+                    continue; // A member reads the names: see the test below.
+                }
                 $this->asUser($caller);
                 $refused = $call($team);
                 $this->asUser($caller);
@@ -75,6 +78,27 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
             }
         }
 
+        $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
+        $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
+    }
+
+    public function test_a_plain_member_reads_the_names_of_their_team_and_nothing_more(): void
+    {
+        $this->asUser('dave')->getJson('/api/v1/teams/t1/members')->assertOk()->assertExactJson([
+            'list' => [
+                ['username' => 'bob', 'displayName' => 'Bob'],
+                ['username' => 'dave', 'displayName' => 'Dave'],
+            ],
+        ]);
+
+        // Not a member: the 404 of an unknown Team, the same body.
+        $refused = $this->asUser('carol')->getJson('/api/v1/teams/t1/members')->assertStatus(404);
+        $this->assertSame($this->asUser('carol')->getJson('/api/v1/teams/nope/members')->json(), $refused->json());
+
+        // Reading gives no write: a plain member still cannot add, remove or appoint.
+        $this->asUser('dave')->putJson('/api/v1/teams/t1/members/erin')->assertStatus(404);
+        $this->asUser('dave')->deleteJson('/api/v1/teams/t1/members/bob')->assertStatus(404);
+        $this->asUser('dave')->putJson('/api/v1/teams/t1/admins/dave')->assertStatus(404);
         $this->assertSame(['bob', 'dave'], $this->memberUsernames('t1'));
         $this->assertSame(['bob'], app(TeamRoles::class)->teamAdminsOf('t1'));
     }
@@ -112,7 +136,9 @@ final class TeamAdminMemberWritesTest extends WgwDatabaseTestCase
         // dave may now dismiss bob, and bob may dismiss themself.
         $this->asUser('dave')->deleteJson('/api/v1/teams/t1/admins/bob')->assertOk();
         $this->assertSame(['dave'], app(TeamRoles::class)->teamAdminsOf('t1'));
-        $this->asUser('bob')->getJson('/api/v1/teams/t1/members')->assertStatus(404);
+        // A plain member again: names only.
+        $this->asUser('bob')->getJson('/api/v1/teams/t1/members')->assertOk()
+            ->assertJsonMissingPath('list.0.email')->assertJsonMissingPath('list.0.isTeamAdmin');
 
         // The last team admin stays: neither a dismissal nor removing them as a member empties the role.
         $this->asUser('dave')->deleteJson('/api/v1/teams/t1/admins/dave')

@@ -61,6 +61,21 @@ final class CalendarFeedBindingTest extends WgwDatabaseTestCase
         $this->as('bob')->getJson('/api/v1/calendars/planning/feed')->assertNotFound();
     }
 
+    public function test_calendar_get_tells_writers_whether_the_calendar_has_a_public_feed(): void
+    {
+        $this->createCalendar('carol', 'planning', self::TEAM, 'Team plan');
+        $this->assertSame([null], $this->publicFeedOf('bob', 'planning'));
+
+        $this->as('bob')->postJson('/api/v1/calendars/planning/feed')->assertCreated();
+        $this->assertSame(['full'], $this->publicFeedOf('carol', 'planning'));
+
+        $this->as('carol')->postJson('/api/v1/calendars/planning/feed', ['mode' => 'busy'])->assertOk();
+        $this->assertSame(['busy'], $this->publicFeedOf('bob', 'planning'));
+
+        $this->as('carol')->deleteJson('/api/v1/calendars/planning/feed')->assertNoContent();
+        $this->assertSame([null], $this->publicFeedOf('bob', 'planning'));
+    }
+
     public function test_a_new_group_calendar_with_the_same_id_does_not_reuse_a_deleted_calendars_feed(): void
     {
         $this->createCalendar('carol', 'planning', self::TEAM, 'Team plan');
@@ -162,6 +177,20 @@ final class CalendarFeedBindingTest extends WgwDatabaseTestCase
             ['CalendarEvent/set', ['accountId' => $username, 'create' => ['e' => $event]], 'c0'],
         ])->assertOk()->json('methodResponses.0.1.created.e');
         $this->assertIsArray($createdEvent);
+    }
+
+    /** @return list<mixed> The calendar's `publicFeed` as Calendar/get sends it (empty: calendar not listed). */
+    private function publicFeedOf(string $username, string $id): array
+    {
+        $list = $this->jmapAs($username, [
+            ['Calendar/get', ['accountId' => $username, 'ids' => null], 'c0'],
+        ])->assertOk()->json('methodResponses.0.1.list');
+        $this->assertIsArray($list);
+
+        return array_values(array_map(
+            static fn (array $calendar): mixed => array_key_exists('publicFeed', $calendar) ? $calendar['publicFeed'] : 'missing',
+            array_filter($list, static fn (array $calendar): bool => $calendar['id'] === $id),
+        ));
     }
 
     private function destroyCalendar(string $username, string $id): void

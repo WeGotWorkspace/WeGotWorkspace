@@ -67,7 +67,8 @@ async function renderCalendarApp(initialPath: string) {
   const router = createMockWeGotWorkspaceRouter(history);
   await router.load();
   render(<RouterProvider router={router} />);
-  await screen.findByRole("button", { name: /^View mode:/ });
+  // Wide header: calendar/list is a switch (a group of two buttons).
+  await screen.findByRole("group", { name: "View mode" });
   return { history, router };
 }
 
@@ -124,7 +125,7 @@ describe("CalendarApp real header click → URL", { timeout: 15_000 }, () => {
   it("changes the router path when the user picks List, then Next, Previous and Today", async () => {
     const { history } = await renderCalendarApp("/calendar/month/2026-08-17");
 
-    await pickFromMenu(screen.getByRole("button", { name: /^View mode:/ }), "List view");
+    fireEvent.click(screen.getByRole("button", { name: "List view" }));
     await waitFor(() => {
       expect(history.location.pathname).toBe("/calendar/list/month/2026-08-17");
     });

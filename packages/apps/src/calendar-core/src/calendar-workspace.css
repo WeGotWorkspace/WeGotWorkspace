@@ -78,18 +78,38 @@
   @apply min-w-0 flex-1;
 }
 
-/* The second row is slimmer than the title row, and frosted like the format bar. */
+/* The second row is slimmer than the title row, on the header's own surface; hairlines on both. */
 .calendar-workspace .calendar-header-toolbar {
-  @apply flex items-center gap-1;
+  @apply flex items-center gap-1 border-b;
   box-sizing: border-box;
   padding-block: 0.375rem;
-  background: var(--frost-background);
-  -webkit-backdrop-filter: var(--frost-blur);
-  backdrop-filter: var(--frost-blur);
+  border-color: var(--workspace-divider-color);
 }
 
 .calendar-workspace .calendar-header-toolbar__end {
   @apply ms-auto flex shrink-0 items-center gap-1;
+}
+
+/*
+ * Phones: the calendar/list menu leads the second row under the sidebar button, so the period
+ * label lines up with the range title above (same button width, same gap as the title row).
+ */
+.calendar-workspace .calendar-header-toolbar--with-switch {
+  /* The view header's own gap: 0.75rem, 0.5rem on the narrowest phones (below). */
+  gap: 0.75rem;
+}
+
+.calendar-workspace .calendar-header-toolbar--with-switch .calendar-header-toolbar__period {
+  margin-inline-start: 0;
+}
+
+/* Wide screens: period, calendar/list and the arrows share the title row. */
+.calendar-workspace .calendar-header-actions {
+  @apply flex shrink-0 items-center gap-2;
+}
+
+.calendar-workspace .calendar-header-actions__arrows {
+  @apply flex items-center gap-0.5;
 }
 
 /*
@@ -145,10 +165,6 @@
 .calendar-workspace .calendar-sidebar-row__pending-sync {
   @apply inline-flex size-2.5 shrink-0 items-center justify-center;
   color: var(--color-sync-pending);
-}
-
-.calendar-workspace .calendar-sidebar-row__subscription {
-  @apply size-3.5;
 }
 
 /* Calendar color dots render at full color. */
@@ -224,6 +240,10 @@
   }
 
   .calendar-workspace :is(.view-header, .view-header__title-row, .view-header__end) {
+    @apply gap-2;
+  }
+
+  .calendar-workspace .calendar-header-toolbar--with-switch {
     @apply gap-2;
   }
 

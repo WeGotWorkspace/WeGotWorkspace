@@ -186,9 +186,13 @@ describe("Docs home binds to the Drive workspace (#2063 C4)", () => {
     }
     expect(treeCalls.map(([account]) => account)).toEqual(views.map(() => username));
     expect(treeCalls.map(([, view]) => view)).toEqual(views.map(docsHomeTreeView));
-    for (const [, , filter] of treeCalls) {
-      expect(filter).toEqual({ extensions: DOCS_HOME_ENTRY_FILTER.extensions, filesOnly: true });
-    }
+    // The flat views list files only; a drive lists one folder, so its folders are rows too.
+    treeCalls.forEach(([, tree, filter]) => {
+      expect(filter).toEqual({
+        extensions: DOCS_HOME_ENTRY_FILTER.extensions,
+        filesOnly: (tree as FileTreeView).kind !== "folder",
+      });
+    });
     // A name query narrows the same Drive view on the device; it never swaps the filter.
     treeCalls.length = 0;
     renderHook(() =>

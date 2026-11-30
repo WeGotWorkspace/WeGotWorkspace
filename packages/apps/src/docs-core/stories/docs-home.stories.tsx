@@ -360,7 +360,8 @@ export const CreateFromSelectedDrive: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "New document" }));
     const dialog = await body.findByRole("dialog", { name: "New document" });
     const dialogScope = within(dialog);
-    await expect(dialogScope.getByText("engineering")).toBeInTheDocument();
+    // The open drive is the folder: no picker, the document lands there.
+    await expect(dialogScope.queryByText("engineering")).toBeNull();
 
     await userEvent.click(await dialogScope.findByRole("button", { name: "Create" }));
     await waitFor(() =>

@@ -5753,6 +5753,18 @@
                         ],
                         "description": "Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed."
                     },
+                    "publicFeed": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "full",
+                            "busy",
+                            null
+                        ],
+                        "description": "Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null."
+                    },
                     "scope": {
                         "type": "string",
                         "enum": [
@@ -5808,6 +5820,7 @@
                     "isDefault": true,
                     "isSubscribed": true,
                     "subscriptionId": null,
+                    "publicFeed": null,
                     "scope": "personal",
                     "groupSlug": null,
                     "projectId": null,
@@ -13054,7 +13067,7 @@
             },
             "TeamMember": {
                 "type": "object",
-                "description": "A member of a Team, as its team admins and organization admins see them.",
+                "description": "A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin).",
                 "properties": {
                     "username": {
                         "type": "string"
@@ -13064,17 +13077,16 @@
                     },
                     "email": {
                         "type": "string",
-                        "description": "Empty when the account has no address."
+                        "description": "Empty when the account has no address. Only for who may manage the Team's members."
                     },
                     "isTeamAdmin": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Only for who may manage the Team's members."
                     }
                 },
                 "required": [
                     "username",
-                    "displayName",
-                    "email",
-                    "isTeamAdmin"
+                    "displayName"
                 ]
             },
             "TeamMemberListResponse": {
@@ -13257,6 +13269,10 @@
             "ProjectListResponse": {
                 "type": "object",
                 "properties": {
+                    "state": {
+                        "type": "string",
+                        "description": "The Project push state this list was read for; absent for the archived list."
+                    },
                     "list": {
                         "type": "array",
                         "items": {
@@ -24324,7 +24340,7 @@
                     "Teams"
                 ],
                 "summary": "List a Team's members",
-                "description": "Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
+                "description": "Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.",
                 "security": [
                     {
                         "bearerAuth": []
