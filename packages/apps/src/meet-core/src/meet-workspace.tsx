@@ -292,10 +292,11 @@ export function MeetWorkspace({
     [data.directory, data.dmUnread, session.user.username],
   );
   // A Team or Project filter keeps the DMs with that Team's people; an open DM stays open.
+  // Until the members are known (loading, offline, a failed read) every DM stays.
   const filterTeamMembers = useTeamMembers(projectTeamSlug);
   const sidebarDmPeople = useMemo(
-    () => meetDirectMessagePeopleInTeam(dmPeople, projectTeamSlug ? filterTeamMembers : null),
-    [dmPeople, filterTeamMembers, projectTeamSlug],
+    () => meetDirectMessagePeopleInTeam(dmPeople, filterTeamMembers),
+    [dmPeople, filterTeamMembers],
   );
   const selectedDm = findMeetDirectMessagePerson(dmPeople, selectedId);
   const conversationOpen = Boolean(selected || selectedDm);

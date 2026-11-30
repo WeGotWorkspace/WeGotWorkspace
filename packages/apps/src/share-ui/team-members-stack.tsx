@@ -26,7 +26,7 @@ export type TeamMembersStackProps = {
  */
 export function TeamMembersStack({ teamSlug, selfUsername }: TeamMembersStackProps) {
   const isMobile = useIsMobile();
-  const members = useTeamMembers(isMobile ? null : teamSlug);
+  const members = useTeamMembers(isMobile ? null : teamSlug) ?? [];
   const presence = useAuthorPresence();
 
   const sorted = useMemo(() => {

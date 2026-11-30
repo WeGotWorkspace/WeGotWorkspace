@@ -25,9 +25,15 @@ function loadTeamMembers(teamSlug: string): Promise<TeamMemberSummary[]> {
   return members;
 }
 
-/** Members of `teamSlug` (null: none, e.g. a Personal place); empty while loading or on error. */
-export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberSummary[] {
-  const [state, setState] = useState<{ slug: string; members: TeamMemberSummary[] } | null>(null);
+/**
+ * Members of `teamSlug`. Null when there is no Team (a Personal place), while the list loads
+ * and when the read failed: callers that filter by Team then keep everything.
+ */
+export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberSummary[] | null {
+  const [state, setState] = useState<{
+    slug: string;
+    members: TeamMemberSummary[] | null;
+  } | null>(null);
   useEffect(() => {
     if (!teamSlug) return;
     let active = true;
@@ -36,14 +42,14 @@ export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberS
         if (active) setState({ slug: teamSlug, members });
       },
       () => {
-        if (active) setState({ slug: teamSlug, members: [] });
+        if (active) setState({ slug: teamSlug, members: null });
       },
     );
     return () => {
       active = false;
     };
   }, [teamSlug]);
-  return teamSlug && state?.slug === teamSlug ? state.members : [];
+  return teamSlug && state?.slug === teamSlug ? state.members : null;
 }
 
 /**
