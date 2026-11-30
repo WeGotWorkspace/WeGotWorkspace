@@ -3,10 +3,13 @@ import { driveFilesFromUploadQueue } from "@/drive-core/src/drive-upload-files";
 import { useDriveUploadQueue } from "@/drive-core/src/drive-upload-queue";
 import { filterDriveVisibleItems } from "@/drive-core/src/drive-visible-items";
 import { filterByFileTypeGroups } from "@/lib/files/file-type-groups";
+import { useDriveTypeFilter } from "@/drive-core/src/use-drive-type-filter";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 
 /** Rows the main pane shows for the current view, search, and (Uploads view) queue. */
 export function useDriveVisibleItems(shell: DriveShellState) {
+  const typeFilterState = useDriveTypeFilter();
+  const { typeFilter } = typeFilterState;
   const {
     files,
     liveSearchResults,
@@ -17,7 +20,6 @@ export function useDriveVisibleItems(shell: DriveShellState) {
     currentUsername,
     operations,
     folderPickerRootLabels,
-    typeFilter,
   } = shell;
   const uploadQueue = useDriveUploadQueue(view.type === "uploads" ? operations : undefined);
   const uploadFiles = useMemo(
@@ -27,7 +29,7 @@ export function useDriveVisibleItems(shell: DriveShellState) {
         : null,
     [currentUsername, folderPickerRootLabels, uploadQueue],
   );
-  return useMemo(() => {
+  const items = useMemo(() => {
     const rows = filterDriveVisibleItems({
       files,
       liveSearchResults,
@@ -53,4 +55,5 @@ export function useDriveVisibleItems(shell: DriveShellState) {
     view,
     viewItems,
   ]);
+  return { items, typeFilterState };
 }
