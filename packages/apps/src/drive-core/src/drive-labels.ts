@@ -160,6 +160,13 @@ export const driveLabels = {
   detailMultipleSelection: "Multiple selection",
   selectionDone: workspaceLabels.dialog.done,
   selectionStar: "Star",
+  /** Selection bar action: tag every selected item at once (#2402). */
+  selectionTag: "Tag",
+  tagsBulkTitle: (count: number) => `Tag ${count} items`,
+  tagsBulkDescription: (skipped: number) =>
+    skipped > 0
+      ? `Changes apply to every selected item you may tag. ${skipped} ${skipped === 1 ? "item is" : "items are"} read-only and left out.`
+      : "Changes apply to every selected item and are saved as you make them.",
   selectionMove: workspaceLabels.dialog.move,
   selectionDownload: "Download",
   selectionMoveToTrash: "Move to trash",

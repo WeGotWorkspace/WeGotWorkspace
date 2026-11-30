@@ -4,6 +4,7 @@ import { useAppToast } from "@/hooks/use-app-toast";
 import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import { mayWriteTags } from "@/drive-core/src/use-drive-tags";
+import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
 import { normalizeApiVirtualPath } from "@/lib/files/drive-path-utils";
@@ -61,12 +62,53 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
     [file, setTags, showError],
   );
 
+  // Bulk (#2402): the selection bar's Tag action. Each edit is written to every item the
+  // person may tag, one after the other; a failure is shown and the rest still go out.
+  const [bulkIds, setBulkIds] = useState<readonly string[] | null>(null);
+  const bulk = useMemo(
+    () =>
+      bulkTagSelection(
+        (bulkIds ?? []).flatMap((id) => files.find((row) => row.id === id) ?? []),
+        canEdit,
+      ),
+    [bulkIds, canEdit, files],
+  );
+  const writeBulk = useCallback(
+    async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
+      if (!setTags) return;
+      for (const row of bulk.writable) {
+        if (!row.apiPath) continue;
+        try {
+          await setTags({ path: normalizeApiVirtualPath(row.apiPath), ...delta });
+        } catch (error) {
+          showError(error instanceof Error ? error.message : String(error));
+        }
+      }
+    },
+    [bulk.writable, setTags, showError],
+  );
+
   const suggestions = useMemo(
     () => [...new Set(files.flatMap((row) => row.tags))].sort((a, b) => a.localeCompare(b)),
     [files],
   );
 
+  const bulkDialog = {
+    open: bulkIds !== null && bulk.writable.length > 0,
+    count: bulk.writable.length,
+    skipped: bulk.skipped,
+    tags: bulk.tags,
+    suggestions,
+    onAdd: (tag: string) => void writeBulk({ tagsAdd: [tag] }),
+    onRemove: (tag: string) => void writeBulk({ tagsRemove: [tag] }),
+    onClose: () => setBulkIds(null),
+  };
+
   return {
+    /** The selection bar offers Tag only where tags can be written. */
+    bulkEnabled: Boolean(setTags) && !inTrash,
+    openBulk: (ids: readonly string[]) => setBulkIds(ids),
+    bulkDialog,
     actionsFor,
     dialog: {
       open: file !== null,

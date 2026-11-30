@@ -45,8 +45,8 @@ import { DocsHomePane } from "@/docs-core/src/docs-home-pane";
 import { DocsHomeModals } from "@/docs-core/src/docs-home-modals";
 import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
 import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
-import { driveLabels } from "@/drive-core/src/drive-labels";
 import { DocsSidebarTags } from "@/docs-core/src/docs-sidebar-tags";
+import { driveBulkTagDialogLabels, driveTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
 import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
@@ -643,6 +643,9 @@ export function DocsHomeWorkspace({
             operations={paneOperations}
             batchStar={actions.batchStar}
             requestMoveSelected={actions.requestMoveSelected}
+            requestTagSelected={
+              tagEditor.bulkEnabled ? (ids) => tagEditor.openBulk(ids) : undefined
+            }
             requestDeleteSelected={actions.requestDeleteSelected}
             onUndoQueuedAction={actions.undoLatest}
             shareOperations={shareOperations}
@@ -669,15 +672,12 @@ export function DocsHomeWorkspace({
       {saveAsMarkdown.dialogs}
       <TagEditDialog
         {...tagEditor.dialog}
-        labels={{
-          title: driveLabels.detailTags,
-          description: driveLabels.tagsDialogDescription,
-          done: driveLabels.tagsDialogDone,
-          add: driveLabels.tagAdd,
-          addAria: driveLabels.tagAddAria,
-          removeAria: driveLabels.tagRemoveAria,
-          rejectHint: driveLabels.tagRejectHint,
-        }}
+        labels={driveTagDialogLabels}
+        surfaceClassName="docs-dialog-surface"
+      />
+      <TagEditDialog
+        {...tagEditor.bulkDialog}
+        labels={driveBulkTagDialogLabels(tagEditor.bulkDialog.count, tagEditor.bulkDialog.skipped)}
         surfaceClassName="docs-dialog-surface"
       />
       {importWordFile.dialogs}

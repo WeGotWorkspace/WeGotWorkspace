@@ -53,8 +53,13 @@ export function useDriveController({
     onViewChange,
   });
   const list = useDriveList({ shell, onOpenDocsFile });
-  const mutations = useDriveMutations({ shell, list, onOpenDocsFile });
   const tags = useDriveTags({ shell, list });
+  const mutations = useDriveMutations({
+    shell,
+    list,
+    onOpenDocsFile,
+    requestTagSelected: shell.operations?.setTags && !shell.inTrashView ? tags.openBulk : undefined,
+  });
   const resetRenameRef = useRef(mutations.resetRenameDialog);
   resetRenameRef.current = mutations.resetRenameDialog;
 

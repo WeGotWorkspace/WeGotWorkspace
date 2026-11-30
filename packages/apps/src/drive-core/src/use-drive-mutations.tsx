@@ -63,6 +63,8 @@ export type UseDriveMutationsArgs = {
   shell: DriveShellState;
   list: DriveListState;
   onOpenDocsFile?: (apiPath: string) => void;
+  /** Opens the bulk tag dialog from the selection bar (#2402). */
+  requestTagSelected?: () => void;
 };
 
 type ServerListingTarget = Pick<DriveShellState, "setFiles" | "commitView" | "currentUsername"> & {
@@ -108,9 +110,13 @@ function createFolderOnServer(input: {
     });
 }
 
-export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutationsArgs) {
+export function useDriveMutations({
+  shell,
+  list,
+  onOpenDocsFile,
+  requestTagSelected,
+}: UseDriveMutationsArgs) {
   const { show, showError } = useAppToast();
-
   const {
     data,
     labels,
@@ -451,6 +457,7 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     batchStar,
     requestDeleteSelected,
     requestMoveSelected,
+    requestTagSelected,
   });
 
   return {
