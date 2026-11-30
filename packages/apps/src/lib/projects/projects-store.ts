@@ -36,8 +36,12 @@ export type ProjectsSnapshot = {
 export type ProjectsStore = {
   getSnapshot: () => ProjectsSnapshot;
   subscribe: (listener: () => void) => () => void;
-  /** Reads the list again; concurrent calls share one request. Resolves false on failure. */
-  load: () => Promise<boolean>;
+  /**
+   * Reads the list again; concurrent calls share one request. Resolves false on failure.
+   * `state` is the `Project` push state that rang: tabs that hear the same push share one
+   * read; without it the answer kept for this browser is used while it is fresh.
+   */
+  load: (state?: string) => Promise<boolean>;
   /** Reads the archived Projects of the caller's Teams. Resolves false on failure. */
   loadArchived: () => Promise<boolean>;
   create: (request: ProjectCreateRequest) => Promise<WorkspaceProject>;
@@ -111,6 +115,7 @@ export function createProjectsStore(
 ): ProjectsStore {
   let snapshot: ProjectsSnapshot = EMPTY;
   let inFlight: Promise<boolean> | null = null;
+  let inFlightState: string | undefined;
   const listeners = new Set<() => void>();
 
   const set = (next: ProjectsSnapshot) => {
@@ -118,12 +123,12 @@ export function createProjectsStore(
     for (const listener of listeners) listener();
   };
 
-  const fetchAll = async (): Promise<boolean> => {
+  const fetchAll = async (state?: string): Promise<boolean> => {
     if (snapshot.status === "idle") set({ ...snapshot, status: "loading" });
     try {
       const [{ username, teams }, projects] = await Promise.all([
-        operations.listTeams(),
-        operations.list(),
+        operations.listTeams({ state }),
+        operations.list({ state }),
       ]);
       writeCache({ username, teams, projects });
       set({ ...snapshot, status: "ready", teams, projects: withTeamNames(projects, teams) });
@@ -155,11 +160,16 @@ export function createProjectsStore(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    load: () => {
-      inFlight ??= fetchAll().finally(() => {
-        inFlight = null;
+    load: (state) => {
+      // A push for a newer state must not settle for a read already under way.
+      if (inFlight && (state === undefined || state === inFlightState)) return inFlight;
+      const after = inFlight;
+      const run = (after ? after.then(() => fetchAll(state)) : fetchAll(state)).finally(() => {
+        if (inFlight === run) inFlight = null;
       });
-      return inFlight;
+      inFlight = run;
+      inFlightState = state;
+      return run;
     },
     loadArchived: async () => {
       try {

@@ -13269,6 +13269,10 @@
             "ProjectListResponse": {
                 "type": "object",
                 "properties": {
+                    "state": {
+                        "type": "string",
+                        "description": "The Project push state this list was read for; absent for the archived list."
+                    },
                     "list": {
                         "type": "array",
                         "items": {
