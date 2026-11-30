@@ -157,3 +157,55 @@ export function createHybridSetTags(
     return tags ?? [];
   };
 }
+
+/**
+ * `setTagsBulk` with the offline layer (#2402). Online it is one request for all items and one
+ * cache pass with a single change notice, instead of a request, a cache write and a re-read per
+ * item. Offline, or when an item already has an edit waiting, it falls back to one `setTags` per
+ * item, which queues.
+ */
+export function createHybridSetTagsBulk(
+  username: string,
+  live: DriveAPIOperations,
+  setTags: NonNullable<DriveAPIOperations["setTags"]>,
+  notify: () => void,
+): NonNullable<DriveAPIOperations["setTagsBulk"]> {
+  return async (input, opts) => {
+    const items = input.items.map((item) => ({
+      ...item,
+      path: normalizeApiVirtualPath(item.path),
+    }));
+    const delta: TagDelta = {
+      ...(input.tagsAdd?.length ? { tagsAdd: input.tagsAdd } : {}),
+      ...(input.tagsRemove?.length ? { tagsRemove: input.tagsRemove } : {}),
+    };
+    if (!hasTagDelta(delta) || items.length === 0) return new Map();
+    if (readBrowserOnline() && live.setTagsBulk) {
+      const queued = new Set(
+        (await offlineDbForAccount(offlineAccountKeyFromUsername(username)).outbox.toArray())
+          .map(queuedTagsPath)
+          .filter((path): path is string => path !== null),
+      );
+      if (!items.some((item) => queued.has(item.path))) {
+        try {
+          const result = await live.setTagsBulk({ items, ...delta }, opts);
+          for (const [path, tags] of result) {
+            const entry = await readDriveEntryFromCache(username, path);
+            if (!entry) continue;
+            const { tags: _previous, ...rest } = entry;
+            await upsertDriveEntry(username, tags.length > 0 ? { ...rest, tags } : rest);
+          }
+          notify();
+          return result;
+        } catch (error) {
+          if (opts?.signal?.aborted || !isFetchNetworkError(error)) throw error;
+        }
+      }
+    }
+    const result = new Map<string, string[]>();
+    for (const item of items) {
+      result.set(item.path, await setTags({ path: item.path, ...delta }, opts));
+    }
+    return result;
+  };
+}

@@ -16,7 +16,10 @@ import {
   upsertDriveEntry,
 } from "@/lib/offline/drive/drive-directory-offline-store";
 import { DRIVE_DOMAIN, driveEntriesTable } from "@/lib/offline/drive/drive-schema";
-import { createHybridSetTags } from "@/lib/offline/shared/drive-tag-operations";
+import {
+  createHybridSetTags,
+  createHybridSetTagsBulk,
+} from "@/lib/offline/shared/drive-tag-operations";
 
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/offline/core/browser-online")>();
@@ -179,5 +182,49 @@ describe("createHybridSetTags", () => {
     );
     expect(await setTags({ path })).toEqual(["keep"]);
     expect(await db().outbox.count()).toBe(0);
+  });
+});
+
+describe("createHybridSetTagsBulk", () => {
+  const db = () => offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const notify = vi.fn();
+  const other = "/users/alice/other.md";
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    await db().outbox.clear();
+    await driveEntriesTable(db()).clear();
+    await upsertDriveEntry(username, entry(["keep"]), "home");
+    await upsertDriveEntry(username, { ...entry(["keep"]), path: other, name: "other.md" }, "home");
+  });
+
+  it("online: one request for all items, the cache follows, one change notice", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(true);
+    const result = new Map([
+      [path, ["keep", "new"]],
+      [other, ["keep", "new"]],
+    ]);
+    const live = { setTagsBulk: vi.fn(async () => result) } as unknown as DriveAPIOperations;
+    const setTags = vi.fn();
+    const bulk = createHybridSetTagsBulk(username, live, setTags, notify);
+
+    await bulk({ items: [{ path }, { path: other, nodeId: "fn-2" }], tagsAdd: ["new"] });
+
+    expect(live.setTagsBulk).toHaveBeenCalledTimes(1);
+    expect(setTags).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect((await readDriveEntryFromCache(username, path))?.tags).toEqual(["keep", "new"]);
+    expect((await readDriveEntryFromCache(username, other))?.tags).toEqual(["keep", "new"]);
+  });
+
+  it("offline: falls back to one queued edit per item", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const setTags = vi.fn(async () => []);
+    const bulk = createHybridSetTagsBulk(username, {} as DriveAPIOperations, setTags, notify);
+
+    await bulk({ items: [{ path }, { path: other }], tagsRemove: ["keep"] });
+
+    expect(setTags).toHaveBeenCalledTimes(2);
+    expect(setTags).toHaveBeenCalledWith({ path, tagsRemove: ["keep"] }, undefined);
   });
 });

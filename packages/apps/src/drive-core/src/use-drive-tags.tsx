@@ -32,6 +32,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   const { files, setFiles, view, operations, currentUsername, groupRootNames, inTrashView } = shell;
   const { fileById, queueMutation } = list;
   const setTags = operations?.setTags;
+  const setTagsBulk = operations?.setTagsBulk;
 
   /**
    * Tags are metadata: whoever may write the item may tag it (structure or edit rights,
@@ -71,24 +72,48 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
       const writes = rows.map((row) => {
         const path = resolveDriveFileApiPath(row, currentUsername, groupRootNames);
         const after = tagsAfterDelta(row.tags, delta);
-        return { path, delta, undoDelta: invertTagDelta(row.tags, after) };
+        return { path, nodeId: row.nodeId, delta, undoDelta: invertTagDelta(row.tags, after) };
       });
       queueMutation({
         key: `drive:tags:${[...writable].join(",")}`,
         toastMessage: rows.length === 1 ? "Tags updated" : `Tags updated on ${rows.length} items`,
         icon: <TagIcon className="size-4" />,
         execute: async (signal, markCompleted) => {
+          if (setTagsBulk && writes.length > 1) {
+            // One request for the whole selection, not one per item.
+            await setTagsBulk(
+              { items: writes.map(({ path, nodeId }) => ({ path, nodeId })), ...delta },
+              { signal },
+            );
+            for (const write of writes) markCompleted(write.path);
+            return;
+          }
           for (const write of writes) {
             await setTags({ path: write.path, ...write.delta }, { signal });
             markCompleted(write.path);
           }
         },
-        // Only the items the server applied are taken back, each by its own delta.
+        // Only the items the server applied are taken back, each by its own delta; items with
+        // the same delta go back in one request.
         revert: async (completed) => {
+          const groups = new Map<string, { delta: TagDelta; items: typeof writes }>();
           for (const write of writes) {
             if (completed !== null && !completed.has(write.path)) continue;
             if (!hasTagDelta(write.undoDelta)) continue;
-            await setTags({ path: write.path, ...write.undoDelta });
+            const key = JSON.stringify(write.undoDelta);
+            const group = groups.get(key) ?? { delta: write.undoDelta, items: [] };
+            group.items.push(write);
+            groups.set(key, group);
+          }
+          for (const { delta: undoDelta, items } of groups.values()) {
+            if (setTagsBulk && items.length > 1) {
+              await setTagsBulk({
+                items: items.map(({ path, nodeId }) => ({ path, nodeId })),
+                ...undoDelta,
+              });
+            } else {
+              for (const write of items) await setTags({ path: write.path, ...undoDelta });
+            }
           }
         },
         undo: () => {
@@ -106,6 +131,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
       queueMutation,
       setFiles,
       setTags,
+      setTagsBulk,
       shell.patchAllFiles,
       view,
     ],

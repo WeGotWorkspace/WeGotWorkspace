@@ -25,6 +25,7 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
   const { showError } = useAppToast();
   const [openId, setOpenId] = useState<string | null>(null);
   const setTags = operations?.setTags;
+  const setTagsBulk = operations?.setTagsBulk;
 
   const canEdit = useCallback(
     (file: DriveFile) =>
@@ -76,6 +77,22 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
   const writeBulk = useCallback(
     async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
       if (!setTags) return;
+      const targets = bulk.writable.filter((row) => row.apiPath);
+      if (setTagsBulk && targets.length > 1) {
+        // One request for the whole selection, not one per item.
+        try {
+          await setTagsBulk({
+            items: targets.map((row) => ({
+              path: normalizeApiVirtualPath(row.apiPath ?? ""),
+              nodeId: row.nodeId,
+            })),
+            ...delta,
+          });
+        } catch (error) {
+          showError(error instanceof Error ? error.message : String(error));
+        }
+        return;
+      }
       for (const row of bulk.writable) {
         if (!row.apiPath) continue;
         try {
@@ -85,7 +102,7 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
         }
       }
     },
-    [bulk.writable, setTags, showError],
+    [bulk.writable, setTags, setTagsBulk, showError],
   );
 
   const suggestions = useMemo(
