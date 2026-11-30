@@ -1,4 +1,4 @@
-Source: #2492 (body-hash: 99cdaf45)
+Source: #2492 (body-hash: c991892d)
 
 # Rich previews for outside links in Meet chat
 
@@ -61,7 +61,7 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
 These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttpFetcher` under `App\Support\Net`.
 
 - Only `http` and `https`, only ports 80 and 443, and no URL user info.
-- **Never our own instance.** Refuse the host of `SettingKeys::BASE_URI`, the `APP_URL` host and the current request host. Check this on the first hop and on every redirect. There is deliberately no IP-overlap rule. On shared hosting or behind a CDN, our IPs also serve unrelated sites, and blocking those IPs would drop cards for real outside links. A foreign domain pointed at our IP reaches only what any outside visitor could reach. `PublicIp::isPublic` alone lets our own host through on a public-IP deployment, so a pasted Drive or Docs share link would otherwise be fetched and its title stored in chat.
+- **Never our own instance.** Refuse the host of `SettingKeys::BASE_URI`, the `APP_URL` host and the current request host. Compare hosts with the same normalization as the body match: lowercase, default port dropped, trailing dot removed, IDN converted to punycode. So `Example.com:443` and `example.com.` are caught. Check this on the first hop and on every redirect. There is deliberately no IP-overlap rule. On shared hosting or behind a CDN, our IPs also serve unrelated sites, and blocking those IPs would drop cards for real outside links. A foreign domain pointed at our IP reaches only what any outside visitor could reach. `PublicIp::isPublic` alone lets our own host through on a public-IP deployment, so a pasted Drive or Docs share link would otherwise be fetched and its title stored in chat.
 - Every resolved IP must pass `PublicIp::isPublic`. Connect through `CURLOPT_RESOLVE` to an IP that was checked.
 - At most 3 redirects; every hop is checked again.
 - No proxy, no cookies, no `Authorization` header.
@@ -71,7 +71,8 @@ These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttp
 - **Token-like query keys:** a URL is not fetched when any query key, compared case-insensitively, either:
   - contains `token`, `sig`, `key`, `auth`, `password`, `secret` or `session`. This catches `access_token`, `id_token`, `api_key`, `apikey` and `X-Amz-Signature`.
   - equals `code`, `otp`, `state`, `reset`, `invite` or `magic`. These are exact matches because they are short words that appear inside harmless keys.
-  - Over-matching is accepted: a key like `keyword` loses its card, never its safety.
+  - Common harmless keys are exempt and still fetched: `author`, `authors`, `design`, `designer`, `keyword`, `keywords`, `signup`.
+  - Other over-matching is accepted: a rare harmless key loses its card, never its safety.
 - **Known limit:** one-time links that carry the token in the path can still be spent by the fetch on paste. Examples are some magic-login, password-reset and invite links. The fetch is a single `GET` with no cookies, which most such flows need in order to complete, but some do not.
 
 ### Parsing
