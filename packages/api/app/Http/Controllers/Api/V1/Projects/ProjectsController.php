@@ -33,6 +33,8 @@ final class ProjectsController
             return response()->json(['list' => $this->projects->list($username, true)]);
         }
 
+        // Default Projects first: provisioning moves the state.
+        $this->projects->ensureDefaultsFor($username);
         // The `Project` push state, read before the list: a change in between makes the next push
         // differ from it, so the client reads again rather than trusting a list older than its state.
         $state = $this->pushStates->projectState($username);
