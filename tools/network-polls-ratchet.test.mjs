@@ -155,6 +155,8 @@ const ALLOWED = {
   "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
   "meet-core/src/use-meet-speech-levels.ts::setInterval":
     "no network: audio level sampling",
+  "meet-core/src/use-meet-visible-tiles.ts::setInterval":
+    "no network: re-ranks visible tiles while the grid overflows",
   "meet-core/src/use-peer-stream-presence.ts::setInterval":
     "no network: stream presence check",
   "meet-core/src/use-meet-workspace-shell.tsx::setInterval":
