@@ -130,8 +130,9 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
     - the per-document `seq` storage chain;
     - one lock per document, reentrant within a lock scope (emptied on exit, scoped binding for long-lived workers), several ids in sorted order; the deferred step takes its own lock;
     - `seq` set at seal, and the open head sealed before a checkpoint upload;
-    - the drift check against the index hash, hashing bytes only on a size or mtime change;
-    - the DAV MOVE overwrite fix (adopt, then tombstone the overwritten row);
+    - the drift check against the index hash, hashing bytes only on a size or mtime change against the head row's `observed_size` / `observed_mtime`;
+    - `pending_merge` expiry after 30 days;
+    - the DAV MOVE overwrite fix (adopt, then tombstone the overwritten row), with a test that `FileNode/changes` reports the overwritten id as destroyed;
     - the failure policy, with gap marking.
   - The deferred step (`dispatchAfterResponse`): deltas and bounded thinning.
   - A hard delete removes versions.

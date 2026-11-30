@@ -72,7 +72,7 @@ History holds text that was later removed (passwords, redacted passages). So:
   - 60 s have passed since its last write (`HEAD_IDLE_S`).
 
   Every seal check runs in the **pre-write hook**, before the bytes change, because the open head's content is the file itself. A read never seals; the open head is listed as "Current".
-- **Drift check.** In the pre-write hook, the head's `content_sha256` is compared with the FileNode index (`jmap_file_nodes.content_sha256`), which every write path keeps true. The file's bytes are hashed only when its size or mtime differs from the index. If the content drifted, the current bytes are stored first as a version labelled `after_gap`.
+- **Drift check.** In the pre-write hook, the head's `content_sha256` is compared with the FileNode index (`jmap_file_nodes.content_sha256`), which every write path keeps true. The file's bytes are hashed only when its size or mtime differs from what the head row observed at its last write (`observed_size`, `observed_mtime`; the index has no file mtime, and its `updated_at` is a row time). If the content drifted, the current bytes are stored first as a version labelled `after_gap`.
 - The drift check sees changes the index knows of, and changes on disk that alter size or mtime. A same-size, same-mtime edit on disk outside WGW is not seen. That is accepted, because the index has the same blind spot.
 - **Sealing** happens in the pre-write hook. It copies the head's content to the data disk as a keyframe. After the response (deferred), the previous keyframe is turned into a delta against it, and thinning runs.
 - So at most two keyframes per file exist between a seal and its deferred step. The delta chain is never invalid, because a delta is only ever made against a sealed, immutable keyframe.
@@ -109,7 +109,7 @@ Rules:
   3. After the move, the document's versions are re-pointed to the node that now lives at `doc` (`VersionStore::adopt(fromDocumentId, toNodeId)`). The new content is recorded, and the ledger row is used up.
   4. The temp file's own versions, if any, are dropped.
 - **The later DELETE of `doc~`** deletes no history: its versions were adopted away.
-- **A DAV MOVE with overwrite:** today `moveNode` does not look for an existing row at the destination key, so the overwritten node seems to stay live next to the moved one (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:428`). This is an existing bug. Chunk A1 fixes it: `adopt` runs first, then the overwritten row is tombstoned in the same step. A test covers it.
+- **A DAV MOVE with overwrite:** today `moveNode` does not look for an existing row at the destination key, so the overwritten node seems to stay live next to the moved one (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:428`). This is an existing bug. Chunk A1 fixes it: `adopt` runs first, then the overwritten row is tombstoned in the same step. A test covers it, including that `FileNode/changes` now reports the overwritten id as destroyed.
 - **A `doc` → `doc~` with no swap back within 10 minutes** stays an ordinary rename. The history lives at `doc~`, like any rename. Expired ledger rows are removed on the next ledger write.
 
 **Replace on exists** (`FileNodeSetService::replaceSibling`, `packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:671`)
@@ -148,7 +148,7 @@ Rules:
 - **Always kept:**
   - named versions;
   - versions labelled `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `after_gap`;
-  - every batch tip of an offline upload, until the merge save for that upload has arrived (`pending_merge`); after that, only the last checkpoint (the one the merge points to). A seal by someone else between two batches can therefore never thin away the base of the next batch.
+  - every batch tip of an offline upload, until the merge save for that upload has arrived (`pending_merge`); after that, only the last checkpoint (the one the merge points to). A seal by someone else between two batches can therefore never thin away the base of the next batch. A tip whose merge save never arrives (device gone, cache wiped) is kept for 30 days and then becomes an ordinary `offline` version; a later upload gets `base_missing`.
 - **Folding:** when a version is thinned away, its delta is folded into its older neighbour, so the chain stays valid.
 - **Bounds:** one deferred step folds at most 50 versions (`THIN_BATCH`), and continues on the next seal.
 - A file that is never written again is never thinned. A day of heavy editing then stays at up to 60 versions per hour. This is accepted for v1, and chunk Q's storage accounting must count it.
@@ -222,7 +222,8 @@ Table `wgw_file_versions`:
 | `label` | nullable enum | `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `offline`, `after_gap` |
 | `restored_from_version_id` | nullable | |
 | `gap_after` | bool | |
-| `pending_merge` | bool | batch tip of an offline upload whose merge save has not arrived; never thinned |
+| `pending_merge` | bool | batch tip of an offline upload whose merge save has not arrived; not thinned for 30 days (`PENDING_MERGE_DAYS` = `HISTORY_CACHE_DAYS`), then an ordinary `offline` version |
+| `observed_size`, `observed_mtime` | nullable | file size and mtime seen at the head's last write; input to the drift check |
 | `client_checkpoint_id` | nullable char(26) | unique with `document_id`; idempotency |
 | `meta` | nullable json | reserved (row ids later) |
 
