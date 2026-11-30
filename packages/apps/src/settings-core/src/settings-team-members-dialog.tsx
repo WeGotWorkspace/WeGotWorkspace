@@ -163,7 +163,13 @@ function TeamMembersDialogBody({
             <Input id="settings-team-name" value={team?.displayName ?? ""} disabled readOnly />
           </FieldLabelRow>
           <TeamMembersCard
-            members={(members ?? []).map((member) => ({ ...member, id: member.username }))}
+            // Admins get the full rows; the defaults only satisfy the shared type.
+            members={(members ?? []).map((member) => ({
+              ...member,
+              id: member.username,
+              email: member.email ?? "",
+              isTeamAdmin: member.isTeamAdmin ?? false,
+            }))}
             query={query}
             onQueryChange={setQuery}
             candidates={searchOptions}

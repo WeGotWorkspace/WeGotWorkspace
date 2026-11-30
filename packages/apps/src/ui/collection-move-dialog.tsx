@@ -1,3 +1,4 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
 import {
@@ -93,10 +94,7 @@ export function CollectionMoveDialog<T extends CollectionMoveTarget>({
         <DialogFooter
           start={
             destructiveAction ? (
-              <Button
-                type="button"
-                variant="outline"
-                severity="danger"
+              <DialogDangerButton
                 label={destructiveAction.label}
                 onClick={destructiveAction.onAction}
               />

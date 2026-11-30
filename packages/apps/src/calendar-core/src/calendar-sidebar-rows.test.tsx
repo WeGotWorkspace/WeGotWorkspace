@@ -23,9 +23,7 @@ function renderSection(hidden: string[]) {
           hiddenCalendarIds: new Set(hidden),
           canDeleteCalendars: false,
           canUnsubscribe: false,
-          editLabel: "Edit",
-          subscribedLabel: "Subscribed",
-          viewOnlyLabel: "View only",
+          labels: defaultCalendarLabels,
           pendingSyncLabel: "Pending",
           onToggleVisibility: vi.fn(),
           onSelectDefault: vi.fn(),
@@ -47,16 +45,16 @@ describe("MyCalendarsSidebarSection", () => {
 
   it("hides every calendar from the heading while all are shown", () => {
     const { onSetVisible } = renderSection([]);
-    const all = screen.getByRole("checkbox", { name: "Hide all my calendars" });
-    expect(all.getAttribute("aria-checked")).toBe("true");
+    const all = screen.getByRole("button", { name: "Hide all my calendars" });
+    expect(all.getAttribute("data-state")).toBe("on");
     fireEvent.click(all);
     expect(onSetVisible).toHaveBeenCalledWith(["personal", "work"], false);
   });
 
   it("shows every calendar while only some are shown, and says it is mixed", () => {
     const { onSetVisible } = renderSection(["work"]);
-    const all = screen.getByRole("checkbox", { name: "Show all my calendars" });
-    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    const all = screen.getByRole("button", { name: "Show all my calendars" });
+    expect(all.getAttribute("data-state")).toBe("mixed");
     fireEvent.click(all);
     expect(onSetVisible).toHaveBeenCalledWith(["personal", "work"], true);
   });
@@ -69,8 +67,8 @@ describe("MyCalendarsSidebarSection", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     const section = screen.getByRole("region", { name: "Calendars" });
     expect(within(section).queryByText("Personal")).toBeNull();
-    // The All row folds away with the rows.
-    expect(screen.queryByRole("checkbox", { name: "Hide all my calendars" })).toBeNull();
+    // The eye stays in the heading: rows can be shown or hidden while folded.
+    expect(screen.getByRole("button", { name: "Hide all my calendars" })).toBeTruthy();
     cleanup();
     renderSection([]);
     expect(screen.getByRole("button", { name: "Calendars" }).getAttribute("aria-expanded")).toBe(
@@ -93,9 +91,7 @@ describe("CalendarSidebarRows for a Project calendar", () => {
           hiddenCalendarIds={new Set()}
           canDeleteCalendars
           canUnsubscribe
-          editLabel="Edit calendar"
-          subscribedLabel="Subscribed"
-          viewOnlyLabel="View only"
+          labels={defaultCalendarLabels}
           pendingSyncLabel="Pending"
           onToggleVisibility={vi.fn()}
           onSelectDefault={vi.fn()}

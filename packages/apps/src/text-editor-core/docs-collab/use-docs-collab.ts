@@ -34,6 +34,7 @@ export { resetDocsCollabBackoffForTests };
 
 export function useDocsCollab({
   userName,
+  username,
   autoJoin = true,
   urls: inputUrls = DEFAULT_DOCS_COLLAB_URLS,
   wire = DEFAULT_DOCS_COLLAB_WIRE,
@@ -87,6 +88,7 @@ export function useDocsCollab({
     room,
     urls,
     userName,
+    username,
     mesh,
     save,
     setDocStatus,

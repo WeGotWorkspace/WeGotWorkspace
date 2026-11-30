@@ -143,6 +143,28 @@
 }
 
 /*
+ * Stroke: outline with a visible border. Suite buttons are borderless (outline
+ * reads as ghost), so this is the one bordered action, such as the New button
+ * under an empty list.
+ */
+.button--variant-stroke {
+  color: var(--workspace-foreground);
+  background-color: transparent;
+  border: 1px solid
+    var(
+      --button-stroke-border-color,
+      color-mix(in oklab, var(--workspace-foreground) 20%, transparent)
+    );
+}
+
+.button--variant-stroke:hover {
+  background-color: var(
+    --button-hover-background,
+    color-mix(in oklab, var(--workspace-foreground) 8%, transparent)
+  );
+}
+
+/*
  * Severity outline/ghost (Delete, Archive, Trash): fg from destructive token;
  * hover wash from the same hue — not workspace accent / --button-outline-hover-*.
  * Token names align with MenuItem `--menu-item-severity-*`.

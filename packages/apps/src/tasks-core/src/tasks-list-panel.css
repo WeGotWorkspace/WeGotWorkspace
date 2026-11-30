@@ -224,24 +224,6 @@
   box-shadow: 0 0 0 2px var(--workspace-surface);
 }
 
-/* The sidebar's Assigned-to rows: the assignee chips' avatar, a little smaller, in the icon slot. */
-/* The icon slot dims its icon (65-90%); an avatar keeps full strength, so its initials
-   stay at the contrast the avatar palette is made for. */
-.sidebar-section .menu-item .menu-item__icon-slot:has(.tasks-sidebar-avatar) {
-  opacity: 1 !important;
-}
-
-.tasks-sidebar-avatar {
-  /* Room for the presence dot and its ring: the row clips (overflow) at the icon's box. */
-  margin: 0.25rem;
-}
-
-.tasks-sidebar-avatar .user-avatar__mark {
-  width: 1.25rem;
-  height: 1.25rem;
-  --user-avatar-font-size: 8px;
-}
-
 /* Quick add in a colleague's view: the icon-only list menu sits at the end of the field. */
 .tasks-list-panel__quick-add-list {
   @apply absolute top-1/2 -translate-y-1/2;

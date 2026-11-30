@@ -63,6 +63,8 @@ export type CalendarInfo = {
   subscriptionId?: string | null;
   /** Normalized source URL from GET /calendars/subscriptions/{id}; UI-only cache. */
   subscriptionUrl?: string;
+  /** The public ICS/webcal feed's mode while published (writers only); omitted when unpublished. */
+  publicFeed?: CalendarFeedMode | null;
   /** Owner map of username / `groups/{slug}` → rights. Recipients see null. */
   shareWith?: CalendarShareWith | null;
   /** The Project this calendar belongs to (#817 B1); omitted for none. */
