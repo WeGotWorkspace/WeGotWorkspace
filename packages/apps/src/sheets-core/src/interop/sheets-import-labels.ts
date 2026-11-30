@@ -3,6 +3,9 @@ import type { ImportError } from "./import";
 /** UI copy for importing spreadsheet files into Sheets (#2443). */
 export const sheetsImportLabels = {
   menuItem: "Import xlsx, ODS or Numbers file",
+  /** #2491: what detection decided per sheet; Sheet settings switch it. */
+  header: (on: boolean) =>
+    `First row used as ${on ? "column names" : "data"} (change it in Sheet settings)`,
   offline: "Importing needs a connection.",
   dialogTitle: "Import spreadsheet",
   dialogDescription: (name: string) =>

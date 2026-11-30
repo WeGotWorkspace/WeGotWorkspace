@@ -26,11 +26,9 @@ import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimit
 import { csvDialectOf } from "@/sheets-core/src/model/file";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { NoticeBar, type Notice } from "@/notice-bar/src/notice-bar";
-
-/** Spec decision 11: v1 is built for ~250k cells; it warns from ~150k. */
-const SIZE_WARN_CELLS = 150_000;
-const SIZE_LIMIT_CELLS = 250_000;
+import { NoticeBar } from "@/notice-bar/src/notice-bar";
+import { useSheetsSizeNotice } from "@/sheets-core/src/use-sheets-size-notice";
+import { useSheetsHeaderOffer } from "@/sheets-core/src/use-sheets-header-offer";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { Button, IconButton } from "@/button/src/button";
@@ -65,6 +63,7 @@ import {
   renameColumn,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
+import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -316,6 +315,9 @@ export function SheetsWorkspace({
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
+    if (patch.header === undefined) return;
+    setColumnNamesRow({ doc, id: sheetId }, patch.header);
+    showAction(patch.header ? labels.headerRowOn : labels.headerRowOff);
   };
 
   // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.
@@ -329,27 +331,8 @@ export function SheetsWorkspace({
     else comments.startDraft(anchor, activeCellLabel);
     setCommentsOpen(true);
   };
-  // Spec §2 / decision 11: v1 saves the whole state, so big books warn before they stop saving.
-  const cells = useMemo(
-    () =>
-      ids.reduce((sum, id) => {
-        const sheetView = book.view(id);
-        return sum + (sheetView ? sheetView.rowIds.length * sheetView.colIds.length : 0);
-      }, 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes on each doc edit.
-    [book, version],
-  );
-  const sizeNotice: Notice | null =
-    cells >= SIZE_WARN_CELLS
-      ? {
-          id: "sheets:size",
-          tone: cells >= SIZE_LIMIT_CELLS ? "error" : "info",
-          title:
-            cells >= SIZE_LIMIT_CELLS
-              ? labels.sizeOverLimit(cells.toLocaleString())
-              : labels.sizeLarge(cells.toLocaleString()),
-        }
-      : null;
+  const sizeNotice = useSheetsSizeNotice(book, ids, version, labels);
+  const headerOffer = useSheetsHeaderOffer(doc, labels, readOnly);
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
@@ -687,6 +670,7 @@ export function SheetsWorkspace({
                       undo={undo}
                       readOnly={readOnly}
                       onAction={showAction}
+                      onPasteHeader={() => headerOffer.onPasteHeader(activeId)}
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
@@ -774,6 +758,7 @@ export function SheetsWorkspace({
                 id: editingSheetId,
                 name: editingView.name,
                 ref: editingView.ref,
+                header: columnNamesShown({ doc, id: editingSheetId }),
               }
             : undefined
         }

@@ -2,7 +2,16 @@
 import { useCallback, type ClipboardEvent } from "react";
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
 import { fillSeries } from "./fill";
-import { insertColumns, insertRows, LOCAL, writeCells, type CellWrite } from "./grid-ops";
+import { detectHeader } from "../ycsv/header";
+import {
+  hasColumnNames,
+  sheetIsEmpty,
+  insertColumns,
+  insertRows,
+  LOCAL,
+  writeCells,
+  type CellWrite,
+} from "./grid-ops";
 import { planPaste } from "./paste";
 import { inRange, isWholeCols, isWholeRows, lastRange, type Range } from "./selection";
 import { shiftFormula } from "./shift";
@@ -226,6 +235,10 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const target = lastRange(selRef.current);
       const commaDecimal = (columns[target.c1]?.locale ?? navigator.language).startsWith("nl");
       let pasted: Range | null = null;
+      let headerLike = false;
+      // #2491: a table from outside pasted at A1 of an empty sheet may bring its column names.
+      const fromOutside = incoming.kind !== "ycsv" || incoming.clip.doc !== doc.guid;
+      const emptyBefore = fromOutside && target.r1 === 0 && !insert && sheetIsEmpty(sheet);
       doc.transact(() => {
         if (insert) {
           const h = incoming.kind === "ycsv" ? incoming.clip.cells.length : incoming.rows.length;
@@ -288,6 +301,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         );
         writeCells(sheet, writes);
         pasted = dest;
+        headerLike = emptyBefore && !hasColumnNames(sheet) && detectHeader(plan.block);
       }, LOCAL);
       if (pasted) {
         const p = pasted as Range;
@@ -296,7 +310,8 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           clipRef.current = null;
           setAnts(null);
         }
-        act(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
+        if (headerLike && g.onPasteHeaderRef.current) g.onPasteHeaderRef.current();
+        else act(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
       }
     },
     [doc, columns, clipRef, selRef, setAnts, setSel],

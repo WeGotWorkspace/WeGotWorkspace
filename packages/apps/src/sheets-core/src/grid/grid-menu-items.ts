@@ -1,6 +1,6 @@
 // The context menu's items for a cell, row or column selection. No hooks: a plain builder.
 import { type MenuItem } from "./context-menu";
-import { setFrozenRows } from "./grid-ops";
+import { firstRowToNames, hasColumnNames, namesToFirstRow, setFrozenRows } from "./grid-ops";
 import { lastRange } from "./selection";
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
@@ -10,6 +10,7 @@ import type { GridMenuPart1, GridMenuPart2 } from "./use-grid-menu";
 
 export type MenuDeps = Pick<
   GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
+  | "act"
   | "autoFit"
   | "clearRanges"
   | "clipRef"
@@ -39,6 +40,7 @@ export type MenuDeps = Pick<
 
 export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuItem[] {
   const {
+    act,
     autoFit,
     clearRanges,
     clipRef,
@@ -315,5 +317,24 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
           },
     );
   }
+  // #2491: the column names row and data row 1 trade places (YCSV `header`).
+  if (kind === "row" && range.r1 === 0 && range.r2 === 0 && !hasColumnNames(sheet))
+    items.push("sep", {
+      id: "row-to-names",
+      label: "Use row 1 as column names",
+      onSelect: () => {
+        firstRowToNames(sheet);
+        act("Row 1 is now the column names");
+      },
+    });
+  if (kind === "col" && hasColumnNames(sheet))
+    items.push("sep", {
+      id: "names-to-row",
+      label: "Use column names as row 1",
+      onSelect: () => {
+        namesToFirstRow(sheet);
+        act("Column names are now row 1");
+      },
+    });
   return items;
 }

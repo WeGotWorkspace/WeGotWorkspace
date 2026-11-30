@@ -206,3 +206,67 @@ function rangeStartSheet(spans: Span[], i: number): string | null {
   const bang = left.v.indexOf("!");
   return bang >= 0 ? left.v.slice(0, bang) : null;
 }
+
+/** The previous or next non-blank span is a `:` (the ident is one end of a range). */
+function rangeEnd(spans: Span[], i: number): boolean {
+  const near = (step: number) => {
+    let j = i + step;
+    while (j >= 0 && j < spans.length && spans[j]?.t === "ws") j += step;
+    const span = spans[j];
+    return span?.t === "op" && span.v === ":";
+  };
+  return near(-1) || near(1);
+}
+
+/**
+ * Point refs away from a row that leaves the grid but not the sheet's content (it becomes the
+ * column names row). A single cell (`prijs@r_1`) becomes `literal(col)`, the value it showed,
+ * so results do not change; a range end moves to `nextRowId` (the range shrinks, as when
+ * Excel deletes a range's first row), or `#REF!` when there is none.
+ */
+export function retargetRowRefs(
+  src: string,
+  target: {
+    sheetId: string;
+    home: boolean;
+    rowId: string;
+    nextRowId: string | null;
+    literal: (col: string) => string;
+  },
+): string {
+  if (!src.startsWith("=") || !src.includes(target.rowId)) return src;
+  let spans: Span[];
+  try {
+    spans = scan(src.slice(1));
+  } catch {
+    return src;
+  }
+  let changed = false;
+  let out = "=";
+  for (let i = 0; i < spans.length; i += 1) {
+    const span = spans[i];
+    if (!span) continue;
+    if (span.t !== "ident" || span.quotedSheet || isCall(spans, i)) {
+      out += span.raw;
+      continue;
+    }
+    const bang = span.quoted ? -1 : span.v.indexOf("!");
+    const sheet = bang >= 0 ? span.v.slice(0, bang) : rangeStartSheet(spans, i);
+    const onSheet = sheet === null ? target.home : sheet === target.sheetId;
+    const local =
+      bang >= 0 ? { ...span, v: span.v.slice(bang + 1), raw: span.raw.slice(bang + 1) } : span;
+    const parsed = onSheet ? parseIdent(local) : null;
+    if (!parsed || parsed.row !== target.rowId) {
+      out += span.raw;
+      continue;
+    }
+    changed = true;
+    const prefix = bang >= 0 ? span.v.slice(0, bang + 1) : "";
+    if (rangeEnd(spans, i)) {
+      out += target.nextRowId
+        ? `${prefix}${format({ ...parsed, row: target.nextRowId })}`
+        : "#REF!";
+    } else out += target.literal(parsed.col);
+  }
+  return changed ? out : src;
+}

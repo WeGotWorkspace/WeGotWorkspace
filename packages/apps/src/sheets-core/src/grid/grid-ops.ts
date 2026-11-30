@@ -21,5 +21,11 @@ export {
   type CellWrite,
   type SheetRef,
 } from "../model/ops";
+export {
+  firstRowToNames,
+  hasColumnNames,
+  namesToFirstRow,
+  sheetIsEmpty,
+} from "../model/header-row";
 export { LOCAL } from "../model/workbook";
 export { createSheetUndoManager as makeUndoManager, guardedUndo } from "../collab/undo";

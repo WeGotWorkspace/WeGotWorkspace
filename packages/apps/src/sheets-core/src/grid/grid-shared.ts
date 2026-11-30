@@ -67,6 +67,8 @@ export type Props = {
   readOnly?: boolean;
   /** A key action done (delete rows, clear, paste, …): the app shows it with an Undo. */
   onAction?: (message: string) => void;
+  /** A paste from outside into an empty sheet whose first row looks like column names (#2491). */
+  onPasteHeader?: () => void;
 };
 
 /** What the footer sums up about the selection: filled cells, and the numbers among them. */
