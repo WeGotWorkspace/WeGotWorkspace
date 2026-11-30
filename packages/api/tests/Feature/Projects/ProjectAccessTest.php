@@ -71,10 +71,6 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
 
     public function test_list_names_the_project_push_state_it_was_read_for(): void
     {
-        // The first list of a Team may create its default Project, which moves the state once
-        // after it was read (the client then reads again, once). Settle that first.
-        $this->listProjects('dave')->assertOk();
-
         $before = $this->listProjects('dave')->assertOk()->json('state');
         $this->assertSame(app(JmapPushStateResolver::class)->resolve('dave', ['Project'])['states']['Project']['state'], $before);
 
