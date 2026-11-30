@@ -69,4 +69,30 @@ describe("useDocsTagEditor (#2402)", () => {
       view.result.current.actionsFor(file({ mayManageStructure: false, mayEditContent: false })),
     ).toEqual([]);
   });
+
+  it("bulk: writes to every item the person may tag and counts the read-only ones", async () => {
+    const setTags = vi.fn(async () => []);
+    const operations = { setTags } as unknown as DriveAPIOperations;
+    const a = file({ id: "a", apiPath: "/users/ada/a.md" });
+    const b = file({ id: "b", apiPath: "/users/ada/b.md", tags: [] });
+    const ro = file({
+      id: "ro",
+      apiPath: "/users/ada/ro.md",
+      mayManageStructure: false,
+      mayEditContent: false,
+    });
+    const { result } = renderHook(() =>
+      useDocsTagEditor({ operations, files: [a, b, ro], inTrash: false }),
+    );
+    expect(result.current.bulkEnabled).toBe(true);
+
+    act(() => result.current.openBulk(["a", "b", "ro"]));
+    expect(result.current.bulkDialog).toMatchObject({ open: true, count: 2, skipped: 1 });
+    expect(result.current.bulkDialog.tags).toEqual(["client-a"]);
+
+    await act(async () => result.current.bulkDialog.onAdd("review"));
+    expect(setTags).toHaveBeenCalledTimes(2);
+    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsAdd: ["review"] });
+    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/b.md", tagsAdd: ["review"] });
+  });
 });
