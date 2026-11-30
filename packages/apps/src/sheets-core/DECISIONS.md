@@ -261,7 +261,8 @@ a head's text now sits right above its cells' text (it was 2 px off). Touch keep
 ## Add column and Add row in the grid (2026-11-28)
 
 The simple way to grow a sheet: a quiet "+" right after the last column head (Add column) and
-an "Add row" line under the last row, beside Insert in the menus and the same commands. The new
+the same "+" under the last row number (Add row; icon only since 2026-11-30, with a tooltip
+like Add column), beside Insert in the menus and the same commands. The new
 column or row is selected; after Add row the grid scrolls to the end so the button stays in view
 for the next one. The Add row button is sticky at the start when the sheet scrolls sideways.
 
@@ -390,7 +391,7 @@ ref, and the writer then saves it as `qty1`; spec §4.2 says `C1` is not that co
   it at once build the same sheet. A Docs link to a spreadsheet goes on to Sheets.
 - **Icons:** `.md`, `.markdown` and `.txt` show the Docs icon, `.ycsv` and `.csv` the Sheets
   icon, in Drive and on both homes (`fileAppIconFor`).
-- **Back to sheets home** is the sidebar's first row, as in Docs.
+- **All Spreadsheets** (the way back home) is the sidebar's first row, as in Docs.
 - **Share** sits in the header (icon + label, as Docs) and opens the Drive share dialog; it shows
   only to whoever may share the file. The server now counts `.ycsv`/`.csv` as collab documents
   (`CollabDocFormats`: `spreadsheet`), so a spreadsheet takes **Can comment** like a Doc.
@@ -473,7 +474,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   bold and notes without spike 11's raw-XML reader). SheetJS CE 0.20.3 from the SheetJS CDN
   tarball (npm `xlsx` 0.18.5 has known CVEs) reads ODS, Numbers and old `.xls`. Both load
   only in a worker that ends after one job.
-- **Import** lives on the Sheets home: "New ▾ → Import Excel, ODS or Numbers file", the
+- **Import** lives on the Sheets home: "New ▾ → Import xlsx, ODS or Numbers file", the
   same name-and-folder dialog as Docs' Word import, then the new `.ycsv` opens with its
   import report (shown once, in memory, as Docs). One file at a time.
 - **What is kept:** values, formulas (A1 → column refs with the header offset; a range

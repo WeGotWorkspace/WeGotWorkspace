@@ -1,3 +1,4 @@
+import { AuthorPresenceSourceContext } from "@/lib/presence/author-presence";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   wgwFetchPrincipal,
@@ -25,6 +26,17 @@ import { TeamPrincipalLinks } from "@/presence-core/src/team-principal-links";
 
 const PresenceStoreContext = createContext<PresenceStore | null>(null);
 
+/** The store for presence-core, and its roster for shared UI through the lib context. */
+function ProvideStore({ store, children }: { store: PresenceStore | null; children: ReactNode }) {
+  return (
+    <PresenceStoreContext.Provider value={store}>
+      <AuthorPresenceSourceContext.Provider value={store}>
+        {children}
+      </AuthorPresenceSourceContext.Provider>
+    </PresenceStoreContext.Provider>
+  );
+}
+
 /**
  * Suite-level presence store, when mounted above the router (live app). Null in
  * mock/Storybook trees and while no authenticated member session exists.
@@ -41,7 +53,7 @@ export function PresenceStoreValueProvider({
   store: PresenceStore | null;
   children: ReactNode;
 }) {
-  return <PresenceStoreContext.Provider value={store}>{children}</PresenceStoreContext.Provider>;
+  return <ProvideStore store={store}>{children}</ProvideStore>;
 }
 
 /** Login happens in-tab without an observable event; recheck the stored session cheaply. */
@@ -245,5 +257,5 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <PresenceStoreContext.Provider value={store}>{children}</PresenceStoreContext.Provider>;
+  return <ProvideStore store={store}>{children}</ProvideStore>;
 }

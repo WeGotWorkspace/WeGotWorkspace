@@ -182,23 +182,23 @@ export const SeededMonthSidebar: Story = {
       canvas.getByRole("button", { name: defaultCalendarLabels.newEventMenu }),
     ).toBeTruthy();
 
-    // My calendars: an All row first (show/hide all), and a title that folds.
+    // My calendars: an eye in the heading shows or hides all, and a title that folds.
     const mine = sidebarSection(canvasElement, defaultCalendarLabels.myCalendarsSection);
-    const hideAll = within(mine).getByRole("checkbox", {
+    const hideAll = within(mine).getByRole("button", {
       name: defaultCalendarLabels.myCalendarsHideAll,
     });
-    await expect(hideAll).toHaveAttribute("aria-checked", "true");
+    await expect(hideAll).toHaveAttribute("data-state", "on");
     await userEvent.click(hideAll);
-    const showAll = within(mine).getByRole("checkbox", {
+    const showAll = within(mine).getByRole("button", {
       name: defaultCalendarLabels.myCalendarsShowAll,
     });
-    await expect(showAll).toHaveAttribute("aria-checked", "false");
+    await expect(showAll).toHaveAttribute("data-state", "off");
     await userEvent.click(within(mine).getByRole("checkbox", { name: "Show Personal" }));
-    await expect(showAll).toHaveAttribute("aria-checked", "mixed");
+    await expect(showAll).toHaveAttribute("data-state", "mixed");
     await userEvent.click(showAll);
     await expect(
-      within(mine).getByRole("checkbox", { name: defaultCalendarLabels.myCalendarsHideAll }),
-    ).toHaveAttribute("aria-checked", "true");
+      within(mine).getByRole("button", { name: defaultCalendarLabels.myCalendarsHideAll }),
+    ).toHaveAttribute("data-state", "on");
     // The title folds the section.
     const fold = within(mine).getByRole("button", {
       name: defaultCalendarLabels.myCalendarsSection,
@@ -407,17 +407,17 @@ export const TaskDueOverlayWeek: Story = {
       expect(summaries).not.toContain("Review API spec");
     });
 
-    // The heading's dot: half-filled while only some lists show; it shows all.
-    const showAll = within(tasksSection).getByRole("checkbox", {
+    // The heading's eye: mixed while only some lists show; it shows all.
+    const showAll = within(tasksSection).getByRole("button", {
       name: defaultCalendarLabels.tasksSectionShowAll,
     });
-    await expect(showAll).toHaveAttribute("aria-checked", "mixed");
+    await expect(showAll).toHaveAttribute("data-state", "mixed");
     await userEvent.click(showAll);
     await waitFor(() =>
       expect(collectEventCardSummaries(canvasElement)).toContain("Review API spec"),
     );
     await userEvent.click(
-      within(tasksSection).getByRole("checkbox", {
+      within(tasksSection).getByRole("button", {
         name: defaultCalendarLabels.tasksSectionHideAll,
       }),
     );
@@ -427,7 +427,7 @@ export const TaskDueOverlayWeek: Story = {
       expect(summaries).not.toContain("Review API spec");
     });
 
-    // The title folds the section, its All row included; unfolding brings both back.
+    // The title folds the rows; the eye stays in the heading.
     const fold = within(tasksSection).getByRole("button", {
       name: defaultCalendarLabels.tasksSection,
     });
@@ -435,14 +435,14 @@ export const TaskDueOverlayWeek: Story = {
     await expect(fold).toHaveAttribute("aria-expanded", "false");
     await expect(within(tasksSection).queryByText("Personal")).toBeNull();
     await expect(
-      within(tasksSection).queryByRole("checkbox", {
+      within(tasksSection).getByRole("button", {
         name: defaultCalendarLabels.tasksSectionShowAll,
       }),
-    ).toBeNull();
+    ).toBeTruthy();
     await userEvent.click(fold);
     await expect(within(tasksSection).getByText("Personal")).toBeTruthy();
     await userEvent.click(
-      within(tasksSection).getByRole("checkbox", {
+      within(tasksSection).getByRole("button", {
         name: defaultCalendarLabels.tasksSectionShowAll,
       }),
     );
@@ -469,21 +469,20 @@ export const TeamAvailabilityThree: Story = {
   },
   play: async ({ canvasElement }) => {
     const section = sidebarSection(canvasElement, defaultCalendarLabels.teamAvailabilitySection);
-    // The All row comes first, then one row per person.
+    // One row per person; show/hide all is the eye in the heading.
     const rows = within(within(section).getByRole("list")).getAllByRole("checkbox");
     await expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      defaultCalendarLabels.teamAvailabilityShowAll,
       "Show your own availability",
       "Hide Ada Lovelace's availability",
       "Hide Grace Hopper's availability",
     ]);
     await expect(within(section).queryByRole("searchbox")).toBeNull();
 
-    // The heading's dot: mixed while some are on, then shows and hides everyone.
-    const all = within(section).getByRole("checkbox", {
+    // The heading's eye: mixed while some are on, then shows and hides everyone.
+    const all = within(section).getByRole("button", {
       name: defaultCalendarLabels.teamAvailabilityShowAll,
     });
-    await expect(all).toHaveAttribute("aria-checked", "mixed");
+    await expect(all).toHaveAttribute("data-state", "mixed");
     await userEvent.click(all);
     await waitFor(() =>
       expect(
@@ -491,16 +490,16 @@ export const TeamAvailabilityThree: Story = {
       ).toBeTruthy(),
     );
     await userEvent.click(
-      within(section).getByRole("checkbox", {
+      within(section).getByRole("button", {
         name: defaultCalendarLabels.teamAvailabilityHideAll,
       }),
     );
     await waitFor(() =>
       expect(
-        within(section).getByRole("checkbox", {
+        within(section).getByRole("button", {
           name: defaultCalendarLabels.teamAvailabilityShowAll,
         }),
-      ).toHaveAttribute("aria-checked", "false"),
+      ).toHaveAttribute("data-state", "off"),
     );
   },
 };
@@ -517,9 +516,9 @@ export const TeamAvailabilityTwelve: Story = {
   },
   play: async ({ canvasElement }) => {
     const section = sidebarSection(canvasElement, defaultCalendarLabels.teamAvailabilitySection);
-    // Twelve people plus the All row, which the filter leaves in place.
+    // Twelve people, one row each.
     const list = within(section).getByRole("list");
-    await expect(within(list).getAllByRole("checkbox")).toHaveLength(13);
+    await expect(within(list).getAllByRole("checkbox")).toHaveLength(12);
     await expect(
       within(section).getByRole("img", { name: defaultCalendarLabels.teamAvailabilityIncomplete }),
     ).toBeTruthy();
@@ -529,7 +528,7 @@ export const TeamAvailabilityTwelve: Story = {
       }),
       "gr",
     );
-    await waitFor(() => expect(within(list).getAllByRole("checkbox")).toHaveLength(2));
+    await waitFor(() => expect(within(list).getAllByRole("checkbox")).toHaveLength(1));
   },
 };
 
@@ -782,13 +781,15 @@ function expectOneSearchField(root: HTMLElement) {
  * The grid's header: no search (it lives in list mode). Row two: the period menu, then the
  * calendar/list menu and ‹ ›.
  */
+/** Wide grid: one header row. The calendar/list switch sits before the title, the period and ‹ › at the end. */
 function expectGridHeader(root: HTMLElement) {
   expect(within(root).queryByPlaceholderText(defaultCalendarLabels.searchPlaceholder)).toBeNull();
-  const nav = root.querySelector(".calendar-header-toolbar");
-  if (!(nav instanceof HTMLElement)) throw new Error("header toolbar not found");
-  const [period, viewMode, ...arrows] = within(nav).getAllByRole("button");
+  expect(root.querySelector(".calendar-header-toolbar")).toBeNull();
+  expect(within(root).getByRole("group", { name: "View mode" })).toBeTruthy();
+  const actions = root.querySelector(".calendar-header-actions");
+  if (!(actions instanceof HTMLElement)) throw new Error("header actions not found");
+  const [period, ...arrows] = within(actions).getAllByRole("button");
   expect(period?.classList.contains("calendar-header-toolbar__period")).toBe(true);
-  expect(viewMode?.getAttribute("aria-label")).toMatch(/^View mode:/);
   expect(arrows).toHaveLength(2);
 }
 

@@ -95,3 +95,8 @@
   color: var(--project-mark-color);
   background-color: color-mix(in oklab, var(--project-mark-color) 18%, transparent);
 }
+
+/* The icon takes the Project's color too, over list and tile icon ink (`.drive-folder-tile__icon`). */
+.drive-file-avatar.drive-file-avatar--project svg {
+  color: var(--project-mark-color);
+}

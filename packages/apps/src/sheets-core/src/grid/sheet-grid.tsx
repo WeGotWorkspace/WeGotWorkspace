@@ -367,11 +367,13 @@ export function SheetGrid(props: Props) {
               className="sx-add-row"
               style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
             >
-              <AddTip label="Add a row at the end">
+              <AddTip label="Add row">
                 <button
                   type="button"
                   className="sx-add sx-add--row"
                   data-testid="add-row"
+                  aria-label="Add row"
+                  style={{ width: rowHeadW }}
                   onPointerDown={stopGrid}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -380,7 +382,6 @@ export function SheetGrid(props: Props) {
                   }}
                 >
                   <Plus aria-hidden="true" />
-                  Add row
                 </button>
               </AddTip>
             </div>

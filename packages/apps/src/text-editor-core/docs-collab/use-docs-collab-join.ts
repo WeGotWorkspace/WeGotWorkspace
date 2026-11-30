@@ -78,11 +78,18 @@ type SaveApi = Pick<
   "updatePendingState" | "flushPendingSaveIfReady"
 >;
 
+function awarenessUser(name: string, username?: string) {
+  const login = username?.trim();
+  return { name, color: colorForName(name), ...(login ? { username: login } : {}) };
+}
+
 type UseDocsCollabJoinOptions = {
   refs: DocsCollabSessionRefs;
   room: string;
   urls: DocsCollabUrls;
   userName: string;
+  /** Rides along in awareness so peers colour your avatar as everywhere else. */
+  username?: string;
   mesh: MeshApi;
   save: SaveApi;
   setDocStatus: (status: string | ((prev: string) => string)) => void;
@@ -119,6 +126,7 @@ export function useDocsCollabJoin({
   room,
   urls,
   userName,
+  username,
   mesh,
   save,
   setDocStatus,
@@ -581,9 +589,8 @@ export function useDocsCollabJoin({
 
     const awareness = new awarenessProtocol.Awareness(ydoc);
     refs.awarenessRef.current = awareness;
-    const user = { name, color: colorForName(name) };
+    const user = awarenessUser(name, username);
     awareness.setLocalStateField("user", user);
-
     // Typing into an empty document before its content lands loses keys (#2056).
     setAwaitingContent(online && expectsServerContent(urls) && isYDocEmpty(ydoc));
     setSession({ ydoc, awareness, user });
@@ -679,6 +686,7 @@ export function useDocsCollabJoin({
     urls.nodeId,
     urls.roomNotPersistent,
     userName,
+    username,
   ]);
 
   useEffect(() => {

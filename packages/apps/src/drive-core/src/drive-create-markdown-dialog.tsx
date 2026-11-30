@@ -48,6 +48,7 @@ export function DriveCreateMarkdownDialog({
   rootLabels,
   isSubmitting = false,
   hideName = false,
+  fixedDestinationPath = null,
   errorMessage,
   dialogSurfaceClassName = "drive-dialog-surface",
   onClose,
@@ -73,6 +74,8 @@ export function DriveCreateMarkdownDialog({
   isSubmitting?: boolean;
   /** Only the folder is asked: the caller names the documents (Docs: several Word files). */
   hideName?: boolean;
+  /** The folder is already chosen (Docs with a drive open): no picker, created there. */
+  fixedDestinationPath?: string | null;
   errorMessage?: string | null;
   /** Portaled dialog theme class (repeat app accent tokens outside the workspace root). */
   dialogSurfaceClassName?: string;
@@ -119,15 +122,16 @@ export function DriveCreateMarkdownDialog({
         placeholder: labels.createMarkdownDialogNamePlaceholder,
         confirm: labels.createMarkdownDialogConfirm,
       };
+  const chosenPath = fixedDestinationPath ?? destinationPath;
   const canSubmit =
     (hideName || draftBaseName.trim().length > 0) &&
-    !!destinationPath &&
+    !!chosenPath &&
     !isSubmitting &&
     !newFolder?.creating;
 
   const handleConfirm = () => {
-    if (!canSubmit || !destinationPath) return;
-    onConfirm(fileName, destinationPath);
+    if (!canSubmit || !chosenPath) return;
+    onConfirm(fileName, chosenPath);
   };
 
   return (
@@ -165,7 +169,7 @@ export function DriveCreateMarkdownDialog({
               />
             </FieldLabelRow>
           )}
-          {open ? (
+          {open && !fixedDestinationPath ? (
             <DriveFolderPicker
               key={pickerRemountKey}
               labels={labels}
@@ -192,7 +196,7 @@ export function DriveCreateMarkdownDialog({
         </div>
 
         <DialogFooter>
-          {isFolder ? null : (
+          {isFolder || fixedDestinationPath ? null : (
             <div className="mr-auto">
               <DrivePickerNewFolderButton labels={labels} control={newFolder} />
             </div>

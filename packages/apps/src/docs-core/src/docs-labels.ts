@@ -14,7 +14,7 @@ export const docsLabels = {
   editor: "Document",
   homeTitle: "Documents",
   homeSearchPlaceholder: "Search documents...",
-  homeEmpty: "No documents yet. Create one, or import a Word file.",
+  homeEmpty: "No documents yet",
   homeSharedEmpty: "No shared documents yet.",
   homeRecentEmpty: "No recent documents yet.",
   homeStarredEmpty: "No starred documents yet.",
@@ -78,7 +78,15 @@ export const docsLabels = {
   homeSharedBy: driveLabels.sharedBy,
   /** Same two sidebar sections as Drive: Team Drives and Project Folders. */
   homeDrivesSection: driveLabels.sidebarSharedDrives,
+  homeTypeFilter: driveLabels.fileTypeFilter,
+  homeTypeFilterHeading: driveLabels.fileTypeFilterHeading,
+  /** Only what this app opens. */
+  homeTypeFilterOwn: "Documents",
+  /** Other files too, greyed, for the shape of the folder. */
+  homeTypeFilterAll: "All files",
   homeProjectsSection: driveLabels.sidebarProjects,
+  /** Sidebar section listing the tags in use (#2402). */
+  homeTagsSection: driveLabels.sidebarTags,
   /** Personal-drive display label (SST). Drive UI path key remains `"My Drive"`. */
   homeMyDrive: filesBrowserSidebarLabels.personalDrive,
   /** Docs home confirm copy (Drive hardcodes a slightly different permanent-delete body). */
@@ -126,8 +134,8 @@ export const docsLabels = {
   pendingSync: "Unsaved changes",
   pendingSyncFailed: "Save failed — changes not on server",
   sidebarOutline: "Outline",
-  sidebarBackToHome: "Back to docs home",
-  outlineEmpty: "No headings in this document yet.",
+  sidebarBackToHome: "All Docs",
+  outlineEmpty: "None",
   statsWords: (count: number) => `${count.toLocaleString()} words`,
   statsCharacters: (count: number) => `${count.toLocaleString()} characters`,
   /** Clarification for the detail-footer last-edited chip (tooltip + aria-label; chip shows time only). */

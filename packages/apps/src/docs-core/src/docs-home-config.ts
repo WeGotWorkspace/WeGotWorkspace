@@ -33,8 +33,8 @@ export function homeEntryFilter(kind: FileHomeKind): FileTreeEntryFilter {
 
 /**
  * The tree view of a Docs home view. All Docs is every file of the tree,
- * shared ones included (it used to merge Shared with me in); a drive is
- * every file under its root.
+ * shared ones included (it used to merge Shared with me in); a drive or a
+ * folder in it lists that folder: its folders and its files.
  */
 export function docsHomeTreeView(view: DocsHomeView): FileTreeView {
   switch (view.type) {
@@ -48,8 +48,10 @@ export function docsHomeTreeView(view: DocsHomeView): FileTreeView {
       return { kind: "shared" };
     case "trash":
       return { kind: "trash" };
+    case "tag":
+      return { kind: "tag", tag: view.tag };
     case "drive":
-      return { kind: "prefix", path: view.pathPrefix };
+      return { kind: "folder", path: view.pathPrefix };
   }
 }
 

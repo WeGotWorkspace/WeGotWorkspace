@@ -11,6 +11,10 @@ export type FileAppRoute = "/docs" | "/sheets";
 export type DocsRouteSearch = {
   id?: string;
   file?: string;
+  /** The home's sidebar view (`shared`, `recent`, `starred`, `trash`, `drive`); none is All. */
+  view?: string;
+  /** With `view=drive`: the drive or Project folder, as an API path without a leading slash. */
+  path?: string;
 };
 
 export function parseDocsRouteSearch(search: Record<string, unknown>): DocsRouteSearch {
@@ -19,9 +23,13 @@ export function parseDocsRouteSearch(search: Record<string, unknown>): DocsRoute
       ? search.id.trim().toLowerCase()
       : undefined;
   const file = typeof search.file === "string" ? search.file : undefined;
+  const view = typeof search.view === "string" ? search.view : undefined;
+  const path = typeof search.path === "string" ? search.path : undefined;
   return {
     ...(id !== undefined ? { id } : {}),
     ...(file !== undefined ? { file } : {}),
+    ...(view !== undefined ? { view } : {}),
+    ...(path !== undefined ? { path } : {}),
   };
 }
 

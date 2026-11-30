@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Files, HardDrive } from "lucide-react";
 import { DriveViewIcon } from "@/drive-core/src/drive-view-icons";
 import { FILES_BROWSER_SIDEBAR_PRIMARY_ORDER } from "@/drive-core/src/files-browser-sidebar";
@@ -21,6 +21,26 @@ type UseDocsHomeSidebarModelArgs = {
   /** The Project ids the filter keeps; null for "All Teams". */
   selectedProjectIds?: readonly string[] | null;
 };
+
+function samePath(a: string, b: string) {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+function isUnderPrefix(path: string, prefix: string) {
+  const p = path.toLowerCase();
+  const root = prefix.toLowerCase();
+  return p === root || p.startsWith(`${root}/`);
+}
+
+/** The deepest sidebar root (drive or Project folder) the open folder lies in. */
+export function docsHomeSidebarRoot(view: DocsHomeView, roots: readonly string[]): string | null {
+  if (view.type !== "drive") return null;
+  return (
+    roots
+      .filter((root) => root && isUnderPrefix(view.pathPrefix, root))
+      .sort((a, b) => b.length - a.length)[0] ?? null
+  );
+}
 
 export function useDocsHomeSidebarModel({
   labels,
@@ -77,6 +97,18 @@ export function useDocsHomeSidebarModel({
     view.type,
   ]);
 
+  const lastFolderByRoot = useRef(new Map<string, string>());
+  const openRoot = useCallback(
+    (root: string, selected: boolean) => {
+      // Back to the folder last open in this drive; a click on the open drive goes to its top.
+      const remembered = lastFolderByRoot.current.get(root.toLowerCase());
+      const pathPrefix = selected || !remembered ? root : remembered;
+      lastFolderByRoot.current.set(root.toLowerCase(), pathPrefix);
+      selectView({ type: "drive", pathPrefix });
+    },
+    [selectView],
+  );
+
   const projectEntries = useMemo(
     () =>
       projectsWithFolder(projects)
@@ -88,6 +120,20 @@ export function useDocsHomeSidebarModel({
     [projects, selectedProjectIds],
   );
 
+  const rootsKey = [
+    ...drives.map((drive) => drive.pathPrefix ?? ""),
+    ...projectEntries.map(({ prefix }) => prefix),
+  ].join("\n");
+  const selectedRoot = useMemo(
+    () => docsHomeSidebarRoot(view, rootsKey.split("\n")),
+    [rootsKey, view],
+  );
+  useEffect(() => {
+    if (view.type === "drive" && selectedRoot) {
+      lastFolderByRoot.current.set(selectedRoot.toLowerCase(), view.pathPrefix);
+    }
+  }, [selectedRoot, view]);
+
   // A Project folder lives inside its Team drive, which lists only its root: no duplicates.
   const driveItems = useMemo<MenuItemProps[]>(
     () =>
@@ -98,24 +144,32 @@ export function useDocsHomeSidebarModel({
               ({ prefix }) => drive.pathPrefix?.toLowerCase() === prefix.toLowerCase(),
             ),
         )
-        .map((drive) => ({
-          label: drive.label,
-          icon: <HardDrive className="size-3.5" />,
-          selected: view.type === "drive" && view.pathPrefix === drive.pathPrefix,
-          onClick: () => selectView({ type: "drive", pathPrefix: drive.pathPrefix }),
-        })),
-    [drives, projectEntries, selectView, view],
+        .map((drive) => {
+          const selected = Boolean(
+            selectedRoot && drive.pathPrefix && samePath(selectedRoot, drive.pathPrefix),
+          );
+          return {
+            label: drive.label,
+            icon: <HardDrive className="size-3.5" />,
+            selected,
+            onClick: () => openRoot(drive.pathPrefix, selected),
+          };
+        }),
+    [drives, openRoot, projectEntries, selectedRoot],
   );
 
   const projectItems = useMemo<MenuItemProps[]>(
     () =>
-      projectEntries.map(({ project, prefix }) => ({
-        label: project.name,
-        icon: <ProjectMark color={project.color} />,
-        selected: view.type === "drive" && view.pathPrefix?.toLowerCase() === prefix.toLowerCase(),
-        onClick: () => selectView({ type: "drive", pathPrefix: prefix }),
-      })),
-    [projectEntries, selectView, view],
+      projectEntries.map(({ project, prefix }) => {
+        const selected = Boolean(selectedRoot && samePath(selectedRoot, prefix));
+        return {
+          label: project.name,
+          icon: <ProjectMark color={project.color} />,
+          selected,
+          onClick: () => openRoot(prefix, selected),
+        };
+      }),
+    [openRoot, projectEntries, selectedRoot],
   );
 
   return { primaryItems, driveItems, projectItems };
