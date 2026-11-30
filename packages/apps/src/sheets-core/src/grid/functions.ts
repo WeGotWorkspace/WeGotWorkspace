@@ -1,4 +1,5 @@
 import * as formulajs from "@formulajs/formulajs";
+import { FORMULAJS_FUNCTIONS } from "../formula/eval";
 
 export type FnSig = { name: string; params: string[]; summary: string };
 
@@ -104,7 +105,9 @@ export const FUNCTION_NAMES: string[] = (() => {
   const all = Object.keys(formulajs).filter(
     (key) =>
       typeof (formulajs as Record<string, unknown>)[key] === "function" &&
-      /^[A-Z][A-Z0-9.]*$/.test(key),
+      /^[A-Z][A-Z0-9.]*$/.test(key) &&
+      // Only what the engine runs: array builders are left out (#NAME).
+      FORMULAJS_FUNCTIONS.has(key),
   );
   const common = SIGS.map((sig) => sig.name);
   return [...common, ...all.filter((name) => !BY_NAME.has(name)).sort()];

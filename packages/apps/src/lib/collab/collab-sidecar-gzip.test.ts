@@ -1,17 +1,27 @@
+import { gzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { canGzip, gunzipSidecar, gzipSidecar, SidecarTooLargeError } from "./collab-sidecar-gzip";
+import {
+  gunzipSidecar,
+  gzipSidecar,
+  SIDECAR_MAX_INFLATED_BYTES,
+  SidecarTooLargeError,
+} from "./collab-sidecar-gzip";
 
-describe("collab sidecar gzip", () => {
-  it("round-trips a sidecar", async () => {
-    if (!canGzip()) return;
-    const bytes = new Uint8Array(1000).map((_, i) => i % 7);
-    expect(await gunzipSidecar(await gzipSidecar(bytes))).toEqual(bytes);
+describe("gunzipSidecar", () => {
+  it("inflates a sidecar it gzipped", async () => {
+    const update = new Uint8Array(4096).map((_, i) => i % 251);
+    expect(await gunzipSidecar(await gzipSidecar(update))).toEqual(update);
   });
 
-  it("refuses a small bomb that inflates past the ceiling", async () => {
-    if (!canGzip()) return;
-    const zipped = await gzipSidecar(new Uint8Array(2 * 1024 * 1024));
-    expect(zipped.length).toBeLessThan(10_000);
-    await expect(gunzipSidecar(zipped, 1024 * 1024)).rejects.toBeInstanceOf(SidecarTooLargeError);
+  it("refuses a gzip bomb past the ceiling", async () => {
+    const bomb = gzipSync(new Uint8Array(SIDECAR_MAX_INFLATED_BYTES + 1), { level: 1 });
+    expect(bomb.length).toBeLessThan(1024 * 1024);
+    await expect(gunzipSidecar(bomb)).rejects.toBeInstanceOf(SidecarTooLargeError);
+  });
+
+  it("returns a plain update that only looks gzipped as it was", async () => {
+    const plain = new Uint8Array(32);
+    plain.set([0x1f, 0x8b, 0x08]);
+    expect(await gunzipSidecar(plain)).toEqual(plain);
   });
 });

@@ -5,8 +5,9 @@ import {
   IMPORT_MAX_CELLS,
   IMPORT_MAX_TEXT,
   ImportError,
+  precheckSheetJs,
   precheckXlsx,
-  precheckZipBudget,
+  SHEETJS_MAX_ROWS,
 } from "./import-guard";
 import type * as XLSX from "xlsx";
 import { isCellError, type Value } from "../formula/eval";
@@ -45,7 +46,6 @@ export {
   IMPORT_MAX_XML,
   ImportError,
   precheckXlsx,
-  precheckZipBudget,
 } from "./import-guard";
 
 export type SourceValue = string | number | boolean | Date | { error: string } | null;
@@ -251,18 +251,17 @@ export async function readWithSheetJs(
   bytes: ArrayBuffer,
   format: "ods" | "numbers" | "xls",
 ): Promise<SourceBook> {
-  precheckZipBudget(bytes);
+  precheckSheetJs(bytes, format);
   const XLSXLib = (await import("xlsx")) as typeof XLSX;
   let wb: XLSX.WorkBook;
   try {
     wb = XLSXLib.read(new Uint8Array(bytes), {
       type: "array",
-      // Rows past the cell cap are refused anyway; this stops a repeated-rows bomb early.
-      sheetRows: IMPORT_MAX_CELLS + 1,
       cellFormula: format !== "numbers",
       cellDates: true,
       cellNF: true,
       dense: true,
+      sheetRows: SHEETJS_MAX_ROWS,
     });
   } catch {
     throw new ImportError("unreadable");
@@ -271,11 +270,7 @@ export async function readWithSheetJs(
   let cells = 0;
   const sheets = wb.SheetNames.map((name, index): SourceSheet => {
     const ws = wb.Sheets[name] as XLSX.WorkSheet & { "!data"?: XLSX.CellObject[][] };
-    if (ws["!ref"]) {
-      const range = XLSXLib.utils.decode_range(ws["!ref"]);
-      if ((range.e.c - range.s.c + 1) * (range.e.r - range.s.r + 1) > IMPORT_MAX_CELLS * 100)
-        throw new ImportError("too-large");
-    }
+    if (ws["!fullref"]) throw new ImportError("too-large"); // cut short at SHEETJS_MAX_ROWS
     const data = ws["!data"] ?? [];
     const grid: (SourceCell | undefined)[][] = [];
     data.forEach((row, r) => {
@@ -479,6 +474,7 @@ type Planned = {
 
 function plan(book: SourceBook, report: Collector): Planned[] {
   const takenSheets = new Set<string>();
+  let cells = 0;
   return book.sheets.map((source, s) => {
     // Trim trailing empty rows and columns (§7.2: they carry no meaning).
     const grid = source.grid;
@@ -494,6 +490,9 @@ function plan(book: SourceBook, report: Collector): Planned[] {
           break;
         }
     }
+    // Before the sniff pads rows to this width; convertBook checks the exact count.
+    cells += width * height;
+    if (cells > IMPORT_MAX_CELLS) throw new ImportError("too-large");
     const sniff = Array.from({ length: Math.min(height, 200) }, (_, r) => {
       const row = grid[r];
       const out: string[] = [];
@@ -578,7 +577,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
     formula: string;
     at: string;
   };
-  // Before any row is padded to its width: a wide row and a long sheet multiply.
+  // Before the rows are padded to their sheet's width.
   const totalCells = planned.reduce((sum, p) => sum + p.width * (p.info.rows + 1), 0);
   if (totalCells > IMPORT_MAX_CELLS) throw new ImportError("too-large");
   const checks: Check[] = [];

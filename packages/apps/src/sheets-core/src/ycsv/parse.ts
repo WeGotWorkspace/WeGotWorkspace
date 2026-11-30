@@ -3,9 +3,43 @@ import { parseCsv, type CsvDelimiter } from "./csv";
 import { detectHeader } from "./header";
 import { splitYcsv } from "./split";
 import type { ColumnDef, YcsvFile } from "./types";
+import { IMPORT_MAX_TEXT } from "../interop/import-guard";
 
-/** The most cells (width × rows) one sheet may expand to; padding happens only under it. */
-export const YCSV_MAX_CELLS = 2_000_000;
+/**
+ * The most cells (rows × width, after padding) one open builds. A file at the save cap
+ * (IMPORT_MAX_TEXT) holds at most this many when every cell is one character plus a
+ * delimiter, so no file Sheets could save is refused; a crafted ragged file (one very wide
+ * row, many short ones) that would pad to billions of cells is.
+ */
+export const YCSV_MAX_CELLS = IMPORT_MAX_TEXT / 2;
+
+/** A file that would build more than YCSV_MAX_CELLS cells. Never read as a fallback. */
+export class YcsvTooLargeError extends Error {
+  constructor(cells: number) {
+    super(`YCSV: too large to open (${cells} cells; the limit is ${YCSV_MAX_CELLS})`);
+    this.name = "YcsvTooLargeError";
+  }
+}
+
+/** Cells left for the book being parsed; null outside withCellBudget (one sheet's own cap). */
+let budget: { left: number } | null = null;
+
+/** Runs `parse` with one cell budget shared by all its sheets, so many sheets add up. */
+export function withCellBudget<T>(parse: () => T): T {
+  const outer = budget;
+  budget = { left: YCSV_MAX_CELLS };
+  try {
+    return parse();
+  } finally {
+    budget = outer;
+  }
+}
+
+function spendCells(cells: number): void {
+  const left = budget?.left ?? YCSV_MAX_CELLS;
+  if (cells > left) throw new YcsvTooLargeError(cells);
+  if (budget) budget.left -= cells;
+}
 
 export function headerLooksNumeric(value: string): boolean {
   return /^-?\d+(\.\d+)?$/.test(value.trim());
@@ -38,10 +72,8 @@ export function parseSheet(
     (max, row) => Math.max(max, row.length),
     Math.max(given?.length ?? 0, header.length),
   );
-
-  // Every row is padded to `width`: refuse before building anything that size.
-  if (width * Math.max(data.length, 1) > YCSV_MAX_CELLS)
-    throw new Error("YCSV: the sheet is larger than the cell limit");
+  // Before any padding: a ragged file pads every row to the widest one.
+  spendCells(width * (data.length + (hasHeader ? 1 : 0)));
 
   const columns: ColumnDef[] = [];
   const seen = new Set<string>();

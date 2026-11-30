@@ -5,6 +5,7 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf } from "./workbook";
+import { withCellBudget } from "../ycsv/parse";
 
 /**
  * Edited YCSV source → the live workbook doc (the Source view). Unlike `bookToDoc`, this
@@ -22,7 +23,7 @@ export function applySourceText(doc: Y.Doc, text: string, origin: unknown = LOCA
   let parsed: ParsedBook;
   try {
     // A `.csv` stays plain CSV: a first line `---` is a cell, not frontmatter.
-    parsed = parseBook(text, { plainCsv: csvDialectOf(doc) !== null });
+    parsed = withCellBudget(() => parseBook(text, { plainCsv: csvDialectOf(doc) !== null }));
   } catch (error) {
     return { ok: false, problem: sourceProblem(error) };
   }

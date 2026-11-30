@@ -1,4 +1,3 @@
-import { ALLOWED_FUNCTIONS } from "./allowed-functions";
 import * as formulajs from "@formulajs/formulajs";
 import type { Node } from "./ast";
 import {
@@ -198,27 +197,124 @@ function arithmetic(op: string, left: Value, right: Value): Value {
   return ln ** rn;
 }
 
-const ARG_LIMIT_FUNCTIONS_BOUND = 250_000;
-/** Functions that loop or build text by a number argument (dates are serials, far below the bound). */
-const BOUNDED = new Set([
-  "WORKDAY",
-  "WORKDAYINTL",
-  "NETWORKDAYS",
-  "NETWORKDAYSINTL",
-  "BASE",
-  "FIXED",
-  "DOLLAR",
-  "ROMAN",
-  "DEC2BIN",
-  "DEC2HEX",
-  "DEC2OCT",
-  "FACTDOUBLE",
-  "COMBINA",
-  "PERMUTATIONA",
-  "UNICHAR",
-]);
+/**
+ * The formulajs functions a formula may call. Left out: the ones that build an array
+ * (MUNIT, MMULT, SEQUENCE-like). A cell holds one value, so they only ever gave #VALUE,
+ * after building an array as large as their arguments asked (`MUNIT(40000)`).
+ */
+export const FORMULAJS_FUNCTIONS: ReadonlySet<string> = new Set(
+  `
+  ABS ACCRINT ACOS ACOSH ACOT ACOTH AGGREGATE AND ARABIC ASIN ASINH ATAN ATAN2 ATANH
+  AVEDEV AVERAGE AVERAGEA AVERAGEIF AVERAGEIFS BASE BESSELI BESSELJ BESSELK BESSELY
+  BETADIST BETAINV BIN2DEC BIN2HEX BIN2OCT BINOMDIST BITAND BITLSHIFT BITOR BITRSHIFT
+  BITXOR CEILING CEILINGMATH CEILINGPRECISE CHAR CHIDIST CHIDISTRT CHIINV CHIINVRT CHITEST
+  CHOOSE CLEAN CODE COLUMN COLUMNS COMBIN COMBINA COMPLEX CONCAT CONCATENATE CONVERT
+  CORREL COS COSH COT COTH COUNT COUNTA COUNTBLANK COUNTIF COUNTIFS COUPDAYS COVAR
+  COVARIANCEP COVARIANCES CRITBINOM CSC CSCH CUMIPMT CUMPRINC DATE DATEDIF DATEVALUE
+  DAVERAGE DAY DAYS DAYS360 DB DCOUNT DCOUNTA DDB DEC2BIN DEC2HEX DEC2OCT DECIMAL DEGREES
+  DELTA DEVSQ DGET DISC DMAX DMIN DOLLAR DOLLARDE DOLLARFR DPRODUCT DSTDEV DSTDEVP DSUM
+  DVAR DVARP EDATE EFFECT EOMONTH ERF ERFC EVEN EXACT EXP EXPONDIST FACT FACTDOUBLE FALSE
+  FDIST FDISTRT FIND FINV FINVRT FISHER FISHERINV FIXED FLOOR FLOORMATH FLOORPRECISE
+  FORECAST FTEST FV FVSCHEDULE GAMMA GAMMADIST GAMMAINV GAMMALN GAMMALNPRECISE GAUSS GCD
+  GEOMEAN GESTEP HARMEAN HEX2BIN HEX2DEC HEX2OCT HLOOKUP HOUR HYPGEOMDIST IF IFERROR IFNA
+  IFS IMABS IMAGINARY IMARGUMENT IMCONJUGATE IMCOS IMCOSH IMCOT IMCSC IMCSCH IMDIV IMEXP
+  IMLN IMLOG10 IMLOG2 IMPOWER IMPRODUCT IMREAL IMSEC IMSECH IMSIN IMSINH IMSQRT IMSUB
+  IMSUM IMTAN INDEX INT INTERCEPT IPMT IRR ISBLANK ISERR ISERROR ISEVEN ISLOGICAL ISNA
+  ISNONTEXT ISNUMBER ISODD ISOWEEKNUM ISPMT ISTEXT KURT LARGE LCM LEFT LEN LN LOG LOG10
+  LOGINV LOGNORMDIST LOGNORMINV LOOKUP LOWER MATCH MAX MAXA MAXIFS MEDIAN MID MIN MINA
+  MINIFS MINUTE MIRR MOD MODESNGL MONTH MROUND MULTINOMIAL N NA NEGBINOMDIST NETWORKDAYS
+  NETWORKDAYSINTL NOMINAL NORMDIST NORMINV NORMSDIST NORMSINV NOT NOW NPER NPV NUMBERVALUE
+  OCT2BIN OCT2DEC OCT2HEX ODD OR PDURATION PEARSON PERCENTILEEXC PERCENTILEINC
+  PERCENTRANKEXC PERCENTRANKINC PERMUT PERMUTATIONA PHI PI PMT POISSONDIST POWER PPMT
+  PRICEDISC PROB PRODUCT PROPER PV QUARTILEEXC QUARTILEINC QUOTIENT RADIANS RAND
+  RANDBETWEEN RANKAVG RANKEQ RATE REPLACE REPT RIGHT ROMAN ROUND ROUNDDOWN ROUNDUP ROW
+  ROWS RRI RSQ SEARCH SEC SECH SECOND SERIESSUM SIGN SIN SINH SKEW SKEWP SLN SLOPE SMALL
+  SQRT SQRTPI STANDARDIZE STDEVA STDEVP STDEVPA STDEVS STEYX SUBSTITUTE SUBTOTAL SUM SUMIF
+  SUMIFS SUMPRODUCT SUMSQ SUMX2MY2 SUMX2PY2 SUMXMY2 SWITCH SYD T TAN TANH TBILLEQ
+  TBILLPRICE TBILLYIELD TDIST TDISTRT TEXT TEXTJOIN TIME TIMEVALUE TINV TODAY TRIM
+  TRIMMEAN TRUE TRUNC TTEST TYPE UNICHAR UNICODE UPPER VALUE VARA VARP VARPA VARS VLOOKUP
+  WEEKDAY WEEKNUM WEIBULLDIST WORKDAY WORKDAYINTL XIRR XNPV XOR YEAR YEARFRAC ZTEST
+`
+    .trim()
+    .split(/\s+/),
+);
 
 const functions = formulajs as unknown as Record<string, (...args: unknown[]) => unknown>;
+
+/**
+ * The longest text a formula makes: Excel's own cell limit, so a formula that works in
+ * Excel still works here, while `REPT("x",500000000)` is #VALUE instead of 500 MB per peer.
+ */
+export const MAX_FORMULA_TEXT = 32_767;
+/** Loop-driven arguments (WORKDAY days, CRITBINOM trials, BESSEL order) above this are #VALUE. */
+const MAX_STEPS = 1_000_000;
+
+const asNumber = (value: unknown): number =>
+  typeof value === "number" ? value : typeof value === "boolean" ? +value : Number(value);
+
+/** Whether a left-out or small enough argument. */
+const atMost = (value: unknown, max: number): boolean =>
+  value === undefined || value === "" || Math.abs(asNumber(value)) <= max;
+
+/** Text length of an argument, ranges summed. */
+function textLength(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + textLength(item), 0);
+  return value === undefined || value === null ? 0 : String(value).length;
+}
+
+function itemCount(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + itemCount(item), 0);
+  return 1;
+}
+
+function substitutedLength([text, old, next, instance]: unknown[]): number {
+  const source = String(text ?? "");
+  const find = String(old ?? "");
+  const replacement = String(next ?? "");
+  if (find === "") return source.length;
+  if (instance !== undefined) return source.length + replacement.length;
+  let count = 0;
+  for (let at = source.indexOf(find); at >= 0; at = source.indexOf(find, at + find.length))
+    count += 1;
+  return source.length + count * (replacement.length - find.length);
+}
+
+/** Size checks run before the function, so it never builds what it would refuse. */
+const FITS: Record<string, (args: unknown[]) => boolean> = {
+  REPT: ([text, times]) => textLength(text) * asNumber(times) <= MAX_FORMULA_TEXT,
+  BASE: (args) => atMost(args[2], MAX_FORMULA_TEXT),
+  // Excel's own ranges: ROMAN up to 3999, at most 10 places.
+  ROMAN: ([number]) => atMost(number, 3999),
+  ...Object.fromEntries(
+    [
+      "DEC2BIN",
+      "DEC2HEX",
+      "DEC2OCT",
+      "BIN2HEX",
+      "BIN2OCT",
+      "HEX2BIN",
+      "HEX2OCT",
+      "OCT2BIN",
+      "OCT2HEX",
+    ].map((fn) => [fn, (args: unknown[]) => atMost(args[1], 10)]),
+  ),
+  SUBSTITUTE: (args) => substitutedLength(args) <= MAX_FORMULA_TEXT,
+  CONCAT: (args) => textLength(args) <= MAX_FORMULA_TEXT,
+  CONCATENATE: (args) => textLength(args) <= MAX_FORMULA_TEXT,
+  TEXTJOIN: ([delimiter, , ...items]) =>
+    textLength(items) + textLength(delimiter) * itemCount(items) <= MAX_FORMULA_TEXT,
+  WORKDAY: (args) => atMost(args[1], MAX_STEPS),
+  WORKDAYINTL: (args) => atMost(args[1], MAX_STEPS),
+  CRITBINOM: (args) => atMost(args[0], MAX_STEPS),
+  POISSONDIST: (args) => atMost(args[0], MAX_STEPS),
+  NEGBINOMDIST: (args) => atMost(args[0], MAX_STEPS),
+  ...Object.fromEntries(
+    ["BESSELI", "BESSELJ", "BESSELK", "BESSELY"].map((fn) => [
+      fn,
+      (args: unknown[]) => atMost(args[1], MAX_STEPS),
+    ]),
+  ),
+};
 
 function callFunction(fn: string, args: unknown[]): Value {
   const own = OWN_FUNCTIONS[fn];
@@ -227,18 +323,12 @@ function callFunction(fn: string, args: unknown[]): Value {
     const text = ownText(args);
     if (text !== undefined) return text;
   }
-  const impl = ALLOWED_FUNCTIONS.has(fn) ? functions[fn] : undefined;
+  const impl = FORMULAJS_FUNCTIONS.has(fn) ? functions[fn] : undefined;
   if (typeof impl !== "function") return "#NAME";
-  // A size or span argument past the cell cap is a runaway (WORKDAY over 10^15 days, BASE places).
-  if (
-    args.some(
-      (arg) =>
-        typeof arg === "number" && Math.abs(arg) > ARG_LIMIT_FUNCTIONS_BOUND && BOUNDED.has(fn),
-    )
-  )
-    return "#VALUE";
+  if (FITS[fn]?.(args) === false) return "#VALUE";
   try {
     const result = impl(...prepareArgs(fn, args));
+    if (typeof result === "string" && result.length > MAX_FORMULA_TEXT) return "#VALUE";
     if (result === undefined || (typeof result === "number" && Number.isNaN(result)))
       return "#VALUE";
     if (result instanceof Error) return excelError(result.message);
@@ -315,7 +405,11 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       const right = evalAny(node.r, ctx);
       if (Array.isArray(right)) return "#VALUE";
       if (isCellError(right)) return right;
-      if (node.op === "&") return concatText(left) + concatText(right);
+      if (node.op === "&") {
+        const a = concatText(left);
+        const b = concatText(right);
+        return a.length + b.length > MAX_FORMULA_TEXT ? "#VALUE" : a + b;
+      }
       if ("+-*/^".includes(node.op)) return arithmetic(node.op, left, right);
       return compare(node.op, left, right);
     }

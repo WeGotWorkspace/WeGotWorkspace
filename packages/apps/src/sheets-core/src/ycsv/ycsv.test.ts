@@ -112,6 +112,6 @@ describe("size limit", () => {
   it("refuses a narrow-file-times-wide-row blow-up before padding", async () => {
     const { parse } = await import("./parse");
     const text = `${",".repeat(100_000)}\n${"x\n".repeat(100_000)}`;
-    expect(() => parse(text)).toThrow(/cell limit/);
+    expect(() => parse(text)).toThrow(/too large to open/);
   });
 });

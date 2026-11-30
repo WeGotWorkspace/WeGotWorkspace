@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { docToText, parseBook, bookToDoc, type ParsedBook } from "../model/file";
 import { SHEET_ORDER, SHEETS } from "../model/workbook";
+import { withCellBudget, YcsvTooLargeError } from "../ycsv/parse";
 
 /**
  * The workbook as a document shape of the shared collab session (spike 5's seam,
@@ -55,11 +56,15 @@ export function readYcsv(doc: Y.Doc): string {
   return docToText(doc);
 }
 
-/** Text the parser refuses becomes one text column, one row per line: nothing is lost (spike 5). */
+/**
+ * Text the parser refuses becomes one text column, one row per line: nothing is lost (spike 5).
+ * A file too large to open is refused instead: the fallback would rewrite it on the next save.
+ */
 function parseOrFallback(text: string, plainCsv: boolean): ParsedBook {
   try {
-    return parseBook(text, { plainCsv });
-  } catch {
+    return withCellBudget(() => parseBook(text, { plainCsv }));
+  } catch (error) {
+    if (error instanceof YcsvTooLargeError) throw error;
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     if (lines.at(-1) === "") lines.pop();
     return {

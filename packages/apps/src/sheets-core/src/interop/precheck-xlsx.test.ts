@@ -2,7 +2,8 @@
 // reads it: one merge over a whole sheet, or merges that add up past the workbook limit.
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { ImportError, precheckXlsx, precheckZipBudget } from "./import";
+import { ImportError, precheckXlsx } from "./import";
+import { precheckSheetJs } from "./import-guard";
 import { IMPORT_MAX_XML } from "./import-guard";
 
 function xlsx(sheets: Record<string, string[]>): ArrayBuffer {
@@ -75,6 +76,6 @@ describe("precheckXlsx", () => {
     const big = "a".repeat(1024 * 1024);
     const files: Record<string, string> = {};
     for (let i = 0; i < IMPORT_MAX_XML / (1024 * 1024) + 1; i += 1) files[`part${i}.xml`] = big;
-    expect(() => precheckZipBudget(zip(files))).toThrow(ImportError);
+    expect(() => precheckSheetJs(zip(files), "ods")).toThrow(ImportError);
   });
 });
