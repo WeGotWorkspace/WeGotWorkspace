@@ -134,6 +134,7 @@ export const liveTierSpecs = [
   "sheets-collab",
   "sheets-grid-ops",
   "sheets-guest-csv",
+  "sheets-header-row",
   "sheets-offline",
   "sheets-offline-open",
   "sheets-slow-read-keeps-content",
@@ -149,6 +150,7 @@ export const liveTierSpecs = [
   "tasks-live-text",
   "tasks-push",
   "tasks-thread-live",
+  "traffic-hidden-tab-recovery",
   "two-factor",
   "undo-offline",
 ];

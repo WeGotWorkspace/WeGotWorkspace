@@ -30,3 +30,26 @@
 .workspace-chrome-footer .tag {
   font-variant-numeric: tabular-nums;
 }
+
+/* Detail footer meta (Docs, Sheets): plain text with hairline separators instead of chips. */
+/* `:where` keeps this below the separator rule, so a tag that is an item keeps its spacing. */
+.workspace-detail-footer .workspace-chrome-footer__group--end :where(.tag) {
+  background-color: transparent !important;
+  padding-inline: 0;
+  font-size: 0.8125rem;
+  font-weight: 450;
+  color: color-mix(in oklch, var(--workspace-foreground) 82%, transparent);
+}
+
+.workspace-detail-footer .workspace-chrome-footer__group--end {
+  @apply gap-0;
+  /* No chips here, so no pill shape: a rounded item would bend its separator. */
+  --tag-radius: 0;
+}
+
+.workspace-detail-footer .workspace-chrome-footer__group--end > * + * {
+  border-radius: 0;
+  border-inline-start: 1px solid var(--workspace-chrome-footer-border, var(--border));
+  margin-inline-start: 1rem;
+  padding-inline-start: 1rem;
+}

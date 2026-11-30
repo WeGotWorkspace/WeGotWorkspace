@@ -1,3 +1,4 @@
+import { tagFromViewSearch, tagViewSearch } from "@/lib/files/tag-view-route";
 import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { DocsHomeView } from "@/docs-core/src/docs-home-shared";
@@ -15,6 +16,8 @@ export function docsHomeViewFromSearch(search: DocsRouteSearch): DocsHomeView {
   }
   const path = search.path?.trim().replace(/^\/+|\/+$/g, "");
   if (view === "drive" && path) return { type: "drive", pathPrefix: path };
+  const tag = tagFromViewSearch(search);
+  if (tag) return { type: "tag", tag };
   return { type: "all" };
 }
 
@@ -22,6 +25,7 @@ export function docsHomeViewFromSearch(search: DocsRouteSearch): DocsHomeView {
 export function docsHomeSearchFromView(view: DocsHomeView): DocsRouteSearch {
   if (view.type === "all") return {};
   if (view.type === "drive") return { view: "drive", path: view.pathPrefix };
+  if (view.type === "tag") return tagViewSearch(view.tag);
   return { view: view.type };
 }
 

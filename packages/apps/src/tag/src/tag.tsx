@@ -152,6 +152,11 @@ export type TagGroupProps = {
    * editor that should show a tag just added at the end.
    */
   keepChipOrder?: boolean;
+  /**
+   * The add field is always there and focused, never collapsing back to "Add tag" (an editor
+   * opened to add, such as a list row's popover, which closes as a whole instead).
+   */
+  keepAdding?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -173,9 +178,11 @@ function buildTagSuggestions(
 ): TagSuggestion[] {
   const trimmed = query.trim();
   const q = trimmed.toLowerCase();
+  // Nothing typed yet: no list. Suggestions start at the first character.
+  if (!q) return [];
   const filtered = suggestions
     .filter((item) => !appliedIds.has(item.id))
-    .filter((item) => !q || item.label.toLowerCase().includes(q))
+    .filter((item) => item.label.toLowerCase().includes(q))
     .map((item) => ({
       id: `existing:${item.id}`,
       itemId: item.id,
@@ -416,10 +423,11 @@ export function TagGroup({
   size = "md",
   tagColors,
   keepChipOrder = false,
+  keepAdding = false,
   className,
   style,
 }: TagGroupProps) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(keepAdding);
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const canAdd = !readonly && !!onAddTag;
   // Suite norm: chips and suggestions read A–Z, whatever order the caller keeps.
@@ -463,7 +471,7 @@ export function TagGroup({
           onConfirm={(idOrLabel) => {
             onAddTag(idOrLabel);
           }}
-          onCancel={closeAdd}
+          onCancel={keepAdding ? () => undefined : closeAdd}
           openedByKeyboard={openedByKeyboard}
         />
       ) : null}
