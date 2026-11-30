@@ -663,8 +663,14 @@ export function MeetWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             title={headerTitle}
             selected={selected}
-            directMessagePresence={
-              selectedDm ? (data.authorPresence?.[selectedDm.id] ?? "offline") : null
+            directMessage={
+              selectedDm
+                ? {
+                    displayName: selectedDm.displayName,
+                    username: selectedDm.id,
+                    presence: data.authorPresence?.[selectedDm.id] ?? "offline",
+                  }
+                : null
             }
             conversationOpen={conversationOpen}
             showStart={showHeaderStart}

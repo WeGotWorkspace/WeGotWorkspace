@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { meetCallLiveIcon } from "@/meet-core/src/meet-call-live-icon";
 import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import { ViewHeader } from "@/view-header/src/view-header";
-import { UserPresenceDot } from "@/user-avatar/src/user-avatar";
+import { SidebarUserAvatar } from "@/user-avatar/src/sidebar-user-avatar";
 import type { ChatAuthorPresence } from "@/lib/models/chat-types";
 import { MeetChannelKindIcon } from "@/meet-core/src/meet-channel-kind-icon";
 import { meetLabels } from "@/meet-core/src/meet-labels";
@@ -17,8 +17,12 @@ export type MeetWorkspaceHeaderProps = {
   title: string;
   /** Selected channel, or null for a DM or an ad-hoc visit. */
   selected: MeetChannel | null;
-  /** A DM is open: its presence dot is the header mark, as on its sidebar row. */
-  directMessagePresence?: ChatAuthorPresence | null;
+  /** A DM is open: the person's avatar with the online dot is the header mark, as on its sidebar row. */
+  directMessage?: {
+    displayName: string;
+    username: string;
+    presence: ChatAuthorPresence;
+  } | null;
   /** A conversation is open, so the action cluster belongs on screen. */
   conversationOpen: boolean;
   /** Start is offered only while no meeting is live here. */
@@ -42,7 +46,7 @@ export function MeetWorkspaceHeader({
   onToggleSidebar,
   title,
   selected,
-  directMessagePresence = null,
+  directMessage = null,
   conversationOpen,
   showStart,
   onStartCall,
@@ -59,8 +63,8 @@ export function MeetWorkspaceHeader({
       titlePrefix={
         selected ? (
           <HeaderKindIcon channel={selected} />
-        ) : directMessagePresence ? (
-          <UserPresenceDot presence={directMessagePresence} standalone />
+        ) : directMessage ? (
+          <SidebarUserAvatar {...directMessage} />
         ) : null
       }
       // Edit sits on the name it changes, as rename in Docs.
