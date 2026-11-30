@@ -361,7 +361,15 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
     "Alpha's availability",
   ],
   "teamAvailabilitySection": "Team availability",
-  "teamAvailabilitySelf": "You (as teammates see you)",
+  "teamAvailabilitySelf": [
+    "0 (you)",
+    "1 (you)",
+    "2 (you)",
+    "Alpha (you)",
+    "Alpha (you)",
+    "Alpha (you)",
+    "Alpha (you)",
+  ],
   "teamAvailabilityShow": [
     "Show 0's availability",
     "Show 1's availability",

@@ -311,7 +311,7 @@ export type CalendarUILabels = {
   conflictUseServer: string;
   /** Team availability sidebar and its offline notice (#1910). */
   teamAvailabilitySection: string;
-  teamAvailabilitySelf: string;
+  teamAvailabilitySelf: (displayName: string) => string;
   teamAvailabilityShow: (name: string) => string;
   teamAvailabilityHide: (name: string) => string;
   teamAvailabilityShowSelf: string;
@@ -628,7 +628,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   conflictKeepMine: workspaceLabels.sync.keepMine,
   conflictUseServer: "Use server",
   teamAvailabilitySection: "Team availability",
-  teamAvailabilitySelf: "You (as teammates see you)",
+  teamAvailabilitySelf: (displayName) => `${displayName} (you)`,
   teamAvailabilityShow: (name) => `Show ${name}'s availability`,
   teamAvailabilityHide: (name) => `Hide ${name}'s availability`,
   teamAvailabilityShowSelf: "Show your own availability",

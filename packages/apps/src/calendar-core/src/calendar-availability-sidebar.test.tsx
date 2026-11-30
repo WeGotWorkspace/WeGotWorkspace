@@ -59,7 +59,7 @@ describe("CalendarAvailabilitySidebar", () => {
       "Show Grace Hopper's availability",
     ]);
     expect(boxes.every((box) => box.getAttribute("aria-checked") === "false")).toBe(true);
-    expect(within(section).getByText("You (as teammates see you)")).toBeTruthy();
+    expect(within(section).getByText("Morgan Reed (you)")).toBeTruthy();
     expect(within(section).queryByRole("searchbox")).toBeNull();
   });
 
