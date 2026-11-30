@@ -118,6 +118,7 @@ export const liveTierSpecs = [
   "presence-offline-start",
   "presence-team-rooms",
   "projects-filter-two-apps",
+  "projects-room-reads-shared",
   "push-mesh-interval",
   "queued-write-reload",
   "rtc-idle-poll",

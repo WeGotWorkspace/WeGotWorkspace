@@ -147,4 +147,88 @@ describe("createSharedAccountRead", () => {
     expect(load).toHaveBeenCalledTimes(1);
     channel.close();
   });
+
+  describe("readForState", () => {
+    it("five readers of one push state send one request, and later ones reuse it", async () => {
+      const load = vi.fn(async () => ok({ n: 1 }));
+      const shared = make({ load, name: "state-one" });
+      await Promise.all([1, 2, 3, 4, 5].map(() => shared.readForState("S1")));
+      await shared.readForState("S1");
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it("shares the answer of a state with another page of the same browser", async () => {
+      const load = vi.fn(async () => ok({ n: 1 }));
+      await make({ load, name: "state-pages" }).readForState("S1");
+      const secondPage = make({ load, name: "state-pages" });
+      expect(await secondPage.readForState("S1")).toEqual(ok({ n: 1 }));
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads again for a newer state, even when the kept answer is young", async () => {
+      const load = vi
+        .fn<() => Promise<AccountRead>>()
+        .mockResolvedValueOnce(ok({ n: 1 }))
+        .mockResolvedValueOnce(ok({ n: 2 }));
+      const shared = make({ load, name: "state-new" });
+      expect(await shared.readForState("S1")).toEqual(ok({ n: 1 }));
+      expect(await shared.readForState("S2")).toEqual(ok({ n: 2 }));
+      expect(await shared.read()).toEqual(ok({ n: 2 }));
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not take a plain read for the answer to a push state", async () => {
+      const load = vi
+        .fn<() => Promise<AccountRead>>()
+        .mockResolvedValueOnce(ok({ n: 1 }))
+        .mockResolvedValueOnce(ok({ n: 2 }));
+      const shared = make({ load, name: "state-plain" });
+      await shared.read();
+      expect(await shared.readForState("S1")).toEqual(ok({ n: 2 }));
+    });
+
+    it("a write drops the answer of a state, in this page and the next one", async () => {
+      const load = vi
+        .fn<() => Promise<AccountRead>>()
+        .mockResolvedValueOnce(ok({ n: 1 }))
+        .mockResolvedValueOnce(ok({ n: 2 }));
+      const shared = make({ load, name: "state-write" });
+      await shared.readForState("S1");
+      shared.invalidate();
+      expect(await shared.readForState("S1")).toEqual(ok({ n: 2 }));
+      expect(await make({ load, name: "state-write" }).readForState("S1")).toEqual(ok({ n: 2 }));
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("never serves one user's answer for a state to another account", async () => {
+      let who = "alice";
+      const load = vi.fn(async () => ok({ who }));
+      const shared = make({ load, identity: () => who, name: "state-who" });
+      expect(await shared.readForState("S1")).toEqual(ok({ who: "alice" }));
+      who = "bob";
+      expect(await shared.readForState("S1")).toEqual(ok({ who: "bob" }));
+      expect(
+        await make({ load, identity: () => who, name: "state-who" }).readForState("S1"),
+      ).toEqual(ok({ who: "bob" }));
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps nothing when nobody is signed in", async () => {
+      const load = vi.fn(async () => ok({ n: 1 }));
+      const shared = make({ load, identity: () => null, name: "state-null" });
+      await shared.readForState("S1");
+      await shared.readForState("S1");
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not keep a failure under the state", async () => {
+      const load = vi
+        .fn<() => Promise<AccountRead>>()
+        .mockResolvedValueOnce({ ok: false, status: 500 })
+        .mockResolvedValueOnce(ok({ n: 1 }));
+      const shared = make({ load, name: "state-fail" });
+      expect((await shared.readForState("S1")).ok).toBe(false);
+      expect((await shared.readForState("S1")).ok).toBe(true);
+    });
+  });
 });

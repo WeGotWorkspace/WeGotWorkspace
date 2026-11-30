@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { describe, expect, it, expectTypeOf, vi } from "vitest";
 import type { Project, ProjectListResponse } from "@wgw/openapi-types/projects-types";
 import { createMockProjectOperations } from "@/lib/api/mock/projects";
 import { createWgwProjectOperations } from "@/lib/api/wgw/projects";
+import { createAccountReads } from "@/lib/api/wgw/shared-account-read";
 import type { WorkspaceProject } from "@/lib/projects/projects-store";
 
 const wgwFetch = vi.hoisted(() => vi.fn());
@@ -49,7 +51,13 @@ describe("Projects UI ↔ OpenAPI contract", () => {
         headers: { "Content-Type": "application/json" },
       }),
     );
-    expect(await createWgwProjectOperations().list()).toEqual([apiProject]);
+    const reads = createAccountReads({
+      fetch: (path) => wgwFetch(path),
+      readJson: (res) => res.json(),
+      identity: () => "ada",
+    });
+    reads.resetForTests();
+    expect(await createWgwProjectOperations(reads).list()).toEqual([apiProject]);
   });
 
   it("the mock source sends the same fields as the API", async () => {

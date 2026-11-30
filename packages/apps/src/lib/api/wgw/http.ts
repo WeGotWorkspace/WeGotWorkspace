@@ -832,7 +832,7 @@ function signedInUsername(): string | null {
   return typeof sub === "string" && sub.trim() ? sub : null;
 }
 
-/** `GET /settings/state` and `GET /me`, once per browser; see `shared-account-read.ts`. */
+/** `GET /settings/state`, `GET /me` and `GET /projects`, once per browser; see `shared-account-read.ts`. */
 const accountReads = createAccountReads({
   fetch: wgwFetch,
   readJson: wgwReadJson,
@@ -840,6 +840,9 @@ const accountReads = createAccountReads({
 });
 export const wgwSettingsStateRead = accountReads.settings;
 export const wgwMeRead = accountReads.me;
+export const wgwProjectsRead = accountReads.projects;
+/** Whose answers the shared reads keep; `null` for guests or no session. */
+export const wgwSignedInUsername = signedInUsername;
 export const wgwInvalidateAccountReads = accountReads.invalidateAll;
 
 export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
