@@ -13311,6 +13311,7 @@ export interface components {
          *       "isDefault": true,
          *       "isSubscribed": true,
          *       "subscriptionId": null,
+         *       "publicFeed": null,
          *       "scope": "personal",
          *       "groupSlug": null,
          *       "projectId": null,
@@ -13335,6 +13336,11 @@ export interface components {
             isSubscribed: boolean;
             /** @description Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed. */
             subscriptionId?: string | null;
+            /**
+             * @description Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null.
+             * @enum {string|null}
+             */
+            publicFeed?: "full" | "busy" | null;
             /**
              * @description Storage scope: personal (principals/{username}) or group (principals/groups/{slug}).
              * @enum {string}

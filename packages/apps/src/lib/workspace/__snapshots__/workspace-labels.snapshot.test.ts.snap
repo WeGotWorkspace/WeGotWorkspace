@@ -255,6 +255,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "publishCalendarTitle": "Public feed",
   "publishCalendarTurnOff": "Stop publishing this calendar",
   "publishCalendarTurnOn": "Publish this calendar",
+  "publishedCalendarBadge": "Public link",
   "recurrenceScopeAllInstances": "All events",
   "recurrenceScopeDeleteDescription": "Do you want to delete only this occurrence, this and all future events, or the entire series?",
   "recurrenceScopeDeleteTitle": "You're deleting a repeating event.",

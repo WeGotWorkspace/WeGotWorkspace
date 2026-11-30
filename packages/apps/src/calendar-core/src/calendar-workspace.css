@@ -147,10 +147,6 @@
   color: var(--color-sync-pending);
 }
 
-.calendar-workspace .calendar-sidebar-row__subscription {
-  @apply size-3.5;
-}
-
 /* Calendar color dots render at full color. */
 .calendar-workspace .calendar-sidebar-row .calendar-sidebar-dot {
   opacity: 1;

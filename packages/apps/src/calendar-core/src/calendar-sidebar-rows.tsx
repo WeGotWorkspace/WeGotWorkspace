@@ -1,4 +1,4 @@
-import { Circle, Eye, Rss } from "lucide-react";
+import { Circle, Eye, Globe, Rss } from "lucide-react";
 import {
   CollectionSidebarMark,
   CollectionSidebarRow,
@@ -63,6 +63,7 @@ export function CalendarSidebarRows({
   canUnsubscribe,
   editLabel,
   subscribedLabel,
+  publishedLabel,
   viewOnlyLabel,
   pendingCalendarIds,
   pendingSyncLabel,
@@ -77,6 +78,8 @@ export function CalendarSidebarRows({
   canUnsubscribe: boolean;
   editLabel: string;
   subscribedLabel: string;
+  /** Mark on a calendar with a public link; omitted, no mark. */
+  publishedLabel?: string;
   viewOnlyLabel: string;
   pendingCalendarIds?: ReadonlySet<string>;
   pendingSyncLabel: string;
@@ -117,6 +120,14 @@ export function CalendarSidebarRows({
                     className="calendar-sidebar-row__subscription"
                   >
                     <Rss className="size-3.5" aria-hidden />
+                  </CollectionSidebarMark>
+                ) : null}
+                {calendar.publicFeed && publishedLabel ? (
+                  <CollectionSidebarMark
+                    label={publishedLabel}
+                    className="calendar-sidebar-row__published"
+                  >
+                    <Globe className="size-3.5" aria-hidden />
                   </CollectionSidebarMark>
                 ) : null}
                 {viewOnly && !subscribed ? (

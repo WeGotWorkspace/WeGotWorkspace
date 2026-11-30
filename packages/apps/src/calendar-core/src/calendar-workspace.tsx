@@ -665,6 +665,7 @@ export function CalendarWorkspace({
     canUnsubscribe: Boolean(operations?.unsubscribeCalendar),
     editLabel: L.editCalendar,
     subscribedLabel: L.subscribedCalendarBadge,
+    publishedLabel: L.publishedCalendarBadge,
     viewOnlyLabel: L.viewOnlyCalendarBadge,
     pendingCalendarIds,
     pendingSyncLabel: L.pendingSync,

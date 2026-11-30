@@ -88,6 +88,8 @@ export type CalendarUILabels = {
   removeSharedCalendarConfirmDescription: string;
   /** Tooltip / accessible name for the subscribed-calendar sidebar mark. */
   subscribedCalendarBadge: string;
+  /** Sidebar mark on a calendar with a public feed. */
+  publishedCalendarBadge: string;
   publishCalendarTitle: string;
   publishCalendarEnabledHint: string;
   publishCalendarDisabledHint: string;
@@ -422,6 +424,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   removeSharedCalendarConfirmDescription:
     "It disappears from your list. The owner’s share is unchanged, so it can be added again later.",
   subscribedCalendarBadge: "Subscribed calendar",
+  publishedCalendarBadge: "Public link",
   publishCalendarTitle: "Public feed",
   publishCalendarEnabledHint: "Anyone with the link can subscribe. Access is view only",
   publishCalendarDisabledHint: "Turn on to publish this calendar as an ICS / webcal feed.",
