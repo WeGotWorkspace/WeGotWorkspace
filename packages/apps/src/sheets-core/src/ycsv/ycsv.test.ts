@@ -107,3 +107,11 @@ describe("workbook files", () => {
     expect(book.sheets[1]?.file.rows[0]).toEqual(["=one!a1"]);
   });
 });
+
+describe("size limit", () => {
+  it("refuses a narrow-file-times-wide-row blow-up before padding", async () => {
+    const { parse } = await import("./parse");
+    const text = `${",".repeat(100_000)}\n${"x\n".repeat(100_000)}`;
+    expect(() => parse(text)).toThrow(/cell limit/);
+  });
+});

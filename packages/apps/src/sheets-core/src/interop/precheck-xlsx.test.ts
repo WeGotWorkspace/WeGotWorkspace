@@ -2,7 +2,8 @@
 // reads it: one merge over a whole sheet, or merges that add up past the workbook limit.
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { ImportError, precheckXlsx } from "./import";
+import { ImportError, precheckXlsx, precheckZipBudget } from "./import";
+import { IMPORT_MAX_XML } from "./import-guard";
 
 function xlsx(sheets: Record<string, string[]>): ArrayBuffer {
   const files: Record<string, Uint8Array> = { "[Content_Types].xml": strToU8("<Types/>") };
@@ -14,6 +15,11 @@ function xlsx(sheets: Record<string, string[]>): ArrayBuffer {
   }
   const zip = zipSync(files);
   return zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer;
+}
+
+function zip(files: Record<string, string>): ArrayBuffer {
+  const out = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])));
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer;
 }
 
 const code = (bytes: ArrayBuffer) => {
@@ -40,5 +46,35 @@ describe("precheckXlsx", () => {
 
   it("calls bytes that are no zip unreadable", () => {
     expect(code(new TextEncoder().encode("not a zip").buffer as ArrayBuffer)).toBe("unreadable");
+  });
+
+  it("counts data validation ranges", () => {
+    const sheet =
+      '<worksheet><dataValidations><dataValidation sqref="A1:XFD1048576"/></dataValidations></worksheet>';
+    expect(code(zip({ "xl/worksheets/sheet1.xml": sheet }))).toBe("too-large");
+  });
+
+  it("reads a merge ref in single quotes, in any attribute order, with a prefix", () => {
+    const sheet = "<x:mergeCells><x:mergeCell count='1' ref = 'A1:XFD1048576'/></x:mergeCells>";
+    expect(code(zip({ "xl/worksheets/sheet1.xml": sheet }))).toBe("too-large");
+  });
+
+  it("finds worksheets under a leading slash", () => {
+    const sheet = '<mergeCell ref="A1:XFD1048576"/>';
+    expect(code(zip({ "/xl/worksheets/sheet1.xml": sheet }))).toBe("too-large");
+  });
+
+  it("counts every entry toward the inflate budget", () => {
+    const big = "a".repeat(1024 * 1024);
+    const files: Record<string, string> = {};
+    for (let i = 0; i < IMPORT_MAX_XML / (1024 * 1024) + 1; i += 1) files[`xl/other${i}.bin`] = big;
+    expect(code(zip(files))).toBe("too-large");
+  });
+
+  it("checks the inflate budget of an ODS or Numbers zip too", () => {
+    const big = "a".repeat(1024 * 1024);
+    const files: Record<string, string> = {};
+    for (let i = 0; i < IMPORT_MAX_XML / (1024 * 1024) + 1; i += 1) files[`part${i}.xml`] = big;
+    expect(() => precheckZipBudget(zip(files))).toThrow(ImportError);
   });
 });

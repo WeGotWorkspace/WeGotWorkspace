@@ -4,7 +4,7 @@ import type { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import type { TextEditorContentFormat } from "@/lib/files/text-content-format";
 import { isTextFieldsDoc, isTextFieldsEmpty } from "./docs-collab-text-fields-shape";
-import { collabShapeOf } from "./collab-document-shape";
+import { collabShapeOf, shapeHolding } from "./collab-document-shape";
 
 /** Origin of an update another tab of this browser sent over the BroadcastChannel. */
 export const BC_TAB_ORIGIN = "bc-tab";
@@ -158,7 +158,9 @@ export function isYDocEmpty(doc: Y.Doc): boolean {
   // A text-fields document has no `default` fragment, and asking must not create one.
   if (isTextFieldsDoc(doc)) return isTextFieldsEmpty(doc);
   // A registered shape (Sheets: YCSV) has no `default` fragment either.
-  const shape = collabShapeOf(doc);
+  // A `.csv` room Docs edited before Sheets took it over holds only the editor fragment: it is
+  // read the way the editor wrote it, never as an empty spreadsheet.
+  const shape = shapeHolding(collabShapeOf(doc), doc);
   if (shape) return shape.isEmpty(doc);
   return doc.getXmlFragment("default").length === 0;
 }

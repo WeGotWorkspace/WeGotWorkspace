@@ -119,6 +119,8 @@ export function useDocsCollabJoin({
   const [snapshotPreview, setSnapshotPreview] = useState<string | null>(null);
   /** Read-only while the opened document is empty and its first content is on its way (#2056). */
   const [awaitingContent, setAwaitingContent] = useState(false);
+  /** The server answered the text read and the file holds nothing (not a timeout or a failed read). */
+  const [serverTextEmpty, setServerTextEmpty] = useState(false);
   const releaseContent = useCallback(() => setAwaitingContent(false), []);
   const meshJoinInFlightRef = useRef<object | null>(null);
   /**
@@ -286,6 +288,7 @@ export function useDocsCollabJoin({
       });
       if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
+      setServerTextEmpty(!load.markdownError && load.markdown.length === 0);
       if (load.markdownError) {
         // A stale text read is not a choice screen. The snapshot still merges.
         console.warn("[docs-collab] markdown load failed", load.markdownError);
@@ -694,6 +697,7 @@ export function useDocsCollabJoin({
     joined,
     snapshotPreview,
     awaitingContent,
+    serverTextEmpty,
     join,
     teardown,
     markDocReady,

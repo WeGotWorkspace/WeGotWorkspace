@@ -180,11 +180,23 @@ function text(args: unknown[]): Scalar | undefined {
   return parts ? formatDate(parts, format) : undefined;
 }
 
+const REPT_MAX_LENGTH = 32_767;
+
+/** REPT, bounded to a cell's text length (Excel's own limit): longer is #VALUE. */
+function rept(args: unknown[]): Scalar | undefined {
+  const text = args[0] === undefined || args[0] === null ? "" : String(args[0]);
+  const times = Math.trunc(Number(args[1]));
+  if (!Number.isFinite(times) || times < 0) return "#VALUE";
+  if (text.length * times > REPT_MAX_LENGTH) return "#VALUE";
+  return text.repeat(times);
+}
+
 /** The suite's own functions: a value, or undefined for "not found / not applicable". */
 export const OWN_FUNCTIONS: Record<string, (args: unknown[]) => Scalar | undefined> = {
   XLOOKUP: xlookup,
   XMATCH: xmatch,
   HYPERLINK: hyperlink,
+  REPT: rept,
 };
 
 /** TEXT for dates and times; other formats fall through to formulajs. */

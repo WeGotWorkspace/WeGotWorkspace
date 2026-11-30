@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { collabShapeOf } from "@/lib/collab/collab-document-shape";
+import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
 import { readContentFromYDoc } from "./docs-collab-editor-surface";
 import {
   isTextFieldsDoc,
@@ -42,8 +42,12 @@ export function collabSaveBody(
 ): CollabSaveBody | null {
   if (!ydoc || holdSave?.()) return null;
   // A registered shape (Sheets: YCSV) is its own save body, like text-fields.
-  const shape = collabShapeOf(ydoc);
-  const getMd = shape ? () => shape.read(ydoc) : refs.getMarkdownRef.current;
+  // A room from before the file had a shape (a `.csv` Docs edited) saves its editor text.
+  const shape = shapeHolding(collabShapeOf(ydoc), ydoc);
+  const legacy = !shape && collabShapeOf(ydoc) !== null;
+  const getMd = shape
+    ? () => shape.read(ydoc)
+    : (refs.getMarkdownRef.current ?? (legacy ? () => readContentFromYDoc(ydoc, "text") : null));
   const override = refs.markdownOverrideRef.current;
   const textFields = isTextFieldsDoc(ydoc);
   if (!getMd && override === null && !textFields) return null;
@@ -116,7 +120,8 @@ export function pendingSignatureBody(
   getMarkdown: (() => string) | null,
 ): string | null {
   if (isTextFieldsDoc(ydoc)) return readTextFields(ydoc).description;
-  const shape = collabShapeOf(ydoc);
+  const shape = shapeHolding(collabShapeOf(ydoc), ydoc);
   if (shape) return shape.read(ydoc);
+  if (!getMarkdown && collabShapeOf(ydoc)) return readContentFromYDoc(ydoc, "text");
   return getMarkdown ? getMarkdown() : null;
 }

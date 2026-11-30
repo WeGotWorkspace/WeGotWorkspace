@@ -153,7 +153,8 @@ export function DocsApp({ apiSource }: DocsAppProps = {}) {
   });
 
   // A spreadsheet (`.ycsv`/`.csv`) is Sheets' room: Docs must not join it as editor text.
-  const sheetsFile = Boolean(filePath && isSheetsFilePath(filePath));
+  // A guest has no collab access, which Sheets needs: it stays in Docs.
+  const sheetsFile = Boolean(filePath && isSheetsFilePath(filePath)) && !isGuestSession;
   useEffect(() => {
     if (filePath && sheetsFile)
       void navigate({ to: "/sheets", search: docsSearchFromApiPath(filePath), replace: true });

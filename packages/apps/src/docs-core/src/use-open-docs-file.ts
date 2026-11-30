@@ -5,6 +5,7 @@ import {
   docsSearchFromNodeId,
   type FileAppRoute,
 } from "@/lib/files/docs-route-search";
+import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { fileAppRouteForPath } from "@/lib/files/file-home-kind";
 import {
   createDocsLocatorDeps,
@@ -50,7 +51,8 @@ export function useOpenDocsFile({
   const locator = useMemo(() => deps ?? createDocsLocatorDeps(username), [deps, username]);
   return useCallback(
     (apiPath: string, nodeId?: string) => {
-      const route = fixedRoute ?? fileAppRouteForPath(apiPath);
+      // A public-link guest has no collab access, which Sheets needs: Docs shows the text.
+      const route = fixedRoute ?? (wgwIsGuestSession() ? "/docs" : fileAppRouteForPath(apiPath));
       const openByPath = () => void navigate({ to: route, search: docsSearchFromApiPath(apiPath) });
       if (!canOpenById || holdPathLookup || !nodeId) {
         openByPath();

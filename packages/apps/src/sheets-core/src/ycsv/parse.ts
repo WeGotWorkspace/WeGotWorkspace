@@ -4,6 +4,9 @@ import { detectHeader } from "./header";
 import { splitYcsv } from "./split";
 import type { ColumnDef, YcsvFile } from "./types";
 
+/** The most cells (width × rows) one sheet may expand to; padding happens only under it. */
+export const YCSV_MAX_CELLS = 2_000_000;
+
 export function headerLooksNumeric(value: string): boolean {
   return /^-?\d+(\.\d+)?$/.test(value.trim());
 }
@@ -35,6 +38,10 @@ export function parseSheet(
     (max, row) => Math.max(max, row.length),
     Math.max(given?.length ?? 0, header.length),
   );
+
+  // Every row is padded to `width`: refuse before building anything that size.
+  if (width * Math.max(data.length, 1) > YCSV_MAX_CELLS)
+    throw new Error("YCSV: the sheet is larger than the cell limit");
 
   const columns: ColumnDef[] = [];
   const seen = new Set<string>();

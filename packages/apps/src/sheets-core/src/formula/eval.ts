@@ -1,3 +1,4 @@
+import { ALLOWED_FUNCTIONS } from "./allowed-functions";
 import * as formulajs from "@formulajs/formulajs";
 import type { Node } from "./ast";
 import {
@@ -197,6 +198,26 @@ function arithmetic(op: string, left: Value, right: Value): Value {
   return ln ** rn;
 }
 
+const ARG_LIMIT_FUNCTIONS_BOUND = 250_000;
+/** Functions that loop or build text by a number argument (dates are serials, far below the bound). */
+const BOUNDED = new Set([
+  "WORKDAY",
+  "WORKDAYINTL",
+  "NETWORKDAYS",
+  "NETWORKDAYSINTL",
+  "BASE",
+  "FIXED",
+  "DOLLAR",
+  "ROMAN",
+  "DEC2BIN",
+  "DEC2HEX",
+  "DEC2OCT",
+  "FACTDOUBLE",
+  "COMBINA",
+  "PERMUTATIONA",
+  "UNICHAR",
+]);
+
 const functions = formulajs as unknown as Record<string, (...args: unknown[]) => unknown>;
 
 function callFunction(fn: string, args: unknown[]): Value {
@@ -206,8 +227,16 @@ function callFunction(fn: string, args: unknown[]): Value {
     const text = ownText(args);
     if (text !== undefined) return text;
   }
-  const impl = functions[fn];
+  const impl = ALLOWED_FUNCTIONS.has(fn) ? functions[fn] : undefined;
   if (typeof impl !== "function") return "#NAME";
+  // A size or span argument past the cell cap is a runaway (WORKDAY over 10^15 days, BASE places).
+  if (
+    args.some(
+      (arg) =>
+        typeof arg === "number" && Math.abs(arg) > ARG_LIMIT_FUNCTIONS_BOUND && BOUNDED.has(fn),
+    )
+  )
+    return "#VALUE";
   try {
     const result = impl(...prepareArgs(fn, args));
     if (result === undefined || (typeof result === "number" && Number.isNaN(result)))

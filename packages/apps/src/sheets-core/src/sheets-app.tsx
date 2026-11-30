@@ -247,7 +247,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               canComment={myRights?.mayComment === true}
               // As Docs: locked while the rights load, so a view share never flashes editable.
               readOnly={
-                !isGuestSession &&
+                isGuestSession ||
                 (myRights ? myRights.mayEditContent !== true : Boolean(filePath && rightsLoading))
               }
               onShare={

@@ -215,3 +215,16 @@ describe("the open points of the Q1 sheet", () => {
     expect(value('=producten!Product1="PEREN"')).toBe(true);
   });
 });
+
+describe("runaway formulas", () => {
+  it("refuses a function that allocates by its argument", () => {
+    expect(value("=MUNIT(40000)")).toBe("#NAME");
+    expect(value('=REPT("x",500000000)')).toBe("#VALUE");
+    expect(value("=WORKDAY(1,1000000000000)")).toBe("#VALUE");
+  });
+
+  it("keeps REPT and the common functions", () => {
+    expect(value('=REPT("ab",3)')).toBe("ababab");
+    expect(value("=SUM(1,2)")).toBe(3);
+  });
+});

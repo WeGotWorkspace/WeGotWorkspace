@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { CollectionState } from "@/collection-state/src/collection-state";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { collabShapeIdForPath } from "@/lib/collab/collab-document-shape";
+import { loadCollabContentCodec } from "@/lib/collab/collab-content-codec";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
@@ -20,6 +21,7 @@ import {
   useDocsExternalWritePrompt,
   useDocsExternalWriteRequest,
 } from "@/text-editor-core/docs-collab/use-docs-external-write-prompt";
+import { expectsServerContent } from "@/text-editor-core/docs-collab/use-docs-collab-content-gate";
 import { type DocsCollabUrls, useDocsCollab } from "@/text-editor-core/docs-collab/use-docs-collab";
 import {
   isYcsvEmpty,
@@ -118,15 +120,33 @@ export function SheetsCollabWorkspace({
   }, [doc, onMarkdownChange]);
 
   // An empty file (Drive's "New spreadsheet", an empty upload) opens as a new spreadsheet.
-  // The seed is deterministic, so two people opening it at once build the same sheet.
+  // The seed is deterministic, so two people opening it at once build the same sheet. Only a
+  // file the server confirmed empty (or one not on the server yet) gets the template: a slow
+  // or failed read, or an offline open, leaves the grid loading, so a file that has content
+  // is never saved over with the template.
   const ready = Boolean(doc && collab.joined && !collab.awaitingContent);
+  const knownEmpty = collab.serverTextEmpty || !expectsServerContent(urls);
   const [, setSeeded] = useState(0);
   useEffect(() => {
     if (!doc || !ready || !isYcsvEmpty(doc)) return;
     const plainCsv = title.toLowerCase().endsWith(".csv");
+    // A `.csv` room Docs edited before Sheets took `.csv` over holds the editor's fragment:
+    // its text (an offline edit included) becomes the sheet.
+    if (doc.share.has("default") && doc.getXmlFragment("default").length > 0) {
+      let cancelled = false;
+      void loadCollabContentCodec().then(({ readContentFromYDoc }) => {
+        if (cancelled || !isYcsvEmpty(doc)) return;
+        seedYcsv(doc, readContentFromYDoc(doc, "text"), { origin: "seed", plainCsv });
+        setSeeded((count) => count + 1);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!knownEmpty) return;
     seedYcsv(doc, plainCsv ? "A,B,C,D,E,F\n" : NEW_SPREADSHEET_TEXT, { origin: "seed" });
     setSeeded((count) => count + 1);
-  }, [doc, ready, title]);
+  }, [doc, knownEmpty, ready, title]);
 
   const commentAuthor = useMemo(
     () => ({ id: session.user.username || userName, name: userName }),
