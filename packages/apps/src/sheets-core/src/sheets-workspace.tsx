@@ -316,7 +316,8 @@ export function SheetsWorkspace({
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
     if (patch.header === undefined) return;
-    if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) showAction(labels.headerRowFormula);
+    // Refused (row 1 has a formula): nothing changed, so no Undo on the toast.
+    if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) toast.show(labels.headerRowFormula);
     else showAction(patch.header ? labels.headerRowOn : labels.headerRowOff);
   };
 

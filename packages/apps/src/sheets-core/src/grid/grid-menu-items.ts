@@ -1,6 +1,12 @@
 // The context menu's items for a cell, row or column selection. No hooks: a plain builder.
 import { type MenuItem } from "./context-menu";
-import { firstRowToNames, hasColumnNames, namesToFirstRow, setFrozenRows } from "./grid-ops";
+import {
+  firstRowHasFormula,
+  firstRowToNames,
+  hasColumnNames,
+  namesToFirstRow,
+  setFrozenRows,
+} from "./grid-ops";
 import { lastRange } from "./selection";
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
@@ -318,18 +324,20 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     );
   }
   // #2491: the column names row and data row 1 trade places (YCSV `header`).
-  if (kind === "row" && range.r1 === 0 && range.r2 === 0 && !hasColumnNames(sheet))
+  if (kind === "row" && range.r1 === 0 && range.r2 === 0 && !hasColumnNames(sheet)) {
+    // A formula in row 1 would be lost: the item says why it is off (no toast with Undo).
+    const formula = firstRowHasFormula(sheet);
     items.push("sep", {
       id: "row-to-names",
-      label: "Use row 1 as column names",
+      label: formula
+        ? "Use row 1 as column names (row 1 has a formula)"
+        : "Use row 1 as column names",
+      disabled: formula,
       onSelect: () => {
-        act(
-          firstRowToNames(sheet)
-            ? "Row 1 is now the column names"
-            : "Row 1 has a formula. Replace it with its value first",
-        );
+        if (firstRowToNames(sheet)) act("Row 1 is now the column names");
       },
     });
+  }
   if (kind === "col" && hasColumnNames(sheet))
     items.push("sep", {
       id: "names-to-row",

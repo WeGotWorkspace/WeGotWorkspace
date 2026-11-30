@@ -22,6 +22,7 @@ export {
   type SheetRef,
 } from "../model/ops";
 export {
+  firstRowHasFormula,
   firstRowToNames,
   hasColumnNames,
   namesToFirstRow,
