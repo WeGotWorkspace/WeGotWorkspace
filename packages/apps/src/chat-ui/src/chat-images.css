@@ -32,13 +32,13 @@
 }
 
 .chat-composer-images__item[data-status="failed"] {
-  background-color: color-mix(in oklab, var(--destructive, #dc2626) 18%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--destructive, #dc2626) 55%, transparent);
+  background-color: color-mix(in oklab, var(--destructive) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--destructive) 55%, transparent);
 }
 
 .chat-composer-images__retry .chat-composer-images__failed-icon {
   @apply size-6;
-  color: var(--destructive, #dc2626);
+  color: var(--destructive);
 }
 
 .chat-composer-images__retry .chat-composer-images__retry-icon {
@@ -57,7 +57,7 @@
 
 .chat-composer-images__remove {
   @apply absolute end-1 top-1 flex size-5 items-center justify-center rounded-full;
-  color: var(--workspace-background, #fff);
+  color: var(--workspace-background);
   background-color: color-mix(in oklab, var(--workspace-foreground) 70%, transparent);
 }
 
@@ -116,8 +116,8 @@
 
 .chat-message-images__zoom {
   @apply pointer-events-none absolute end-2 top-2 flex size-7 items-center justify-center rounded-full opacity-0;
-  color: #fff;
-  background-color: rgb(0 0 0 / 0.55);
+  color: white;
+  background-color: color-mix(in oklab, black 55%, transparent);
   transition: opacity 160ms ease;
 }
 
@@ -160,8 +160,8 @@
 
 .chat-message-images__more {
   @apply absolute inset-0 flex items-center justify-center text-xl font-semibold;
-  color: #fff;
-  background-color: rgb(0 0 0 / 0.45);
+  color: white;
+  background-color: color-mix(in oklab, black 45%, transparent);
 }
 
 .chat-message-images__unavailable {
@@ -196,8 +196,8 @@
 
 .chat-image-viewer__count {
   @apply absolute start-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-medium tabular-nums;
-  color: #fff;
-  background-color: rgb(255 255 255 / 0.18);
+  color: white;
+  background-color: color-mix(in oklab, white 18%, transparent);
 }
 
 /* The backdrop is always near-black: a light disc with a white icon stands out on it. */
@@ -206,13 +206,13 @@
   inset-block-start: 1rem;
   inset-inline-end: 1rem;
   border: 0;
-  color: #fff;
-  background-color: rgb(255 255 255 / 0.18);
+  color: white;
+  background-color: color-mix(in oklab, white 18%, transparent);
 }
 
 .chat-image-viewer > .dialog-close-button:hover {
-  color: #fff;
-  background-color: rgb(255 255 255 / 0.32);
+  color: white;
+  background-color: color-mix(in oklab, white 32%, transparent);
 }
 
 .chat-image-viewer > .dialog-close-button svg {
@@ -231,26 +231,26 @@
 
 .chat-image-viewer__loading {
   @apply size-40 animate-pulse rounded-lg;
-  background-color: rgb(255 255 255 / 0.12);
+  background-color: color-mix(in oklab, white 12%, transparent);
 }
 
 .chat-image-viewer__unavailable {
   @apply rounded-md px-4 py-3 text-sm;
-  color: #fff;
-  background-color: rgb(0 0 0 / 0.6);
+  color: white;
+  background-color: color-mix(in oklab, black 60%, transparent);
 }
 
 /* Prev/next ride on the picture's edges, styled like Close. */
 .chat-image-viewer__nav {
   @apply absolute top-1/2 size-10 -translate-y-1/2 rounded-full;
   border: 0;
-  color: #fff;
-  background-color: rgb(255 255 255 / 0.18);
+  color: white;
+  background-color: color-mix(in oklab, white 18%, transparent);
 }
 
 .chat-image-viewer__nav:hover {
-  color: #fff;
-  background-color: rgb(255 255 255 / 0.32);
+  color: white;
+  background-color: color-mix(in oklab, white 32%, transparent);
 }
 
 .chat-image-viewer__nav--prev {
