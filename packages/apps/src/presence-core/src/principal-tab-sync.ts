@@ -76,6 +76,12 @@ export type PrincipalTabSyncHandlers = {
   }) => void;
   onEnvelopeFromLeader: (msg: { peerId: string; envelope: PresenceEnvelope }) => void;
   onRosterFromLeader: (snapshot: PrincipalRosterSnapshot) => void;
+  /**
+   * Leader only: a tab this leader did not know yet pinged. The leader publishes
+   * its roster only on change, so without a fresh copy a new follower has no
+   * roster, and Docs/Sheets wait for one before joining their own mesh.
+   */
+  onNewFollower?: () => void;
   /** Pagehide on the tab that owns the principal session. Followers must not leave. */
   onOwnerPageHide?: () => void;
 };
@@ -356,6 +362,9 @@ export class PrincipalTabCoordinator {
         data.isLeader === true,
       );
       this.runElection();
+      if (!wasKnown && data.tabId !== this.tabId && this.isLeader) {
+        this.handlers.onNewFollower?.();
+      }
       return;
     }
 

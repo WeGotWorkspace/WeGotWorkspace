@@ -81,6 +81,7 @@ function handlers() {
     onEnvelopeFromFollower: vi.fn(),
     onEnvelopeFromLeader: vi.fn(),
     onRosterFromLeader: vi.fn(),
+    onNewFollower: vi.fn(),
     onOwnerPageHide: undefined as (() => void) | undefined,
   };
 }
@@ -350,6 +351,23 @@ describe("PrincipalTabCoordinator", () => {
       selfPeerId: "peer-self",
     });
     expect(a.onEnvelopeFromLeader).not.toHaveBeenCalled();
+  });
+
+  it("tells the leader once when a new tab appears", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    leaderA.start();
+    advanceElectionGrace();
+    expect(leaderA.meshLeader).toBe(true);
+    expect(a.onNewFollower).not.toHaveBeenCalled();
+
+    new PrincipalTabCoordinator(b, "tab-b").start();
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 2);
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+    expect(b.onNewFollower).not.toHaveBeenCalled();
   });
 
   it("passes the leader's targetPeerIds through to followers", () => {
