@@ -125,6 +125,8 @@ export type SheetsWorkspaceProps = {
   onRename?: () => void;
   /** Header, before the actions: who else is here (the collab presence chrome). */
   headerLeading?: ReactNode;
+  /** After the title and its rename pencil: the Team's avatar stack. */
+  headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
@@ -179,6 +181,7 @@ export function SheetsWorkspace({
   title: fileTitle,
   onRename,
   headerLeading,
+  headerPeople,
   onShare,
   footerTags,
   footerEnd,
@@ -573,16 +576,19 @@ export function SheetsWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             // Rename sits on the name it changes, as in Docs.
             titleSuffix={
-              readOnly ? undefined : (
-                <IconButton
-                  label={labels.renameSpreadsheet}
-                  icon={<Pencil />}
-                  size="sm"
-                  variant="outline"
-                  className="sheets-workspace__rename"
-                  onClick={onRename ?? (() => setRenameDraft(title))}
-                />
-              )
+              <>
+                {readOnly ? null : (
+                  <IconButton
+                    label={labels.renameSpreadsheet}
+                    icon={<Pencil />}
+                    size="sm"
+                    variant="outline"
+                    className="sheets-workspace__rename"
+                    onClick={onRename ?? (() => setRenameDraft(title))}
+                  />
+                )}
+                {headerPeople}
+              </>
             }
             actions={
               <>

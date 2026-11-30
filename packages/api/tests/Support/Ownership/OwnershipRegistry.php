@@ -107,7 +107,7 @@ final class OwnershipRegistry
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin; anyone else gets the 404 of an unknown Team.',
+                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
             ];
         }
         foreach ([

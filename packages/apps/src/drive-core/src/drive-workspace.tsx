@@ -1,3 +1,5 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
 import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
 import { FileTypeGroupIcon, driveFileTypeLabel } from "@/drive-core/src/drive-file-type-filter";
 import { FILE_TYPE_GROUPS } from "@/lib/files/file-type-groups";
@@ -647,7 +649,10 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
     typeFilter,
     toggleTypeFilter,
     clearTypeFilter,
+    currentUsername,
   } = controller;
+  // A Team drive or Project folder shows who has access through its Team.
+  const teamSlug = view.type === "folder" ? teamSlugFromPath(view.path) : null;
 
   // The folder path lives in the header: parent folders lead, the open folder is the title.
   const searching = searchQuery.trim() !== "";
@@ -675,6 +680,7 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
           </span>
         ) : undefined
       }
+      titleSuffix={<TeamMembersStack teamSlug={teamSlug} selfUsername={currentUsername} />}
       searchPlaceholder={labels.searchPlaceholder}
       searchValue={searchQuery}
       onSearchInput={setSearchQuery}

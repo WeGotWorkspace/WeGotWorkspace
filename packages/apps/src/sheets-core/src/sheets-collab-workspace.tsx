@@ -1,3 +1,5 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
 import { useEffect, useMemo, useState } from "react";
 import * as Y from "yjs";
 import { CollectionState } from "@/collection-state/src/collection-state";
@@ -46,6 +48,8 @@ export type SheetsCollabWorkspaceProps = {
   userName: string;
   /** The file name in the header. */
   title: string;
+  /** The file's Drive path: a Team's file shows who has access through the Team. */
+  apiPath?: string;
   /** Room and endpoints of the Drive file (Docs' `buildDocsEditorUrls`). */
   urls: DocsCollabUrls;
   wire: DocsCollabWireOperations;
@@ -74,6 +78,7 @@ export type SheetsCollabWorkspaceProps = {
 export function SheetsCollabWorkspace({
   session,
   userName,
+  apiPath,
   title,
   urls,
   wire,
@@ -246,6 +251,12 @@ export function SheetsCollabWorkspace({
         // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
         autoFocus
         defaultSettingsOpen={false}
+        headerPeople={
+          <TeamMembersStack
+            teamSlug={teamSlugFromPath(apiPath)}
+            selfUsername={session.user.username}
+          />
+        }
         headerLeading={
           <DocsCollabPresenceChrome
             variant="header"

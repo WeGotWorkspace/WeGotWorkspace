@@ -1,6 +1,5 @@
 import type { UserAvatarPresence } from "@/lib/models/user-presence";
-import { UserAvatar } from "@/user-avatar/src/user-avatar";
-import { avatarColorForUserId } from "@/user-avatar/src/user-avatar-color";
+import { PersonAvatar } from "@/user-avatar/src/person-avatar";
 import "@/user-avatar/src/sidebar-user-avatar.css";
 
 export type SidebarUserAvatarProps = {
@@ -16,13 +15,10 @@ export function SidebarUserAvatar({ displayName, username, presence }: SidebarUs
   return (
     // Decorative: the row's label is the name; the initials would only repeat it.
     <span aria-hidden className="contents">
-      <UserAvatar
-        compact
-        size="xs"
+      <PersonAvatar
         className="sidebar-user-avatar"
         displayName={displayName}
-        ariaLabel={displayName}
-        color={avatarColorForUserId(`u:${username.toLowerCase()}`)}
+        username={username}
         presence={presence}
       />
     </span>

@@ -1,3 +1,5 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { Pencil } from "lucide-react";
@@ -649,30 +651,38 @@ function DocsCollabWorkspaceInner({
               onToggleSidebar={() => setSidebarOpen((open) => !open)}
               // Rename sits on the name it changes (same pencil as the non-collab header).
               titleSuffix={
-                onRename && permissions.editable ? (
-                  <IconButton
-                    label={labels.rename}
-                    icon={<Pencil />}
-                    size="sm"
-                    variant="outline"
-                    className="docs-workspace__rename"
-                    onClick={onRename}
+                <>
+                  {onRename && permissions.editable ? (
+                    <IconButton
+                      label={labels.rename}
+                      icon={<Pencil />}
+                      size="sm"
+                      variant="outline"
+                      className="docs-workspace__rename"
+                      onClick={onRename}
+                    />
+                  ) : null}
+                  <TeamMembersStack
+                    teamSlug={teamSlugFromPath(docApiPath)}
+                    selfUsername={driveUsername}
                   />
-                ) : undefined
+                </>
               }
               actions={
                 <DocsHeaderActions
                   leading={
-                    collabSession ? (
-                      <DocsCollabPresenceChrome
-                        variant="header"
-                        className="docs-workspace__header-presence"
-                        localUser={{ displayName: collabSession.user.name }}
-                        peers={presencePeers}
-                        connectingPeers={connectingPeers}
-                        warningPeers={warningPeers}
-                      />
-                    ) : undefined
+                    <>
+                      {collabSession ? (
+                        <DocsCollabPresenceChrome
+                          variant="header"
+                          className="docs-workspace__header-presence"
+                          localUser={{ displayName: collabSession.user.name }}
+                          peers={presencePeers}
+                          connectingPeers={connectingPeers}
+                          warningPeers={warningPeers}
+                        />
+                      ) : null}
+                    </>
                   }
                   trailing={
                     permissions.editable ? (

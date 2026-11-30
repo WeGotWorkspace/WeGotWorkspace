@@ -1,3 +1,5 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
 import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
 import { extensionFromFileName } from "@/lib/files/file-name-utils";
 import { ChevronRight, FileSpreadsheet, FileText, Files } from "lucide-react";
@@ -538,6 +540,12 @@ export function DocsHomeWorkspace({
             labels={labels}
             title={headerTitle}
             isItemDisabled={allFiles ? isOtherFile : undefined}
+            headerPeople={
+              <TeamMembersStack
+                teamSlug={view.type === "drive" ? teamSlugFromPath(view.pathPrefix) : null}
+                selfUsername={session.user.username}
+              />
+            }
             headerFilter={
               <FileTypeFilter
                 label={labels.homeTypeFilter}

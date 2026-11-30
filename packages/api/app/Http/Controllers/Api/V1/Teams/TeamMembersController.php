@@ -11,7 +11,8 @@ use Illuminate\Http\Request;
 
 /**
  * Member management for a team admin of the Team, or an organization admin (#2278).
- * Every action answers a Team the caller may not manage like an unknown Team.
+ * Every write and the candidate search answer a Team the caller may not manage like an
+ * unknown Team. The member list is also open to every member of the Team, with names only.
  */
 final class TeamMembersController
 {

@@ -9674,7 +9674,7 @@ export interface paths {
         };
         /**
          * List a Team's members
-         * @description Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
          */
         get: {
             parameters: {
@@ -15387,13 +15387,14 @@ export interface components {
             /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
             password: string;
         };
-        /** @description A member of a Team, as its team admins and organization admins see them. */
+        /** @description A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin). */
         TeamMember: {
             username: string;
             displayName: string;
-            /** @description Empty when the account has no address. */
-            email: string;
-            isTeamAdmin: boolean;
+            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
+            email?: string;
+            /** @description Only for who may manage the Team's members. */
+            isTeamAdmin?: boolean;
         };
         TeamMemberListResponse: {
             list: components["schemas"]["TeamMember"][];

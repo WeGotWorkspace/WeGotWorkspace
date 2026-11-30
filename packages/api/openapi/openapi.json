@@ -8099,7 +8099,7 @@
           "Teams"
         ],
         "summary": "List a Team's members",
-        "description": "Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
+        "description": "Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.",
         "security": [
           {
             "bearerAuth": []

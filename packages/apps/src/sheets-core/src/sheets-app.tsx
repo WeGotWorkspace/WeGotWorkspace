@@ -238,6 +238,7 @@ export function SheetsApp({ apiSource }: DocsAppProps = {}) {
               key={collabUrls.room}
               session={session}
               userName={userName}
+              apiPath={filePath}
               title={fileName}
               urls={collabUrls}
               wire={wire}

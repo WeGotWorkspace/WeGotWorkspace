@@ -48,6 +48,8 @@ export type DocsHomePaneProps = {
   titlePrefix?: ReactNode;
   /** Before the view switch: the file type filter. */
   headerFilter?: ReactNode;
+  /** After the title (the Team's avatar stack in a Team drive). */
+  headerPeople?: ReactNode;
   /** Rows shown greyed and not opened (other files with All files on). */
   isItemDisabled?: (file: DriveFile) => boolean;
   /** Empty-state copy; defaults to `labels.homeEmpty`. */
@@ -138,6 +140,7 @@ export function DocsHomePane({
   title,
   titlePrefix,
   headerFilter,
+  headerPeople,
   isItemDisabled,
   emptyMessage,
   emptyIcon,
@@ -396,6 +399,7 @@ export function DocsHomePane({
         <ViewHeader
           title={title ?? labels.homeTitle}
           titlePrefix={titlePrefix}
+          titleSuffix={headerPeople}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           searchPlaceholder={searchEnabled ? labels.homeSearchPlaceholder : undefined}

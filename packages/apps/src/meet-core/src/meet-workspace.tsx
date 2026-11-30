@@ -663,6 +663,7 @@ export function MeetWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             title={headerTitle}
             selected={selected}
+            selfUsername={session.user.username}
             directMessage={
               selectedDm
                 ? {

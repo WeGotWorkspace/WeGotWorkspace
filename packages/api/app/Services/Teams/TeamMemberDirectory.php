@@ -18,9 +18,10 @@ use Illuminate\Support\Facades\RateLimiter;
  * Members of one Team, and the users a team admin may add to it (#2278).
  *
  * {@see candidates()} is the one place where the team-admin role shows someone a user
- * outside their Teams: name, username and email, nothing else. Every method checks
- * {@see TeamRoles::mayManageMembers()} itself, and answers a Team the caller may not
- * manage exactly like a Team that does not exist.
+ * outside their Teams: name, username and email, nothing else. Every write and the
+ * candidate search check {@see TeamRoles::mayManageMembers()} itself, and answer a Team the
+ * caller may not manage exactly like a Team that does not exist. {@see members()} is also
+ * open to every member of the Team, with names only (the app headers show who has access).
  */
 final class TeamMemberDirectory
 {
@@ -39,10 +40,16 @@ final class TeamMemberDirectory
     ) {}
 
     /**
-     * @return list<array{username: string, displayName: string, email: string, isTeamAdmin: bool}>
+     * The Team's members. Who may manage them gets the full rows; a plain member of the
+     * Team gets username and display name only. Anyone else: the 404 of an unknown Team.
+     *
+     * @return list<array{username: string, displayName: string, email?: string, isTeamAdmin?: bool}>
      */
     public function members(string $viewer, string $groupSlug): array
     {
+        if (! $this->roles->mayManageMembers($viewer, $groupSlug)) {
+            return $this->membersForMember($viewer, $groupSlug);
+        }
         $groupUri = $this->manageableTeamUri($viewer, $groupSlug);
         $admins = $this->roles->teamAdminsOf($groupSlug);
 
@@ -52,6 +59,25 @@ final class TeamMemberDirectory
         }
 
         return $out;
+    }
+
+    /**
+     * Names only, for a member of the Team who may not manage it.
+     *
+     * @return list<array{username: string, displayName: string}>
+     */
+    private function membersForMember(string $viewer, string $groupSlug): array
+    {
+        $groupUri = AdminConstants::GROUP_PREFIX.$groupSlug;
+        $memberUris = $this->groups->memberPrincipalUris($groupUri);
+        if (! in_array('principals/'.TeamMembershipReader::normalise($viewer), $memberUris, true)) {
+            throw new ApiHttpException(404, 'Team not found.', 'not_found');
+        }
+
+        return array_map(
+            static fn (array $user): array => ['username' => $user['username'], 'displayName' => $user['displayName']],
+            $this->accountPrincipals($memberUris),
+        );
     }
 
     public function setMembership(string $viewer, string $groupSlug, string $username, bool $member): void
