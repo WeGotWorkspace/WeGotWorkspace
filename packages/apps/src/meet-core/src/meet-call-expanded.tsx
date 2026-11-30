@@ -196,7 +196,11 @@ export function MeetCallExpanded({
       />
     );
   };
-  const peerTiles = [self, ...shownRemotes].map((peer) => (
+  // A presenter's small tile leads the filmstrip, so it stays in view on a phone.
+  const stripOrder = presenter
+    ? [presenter, self, ...shownRemotes.filter((peer) => peer.id !== presenter.id)]
+    : [self, ...shownRemotes];
+  const peerTiles = stripOrder.map((peer) => (
     <li key={peer.id} className="meet-call-stage__grid-item">
       {renderPeerTile(peer)}
     </li>
