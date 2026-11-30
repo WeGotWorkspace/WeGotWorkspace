@@ -1,22 +1,25 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Tag as TagIcon } from "lucide-react";
 import { useAppToast } from "@/hooks/use-app-toast";
+import type { QueueMutation } from "@/hooks/use-queued-mutation";
 import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import { mayWriteTags } from "@/drive-core/src/use-drive-tags";
-import { tagsAfterDelta } from "@/lib/tags/tag-delta";
-import { useFileTreeTags } from "@/lib/files/tree-view/use-file-tree-tags";
-import type { FileTreeEntryFilter } from "@/lib/files/tree-view/tree-view-predicates";
-import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
+import { useTagChanges } from "@/drive-core/src/use-tag-changes";
+import { useTagDialog } from "@/drive-core/src/use-tag-dialog";
+import { normalizeApiVirtualPath } from "@/lib/files/drive-path-utils";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import { normalizeApiVirtualPath } from "@/lib/files/drive-path-utils";
+import { useFileTreeTags } from "@/lib/files/tree-view/use-file-tree-tags";
+import type { FileTreeEntryFilter } from "@/lib/files/tree-view/tree-view-predicates";
 
 type UseDocsTagEditorArgs = {
   operations?: DriveAPIOperations;
-  /** The rows on screen: the dialog reads its item's tags from here, so chips follow each write. */
+  /** The rows on screen: the dialog reads its items' tags from here, so chips follow each write. */
   files: readonly DriveFile[];
   inTrash: boolean;
+  /** The Docs undo queue: tag edits go through it, so each has a toast with Undo (and Cmd+Z). */
+  queueMutation?: QueueMutation;
   /** For the tags offered while typing: the signed-in user and what Docs lists. */
   username: string;
   entryFilter?: FileTreeEntryFilter;
@@ -27,23 +30,25 @@ type UseDocsTagEditorArgs = {
   };
 };
 
+const pathOf = (row: DriveFile) => normalizeApiVirtualPath(row.apiPath ?? "");
+
 /**
- * Docs has no details panel, so tags are edited from a "Tags" action in the row menu
- * (#2402). The write goes through Drive's operations (online or queued offline); the list
- * re-reads the file tree, so the chips in the row and the dialog follow.
+ * Tags in Docs and Sheets (#2402): a "Tags" action in the row menu and in the selection bar.
+ * The change, undo and dialog logic is shared with Drive ({@link useTagChanges},
+ * {@link useTagDialog}); this adds how Docs lists rows and shows new tags (overrides over its
+ * tree-read rows).
  */
 export function useDocsTagEditor({
   operations,
   files,
   inTrash,
+  queueMutation,
   username,
   entryFilter,
   overrides,
 }: UseDocsTagEditorArgs) {
   const { showError } = useAppToast();
-  const [openId, setOpenId] = useState<string | null>(null);
   const setTags = operations?.setTags;
-  const setTagsBulk = operations?.setTagsBulk;
 
   const canEdit = useCallback(
     (file: DriveFile) =>
@@ -54,6 +59,32 @@ export function useDocsTagEditor({
     [inTrash, setTags],
   );
 
+  // New tags show over the rows at once; taking them back sets the old tags until the list catches up.
+  const show = useCallback(
+    (tagsById: ReadonlyMap<string, readonly string[]>) => {
+      const before = new Map(
+        files.filter((row) => tagsById.has(row.id)).map((row) => [row.id, row.tags]),
+      );
+      overrides?.set(tagsById);
+      return () => overrides?.set(before);
+    },
+    [files, overrides],
+  );
+  const change = useTagChanges({
+    setTags,
+    setTagsBulk: operations?.setTagsBulk,
+    queueMutation,
+    pathOf,
+    show,
+    showError,
+  });
+
+  const filesById = useMemo(() => new Map(files.map((row) => [row.id, row])), [files]);
+  const fileById = useCallback((id: string) => filesById.get(id), [filesById]);
+  // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
+  const suggestions = useFileTreeTags(username, entryFilter);
+  const { openFor, dialog } = useTagDialog({ fileById, canEdit, change, suggestions });
+
   const actionsFor = useCallback(
     (file: DriveFile): DriveFileMenuAction[] =>
       canEdit(file)
@@ -62,111 +93,19 @@ export function useDocsTagEditor({
               id: "tags",
               label: driveLabels.detailTags,
               icon: <TagIcon />,
-              onClick: () => setOpenId(file.id),
+              onClick: () => openFor([file.id]),
             },
           ]
         : [],
-    [canEdit],
+    [canEdit, openFor],
   );
-
-  const file = openId ? (files.find((row) => row.id === openId) ?? null) : null;
-
-  const write = useCallback(
-    async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
-      if (!file?.apiPath || !setTags) return;
-      const id = file.id;
-      overrides?.set(new Map([[id, tagsAfterDelta(file.tags, delta)]]));
-      try {
-        await setTags({ path: normalizeApiVirtualPath(file.apiPath), ...delta });
-      } catch (error) {
-        overrides?.clear([id]);
-        showError(error instanceof Error ? error.message : String(error));
-        // The dialog's Unsaved tag shows it too.
-        throw error;
-      }
-    },
-    [file, overrides, setTags, showError],
-  );
-
-  // Bulk (#2402): the selection bar's Tag action. Each edit is written to every item the
-  // person may tag, one after the other; a failure is shown and the rest still go out.
-  const [bulkIds, setBulkIds] = useState<readonly string[] | null>(null);
-  const bulk = useMemo(
-    () =>
-      bulkTagSelection(
-        (bulkIds ?? []).flatMap((id) => files.find((row) => row.id === id) ?? []),
-        canEdit,
-      ),
-    [bulkIds, canEdit, files],
-  );
-  const writeBulk = useCallback(
-    async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
-      if (!setTags) return;
-      const targets = bulk.writable.filter((row) => row.apiPath);
-      // The chips follow the click; a failed write takes its items' override back.
-      overrides?.set(new Map(targets.map((row) => [row.id, tagsAfterDelta(row.tags, delta)])));
-      const failed = (ids: readonly string[], error: unknown) => {
-        overrides?.clear(ids);
-        showError(error instanceof Error ? error.message : String(error));
-      };
-      if (setTagsBulk && targets.length > 1) {
-        // One request for the whole selection, not one per item.
-        try {
-          await setTagsBulk({
-            items: targets.map((row) => ({
-              path: normalizeApiVirtualPath(row.apiPath ?? ""),
-              nodeId: row.nodeId,
-            })),
-            ...delta,
-          });
-        } catch (error) {
-          failed(
-            targets.map((row) => row.id),
-            error,
-          );
-          throw error;
-        }
-        return;
-      }
-      for (const row of targets) {
-        try {
-          await setTags({ path: normalizeApiVirtualPath(row.apiPath ?? ""), ...delta });
-        } catch (error) {
-          failed([row.id], error);
-          throw error;
-        }
-      }
-    },
-    [bulk.writable, overrides, setTags, setTagsBulk, showError],
-  );
-
-  // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
-  const suggestions = useFileTreeTags(username, entryFilter);
-
-  const bulkDialog = {
-    open: bulkIds !== null && bulk.writable.length > 0,
-    count: bulk.writable.length,
-    skipped: bulk.skipped,
-    tags: bulk.tags,
-    suggestions,
-    onAdd: (tag: string) => writeBulk({ tagsAdd: [tag] }),
-    onRemove: (tag: string) => writeBulk({ tagsRemove: [tag] }),
-    onClose: () => setBulkIds(null),
-  };
 
   return {
     /** The selection bar offers Tag only where tags can be written. */
     bulkEnabled: Boolean(setTags) && !inTrash,
-    openBulk: (ids: readonly string[]) => setBulkIds(ids),
-    bulkDialog,
+    openBulk: openFor,
     actionsFor,
-    dialog: {
-      open: file !== null,
-      tags: file?.tags ?? [],
-      suggestions,
-      onAdd: (tag: string) => write({ tagsAdd: [tag] }),
-      onRemove: (tag: string) => write({ tagsRemove: [tag] }),
-      onClose: () => setOpenId(null),
-    },
+    /** One dialog for an item or a selection (count 1 reads as the plain dialog). */
+    dialog,
   };
 }

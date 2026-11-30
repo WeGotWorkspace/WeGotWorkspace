@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
+import type { QueueMutation } from "@/hooks/use-queued-mutation";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
 
@@ -47,9 +48,15 @@ describe("useDocsTagEditor (#2402)", () => {
     expect(result.current.dialog.tags).toEqual(["client-a"]);
 
     await act(async () => result.current.dialog.onAdd("review"));
-    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsAdd: ["review"] });
+    expect(setTags).toHaveBeenCalledWith(
+      { path: "/users/ada/a.md", tagsAdd: ["review"] },
+      expect.anything(),
+    );
     await act(async () => result.current.dialog.onRemove("client-a"));
-    expect(setTags).toHaveBeenLastCalledWith({ path: "/users/ada/a.md", tagsRemove: ["client-a"] });
+    expect(setTags).toHaveBeenLastCalledWith(
+      { path: "/users/ada/a.md", tagsRemove: ["client-a"] },
+      expect.anything(),
+    );
   });
 
   it("offers nothing in Trash, without setTags, or for a view-level item", () => {
@@ -87,12 +94,50 @@ describe("useDocsTagEditor (#2402)", () => {
     expect(result.current.bulkEnabled).toBe(true);
 
     act(() => result.current.openBulk(["a", "b", "ro"]));
-    expect(result.current.bulkDialog).toMatchObject({ open: true, count: 2, skipped: 1 });
-    expect(result.current.bulkDialog.tags).toEqual(["client-a"]);
+    expect(result.current.dialog).toMatchObject({ open: true, count: 2, skipped: 1 });
+    expect(result.current.dialog.tags).toEqual(["client-a"]);
 
-    await act(async () => result.current.bulkDialog.onAdd("review"));
+    await act(async () => result.current.dialog.onAdd("review"));
     expect(setTags).toHaveBeenCalledTimes(2);
-    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsAdd: ["review"] });
-    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/b.md", tagsAdd: ["review"] });
+    expect(setTags).toHaveBeenCalledWith(
+      { path: "/users/ada/a.md", tagsAdd: ["review"] },
+      expect.anything(),
+    );
+    expect(setTags).toHaveBeenCalledWith(
+      { path: "/users/ada/b.md", tagsAdd: ["review"] },
+      expect.anything(),
+    );
+  });
+
+  it("goes through the undo queue and Undo takes back only the items that landed", async () => {
+    const setTags = vi.fn(async () => []);
+    const operations = { setTags } as unknown as DriveAPIOperations;
+    const row = file();
+    let queued: Parameters<QueueMutation>[0] | null = null;
+    const queueMutation: QueueMutation = (args) => {
+      queued = args;
+    };
+    const { result } = renderHook(() =>
+      useDocsTagEditor({ operations, files: [row], inTrash: false, username: "", queueMutation }),
+    );
+    act(() => result.current.actionsFor(row)[0]?.onClick?.());
+
+    void result.current.dialog.onAdd("review");
+    expect(queued).not.toBeNull();
+    expect(setTags).not.toHaveBeenCalled();
+
+    const marked: string[] = [];
+    await act(async () => {
+      await (
+        queued as unknown as { execute: (s: AbortSignal, m: (k: string) => void) => Promise<void> }
+      ).execute(new AbortController().signal, (key) => marked.push(key));
+    });
+    expect(marked).toEqual(["/users/ada/a.md"]);
+
+    setTags.mockClear();
+    await (
+      queued as unknown as { revert: (c: ReadonlySet<string> | null) => Promise<void> }
+    ).revert(new Set(["/users/ada/a.md"]));
+    expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsRemove: ["review"] });
   });
 });

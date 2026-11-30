@@ -37,7 +37,7 @@ import { DocsHomeModals } from "@/docs-core/src/docs-home-modals";
 import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
 import { useTagOverrides } from "@/docs-core/src/use-tag-overrides";
 import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
-import { driveBulkTagDialogLabels, driveTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
+import { driveBulkTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
 import { DocsSidebarTags } from "@/docs-core/src/docs-sidebar-tags";
 import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
@@ -413,6 +413,7 @@ export function DocsHomeWorkspace({
     operations: paneOperations,
     files,
     inTrash: isTrashView,
+    queueMutation: actions.queueMutation,
     username: wgwIsGuestSession() ? "" : username,
     entryFilter: config.entryFilter,
     overrides: tagOverrides,
@@ -539,12 +540,7 @@ export function DocsHomeWorkspace({
       {saveAsMarkdown.dialogs}
       <TagEditDialog
         {...tagEditor.dialog}
-        labels={driveTagDialogLabels}
-        surfaceClassName="docs-dialog-surface"
-      />
-      <TagEditDialog
-        {...tagEditor.bulkDialog}
-        labels={driveBulkTagDialogLabels(tagEditor.bulkDialog.count, tagEditor.bulkDialog.skipped)}
+        labels={driveBulkTagDialogLabels(tagEditor.dialog.count, tagEditor.dialog.skipped)}
         surfaceClassName="docs-dialog-surface"
       />
       {importWordFile.dialogs}

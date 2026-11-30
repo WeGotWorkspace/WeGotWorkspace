@@ -472,6 +472,7 @@ export function useDocsHomeActions({
     fileById,
     hiddenFileIds,
     undoLatest,
+    queueMutation,
     onStar,
     onDownload,
     onRename,
