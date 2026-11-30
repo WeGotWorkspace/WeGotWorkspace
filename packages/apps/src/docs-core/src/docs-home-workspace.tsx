@@ -413,7 +413,7 @@ export function DocsHomeWorkspace({
     selectedProjectIds,
   });
 
-  const ownExtensions = config.entryFilter.extensions;
+  const ownExtensions = config.entryFilter?.extensions;
   const isOtherFile = useCallback(
     (file: DriveFile) =>
       allFiles &&
