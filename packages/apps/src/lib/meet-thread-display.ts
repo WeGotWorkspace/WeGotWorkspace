@@ -10,7 +10,6 @@ export const meetThreadDisplayLabels = {
   hint: "Where a reply thread opens in the main chat. Saved on this device.",
   panel: "Side panel",
   inline: "Under the message",
-  settingsSaveError: "Could not save Meet settings",
 } as const;
 
 const STORAGE_KEY = "wgw.meet.threadDisplay";
