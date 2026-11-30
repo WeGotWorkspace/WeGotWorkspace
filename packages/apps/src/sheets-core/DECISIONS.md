@@ -391,7 +391,7 @@ ref, and the writer then saves it as `qty1`; spec §4.2 says `C1` is not that co
   it at once build the same sheet. A Docs link to a spreadsheet goes on to Sheets.
 - **Icons:** `.md`, `.markdown` and `.txt` show the Docs icon, `.ycsv` and `.csv` the Sheets
   icon, in Drive and on both homes (`fileAppIconFor`).
-- **Back to sheets home** is the sidebar's first row, as in Docs.
+- **All Spreadsheets** (the way back home) is the sidebar's first row, as in Docs.
 - **Share** sits in the header (icon + label, as Docs) and opens the Drive share dialog; it shows
   only to whoever may share the file. The server now counts `.ycsv`/`.csv` as collab documents
   (`CollabDocFormats`: `spreadsheet`), so a spreadsheet takes **Can comment** like a Doc.

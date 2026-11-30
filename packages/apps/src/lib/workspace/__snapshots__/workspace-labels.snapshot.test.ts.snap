@@ -968,7 +968,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
   "noticeBarLabel": "Needs your attention",
   "offlineAvailable": "Available offline",
   "offlinePendingSync": "Pending sync",
-  "outlineEmpty": "No headings in this document yet.",
+  "outlineEmpty": "None",
   "pageFitToScreen": "Fit to width",
   "pageOrientationLandscape": "Landscape",
   "pageOrientationPortrait": "Portrait",
@@ -1045,7 +1045,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
   "settingsPaperDescription": "Sets the starting sheet format for new docs",
   "settingsSaveError": "Could not save Docs settings",
   "share": "Share",
-  "sidebarBackToHome": "Back to docs home",
+  "sidebarBackToHome": "All Docs",
   "sidebarOutline": "Outline",
   "sourceSwitch": "Source",
   "statsCharacters": [

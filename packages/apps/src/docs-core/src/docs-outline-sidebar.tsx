@@ -47,7 +47,7 @@ export function DocsOutlineSidebar({
 
   const menuItems = useMemo((): MenuItemProps[] => {
     if (items.length === 0) {
-      return [{ label: labels.outlineEmpty }];
+      return [{ label: labels.outlineEmpty, className: "docs-outline-sidebar__empty" }];
     }
 
     // Tree look: depth from the shallowest heading; top rows get a fold chevron or a dot.

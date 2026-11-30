@@ -132,8 +132,8 @@ export const docsLabels = {
   pendingSync: "Unsaved changes",
   pendingSyncFailed: "Save failed — changes not on server",
   sidebarOutline: "Outline",
-  sidebarBackToHome: "Back to docs home",
-  outlineEmpty: "No headings in this document yet.",
+  sidebarBackToHome: "All Docs",
+  outlineEmpty: "None",
   statsWords: (count: number) => `${count.toLocaleString()} words`,
   statsCharacters: (count: number) => `${count.toLocaleString()} characters`,
   /** Clarification for the detail-footer last-edited chip (tooltip + aria-label; chip shows time only). */
