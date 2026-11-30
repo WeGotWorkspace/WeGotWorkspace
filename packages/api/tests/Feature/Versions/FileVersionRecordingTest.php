@@ -213,6 +213,22 @@ final class FileVersionRecordingTest extends VersionHistoryTestCase
         $this->assertSame([], $this->versionsOf($docId));
     }
 
+    public function test_save_swap_with_a_kept_backup_keeps_the_history_on_the_document(): void
+    {
+        $this->dav('PUT', 'users/alice/essay.txt', "v1\n")->assertSuccessful();
+
+        foreach (["v2\n", "v3\n"] as $content) {
+            $this->dav('PUT', 'users/alice/essay.txt.tmp', $content)->assertSuccessful();
+            $this->davMove('users/alice/essay.txt', 'users/alice/essay.txt~');
+            $this->davMove('users/alice/essay.txt.tmp', 'users/alice/essay.txt');
+        }
+
+        $docId = $this->liveNode('users/alice/essay.txt')->node_id;
+        // The second round overwrites the kept backup, whose head is sealed first (the repeated v1).
+        $this->assertSame(["v1\n", "v1\n", "v2\n", "v3\n"], $this->contentsOf($docId));
+        $this->assertSame([], $this->versionsOf($this->liveNode('users/alice/essay.txt~')->node_id));
+    }
+
     public function test_a_rename_to_a_temp_name_without_a_swap_back_keeps_the_history_on_the_node(): void
     {
         $this->dav('PUT', 'users/alice/keep.txt', "kept\n")->assertSuccessful();

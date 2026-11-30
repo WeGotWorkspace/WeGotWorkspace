@@ -69,7 +69,7 @@ final class VersionMoves
             if ($tempOntoDocument && $adopted && $node !== null) {
                 $this->recorder->afterWrite($node, null, $actor, WriteKind::Outside);
             }
-            if ($saveSwap && ! $adopted && $this->isTempName($toKey) && ! $this->isTempName($fromKey)) {
+            if ($saveSwap && $this->isTempName($toKey) && ! $this->isTempName($fromKey)) {
                 $this->attempt(fn () => $this->writeLedger($fromKey, $movedId));
             }
         };
