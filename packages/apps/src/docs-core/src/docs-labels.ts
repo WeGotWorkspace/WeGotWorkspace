@@ -78,6 +78,12 @@ export const docsLabels = {
   homeSharedBy: driveLabels.sharedBy,
   /** Same two sidebar sections as Drive: Team Drives and Project Folders. */
   homeDrivesSection: driveLabels.sidebarSharedDrives,
+  homeTypeFilter: driveLabels.fileTypeFilter,
+  homeTypeFilterHeading: driveLabels.fileTypeFilterHeading,
+  /** Only what this app opens. */
+  homeTypeFilterOwn: "Documents",
+  /** Other files too, greyed, for the shape of the folder. */
+  homeTypeFilterAll: "All files",
   homeProjectsSection: driveLabels.sidebarProjects,
   /** Personal-drive display label (SST). Drive UI path key remains `"My Drive"`. */
   homeMyDrive: filesBrowserSidebarLabels.personalDrive,

@@ -58,3 +58,7 @@
   @apply size-4 shrink-0;
   color: color-mix(in oklch, var(--workspace-foreground) 45%, transparent);
 }
+
+.docs-home-pane__actions {
+  @apply flex items-center gap-2;
+}

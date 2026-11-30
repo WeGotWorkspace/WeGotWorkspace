@@ -1,9 +1,12 @@
+import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
+import { FileTypeGroupIcon, driveFileTypeLabel } from "@/drive-core/src/drive-file-type-filter";
+import { FILE_TYPE_GROUPS } from "@/lib/files/file-type-groups";
 import { useProjects } from "@/lib/projects/projects-store";
 import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { useDriveProjectScope } from "@/drive-core/src/use-drive-project-scope";
 import { TooltipProvider } from "@/ui/tooltip";
 import { useCallback, useMemo, useState } from "react";
-import { ChevronRight, Download, PanelRight } from "lucide-react";
+import { ChevronRight, Download, Files, PanelRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -620,6 +623,9 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
     breadcrumbs,
     selectView,
     view,
+    typeFilter,
+    toggleTypeFilter,
+    clearTypeFilter,
   } = controller;
 
   // The folder path lives in the header: parent folders lead, the open folder is the title.
@@ -654,6 +660,24 @@ function DriveMainHeader({ controller }: { controller: DriveController }) {
       searchInputRef={searchInputRef}
       actions={
         <div className="drive-main-header__actions">
+          <FileTypeFilter
+            label={labels.fileTypeFilter}
+            heading={labels.fileTypeFilterHeading}
+            filtered={typeFilter.size > 0}
+            allOption={{
+              label: labels.fileTypeAll,
+              icon: <Files aria-hidden />,
+              checked: typeFilter.size === 0,
+              onSelect: clearTypeFilter,
+            }}
+            options={FILE_TYPE_GROUPS.map((group) => ({
+              id: group,
+              label: driveFileTypeLabel(group, labels),
+              icon: <FileTypeGroupIcon group={group} />,
+              checked: typeFilter.has(group),
+              onSelect: () => toggleTypeFilter(group),
+            }))}
+          />
           <ViewModeToggle
             value={viewMode}
             onChange={setViewMode}

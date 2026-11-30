@@ -19,6 +19,7 @@ export const sheetsHomeLabels = {
   homeNewDocument: "New spreadsheet",
   homeCreateError: "Could not create a new spreadsheet.",
   homeAllDocs: "All spreadsheets",
+  homeTypeFilterOwn: "Spreadsheets",
   documentOpening: "Opening spreadsheet…",
   documentNotFoundTitle: "This spreadsheet could not be found",
   documentNotFoundDescription: "It may have been deleted, or you no longer have access to it.",

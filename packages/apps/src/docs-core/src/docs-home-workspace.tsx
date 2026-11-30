@@ -1,4 +1,6 @@
-import { ChevronRight } from "lucide-react";
+import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
+import { extensionFromFileName } from "@/lib/files/file-name-utils";
+import { ChevronRight, FileSpreadsheet, FileText, Files } from "lucide-react";
 import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
 import { docsHomeFolderTrail } from "@/docs-core/src/docs-home-folder-trail";
 import { useDocsHomeNewFolder } from "@/docs-core/src/use-docs-home-new-folder";
@@ -208,7 +210,14 @@ export function DocsHomeWorkspace({
     [labelOverrides, username, projectDrives, kind],
   );
 
+  const kindIcon =
+    kind.id === "sheets" ? <FileSpreadsheet aria-hidden /> : <FileText aria-hidden />;
+  // The type filter: this app's files only, or every file of the open folder (greyed).
+  const [allFilesChosen, setAllFilesChosen] = useState(false);
+  const typeFilterApplies = view.type === "drive";
+  const allFiles = allFilesChosen && typeFilterApplies;
   const listing = useDocsHomeRows({
+    allFiles,
     config,
     treeUsername: offlineUsername,
     username,
@@ -404,8 +413,18 @@ export function DocsHomeWorkspace({
     selectedProjectIds,
   });
 
+  const ownExtensions = config.entryFilter.extensions;
+  const isOtherFile = useCallback(
+    (file: DriveFile) =>
+      allFiles &&
+      file.kind !== "folder" &&
+      !(ownExtensions ?? []).includes(extensionFromFileName(file.title)),
+    [allFiles, ownExtensions],
+  );
+
   const handleOpenFile = useCallback(
     (file: DriveFile) => {
+      if (isOtherFile(file)) return;
       // A folder opens in the home, as in Drive.
       if (file.kind === "folder") {
         const pathPrefix = file.apiPath?.replace(/^\/+|\/+$/g, "");
@@ -428,7 +447,17 @@ export function DocsHomeWorkspace({
         if (open) onOpenFile?.(apiPath, trustId ? file.nodeId : undefined);
       });
     },
-    [canOpenOffline, config, offlineUsername, online, onOpenFile, selectView, show, treePulled],
+    [
+      canOpenOffline,
+      config,
+      isOtherFile,
+      offlineUsername,
+      online,
+      onOpenFile,
+      selectView,
+      show,
+      treePulled,
+    ],
   );
 
   const saveAsMarkdown = useSaveAsMarkdownAction({
@@ -508,6 +537,30 @@ export function DocsHomeWorkspace({
           <DocsHomePane
             labels={labels}
             title={headerTitle}
+            isItemDisabled={allFiles ? isOtherFile : undefined}
+            headerFilter={
+              <FileTypeFilter
+                label={labels.homeTypeFilter}
+                heading={labels.homeTypeFilterHeading}
+                disabled={!typeFilterApplies}
+                filtered={allFiles}
+                allOption={{
+                  label: labels.homeTypeFilterAll,
+                  icon: <Files aria-hidden />,
+                  checked: allFilesChosen,
+                  onSelect: () => setAllFilesChosen(true),
+                }}
+                options={[
+                  {
+                    id: "own",
+                    label: labels.homeTypeFilterOwn,
+                    icon: kindIcon,
+                    checked: !allFilesChosen,
+                    onSelect: () => setAllFilesChosen(false),
+                  },
+                ]}
+              />
+            }
             titlePrefix={
               folderTrail && folderTrail.crumbs.length > 0 ? (
                 <span className="docs-home-pane__trail">

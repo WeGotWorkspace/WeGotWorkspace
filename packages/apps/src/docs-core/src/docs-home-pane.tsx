@@ -46,6 +46,10 @@ export type DocsHomePaneProps = {
   title?: string;
   /** Before the title: the folder trail of a folder inside a drive. */
   titlePrefix?: ReactNode;
+  /** Before the view switch: the file type filter. */
+  headerFilter?: ReactNode;
+  /** Rows shown greyed and not opened (other files with All files on). */
+  isItemDisabled?: (file: DriveFile) => boolean;
   /** Empty-state copy; defaults to `labels.homeEmpty`. */
   emptyMessage?: string;
   /** Empty-state icon; defaults to a document icon. Use Share for Shared with me. */
@@ -133,6 +137,8 @@ export function DocsHomePane({
   labels,
   title,
   titlePrefix,
+  headerFilter,
+  isItemDisabled,
   emptyMessage,
   emptyIcon,
   emptyAction,
@@ -360,6 +366,7 @@ export function DocsHomePane({
     folderDropZoneProps: () => ({}),
     onSelect: handleSelect,
     onOpen: openFile,
+    isItemDisabled,
     onLongPress: enterSelectionFor,
     onStar: onStar ?? noop,
     onDownload: onDownload ?? noop,
@@ -396,12 +403,15 @@ export function DocsHomePane({
           onSearchInput={searchEnabled ? onQueryChange : undefined}
           searchInputRef={searchInputRef}
           actions={
-            <ViewModeToggle
-              value={viewMode}
-              onChange={onViewModeChange}
-              gridLabel={driveLabels.gridView}
-              listLabel={driveLabels.listView}
-            />
+            <div className="docs-home-pane__actions">
+              {headerFilter}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={onViewModeChange}
+                gridLabel={driveLabels.gridView}
+                listLabel={driveLabels.listView}
+              />
+            </div>
           }
         />
       </div>

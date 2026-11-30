@@ -36,6 +36,8 @@ export type UseDocsHomeRowsArgs = {
   debounceMs?: number;
   /** What the home lists. Default Docs. */
   kind?: FileHomeKind;
+  /** In a folder: every file, not only this app's (the type filter's All files). */
+  allFiles?: boolean;
 };
 
 export type DocsHomeRows = {
@@ -83,6 +85,7 @@ export function useDocsHomeRows({
   shareOperations,
   debounceMs = 300,
   kind,
+  allFiles = false,
 }: UseDocsHomeRowsArgs): DocsHomeRows {
   const debouncedQuery = useDebounced(query, debounceMs);
   const hasTree = Boolean(treeUsername);
@@ -93,10 +96,15 @@ export function useDocsHomeRows({
   const tree = useMemo(() => config.treeView(view), [config, view]);
   const entryFilter = useMemo(() => {
     // A drive lists one folder, so its folders are rows too; the flat views stay files only.
+    // With All files on, a folder lists everything in it; the pane greys what the app does not open.
     const base =
-      tree.kind === "folder" ? { ...config.entryFilter, filesOnly: false } : config.entryFilter;
+      tree.kind !== "folder"
+        ? config.entryFilter
+        : allFiles
+          ? { filesOnly: false }
+          : { ...config.entryFilter, filesOnly: false };
     return query.trim() ? { ...base, nameQuery: query.trim() } : base;
-  }, [config.entryFilter, query, tree.kind]);
+  }, [allFiles, config.entryFilter, query, tree.kind]);
   const state = useFileTreeView(readsTree ? (treeUsername ?? "") : "", tree, entryFilter);
 
   const server = useDocsHomeServerRows({
