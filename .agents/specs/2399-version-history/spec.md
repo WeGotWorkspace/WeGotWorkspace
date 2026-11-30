@@ -45,7 +45,7 @@ Spikes: `spike/version-history-store` (`docs/spikes/version-history-store.md`) a
 
 - A file is versioned when all of these hold:
   - its content is valid UTF-8,
-  - it has no NUL byte in the first 8 KiB,
+  - it has no NUL byte (checked over the whole file, in the same pass as the UTF-8 check),
   - its extension or MIME type is text.
 - On the server, the collab-editable subset is `CollabDocFormats` (`packages/api/app/Services/Drive/CollabDocFormats.php`). The client mirror is `packages/apps/src/lib/files/docs-collab-text-files.ts:4`.
 - Files above 8 MiB (`MAX_DIFF_BYTES`) are versioned as keyframes only.
@@ -264,9 +264,18 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 | `POST files/versions` `{nodeId, name}` | Seals the head under that name and returns the version. |
 | `PATCH files/versions/{versionId}` `{name: string\|null}` | Renames the version, or clears the name. |
 | `POST files/versions/{versionId}/restore` | Server-side restore, for every text file. It seals the head as `before_restore` and writes the old content through the normal outside-write path. For collab files, the next client applies that write through the identity restore (`replaceDocumentWithExternalText`), so offline peers keep their edits. The version is recorded as `restored_from`. Used by the Drive panel when no editor is open, by MCP tools and by the API. |
-| `POST files/versions/checkpoints` `{nodeId, baseVersionId, checkpoints:[{checkpointId, clientTime, name?, restoredFrom?, sha256, script \| blobId}]}` | Uploads offline checkpoints, in order (see Offline). A checkpoint id already stored for the node returns that version unchanged, so retries are safe. A hash mismatch rejects the whole request with `checkpoint_mismatch`. A base that no longer exists returns `base_missing`. Returns the stored version ids. |
+| `POST files/versions/checkpoints` `{nodeId, baseVersionId, baseSha256, mergedInto?, checkpoints:[{checkpointId, clientTime, name?, restoredFrom?, sha256, script \| blobId}]}` | Uploads offline checkpoints, in order (see Offline). A checkpoint id already stored for the node returns that version unchanged, so retries are safe. A base that no longer exists returns 409 `base_missing`; a base whose content hash is not `baseSha256` returns 409 `base_changed`; both carry the current sealed head id. A hash mismatch on a checkpoint rejects the whole request with 422 `checkpoint_mismatch`. `mergedInto` sets the merge link on an earlier save (see Offline). Returns the stored version ids. Limits below. |
 
-**Collab PUT** (`PUT files/collaboration`) accepts these optional headers:
+**Checkpoint upload limits** (enforced by the server; the client's batch size is not a limit)
+- **Body cap before parsing:** `CHECKPOINT_MAX_BODY_BYTES` = 2 MiB. A middleware rejects a larger `Content-Length`, or a body without one that passes the cap while read, with 413, before any JSON is parsed. The SAPI still buffers up to `post_max_size` (32M), as for `CspReportBodyLimit` (`packages/api/routes/api.php:100`); the cap keeps the parse and apply cost bounded.
+- **Count:** at most `CHECKPOINT_MAX_PER_REQUEST` = 200 checkpoints per request; more is 422 `too_many_checkpoints`.
+- **`blobId`:** resolved only through `JmapBlobService::find($username, $blobId)` (`packages/api/app/Services/Jmap/Blobs/JmapBlobService.php:182`), so a blob of another account is not found (422 `checkpoint_blob_invalid`). Its stored size is checked against `MAX_DIFF_BYTES` before it is read; the content must be valid UTF-8 without NUL bytes.
+- **Applied result:** applying a script stops as soon as the output passes `MAX_DIFF_BYTES`; the request fails with 422 `checkpoint_too_large`.
+- **Rate limit:** limiter `wgw-versions-write`, keyed by principal (not IP), on `POST files/versions/checkpoints` (30 per minute), and on `POST files/versions`, `PATCH files/versions/{id}` and `POST files/versions/{id}/restore` together (30 per minute). Over the limit is 429. History does not count toward storage yet (chunk Q), so this limit is what keeps one editor from filling `wgw_data`.
+
+**Collab GET and PUT** (`GET` / `PUT files/collaboration`) return the document's current version in their JSON: `versionId` (the open head, or the newest sealed version when no head is open) and `contentSha256` (the hash of the bytes just read or written). The browser keeps the pair as the base for offline checkpoints (see Offline).
+
+**Collab PUT** accepts these optional headers:
 - `X-Wgw-Restored-From`
 - `X-Wgw-Editors`
 - `X-Wgw-Merges-Checkpoint: <versionId>`: set on the first save after a checkpoint upload.
@@ -303,16 +312,26 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - The base content is stored once per offline run, in `version_checkpoint_bases`. Any checkpoint's content is the base plus its scripts replayed, so there is no full copy per checkpoint.
 
 **Upload order**
-1. The browser uploads its checkpoints (`POST files/versions/checkpoints`) in batches of at most 1 MiB JSON (`CHECKPOINT_BATCH_BYTES`), below common `post_max_size` limits.
-   - Each batch's `baseVersionId` is the last version id returned by the batch before it.
+**Base**
+- When the browser goes offline with a file, the base is the `versionId` and `contentSha256` from its last collab GET or PUT response, and the base text in `version_checkpoint_bases` is exactly the bytes of that response. Edits merged into the Y.Doc after it (remote or local, not yet saved) are part of the first checkpoint's script, not of the base.
+- If that version was the open head, other peers may still change it in place while this browser is offline. The upload seals it first; its content hash then no longer matches `baseSha256`, and the server returns `base_changed` (see Rebase).
+
+**Upload order**
+1. The browser uploads its checkpoints (`POST files/versions/checkpoints`) in batches of at most 1 MiB JSON (`CHECKPOINT_BATCH_BYTES`), below the server cap.
+   - The first batch sends the stored base (`baseVersionId`, `baseSha256`). Each later batch's base is the last version returned by the batch before it, with that checkpoint's `sha256`.
    - A checkpoint whose script alone is over the limit is sent as `blobId` instead of `script`: the full text goes through the existing chunked upload (`jmap/upload`), and the server reads the blob.
    - The server applies each checkpoint, checks the hash, and stores the checkpoints as `offline` versions on a branch from the base.
 2. The browser sends its pending collab save with `X-Wgw-Merges-Checkpoint: <last uploaded versionId>`.
-3. The browser deletes its local checkpoints only after both steps succeed. On a failure, both steps are retried with the next sync; the checkpoint ids make the retry safe.
+3. The browser deletes its local checkpoints once the upload and the merge link have both succeeded.
 
-**Base missing**
-- If the base was thinned or adopted away, the server returns `base_missing` with the current sealed head id.
-- The browser replays its checkpoints from the stored base, diffs the first one against that head, and retries once.
+**The save never waits on the upload**
+- A failed checkpoint upload never holds back the collab save: the offline Yjs edits are saved on reconnect as always, without the `X-Wgw-Merges-Checkpoint` header. The browser keeps the `versionId` from that PUT response.
+- The upload is retried with the next sync. When it succeeds after the save, it sends `mergedInto: <that versionId>`. The server sets the merge link on that version (it must belong to the same document and have no merge link yet; otherwise the link is skipped and logged). The link is never dropped silently.
+- Checkpoint ids make every retry safe.
+
+**Rebase (`base_missing`, `base_changed`)**
+- `base_missing`: the base was thinned or adopted away. `base_changed`: the base's content differs from `baseSha256`. Both return the current sealed head id.
+- The browser fetches that version's content, replays its checkpoints from the stored base, diffs the first one against that content, and retries once. If that fails too, the checkpoints wait for the next sync.
 - A file created offline uploads after its first save, based on its genesis version.
 
 **History cache**
@@ -351,7 +370,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 
 Every content write path must record. Each one ends in `FileNodeIndexService::recordContentWrite` (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`) or in `recordCreate` (`:218`, which calls `recordContentWrite` for an existing key). Both run after the bytes are replaced and take no actor. So:
 - `recordContentWrite` and `recordCreate` get required arguments `?WriteActor $actor` and `WriteKind $kind` (`collab` | `outside` | `create` | `binary`). Every caller must change, so a missed path is a static-analysis error and not a silent miss.
-- The version recorder runs inside these calls (after the write) and inside `recordBeforeContentWrite` (`:515`, before the write).
+- The version recorder runs inside these calls (after the write) and in a pre-write hook (before the write). Today `recordBeforeContentWrite` (`:515`) also sets the Docs outside-write marker (`recordBeforeExternalWrite`). The version pre-write hook is a separate method, `recordBeforeVersionedWrite`, which `recordBeforeContentWrite` calls; the collab PUT and MCP paths call only `recordBeforeVersionedWrite`. Neither sets the outside-write marker today (`DriveService.php:354`), and versioning must not change that.
 
 | Path | Write | Pre-write hook | After |
 |---|---|---|---|
@@ -361,8 +380,8 @@ Every content write path must record. Each one ends in `FileNodeIndexService::re
 | JMAP FileNode/set with a blob | `FileNodeSetService::writeContent` (`FileNodeSetService.php:519`) | `recordBeforeContentWrite` (`:517`) | `:469` |
 | JMAP note Markdown | `FileNodeSetService.php:543` | to be added in chunk A1 | `recordContentWrite` |
 | Replace on exists | `replaceSibling` (`FileNodeSetService.php:671`, `:682`, `:688`) | forced seal of the existing node | adopt before `destroyNode`, then record |
-| Collab PUT | `DocCollabDocumentService::put` (`DocCollabDocumentService.php:173`) | new, under the document lock | `:182` |
-| MCP Drive and Docs write tools | `DriveService::writeText` (`packages/api/app/Services/Drive/DriveService.php:354`) | new | `:355` |
+| Collab PUT | `DocCollabDocumentService::put` (`DocCollabDocumentService.php:173`) | `recordBeforeVersionedWrite`, under the document lock | `:182` |
+| MCP Drive and Docs write tools | `DriveService::writeText` (`packages/api/app/Services/Drive/DriveService.php:354`) | `recordBeforeVersionedWrite` | `:355` |
 | Doc attachment images | `DocAttachmentsService::storeImageForDoc` (`packages/api/app/Services/Drive/DocAttachmentsService.php:57`) | none (binary) | kind `binary`: actor recorded, no version |
 
 **Actor per path**

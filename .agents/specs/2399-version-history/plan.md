@@ -133,7 +133,9 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
     - the drift check against the index hash, hashing bytes only on a size or mtime change against the head row's `observed_size` / `observed_mtime`. Fill both on every version (also at seal and genesis). With no open head, the first write after a seal reads them from the newest sealed version. Flysystem `lastModified` has whole seconds, so an outside change in the same second with the same size falls in the blind spot the spec accepts;
     - `pending_merge` expiry after 30 days;
     - the DAV MOVE overwrite fix (adopt, then tombstone the overwritten row), with a test that `FileNode/changes` reports the overwritten id as destroyed;
-    - the failure policy, with gap marking.
+    - the failure policy, with gap marking;
+    - the pre-write hook as its own method, `recordBeforeVersionedWrite`, with a test that a collab PUT and an MCP write do not set the Docs outside-write marker;
+    - the collab GET and PUT responses return `versionId` and `contentSha256`.
   - The deferred step (`dispatchAfterResponse`): deltas and bounded thinning.
   - A hard delete removes versions.
   - It is checked whether `wgw_data` is in the backup ZIP; if not, it is added.
@@ -148,7 +150,8 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **Inputs:** A1; spec.md § API, § Who sees history, § Offline.
 - **Done when:**
   - The routes replace the chunk 0 stubs, with the edit-access check (only editors see history; decided 2026-11-30).
-  - Checkpoint upload: idempotent, all-or-nothing per batch, `base_missing`, batches of at most 1 MiB, `blobId` for large checkpoints; batch tips kept (`pending_merge`) until the merge save arrives.
+  - Checkpoint upload: idempotent, all-or-nothing per batch, `base_missing`, `base_changed` (`baseSha256`), `mergedInto` for a save that went first, `blobId` for large checkpoints; batch tips kept (`pending_merge`) until the merge link is set.
+  - Checkpoint limits from spec.md § API: body cap before parsing (`CHECKPOINT_MAX_BODY_BYTES`), `CHECKPOINT_MAX_PER_REQUEST`, `blobId` through `JmapBlobService::find` with a size cap before reading and a UTF-8 check, a cap on the applied output, and the per-principal limiter `wgw-versions-write`.
   - `assertMaySeeHistory`: edit access and not a guest.
   - Collab PUT headers: `X-Wgw-Restored-From` (checked against the document), `X-Wgw-Editors` (filtered to editors), `X-Wgw-Merges-Checkpoint`.
   - Server-side restore for every text file.
@@ -159,7 +162,10 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - an upload retry returns the same versions;
   - the merge link lands on the right version when another person saves in between, and on the head when the merge save is byte-identical;
   - an edit guest gets 404;
-  - a server restore does not deadlock on its own lock.
+  - a server restore does not deadlock on its own lock;
+  - bypass tests: an oversized body gets 413 before parsing, 201 checkpoints get 422, a `blobId` of another account and an oversized `blobId` get 422, a script whose output passes `MAX_DIFF_BYTES` gets 422, the 31st request in a minute gets 429;
+  - a base changed in place while the browser was offline gets `base_changed`, and the rebased retry stores the checkpoints;
+  - `mergedInto` sets the link on a save that went before the upload.
 - **Parallel with:** B, C, D, after A1 (same session).
 
 ### Chunk B: identity restore and outside writes (client)
@@ -195,10 +201,11 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - `src/lib/versions/line-diff.ts` (the TS port) passes the vectors.
   - Dexie tables `version_checkpoints` (scripts only), `version_checkpoint_bases` and `version_cache`.
   - Checkpoints follow the rolling-head rules; an offline restore is its own checkpoint.
-  - Upload order: checkpoints, then the save with `X-Wgw-Merges-Checkpoint`, then delete locally; retry; recompute on `base_missing`.
+  - The base is the `versionId`, `contentSha256` and exact bytes of the last collab GET or PUT response.
+  - Upload order: checkpoints, then the save with `X-Wgw-Merges-Checkpoint`, then delete locally. A failed upload never holds back the save; a later upload sends `mergedInto`. Rebase on `base_missing` and `base_changed`.
   - The 30-day cache for offline files.
   - A `useFileVersions(nodeId)` data hook for chunk D.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/lib/offline`, and a browser e2e: edit offline for over 2 minutes, reconnect, and the history shows the offline versions with their times (production build on :4190, per the offline test notes).
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/lib/offline`, and a browser e2e: edit offline for over 2 minutes, reconnect, and the history shows the offline versions with their times (production build on :4190, per the offline test notes). A second e2e: go offline while another tab keeps saving into the open head, reconnect, and the checkpoints upload after a rebase.
 - **Parallel with:** A1/A2, B, D.
 
 ### Chunk D: shared history panel (UI, reviewed with the product lead)
