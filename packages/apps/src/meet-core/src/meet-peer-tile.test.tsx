@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -273,5 +273,60 @@ describe("MeetPeerTile view report", () => {
     expect(container.querySelector("video")).not.toBeNull();
     expect(register).not.toHaveBeenCalled();
     register.mockRestore();
+  });
+});
+
+describe("MeetPeerTile first frame", () => {
+  it("shows the avatar until a frame is presented, not when the size is known", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const frames: VideoFrameRequestCallback[] = [];
+    const proto = HTMLVideoElement.prototype as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: VideoFrameRequestCallback) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const request = proto.requestVideoFrameCallback;
+    const cancel = proto.cancelVideoFrameCallback;
+    proto.requestVideoFrameCallback = (cb) => frames.push(cb);
+    proto.cancelVideoFrameCallback = () => undefined;
+    const width = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    const height = vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    try {
+      const track = {
+        kind: "video",
+        readyState: "live",
+        enabled: true,
+        muted: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      };
+      const stream = {
+        getTracks: () => [track],
+        getVideoTracks: () => [track],
+        getAudioTracks: () => [],
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      } as unknown as MediaStream;
+      const { container } = renderTile({
+        name: "Eva",
+        remoteId: "eva",
+        stream,
+        disclosedMedia: { camera: true, mic: true },
+      });
+      const video = container.querySelector("video")!;
+      // A resumed link: the element knows its size and fires loadeddata, but no new frame yet.
+      act(() => {
+        video.dispatchEvent(new Event("loadeddata"));
+      });
+      expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+      act(() => {
+        for (const frame of frames.splice(0)) frame(0, {} as VideoFrameCallbackMetadata);
+      });
+      expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+      proto.requestVideoFrameCallback = request;
+      proto.cancelVideoFrameCallback = cancel;
+    }
   });
 });
