@@ -436,11 +436,11 @@ export function DocsHomePane({
               {error}
             </CollectionState>
           ) : files.length === 0 ? (
-            <CollectionState icon={emptyIcon ?? <FileText className="size-12" />}>
+            <CollectionState
+              icon={emptyIcon ?? <FileText className="size-12" />}
+              action={emptyAction}
+            >
               <p>{emptyMessage ?? labels.homeEmpty}</p>
-              {emptyAction ? (
-                <div className="docs-home-pane__empty-action">{emptyAction}</div>
-              ) : null}
             </CollectionState>
           ) : (
             <>

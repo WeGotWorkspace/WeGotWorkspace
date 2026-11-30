@@ -12,6 +12,8 @@ const SETTINGS_SEPARATOR: DropdownMenuEntry = { type: "separator", id: "app-sett
 
 export type SidebarSegmentedNewMenuSize = Extract<ButtonSizeProp, "md" | "xl">;
 
+export type SidebarSegmentedNewMenuVariant = "primary" | "stroke";
+
 export type SidebarSegmentedNewMenuProps = {
   mainLabel: string;
   menuLabel: string;
@@ -28,7 +30,7 @@ export type SidebarSegmentedNewMenuProps = {
   /** Stretch to the parent width. Sidebar primary stays content-sized. */
   stretch?: boolean;
   /** `stroke` (bordered, no fill) outside the sidebar, such as an empty list's New button. */
-  variant?: "primary" | "stroke";
+  variant?: SidebarSegmentedNewMenuVariant;
 };
 
 export function SidebarSegmentedNewMenu({

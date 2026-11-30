@@ -76,7 +76,8 @@ export const WithAppSettings: Story = {
     await expect(settings).toHaveTextContent("Settings");
     await userEvent.click(settings);
     await expect(within(document.body).queryByRole("menu")).toBeNull();
-    await expect(args.items?.[0]?.onClick).not.toHaveBeenCalled();
+    const first = args.items?.[0];
+    await expect(first && "onClick" in first ? first.onClick : undefined).not.toHaveBeenCalled();
   },
 };
 

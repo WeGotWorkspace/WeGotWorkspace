@@ -36,11 +36,6 @@
 
 /* Grid density + tile chrome: canonical in drive-browser.css (Docs remaps accent only). */
 
-/* The New document button under an empty list. */
-.docs-home-pane__empty-action {
-  @apply mt-4 flex justify-center;
-}
-
 /* A folder inside a drive: the trail before the title, as in Drive. */
 .docs-home-pane .view-header__title-prefix:has(.docs-home-pane__trail) {
   flex-shrink: 1;
