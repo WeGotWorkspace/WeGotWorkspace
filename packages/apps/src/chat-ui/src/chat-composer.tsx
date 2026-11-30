@@ -28,7 +28,7 @@ import type {
   ChatMentionPrincipal,
   ChatSendPayload,
 } from "@/lib/models/chat-types";
-import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-images";
+import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
 import {
   CHAT_IMAGE_TYPES,
   chatImageFilesFromTransfer,
@@ -43,7 +43,7 @@ import "@/chat-ui/src/chat-composer.css";
 /** Stable across renders: the editor reads its extensions once. */
 const CHAT_COMPOSER_EXTENSIONS = [ChatMentionNode];
 
-export type ChatComposerImages = {
+export type ChatComposerImagesOptions = {
   /** Stores one image; the message then carries what it answers. */
   upload: ChatImageUploader;
   /** Why images cannot be added right now (offline); the button is then disabled. */
@@ -91,7 +91,7 @@ export type ChatComposerProps = {
    * Lets the person add images (button, paste, drop). The text becomes their caption
    * and may then be empty. Absent: text only.
    */
-  images?: ChatComposerImages;
+  images?: ChatComposerImagesOptions;
   className?: string;
 };
 

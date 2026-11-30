@@ -2,8 +2,9 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
 import { ChatMessage } from "@/chat-ui/src/chat-message";
-import { ChatImageLoaderProvider } from "@/chat-ui/src/chat-message-images";
+import { ChatImageLoaderProvider, ChatMessageImages } from "@/chat-ui/src/chat-message-images";
 import {
   loadMockChatImage,
   MOCK_CHAT_IMAGE_UNAVAILABLE,
@@ -67,12 +68,9 @@ function imageMessage(
 }
 
 /** 1×1 PNG: enough for a real thumbnail in the composer. */
-const PIXEL_PNG = Uint8Array.from(
-  atob(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  ),
-  (char) => char.charCodeAt(0),
-);
+const PIXEL_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const PIXEL_PNG = Uint8Array.from(atob(PIXEL_PNG_BASE64), (char) => char.charCodeAt(0));
 
 function storyImage(name: string): File {
   return new File([PIXEL_PNG], name, { type: "image/png" });
@@ -120,6 +118,18 @@ export const ManyImages: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("+1")).toBeVisible();
+  },
+};
+
+/** The grid on its own: three images, the first one wide. */
+export const ImageGrid: Story = {
+  name: "Image grid",
+  render: () => (
+    <ChatMessageImages attachments={[0, 1, 2].map((index) => mockChatImageFixture(index))} />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findAllByRole("button", { name: /^Open / })).toHaveLength(3);
   },
 };
 
@@ -190,6 +200,29 @@ export const ComposerUploading: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await expect(await canvas.findByRole("button", { name: "Open a.png" })).toBeInTheDocument();
+  },
+};
+
+/** The tray on its own, one image per state: stored, uploading, failed (hover to retry). */
+export const ComposerTrayStates: Story = {
+  name: "Composer tray: states",
+  render: () => (
+    <ChatComposerImageTray
+      images={(["ready", "uploading", "failed"] as const).map((status, index) => ({
+        key: status,
+        file: storyImage(`${status}.png`),
+        previewUrl: `data:image/png;base64,${PIXEL_PNG_BASE64}`,
+        status,
+        ...(index === 0 ? { attachment: mockChatImageFixture(0) } : {}),
+      }))}
+      onRemove={() => undefined}
+      onRetry={() => undefined}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("status")).toBeInTheDocument();
+    await expect(canvas.getByTitle("Upload failed")).toBeInTheDocument();
   },
 };
 

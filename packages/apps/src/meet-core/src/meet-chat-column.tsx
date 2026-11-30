@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ChatComposer, type ChatComposerImages } from "@/chat-ui/src/chat-composer";
+import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
@@ -33,7 +33,7 @@ export type MeetChatColumnProps = {
   onComposerTyping?: (typing: boolean) => void;
   onCaughtUpChange?: (caughtUp: boolean) => void;
   /** Images in the conversation composer; absent when this channel cannot take them. */
-  images?: ChatComposerImages;
+  images?: ChatComposerImagesOptions;
   className?: string;
 };
 

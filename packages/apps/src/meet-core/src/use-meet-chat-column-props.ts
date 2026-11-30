@@ -13,7 +13,7 @@ import { mergeMeetRoomChatIntoChannel } from "@/meet-core/src/meet-chat-line";
 import { meetRoomChatBody } from "@/meet-core/src/meet-channel-chat-echo";
 import type { MeetChatColumnProps } from "@/meet-core/src/meet-chat-column";
 import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
-import type { ChatComposerImages } from "@/chat-ui/src/chat-composer";
+import type { ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { renderMeetChatImagePicker } from "@/meet-core/src/meet-chat-image-picker";
@@ -73,7 +73,7 @@ export function useMeetChatColumnProps({
   onError: (error: unknown) => void;
 }): MeetChatColumnWiring {
   const { online } = useConnectivity();
-  const images = useMemo<ChatComposerImages | undefined>(() => {
+  const images = useMemo<ChatComposerImagesOptions | undefined>(() => {
     if (!uploadImage || !selectedId) return undefined;
     return {
       upload: (file, opts) => uploadImage(selectedId, file, opts),
