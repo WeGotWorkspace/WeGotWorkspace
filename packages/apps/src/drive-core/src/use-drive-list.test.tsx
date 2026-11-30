@@ -107,6 +107,8 @@ function createShell(viewResetKey = "folder:My Drive"): DriveShellState {
     starred: {},
     view: { type: "folder", path: "My Drive" },
     searchQuery: "",
+    // No file type chosen: All files.
+    typeFilter: new Set(),
     currentUsername: "alice",
     operations: undefined,
     viewResetKey,
