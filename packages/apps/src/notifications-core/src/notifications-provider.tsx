@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { listNotifications } from "@/lib/api/wgw/notifications";
+import { randomSpreadMs } from "@/lib/traffic/jitter";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { wgwHasAuthenticatedSession, wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
 import {
@@ -280,17 +282,37 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   }, [refresh]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const tick = () => {
       // With push down every tab polls, as the safety net. While push is
       // connected the `Notification` state is the doorbell for the inbox, so
       // no tab polls (#2287); a read ack that failed is still sent again.
       if (!pushConnected) {
+        // Offline the poll cannot arrive; the reachability probe brings the tab
+        // back, so a lost connection is not five polls every 15 s (#2284).
+        if (!getConnectivitySnapshot()) return;
         void refresh();
         return;
       }
       readAck.retryUnconfirmed();
-    }, pollMs);
-    return () => window.clearInterval(timer);
+    };
+    // Tabs share the moment push goes down: spread the first poll over one interval (#2284).
+    let timer: number | undefined;
+    const begin = () => {
+      timer = window.setInterval(tick, pollMs);
+    };
+    const wait = randomSpreadMs(pollMs);
+    const start =
+      wait > 0
+        ? window.setTimeout(() => {
+            tick();
+            begin();
+          }, wait)
+        : undefined;
+    if (start === undefined) begin();
+    return () => {
+      if (start !== undefined) window.clearTimeout(start);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
   }, [refresh, pollMs, pushConnected, readAck]);
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { shortenWithJitter } from "@/lib/traffic/jitter";
+import { claimRecoveryDelayMs } from "@/lib/traffic/recovery-turn";
 
 /** Read the browser's current online flag (SSR-safe). */
 export function readBrowserOnline(): boolean {
@@ -71,6 +72,9 @@ type ConnectivityHub = {
   /** The push stream is healthy: it is the online check, the probe stays quiet (#2296). */
   pushHealthy?: boolean;
   channel?: BroadcastChannel | null;
+  /** A hidden tab waits for its turn before it reports the connection as back (#2284). */
+  recoveryTimerId?: number;
+  recoveryPending?: boolean;
 };
 
 function getConnectivityHub(): ConnectivityHub | null {
@@ -250,13 +254,56 @@ function onSharedProbeResult(hub: ConnectivityHub, reachable: boolean): void {
   armNextProbe(hub);
 }
 
-function setConnectivityOnline(hub: ConnectivityHub, online: boolean): void {
+function cancelRecoveryTurn(hub: ConnectivityHub): void {
+  hub.recoveryPending = false;
+  if (hub.recoveryTimerId === undefined) return;
+  window.clearTimeout(hub.recoveryTimerId);
+  hub.recoveryTimerId = undefined;
+}
+
+function applyConnectivityOnline(hub: ConnectivityHub, online: boolean): void {
   if (hub.online === online) return;
   hub.online = online;
   if (online) {
     clearOfflinePoll(hub);
   }
   notifyConnectivitySubscribers(hub);
+}
+
+/** The connection is back for a hidden tab: wait for the browser-wide turn, then tell the tab. */
+function deferRecovery(hub: ConnectivityHub): void {
+  if (hub.recoveryPending) return;
+  hub.recoveryPending = true;
+  void claimRecoveryDelayMs().then(
+    (delay) => {
+      if (!hub.recoveryPending) return;
+      hub.recoveryTimerId = window.setTimeout(() => finishRecovery(hub), delay);
+    },
+    () => finishRecovery(hub),
+  );
+}
+
+function finishRecovery(hub: ConnectivityHub): void {
+  if (!hub.recoveryPending) return;
+  cancelRecoveryTurn(hub);
+  applyConnectivityOnline(hub, true);
+}
+
+function setConnectivityOnline(hub: ConnectivityHub, online: boolean): void {
+  if (!online) {
+    cancelRecoveryTurn(hub);
+    applyConnectivityOnline(hub, false);
+    return;
+  }
+  if (hub.online) return;
+  // The tab the user looks at re-reads at once; hidden tabs come back one after
+  // another, so five apps do not catch up in the same seconds (#2284).
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    deferRecovery(hub);
+    return;
+  }
+  cancelRecoveryTurn(hub);
+  applyConnectivityOnline(hub, true);
 }
 
 function ensureConnectivityHubStarted(hub: ConnectivityHub): void {
@@ -273,6 +320,10 @@ function ensureConnectivityHubStarted(hub: ConnectivityHub): void {
     hub.probeController?.abort();
     setConnectivityOnline(hub, false);
   };
+  const onVisible = () => {
+    if (document.visibilityState === "visible" && hub.recoveryPending) finishRecovery(hub);
+  };
+  document.addEventListener("visibilitychange", onVisible);
   const onFocus = () => {
     if (hub.online) return;
     scheduleReachabilityProbe(hub);
@@ -324,6 +375,9 @@ export function resetConnectivityHubForTests(): void {
   const w = window as Window & { __wgwConnectivityHub?: ConnectivityHub };
   w.__wgwConnectivityHub?.probeController?.abort();
   w.__wgwConnectivityHub?.channel?.close();
-  if (w.__wgwConnectivityHub) clearOfflinePoll(w.__wgwConnectivityHub);
+  if (w.__wgwConnectivityHub) {
+    clearOfflinePoll(w.__wgwConnectivityHub);
+    cancelRecoveryTurn(w.__wgwConnectivityHub);
+  }
   delete w.__wgwConnectivityHub;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useJmapPushHealthy, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
+import { randomSpreadMs } from "@/lib/traffic/jitter";
 
 /** What a backup poll drives: a JMAP inbound adapter, or `intervalPollTarget`. */
 export type BackupPollTarget = {
@@ -13,6 +14,9 @@ export type BackupPollTarget = {
  * doorbell; the poll only covers the time it is not healthy, so it runs while
  * push is down and stops while push works. Backup resumes within one interval
  * after push stops. `target` is null until the sync has something to poll.
+ * Push turns unhealthy in every tab at once, so each tab starts its poll at a
+ * random point of the first interval: five tabs do not poll in the same
+ * second, every 15 s (#2284).
  */
 export function usePushBackupPoll(
   target: BackupPollTarget | null,
@@ -22,8 +26,16 @@ export function usePushBackupPoll(
   const healthy = useJmapPushHealthy(hub);
   useEffect(() => {
     if (!target || healthy) return;
-    target.startPolling(intervalMs);
-    return () => target.stopPolling();
+    const wait = randomSpreadMs(intervalMs);
+    if (wait <= 0) {
+      target.startPolling(intervalMs);
+      return () => target.stopPolling();
+    }
+    const start = setTimeout(() => target.startPolling(intervalMs), wait);
+    return () => {
+      clearTimeout(start);
+      target.stopPolling();
+    };
   }, [healthy, intervalMs, target]);
 }
 
