@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import {
   docsHrefFromApiPath,
   docsSearchFromApiPath,
+  docsApiPathFromSearch,
   docsSearchFromNodeId,
   parseDocsRouteSearch,
+  validateDocsRouteSearch,
 } from "@/lib/files/docs-route-search";
 
 describe("docs-route-search helpers", () => {
@@ -50,5 +52,24 @@ describe("docs-route-search helpers", () => {
     ).toEqual({
       file: "groups/administrators/team-notes.md",
     });
+  });
+
+  it("keeps the home view and its drive path, and drops non-string values", () => {
+    expect(parseDocsRouteSearch({ view: "drive", path: "groups/research/Plans" })).toEqual({
+      view: "drive",
+      path: "groups/research/Plans",
+    });
+    expect(parseDocsRouteSearch({ view: 3, path: ["x"] })).toEqual({});
+  });
+
+  it("validates the route search the same way it parses it", () => {
+    expect(validateDocsRouteSearch({ view: "recent", stray: true })).toEqual({ view: "recent" });
+  });
+
+  it("docsApiPathFromSearch adds the leading slash and ignores an empty file", () => {
+    expect(docsApiPathFromSearch(" groups/research/Plan.md ")).toBe("/groups/research/Plan.md");
+    expect(docsApiPathFromSearch("/personal/Plan.md")).toBe("/personal/Plan.md");
+    expect(docsApiPathFromSearch("  ")).toBeNull();
+    expect(docsApiPathFromSearch(undefined)).toBeNull();
   });
 });
