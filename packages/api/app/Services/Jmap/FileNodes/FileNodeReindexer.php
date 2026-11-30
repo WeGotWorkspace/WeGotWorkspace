@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\FileNodes;
 
 use App\Models\JmapFileNode;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 
 /**
@@ -62,7 +63,7 @@ final class FileNodeReindexer
             $done++;
             if ($this->index->isIndexableKey($key)) {
                 $seen[$key] = true;
-                if ($this->index->liveByKey($key) === null && $this->index->recordCreate($key) !== null) {
+                if ($this->index->liveByKey($key) === null && $this->index->recordCreate($key, null, null, WriteKind::Discovered) !== null) {
                     $indexed++;
                 }
             }
@@ -72,7 +73,7 @@ final class FileNodeReindexer
             $done++;
             if ($this->index->isIndexableKey($key)) {
                 $seen[$key] = true;
-                if ($this->index->liveByKey($key) === null && $this->index->recordCreate($key) !== null) {
+                if ($this->index->liveByKey($key) === null && $this->index->recordCreate($key, null, null, WriteKind::Discovered) !== null) {
                     $indexed++;
                 }
             }

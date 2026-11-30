@@ -10,6 +10,7 @@ use App\Models\DriveShareGrant;
 use App\Models\DriveShareSession;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -481,7 +482,7 @@ final class DriveShareService
     private function fileNodeIdForSharePath(string $virtualPath): ?string
     {
         $key = $this->paths->virtualToStorageKey($virtualPath);
-        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key);
+        $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key, null, null, WriteKind::Discovered);
 
         return $node !== null ? (string) $node->node_id : null;
     }

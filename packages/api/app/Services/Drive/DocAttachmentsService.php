@@ -6,6 +6,8 @@ namespace App\Services\Drive;
 
 use App\Models\JmapFileNode;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -39,11 +41,11 @@ final class DocAttachmentsService
 
         if (! $disk->directoryExists($rootKey)) {
             $disk->makeDirectory($rootKey);
-            $this->index->recordCreate($rootKey);
+            $this->index->recordCreate($rootKey, null, null, WriteKind::Create);
         }
         if (! $disk->directoryExists($folderKey)) {
             $disk->makeDirectory($folderKey);
-            $this->index->recordCreate($folderKey);
+            $this->index->recordCreate($folderKey, null, null, WriteKind::Create);
         }
 
         $folder = $this->index->liveByKey($folderKey);
@@ -54,13 +56,14 @@ final class DocAttachmentsService
         return $folder;
     }
 
-    public function storeImageForDoc(string $docNodeId, string $contents, string $extension): JmapFileNode
+    /** `$writer` is whoever saves the Doc the image belongs to; binary content records no version. */
+    public function storeImageForDoc(string $docNodeId, string $contents, string $extension, ?WriteActor $writer = null): JmapFileNode
     {
         $folder = $this->ensureFolderForDoc($docNodeId);
         $ext = $this->normalizeExtension($extension);
         $tmpKey = (string) $folder->storage_key.'/upload-'.Str::uuid()->toString().($ext !== '' ? '.'.$ext : '');
         $this->storage->files()->put($tmpKey, $contents);
-        $node = $this->index->recordContentWrite($tmpKey, hash('sha256', $contents));
+        $node = $this->index->recordContentWrite($tmpKey, hash('sha256', $contents), $writer, WriteKind::Binary);
         if ($node === null) {
             throw new \RuntimeException('Could not index the Doc attachment.');
         }
@@ -117,7 +120,7 @@ final class DocAttachmentsService
         $destRoot = DocAttachmentPaths::attachmentsRootKey($prefix);
         if (! $disk->directoryExists($destRoot)) {
             $disk->makeDirectory($destRoot);
-            $this->index->recordCreate($destRoot);
+            $this->index->recordCreate($destRoot, null, null, WriteKind::Create);
         }
         if (! $disk->move($sourceKey, $destKey)) {
             throw new \RuntimeException('Could not relocate Doc attachments.');
