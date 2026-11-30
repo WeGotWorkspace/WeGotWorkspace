@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { Button } from "@/button/src/button";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
 import { ChatMessage, type ChatMessageAction } from "@/chat-ui/src/chat-message";
@@ -36,6 +37,7 @@ export function ThreadPanel({ client, adapter, presence, className }: ThreadPane
     null,
   );
   const me = adapter.me.id;
+  const reactors = useMemo(() => [...adapter.people, adapter.me], [adapter.people, adapter.me]);
   const principals = useMemo(
     () => adapter.people.filter((person) => person.id !== me),
     [adapter.people, me],
@@ -165,93 +167,97 @@ export function ThreadPanel({ client, adapter, presence, className }: ThreadPane
   );
 
   return (
-    <section
-      className={cn("thread-panel", className)}
-      aria-label={threadUiLabels.heading}
-      data-can-post={thread.canPost ? "true" : "false"}
-    >
-      <header className="thread-panel__header">
-        <h2 className="thread-panel__heading">{threadUiLabels.heading}</h2>
-        {thread.status === "ready" && thread.count > 0 ? (
-          <Badge
-            variant="secondary"
-            className="thread-panel__count"
-            aria-label={threadUiLabels.count(thread.count)}
-          >
-            {thread.count}
-          </Badge>
-        ) : null}
-      </header>
+    <ReactionNamesProvider people={reactors} selfId={me}>
+      <section
+        className={cn("thread-panel", className)}
+        aria-label={threadUiLabels.heading}
+        data-can-post={thread.canPost ? "true" : "false"}
+      >
+        <header className="thread-panel__header">
+          <h2 className="thread-panel__heading">{threadUiLabels.heading}</h2>
+          {thread.status === "ready" && thread.count > 0 ? (
+            <Badge
+              variant="secondary"
+              className="thread-panel__count"
+              aria-label={threadUiLabels.count(thread.count)}
+            >
+              {thread.count}
+            </Badge>
+          ) : null}
+        </header>
 
-      {thread.status === "loading" ? (
-        <p className="thread-panel__state">{threadUiLabels.loading}</p>
-      ) : thread.status === "offline" ? (
-        <p className="thread-panel__state">{threadUiLabels.offline}</p>
-      ) : thread.status === "error" ? (
-        <p className="thread-panel__state">
-          {threadUiLabels.loadFailed}{" "}
-          <Button variant="link" size="sm" onClick={() => void thread.refresh()}>
-            {threadUiLabels.retryLoad}
-          </Button>
-        </p>
-      ) : thread.status === "gone" ? null : (
-        <>
-          {thread.lastUpdated !== null ? (
-            <p className="thread-panel__state thread-panel__last-updated">
-              {threadUiLabels.lastUpdated(formatThreadTime(thread.lastUpdated))}
-            </p>
-          ) : null}
-          {thread.writeError ? (
-            <p className="thread-panel__failed-reason" role="alert">
-              {threadUiLabels.notSaved}: {threadUiLabels.failure[thread.writeError]}
-            </p>
-          ) : null}
-          {thread.roots.length === 0 ? (
-            <p className="thread-panel__state">{threadUiLabels.empty}</p>
-          ) : (
-            <ol className="thread-panel__list">
-              {thread.roots.map(({ entry, replies }, index, roots) => (
-                <li key={entry.id} className="thread-panel__root">
-                  <ol className="thread-panel__group">
-                    {renderEntry(entry, true, rootRun(roots, index))}
-                    {replies.length > 0 || replyTo === entry.id ? (
-                      <li className="thread-panel__replies">
-                        <ol className="thread-panel__group">
-                          {replies.map((reply, index) =>
-                            renderEntry(reply, false, runOf(replies, index)),
-                          )}
-                        </ol>
-                        {replyTo === entry.id && thread.canPost ? (
-                          <ChatComposer
-                            className="thread-panel__reply-composer"
-                            principals={principals}
-                            placeholder={threadUiLabels.replyPlaceholder}
-                            onSend={({ body, mentions }) => {
-                              setReplyTo(null);
-                              void thread.post(body, mentions, entry.id);
-                            }}
-                            onCancel={() => setReplyTo(null)}
-                          />
-                        ) : null}
-                      </li>
-                    ) : null}
-                  </ol>
-                </li>
-              ))}
-            </ol>
-          )}
-          {thread.canPost ? (
-            <ChatComposer
-              className="thread-panel__composer"
-              principals={principals}
-              placeholder={threadUiLabels.placeholder}
-              onSend={({ body, mentions }) => void thread.post(body, mentions)}
-            />
-          ) : (
-            <p className="thread-panel__state thread-panel__read-only">{threadUiLabels.readOnly}</p>
-          )}
-        </>
-      )}
-    </section>
+        {thread.status === "loading" ? (
+          <p className="thread-panel__state">{threadUiLabels.loading}</p>
+        ) : thread.status === "offline" ? (
+          <p className="thread-panel__state">{threadUiLabels.offline}</p>
+        ) : thread.status === "error" ? (
+          <p className="thread-panel__state">
+            {threadUiLabels.loadFailed}{" "}
+            <Button variant="link" size="sm" onClick={() => void thread.refresh()}>
+              {threadUiLabels.retryLoad}
+            </Button>
+          </p>
+        ) : thread.status === "gone" ? null : (
+          <>
+            {thread.lastUpdated !== null ? (
+              <p className="thread-panel__state thread-panel__last-updated">
+                {threadUiLabels.lastUpdated(formatThreadTime(thread.lastUpdated))}
+              </p>
+            ) : null}
+            {thread.writeError ? (
+              <p className="thread-panel__failed-reason" role="alert">
+                {threadUiLabels.notSaved}: {threadUiLabels.failure[thread.writeError]}
+              </p>
+            ) : null}
+            {thread.roots.length === 0 ? (
+              <p className="thread-panel__state">{threadUiLabels.empty}</p>
+            ) : (
+              <ol className="thread-panel__list">
+                {thread.roots.map(({ entry, replies }, index, roots) => (
+                  <li key={entry.id} className="thread-panel__root">
+                    <ol className="thread-panel__group">
+                      {renderEntry(entry, true, rootRun(roots, index))}
+                      {replies.length > 0 || replyTo === entry.id ? (
+                        <li className="thread-panel__replies">
+                          <ol className="thread-panel__group">
+                            {replies.map((reply, index) =>
+                              renderEntry(reply, false, runOf(replies, index)),
+                            )}
+                          </ol>
+                          {replyTo === entry.id && thread.canPost ? (
+                            <ChatComposer
+                              className="thread-panel__reply-composer"
+                              principals={principals}
+                              placeholder={threadUiLabels.replyPlaceholder}
+                              onSend={({ body, mentions }) => {
+                                setReplyTo(null);
+                                void thread.post(body, mentions, entry.id);
+                              }}
+                              onCancel={() => setReplyTo(null)}
+                            />
+                          ) : null}
+                        </li>
+                      ) : null}
+                    </ol>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {thread.canPost ? (
+              <ChatComposer
+                className="thread-panel__composer"
+                principals={principals}
+                placeholder={threadUiLabels.placeholder}
+                onSend={({ body, mentions }) => void thread.post(body, mentions)}
+              />
+            ) : (
+              <p className="thread-panel__state thread-panel__read-only">
+                {threadUiLabels.readOnly}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </ReactionNamesProvider>
   );
 }

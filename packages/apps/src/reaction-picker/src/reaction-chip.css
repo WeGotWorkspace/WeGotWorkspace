@@ -41,3 +41,7 @@
 .reaction-chip__count {
   @apply text-xs font-medium tabular-nums;
 }
+
+.reaction-chip__wrap {
+  @apply inline-flex;
+}

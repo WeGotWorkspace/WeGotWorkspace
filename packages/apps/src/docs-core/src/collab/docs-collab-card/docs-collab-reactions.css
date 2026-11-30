@@ -3,7 +3,3 @@
 .docs-collab-reactions {
   @apply flex flex-wrap items-center gap-1.5;
 }
-
-.docs-collab-reactions__reaction-wrap {
-  @apply inline-flex;
-}
