@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { HardDrive } from "lucide-react";
 import { projectsWithFolder } from "@/drive-core/src/drive-project-folder";
 import { driveProjectFolderUiPath } from "@/drive-core/src/use-drive-project-scope";
@@ -49,6 +49,43 @@ function isGroupView(view: ViewKey, groupPath: string) {
   );
 }
 
+function isUnderRoot(path: string, root: string) {
+  return path === root || path.startsWith(`${root}/`);
+}
+
+/**
+ * Each folder row in the sidebar (Personal, Trash, Team drives, Projects)
+ * remembers the last folder opened inside it. Clicking the row goes back
+ * there; clicking it again while it is selected goes to its root.
+ */
+function useSidebarFolderMemory(
+  view: ViewKey,
+  roots: readonly string[],
+  selectView: (view: ViewKey) => void,
+) {
+  const lastFolderByRoot = useRef(new Map<string, string>());
+  const rootsKey = roots.join("\n");
+  useEffect(() => {
+    if (view.type !== "folder") return;
+    // The deepest root wins: a Project folder lives inside its Team drive.
+    const root = rootsKey
+      .split("\n")
+      .filter((candidate) => candidate && isUnderRoot(view.path, candidate))
+      .sort((a, b) => b.length - a.length)[0];
+    if (root) lastFolderByRoot.current.set(root, view.path);
+  }, [rootsKey, view]);
+
+  return useCallback(
+    (root: string, selected: boolean) => {
+      const remembered = lastFolderByRoot.current.get(root);
+      const path = selected || !remembered ? root : remembered;
+      lastFolderByRoot.current.set(root, path);
+      selectView({ type: "folder", path });
+    },
+    [selectView],
+  );
+}
+
 export function useDriveSidebarModel({
   labels,
   view,
@@ -61,6 +98,19 @@ export function useDriveSidebarModel({
   projects = [],
   selectedProjectIds = null,
 }: UseDriveSidebarModelArgs) {
+  const projectFolderPaths = useMemo(
+    () =>
+      projectsWithFolder(projects).flatMap((project) => {
+        const path = driveProjectFolderUiPath(project);
+        return path ? [path] : [];
+      }),
+    [projects],
+  );
+  const openFolderRoot = useSidebarFolderMemory(
+    view,
+    ["My Drive", "Trash", ...sidebarGroupRoots.map((root) => root.path), ...projectFolderPaths],
+    selectView,
+  );
   const primarySidebarItems = useMemo<MenuItemProps[]>(() => {
     const byId = {
       home: {
@@ -101,45 +151,45 @@ export function useDriveSidebarModel({
       trash: {
         label: labels.sidebarTrash,
         selected: isTrashView(view),
-        onClick: () => selectView({ type: "folder", path: "Trash" }),
+        onClick: () => openFolderRoot("Trash", isTrashView(view)),
         icon: <DriveViewIcon view={{ type: "folder", path: "Trash" }} />,
         ...sidebarDropZoneProps("Trash", (ids) => commitMoveToFolder(ids, "Trash")),
       },
     } satisfies Record<(typeof FILES_BROWSER_SIDEBAR_PRIMARY_ORDER)[number], MenuItemProps | null>;
 
     return FILES_BROWSER_SIDEBAR_PRIMARY_ORDER.flatMap((id) => byId[id] ?? []);
-  }, [labels, commitMoveToFolder, selectView, sidebarDropZoneProps, uploads, view]);
+  }, [labels, commitMoveToFolder, openFolderRoot, selectView, sidebarDropZoneProps, uploads, view]);
 
   const groupSidebarItems = useMemo<MenuItemProps[]>(() => {
     const personal: MenuItemProps = {
       label: labels.sidebarMyDrive,
       selected: isMyDriveView(view),
-      onClick: () => selectView({ type: "folder", path: "My Drive" }),
+      onClick: () => openFolderRoot("My Drive", isMyDriveView(view)),
       icon: <HardDrive className="size-3.5" />,
       ...sidebarDropZoneProps("My Drive", (ids) => commitMoveToFolder(ids, "My Drive")),
     };
     // A folder inside a Project folder selects that Project, not also its Team drive.
-    const projectPaths = projectsWithFolder(projects).flatMap((project) => {
-      const path = driveProjectFolderUiPath(project);
-      return path ? [path] : [];
-    });
+    const projectPaths = projectFolderPaths;
     const inProjectFolder = projectPaths.some((path) => isGroupView(view, path));
     const groups = sidebarGroupRoots
       .filter((root) => !projectPaths.includes(root.path))
-      .map((root) => ({
-        label: root.label,
-        selected: isGroupView(view, root.path) && !inProjectFolder,
-        onClick: () => selectView({ type: "folder", path: root.path }),
-        icon: <DriveViewIcon view={{ type: "folder", path: root.path }} />,
-        ...sidebarDropZoneProps(root.path, (ids) => commitMoveToFolder(ids, root.path)),
-      }));
+      .map((root) => {
+        const selected = isGroupView(view, root.path) && !inProjectFolder;
+        return {
+          label: root.label,
+          selected,
+          onClick: () => openFolderRoot(root.path, selected),
+          icon: <DriveViewIcon view={{ type: "folder", path: root.path }} />,
+          ...sidebarDropZoneProps(root.path, (ids) => commitMoveToFolder(ids, root.path)),
+        };
+      });
     return hidePersonalDrive ? groups : [personal, ...groups];
   }, [
     hidePersonalDrive,
     commitMoveToFolder,
     labels.sidebarMyDrive,
-    projects,
-    selectView,
+    openFolderRoot,
+    projectFolderPaths,
     sidebarDropZoneProps,
     sidebarGroupRoots,
     view,
@@ -156,12 +206,19 @@ export function useDriveSidebarModel({
       return {
         label: project.name,
         selected: isGroupView(view, path),
-        onClick: () => selectView({ type: "folder", path }),
+        onClick: () => openFolderRoot(path, isGroupView(view, path)),
         icon: <ProjectMark color={project.color} />,
         ...sidebarDropZoneProps(path, (ids) => commitMoveToFolder(ids, path)),
       } satisfies MenuItemProps;
     });
-  }, [commitMoveToFolder, projects, selectView, selectedProjectIds, sidebarDropZoneProps, view]);
+  }, [
+    commitMoveToFolder,
+    openFolderRoot,
+    projects,
+    selectedProjectIds,
+    sidebarDropZoneProps,
+    view,
+  ]);
 
   return { primarySidebarItems, groupSidebarItems, projectSidebarItems };
 }

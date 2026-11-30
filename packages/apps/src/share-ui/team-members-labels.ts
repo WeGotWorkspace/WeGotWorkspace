@@ -1,6 +1,9 @@
 /** Copy for a team admin's member management (#2278). */
 export const teamMembersLabels = {
   manage: "Manage members",
+  /** Header avatar stack (Drive, Docs, Sheets, Meet): who has access through the Team. */
+  stackHeading: "People with access",
+  stackMore: (count: number) => `${count} more ${count === 1 ? "person" : "people"} with access`,
   manageOf: (team: string) => `Manage members of ${team}`,
   title: (team: string) => `Edit ${team}`,
   titleFallback: "Team members",

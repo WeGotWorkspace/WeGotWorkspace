@@ -2,7 +2,7 @@ import type { ImportError } from "./import";
 
 /** UI copy for importing spreadsheet files into Sheets (#2443). */
 export const sheetsImportLabels = {
-  menuItem: "Import Excel, ODS or Numbers file",
+  menuItem: "Import xlsx, ODS or Numbers file",
   offline: "Importing needs a connection.",
   dialogTitle: "Import spreadsheet",
   dialogDescription: (name: string) =>

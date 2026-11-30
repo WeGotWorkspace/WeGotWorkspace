@@ -104,16 +104,16 @@ describe("Calendar Reminders section", () => {
   it("shows all lists from the heading while some are hidden, keeping other hidden ids", () => {
     const { ownedLists, onSetHiddenListIds } = renderSection(["work", "elsewhere"]);
     expect(ownedLists.map((list) => list.id)).toContain("work");
-    const all = screen.getByRole("checkbox", { name: "Show all reminders" });
-    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    const all = screen.getByRole("button", { name: "Show all reminders" });
+    expect(all.getAttribute("data-state")).toBe("mixed");
     fireEvent.click(all);
     expect([...onSetHiddenListIds.mock.calls[0]![0]]).toEqual(["elsewhere"]);
   });
 
   it("hides every list from the heading while all are shown", () => {
     const { ownedLists, onSetHiddenListIds } = renderSection([]);
-    const all = screen.getByRole("checkbox", { name: "Hide all reminders" });
-    expect(all.getAttribute("aria-checked")).toBe("true");
+    const all = screen.getByRole("button", { name: "Hide all reminders" });
+    expect(all.getAttribute("data-state")).toBe("on");
     fireEvent.click(all);
     expect(new Set(onSetHiddenListIds.mock.calls[0]![0])).toEqual(
       new Set(ownedLists.map((list) => list.id)),

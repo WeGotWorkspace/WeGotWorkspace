@@ -497,3 +497,9 @@
   @apply text-xs;
   color: var(--workspace-muted-foreground, inherit);
 }
+
+/* A tile shown for the picture only (Docs with All files on): greyed, not openable. */
+.drive-workspace .drive-grid-item--disabled {
+  @apply pointer-events-none;
+  opacity: 0.45;
+}

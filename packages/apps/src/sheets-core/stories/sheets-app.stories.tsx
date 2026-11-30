@@ -104,6 +104,6 @@ export const Empty: Story = {
   args: { fetcher: createDocsHomePaginatedFetcher([]) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("No spreadsheets yet. Create one.")).toBeVisible();
+    await expect(await canvas.findByText("No spreadsheets yet")).toBeVisible();
   },
 };

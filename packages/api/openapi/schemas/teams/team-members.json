@@ -1,7 +1,7 @@
 {
   "TeamMember": {
     "type": "object",
-    "description": "A member of a Team, as its team admins and organization admins see them.",
+    "description": "A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin).",
     "properties": {
       "username": {
         "type": "string"
@@ -11,17 +11,16 @@
       },
       "email": {
         "type": "string",
-        "description": "Empty when the account has no address."
+        "description": "Empty when the account has no address. Only for who may manage the Team's members."
       },
       "isTeamAdmin": {
-        "type": "boolean"
+        "type": "boolean",
+        "description": "Only for who may manage the Team's members."
       }
     },
     "required": [
       "username",
-      "displayName",
-      "email",
-      "isTeamAdmin"
+      "displayName"
     ]
   },
   "TeamMemberListResponse": {

@@ -27,7 +27,7 @@ describe("docsLabels Drive SST re-exports", () => {
     expect(driveLabels.sidebarMyDrive).toBe(docsLabels.homeMyDrive);
     expect(driveLabels.sidebarSharedDrives).toBe(docsLabels.homeDrivesSection);
     expect(docsLabels.renameDialogTitle).toBe("Rename document");
-    expect(docsLabels.homeEmpty).toContain("import a Word file");
+    expect(docsLabels.homeEmpty).toBe("No documents yet");
     // Product decision 2026-11-10: the Google route is explained only in the .gdoc dialog.
     expect(docsLabels.homeEmpty).not.toContain("Google");
   });
