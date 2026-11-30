@@ -72,7 +72,8 @@ History holds text that was later removed (passwords, redacted passages). So:
   - 60 s have passed since its last write (`HEAD_IDLE_S`).
 
   Every seal check runs in the **pre-write hook**, before the bytes change, because the open head's content is the file itself. A read never seals; the open head is listed as "Current".
-- **Drift check.** If, in the pre-write hook, the file's current sha256 differs from the head's `content_sha256`, the current bytes are stored first as a version labelled `after_gap`. That happens after a change outside WGW or on a path without a hook. Nothing is lost silently.
+- **Drift check.** In the pre-write hook, the head's `content_sha256` is compared with the FileNode index (`jmap_file_nodes.content_sha256`), which every write path keeps true. The file's bytes are hashed only when its size or mtime differs from the index. If the content drifted, the current bytes are stored first as a version labelled `after_gap`.
+- The drift check sees changes the index knows of, and changes on disk that alter size or mtime. A same-size, same-mtime edit on disk outside WGW is not seen. That is accepted, because the index has the same blind spot.
 - **Sealing** happens in the pre-write hook. It copies the head's content to the data disk as a keyframe. After the response (deferred), the previous keyframe is turned into a delta against it, and thinning runs.
 - So at most two keyframes per file exist between a seal and its deferred step. The delta chain is never invalid, because a delta is only ever made against a sealed, immutable keyframe.
 
@@ -108,6 +109,7 @@ Rules:
   3. After the move, the document's versions are re-pointed to the node that now lives at `doc` (`VersionStore::adopt(fromDocumentId, toNodeId)`). The new content is recorded, and the ledger row is used up.
   4. The temp file's own versions, if any, are dropped.
 - **The later DELETE of `doc~`** deletes no history: its versions were adopted away.
+- **A DAV MOVE with overwrite:** today `moveNode` does not look for an existing row at the destination key, so the overwritten node seems to stay live next to the moved one (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:428`). This is an existing bug. Chunk A1 fixes it: `adopt` runs first, then the overwritten row is tombstoned in the same step. A test covers it.
 - **A `doc` → `doc~` with no swap back within 10 minutes** stays an ordinary rename. The history lives at `doc~`, like any rename. Expired ledger rows are removed on the next ledger write.
 
 **Replace on exists** (`FileNodeSetService::replaceSibling`, `packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:671`)
@@ -146,14 +148,16 @@ Rules:
 - **Always kept:**
   - named versions;
   - versions labelled `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `after_gap`;
-  - the last checkpoint of each offline upload (the one its merge points to).
+  - every batch tip of an offline upload, until the merge save for that upload has arrived (`pending_merge`); after that, only the last checkpoint (the one the merge points to). A seal by someone else between two batches can therefore never thin away the base of the next batch.
 - **Folding:** when a version is thinned away, its delta is folded into its older neighbour, so the chain stays valid.
 - **Bounds:** one deferred step folds at most 50 versions (`THIN_BATCH`), and continues on the next seal.
 - A file that is never written again is never thinned. A day of heavy editing then stays at up to 60 versions per hour. This is accepted for v1, and chunk Q's storage accounting must count it.
 
 ### Storage
 
-- **Storage order is insertion order.** Each version has a per-document `seq` that only grows. The storage chain runs by `seq`, apart from display order (`effective_time`) and from the parent graph. Offline checkpoints get their `seq` when they are uploaded, after the head that was sealed at that moment, so a branch never breaks the chain.
+- **Storage order is insertion order.** Each sealed version has a per-document `seq` that only grows. The storage chain runs by `seq`, apart from display order (`effective_time`) and from the parent graph.
+- **An open head has no `seq`.** It gets the next `seq` when it is sealed.
+- A checkpoint upload first seals the open head (pre-write rules), then gives its checkpoints the next `seq` values. The sealed version with the highest `seq` is therefore always the newest keyframe, and a branch never breaks the chain.
 - **Reverse deltas.** The sealed version with the highest `seq` is a keyframe. Each older version is a delta back from the next higher `seq`, and is made only in the deferred step. Folding a thinned version joins it with its next-lower `seq` neighbour.
 - **Extra keyframes:** a keyframe is also kept when the deflated bytes of the deltas since the last keyframe exceed 50 % of the newest full size (deflated).
 - **Diff:** a linear-space Myers line diff over interned line ids, with common prefix and suffix trimmed. It has an edit cap (`DIFF_EDIT_CAP` = 4000) and a time budget (`DIFF_BUDGET_MS` = 2000); above either, a keyframe is stored. It is ported from the store spike (`LineDiff`). The browser uses a TS port of the same algorithm (see Edit script format).
@@ -205,7 +209,7 @@ Table `wgw_file_versions`:
 | `document_id` | string, index | FileNode `node_id` of the current owner; rewritten by `adopt` |
 | `parent_version_id` | nullable | the version this one was made from |
 | `merge_parent_version_id` | nullable | the offline branch tip this version merged |
-| `seq` | int | per-document insertion order; unique with `document_id`; the storage chain |
+| `seq` | nullable int | per-document insertion order, set at seal (null while open); unique with `document_id`; the storage chain |
 | `kind` | `open` \| `keyframe` \| `delta` | `open` = head, no blob |
 | `blob_key` | nullable string | on `wgw_data` |
 | `content_sha256` | char(64) | of the full content |
@@ -218,6 +222,7 @@ Table `wgw_file_versions`:
 | `label` | nullable enum | `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `offline`, `after_gap` |
 | `restored_from_version_id` | nullable | |
 | `gap_after` | bool | |
+| `pending_merge` | bool | batch tip of an offline upload whose merge save has not arrived; never thinned |
 | `client_checkpoint_id` | nullable char(26) | unique with `document_id`; idempotency |
 | `meta` | nullable json | reserved (row ids later) |
 
@@ -228,7 +233,12 @@ Table `wgw_file_version_swaps`: `path_key`, `document_id`, `created_at`. This is
 ### Locking
 
 - One lock per document identity: `versions:<documentId>`. Every write path acquires it through the recorder, never directly.
-- **Reentrant within one request.** `Cache::lock` is not reentrant, so the recorder keeps a request-scoped set of held ids (`VersionLocks::with($documentIds, fn)`). Taking an id the request already holds is a no-op. A server-side restore holds the lock across its `before_restore` seal and the write, and the write's pre-write hook then takes it without waiting.
+- **Reentrant within one lock scope.** `Cache::lock` is not reentrant, so the recorder keeps a set of held ids that belongs to the lock scope (`VersionLocks::with($documentIds, fn)`), not to the request.
+  - Taking an id the current scope already holds is a no-op.
+  - When the outermost `with` returns, it releases the cache locks and removes its ids in a `finally`, so the set is empty again.
+  - A server-side restore holds the lock across its `before_restore` seal and the write, and the write's pre-write hook then takes it without waiting.
+- **The deferred step** is queued only after the outermost scope has exited. It opens its own scope and takes the cache lock again, so it never runs unlocked next to a new write.
+- **Long-lived workers** (Octane, queue workers): `VersionLocks` is a scoped binding, reset per request or job. A test asserts the set is empty at the start of the deferred step.
 - **Several ids** (for `adopt`) are taken in sorted order of `document_id`.
 - **Lock order** is fixed: a path that already holds the collab document lock (`DocCollabDocumentService`, `packages/api/app/Services/Collab/DocCollabDocumentService.php:281`) takes the version lock inside it. No path takes the version lock first and the document lock second.
 - **Under the lock**, only synchronous work runs: the head row update and the forced-seal copy. The deferred step (delta, thinning) takes the version lock again on its own, after the response.
@@ -397,5 +407,6 @@ Every content write path must record. Each one ends in `FileNodeIndexService::re
 - **A user who loses edit access:** the history is gone for them too (404).
 - **Two people restoring at once:** both transactions merge; both earlier states stay in history.
 - **A recording failure:** the write succeeds and history shows a gap.
+- **A real rename to a temp-like name** (`doc` → `doc~`), followed within 10 minutes by an unrelated new file moved onto `doc` from a temp name: the new file inherits the old history through the ledger. This is rare and accepted.
 - **A file replaced by a guest (or anyone) through replace-on-exists:** the old node goes to the owner's trash, but its history was adopted by the new node. Restoring the old file from the trash gives it back without history; its versions live on the replacing file.
 - **A change outside WGW (directly on disk):** the next write's drift check stores the disk content as `after_gap` first.

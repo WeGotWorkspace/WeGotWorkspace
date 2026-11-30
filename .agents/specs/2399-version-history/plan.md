@@ -91,6 +91,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **Content hashes stay true per write path.** Proof: `path: packages/api/tests/Feature/Jmap/FileNodeContentHashTest.php` assertions `test_dav_put_stores_the_hash_computed_while_streaming`, `test_a_byte_identical_rewrite_keeps_the_blob_id`.
 - **Every content write path records, with an actor, and a recording failure never fails the write.** A missed path silently has no history. Proof: `cmd: composer --working-dir=packages/api run phpstan`, because the actor and kind are required arguments. A1 adds `FileVersionRecordingTest`, one case per row of the spec's write-path table including save swap and replace-on-exists, plus a case where the recorder throws and the write still succeeds.
 - **A save swap (both patterns) and a replace-on-exists keep the document's history.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (A1 adds it; it asserts the same history plus the new version after "tmp over doc", after "doc→doc~, tmp→doc, DELETE doc~", and after FileNode/set `onExists: replace`).
+- **The deferred step never runs without the lock.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter VersionLocksTest` (A1 adds it; it asserts the held set is empty when the deferred step starts, and that a write during the deferred step waits).
 - **No head content is lost to a write.** Every seal and the drift check run before the bytes change. Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (cases: a write after 60 s idle keeps the previous state as a version; a disk change outside WGW becomes `after_gap`).
 - **The delta chain is valid after any sequence of saves, seals and thinning.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionStoreFuzzTest` (A1 adds it; seeded, with offline branches inserted between main-line saves; it rebuilds every version and compares hashes).
 - **PHP and TS scripts are interchangeable.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter LineDiffVectorsTest` and `cmd: pnpm --dir packages/apps exec vitest run src/lib/versions/line-diff.vectors.test.ts` (chunk 0 vectors).
@@ -127,7 +128,10 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
     - every seal check and the drift check in the pre-write hook;
     - save swap in both patterns (swap ledger `wgw_file_version_swaps`) and replace with `adopt`;
     - the per-document `seq` storage chain;
-    - one lock per document, reentrant within a request, several ids in sorted order;
+    - one lock per document, reentrant within a lock scope (emptied on exit, scoped binding for long-lived workers), several ids in sorted order; the deferred step takes its own lock;
+    - `seq` set at seal, and the open head sealed before a checkpoint upload;
+    - the drift check against the index hash, hashing bytes only on a size or mtime change;
+    - the DAV MOVE overwrite fix (adopt, then tombstone the overwritten row);
     - the failure policy, with gap marking.
   - The deferred step (`dispatchAfterResponse`): deltas and bounded thinning.
   - A hard delete removes versions.
@@ -143,7 +147,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **Inputs:** A1; spec.md § API, § Who sees history, § Offline.
 - **Done when:**
   - The routes replace the chunk 0 stubs, with the edit-access check (only editors see history; decided 2026-11-30).
-  - Checkpoint upload: idempotent, all-or-nothing per batch, `base_missing`, batches of at most 1 MiB, `blobId` for large checkpoints.
+  - Checkpoint upload: idempotent, all-or-nothing per batch, `base_missing`, batches of at most 1 MiB, `blobId` for large checkpoints; batch tips kept (`pending_merge`) until the merge save arrives.
   - `assertMaySeeHistory`: edit access and not a guest.
   - Collab PUT headers: `X-Wgw-Restored-From` (checked against the document), `X-Wgw-Editors` (filtered to editors), `X-Wgw-Merges-Checkpoint`.
   - Server-side restore for every text file.
