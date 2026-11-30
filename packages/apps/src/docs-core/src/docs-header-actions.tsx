@@ -53,8 +53,10 @@ export type DocsHeaderActionsProps = {
   actions: DocsHeaderAction[];
   menuLabel?: string;
   leading?: ReactNode;
-  /** Last in the row at every width (mode switch, e.g. Suggesting). */
+  /** Last in the row (mode switch, e.g. Suggesting). Phones: hidden when {@link trailingMenuItems} is set. */
   trailing?: ReactNode;
+  /** {@link trailing} as menu rows, last in the phone ⋯ menu (Edit and Suggest). */
+  trailingMenuItems?: DropdownMenuEntry[];
   /** Page setup: first button in the wide-screen row, a submenu in the phone overflow menu. */
   pageSetup?: DocsPageSetupMenuProps;
   className?: string;
@@ -170,9 +172,11 @@ export function DocsHeaderActions({
   menuLabel = "More actions",
   leading,
   trailing,
+  trailingMenuItems,
   pageSetup,
   className,
 }: DocsHeaderActionsProps) {
+  const trailingInMenu = Boolean(trailingMenuItems?.length);
   if (actions.length === 0 && !leading && !trailing) return null;
   const rowActions = actions.filter((action) => action.placement !== "end");
   const endActions = actions.filter((action) => action.placement === "end");
@@ -193,6 +197,9 @@ export function DocsHeaderActions({
               items={[
                 ...(pageSetup ? pageSetupMenuEntries(pageSetup) : []),
                 ...actions.map(actionMenuEntry),
+                ...(trailingInMenu
+                  ? [{ type: "separator" as const, id: "before-trailing" }, ...trailingMenuItems!]
+                  : []),
               ]}
               contentClassName="min-w-[11rem] p-1.5"
               trigger={
@@ -208,7 +215,16 @@ export function DocsHeaderActions({
           </div>
         </>
       ) : null}
-      {trailing ? <div className="docs-workspace__header-actions-trailing">{trailing}</div> : null}
+      {trailing ? (
+        <div
+          className={cn(
+            "docs-workspace__header-actions-trailing",
+            trailingInMenu && "docs-workspace__header-actions-trailing--in-menu",
+          )}
+        >
+          {trailing}
+        </div>
+      ) : null}
       {endActions.length > 0 ? (
         <div className="docs-workspace__header-actions-row docs-workspace__header-actions-row--end">
           {endActions.map(renderActionButton)}

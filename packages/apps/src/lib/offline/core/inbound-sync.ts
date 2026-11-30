@@ -158,6 +158,14 @@ export type ScopedInboundBinding<Row, Cached extends { id: string; scope?: strin
   list(scope: string): Promise<Row[]>;
   /** The state to resume from after a full list. */
   currentState(scope: string): Promise<string>;
+  /**
+   * Read `currentState` before the full list instead of after it. Set this when
+   * `currentState` asks the server: a write that lands between the list and a
+   * later state read is in neither, and the token would skip it for good. Read
+   * first, such a write comes back on the next `/changes`, at worst read twice.
+   * Leave it unset when `currentState` reads what `list` itself recorded.
+   */
+  readStateBeforeList?: boolean;
   rowId(row: Row): string;
   /**
    * One changed row, for ids a full list did not already return. Null when
@@ -202,6 +210,7 @@ export async function runScopedInbound<
 
   const fullList = async (scope: string) => {
     usedFullResync = true;
+    const stateBefore = binding.readStateBeforeList ? await binding.currentState(scope) : null;
     const rows = await binding.list(scope);
     for (const row of rows) listedRows.set(binding.rowId(row), row);
     const listed = new Set(rows.map((row) => binding.rowId(row)));
@@ -212,7 +221,7 @@ export async function runScopedInbound<
       created: [...listed],
       updated: [],
       destroyed: [],
-      newState: await binding.currentState(scope),
+      newState: stateBefore ?? (await binding.currentState(scope)),
     });
   };
 

@@ -150,7 +150,7 @@ test("a document left for the Docs home within the save delay reaches the server
     });
     await editor.pressSequentially(` ${sentence}`, { delay: 10 });
     // Within the save delay: the timer has not fired yet.
-    await a.getByText("Back to docs home").first().click();
+    await a.getByText("All Docs", { exact: true }).first().click();
     await backgroundSave;
 
     const b = await other.newPage();

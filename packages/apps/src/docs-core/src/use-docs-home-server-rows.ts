@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WgwUnifiedSearchResult } from "@/lib/api/wgw/search";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
+import { DOCS_HOME_KIND, type FileHomeKind } from "@/lib/files/file-home-kind";
 import {
-  DOCS_HOME_LIST_CATEGORIES,
-  DOCS_HOME_LIST_EXTENSIONS,
   DOCS_HOME_PAGE_SIZE,
   DOCS_HOME_SOURCES,
   sortDocsHomeResults,
@@ -24,7 +23,7 @@ import { type DocsHomeGroupRoot } from "@/docs-core/src/docs-home-drives";
 import {
   docsHomeBrowsePathPrefix,
   filterDocsHomeSharedByQuery,
-  isDocsHomeCompatibleSharedFile,
+  isFileHomeListedFile,
   type DocsHomeView,
 } from "@/docs-core/src/docs-home-shared";
 import { docsRowLocation } from "@/docs-core/src/docs-home-tree-rows";
@@ -88,6 +87,8 @@ export type DocsHomeServerRowsArgs = {
   shareOperations?: Pick<DriveShareOperations, "listSharedWithMe">;
   personalDriveLabel: string;
   groupRoots?: readonly DocsHomeGroupRoot[];
+  /** What the home lists. Default Docs. */
+  kind?: FileHomeKind;
 };
 
 function browseSource(args: DocsHomeServerRowsArgs): ServerSource | null {
@@ -103,8 +104,8 @@ function browseSource(args: DocsHomeServerRowsArgs): ServerSource | null {
       for (;;) {
         const data = await fetcher({
           sources: [...DOCS_HOME_SOURCES],
-          extensions: [...DOCS_HOME_LIST_EXTENSIONS],
-          categories: [...DOCS_HOME_LIST_CATEGORIES],
+          extensions: [...(args.kind ?? DOCS_HOME_KIND).listExtensions],
+          categories: [...(args.kind ?? DOCS_HOME_KIND).searchCategories],
           limit: DOCS_HOME_PAGE_SIZE,
           offset: results.length,
           ...(pathPrefix ? { pathPrefix } : {}),
@@ -125,7 +126,10 @@ function viewSource(args: DocsHomeServerRowsArgs): ServerSource | null {
   const { view, username, operations, shareOperations } = args;
   const whole = (load: (signal: AbortSignal) => Promise<DriveFile[]>): ServerSource => ({
     key: view.type,
-    load: async (signal) => (await load(signal)).filter(isDocsHomeCompatibleSharedFile),
+    load: async (signal) =>
+      (await load(signal)).filter((file) =>
+        isFileHomeListedFile(file, args.kind ?? DOCS_HOME_KIND),
+      ),
   });
   switch (view.type) {
     case "starred":
@@ -162,9 +166,19 @@ export function useDocsHomeServerRows(args: DocsHomeServerRowsArgs) {
     () => (!enabled ? null : searchOnly ? browseSource(args) : viewSource(args)),
     // The source is keyed by its content below; the loaders read the latest args.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, searchOnly, view, query, args.fetcher, args.operations, args.shareOperations],
+    [
+      enabled,
+      searchOnly,
+      view,
+      query,
+      args.fetcher,
+      args.operations,
+      args.shareOperations,
+      args.kind,
+    ],
   );
-  const sourceKey = source ? `${searchOnly ? "search" : "view"}:${source.key}` : null;
+  const kindId = (args.kind ?? DOCS_HOME_KIND).id;
+  const sourceKey = source ? `${kindId}:${searchOnly ? "search" : "view"}:${source.key}` : null;
   const sourceRef = useRef(source);
   sourceRef.current = source;
 

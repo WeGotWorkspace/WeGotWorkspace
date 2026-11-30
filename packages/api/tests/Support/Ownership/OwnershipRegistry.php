@@ -107,7 +107,7 @@ final class OwnershipRegistry
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin; anyone else gets the 404 of an unknown Team.',
+                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
             ];
         }
         foreach ([
@@ -138,6 +138,7 @@ final class OwnershipRegistry
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',

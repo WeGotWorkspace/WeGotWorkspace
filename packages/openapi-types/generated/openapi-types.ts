@@ -9674,7 +9674,7 @@ export interface paths {
         };
         /**
          * List a Team's members
-         * @description Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
          */
         get: {
             parameters: {
@@ -11047,6 +11047,63 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a separate session for an installed web app from a copied refresh cookie
+         * @description iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie. */
+                200: {
+                    headers: {
+                        /** @description HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthTokenResponse"];
+                    };
+                };
+                /** @description No usable refresh cookie. The response expires wgw_refresh. */
+                401: {
+                    headers: {
+                        /** @description Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict). */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Too many forks from this client (10 per minute). */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -13254,6 +13311,7 @@ export interface components {
          *       "isDefault": true,
          *       "isSubscribed": true,
          *       "subscriptionId": null,
+         *       "publicFeed": null,
          *       "scope": "personal",
          *       "groupSlug": null,
          *       "projectId": null,
@@ -13278,6 +13336,11 @@ export interface components {
             isSubscribed: boolean;
             /** @description Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed. */
             subscriptionId?: string | null;
+            /**
+             * @description Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null.
+             * @enum {string|null}
+             */
+            publicFeed?: "full" | "busy" | null;
             /**
              * @description Storage scope: personal (principals/{username}) or group (principals/groups/{slug}).
              * @enum {string}
@@ -14975,7 +15038,7 @@ export interface components {
          * @description Web manifest id of a WeGotWorkspace app. A notification maps to the app whose scope holds its navigate path; one that opens / maps by domain: docs to /docs, calendar to /calendar, tasks to /tasks, notes to /notes, chat and meet to /meet.
          * @enum {string}
          */
-        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/tasks";
+        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/sheets" | "/tasks";
         DriveFileNodeLocation: {
             /** @description FileNode id (`fn-` + 32 hex). Stable across rename and move. */
             id: string;
@@ -15324,13 +15387,14 @@ export interface components {
             /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
             password: string;
         };
-        /** @description A member of a Team, as its team admins and organization admins see them. */
+        /** @description A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin). */
         TeamMember: {
             username: string;
             displayName: string;
-            /** @description Empty when the account has no address. */
-            email: string;
-            isTeamAdmin: boolean;
+            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
+            email?: string;
+            /** @description Only for who may manage the Team's members. */
+            isTeamAdmin?: boolean;
         };
         TeamMemberListResponse: {
             list: components["schemas"]["TeamMember"][];

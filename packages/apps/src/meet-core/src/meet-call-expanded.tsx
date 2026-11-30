@@ -15,6 +15,12 @@ import { useMeetSpeechLevels } from "@/meet-core/src/use-meet-speech-levels";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
 import { MeetCallToolbar } from "@/meet-core/src/meet-call-toolbar";
 import { meetDeviceIdForOption } from "@/meet-core/src/meet-device-utils";
+import { MeetCallAudioOnly } from "@/meet-core/src/meet-call-audio-only";
+import { MeetRemoteAudio, remoteParticipantHasAudio } from "@/meet-core/src/meet-remote-audio";
+import {
+  useMeetStageDeviceClass,
+  useMeetVisibleTiles,
+} from "@/meet-core/src/use-meet-visible-tiles";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { remoteVideoSuppressed } from "@/meet-core/src/meet-video-sender";
 import { MeetPeerTile } from "@/meet-core/src/meet-peer-tile";
@@ -33,6 +39,11 @@ export type MeetCallExpandedProps = MeetCallStageRoomProps & {
   onToggleChat?: () => void;
   /** Sample speech for the speaking tag. Off while the stage is parked. */
   monitorSpeech?: boolean;
+  /**
+   * Tiles tell each sender how they show them (#2463). Off while the stage is
+   * parked: nothing on it is shown, so every sender sends audio only (#2464).
+   */
+  reportViews?: boolean;
   className?: string;
 };
 
@@ -76,6 +87,7 @@ export function MeetCallExpanded({
   defaultChatOpen,
   onToggleChat,
   monitorSpeech = true,
+  reportViews = true,
   className,
   ...room
 }: MeetCallExpandedProps) {
@@ -118,15 +130,34 @@ export function MeetCallExpanded({
   const remoteIds = remotes.map((peer) => peer.id);
   const peers = [self, ...remotes];
   const pinnedPeer = pinnedId ? (peers.find((peer) => peer.id === pinnedId) ?? null) : null;
-  // Screen share owns the featured area. A pin stays selected and takes that
-  // area once the share stops.
-  const showFilmstrip = sharing || pinnedPeer != null;
-  const gridColumns = meetCallGridColumns(peers.length);
+  // A remote screen share takes the featured area for every viewer, pinned or
+  // not. The local share wins over a remote one; a pin takes the area once
+  // no one shares.
+  const presenter = sharing ? null : (remotes.find(meetCallPeerScreenSharing) ?? null);
+  const featuredPeer = sharing ? null : (presenter ?? pinnedPeer);
+  const showFilmstrip = sharing || featuredPeer != null;
+  // The body only mounts once admitted, so measure it through a callback ref.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const deviceClass = useMeetStageDeviceClass(body);
+  // Only a limited number of remote people get video on this device; the
+  // pinned person and the presenter always do. Everyone else is audio only.
+  const visibleIds = useMeetVisibleTiles({
+    remoteIds,
+    levels,
+    mandatory: [pinnedPeer?.id, presenter?.id].filter(
+      (id): id is string => id != null && id !== self.id,
+    ),
+    deviceClass,
+  });
+  const visibleSet = new Set(visibleIds);
+  const shownRemotes = remotes.filter((peer) => visibleSet.has(peer.id));
+  const audioOnlyRemotes = remotes.filter((peer) => !visibleSet.has(peer.id));
   const renderPeerTile = (peer: (typeof peers)[number], featured = false) => {
     const isSelf = peer.id === self.id;
-    // A pinned peer is mounted in the featured area and again in the filmstrip.
-    // Only the featured copy mounts the media element and plays that peer's audio.
-    const duplicate = !sharing && pinnedPeer?.id === peer.id;
+    // The featured person is mounted in the featured area and again in the
+    // filmstrip. Only the featured copy mounts the media element and plays
+    // that peer's audio; the filmstrip copy keeps a presenter visible.
+    const duplicate = featuredPeer?.id === peer.id;
     const filmstripCopy = duplicate && !featured;
     const playbackMuted = isSelf || filmstripCopy;
     // A pin is the request to see that person. It beats the low-data cap,
@@ -141,6 +172,8 @@ export function MeetCallExpanded({
         self={isSelf}
         muted={playbackMuted}
         omitPlayback={filmstripCopy}
+        remoteId={isSelf || !reportViews ? undefined : peer.id}
+        featured={featured}
         spotlight={!showFilmstrip && peers.length === 1}
         speaking={(levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}
@@ -163,11 +196,39 @@ export function MeetCallExpanded({
       />
     );
   };
-  const peerTiles = peers.map((peer) => (
+  // A presenter's small tile leads the filmstrip, so it stays in view on a phone.
+  const stripOrder = presenter
+    ? [presenter, self, ...shownRemotes.filter((peer) => peer.id !== presenter.id)]
+    : [self, ...shownRemotes];
+  const peerTiles = stripOrder.map((peer) => (
     <li key={peer.id} className="meet-call-stage__grid-item">
       {renderPeerTile(peer)}
     </li>
   ));
+  if (audioOnlyRemotes.length > 0) {
+    peerTiles.push(
+      <li key="audio-only" className="meet-call-stage__grid-item">
+        <MeetCallAudioOnly
+          people={audioOnlyRemotes.map((peer) => ({
+            id: peer.id,
+            name: peer.name,
+            speaking: (levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON,
+            micOn: meetCallPeerMicOn(peer),
+          }))}
+          onPin={setPinnedId}
+        />
+      </li>,
+    );
+  }
+  // Audio-only people have no tile to play their sound, so it plays here.
+  const audioOnlySinks = audioOnlyRemotes.flatMap((peer) =>
+    remoteParticipantHasAudio(peer.stream) ? (
+      <MeetRemoteAudio key={peer.id} stream={peer.stream} />
+    ) : (
+      []
+    ),
+  );
+  const gridColumns = meetCallGridColumns(peerTiles.length);
   const title = channelTitle ? meetLabels.meetInChannel(channelTitle) : meetLabels.productName;
 
   return (
@@ -212,9 +273,13 @@ export function MeetCallExpanded({
             />
           </div>
         ) : (
-          <div className="meet-call-stage__body">
+          <div ref={setBody} className="meet-call-stage__body" data-device={deviceClass}>
+            {audioOnlySinks}
             {showFilmstrip ? (
-              <div className="meet-call-stage__share" data-featured={sharing ? "share" : "pin"}>
+              <div
+                className="meet-call-stage__share"
+                data-featured={sharing || presenter ? "share" : "pin"}
+              >
                 <div className="meet-call-stage__share-main">
                   {sharing ? (
                     room.controller.screenPreviewStream ? (
@@ -228,8 +293,8 @@ export function MeetCallExpanded({
                         {meetLabels.sharingScreen}
                       </div>
                     )
-                  ) : pinnedPeer ? (
-                    renderPeerTile(pinnedPeer, true)
+                  ) : featuredPeer ? (
+                    renderPeerTile(featuredPeer, true)
                   ) : null}
                 </div>
                 <ul className="meet-call-stage__share-peers">{peerTiles}</ul>
@@ -237,7 +302,7 @@ export function MeetCallExpanded({
             ) : (
               <ul
                 className="meet-call-stage__grid"
-                data-count={peers.length}
+                data-count={peerTiles.length}
                 data-columns={gridColumns}
                 style={{ "--meet-call-grid-columns": gridColumns } as CSSProperties}
               >
@@ -266,9 +331,7 @@ export function MeetCallExpanded({
               onToggleVideo={room.controller.toggleVideo}
               videoLocked={room.controller.cameraSendingDisabled}
               onToggleScreenShare={() => void room.controller.toggleScreenShare()}
-              screenMode={room.controller.screenMode}
-              onStartScreenShare={(mode) => void room.controller.startScreenShare(mode)}
-              onScreenOptimize={(mode) => void room.controller.setScreenOptimize(mode)}
+              onStartScreenShare={() => void room.controller.startScreenShare()}
               onStopScreenShare={() => void room.controller.stopScreenShare()}
               canShareScreen={room.controller.canShareScreen}
               onCameraChange={(id) => {

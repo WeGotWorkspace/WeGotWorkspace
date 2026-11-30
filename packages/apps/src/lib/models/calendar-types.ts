@@ -1,3 +1,4 @@
+import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
 import type { CalendarAttendee, CalendarInvitee } from "@/lib/models/calendar-attendees";
 import type { SharePrincipalKind } from "@/lib/sharing/collection-share";
 import type {
@@ -37,10 +38,7 @@ export type CalendarSharePrincipal = {
  * (`JmapCalendarEvent` — plain JSON, safe for Dexie and mocks); views convert
  * to the calendar-engine's Temporal model via calendar-event-model.ts.
  */
-export type CalendarDirectoryGroup = {
-  slug: string;
-  displayName: string;
-};
+export type CalendarDirectoryGroup = TeamOwnerOption;
 
 export type CalendarInfo = {
   id: string;
@@ -65,6 +63,8 @@ export type CalendarInfo = {
   subscriptionId?: string | null;
   /** Normalized source URL from GET /calendars/subscriptions/{id}; UI-only cache. */
   subscriptionUrl?: string;
+  /** The public ICS/webcal feed's mode while published (writers only); omitted when unpublished. */
+  publicFeed?: CalendarFeedMode | null;
   /** Owner map of username / `groups/{slug}` → rights. Recipients see null. */
   shareWith?: CalendarShareWith | null;
   /** The Project this calendar belongs to (#817 B1); omitted for none. */

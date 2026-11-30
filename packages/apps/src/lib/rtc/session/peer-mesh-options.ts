@@ -67,8 +67,13 @@ export type RtcPeerMeshOptions = {
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   /** When false, inbound offers are dropped without creating a peer connection. */
   shouldAcceptOffer?: (from: string) => boolean;
-  /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
-  onMeetData?: (remoteId: string, data: string) => void;
+  /**
+   * Text from the negotiated Meet data channel. The sender is the remote peer
+   * id; `pc` is the connection whose channel carried it.
+   */
+  onMeetData?: (remoteId: string, data: string, pc: RTCPeerConnection) => void;
+  /** The Meet data channel to this peer opened (first connect or a reconnect). */
+  onMeetDataOpen?: (remoteId: string) => void;
   /**
    * Called once a join has produced a session key, before relay prep and the
    * first dial. Guest Meet uses it to read the room configuration an anonymous

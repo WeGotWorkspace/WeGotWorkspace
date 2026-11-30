@@ -18,6 +18,7 @@ import { uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import { useDriveGridPreviews } from "@/drive-core/src/use-drive-grid-previews";
 import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
+import { isSheetsFilePath } from "@/lib/files/file-home-kind";
 import { isDocsEditorPreviewFile } from "@/lib/file-preview/file-preview-utils";
 
 const WRITE_QUEUE_DELAY_MS = 2500;
@@ -61,7 +62,7 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
     storageKey: DRIVE_LIST_SORT_STORAGE_KEY,
   });
   // Sort at the source so grid, list, and shift-range selection share one order.
-  const unsortedVisibleItems = useDriveVisibleItems(shell);
+  const { items: unsortedVisibleItems, typeFilterState } = useDriveVisibleItems(shell);
   const visibleItems = useMemo(
     () => sortDriveFiles(unsortedVisibleItems, listSort),
     [listSort, unsortedVisibleItems],
@@ -145,7 +146,9 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
     if (
       f.apiPath &&
       onOpenDocsFile &&
-      (isDocsEditorPreviewFile(f.title, f.apiPath) || isDocsCollabEditablePath(f.apiPath))
+      (isDocsEditorPreviewFile(f.title, f.apiPath) ||
+        isDocsCollabEditablePath(f.apiPath) ||
+        isSheetsFilePath(f.apiPath))
     ) {
       onOpenDocsFile(f.apiPath);
       return;
@@ -190,6 +193,7 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
   const dropZoneProps = sidebarDropZoneProps;
 
   return {
+    ...typeFilterState,
     setTilesInView,
     activeId,
     setActiveId,

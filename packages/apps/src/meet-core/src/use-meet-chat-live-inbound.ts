@@ -44,6 +44,8 @@ type UseMeetChatLiveInboundArgs = {
   enabled: boolean;
   /** Re-read the cache into the list after an ingest. */
   patchFromCache: () => Promise<void>;
+  /** Every chat push (the doorbell rang), after its `/changes` round. */
+  onPush?: () => void;
 };
 
 /**
@@ -60,6 +62,7 @@ export function useMeetChatLiveInbound({
   username,
   enabled,
   patchFromCache,
+  onPush,
 }: UseMeetChatLiveInboundArgs): void {
   const [adapter, setAdapter] = useState<JmapChatAdapter | null>(null);
   const latestPatch = useRef(patchFromCache);
@@ -134,7 +137,16 @@ export function useMeetChatLiveInbound({
 
   usePushBackupPoll(adapter, CHAT_CHANGES_POLL_MS);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : false,
-  );
+  const latestOnPush = useRef(onPush);
+  useEffect(() => {
+    latestOnPush.current = onPush;
+  }, [onPush]);
+
+  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, async (states, accountId) => {
+    if (!adapter) return false;
+    const synced = await adapter.syncIfStale(states, accountId);
+    // The doorbell also retries history this device still lacks (a failed first pull).
+    latestOnPush.current?.();
+    return synced;
+  });
 }

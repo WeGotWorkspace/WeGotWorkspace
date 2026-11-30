@@ -6,6 +6,7 @@ import {
 } from "@/lib/rtc/signaling/http-client";
 import {
   hasStableCollabTopology,
+  isAnyPeerConnecting,
   steadyPollDelayMs,
   type MeshPollCadenceSnapshot,
 } from "@/lib/rtc/session/poll-cadence";
@@ -14,6 +15,7 @@ import {
   pushHeartbeatIncludes,
   registerPushHeartbeatPeer,
 } from "@/lib/rtc/session/push-heartbeat-peers";
+import { signalLane } from "@/lib/traffic/signaling-lane-client";
 import { pushRoomDoorbell, type RoomDoorbell } from "@/lib/rtc/session/room-doorbell";
 import type { RtcPollIntervals } from "@/lib/rtc/types";
 
@@ -44,6 +46,9 @@ export type MeshPollLoopContext = {
   doorbell?: RoomDoorbell | null;
 };
 
+/** Below the worker's call window (45 s), so the doorbell read keeps its lane for the whole call. */
+const MEET_CALL_KEEPALIVE_MS = 15_000;
+
 export class MeshPollLoop {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -62,6 +67,9 @@ export class MeshPollLoop {
   private readonly doorbell: RoomDoorbell | null;
 
   private doorbellCleanup: (() => void) | null = null;
+
+  /** Re-sends the Meet `call` signal to the worker (#2419). */
+  private callKeepAlive: ReturnType<typeof setTimeout> | null = null;
 
   /** This loop's peer as named on push reads (#2287), and its release. */
   private heartbeat: { peer: string; release: () => void } | null = null;
@@ -88,6 +96,7 @@ export class MeshPollLoop {
     this.listenToDoorbell();
     const intervals = this.context.pollIntervals();
     const base = this.context.cadence();
+    this.signalLane(base, steady);
     const pushHeartbeat = this.doorbell !== null && this.holdHeartbeat(base.channel);
     const cadence = { ...base, doorbell: this.doorbell?.connected === true, pushHeartbeat };
     const delay = steady ? steadyPollDelayMs(intervals, cadence) : intervals.connectingMs;
@@ -117,7 +126,32 @@ export class MeshPollLoop {
     return kicked;
   }
 
+  /**
+   * Signaling lane (#2419): every room tells the worker while a peer is still being
+   * dialled, so its polls skip the background queue; a join is quick, and once linked
+   * the peers talk over WebRTC. A Meet room also says it is in a call.
+   */
+  private signalLane(base: MeshPollCadenceSnapshot, steady: boolean): void {
+    if (!steady && isAnyPeerConnecting(base)) signalLane("negotiating");
+    if (base.channel !== "meet") return;
+    signalLane("call");
+    // Behind the doorbell a quiet room schedules nothing, yet the worker's call
+    // window is short: re-send it while the room runs.
+    this.callKeepAlive ??= setTimeout(() => {
+      this.callKeepAlive = null;
+      if (this.running) this.signalLane(this.context.cadence(), true);
+    }, MEET_CALL_KEEPALIVE_MS);
+  }
+
+  private dropCallKeepAlive(): void {
+    if (this.callKeepAlive === null) return;
+    clearTimeout(this.callKeepAlive);
+    this.callKeepAlive = null;
+  }
+
   stop(): void {
+    if (this.running && this.context.cadence().channel === "meet") signalLane("left");
+    this.dropCallKeepAlive();
     this.running = false;
     this.clearTimer();
     this.dropHeartbeat();
@@ -153,6 +187,8 @@ export class MeshPollLoop {
 
   /** Drop the in-flight guard, the logged delay and the doorbell so the next join polls cleanly. */
   release(): void {
+    if (this.running && this.context.cadence().channel === "meet") signalLane("left");
+    this.dropCallKeepAlive();
     this.running = false;
     this.pollInFlight = false;
     this.pendingKick = false;
@@ -173,6 +209,8 @@ export class MeshPollLoop {
     const unsubscribeRing = doorbell.subscribe(() => {
       if (!this.running) return;
       this.context.log("doorbell-ring");
+      // A ring means a newcomer: the poll that finds them rides the lane too.
+      signalLane("negotiating");
       this.kick();
     });
     const unsubscribeStatus = doorbell.subscribeStatus(() => {

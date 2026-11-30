@@ -47,6 +47,12 @@ const WORKSPACE_PWA_META: Record<WorkspacePwaAppKey, WorkspacePwaMeta> = {
     appTitle: "Docs",
     manifest: "/manifests/docs.webmanifest",
   },
+  sheets: {
+    title: "Sheets",
+    description: "Spreadsheets, live with others.",
+    appTitle: "Sheets",
+    manifest: "/manifests/sheets.webmanifest",
+  },
   calendar: {
     title: "Calendar",
     description: "Your schedule — month, week, and day views.",

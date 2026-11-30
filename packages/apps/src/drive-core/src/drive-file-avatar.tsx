@@ -8,6 +8,8 @@ import { isDrivePickerRootFile } from "@/drive-core/src/drive-folder-picker-util
 import type { FilePreviewPayload } from "@/lib/file-preview/file-preview-types";
 import { driveFolderIcon, useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { cn } from "@/lib/utils";
+import { fileAppIconFor } from "@/lib/files/file-home-kind";
+import { workspaceAppIconUiSrc } from "@/lib/workspace-app-icons";
 import "@/drive-core/src/drive-file-avatar.css";
 
 /**
@@ -64,6 +66,20 @@ export function DriveFileAvatar({
         aria-hidden="true"
       >
         <img src={thumbnailUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+      </span>
+    );
+  }
+
+  // A file an app of the suite opens shows that app's icon (Docs, Sheets).
+  const appIcon = fileAppIconFor(file.title);
+  if (appIcon) {
+    return (
+      <span
+        className={cn("drive-file-avatar drive-file-avatar--app", sizeClass)}
+        data-app={appIcon}
+        aria-hidden="true"
+      >
+        <img src={workspaceAppIconUiSrc(appIcon)} alt="" draggable={false} />
       </span>
     );
   }

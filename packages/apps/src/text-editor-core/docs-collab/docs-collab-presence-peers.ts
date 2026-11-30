@@ -3,7 +3,15 @@ import type { DocsCollabMeshPeer } from "./docs-collab-types";
 
 type AwarenessUserState = {
   name?: unknown;
+  username?: unknown;
 };
+
+function readAwarenessUsername(state: Record<string, unknown> | null): string | undefined {
+  const user = state?.user as AwarenessUserState | undefined;
+  return typeof user?.username === "string" && user.username.trim()
+    ? user.username.trim()
+    : undefined;
+}
 
 function readAwarenessUserName(state: Record<string, unknown> | null): string | null {
   if (!state) return null;
@@ -24,7 +32,8 @@ export function listAwarenessPresencePeers(
     if (clientId === localClientId) return;
     const name = readAwarenessUserName(state);
     if (!name) return;
-    peers.push({ id: String(clientId), name });
+    const username = readAwarenessUsername(state);
+    peers.push({ id: String(clientId), name, ...(username ? { username } : {}) });
   });
 
   return peers;

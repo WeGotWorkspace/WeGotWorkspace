@@ -1,0 +1,63 @@
+@import "../../styles.css" reference;
+
+/*
+ * People on audio only (#2465). The chip takes one tile slot and is the same
+ * dark media paper as a tile, so the grid reads as one surface.
+ */
+.meet-audio-only {
+  @apply relative flex h-full w-full min-h-0 cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden border-0 p-2;
+  --workspace-surface: var(--media-surface);
+  --workspace-foreground: var(--media-ink);
+  border-radius: var(--control-radius);
+  background-color: var(--workspace-surface);
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in oklch, var(--workspace-foreground) 8%, var(--workspace-surface)),
+    var(--workspace-surface)
+  );
+  color: var(--workspace-foreground);
+  transition: box-shadow 160ms ease;
+}
+
+.meet-audio-only:hover {
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in oklch, var(--workspace-foreground) 14%, var(--workspace-surface)),
+    var(--workspace-surface)
+  );
+}
+
+.meet-audio-only:focus-visible {
+  @apply outline-none;
+  box-shadow: inset 0 0 0 2px var(--ring, var(--workspace-foreground));
+}
+
+/* Someone on audio only is talking: the same ring a speaking tile gets. */
+.meet-audio-only--speaking,
+.meet-audio-only--speaking:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--meet-live);
+}
+
+.meet-audio-only__avatars {
+  @apply flex items-center;
+}
+
+/* Overlapping stack; each avatar keeps a ring in the tile colour. */
+.meet-audio-only__avatar {
+  box-shadow: 0 0 0 2px var(--workspace-surface);
+  border-radius: 999px;
+}
+
+.meet-audio-only__avatar + .meet-audio-only__avatar {
+  @apply -ms-2;
+}
+
+.meet-audio-only__label {
+  @apply truncate text-sm font-medium;
+  max-width: 100%;
+}
+
+.meet-audio-only__hint {
+  @apply mb-3 text-xs;
+  color: var(--meet-muted);
+}

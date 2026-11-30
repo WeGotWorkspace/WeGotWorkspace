@@ -88,6 +88,8 @@ export type CalendarUILabels = {
   removeSharedCalendarConfirmDescription: string;
   /** Tooltip / accessible name for the subscribed-calendar sidebar mark. */
   subscribedCalendarBadge: string;
+  /** Sidebar mark on a calendar with a public feed. */
+  publishedCalendarBadge: string;
   publishCalendarTitle: string;
   publishCalendarEnabledHint: string;
   publishCalendarDisabledHint: string;
@@ -311,7 +313,7 @@ export type CalendarUILabels = {
   conflictUseServer: string;
   /** Team availability sidebar and its offline notice (#1910). */
   teamAvailabilitySection: string;
-  teamAvailabilitySelf: string;
+  teamAvailabilitySelf: (displayName: string) => string;
   teamAvailabilityShow: (name: string) => string;
   teamAvailabilityHide: (name: string) => string;
   teamAvailabilityShowSelf: string;
@@ -422,6 +424,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   removeSharedCalendarConfirmDescription:
     "It disappears from your list. The owner’s share is unchanged, so it can be added again later.",
   subscribedCalendarBadge: "Subscribed calendar",
+  publishedCalendarBadge: "Public link",
   publishCalendarTitle: "Public feed",
   publishCalendarEnabledHint: "Anyone with the link can subscribe. Access is view only",
   publishCalendarDisabledHint: "Turn on to publish this calendar as an ICS / webcal feed.",
@@ -628,7 +631,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   conflictKeepMine: workspaceLabels.sync.keepMine,
   conflictUseServer: "Use server",
   teamAvailabilitySection: "Team availability",
-  teamAvailabilitySelf: "You (as teammates see you)",
+  teamAvailabilitySelf: (displayName) => `${displayName} (you)`,
   teamAvailabilityShow: (name) => `Show ${name}'s availability`,
   teamAvailabilityHide: (name) => `Hide ${name}'s availability`,
   teamAvailabilityShowSelf: "Show your own availability",
@@ -682,4 +685,14 @@ export function calendarPeriodNavLabels(
     case "year":
       return { previous: labels.previousYear, next: labels.nextYear };
   }
+}
+
+/** The generic toast for a calendar dialog that the server refused or could not save. */
+export function calendarDialogFailedToast(
+  labels: Pick<CalendarUILabels, "toastCalendarSubscribeFailed" | "toastCalendarSaveFailed">,
+  mode: "create" | "edit" | "subscribe",
+): string {
+  return mode === "subscribe"
+    ? labels.toastCalendarSubscribeFailed
+    : labels.toastCalendarSaveFailed;
 }

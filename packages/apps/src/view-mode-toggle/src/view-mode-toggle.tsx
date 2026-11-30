@@ -1,6 +1,6 @@
-import { ChevronDown, LayoutGrid, List as ListIcon } from "lucide-react";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
 
-import { Button } from "@/button/src/button";
+import { IconButton } from "@/button/src/button";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { SegmentedControl } from "@/segmented-control/src/segmented-control";
 import type { ControlSize } from "@/ui/control-size";
@@ -17,8 +17,8 @@ export type ViewModeToggleProps = {
   size?: ControlSize;
   disabled?: boolean;
   /**
-   * "segmented" (default): both modes side by side. "menu": the current mode's icon with a
-   * chevron, opening a menu with both (Calendar, beside its period arrows).
+   * "segmented" (default): both modes side by side. "menu": the current mode's icon alone,
+   * opening a menu with both (Calendar on phones, beside its period menu).
    */
   variant?: "segmented" | "menu";
   /** "menu" only: the menu opened or closed. */
@@ -50,12 +50,11 @@ export function ViewModeToggle({
         disabled={disabled}
         onOpenChange={onOpenChange}
         trigger={
-          <Button
-            aria-label={`${VIEW_MODE_LABEL}: ${current.label}`}
+          <IconButton
+            label={`${VIEW_MODE_LABEL}: ${current.label}`}
             icon={current.icon}
-            trailingIcon={<ChevronDown />}
             size={size}
-            variant="outline"
+            variant="ghost"
             disabled={disabled}
             className={className}
           />

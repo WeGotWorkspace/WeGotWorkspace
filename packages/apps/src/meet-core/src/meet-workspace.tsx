@@ -1,3 +1,4 @@
+import { serverRefusalReason, withRefusalReason } from "@/lib/api/refusal-reason";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -63,7 +64,9 @@ import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   findMeetDirectMessagePerson,
   meetDirectMessagePeople,
+  meetDirectMessagePeopleInTeam,
 } from "@/lib/meetings/meet-direct-messages";
+import { useTeamMembers } from "@/lib/teams/use-team-members";
 import type { ChatMessage, MeetChannel } from "@/lib/models/meet-types";
 import {
   meetInitialCallLayoutForChannel,
@@ -146,8 +149,10 @@ export function MeetWorkspace({
   // surface those instead of leaking unhandled rejections.
   const notifyChatError = useCallback(
     (error: unknown) => {
-      const message =
-        error instanceof Error && error.message.trim()
+      const refused = serverRefusalReason(error);
+      const message = refused
+        ? withRefusalReason(meetLabels.chatActionFailed, error)
+        : error instanceof Error && error.message.trim()
           ? error.message
           : meetLabels.chatActionFailed;
       toast.showError(message);
@@ -285,6 +290,13 @@ export function MeetWorkspace({
         unreadByPrincipalId: data.dmUnread,
       }),
     [data.directory, data.dmUnread, session.user.username],
+  );
+  // A Team or Project filter keeps the DMs with that Team's people; an open DM stays open.
+  // Until the members are known (loading, offline, a failed read) every DM stays.
+  const filterTeamMembers = useTeamMembers(projectTeamSlug);
+  const sidebarDmPeople = useMemo(
+    () => meetDirectMessagePeopleInTeam(dmPeople, filterTeamMembers),
+    [dmPeople, filterTeamMembers],
   );
   const selectedDm = findMeetDirectMessagePerson(dmPeople, selectedId);
   const conversationOpen = Boolean(selected || selectedDm);
@@ -638,7 +650,7 @@ export function MeetWorkspace({
             teamNames={teamNames}
             todayMeetings={todayMeetings}
             leftoverUpcoming={leftoverUpcoming}
-            directMessagePeople={dmPeople}
+            directMessagePeople={sidebarDmPeople}
             noTeam={noTeam}
             selectedId={selectedId}
             onSelect={setSelectedId}
@@ -660,8 +672,15 @@ export function MeetWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             title={headerTitle}
             selected={selected}
-            directMessagePresence={
-              selectedDm ? (data.authorPresence?.[selectedDm.id] ?? "offline") : null
+            selfUsername={session.user.username}
+            directMessage={
+              selectedDm
+                ? {
+                    displayName: selectedDm.displayName,
+                    username: selectedDm.id,
+                    presence: data.authorPresence?.[selectedDm.id] ?? "offline",
+                  }
+                : null
             }
             conversationOpen={conversationOpen}
             showStart={showHeaderStart}

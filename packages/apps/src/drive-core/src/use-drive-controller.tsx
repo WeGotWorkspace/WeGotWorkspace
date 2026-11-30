@@ -20,6 +20,8 @@ export type UseDriveControllerArgs = {
   operations?: DriveAPIOperations;
   shareOperations?: DriveShareOperations;
   listLoading?: boolean;
+  /** The device's remembered account: the tree's username until the bootstrap answers. */
+  offlineUsername?: string | null;
   view?: ViewKey;
   onViewChange?: (view: ViewKey) => void;
   onOpenDocsFile?: (apiPath: string) => void;
@@ -35,6 +37,7 @@ export function useDriveController({
   operations,
   shareOperations,
   listLoading = false,
+  offlineUsername = null,
   view,
   onViewChange,
   onOpenDocsFile,
@@ -45,6 +48,7 @@ export function useDriveController({
     operations,
     shareOperations,
     listLoading,
+    offlineUsername,
     view,
     onViewChange,
   });
@@ -140,6 +144,9 @@ export function useDriveController({
     setSelectionMode: list.setSelectionMode,
     viewMode: list.viewMode,
     setViewMode: list.setViewMode,
+    typeFilter: list.typeFilter,
+    toggleTypeFilter: list.toggleTypeFilter,
+    clearTypeFilter: list.clearTypeFilter,
     newFolderDialogOpen: mutations.newFolderDialogOpen,
     setNewFolderDialogOpen: mutations.setNewFolderDialogOpen,
     renameDialog: mutations.renameDialog,
@@ -152,6 +159,7 @@ export function useDriveController({
     setMoveDialog: mutations.setMoveDialog,
     markdownDialogOpen: mutations.markdownDialogOpen,
     markdownDialogDefaults: mutations.markdownDialogDefaults,
+    newFileKind: mutations.newFileKind,
     markdownDialogSubmitting: mutations.markdownDialogSubmitting,
     markdownDialogError: mutations.markdownDialogError,
     closeMarkdownDialog: mutations.closeMarkdownDialog,
@@ -214,6 +222,7 @@ export function useDriveController({
     createFolder: mutations.createFolder,
     submitCreateFolder: mutations.submitCreateFolder,
     createMarkdown: mutations.createMarkdown,
+    createSpreadsheet: mutations.createSpreadsheet,
     selectView: shell.selectView,
     listLoading: shell.listLoading,
     operations: shell.operations,

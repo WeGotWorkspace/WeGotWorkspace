@@ -1,0 +1,438 @@
+import {
+  MEET_DC_VIEW_DPR_MAX,
+  MEET_DC_VIEW_DPR_MIN,
+  MEET_DC_VIEW_SIZE_MAX,
+  meetDcViewFrame,
+  type MeetDcView,
+  type MeetDcViewFrame,
+} from "@/lib/rtc/session/meet-data-channel";
+import { clampVideoProfile, type VideoProfile } from "@/lib/rtc/video-profile";
+import {
+  fitFeaturedView,
+  fpsForView,
+  rungForView,
+  rungStepDownClears,
+  viewBitrateBps,
+  viewerBudgetBps,
+  viewerTotalBps,
+  VIEW_HINT_TUNING,
+  type ViewerCall,
+} from "@/meet-core/src/meet-video-hints";
+import { profileForPeerCount } from "@/meet-core/src/meet-video-sender";
+
+/**
+ * Receiver side of video hints (#2463, #2464). Each surface that shows a
+ * remote's video registers an element; the registry derives one view per
+ * remote (the largest element, featured if any is) and tells that remote's
+ * connection, with a short debounce for a step up and a hold for a step down.
+ *
+ * Shown is a layout fact, never a media fact: a tile registers while it is
+ * mounted with playback, whether or not frames arrive. A remote with no
+ * registered element, and every remote while the document is hidden, is not
+ * shown: its sender pauses video to this viewer (#2464). A remote video in
+ * picture-in-picture counts as one small shown tile, also while hidden.
+ *
+ * A featured view is kept within the viewer's total: today's bitrate for
+ * every remote person. Only the featured request is lowered for that, at
+ * once when the total is over, so the receiver never waits out a hold.
+ */
+
+/** What the registry needs from the call for the viewer total. */
+export type MeetViewCall = { remotePeers: number; maxVideoProfile: VideoProfile };
+
+export type MeetViewTransport = {
+  /** Send on the Meet data channel to this remote; dropped while it is closed. */
+  send: (remoteId: string, frame: MeetDcViewFrame) => void;
+  /** The call now. Absent: no viewer total is kept (featured views go out as measured). */
+  call?: () => MeetViewCall;
+};
+
+export type MeetViewRegistryDeps = {
+  now: () => number;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (id: unknown) => void;
+  /** `window.devicePixelRatio`, read when a frame is built. */
+  dpr: () => number;
+  /** `document.visibilityState === "hidden"`. Absent: always visible. */
+  documentHidden?: () => boolean;
+};
+
+export type MeetViewEntry = {
+  /** The element's size in CSS pixels (`getBoundingClientRect`). */
+  update: (size: { w: number; h: number }) => void;
+  /** The element holds the document's picture-in-picture video. */
+  setPictureInPicture: (on: boolean) => void;
+  unregister: () => void;
+};
+
+type ElementView = { w: number; h: number; featured: boolean; pip: boolean };
+
+type Pending = { kind: "up" | "down" | "forced"; timer: unknown };
+
+type RemoteState = {
+  elements: Map<number, ElementView>;
+  /** What this remote's sender last heard; null: nothing yet, it sends today's profile. */
+  sent: MeetDcView | null;
+  sentAt: number;
+  /** The tile size at the last send while shown, kept for an element that measures 0. */
+  lastSize: { w: number; h: number } | null;
+  /** This remote left the call; its tile may unmount a moment later. */
+  left: boolean;
+  /** The data channel opened in the current attach; leftovers of an earlier call are not. */
+  open: boolean;
+  pending: Pending | null;
+};
+
+type Step = "up" | "down" | "same";
+
+function clampSize(value: number): number {
+  return Math.min(MEET_DC_VIEW_SIZE_MAX, Math.max(1, Math.round(value)));
+}
+
+function clampDpr(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(MEET_DC_VIEW_DPR_MAX, Math.max(MEET_DC_VIEW_DPR_MIN, value));
+}
+
+function compare(current: number, next: number): Step {
+  if (next > current) return "up";
+  if (next < current) return "down";
+  return "same";
+}
+
+/**
+ * Whether `next` is a step up or down from what the sender last heard. Uses
+ * the sender's own ladder, so both sides agree on what a step is. A rung step
+ * down also needs the band, so a tile resting on a boundary does not flap.
+ * Not shown is below every rung; a sender that heard nothing sends today's
+ * profile, so "not shown" is a step down from there too.
+ */
+export function viewStep(sent: MeetDcView | null, next: MeetDcView): Step {
+  if (!next.on) return sent === null || sent.on ? "down" : "same";
+  if (!sent || !sent.on) return "up";
+  const fromRung = rungForView(sent);
+  const toRung = rungForView(next);
+  let rung = compare(fromRung.height, toRung.height);
+  if (rung === "down" && !rungStepDownClears(next, toRung)) rung = "same";
+  const steps = [
+    compare(Number(sent.feat), Number(next.feat)),
+    rung,
+    compare(fpsForView(sent), fpsForView(next)),
+  ];
+  if (steps.includes("up")) return "up";
+  if (steps.includes("down")) return "down";
+  return "same";
+}
+
+export class MeetViewRegistry {
+  private transport: MeetViewTransport | null = null;
+
+  private readonly remotes = new Map<string, RemoteState>();
+
+  private nextElementId = 1;
+
+  constructor(private readonly deps: MeetViewRegistryDeps) {}
+
+  /** The call session connects the registry to its data channels. */
+  attach(transport: MeetViewTransport): void {
+    this.transport = transport;
+  }
+
+  /** The call ended: forget what each sender heard. Registered tiles stay. */
+  detach(transport?: MeetViewTransport): void {
+    if (transport && this.transport !== transport) return;
+    this.transport = null;
+    for (const state of this.remotes.values()) {
+      this.cancel(state);
+      state.sent = null;
+      state.sentAt = Number.NEGATIVE_INFINITY;
+      state.open = false;
+    }
+  }
+
+  register(remoteId: string, options: { featured: boolean }): MeetViewEntry {
+    const id = this.nextElementId++;
+    const state = this.state(remoteId);
+    state.elements.set(id, { w: 0, h: 0, featured: options.featured, pip: false });
+    this.changed(remoteId);
+    return {
+      update: (size) => {
+        const element = state.elements.get(id);
+        if (!element) return;
+        element.w = size.w;
+        element.h = size.h;
+        this.changed(remoteId);
+      },
+      setPictureInPicture: (on) => {
+        const element = state.elements.get(id);
+        if (!element || element.pip === on) return;
+        element.pip = on;
+        this.changed(remoteId);
+      },
+      unregister: () => {
+        state.elements.delete(id);
+        if (state.left && state.elements.size === 0) {
+          // The last tile of someone who left: forget them.
+          if (this.remotes.get(remoteId) === state) this.remotes.delete(remoteId);
+          return;
+        }
+        this.changed(remoteId);
+      },
+    };
+  }
+
+  /**
+   * A new Meet data channel to this remote opened. Its sender starts from
+   * today's profile, so a shown view goes out at once; "not shown" waits out
+   * the hold, so a tile that mounts right after the channel costs nothing.
+   */
+  channelOpened(remoteId: string): void {
+    const state = this.state(remoteId);
+    this.cancel(state);
+    state.left = false;
+    state.open = true;
+    state.sent = null;
+    state.sentAt = Number.NEGATIVE_INFINITY;
+    const view = this.viewFor(remoteId, state);
+    if (view.on) this.send(remoteId, state, view);
+    else this.evaluate(remoteId, true);
+  }
+
+  /** The document was hidden or shown again (`visibilitychange`). */
+  visibilityChanged(): void {
+    for (const remoteId of [...this.remotes.keys()]) this.evaluate(remoteId, true);
+  }
+
+  /** People joined or left, or the limits changed: the viewer total moved. */
+  callChanged(): void {
+    this.recheckFeatured(null);
+  }
+
+  /**
+   * This remote left the call. It sends nothing any more, so it counts as 0 in
+   * the viewer total at once, also while its tile is still mounted; the entry
+   * goes when its last tile unmounts.
+   */
+  peerLeft(remoteId: string): void {
+    const state = this.remotes.get(remoteId);
+    if (!state) return;
+    this.cancel(state);
+    if (state.elements.size === 0) this.remotes.delete(remoteId);
+    else {
+      state.left = true;
+      state.open = false;
+      state.sent = { on: false };
+    }
+    this.recheckFeatured(remoteId);
+  }
+
+  private state(remoteId: string): RemoteState {
+    let state = this.remotes.get(remoteId);
+    if (!state) {
+      state = {
+        elements: new Map(),
+        sent: null,
+        sentAt: Number.NEGATIVE_INFINITY,
+        lastSize: null,
+        left: false,
+        open: false,
+        pending: null,
+      };
+      this.remotes.set(remoteId, state);
+    }
+    return state;
+  }
+
+  /**
+   * What this viewer shows of the remote: the largest registered element,
+   * featured if any is. An element that measures 0 adds no size: the last size
+   * sent stands, or 1 × 1. While the document is hidden only a
+   * picture-in-picture video counts, as one small tile.
+   */
+  private shownView(state: RemoteState): MeetDcView {
+    const hidden = this.deps.documentHidden?.() === true;
+    let shown = false;
+    let featured = false;
+    let largest: { w: number; h: number } | null = null;
+    const consider = (size: { w: number; h: number }) => {
+      if (size.w <= 0 || size.h <= 0) return;
+      if (!largest || size.w * size.h > largest.w * largest.h) largest = size;
+    };
+    for (const element of state.elements.values()) {
+      if (element.pip) {
+        shown = true;
+        consider(VIEW_HINT_TUNING.pictureInPictureTile);
+        continue;
+      }
+      if (hidden) continue;
+      shown = true;
+      featured ||= element.featured;
+      consider(element);
+    }
+    if (!shown) return { on: false };
+    const size: { w: number; h: number } = largest ?? state.lastSize ?? { w: 1, h: 1 };
+    return {
+      on: true,
+      w: clampSize(size.w),
+      h: clampSize(size.h),
+      dpr: clampDpr(this.deps.dpr()),
+      feat: featured,
+    };
+  }
+
+  /** The view to report: what is shown, with a featured request fitted to the viewer total. */
+  private viewFor(remoteId: string, state: RemoteState): MeetDcView {
+    const view = this.shownView(state);
+    if (!view.on || !view.feat) return view;
+    const total = this.viewerTotal(remoteId);
+    return total ? fitFeaturedView(view, total.others, total.call) : view;
+  }
+
+  /**
+   * Everyone but the featured remote, each at the larger of what its sender
+   * heard and what is about to be sent, so the total holds while a step down
+   * waits out its hold or a step up its debounce.
+   */
+  private viewerTotal(
+    featuredId: string,
+  ): { call: ViewerCall; others: Array<MeetDcView | null> } | null {
+    const shape = this.transport?.call?.();
+    if (!shape) return null;
+    const call: ViewerCall = {
+      remotePeers: shape.remotePeers,
+      perLink: clampVideoProfile(profileForPeerCount(shape.remotePeers), shape.maxVideoProfile),
+      featuredCeiling: clampVideoProfile(profileForPeerCount(1), shape.maxVideoProfile),
+    };
+    const others: Array<MeetDcView | null> = [];
+    for (const [remoteId, state] of this.remotes) {
+      if (remoteId === featuredId || state.left || !state.open) continue;
+      const shown = this.shownView(state);
+      const heavier =
+        viewBitrateBps(shown, call.perLink) > viewBitrateBps(state.sent, call.perLink)
+          ? shown
+          : state.sent;
+      others.push(heavier);
+    }
+    return { call, others };
+  }
+
+  /**
+   * The featured request the sender heard is above the viewer total now, and
+   * the fitted request is lower: that step cannot wait.
+   */
+  private overBudget(remoteId: string, state: RemoteState): boolean {
+    const sent = state.sent;
+    if (!sent?.on || !sent.feat) return false;
+    const total = this.viewerTotal(remoteId);
+    if (!total) return false;
+    if (viewerTotalBps(sent, total.others, total.call) <= viewerBudgetBps(total.call)) return false;
+    const next = this.viewFor(remoteId, state);
+    return !next.on || rungForView(next).height < rungForView(sent).height;
+  }
+
+  /** One remote's view changed: report it, then re-check every featured request. */
+  private changed(remoteId: string): void {
+    this.evaluate(remoteId, true);
+    this.recheckFeatured(remoteId);
+  }
+
+  /** Another link moved: a featured request may have to drop now, or may rise again. */
+  private recheckFeatured(exceptId: string | null): void {
+    for (const [remoteId, state] of this.remotes) {
+      if (remoteId === exceptId) continue;
+      const shown = this.shownView(state);
+      if (shown.on && shown.feat) this.evaluate(remoteId, false);
+    }
+  }
+
+  /**
+   * `restart`: this remote's own view changed, so a pending step up restarts
+   * its debounce. A re-check for the viewer total leaves it running.
+   */
+  private evaluate(remoteId: string, restart: boolean): void {
+    const state = this.state(remoteId);
+    if (state.left) return;
+    if (this.overBudget(remoteId, state)) {
+      // The viewer total is over now: lower the featured request at once,
+      // without the hold and without the band.
+      this.cancel(state);
+      this.fire(remoteId, state, true);
+      return;
+    }
+    const view = this.viewFor(remoteId, state);
+    const step = viewStep(state.sent, view);
+    if (step === "same") {
+      this.cancel(state);
+      return;
+    }
+    if (step === "up") {
+      // Debounce: a resize burst ends in one frame for the settled size.
+      if (!restart && state.pending?.kind === "up") return;
+      this.cancel(state);
+      this.schedule(remoteId, state, "up", VIEW_HINT_TUNING.upDebounceMs);
+      return;
+    }
+    // Down: the lower state must hold; further changes that stay lower keep the clock.
+    if (state.pending?.kind === "down") return;
+    this.cancel(state);
+    this.schedule(remoteId, state, "down", VIEW_HINT_TUNING.downHoldMs);
+  }
+
+  private schedule(remoteId: string, state: RemoteState, kind: Pending["kind"], ms: number): void {
+    const timer = this.deps.setTimeout(() => {
+      state.pending = null;
+      // A forced step re-checks the total when its turn comes; it may have cleared.
+      if (kind === "forced") this.evaluate(remoteId, false);
+      else this.fire(remoteId, state, false);
+    }, ms);
+    state.pending = { kind, timer };
+  }
+
+  private fire(remoteId: string, state: RemoteState, forced: boolean): void {
+    const view = this.viewFor(remoteId, state);
+    const step = viewStep(state.sent, view);
+    if (!forced && step === "same") return;
+    const wait = state.sentAt + VIEW_HINT_TUNING.minIntervalMs - this.deps.now();
+    if (wait > 0) {
+      const kind = forced ? "forced" : step === "up" ? "up" : "down";
+      this.schedule(remoteId, state, kind, wait);
+      return;
+    }
+    this.send(remoteId, state, view);
+  }
+
+  private send(remoteId: string, state: RemoteState, view: MeetDcView): void {
+    const transport = this.transport;
+    if (!transport) return;
+    // Re-enters through recheckFeatured -> evaluate -> fire -> send; minIntervalMs ends the loop.
+    transport.send(remoteId, meetDcViewFrame(view));
+    state.sent = view;
+    state.sentAt = this.deps.now();
+    // The tile's own size, not a featured request lowered for the total.
+    const shown = this.shownView(state);
+    if (shown.on) state.lastSize = { w: shown.w, h: shown.h };
+    this.recheckFeatured(remoteId);
+  }
+
+  private cancel(state: RemoteState): void {
+    if (state.pending) this.deps.clearTimeout(state.pending.timer);
+    state.pending = null;
+  }
+}
+
+/**
+ * One registry for the page: a browser tab is in at most one call, and tiles
+ * reach it without threading the session through the stage.
+ */
+export const meetViewRegistry = new MeetViewRegistry({
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
+  dpr: () => (typeof window === "undefined" ? 1 : window.devicePixelRatio),
+  documentHidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
+});
+
+// A hidden tab reports nothing shown (#2464). Its own senders are not touched.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => meetViewRegistry.visibilityChanged());
+}

@@ -14,6 +14,15 @@
  *   at a time at their own pace, never in a burst.
  * - **Shared brake:** a network failure, 429 or 503 holds background and bulk
  *   requests (2 s doubling to 60 s, or the server's `Retry-After`).
+ * - **Signaling lane (#2419; collab and presence too):** while a room
+ *   is joining or dialling a peer (a Meet call, a document, the presence mesh),
+ *   room polls and the push doorbell read skip the background queue (see
+ *   `SIGNALING_LANE`). Once peers are linked, WebRTC carries the work without
+ *   the server, so a short burst here buys fast joins at little cost. The page
+ *   opens the lane with a message; it closes by itself, is capped by its own
+ *   small bucket, takes a background token when one is there but never puts
+ *   that bucket in debt (debt held every later room poll back for seconds) and
+ *   never covers other traffic.
  * - **Everything else** (foreground reads, writes) is never delayed and never
  *   uses the background bucket: a busy download must not starve the push
  *   doorbell, because a silent doorbell makes the apps poll on their own.
@@ -45,6 +54,52 @@ export const TRAFFIC_CLASS_HEADER = "X-WGW-Traffic";
 const COALESCE_PATHS = [/\/settings\/state$/, /\/me$/, /\/jmap\/session$/];
 
 const BACKGROUND_PATHS = [/\/rooms\/[^/]+\/events$/, /\/jmap\/events\//, /\/changes$/];
+
+/** A room's mailbox poll: a Meet room, a collab file room (`f_…`) or a presence room (`p_…`). */
+const ROOM_POLL = /\/rooms\/[^/]+\/events$/;
+const DOORBELL_READ = /\/jmap\/events\//;
+
+/**
+ * Message a page posts to the worker to open, keep or close the signaling lane. The
+ * value predates collab on the lane; it stays so a page and an older worker still agree.
+ */
+export const WGW_SIGNALING_LANE_MESSAGE = "wgw-meet-lane";
+
+/**
+ * `join`: a Meet join starts (opens the window, re-arms the guest burst).
+ * `negotiating`: any room is dialling a peer or a ring arrived (extends the window).
+ * `call`: this browser is in a Meet room (the doorbell read may skip the queue, the room polls may not).
+ * `left`: the call ended (closes everything).
+ */
+export type LaneSignal = "join" | "negotiating" | "call" | "left";
+
+export function isLaneSignal(value: unknown): value is LaneSignal {
+  return value === "join" || value === "negotiating" || value === "call" || value === "left";
+}
+
+/**
+ * The signaling lane. Worst case per browser and opening: `burst` plus
+ * `perMinute` over `maxOpenMs` = 10 + 20 × 0.75 = 25 lane polls. A lane poll
+ * takes a background token when the bucket has one and never pushes it into
+ * debt, so the governed total in any minute stays under the budget plus the
+ * lane (30 + 20 on shared hosting, under its 60 per IP), plus a guest's
+ * `guestBonus` per `join`. The window reopens while the page keeps signalling
+ * `negotiating`, so the bucket, not `maxOpenMs`, is the cap.
+ */
+export const SIGNALING_LANE = {
+  /** The lane stays open this long after the last `join` / `negotiating` signal. */
+  windowMs: 30_000,
+  /** … but never longer than this after it opened, however often the page signals. */
+  maxOpenMs: 45_000,
+  /** The doorbell read may skip the queue this long after the last `call` signal (the page re-sends). */
+  callTtlMs: 45_000,
+  /** Lane polls that may go at once. */
+  burst: 10,
+  /** Sustained lane polls per minute. */
+  perMinute: 20,
+  /** Extra polls an unauthenticated guest gets once per join (they have no push stream). */
+  guestBonus: 10,
+} as const;
 
 /** `null` for anything that is not the suite's own API: the governor never touches it. */
 export function classifyRequest(
@@ -140,10 +195,92 @@ export class RequestGovernor {
   private queue: Promise<void> = Promise.resolve();
   private bulkQueue: Promise<void> = Promise.resolve();
   private bulkNextAt = 0;
+  private laneOpenedAt = 0;
+  private laneNegotiatingUntil = 0;
+  private laneCallUntil = 0;
+  private laneTokens: number = SIGNALING_LANE.burst;
+  private laneRefilledAt: number;
+  private laneGuestBonus = 0;
 
   constructor(private readonly options: GovernorOptions) {
     this.tokens = options.burst;
     this.refilledAt = options.now();
+    this.laneRefilledAt = this.refilledAt;
+  }
+
+  /** The page's word that a room is dialling, or that a Meet call is joining, in progress or over. */
+  signalLane(signal: LaneSignal): void {
+    const now = this.options.now();
+    if (signal === "left") {
+      this.laneNegotiatingUntil = 0;
+      this.laneCallUntil = 0;
+      return;
+    }
+    if (signal === "call") {
+      this.laneCallUntil = now + SIGNALING_LANE.callTtlMs;
+      return;
+    }
+    if (signal === "join" || now >= this.laneNegotiatingUntil) {
+      this.laneOpenedAt = now;
+      if (signal === "join") this.laneGuestBonus = SIGNALING_LANE.guestBonus;
+    }
+    this.laneCallUntil = Math.max(this.laneCallUntil, now + SIGNALING_LANE.callTtlMs);
+    this.laneNegotiatingUntil = Math.min(
+      now + SIGNALING_LANE.windowMs,
+      this.laneOpenedAt + SIGNALING_LANE.maxOpenMs,
+    );
+  }
+
+  /** True while the lane's room-poll window is open. */
+  laneOpen(): boolean {
+    return this.options.now() < this.laneNegotiatingUntil;
+  }
+
+  /**
+   * A background request that may skip the queue: a room poll inside the
+   * negotiation window (while the lane bucket has a token), or the doorbell
+   * read while a call is on. Never during a brake and never for other paths.
+   */
+  private takeLane(request: Request): boolean {
+    if (request.method.toUpperCase() !== "GET") return false;
+    const now = this.options.now();
+    if (this.brakeUntil > now) return false;
+    const path = new URL(request.url).pathname;
+    if (DOORBELL_READ.test(path)) {
+      if (now >= this.laneNegotiatingUntil && now >= this.laneCallUntil) return false;
+      this.chargeIfFree();
+      return true;
+    }
+    if (!ROOM_POLL.test(path) || now >= this.laneNegotiatingUntil) return false;
+    const guest = !request.headers.get("Authorization");
+    // A guest has no push stream: its first polls after a join are not charged.
+    if (guest && this.laneGuestBonus > 0) {
+      this.laneGuestBonus -= 1;
+      return true;
+    }
+    this.refillLane(now);
+    if (this.laneTokens < 1) return false;
+    this.laneTokens -= 1;
+    this.chargeIfFree();
+    return true;
+  }
+
+  /**
+   * Takes a background token for a lane request when one is there, never into
+   * debt: debt made the polls right after a join wait for seconds (#2419).
+   */
+  private chargeIfFree(): void {
+    this.refill();
+    if (this.tokens >= 1) this.tokens -= 1;
+  }
+
+  private refillLane(now: number): void {
+    this.laneTokens = Math.min(
+      SIGNALING_LANE.burst,
+      this.laneTokens +
+        (Math.max(0, now - this.laneRefilledAt) * SIGNALING_LANE.perMinute) / 60_000,
+    );
+    this.laneRefilledAt = now;
   }
 
   /** Applies the server's budget. 0 per minute turns pacing off for that class. */
@@ -168,6 +305,7 @@ export class RequestGovernor {
   async handle(request: Request, kind: GovernorClass): Promise<Response> {
     if (kind === "coalesce") return this.coalesce(request);
     if (kind === "background" && this.options.backgroundPerMinute > 0) {
+      if (this.takeLane(request)) return this.send(request);
       await this.waitForTurn(request.signal, this.options.now());
     } else if (kind === "bulk" && this.options.bulkPerMinute > 0) {
       await this.waitForBulkTurn(request.signal);

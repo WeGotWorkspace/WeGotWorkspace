@@ -155,6 +155,11 @@
   .docs-workspace__header-actions-menu {
     display: inline-flex;
   }
+
+  /* Edit and Suggest moved into the ⋯ menu (doubled: beats the base rule further down). */
+  .docs-workspace__header-actions-trailing.docs-workspace__header-actions-trailing--in-menu {
+    display: none;
+  }
 }
 
 .docs-workspace__doc-status {
@@ -539,17 +544,6 @@
   @apply flex items-center gap-2;
 }
 
-/* Source view: a labelled switch, not a mystery </> glyph. */
-.docs-workspace__source-switch {
-  @apply inline-flex cursor-pointer select-none items-center gap-2 text-sm font-medium;
-  padding-inline: 0.5rem;
-  color: color-mix(in oklch, var(--workspace-foreground) 82%, transparent);
-}
-
-.docs-workspace__source-switch:has(button:disabled) {
-  @apply cursor-not-allowed opacity-50;
-}
-
 .docs-workspace__stats-footer .workspace-chrome-footer__group--end {
   @apply gap-0;
 }
@@ -634,7 +628,7 @@
 /* Page sheets: paper, so only barely rounded. Pages mode draws page ends inside `.breaker`;
  * give that the desk colour and round each page end, so every page reads as its own sheet. */
 .docs-workspace {
-  --docs-page-radius: 2px;
+  --docs-page-radius: var(--paper-sheet-radius, 2px);
 }
 
 @media screen and (min-width: 768px) {

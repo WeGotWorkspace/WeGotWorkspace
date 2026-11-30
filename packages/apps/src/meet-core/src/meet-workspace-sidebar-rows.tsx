@@ -1,6 +1,6 @@
 import { CalendarDays } from "lucide-react";
 import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
-import { UserPresenceDot } from "@/user-avatar/src/user-avatar";
+import { SidebarUserAvatar } from "@/user-avatar/src/sidebar-user-avatar";
 import type { ChatAuthorPresenceMap } from "@/lib/models/chat-types";
 import { DEFAULT_MEET_CHANNEL_COLOR } from "@/lib/meetings/meet-channel-write";
 import {
@@ -77,7 +77,11 @@ export function MeetDirectMessageRows({
           selected={selectedId === person.channelId}
           onSelect={() => onSelect(person.channelId)}
           leading={
-            <UserPresenceDot presence={authorPresence?.[person.id] ?? "offline"} standalone />
+            <SidebarUserAvatar
+              displayName={person.displayName}
+              username={person.id}
+              presence={authorPresence?.[person.id] ?? "offline"}
+            />
           }
           trailing={
             <MeetSidebarRowMeta

@@ -14,6 +14,7 @@ describe("app switch / home chrome order", () => {
       "drive",
       "meet",
       "notes",
+      "sheets",
       "tasks",
     ]);
   });
@@ -34,6 +35,7 @@ describe("app switch / home chrome order", () => {
       "drive",
       "meet",
       "notes",
+      "sheets",
       "tasks",
       "admin",
       "settings",

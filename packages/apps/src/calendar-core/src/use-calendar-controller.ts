@@ -1,3 +1,4 @@
+import { withRefusalReason } from "@/lib/api/refusal-reason";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -51,6 +52,7 @@ import { resolvePendingCreateIntent } from "@/calendar-core/src/calendar-pending
 import { alertsFromWire, freeBusyStatusFromWire } from "@/lib/calendar/calendar-alerts";
 import { normalizeEventTimeZone } from "@/calendar-core/src/calendar-timezones";
 import {
+  calendarDialogFailedToast,
   defaultCalendarLabels,
   mergeCalendarLabels,
   type CalendarUILabels,
@@ -990,12 +992,8 @@ export function useCalendarController({
           show(L.toastCalendarUpdated);
           setCalendarDialog(null);
           onMutated?.();
-        } catch {
-          showError(
-            calendarDialog.mode === "subscribe"
-              ? L.toastCalendarSubscribeFailed
-              : L.toastCalendarSaveFailed,
-          );
+        } catch (error) {
+          showError(withRefusalReason(calendarDialogFailedToast(L, calendarDialog.mode), error));
         } finally {
           setCalendarDialogBusy(false);
         }
@@ -1075,37 +1073,26 @@ export function useCalendarController({
     (enabled: boolean, mode?: "full" | "busy") => {
       if (calendarDialog?.mode !== "edit" || !calendarDialog.canPublish) return;
       const calendarId = calendarDialog.calendarId;
-      if (enabled) {
-        if (!operations?.publishCalendarFeed) return;
-        setPublishBusy(true);
-        void operations
-          .publishCalendarFeed(calendarId, mode)
-          .then((feed) => {
-            setPublishFeed(feed);
-            show(L.toastFeedPublished);
-          })
-          .catch(() => {
-            showError(L.toastFeedFailed);
-          })
-          .finally(() => {
-            setPublishBusy(false);
-          });
-        return;
-      }
-      if (!operations?.unpublishCalendarFeed) return;
+      const request: Promise<CalendarFeedInfo | null> | undefined = enabled
+        ? operations?.publishCalendarFeed?.(calendarId, mode)
+        : operations?.unpublishCalendarFeed?.(calendarId).then(() => null);
+      if (!request) return;
       setPublishBusy(true);
-      void operations
-        .unpublishCalendarFeed(calendarId)
-        .then(() => {
-          setPublishFeed(null);
-          show(L.toastFeedUnpublished);
+      void request
+        .then((feed) => {
+          setPublishFeed(feed);
+          // The sidebar's public-link mark follows without a refetch.
+          setCalendars((prev) =>
+            prev.map((calendar) =>
+              calendar.id === calendarId
+                ? { ...calendar, publicFeed: feed?.mode ?? null }
+                : calendar,
+            ),
+          );
+          show(feed ? L.toastFeedPublished : L.toastFeedUnpublished);
         })
-        .catch(() => {
-          showError(L.toastFeedFailed);
-        })
-        .finally(() => {
-          setPublishBusy(false);
-        });
+        .catch(() => showError(L.toastFeedFailed))
+        .finally(() => setPublishBusy(false));
     },
     [
       calendarDialog,

@@ -1,3 +1,4 @@
+import type { DocsHomeNewFolderState } from "@/docs-core/src/use-docs-home-new-folder";
 import { useMemo } from "react";
 import { buttonVariants } from "@/button/src/button";
 import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
@@ -37,6 +38,10 @@ type DocsHomeModalsProps = {
   operations?: DriveAPIOperations;
   shareOperations?: Pick<DriveShareOperations, "getAtPath">;
   createDialog?: DocsHomeCreateDialogState;
+  /** New folder: name only in the open folder, name and folder from the sidebar. */
+  newFolder?: DocsHomeNewFolderState;
+  /** Dialog wording for an app's own import (Sheets); Word import wording otherwise. */
+  importLabels?: { title: string; description: (name: string) => string; confirm: string };
 };
 
 /** The New document dialog, worded for Import docx file(s) when Word files were picked (#1619). */
@@ -44,6 +49,7 @@ function docsHomeCreateDialogLabels(
   labels: DriveUILabels,
   importSourceName: string | null,
   importCount: number,
+  importLabels?: DocsHomeModalsProps["importLabels"],
 ): DriveUILabels {
   if (importCount > 1) {
     return {
@@ -54,6 +60,13 @@ function docsHomeCreateDialogLabels(
     };
   }
   if (!importSourceName) return labels;
+  if (importLabels)
+    return {
+      ...labels,
+      createMarkdownDialogTitle: importLabels.title,
+      createMarkdownDialogDescription: importLabels.description(importSourceName),
+      createMarkdownDialogConfirm: importLabels.confirm,
+    };
   return {
     ...labels,
     createMarkdownDialogTitle: docxImportLabels.importDialogTitle,
@@ -71,6 +84,8 @@ export function DocsHomeModals({
   operations,
   shareOperations,
   createDialog,
+  newFolder,
+  importLabels,
 }: DocsHomeModalsProps) {
   const {
     renameState,
@@ -168,13 +183,16 @@ export function DocsHomeModals({
         <DriveCreateMarkdownDialog
           open={createDialog.createDialogOpen}
           labels={docsHomeCreateDialogLabels(
-            driveLabels,
+            // The home's own "New …" (Docs: New document, Sheets: New spreadsheet).
+            { ...driveLabels, createMarkdownDialogTitle: labels.homeNewDocument },
             createDialog.createDialogImportSourceName,
             createDialog.createDialogImportCount,
+            importLabels,
           )}
           hideName={createDialog.createDialogImportCount > 1}
           defaultName={createDialog.createDialogDefaultName}
           initialBrowsePath={createDialog.createDialogBrowsePath}
+          fixedDestinationPath={createDialog.createDialogFixedPath}
           files={files}
           groupPaths={groupPaths}
           view={createDialog.createDialogView}
@@ -186,6 +204,33 @@ export function DocsHomeModals({
           dialogSurfaceClassName="docs-dialog-surface"
           onClose={createDialog.closeCreateDialog}
           onConfirm={createDialog.confirmCreateDocument}
+        />
+      ) : null}
+
+      {newFolder ? (
+        <DriveCreateMarkdownDialog
+          open={newFolder.open}
+          kind="folder"
+          labels={
+            // In the open folder there is no "where" to choose.
+            newFolder.fixedPath
+              ? { ...driveLabels, createFolderDialogDescription: "" }
+              : driveLabels
+          }
+          defaultName=""
+          initialBrowsePath={newFolder.browsePath}
+          fixedDestinationPath={newFolder.fixedPath}
+          files={files}
+          groupPaths={groupPaths}
+          view={{ type: "folder", path: newFolder.browsePath }}
+          operations={operations}
+          shareOperations={shareOperations}
+          currentUsername={username}
+          groupRootNames={groupRootNames}
+          rootLabels={folderPickerRootLabels}
+          dialogSurfaceClassName="docs-dialog-surface"
+          onClose={newFolder.close}
+          onConfirm={newFolder.confirm}
         />
       ) : null}
     </>

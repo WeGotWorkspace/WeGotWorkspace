@@ -16,7 +16,7 @@ const people: MeetDirectMessagePerson[] = [
 ];
 
 describe("MeetDirectMessageRows", () => {
-  it("prefixes each person with a presence dot and no avatar", () => {
+  it("prefixes each person with their avatar and its presence dot", () => {
     const { container } = render(
       <ul>
         <MeetDirectMessageRows
@@ -30,7 +30,9 @@ describe("MeetDirectMessageRows", () => {
       </ul>,
     );
 
-    expect(container.querySelector(".user-avatar")).toBeNull();
+    expect(
+      container.querySelectorAll(".collection-sidebar-row__leading .sidebar-user-avatar"),
+    ).toHaveLength(2);
     const rows = container.querySelectorAll(".meet-direct-message-row");
     expect(rows).toHaveLength(2);
     expect(
@@ -59,7 +61,6 @@ describe("MeetDirectMessageRows", () => {
     expect(
       container.querySelector(".collection-sidebar-row__leading [data-presence='offline']"),
     ).toBeTruthy();
-    expect(container.querySelector(".user-avatar")).toBeNull();
   });
 });
 

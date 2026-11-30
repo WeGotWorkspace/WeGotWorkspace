@@ -1,9 +1,17 @@
+import { TeamMembersStack } from "@/share-ui/team-members-stack";
+import { teamSlugFromPath } from "@/lib/teams/use-team-members";
+import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
+import { extensionFromFileName } from "@/lib/files/file-name-utils";
+import { ChevronRight, FileSpreadsheet, FileText, Files } from "lucide-react";
+import { PathBreadcrumb } from "@/path-breadcrumb/src/path-breadcrumb";
+import { docsHomeFolderTrail } from "@/docs-core/src/docs-home-folder-trail";
+import { useDocsHomeNewFolder } from "@/docs-core/src/use-docs-home-new-folder";
+import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sidebar-segmented-new-menu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
-import { DOCS_VIEW_MODE_STORAGE_KEY } from "@/hooks/persisted-view-mode";
 import { usePersistedViewMode } from "@/hooks/use-persisted-view-mode";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -40,6 +48,7 @@ import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
 import type { DriveFile } from "@/lib/files/drive-models";
+import { DOCS_HOME_KIND, type FileHomeKind } from "@/lib/files/file-home-kind";
 import { createDocsFileOperations } from "@/lib/offline/docs/docs-file-operations";
 import { getDocsSyncRunner } from "@/lib/offline/docs/docs-sync-runner";
 import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
@@ -60,6 +69,9 @@ import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-f
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
+import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { ReactNode } from "react";
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/docs-home-workspace.css";
 
@@ -92,7 +104,38 @@ export type DocsHomeWorkspaceProps = {
   onLogout?: () => void;
   labels?: Partial<DocsUILabels>;
   className?: string;
+  /**
+   * What this home lists and creates (Docs: Markdown and text; Sheets: YCSV and CSV).
+   * The same home serves both apps; only the kind and the labels differ.
+   */
+  kind?: FileHomeKind;
+  /**
+   * An app's own file import (Sheets: Excel, ODS, Numbers), through the same name-and-folder
+   * dialog as Docs' Word import. The app owns the picker, the conversion and its dialogs.
+   */
+  fileImport?: FileHomeImport;
+  /** The sidebar view, when the app keeps it in the URL; otherwise the home keeps its own. */
+  view?: DocsHomeView;
+  onViewChange?: (view: DocsHomeView) => void;
 };
+
+export type FileHomeImport = {
+  menuItems: DropdownMenuItemProps[];
+  /** The hidden file input; `onPick` opens the name-and-folder dialog. */
+  picker: (onPick: (files: File[]) => void) => ReactNode;
+  onImportFiles: (entries: DocxImportEntry[]) => void;
+  dialogLabels: { title: string; description: (name: string) => string; confirm: string };
+  dialogs?: ReactNode;
+};
+
+/** New folder and the imports as two groups of the New menu, a separator between. */
+function menuGroups(...groups: readonly (readonly DropdownMenuItemProps[])[]): DropdownMenuEntry[] {
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index): DropdownMenuEntry[] =>
+      index === 0 ? [...group] : [{ type: "separator", id: `new-menu-group-${index}` }, ...group],
+    );
+}
 
 export function DocsHomeWorkspace({
   session,
@@ -105,6 +148,10 @@ export function DocsHomeWorkspace({
   onLogout,
   labels: labelOverrides,
   className,
+  kind = DOCS_HOME_KIND,
+  fileImport,
+  view: routeView,
+  onViewChange,
 }: DocsHomeWorkspaceProps) {
   const labels = mergeDocsLabels(labelOverrides);
   const username = session.user.username ?? "";
@@ -132,11 +179,13 @@ export function DocsHomeWorkspace({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [viewMode, setViewMode] = usePersistedViewMode({
-    storageKey: DOCS_VIEW_MODE_STORAGE_KEY,
+    storageKey: kind.viewModeStorageKey,
     defaultMode: "list",
   });
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<DocsHomeView>({ type: "all" });
+  const [ownView, setOwnView] = useState<DocsHomeView>({ type: "all" });
+  const view = routeView ?? ownView;
+  const setView = onViewChange ?? setOwnView;
 
   const { labeledGroupRoots, drives, groupRootSlugs, discoverFromFiles } = useDocsHomeGroupRoots({
     username,
@@ -149,19 +198,29 @@ export function DocsHomeWorkspace({
   const isStarredView = view.type === "starred";
   const browsePathPrefix = docsHomeBrowsePathPrefix(view);
 
-  const selectView = useCallback((next: DocsHomeView) => {
-    setView(next);
-    dismissSidebarOverlay(() => setSidebarOpen(false));
-  }, []);
+  const selectView = useCallback(
+    (next: DocsHomeView) => {
+      setView(next);
+      dismissSidebarOverlay(() => setSidebarOpen(false));
+    },
+    [setView],
+  );
   const projectDrives = useDocsProjectScope({ drives, view, selectView });
   const config = useMemo(
-    () => docsHomeWorkspaceConfig({ labels, username, drives: projectDrives }),
+    () => docsHomeWorkspaceConfig({ labels, username, drives: projectDrives, kind }),
     // `labels` is rebuilt every render from the same overrides.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [labelOverrides, username, projectDrives],
+    [labelOverrides, username, projectDrives, kind],
   );
 
+  const kindIcon =
+    kind.id === "sheets" ? <FileSpreadsheet aria-hidden /> : <FileText aria-hidden />;
+  // The type filter: this app's files only, or every file of the open folder (greyed).
+  const [allFilesChosen, setAllFilesChosen] = useState(false);
+  const typeFilterApplies = view.type === "drive";
+  const allFiles = allFilesChosen && typeFilterApplies;
   const listing = useDocsHomeRows({
+    allFiles,
     config,
     treeUsername: offlineUsername,
     username,
@@ -173,6 +232,7 @@ export function DocsHomeWorkspace({
     fetcher,
     operations: listingOperations,
     shareOperations,
+    kind,
   });
   const files = listing.files;
   const reload = listing.reload;
@@ -337,11 +397,16 @@ export function DocsHomeWorkspace({
   const emptyMessage = config.emptyMessage(view);
   const emptyIconKind = docsHomeEmptyIconKind(view);
 
-  const headerTitle = config.title(view);
-  useDocumentTitle(headerTitle);
-
   const { projects } = useProjects();
   const selectedProjectIds = useSelectedProjectIds();
+
+  // A folder inside a drive: the drive and parent folders lead, the folder is the title.
+  const folderTrail = useMemo(
+    () => docsHomeFolderTrail(view, projectDrives, projects),
+    [projectDrives, projects, view],
+  );
+  const headerTitle = folderTrail?.title ?? config.title(view);
+  useDocumentTitle(headerTitle);
   const { primaryItems, driveItems, projectItems } = useDocsHomeSidebarModel({
     labels,
     drives: projectDrives,
@@ -351,8 +416,24 @@ export function DocsHomeWorkspace({
     selectedProjectIds,
   });
 
+  const ownExtensions = config.entryFilter?.extensions;
+  const isOtherFile = useCallback(
+    (file: DriveFile) =>
+      allFiles &&
+      file.kind !== "folder" &&
+      !(ownExtensions ?? []).includes(extensionFromFileName(file.title)),
+    [allFiles, ownExtensions],
+  );
+
   const handleOpenFile = useCallback(
     (file: DriveFile) => {
+      if (isOtherFile(file)) return;
+      // A folder opens in the home, as in Drive.
+      if (file.kind === "folder") {
+        const pathPrefix = file.apiPath?.replace(/^\/+|\/+$/g, "");
+        if (pathPrefix) selectView({ type: "drive", pathPrefix });
+        return;
+      }
       const action = config.openFile(file);
       if (action.kind === "notice") {
         show(action.message);
@@ -369,18 +450,28 @@ export function DocsHomeWorkspace({
         if (open) onOpenFile?.(apiPath, trustId ? file.nodeId : undefined);
       });
     },
-    [canOpenOffline, config, offlineUsername, online, onOpenFile, show, treePulled],
+    [
+      canOpenOffline,
+      config,
+      isOtherFile,
+      offlineUsername,
+      online,
+      onOpenFile,
+      selectView,
+      show,
+      treePulled,
+    ],
   );
 
   const saveAsMarkdown = useSaveAsMarkdownAction({
-    enabled: Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     username,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
 
   const importWordFile = useImportWordFile({
-    enabled: Boolean(onCreateDocument) && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
@@ -388,12 +479,31 @@ export function DocsHomeWorkspace({
   const createDialog = useDocsHomeCreateDialog({
     username,
     onCreateDocument,
-    onImportWordFiles: importWordFile.importFiles,
+    onImportWordFiles: fileImport?.onImportFiles ?? importWordFile.importFiles,
     browsePathPrefix,
     listingOperations,
     files,
     groupRootSlugs,
+    newFileExtension: kind.newFileExtension,
   });
+
+  const openFolderParent = useCallback(
+    (pathPrefix: string) => {
+      if (pathPrefix) selectView({ type: "drive", pathPrefix });
+    },
+    [selectView],
+  );
+  const newFolder = useDocsHomeNewFolder({
+    browsePathPrefix: onCreateDocument ? browsePathPrefix : undefined,
+    username,
+    groupRootSlugs,
+    operations: onCreateDocument ? listingOperations : undefined,
+    onCreated: openFolderParent,
+  });
+  const importMenuItems = [...importWordFile.menuItems, ...(fileImport?.menuItems ?? [])];
+  // Under an empty folder the folder is known; the sidebar asks where.
+  const newMenuItems = menuGroups(newFolder.menuItems, importMenuItems);
+  const sidebarNewMenuItems = menuGroups(newFolder.sidebarMenuItems, importMenuItems);
 
   const { handleCreateDocument } = createDialog;
   const handleNewDocument = useCallback(() => {
@@ -408,13 +518,15 @@ export function DocsHomeWorkspace({
         className={cn("docs-workspace docs-home-workspace", className)}
         sidebar={
           <DocsHomeSidebar
+            appId={kind.id}
+            appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
             showNewDocument={Boolean(onCreateDocument)}
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}
-            newDocumentMenuItems={importWordFile.menuItems}
+            newDocumentMenuItems={sidebarNewMenuItems}
             session={session}
             onLogout={onLogout}
             primaryItems={primaryItems}
@@ -439,8 +551,61 @@ export function DocsHomeWorkspace({
           <DocsHomePane
             labels={labels}
             title={headerTitle}
+            isItemDisabled={allFiles ? isOtherFile : undefined}
+            headerPeople={
+              <TeamMembersStack
+                teamSlug={view.type === "drive" ? teamSlugFromPath(view.pathPrefix) : null}
+                selfUsername={session.user.username}
+              />
+            }
+            headerFilter={
+              <FileTypeFilter
+                label={labels.homeTypeFilter}
+                heading={labels.homeTypeFilterHeading}
+                disabled={!typeFilterApplies}
+                filtered={allFiles}
+                allOption={{
+                  label: labels.homeTypeFilterAll,
+                  icon: <Files aria-hidden />,
+                  checked: allFilesChosen,
+                  onSelect: () => setAllFilesChosen(true),
+                }}
+                options={[
+                  {
+                    id: "own",
+                    label: labels.homeTypeFilterOwn,
+                    icon: kindIcon,
+                    checked: !allFilesChosen,
+                    onSelect: () => setAllFilesChosen(false),
+                  },
+                ]}
+              />
+            }
+            titlePrefix={
+              folderTrail && folderTrail.crumbs.length > 0 ? (
+                <span className="docs-home-pane__trail">
+                  <PathBreadcrumb
+                    items={folderTrail.crumbs}
+                    currentPath={view.type === "drive" ? view.pathPrefix : undefined}
+                    onNavigate={(pathPrefix) => selectView({ type: "drive", pathPrefix })}
+                  />
+                  <ChevronRight className="docs-home-pane__trail-separator" aria-hidden />
+                </span>
+              ) : undefined
+            }
             emptyMessage={emptyMessage}
             emptyIcon={docsHomeEmptyIcon(emptyIconKind)}
+            emptyAction={
+              onCreateDocument && (view.type === "all" || view.type === "drive") ? (
+                <SidebarSegmentedNewMenu
+                  variant="stroke"
+                  mainLabel={labels.homeNewDocument}
+                  menuLabel={labels.homeNewDocumentMenu}
+                  onMainAction={handleNewDocument}
+                  items={newMenuItems}
+                />
+              ) : null
+            }
             files={visibleFiles}
             loading={listing.loading}
             viewState={listing.viewState}
@@ -486,9 +651,13 @@ export function DocsHomeWorkspace({
         operations={listingOperations}
         shareOperations={shareOperations}
         createDialog={createDialog}
+        newFolder={newFolder.state}
+        importLabels={fileImport?.dialogLabels}
       />
       {saveAsMarkdown.dialogs}
       {importWordFile.dialogs}
+      {fileImport?.picker(createDialog.handleImportWordFiles)}
+      {fileImport?.dialogs}
       <WordFilePickerInput
         inputRef={importWordFile.inputRef}
         onPick={createDialog.handleImportWordFiles}

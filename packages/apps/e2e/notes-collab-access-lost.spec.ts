@@ -44,15 +44,23 @@ test("a member removed from the group loses the open live note", async ({ browse
     await member.goto(path);
     await member.locator(NOTE_EDITOR).first().waitFor({ timeout: 60_000 });
 
-    // The session is live: each roster lists the other user.
+    // The session is live: each roster lists the other user, not yourself.
     const adminRoster = admin.getByLabel("Connected editors");
     const memberRoster = member.getByLabel("Connected editors");
-    await expect(adminRoster.locator(".docs-collab-presence__chip")).toHaveCount(2, {
-      timeout: 60_000,
-    });
-    await expect(memberRoster.locator(".docs-collab-presence__chip")).toHaveCount(2, {
-      timeout: 60_000,
-    });
+    const avatars = (roster: typeof adminRoster) => roster.locator(".people-stack__avatar");
+    await expect(avatars(adminRoster)).toHaveCount(1, { timeout: 60_000 });
+    await expect(avatars(memberRoster)).toHaveCount(1, { timeout: 60_000 });
+
+    // Each avatar names the other user (the awareness username), by display name.
+    const members = await api(OWNER, "GET", `/teams/${TEAM_SLUG}/members`);
+    const names = new Map(
+      (members.json as { list: { username: string; displayName: string }[] }).list.map((m) => [
+        m.username,
+        m.displayName,
+      ]),
+    );
+    await expect(avatars(adminRoster).getByLabel(names.get(TEAMMATE)!)).toHaveCount(1);
+    await expect(avatars(memberRoster).getByLabel(names.get(OWNER)!)).toHaveCount(1);
 
     const refused = member.waitForResponse(
       (response) =>
@@ -74,9 +82,7 @@ test("a member removed from the group loses the open live note", async ({ browse
     ).toBeVisible();
 
     // The teammate is gone from admin's roster, with no reload.
-    await expect(adminRoster.locator(".docs-collab-presence__chip")).toHaveCount(1, {
-      timeout: 60_000,
-    });
+    await expect(avatars(adminRoster)).toHaveCount(0, { timeout: 60_000 });
   } finally {
     for (const event of events)
       test.info().annotations.push({ type: "page error", description: event });

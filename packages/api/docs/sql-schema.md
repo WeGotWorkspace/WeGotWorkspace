@@ -25,7 +25,7 @@ Larastan only reads `Schema::create` and `Schema::table`. Tables created through
 | `principals` | `App\Models\Principal` | DAV principals, profile `email` / `displayname` |
 | `groupmembers` | `App\Models\GroupMember` | Group membership join |
 | `app_settings` | `App\Models\AppSetting` | Key/value site settings (string PK `name`) |
-| `api_refresh_tokens` | `App\Models\ApiRefreshToken` | JWT refresh tokens (`token_hash` PK). `family_id` is one login chain. `rotated_at` + `successor_hash` record a rotation; `successor_token` is the APP_KEY ciphertext of that successor and is cleared after the 60s replay window. |
+| `api_refresh_tokens` | `App\Models\ApiRefreshToken` | JWT refresh tokens (`token_hash` PK). `family_id` is one login chain. `rotated_at` + `successor_hash` record a rotation; `successor_token` is the APP_KEY ciphertext of that successor and is cleared after the 60s replay window. `parent_family_id` names the browser session an installed web app forked from (`POST /auth/fork`); reuse of a stolen token in that parent also revokes the fork. |
 | `api_password_reset_tokens` | `App\Models\ApiPasswordResetToken` | Hashed one-time password-reset tokens (`token_hash` PK) |
 | `api_revoked_tokens` | `App\Models\ApiRevokedToken` | Revoked JWT JTIs |
 | `app_passwords` | `App\Models\AppPassword` | Named app passwords for DAV and Meet Basic (#2271). Only `token_hash` (sha256 of the password with whitespace stripped) is stored; a match is one lookup on `(username, token_hash)`. `revoked_at` ends one; `last_used_at` / `last_used_client` are written at most once per five minutes. `users.dav_password_used_at` records the last Basic sign-in with the account password. |

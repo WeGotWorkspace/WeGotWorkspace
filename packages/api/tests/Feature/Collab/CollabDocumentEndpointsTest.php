@@ -408,6 +408,31 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
             ->assertExactJson(['error' => 'yjs_too_large', 'code' => 'yjs_too_large']);
     }
 
+    public function test_a_spreadsheet_gets_the_sheet_caps_and_docs_keep_theirs(): void
+    {
+        $token = $this->issueBearerToken();
+        $sheet = '/api/v1/files/collaboration?path='.urlencode('users/alice/docs/budget.ycsv');
+        $csv = '/api/v1/files/collaboration?path='.urlencode('users/alice/docs/export.csv');
+        $doc = '/api/v1/files/collaboration?path='.urlencode(self::ROOM);
+        $sheetYjs = str_repeat("\xab", 8_388_608);
+        $bigText = str_repeat('1,', 2_097_152);
+
+        $this->withBearer($token)
+            ->putCollaboration($sheet, $bigText, $sheetYjs)
+            ->assertOk();
+        $this->withBearer($token)
+            ->putCollaboration($csv, $bigText, str_repeat("\xab", 6_000_000))
+            ->assertOk();
+        $this->withBearer($token)
+            ->putCollaboration($sheet, '#', $sheetYjs."\x00")
+            ->assertStatus(413)
+            ->assertExactJson(['error' => 'yjs_too_large', 'code' => 'yjs_too_large']);
+        $this->withBearer($token)
+            ->putCollaboration($doc, $bigText, 'x')
+            ->assertStatus(413)
+            ->assertJsonPath('error', 'markdown_too_large');
+    }
+
     public function test_a_large_yjs_update_round_trips_through_the_endpoint(): void
     {
         $token = $this->issueBearerToken();

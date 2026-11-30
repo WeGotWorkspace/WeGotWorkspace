@@ -1,7 +1,6 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
 import { Input } from "@/ui/input";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
@@ -21,6 +20,8 @@ import {
   ownerScopeValueFromDirectory,
   PERSONAL_SCOPE_VALUE,
 } from "@/ui/owner-scope-field";
+import { CollectionDialogActions } from "@/share-ui/collection-dialog-actions";
+import { workspaceLabels } from "@/lib/workspace/workspace-labels";
 import { CollectionShareSection } from "@/share-ui/collection-share-section";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
 import { ProjectColorPicker } from "@/project-dialog/src/project-color-picker";
@@ -248,6 +249,7 @@ export function ProjectDialog({
                 knownPrincipals={share.knownPrincipals}
                 online={share.online}
                 noTeam={share.noTeam}
+                recordPending={!unchangedEdit}
                 dialogClassName={contentClassName}
                 copy={{
                   title: labels.shareListSectionTitle,
@@ -266,34 +268,26 @@ export function ProjectDialog({
             <DialogFooter
               start={
                 canDelete ? (
-                  <IconButton
-                    type="button"
-                    variant="outline"
-                    severity="danger"
-                    size="md"
-                    icon={<Trash2 className="size-3.5" aria-hidden />}
+                  <DialogDangerButton
                     label={labels.deleteList}
                     onClick={() => setConfirmDeleteOpen(true)}
                   />
                 ) : canRemoveShared ? (
-                  <IconButton
-                    type="button"
-                    variant="outline"
-                    severity="danger"
-                    size="md"
-                    icon={<Trash2 className="size-3.5" aria-hidden />}
+                  <DialogDangerButton
                     label={labels.removeSharedList}
                     onClick={() => setConfirmRemoveOpen(true)}
                   />
                 ) : null
               }
             >
-              <Button type="button" variant="outline" onClick={onClose}>
-                {labels.cancel}
-              </Button>
-              <Button type="submit" disabled={!canSubmit}>
-                {isCreate ? labels.createButton : labels.saveButton}
-              </Button>
+              <CollectionDialogActions
+                doneOnly={showShare && unchangedEdit}
+                doneLabel={workspaceLabels.dialog.done}
+                cancelLabel={labels.cancel}
+                submitLabel={isCreate ? labels.createButton : labels.saveButton}
+                canSubmit={canSubmit}
+                onClose={onClose}
+              />
             </DialogFooter>
           </form>
         </DialogContent>

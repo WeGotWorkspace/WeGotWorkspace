@@ -5753,6 +5753,18 @@
                         ],
                         "description": "Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed."
                     },
+                    "publicFeed": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "full",
+                            "busy",
+                            null
+                        ],
+                        "description": "Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null."
+                    },
                     "scope": {
                         "type": "string",
                         "enum": [
@@ -5808,6 +5820,7 @@
                     "isDefault": true,
                     "isSubscribed": true,
                     "subscriptionId": null,
+                    "publicFeed": null,
                     "scope": "personal",
                     "groupSlug": null,
                     "projectId": null,
@@ -11828,6 +11841,7 @@
                     "/meet",
                     "/notes",
                     "/settings",
+                    "/sheets",
                     "/tasks"
                 ],
                 "description": "Web manifest id of a WeGotWorkspace app. A notification maps to the app whose scope holds its navigate path; one that opens / maps by domain: docs to /docs, calendar to /calendar, tasks to /tasks, notes to /notes, chat and meet to /meet."
@@ -13053,7 +13067,7 @@
             },
             "TeamMember": {
                 "type": "object",
-                "description": "A member of a Team, as its team admins and organization admins see them.",
+                "description": "A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin).",
                 "properties": {
                     "username": {
                         "type": "string"
@@ -13063,17 +13077,16 @@
                     },
                     "email": {
                         "type": "string",
-                        "description": "Empty when the account has no address."
+                        "description": "Empty when the account has no address. Only for who may manage the Team's members."
                     },
                     "isTeamAdmin": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Only for who may manage the Team's members."
                     }
                 },
                 "required": [
                     "username",
-                    "displayName",
-                    "email",
-                    "isTeamAdmin"
+                    "displayName"
                 ]
             },
             "TeamMemberListResponse": {
@@ -24323,7 +24336,7 @@
                     "Teams"
                 ],
                 "summary": "List a Team's members",
-                "description": "Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
+                "description": "Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -25825,6 +25838,50 @@
                                 }
                             }
                         }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
+        "/auth/fork": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Start a separate session for an installed web app from a copied refresh cookie",
+                "description": "iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.",
+                "responses": {
+                    "200": {
+                        "description": "Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthTokenResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No usable refresh cookie. The response expires wgw_refresh.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict).",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many forks from this client (10 per minute)."
                     }
                 },
                 "x-wgw-access": "guest"

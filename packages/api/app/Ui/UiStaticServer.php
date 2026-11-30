@@ -155,6 +155,7 @@ final class UiStaticServer
             '/notes',
             '/settings',
             '/share',
+            '/sheets',
             '/tasks',
         ];
     }

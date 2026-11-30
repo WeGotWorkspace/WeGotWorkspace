@@ -39,6 +39,7 @@ export const liveTierSpecs = [
   "docs-collab-external-write",
   "docs-collab-push-heartbeat",
   "docs-collab-racing-open",
+  "docs-collab-signaling-lane",
   "docs-collab-solo-read",
   "docs-collab-suggest-save",
   "docs-comments-expired-state",
@@ -79,6 +80,8 @@ export const liveTierSpecs = [
   "meet-adhoc-two-users",
   "meet-audio-only-camera",
   "meet-call-doorbell",
+  "meet-call-setup-lane",
+  "meet-chat-history-catchup",
   "meet-chat-push",
   "meet-chat-windowed",
   "meet-guest-chat",
@@ -86,7 +89,10 @@ export const liveTierSpecs = [
   "meet-mesh-channel-roster",
   "meet-opus-dtx",
   "meet-push-heartbeat",
+  "meet-video-hints",
+  "meet-video-hints-measure",
   "meet-video-mirror",
+  "meet-visible-tiles",
   "mesh-check-now",
   "notes-collab-access-lost",
   "notes-collab-missed-tail",
@@ -120,6 +126,16 @@ export const liveTierSpecs = [
   "settings-calendar-public-link",
   "settings-dialog-stays-open",
   "settings-offline-clear-cache",
+  "sheets-a11y",
+  "sheets-app",
+  "sheets-collab",
+  "sheets-grid-ops",
+  "sheets-guest-csv",
+  "sheets-offline",
+  "sheets-offline-open",
+  "sheets-slow-read-keeps-content",
+  "sheets-too-large",
+  "sheets-touch",
   "sync-notice-bar",
   "tasks-assignees",
   "tasks-create-lost-response",
@@ -191,7 +207,7 @@ export const relayTierSpecPattern = /rtc-relay\.spec\.ts/;
  * service worker precaches every chunk, lazy app chunks included (#1628).
  * `playwright.pwa.config.mjs` runs it. Not part of the Storybook or live tier.
  */
-export const pwaTierSpecPattern = /pwa-offline-reload\.spec\.ts/;
+export const pwaTierSpecPattern = /(drive-offline-tree|pwa-offline-reload)\.spec\.ts/;
 
 /**
  * Traffic budget measurement (#2292): several minutes per scenario against the
