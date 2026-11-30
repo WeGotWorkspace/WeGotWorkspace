@@ -339,15 +339,15 @@
 
 /* Fits the "Last modified" header and its sort arrow. */
 .drive-workspace .drive-list-col-modified {
-  width: 8rem;
+  width: 9rem;
 }
 
 .drive-workspace .drive-list-col-kind {
-  width: 6rem;
+  width: 6.5rem;
 }
 
 .drive-workspace .drive-list-col-size {
-  width: 4.5rem;
+  width: 6rem;
 }
 
 .drive-workspace .drive-list-col-location {
@@ -355,7 +355,7 @@
 }
 
 .drive-workspace .drive-list-col-actions {
-  width: 4.5rem;
+  width: 5.5rem;
 }
 
 /*
@@ -539,7 +539,7 @@
 
 /* The Tags column: chips that clip at the cell edge, then the "+n" button. */
 .drive-row-tags {
-  @apply flex min-w-0 items-center gap-1 overflow-hidden;
+  @apply relative flex min-w-0 items-center gap-1 overflow-hidden;
 }
 
 .drive-row-tags > * {
@@ -598,4 +598,20 @@
   .drive-workspace .drive-list-col-location {
     width: 12%;
   }
+}
+
+/* A chip that does not fit stays measurable but out of sight, behind the "+n" button. */
+.drive-row-tags__measure {
+  @apply pointer-events-none absolute invisible;
+}
+
+/* Size and Actions need air between them: Size is right-aligned, so pad it on the right. */
+.drive-workspace td.drive-list-col-size,
+.drive-workspace th.drive-list-col-size {
+  padding-inline-end: 1.25rem;
+}
+
+/* A column heading is never cut off: the widths above leave room for the label and its sort arrow. */
+.drive-workspace th.list-table__head-cell {
+  white-space: nowrap;
 }
