@@ -1,3 +1,4 @@
+import { TruncatedLabel } from "@/ui/truncated-label";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
@@ -82,7 +83,7 @@ export const MenuItem = React.forwardRef<
           </span>
         ) : null}
         <span className="menu-item__text">
-          <span className="menu-item__label">{label}</span>
+          <TruncatedLabel className="menu-item__label">{label}</TruncatedLabel>
           {hasDescription ? <span className="menu-item__description">{description}</span> : null}
         </span>
       </span>

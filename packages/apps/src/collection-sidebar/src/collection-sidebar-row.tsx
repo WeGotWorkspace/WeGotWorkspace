@@ -1,3 +1,4 @@
+import { TruncatedLabel } from "@/ui/truncated-label";
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { ChevronDown, ChevronRight, MoreHorizontal, Pencil } from "lucide-react";
 import { IconButton } from "@/button/src/button";
@@ -181,7 +182,7 @@ export function CollectionSidebarRow({
         {...(onSelect ? sidebarSelectMarker : undefined)}
       >
         <span className={bem(blocks, "__title")}>
-          <span className={bem(blocks, "__name")}>{name}</span>
+          <TruncatedLabel className={bem(blocks, "__name")}>{name}</TruncatedLabel>
           {badges}
         </span>
         {trailing ? (
