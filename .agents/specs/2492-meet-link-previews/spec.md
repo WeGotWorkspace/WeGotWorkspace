@@ -1,4 +1,4 @@
-Source: #2492 (body-hash: 778b40d9)
+Source: #2492 (body-hash: b07a61d6)
 
 # Rich previews for outside links in Meet chat
 
@@ -37,31 +37,42 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
   - `imageId` is the hex SHA-256 of the bytes.
   - Headers: `Content-Type` (the type found by checking the bytes), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=31536000, immutable`.
   - **404** when the image was pruned.
-- Message create takes optional `previewIds: string[]` (max 3). Unknown, expired or foreign ids are dropped silently, as is any preview whose `url` is not a substring of the body. The message is still created.
+- Message create takes optional `previewIds: string[]` (max 3). Unknown, expired or foreign ids are dropped silently. The message is still created.
+- A preview's `url` is the URL as pasted, never the final URL after redirects, so shortened and redirected links keep their card.
+- **Body match:** the server extracts URLs from the body with the same rules as the client tokenizer, one shared fixture of test cases for both. It keeps a preview only when its normalized `url` equals one of them. Normalization means: lowercase scheme and host, drop the default port, drop the fragment. No substring match, so a preview for `https://a.com` does not match a body that only has `https://a.com/other`.
 - `WgwChatMessage` gains `previews: WgwLinkPreview[]`. It is always present and empty when there are no previews. The same shape appears on list, get, the changes feed and JMAP `ChatMessage/get`.
 
 ### Storage
 
 - **Snapshot:** stored on the VJOURNAL as `X-WGW-PREVIEWS`, a JSON array next to `X-WGW-MENTIONS`, written by `ChatMessageJournalConverter`. No new table for messages.
-- **Issued previews:** kept in the Laravel cache under the key `link-preview:issued:{username}:{id}` with a one-hour TTL.
-- **Fetch results:** cached per normalized URL under `link-preview:url:{sha256}` for six hours. This includes negative results, so a bad URL is not retried on every paste.
+- **Issued previews:** kept in the Laravel cache under the key `link-preview:issued:{username}:{id}` with a one-hour TTL. `username` is the principal key every chat repository method already takes; the API has no rename path.
+- **Fetch results:** cached per normalized URL under `link-preview:url:{sha256}`.
+  - 6 hours for a preview, and for a permanent miss: unsafe, not HTML, no title, or token-like.
+  - 5 minutes for a temporary failure: timeout, connection error or 5xx. A site that is briefly down gets a card again soon.
 - **Images:** stored on the `wgw_data` disk as `link-preview-images/{sha256[0..2]}/{sha256}`. A row in a small `link_preview_images` table (`id` = sha256, `bytes`, `mime`, `width`, `height`, `last_used_at`) drives pruning.
+- **Pruning:** `last_used_at` is set when the image is stored and bumped when a sent message embeds it. So an image fetched on paste but never sent ages out like any other.
+  - A daily `wgw:link-previews:prune` command deletes images unused for 180 days.
+  - When the store is over 1 GB, it deletes the oldest `last_used_at` first until it is under the cap.
+  - A message whose image was pruned keeps its text card.
 
 ### Fetch rules
 
 These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttpFetcher` under `App\Support\Net`.
 
 - Only `http` and `https`, only ports 80 and 443, and no URL user info.
+- **Never our own instance.** Refuse the host of `SettingKeys::BASE_URI`, the `APP_URL` host and the current request host. Also refuse any host whose resolved IPs overlap with those hosts' IPs. Check this on the first hop and on every redirect. `PublicIp::isPublic` alone lets our own host through on a public-IP deployment, so a pasted Drive or Docs share link would otherwise be fetched and its title stored in chat.
 - Every resolved IP must pass `PublicIp::isPublic`. Connect through `CURLOPT_RESOLVE` to an IP that was checked.
 - At most 3 redirects; every hop is checked again.
 - No proxy, no cookies, no `Authorization` header.
 - User agent `WeGotWorkspace-LinkPreview/1` with `Accept: text/html,application/xhtml+xml`.
 - Connect timeout 3 s, total timeout 6 s.
 - HTML stops after 512 KB through a `CappedSinkStream`. Images stop after 2 MB.
-- Token-like query keys are not fetched (list in #2492, compared case-insensitively).
+- **Token-like query keys:** a URL is not fetched when any query key is one of `token`, `code`, `key`, `sig`, `signature`, `auth`, `session`, `otp`, `password`, `reset`, `invite` or `magic`, compared case-insensitively.
+- **Known limit:** one-time links that carry the token in the path can still be spent by the fetch on paste. Examples are some magic-login, password-reset and invite links. The fetch is a single `GET` with no cookies, which most such flows need in order to complete, but some do not.
 
 ### Parsing
 
+- **Charset first.** Take it from the `Content-Type` header. Else take it from `<meta charset>` or `http-equiv=Content-Type` in the first 1024 bytes. Else use UTF-8. Convert to UTF-8 with `mb_convert_encoding` before parsing, and prefix `<?xml encoding="UTF-8">` so `DOMDocument` does not fall back to ISO-8859-1. Drop unknown charsets and treat the page as UTF-8.
 - Use `DOMDocument::loadHTML` with `LIBXML_NONET | LIBXML_NOERROR` on the head, up to `</head>` or the byte cap.
 - Order of preference:
   - title: `og:title`, then `twitter:title`, then `<title>`
@@ -83,14 +94,15 @@ These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttp
 - The card shows in the composer with a remove button. Up to 3 cards are allowed.
 - The composer sends `previewIds` with the message.
 - When offline, on an error or on a 404, it sends without a preview and shows no error.
+- When a preview is still loading at Send, the message goes without it. Send never waits for a preview.
 
 ### Admin setting
 
-`SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` (`link_previews_external_enabled`), boolean, default `true`, shown in Admin → Settings next to the other Meet options (autosave). When it is `false`, the endpoint answers 404 and the composer stops asking.
+`SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` (`link_previews_external_enabled`), boolean, default `true`, shown in Admin → Settings next to the other Meet options (autosave). When it is `false`, the endpoint answers 404 and the composer stops asking. Previews already stored on messages keep showing, and `GET /link-previews/images/{imageId}` keeps serving their images. The switch only stops new outside fetches.
 
 ### Rate limit
 
-A new limiter `link-previews` allows 10 requests a minute per user. It sits on top of the general API bucket in `WgwApiRateLimiters`. Cached URLs still count, which keeps this endpoint from becoming a cheap crawler.
+A `link-previews` budget allows 10 requests a minute per user, on top of the general `wgw-api` bucket. It follows the search pattern: a `consumeLinkPreview()` helper in `WgwApiRateLimiters` calls `RateLimiter::tooManyAttempts()` and `RateLimiter::hit()` from the service. It is not `throttle:` route middleware, because that named middleware fails at runtime. Cached URLs still count, which keeps this endpoint from becoming a cheap crawler.
 
 ## Edge cases
 
@@ -105,3 +117,7 @@ A new limiter `link-previews` allows 10 requests a minute per user. It sits on t
 - **An old client:** it ignores `previews` on the wire. A new client against an old server sees no `previews` key and treats it as `[]`.
 - **An outside site is slow:** the 6 s cap keeps the request short, and the composer never blocks Send on it.
 - **The data disk is full or the write fails:** the preview is returned without an image.
+- **An offline message is sent after its preview id expired:** a pending message keeps its `previewIds`. If it reaches the server more than one hour after the paste, the ids are gone and the message lands without its card, silently. This is accepted for v1; the composer card is local-only and is not shown as sent.
+- **The paste is a link to our own instance, on a public IP:** the server refuses it. The client already resolves internal links itself.
+- **Image names reveal use:** any signed-in user can request an image by its SHA-256. Someone who knows an image's bytes can learn that it was previewed on this instance. This is accepted: an instance is one organization, and the images are public web content.
+- **Forged `X-WGW-PREVIEWS` through another protocol:** not possible. Chat collections answer 404 on DAV, and JMAP has only `ChatMessage/get` and `/query`, with no `set`.
