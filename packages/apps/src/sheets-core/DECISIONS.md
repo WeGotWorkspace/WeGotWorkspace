@@ -261,7 +261,8 @@ a head's text now sits right above its cells' text (it was 2 px off). Touch keep
 ## Add column and Add row in the grid (2026-11-28)
 
 The simple way to grow a sheet: a quiet "+" right after the last column head (Add column) and
-an "Add row" line under the last row, beside Insert in the menus and the same commands. The new
+the same "+" under the last row number (Add row; icon only since 2026-11-30, with a tooltip
+like Add column), beside Insert in the menus and the same commands. The new
 column or row is selected; after Add row the grid scrolls to the end so the button stays in view
 for the next one. The Add row button is sticky at the start when the sheet scrolls sideways.
 
