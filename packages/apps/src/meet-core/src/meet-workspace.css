@@ -731,9 +731,8 @@
   --app-switch-label-color: var(--workspace-foreground);
   --app-switch-lockup-bg: var(--app-sidebar-bg);
   --sidebar-logo-close-button-color: var(--workspace-foreground);
-  --sidebar-badge-fg: var(--workspace-accent-foreground);
-  --meet-unread-bg: var(--workspace-accent-strong);
-  --meet-unread-fg: var(--workspace-accent-foreground);
+  --meet-unread-bg: color-mix(in oklab, var(--workspace-foreground) 16%, transparent);
+  --meet-unread-fg: color-mix(in oklab, var(--workspace-foreground) 85%, transparent);
   --workspace-user-footer-text-color: color-mix(
     in oklch,
     var(--workspace-foreground) 70%,
@@ -1754,4 +1753,10 @@
     transparent,
     var(--workspace-surface) calc(100% - var(--chat-dock-height, 0px) / 2)
   );
+}
+
+/* Dark mode keeps the high-contrast unread count. */
+:root[data-theme="dark"] .meet-workspace__unread {
+  background-color: var(--workspace-accent-strong);
+  color: var(--workspace-accent-foreground);
 }
