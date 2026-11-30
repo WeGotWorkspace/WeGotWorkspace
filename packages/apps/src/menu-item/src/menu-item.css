@@ -221,7 +221,7 @@
 }
 
 /* Dark mode keeps the high-contrast selected count (light fill, dark ink). */
-:root[data-theme="dark"] .sidebar-section .menu-item.menu-item--selected .menu-item__badge {
+:where(:root[data-theme="dark"]) .sidebar-section .menu-item.menu-item--selected .menu-item__badge {
   background-color: var(--sidebar-badge-bg, var(--workspace-foreground));
   color: var(--sidebar-badge-fg, var(--workspace-surface));
 }

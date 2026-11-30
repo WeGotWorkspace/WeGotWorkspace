@@ -1756,7 +1756,7 @@
 }
 
 /* Dark mode keeps the high-contrast unread count. */
-:root[data-theme="dark"] .meet-workspace__unread {
+:where(:root[data-theme="dark"]) .meet-workspace__unread {
   background-color: var(--workspace-accent-strong);
   color: var(--workspace-accent-foreground);
 }
