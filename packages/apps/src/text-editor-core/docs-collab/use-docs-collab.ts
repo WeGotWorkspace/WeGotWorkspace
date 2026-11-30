@@ -199,6 +199,8 @@ export function useDocsCollab({
     failedSync,
     snapshotPreview,
     awaitingContent: joinHook.awaitingContent,
+    serverTextEmpty: joinHook.serverTextEmpty,
+    seedError: joinHook.seedError,
     join,
     connectMeshInBackground: joinHook.connectMeshInBackground,
     saveNow,

@@ -1,10 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { textEditorSourceLines } from "@/text-editor-core/src/text-editor-source-lines";
+import "./source-view.css";
+import { sourceViewLines } from "@/source-view/src/source-view-lines";
 
-export { textEditorSourceLineCount } from "@/text-editor-core/src/text-editor-source-lines";
-
-export type TextEditorSourceProps = {
+export type SourceViewProps = {
   value: string;
   onChange: (value: string) => void;
   onFocus?: () => void;
@@ -19,7 +18,7 @@ export type TextEditorSourceProps = {
  * Plain-text source editor with a scroll-synced line-number gutter.
  * Long logical lines wrap; gutter row height follows wrapped line height.
  */
-export function TextEditorSource({
+export function SourceView({
   value,
   onChange,
   onFocus,
@@ -27,13 +26,13 @@ export function TextEditorSource({
   editable = true,
   formatLabel = "source",
   className,
-}: TextEditorSourceProps) {
+}: SourceViewProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
   const [lineHeights, setLineHeights] = useState<number[]>([]);
 
-  const lines = useMemo(() => textEditorSourceLines(value), [value]);
+  const lines = useMemo(() => sourceViewLines(value), [value]);
 
   const measureLineHeights = useCallback(() => {
     const mirror = mirrorRef.current;
@@ -42,7 +41,7 @@ export function TextEditorSource({
     // Match the textarea's content box, excluding the scrollbar, so wrap points agree.
     mirror.style.width = `${textarea.clientWidth}px`;
     mirror.style.right = "auto";
-    const rowElements = mirror.querySelectorAll<HTMLElement>(".text-editor-source__mirror-line");
+    const rowElements = mirror.querySelectorAll<HTMLElement>(".source-view__mirror-line");
     const heights = Array.from(rowElements, (row) => row.getBoundingClientRect().height);
     if (heights.length === 0 || heights.some((height) => height <= 0)) return;
     setLineHeights((previous) => {
@@ -92,23 +91,23 @@ export function TextEditorSource({
   }, [lineHeights, syncGutterScroll]);
 
   return (
-    <div className={cn("text-editor-source", className)}>
-      <div className="text-editor-source__layout">
-        <div ref={gutterRef} className="text-editor-source__gutter" aria-hidden>
+    <div className={cn("source-view", className)}>
+      <div className="source-view__layout">
+        <div ref={gutterRef} className="source-view__gutter" aria-hidden>
           {lines.map((_, index) => (
             <div
               key={index}
-              className="text-editor-source__gutter-line"
+              className="source-view__gutter-line"
               style={lineHeights[index] != null ? { height: `${lineHeights[index]}px` } : undefined}
             >
               {index + 1}
             </div>
           ))}
         </div>
-        <div className="text-editor-source__input-wrap">
+        <div className="source-view__input-wrap">
           <textarea
             ref={textareaRef}
-            className="text-editor-source__input"
+            className="source-view__input"
             value={value}
             onChange={(event) => onChange(event.target.value)}
             onScroll={syncGutterScroll}
@@ -122,9 +121,9 @@ export function TextEditorSource({
             wrap="soft"
             aria-label={`${formatLabel} source`}
           />
-          <div ref={mirrorRef} className="text-editor-source__mirror" aria-hidden>
+          <div ref={mirrorRef} className="source-view__mirror" aria-hidden>
             {lines.map((line, index) => (
-              <div key={index} className="text-editor-source__mirror-line">
+              <div key={index} className="source-view__mirror-line">
                 {line.length > 0 ? line : "\u00a0"}
               </div>
             ))}

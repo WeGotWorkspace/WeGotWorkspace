@@ -19,7 +19,7 @@ function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): E
 
 function buildEditorDom(options?: { viewSource?: boolean; hideFormatted?: boolean }) {
   const source = document.createElement("div");
-  source.className = "text-editor__source text-editor-source";
+  source.className = "text-editor__source source-view";
   source.textContent = "# Markdown source";
 
   const formatted = document.createElement("div");

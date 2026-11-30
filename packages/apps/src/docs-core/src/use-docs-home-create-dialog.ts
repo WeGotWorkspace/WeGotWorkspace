@@ -35,6 +35,8 @@ type UseDocsHomeCreateDialogArgs = {
   listingOperations: Pick<DriveAPIOperations, "listDirectory"> | undefined;
   files: readonly DriveFile[];
   groupRootSlugs: readonly string[];
+  /** Extension of a new file, without the dot. Default `md`. */
+  newFileExtension?: string;
 };
 
 const markdownBaseFor = (file: File) => markdownNameFor(file.name).replace(/\.md$/, "");
@@ -48,10 +50,13 @@ export function useDocsHomeCreateDialog({
   listingOperations,
   files,
   groupRootSlugs,
+  newFileExtension = "md",
 }: UseDocsHomeCreateDialogArgs): DocsHomeCreateDialogState {
   const groupRootNames = useMemo(() => new Set(groupRootSlugs), [groupRootSlugs]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [createDialogDefaultName, setCreateDialogDefaultName] = useState("Untitled.md");
+  const [createDialogDefaultName, setCreateDialogDefaultName] = useState(
+    `Untitled.${newFileExtension}`,
+  );
   const [createDialogBrowsePath, setCreateDialogBrowsePath] = useState(DOCS_DRIVE_UI_PERSONAL_PATH);
   const createDialogView = useMemo(
     () => ({ type: "folder" as const, path: createDialogBrowsePath }),
@@ -73,13 +78,19 @@ export function useDocsHomeCreateDialog({
       const base = only ? markdownBaseFor(only) : undefined;
       const request = ++openRequestRef.current;
       void (async () => {
-        const name = await resolveNewDocumentName(listingOperations, apiRoot, files, base);
+        const name = await resolveNewDocumentName(
+          listingOperations,
+          apiRoot,
+          files,
+          base,
+          newFileExtension,
+        );
         if (request !== openRequestRef.current) return;
         setCreateDialogDefaultName(name);
         setCreateDialogOpen(true);
       })();
     },
-    [browsePathPrefix, files, groupRootNames, listingOperations, username],
+    [browsePathPrefix, files, groupRootNames, listingOperations, newFileExtension, username],
   );
 
   const handleCreateDocument = useCallback(() => {

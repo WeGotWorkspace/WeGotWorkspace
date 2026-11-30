@@ -91,6 +91,29 @@ type UseDocsCollabJoinOptions = {
   setFailedSync: (failed: boolean) => void;
 };
 
+/** Wraps the seed: a throw (too-large file) leaves the doc empty and exposes `seedError`. */
+function useGuardedSeed(
+  shapeSeedDocument: (ydoc: Y.Doc, markdown: string) => void,
+  setAwaitingContent: (awaiting: boolean) => void,
+) {
+  const [seedError, setSeedError] = useState<Error | null>(null);
+  /** Seeds the doc; returns false (and exposes `seedError`) when the seed throws. */
+  const seedDocument = useCallback(
+    (ydoc: Y.Doc, markdown: string): boolean => {
+      try {
+        shapeSeedDocument(ydoc, markdown);
+        return true;
+      } catch (error) {
+        setSeedError(error instanceof Error ? error : new Error(String(error)));
+        setAwaitingContent(false);
+        return false;
+      }
+    },
+    [shapeSeedDocument, setAwaitingContent],
+  );
+  return { seedError, seedDocument };
+}
+
 export function useDocsCollabJoin({
   refs,
   room,
@@ -119,16 +142,14 @@ export function useDocsCollabJoin({
   const [snapshotPreview, setSnapshotPreview] = useState<string | null>(null);
   /** Read-only while the opened document is empty and its first content is on its way (#2056). */
   const [awaitingContent, setAwaitingContent] = useState(false);
+  const [serverTextEmpty, setServerTextEmpty] = useState(false); // read answered, file empty
   const releaseContent = useCallback(() => setAwaitingContent(false), []);
   const meshJoinInFlightRef = useRef<object | null>(null);
-  /**
-   * What the local copy held once IndexedDB finished loading. Only that can be
-   * a stale seed; the server bootstrap keeps everything this session added.
-   */
+  /** The local copy once IndexedDB loaded: only that can be a stale seed (not this session's). */
   const loadedStateRef = useRef<{ ydoc: Y.Doc; stateVector: Map<number, number> } | null>(null);
   const serverJoinStartedRef = useRef(false);
   const shape = useDocsCollabTextFields({ refs, room, urls, documentFormat, loadedStateRef });
-  const { seedDocument } = shape;
+  const { seedError, seedDocument } = useGuardedSeed(shape.seedDocument, setAwaitingContent);
   const markDocReady = useCallback(() => {
     // A peer can fill the doc after a failed sidecar already showed the preview.
     setSnapshotPreview(null);
@@ -151,17 +172,13 @@ export function useDocsCollabJoin({
       return;
     }
 
-    if (!meshSession) {
-      seedDocument(ydoc, markdown);
-      markDocReady();
-      setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+    if (
+      meshSession &&
+      !canSeedFromFile(meshSession, meshSession.getMyId(), meshSession.getPeerIds())
+    )
       return;
-    }
 
-    const peerIds = meshSession.getPeerIds();
-    if (!canSeedFromFile(meshSession, meshSession.getMyId(), peerIds)) return;
-
-    seedDocument(ydoc, markdown);
+    if (!seedDocument(ydoc, markdown)) return;
     markDocReady();
     setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
   }, [markDocReady, refs, seedDocument, setDocStatus]);
@@ -286,6 +303,7 @@ export function useDocsCollabJoin({
       });
       if (!isJoinGenerationCurrent(generation, refs.joinGenerationRef)) return;
 
+      setServerTextEmpty(!load.markdownError && load.markdown.length === 0);
       if (load.markdownError) {
         // A stale text read is not a choice screen. The snapshot still merges.
         console.warn("[docs-collab] markdown load failed", load.markdownError);
@@ -408,9 +426,10 @@ export function useDocsCollabJoin({
       ) {
         const meshSession = refs.meshRef.current;
         if (shouldApplyImmediateSeed(meshSession, ydoc, refs.seedDoneRef.current, seed)) {
-          seedDocument(ydoc, seed);
-          markDocReady();
-          setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          if (seedDocument(ydoc, seed)) {
+            markDocReady();
+            setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          }
         } else if (meshSession && meshSession.getPeerIds().length > 0) {
           // A peer's copy or a later seed fills it; the gate waits for that.
           const tick = () => trySeedFromFile();
@@ -611,8 +630,7 @@ export function useDocsCollabJoin({
 
     if (!online || !allowServerRequests) {
       if (!refs.seedDoneRef.current && isYDocEmpty(ydoc) && refs.seedContentRef.current) {
-        seedDocument(ydoc, refs.seedContentRef.current);
-        markDocReady();
+        if (seedDocument(ydoc, refs.seedContentRef.current)) markDocReady();
       }
       setStatus("Editing offline");
       if (urls.roomNotPersistent && online) setDocStatus("");
@@ -694,6 +712,8 @@ export function useDocsCollabJoin({
     joined,
     snapshotPreview,
     awaitingContent,
+    serverTextEmpty,
+    seedError,
     join,
     teardown,
     markDocReady,

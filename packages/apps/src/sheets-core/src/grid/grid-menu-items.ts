@@ -1,0 +1,319 @@
+// The context menu's items for a cell, row or column selection. No hooks: a plain builder.
+import { type MenuItem } from "./context-menu";
+import { setFrozenRows } from "./grid-ops";
+import { lastRange } from "./selection";
+import { MOD, isMac } from "./grid-shared";
+import type { GridCore } from "./use-grid-core";
+import type { GridEditing } from "./use-grid-editing";
+import type { GridEdits } from "./use-grid-edits";
+import type { GridMenuPart1, GridMenuPart2 } from "./use-grid-menu";
+
+export type MenuDeps = Pick<
+  GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
+  | "autoFit"
+  | "clearRanges"
+  | "clipRef"
+  | "coarse"
+  | "colCount"
+  | "copyFromMenu"
+  | "deleteSelectedCols"
+  | "deleteSelectedRows"
+  | "fillCopy"
+  | "fillDownToNeighbour"
+  | "fillSeriesDown"
+  | "frozen"
+  | "insertColsAt"
+  | "insertRowsAt"
+  | "moveSelected"
+  | "pasteFromMenu"
+  | "readOnly"
+  | "rowCount"
+  | "sel"
+  | "selRef"
+  | "setFillFor"
+  | "setWidthDialog"
+  | "sheet"
+  | "sortBy"
+  | "touchVariant"
+>;
+
+export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuItem[] {
+  const {
+    autoFit,
+    clearRanges,
+    clipRef,
+    coarse,
+    colCount,
+    copyFromMenu,
+    deleteSelectedCols,
+    deleteSelectedRows,
+    fillCopy,
+    fillDownToNeighbour,
+    fillSeriesDown,
+    frozen,
+    insertColsAt,
+    insertRowsAt,
+    moveSelected,
+    pasteFromMenu,
+    readOnly,
+    rowCount,
+    sel,
+    selRef,
+    setFillFor,
+    setWidthDialog,
+    sheet,
+    sortBy,
+    touchVariant,
+  } = m;
+  if (readOnly)
+    return [
+      {
+        id: "copy",
+        label: "Copy",
+        shortcut: `${MOD}C`,
+        onSelect: () => void copyFromMenu(false),
+      },
+    ];
+  const range = lastRange(sel);
+  const rowsN = range.r2 - range.r1 + 1;
+  const colsN = range.c2 - range.c1 + 1;
+  const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+  const clip = clipRef.current;
+  const items: MenuItem[] = [
+    { id: "cut", label: "Cut", shortcut: `${MOD}X`, onSelect: () => void copyFromMenu(true) },
+    { id: "copy", label: "Copy", shortcut: `${MOD}C`, onSelect: () => void copyFromMenu(false) },
+    {
+      id: "paste",
+      label: "Paste",
+      shortcut: `${MOD}V`,
+      onSelect: () => void pasteFromMenu(false),
+    },
+    {
+      id: "paste-values",
+      label: "Paste values only",
+      shortcut: `${isMac ? "⇧⌘" : "Ctrl+Shift+"}V`,
+      onSelect: () => void pasteFromMenu(true),
+    },
+    "sep",
+  ];
+  if (coarse && kind === "cell") {
+    // No ⌘D / ⌘R on a phone keyboard; variant B also has no always-on fill handle.
+    if (touchVariant === "b")
+      items.push({
+        id: "fill-drag",
+        label: "Fill…",
+        onSelect: () => setFillFor(lastRange(selRef.current)),
+      });
+    items.push(
+      {
+        id: "fill-down",
+        label: "Fill down",
+        disabled: range.r1 === range.r2 && range.r1 === 0,
+        onSelect: () => fillCopy("down"),
+      },
+      {
+        id: "fill-right",
+        label: "Fill right",
+        disabled: range.c1 === range.c2 && range.c1 === 0,
+        onSelect: () => fillCopy("right"),
+      },
+      "sep",
+    );
+  }
+  if (coarse && kind === "row") {
+    items.push(
+      {
+        id: "move-rows-up",
+        label: rowsN === 1 ? "Move row up" : "Move rows up",
+        disabled: range.r1 === 0,
+        onSelect: () => moveSelected("row", -1),
+      },
+      {
+        id: "move-rows-down",
+        label: rowsN === 1 ? "Move row down" : "Move rows down",
+        disabled: range.r2 >= rowCount - 1,
+        onSelect: () => moveSelected("row", 1),
+      },
+    );
+  }
+  if (coarse && kind === "col") {
+    items.push(
+      {
+        id: "move-cols-left",
+        label: colsN === 1 ? "Move column left" : "Move columns left",
+        disabled: range.c1 === 0,
+        onSelect: () => moveSelected("col", -1),
+      },
+      {
+        id: "move-cols-right",
+        label: colsN === 1 ? "Move column right" : "Move columns right",
+        disabled: range.c2 >= colCount - 1,
+        onSelect: () => moveSelected("col", 1),
+      },
+    );
+  }
+  if (kind !== "col") {
+    items.push(
+      {
+        id: "insert-rows-above",
+        label: `Insert ${plural(rowsN, "row", "rows")} above`,
+        // ⌥⌘= / ⌥⌘− act on rows unless whole columns are selected (onKeyDown).
+        shortcut: `${isMac ? "⌥⌘" : "Ctrl+Alt+"}=`,
+        onSelect: () => insertRowsAt(range.r1, rowsN),
+      },
+      {
+        id: "insert-rows-below",
+        label: `Insert ${plural(rowsN, "row", "rows")} below`,
+        onSelect: () => insertRowsAt(range.r2 + 1, rowsN),
+      },
+    );
+    if (clip?.wholeRows)
+      items.push({
+        id: "insert-copied-rows",
+        label: "Insert copied rows above",
+        onSelect: () => void pasteFromMenu(false, "rows"),
+      });
+    items.push({
+      id: "delete-rows",
+      label: `Delete ${plural(rowsN, "row", "rows")}`,
+      shortcut: `${isMac ? "⌥⌘" : "Ctrl+Alt+"}−`,
+      onSelect: deleteSelectedRows,
+    });
+  }
+  if (kind !== "row") {
+    items.push(
+      {
+        id: "insert-cols-left",
+        label: `Insert ${plural(colsN, "column", "columns")} left`,
+        shortcut: kind === "col" ? `${isMac ? "⌥⌘" : "Ctrl+Alt+"}=` : undefined,
+        onSelect: () => insertColsAt(range.c1, colsN),
+      },
+      {
+        id: "insert-cols-right",
+        label: `Insert ${plural(colsN, "column", "columns")} right`,
+        onSelect: () => insertColsAt(range.c2 + 1, colsN),
+      },
+    );
+    if (clip?.wholeCols)
+      items.push({
+        id: "insert-copied-cols",
+        label: "Insert copied columns left",
+        onSelect: () => void pasteFromMenu(false, "cols"),
+      });
+    items.push({
+      id: "delete-cols",
+      label: `Delete ${plural(colsN, "column", "columns")}`,
+      shortcut: kind === "col" ? `${isMac ? "⌥⌘" : "Ctrl+Alt+"}−` : undefined,
+      onSelect: deleteSelectedCols,
+    });
+  }
+  items.push("sep", {
+    id: "clear",
+    label: "Clear contents",
+    shortcut: "Delete",
+    onSelect: () => clearRanges(sel.ranges),
+  });
+  // Spike 8: keyboard routes for what is otherwise mouse-only (fill handle, header drag, resize).
+  if (kind === "cell") {
+    items.push(
+      {
+        id: "fill-down",
+        label: "Fill down",
+        shortcut: `${MOD}D`,
+        onSelect: () => fillCopy("down"),
+      },
+      {
+        id: "fill-right",
+        label: "Fill right",
+        shortcut: `${MOD}R`,
+        onSelect: () => fillCopy("right"),
+      },
+      {
+        id: "fill-series",
+        label: "Fill series down",
+        disabled: rowsN < 2,
+        onSelect: fillSeriesDown,
+      },
+      { id: "fill-to-data", label: "Fill down to end of data", onSelect: fillDownToNeighbour },
+    );
+  }
+  // Integration: spike 7 already put the move items at the top of a header menu on touch.
+  if (kind !== "col" && !(coarse && kind === "row")) {
+    items.push(
+      {
+        id: "move-rows-up",
+        label: rowsN === 1 ? "Move row up" : "Move rows up",
+        shortcut: `${isMac ? "⌥⇧" : "Alt+Shift+"}↑`,
+        disabled: range.r1 === 0,
+        onSelect: () => moveSelected("row", -1),
+      },
+      {
+        id: "move-rows-down",
+        label: rowsN === 1 ? "Move row down" : "Move rows down",
+        shortcut: `${isMac ? "⌥⇧" : "Alt+Shift+"}↓`,
+        disabled: range.r2 >= rowCount - 1,
+        onSelect: () => moveSelected("row", 1),
+      },
+    );
+  }
+  if (kind !== "row") {
+    if (!(coarse && kind === "col"))
+      items.push(
+        {
+          id: "move-cols-left",
+          label: colsN === 1 ? "Move column left" : "Move columns left",
+          shortcut: `${isMac ? "⌥⇧" : "Alt+Shift+"}←`,
+          disabled: range.c1 === 0,
+          onSelect: () => moveSelected("col", -1),
+        },
+        {
+          id: "move-cols-right",
+          label: colsN === 1 ? "Move column right" : "Move columns right",
+          shortcut: `${isMac ? "⌥⇧" : "Alt+Shift+"}→`,
+          disabled: range.c2 >= colCount - 1,
+          onSelect: () => moveSelected("col", 1),
+        },
+      );
+    items.push({
+      id: "col-width",
+      label: "Column width…",
+      onSelect: () =>
+        setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
+    });
+  }
+  if (kind !== "row" && colsN === 1)
+    items.push(
+      "sep",
+      {
+        id: "sort-asc",
+        label: "Sort sheet A → Z",
+        disabled: rowCount - frozen < 2,
+        onSelect: () => sortBy(range.c1, false),
+      },
+      {
+        id: "sort-desc",
+        label: "Sort sheet Z → A",
+        disabled: rowCount - frozen < 2,
+        onSelect: () => sortBy(range.c1, true),
+      },
+      "sep",
+    );
+  if (kind === "col")
+    items.push({
+      id: "autofit",
+      label: "Fit column width to content",
+      onSelect: () => autoFit(Array.from({ length: colsN }, (_, i) => range.c1 + i)),
+    });
+  if (kind !== "col") {
+    items.push(
+      frozen === range.r2 + 1
+        ? { id: "unfreeze", label: "Unfreeze rows", onSelect: () => setFrozenRows(sheet, 0) }
+        : {
+            id: "freeze",
+            label: `Freeze up to row ${range.r2 + 1}`,
+            onSelect: () => setFrozenRows(sheet, range.r2 + 1),
+          },
+    );
+  }
+  return items;
+}

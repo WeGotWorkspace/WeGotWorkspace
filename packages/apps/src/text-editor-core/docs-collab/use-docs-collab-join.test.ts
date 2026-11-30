@@ -10,6 +10,7 @@ import * as Y from "yjs";
 import * as leaveRoom from "./docs-collab-leave-room";
 import { resetDocsCollabMeshLingerForTests } from "./docs-collab-mesh-linger";
 import { encodeUpdateBroadcast } from "./docs-collab-mesh-sync";
+import { registerCollabDocumentShape } from "@/lib/collab/collab-document-shape";
 import { resolveDocsCollabDatabase } from "@/lib/collab/docs-collab-persistence";
 import { DOC_STATUS_RESTORED_WORKING_VERSION } from "./docs-collab-status";
 import { isYDocEmpty } from "@/lib/collab/docs-collab-utils";
@@ -109,7 +110,7 @@ type EchoSessionOptions = {
   updatePendingState?: (pending: boolean, failed?: boolean) => Promise<void>;
   roomNotPersistent?: boolean;
   roomHeldUntilChecked?: boolean;
-  documentShape?: "text-fields";
+  documentShape?: "text-fields" | (string & {});
   onExternalWrite?: DocsCollabUrls["onExternalWrite"];
 };
 
@@ -132,6 +133,7 @@ function useEchoSession(
   trySeedFromFile: () => void;
   snapshotPreview: string | null;
   awaitingContent: boolean;
+  seedError: Error | null;
   join: () => Promise<void>;
   teardown: () => void;
 } {
@@ -185,6 +187,7 @@ function useEchoSession(
     trySeedFromFile: join.trySeedFromFile,
     snapshotPreview: join.snapshotPreview,
     awaitingContent: join.awaitingContent,
+    seedError: join.seedError,
     join: join.join,
     teardown: join.teardown,
   };
@@ -976,6 +979,50 @@ describe("useDocsCollabJoin stored state that does not hold the served text", ()
     expect(hook.result.current.refs.localDirtySinceLastSaveRef.current).toBe(true);
     close(hook);
     writer.destroy();
+  });
+});
+
+describe("useDocsCollabJoin a seed that throws", () => {
+  it("leaves the doc empty, raises no rejection and exposes the error", async () => {
+    registerCollabDocumentShape({
+      id: "too-large-test",
+      recognises: () => false,
+      isEmpty: (doc) => !doc.share.has("big"),
+      read: () => "",
+      seed: () => {
+        throw new Error("too large");
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("format=yjs")
+          ? new Response(null, { status: 204 })
+          : new Response("a,b\n", { status: 200 }),
+      ),
+    );
+    const hook = renderHook(() =>
+      useEchoSession("Ada", { room: "sheets/too-large.csv", documentShape: "too-large-test" }),
+    );
+    await act(async () => {
+      await hook.result.current.join();
+    });
+    await act(async () => {
+      await hook.result.current.applyServerBootstrap(
+        hook.result.current.refs.joinGenerationRef.current,
+        "token",
+      );
+    });
+    const doc = hook.result.current.refs.ydocRef.current;
+    expect(doc?.share.has("big")).toBe(false);
+    expect(hook.result.current.seedError?.message).toBe("too large");
+    expect(hook.result.current.refs.seedDoneRef.current).toBe(false);
+    act(() => {
+      hook.result.current.teardown();
+    });
+    hook.unmount();
+    resetDocsCollabMeshLingerForTests();
+    vi.unstubAllGlobals();
   });
 });
 

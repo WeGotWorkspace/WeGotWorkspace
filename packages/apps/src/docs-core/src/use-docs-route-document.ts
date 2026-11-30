@@ -5,6 +5,7 @@ import {
   docsSearchFromApiPath,
   docsSearchFromNodeId,
   type DocsRouteSearch,
+  type FileAppRoute,
 } from "@/lib/files/docs-route-search";
 import {
   createDocsLocatorDeps,
@@ -42,6 +43,8 @@ type Options = {
    */
   holdPathLookup?: boolean;
   deps?: DocsLocatorDeps;
+  /** The app route the `?id=` / `?file=` swaps navigate on. Default Docs. */
+  route?: FileAppRoute;
 };
 
 /**
@@ -82,6 +85,7 @@ export function useDocsRouteDocument({
   refreshKey,
   holdPathLookup = false,
   deps,
+  route = "/docs",
 }: Options) {
   const navigate = useNavigate();
   const locator = useMemo(() => deps ?? createDocsLocatorDeps(username), [deps, username]);
@@ -145,7 +149,7 @@ export function useDocsRouteDocument({
       if (signal.aborted) return;
       if (fallback.kind === "replaced") {
         rememberDocsLocation(fallback.id, fallback.path);
-        void navigate({ to: "/docs", search: docsSearchFromNodeId(fallback.id), replace: true });
+        void navigate({ to: route, search: docsSearchFromNodeId(fallback.id), replace: true });
         return;
       }
       setIdState(
@@ -155,7 +159,7 @@ export function useDocsRouteDocument({
       );
     })().catch(() => {});
     return () => controller.abort();
-  }, [canResolve, id, locator, navigate, recheck, refreshKey]);
+  }, [canResolve, id, locator, navigate, recheck, refreshKey, route]);
 
   useEffect(() => {
     if (id || !filePath || !canResolve) return;
@@ -183,11 +187,11 @@ export function useDocsRouteDocument({
           return;
         }
         rememberDocsLocation(result.id, result.path);
-        void navigate({ to: "/docs", search: docsSearchFromNodeId(result.id), replace: true });
+        void navigate({ to: route, search: docsSearchFromNodeId(result.id), replace: true });
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [canResolve, filePath, holdPathLookup, id, locator, navigate, refreshKey]);
+  }, [canResolve, filePath, holdPathLookup, id, locator, navigate, refreshKey, route]);
 
   /** The open Doc now lives at `path` (renamed inside Docs). */
   const followPath = useCallback(
@@ -199,9 +203,9 @@ export function useDocsRouteDocument({
         setIdState({ id, status: "ready", path });
         return;
       }
-      void navigate({ to: "/docs", search: docsSearchFromApiPath(path) });
+      void navigate({ to: route, search: docsSearchFromApiPath(path) });
     },
-    [id, locator, navigate],
+    [id, locator, navigate, route],
   );
 
   const retry = useCallback(() => setRecheck((n) => n + 1), []);

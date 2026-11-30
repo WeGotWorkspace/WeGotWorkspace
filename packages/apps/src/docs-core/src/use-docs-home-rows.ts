@@ -7,6 +7,7 @@ import { useFileTreeView } from "@/lib/files/tree-view/use-file-tree-view";
 import { notifyDriveRemoteChange } from "@/lib/offline/drive/drive-file-node-push";
 import type { DriveViewState } from "@/drive-core/src/use-drive-tree-rows";
 import type { FileWorkspaceConfig } from "@/drive-core/src/file-workspace-config";
+import type { FileHomeKind } from "@/lib/files/file-home-kind";
 import type { DocsHomeGroupRoot } from "@/docs-core/src/docs-home-drives";
 import type { DocsHomeView } from "@/docs-core/src/docs-home-shared";
 import { docsFilesFromTreeEntries } from "@/docs-core/src/docs-home-tree-rows";
@@ -33,6 +34,8 @@ export type UseDocsHomeRowsArgs = {
   /** Mock lists only: Shared with me. */
   shareOperations?: DriveShareOperations;
   debounceMs?: number;
+  /** What the home lists. Default Docs. */
+  kind?: FileHomeKind;
 };
 
 export type DocsHomeRows = {
@@ -79,6 +82,7 @@ export function useDocsHomeRows({
   operations,
   shareOperations,
   debounceMs = 300,
+  kind,
 }: UseDocsHomeRowsArgs): DocsHomeRows {
   const debouncedQuery = useDebounced(query, debounceMs);
   const hasTree = Boolean(treeUsername);
@@ -104,6 +108,7 @@ export function useDocsHomeRows({
     shareOperations,
     personalDriveLabel,
     groupRoots,
+    kind,
   });
 
   const groupRootsKey = groupRoots?.map((root) => `${root.slug}\0${root.label}`).join("\n") ?? "";

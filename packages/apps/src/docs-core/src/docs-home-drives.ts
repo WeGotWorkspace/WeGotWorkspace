@@ -178,15 +178,17 @@ export function newDocumentApiPath(username: string, files: readonly DriveFile[]
 export function nextUntitledMarkdownName(
   existingNames: Iterable<string>,
   base: string = NEW_DOCUMENT_BASE,
+  /** Sheets creates `.ycsv`. */
+  extension = "md",
 ): string {
   const taken = new Set<string>();
   for (const name of existingNames) {
     if (typeof name === "string" && name.trim()) taken.add(name.trim().toLowerCase());
   }
-  let candidate = `${base}.md`;
+  let candidate = `${base}.${extension}`;
   let index = 2;
   while (taken.has(candidate.toLowerCase())) {
-    candidate = `${base} ${index}.md`;
+    candidate = `${base} ${index}.${extension}`;
     index += 1;
   }
   return candidate;
@@ -200,9 +202,10 @@ export function nextUntitledMarkdownName(
 export function fallbackUntitledMarkdownName(
   now: Date = new Date(),
   base: string = NEW_DOCUMENT_BASE,
+  extension = "md",
 ): string {
   const stamp = now.toISOString().slice(0, 19).replace("T", " ").replace(/:/g, "-");
-  return `${base} ${stamp}.md`;
+  return `${base} ${stamp}.${extension}`;
 }
 
 /** Names already in `userRoot`, or null when the live listing failed. */
@@ -236,11 +239,12 @@ export async function resolveNewDocumentName(
   loadedFiles: readonly DriveFile[],
   /** Name without `.md`; an imported Word file passes its own base name. */
   base: string = NEW_DOCUMENT_BASE,
+  extension = "md",
 ): Promise<string> {
   const taken = await takenDocumentNames(operations, userRoot, loadedFiles);
   return taken
-    ? nextUntitledMarkdownName(taken, base)
-    : fallbackUntitledMarkdownName(new Date(), base);
+    ? nextUntitledMarkdownName(taken, base, extension)
+    : fallbackUntitledMarkdownName(new Date(), base, extension);
 }
 
 /**

@@ -53,6 +53,7 @@ export function DriveWorkspaceModals({
     setMoveDialog,
     markdownDialogOpen,
     markdownDialogDefaults,
+    newFileKind,
     markdownDialogSubmitting,
     markdownDialogError,
     closeMarkdownDialog,
@@ -184,7 +185,11 @@ export function DriveWorkspaceModals({
 
       <DriveCreateMarkdownDialog
         open={markdownDialogOpen}
-        labels={labels}
+        labels={
+          newFileKind === "spreadsheet"
+            ? { ...labels, createMarkdownDialogTitle: labels.createSpreadsheetDialogTitle }
+            : labels
+        }
         defaultName={markdownDialogDefaults.defaultName}
         initialBrowsePath={markdownDialogDefaults.initialBrowsePath}
         files={files}

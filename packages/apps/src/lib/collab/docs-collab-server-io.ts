@@ -1,4 +1,6 @@
 import * as Y from "yjs";
+import { collabShapeOf } from "./collab-document-shape";
+import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
 import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
@@ -69,7 +71,28 @@ export async function loadCollabText(documentUrl: string, authToken?: string): P
     }
     throw new CollabHttpError("Could not load document (unexpected JSON)", res.status);
   }
-  return { markdown: await res.text(), title: null, etag };
+  return { markdown: await readCollabText(res, documentUrl), title: null, etag };
+}
+
+/**
+ * `Response.text()` drops a UTF-8 byte order mark. A spreadsheet file keeps it: Excel
+ * writes it to mark a CSV as UTF-8 and needs it back (YCSV spec §2.4, the dialect is kept).
+ * Every other document reads as before.
+ */
+const BOM_KEEPING_EXTENSIONS = /\.(csv|ycsv)$/i;
+
+export function collabUrlKeepsBom(url: string): boolean {
+  try {
+    const path = new URL(url, "http://local").searchParams.get("path") ?? "";
+    return BOM_KEEPING_EXTENSIONS.test(path);
+  } catch {
+    return false;
+  }
+}
+
+async function readCollabText(res: Response, url: string): Promise<string> {
+  if (!collabUrlKeepsBom(url)) return res.text();
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await res.arrayBuffer());
 }
 
 export async function loadMarkdown(documentUrl: string, authToken?: string): Promise<string> {
@@ -127,10 +150,15 @@ export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Prom
   }
 
   if (res.headers.get(COLLAB_FALLBACK_HEADER) === "markdown") {
-    return { update: null, etag: null, externalWrite: false, markdown: await res.text() };
+    return {
+      update: null,
+      etag: null,
+      externalWrite: false,
+      markdown: await readCollabText(res, yjsUrl),
+    };
   }
 
-  const update = new Uint8Array(await res.arrayBuffer());
+  const update = await gunzipSidecar(new Uint8Array(await res.arrayBuffer()));
   if (update.length === 0) return { update: null, etag: null, externalWrite: false };
   return {
     update,
@@ -166,7 +194,9 @@ export async function saveDocument(
   externalWriteSeen: string | null = null,
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
-  const yjsBytes = Y.encodeStateAsUpdate(ydoc);
+  const state = Y.encodeStateAsUpdate(ydoc);
+  // A shape that opts in (Sheets) stores its sidecar gzipped; Docs and Notes do not.
+  const yjsBytes = collabShapeOf(ydoc)?.compressSidecar ? await gzipSidecar(state) : state;
   // A document that adopted a title shared type sends it. Docs never creates that type.
   const title = noteTitleForSave(ydoc);
   const body = encodeFramedPayload(

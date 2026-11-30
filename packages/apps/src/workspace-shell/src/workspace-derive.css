@@ -31,10 +31,12 @@
 :where(.contacts-workspace),
 :where(.drive-workspace),
 :where(.docs-workspace),
+:where(.sheets-workspace),
 :where(.meet-workspace),
 :where(.meet-workspace--split),
 :where(.admin-dialog-surface),
 :where(.docs-dialog-surface),
+:where(.sheets-dialog-surface),
 :where(.notes-dialog-surface),
 :where(.tasks-dialog-surface),
 :where(.calendar-dialog-surface),
@@ -271,6 +273,8 @@
   --sheet-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);
+  /* Paper is only barely rounded (Docs pages, the Sheets grid). */
+  --paper-sheet-radius: 2px;
   --control-shadow:
     0 1px 2px color-mix(in oklch, var(--workspace-foreground) 4%, transparent),
     0 10px 30px -10px color-mix(in oklch, var(--workspace-foreground) 12%, transparent);

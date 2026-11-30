@@ -1,0 +1,335 @@
+@import "../../styles.css" reference;
+@import "../../workspace-shell/src/workspace-split-app.css";
+@import "../../workspace-shell/src/workspace-color.css";
+@import "../../workspace-shell/src/workspace-chrome-footer.css";
+@import "../../ui/paper-sheet.css";
+
+/*
+ * Sheets on the Docs look: cream desk, ink accent, the app's own tile colour (brat
+ * green, from `assets/app-icons/sheets.svg`) on the switch icon. The grid is the Docs
+ * letter: a white paper sheet on the desk.
+ */
+.sheets-workspace {
+  /* Clip, not hidden (as the shell's .workspace-columns): a hidden box still scrolls when
+   * something is focused or revealed past its edge, which shoved the whole app sideways
+   * onto the offscreen settings panel after Add column. */
+  @apply min-w-0 overflow-x-clip;
+
+  --workspace-accent: var(--scheme-ink);
+  --color-emerald: var(--workspace-accent);
+  --sheets-surface: var(--workspace-surface);
+  --background: var(--workspace-surface);
+  --workspace-root-bg: var(--sheets-surface);
+  --workspace-main-bg: var(--sheets-surface);
+  --workspace-chrome-footer-bg: var(--sheets-surface);
+  --workspace-icon-surface: var(--color-we-got-brat);
+  --workspace-icon-foreground: var(--color-we-got-soft);
+  --workspace-main-content-max-width: none;
+  --workspace-panel-width: 24rem;
+  --sheets-chrome-padding-x: 1rem;
+  --sheets-chip-bg: color-mix(in oklch, var(--workspace-foreground) 7%, var(--sheets-surface));
+  --workspace-chrome-footer-padding-x: var(--sheets-chrome-padding-x);
+  --workspace-chrome-footer-padding-y: 0.5rem;
+  --workspace-chrome-footer-border: var(--border);
+  --sheet-grid-paper-override: var(--paper-sheet-bg);
+
+  background-color: var(--sheets-surface);
+  color: var(--workspace-foreground);
+  font-family: var(--font-sans);
+}
+
+@media (min-width: 768px) {
+  .sheets-workspace {
+    --sheets-chrome-padding-x: 1.5rem;
+  }
+}
+
+.sheets-workspace .workspace-app-layout__main-header {
+  background-color: var(--sheets-surface);
+  padding-inline: var(--sheets-chrome-padding-x);
+}
+
+.sheets-workspace .view-header__end {
+  @apply gap-3;
+}
+
+/* The grid scrolls itself: the main column is exactly one screen tall. */
+.sheets-workspace .workspace-app-layout__main-scroll {
+  @apply flex flex-col overflow-hidden;
+}
+
+.sheets-workspace .workspace-app-layout__main-content {
+  @apply mx-0 flex min-h-0 w-full max-w-none flex-1 flex-col px-0 py-0;
+}
+
+/* The definitions page scrolls in the whole pane (scrollbar at its edge); the content keeps
+ * the Settings / Admin page width (`.sheets-named-values`). */
+.sheets-workspace .workspace-app-layout__main-content:has(> .sheets-named-values) {
+  @apply block overflow-y-auto px-4 py-8 md:px-8 md:py-12;
+}
+
+/* Main column: chrome band, the paper with the grid, the stats footer. */
+.sheets-workspace__editor {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  background-color: var(--sheets-surface);
+}
+
+/* The format bar: the full-width band at every width, in flow above the grid. */
+.sheets-workspace__chrome {
+  @apply flex flex-col items-stretch;
+}
+
+.sheets-workspace__chrome .format-bar--band {
+  padding-inline: var(--sheets-chrome-padding-x);
+}
+
+/* The visual sheet: format bar and grid together (the source sits beside it). */
+.sheets-workspace__visual {
+  @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
+}
+
+.sheets-workspace .sheets-format-bar {
+  --button-hover-background: var(--sheets-chip-bg);
+}
+
+/* Same size as the Docs pill's heading dropdown (0.875rem), not the lg button's 1rem. */
+.sheets-workspace .sheets-format-bar__type {
+  @apply min-w-[7.5rem] justify-between;
+  font-size: 0.875rem;
+}
+
+/*
+ * The grid fills the main area like Calendar's views: no paper, the same surface as the
+ * chrome, an inset only at the start. The scroller runs to the pane edge so its scrollbar
+ * sits at the side; the formula bar keeps the end inset itself.
+ */
+.sheets-workspace .sheets-workspace__paper {
+  @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
+  /* The header's icon buttons are 40 px with a 14 px icon: the grid lines up with the icons
+   * (sidebar toggle at the start, settings toggle at the end), not the buttons. At the start
+   * that is an inset (the row heads are sticky there, nothing scrolls); the scroller itself
+   * runs to the end and bottom edges with a little padding inside. */
+  --sheets-grid-inset: calc(var(--sheets-chrome-padding-x) + 0.8125rem);
+  padding-inline-start: var(--sheets-grid-inset);
+}
+
+.sheets-workspace__paper > .sx-root {
+  @apply min-w-0 flex-1;
+  --sx-bg: var(--sheets-surface);
+}
+
+/* Just a little room after the last column and row: the scroll area runs to the edges. */
+.sheets-workspace__paper .sx-scroller {
+  padding-inline-end: 0.5rem;
+  padding-block-end: 0.5rem;
+}
+
+.sheets-workspace__paper .sx-bar {
+  /* The same space above and below the fields; space, not a line, before the grid. */
+  padding-block: 0.875rem;
+  padding-inline: 0 0.5rem;
+  gap: 1.25rem;
+  border-bottom: 0;
+}
+
+/*
+ * A quiet formula bar: no boxes. The cell name and the contents read as code (mono, as a
+ * reference in column settings), the name and fx in the label tone. The fields keep their
+ * 1px border, only transparent, so the formula mirror stays under the typed text. No fill
+ * at rest: a very soft one on hover, and a fill with the brand ring on focus.
+ */
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input, .sx-bar-mirror) {
+  font-family: var(--font-mono);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input) {
+  border-color: transparent;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.sheets-workspace__paper .sx-namebox {
+  color: var(--workspace-label-color);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):hover {
+  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
+}
+.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
+  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+}
+.sheets-workspace__paper .sx-fx {
+  color: var(--workspace-label-color);
+}
+
+/* Keyboard shortcuts dialog: groups in two columns on wide screens. */
+.sheets-shortcuts-dialog {
+  --modal-max-width: 52rem;
+}
+
+/* The list scrolls (not the modal body), so it can take focus and arrow keys. */
+.sheets-shortcuts-dialog__groups {
+  @apply mt-6 grid max-h-[60dvh] gap-x-12 gap-y-12 overflow-y-auto rounded-md pr-2 sm:grid-cols-2;
+}
+
+/* Group headings (Move, Select, …) in the display serif, as section titles elsewhere. */
+.sheets-shortcuts-dialog__title {
+  @apply mb-3 text-2xl font-normal leading-tight;
+  font-family: var(--font-serif);
+}
+
+.sheets-shortcuts-dialog__list {
+  @apply flex flex-col;
+}
+
+.sheets-shortcuts-dialog__row {
+  @apply flex items-baseline justify-between gap-4 border-b px-1 py-3 text-sm;
+  /* Quiet rules and labels: the keys are what the eye looks for. */
+  border-color: color-mix(in oklch, var(--border) 55%, transparent);
+  color: color-mix(in oklch, var(--foreground) 78%, transparent);
+}
+
+.sheets-shortcuts-dialog__row dt {
+  color: color-mix(in oklch, var(--foreground) 72%, transparent);
+}
+
+.sheets-shortcuts-dialog__row:last-child {
+  border-bottom: 0;
+}
+
+.sheets-shortcuts-dialog__row dd {
+  @apply flex shrink-0 flex-wrap justify-end gap-1;
+}
+
+/* Keys as soft caps: a faint wash and a shadow line underneath, dimmed text. */
+.sheets-shortcuts-dialog__kbd {
+  @apply rounded-md px-2 py-1 text-xs whitespace-nowrap;
+  font: inherit;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--border) 90%, transparent);
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  color: color-mix(in oklch, var(--foreground) 60%, transparent);
+}
+
+/* Sheets dialogs (rename, sheet settings) carry the app's accent, as `.docs-dialog-surface`. */
+.sheets-dialog-surface {
+  --workspace-accent: var(--scheme-ink);
+  --color-emerald: var(--workspace-accent);
+  --workspace-icon-surface: var(--color-we-got-brat);
+  --workspace-icon-foreground: var(--color-we-got-soft);
+}
+
+.sheets-field-error {
+  color: var(--color-error-text);
+}
+
+/*
+ * Delete (sheet dialog footer + its confirm): a danger text button with the danger wash at
+ * rest, a step stronger on hover. Built on the shared severity tokens.
+ */
+.button.sheets-danger-wash {
+  /* Ghost's colour comes later in button.css than severity's: set the red here. */
+  color: var(--button-severity-color);
+  background-color: var(--button-severity-hover-background);
+}
+
+.button.sheets-danger-wash:hover,
+.button.sheets-danger-wash:focus-visible {
+  background-color: color-mix(in oklab, var(--button-severity-color) 22%, transparent);
+}
+
+/* The sheet dialog's Delete: red text only, no wash at rest (the wash comes on hover). */
+.ui-modal-footer__start > .button.sheets-danger-text:not(:hover, :focus-visible) {
+  background-color: transparent;
+}
+
+/* Beats the footer's muted ghost colour (modal-surface.css), which would turn it grey. */
+.ui-modal-footer__start > .button.button--variant-ghost.sheets-danger-text:first-child {
+  color: var(--button-severity-color);
+}
+
+/* Fill / text colour: a dot in the menu, a bar under the icon in the trigger. */
+.sheets-color-dot {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 15%, transparent);
+}
+/* The icon keeps the slot's size; the colour bar sits just under it. */
+.sheets-color-icon {
+  position: relative;
+  display: flex;
+  line-height: 0;
+}
+.sheets-color-icon > svg {
+  width: var(--button-icon-size, 1rem);
+  height: var(--button-icon-size, 1rem);
+}
+.sheets-color-icon__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 3px;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+}
+.sheets-color-icon__bar[data-empty="true"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Lucide's square fills its whole box: a touch smaller so it weighs like B / I / U. */
+.sheets-format-bar__border-icon {
+  transform: scale(0.82);
+}
+
+/*
+ * Source view (Docs' split): the grid and the YCSV side by side on a wide landscape screen,
+ * the source alone on a phone or in portrait.
+ */
+.sheets-workspace__body {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col;
+}
+
+.sheets-workspace__source {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 48rem) and (orientation: landscape) {
+  .sheets-workspace__body.is-source {
+    flex-direction: row;
+  }
+
+  .sheets-workspace__body.is-source .sheets-workspace__source {
+    border-top: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 47.99rem), (orientation: portrait) {
+  .sheets-workspace__body.is-source .sheets-workspace__visual {
+    display: none;
+  }
+
+  .sheets-workspace__source {
+    border-top: 0;
+  }
+}
+
+/* The selection's aggregate: a tag that opens a menu (Sum, Average, Min, Max, Count). */
+.sheets-aggregate-tag {
+  display: inline-flex;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sheets-aggregate-tag:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

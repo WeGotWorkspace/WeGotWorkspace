@@ -66,6 +66,13 @@ export type DropdownMenuProps = {
   onCloseAutoFocus?: (event: Event) => void;
   /** The menu opened or closed (e.g. to keep clicks off what lies under it). */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Controlled open state: a menu the host opens itself (a context menu at the pointer,
+   * Shift+F10). Leave unset for the usual trigger-driven menu.
+   */
+  open?: boolean;
+  /** Radix `modal` (default true). A context menu over a grid keeps it. */
+  modal?: boolean;
 };
 
 function isSeparator(item: DropdownMenuEntry): item is DropdownMenuSeparatorProps {
@@ -99,6 +106,8 @@ export function DropdownMenu({
   contentStyle,
   onCloseAutoFocus,
   onOpenChange,
+  open,
+  modal,
 }: DropdownMenuProps) {
   // A submenu opens in place of the list (drill-down): a side flyout does not fit on phones.
   const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
@@ -121,10 +130,12 @@ export function DropdownMenu({
   );
   return (
     <RadixDropdownMenu
-      onOpenChange={(open) => {
-        openRef.current = open;
-        onOpenChange?.(open);
-        if (open) return;
+      open={open}
+      modal={modal}
+      onOpenChange={(next) => {
+        openRef.current = next;
+        onOpenChange?.(next);
+        if (next) return;
         setOpenSubmenuId(null);
         setReturnFocusId(null);
       }}

@@ -15032,7 +15032,7 @@ export interface components {
          * @description Web manifest id of a WeGotWorkspace app. A notification maps to the app whose scope holds its navigate path; one that opens / maps by domain: docs to /docs, calendar to /calendar, tasks to /tasks, notes to /notes, chat and meet to /meet.
          * @enum {string}
          */
-        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/tasks";
+        PushScope: "/" | "/admin" | "/calendar" | "/contacts" | "/docs" | "/drive" | "/meet" | "/notes" | "/settings" | "/sheets" | "/tasks";
         DriveFileNodeLocation: {
             /** @description FileNode id (`fn-` + 32 hex). Stable across rename and move. */
             id: string;

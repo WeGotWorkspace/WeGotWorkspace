@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import { Button, IconButton } from "@/button/src/button";
+import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import {
   DropdownMenu,
@@ -44,34 +45,8 @@ import {
 
 type EditorChain = ReturnType<Editor["chain"]>;
 
-export function FormatBarIconButton({
-  label,
-  onClick,
-  active,
-  disabled,
-  icon,
-  size,
-}: {
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  icon: ReactNode;
-  size: TextEditorFormatBarSize;
-}) {
-  return (
-    <IconButton
-      label={label}
-      icon={icon}
-      onClick={onClick}
-      active={active}
-      disabled={disabled}
-      size={size}
-      variant="outline"
-      aria-pressed={active || undefined}
-    />
-  );
-}
+/** The shared format-bar button (lifted to the `format-bar` primitive). */
+export { FormatBarIconButton };
 
 export const FormatBarSeparator = () => <div className="text-editor-format-bar__sep" />;
 

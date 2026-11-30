@@ -37,6 +37,8 @@ type DocsHomeModalsProps = {
   operations?: DriveAPIOperations;
   shareOperations?: Pick<DriveShareOperations, "getAtPath">;
   createDialog?: DocsHomeCreateDialogState;
+  /** Dialog wording for an app's own import (Sheets); Word import wording otherwise. */
+  importLabels?: { title: string; description: (name: string) => string; confirm: string };
 };
 
 /** The New document dialog, worded for Import docx file(s) when Word files were picked (#1619). */
@@ -44,6 +46,7 @@ function docsHomeCreateDialogLabels(
   labels: DriveUILabels,
   importSourceName: string | null,
   importCount: number,
+  importLabels?: DocsHomeModalsProps["importLabels"],
 ): DriveUILabels {
   if (importCount > 1) {
     return {
@@ -54,6 +57,13 @@ function docsHomeCreateDialogLabels(
     };
   }
   if (!importSourceName) return labels;
+  if (importLabels)
+    return {
+      ...labels,
+      createMarkdownDialogTitle: importLabels.title,
+      createMarkdownDialogDescription: importLabels.description(importSourceName),
+      createMarkdownDialogConfirm: importLabels.confirm,
+    };
   return {
     ...labels,
     createMarkdownDialogTitle: docxImportLabels.importDialogTitle,
@@ -71,6 +81,7 @@ export function DocsHomeModals({
   operations,
   shareOperations,
   createDialog,
+  importLabels,
 }: DocsHomeModalsProps) {
   const {
     renameState,
@@ -168,9 +179,11 @@ export function DocsHomeModals({
         <DriveCreateMarkdownDialog
           open={createDialog.createDialogOpen}
           labels={docsHomeCreateDialogLabels(
-            driveLabels,
+            // The home's own "New …" (Docs: New document, Sheets: New spreadsheet).
+            { ...driveLabels, createMarkdownDialogTitle: labels.homeNewDocument },
             createDialog.createDialogImportSourceName,
             createDialog.createDialogImportCount,
+            importLabels,
           )}
           hideName={createDialog.createDialogImportCount > 1}
           defaultName={createDialog.createDialogDefaultName}

@@ -3,7 +3,6 @@ import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { cn } from "@/lib/utils";
-import { DOCS_VIEW_MODE_STORAGE_KEY } from "@/hooks/persisted-view-mode";
 import { usePersistedViewMode } from "@/hooks/use-persisted-view-mode";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { useConnectivity } from "@/hooks/use-connectivity";
@@ -39,6 +38,7 @@ import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
 import type { DriveFile } from "@/lib/files/drive-models";
+import { DOCS_HOME_KIND, type FileHomeKind } from "@/lib/files/file-home-kind";
 import { createDocsFileOperations } from "@/lib/offline/docs/docs-file-operations";
 import { getDocsSyncRunner } from "@/lib/offline/docs/docs-sync-runner";
 import { getDriveSyncRunner } from "@/lib/offline/drive/drive-hybrid-operations";
@@ -59,6 +59,9 @@ import { useImportWordFile } from "@/docs-core/src/docx-import/use-import-word-f
 import { WordFilePickerInput } from "@/docs-core/src/docx-import/word-file-picker-input";
 import { useSaveAsMarkdownAction } from "@/docs-core/src/docx-import/use-save-as-markdown-action";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
+import type { DocxImportEntry } from "@/docs-core/src/docx-import/docx-import-entry";
+import type { DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { ReactNode } from "react";
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/docs-home-workspace.css";
 
@@ -91,6 +94,25 @@ export type DocsHomeWorkspaceProps = {
   onLogout?: () => void;
   labels?: Partial<DocsUILabels>;
   className?: string;
+  /**
+   * What this home lists and creates (Docs: Markdown and text; Sheets: YCSV and CSV).
+   * The same home serves both apps; only the kind and the labels differ.
+   */
+  kind?: FileHomeKind;
+  /**
+   * An app's own file import (Sheets: Excel, ODS, Numbers), through the same name-and-folder
+   * dialog as Docs' Word import. The app owns the picker, the conversion and its dialogs.
+   */
+  fileImport?: FileHomeImport;
+};
+
+export type FileHomeImport = {
+  menuItems: DropdownMenuItemProps[];
+  /** The hidden file input; `onPick` opens the name-and-folder dialog. */
+  picker: (onPick: (files: File[]) => void) => ReactNode;
+  onImportFiles: (entries: DocxImportEntry[]) => void;
+  dialogLabels: { title: string; description: (name: string) => string; confirm: string };
+  dialogs?: ReactNode;
 };
 
 export function DocsHomeWorkspace({
@@ -104,6 +126,8 @@ export function DocsHomeWorkspace({
   onLogout,
   labels: labelOverrides,
   className,
+  kind = DOCS_HOME_KIND,
+  fileImport,
 }: DocsHomeWorkspaceProps) {
   const labels = mergeDocsLabels(labelOverrides);
   const username = session.user.username ?? "";
@@ -131,7 +155,7 @@ export function DocsHomeWorkspace({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [viewMode, setViewMode] = usePersistedViewMode({
-    storageKey: DOCS_VIEW_MODE_STORAGE_KEY,
+    storageKey: kind.viewModeStorageKey,
     defaultMode: "list",
   });
   const [query, setQuery] = useState("");
@@ -154,10 +178,10 @@ export function DocsHomeWorkspace({
   }, []);
   const projectDrives = useDocsProjectScope({ drives, view, selectView });
   const config = useMemo(
-    () => docsHomeWorkspaceConfig({ labels, username, drives: projectDrives }),
+    () => docsHomeWorkspaceConfig({ labels, username, drives: projectDrives, kind }),
     // `labels` is rebuilt every render from the same overrides.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [labelOverrides, username, projectDrives],
+    [labelOverrides, username, projectDrives, kind],
   );
 
   const listing = useDocsHomeRows({
@@ -172,6 +196,7 @@ export function DocsHomeWorkspace({
     fetcher,
     operations: listingOperations,
     shareOperations,
+    kind,
   });
   const files = listing.files;
   const reload = listing.reload;
@@ -372,14 +397,14 @@ export function DocsHomeWorkspace({
   );
 
   const saveAsMarkdown = useSaveAsMarkdownAction({
-    enabled: Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !isTrashView && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     username,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
 
   const importWordFile = useImportWordFile({
-    enabled: Boolean(onCreateDocument) && !wgwIsGuestSession(),
+    enabled: kind.wordImport && Boolean(onCreateDocument) && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
     dialogSurfaceClassName: "docs-dialog-surface",
   });
@@ -387,11 +412,12 @@ export function DocsHomeWorkspace({
   const createDialog = useDocsHomeCreateDialog({
     username,
     onCreateDocument,
-    onImportWordFiles: importWordFile.importFiles,
+    onImportWordFiles: fileImport?.onImportFiles ?? importWordFile.importFiles,
     browsePathPrefix,
     listingOperations,
     files,
     groupRootSlugs,
+    newFileExtension: kind.newFileExtension,
   });
 
   const { handleCreateDocument } = createDialog;
@@ -407,13 +433,15 @@ export function DocsHomeWorkspace({
         className={cn("docs-workspace docs-home-workspace", className)}
         sidebar={
           <DocsHomeSidebar
+            appId={kind.id}
+            appName={kind.appName}
             open={sidebarOpen}
             onCloseMobile={() => setSidebarOpen(false)}
             showNewDocument={Boolean(onCreateDocument)}
             onNewDocument={handleNewDocument}
             newDocumentLabel={labels.homeNewDocument}
             newDocumentMenuLabel={labels.homeNewDocumentMenu}
-            newDocumentMenuItems={importWordFile.menuItems}
+            newDocumentMenuItems={[...importWordFile.menuItems, ...(fileImport?.menuItems ?? [])]}
             session={session}
             onLogout={onLogout}
             primaryItems={primaryItems}
@@ -474,9 +502,12 @@ export function DocsHomeWorkspace({
         operations={listingOperations}
         shareOperations={shareOperations}
         createDialog={createDialog}
+        importLabels={fileImport?.dialogLabels}
       />
       {saveAsMarkdown.dialogs}
       {importWordFile.dialogs}
+      {fileImport?.picker(createDialog.handleImportWordFiles)}
+      {fileImport?.dialogs}
       <WordFilePickerInput
         inputRef={importWordFile.inputRef}
         onPick={createDialog.handleImportWordFiles}

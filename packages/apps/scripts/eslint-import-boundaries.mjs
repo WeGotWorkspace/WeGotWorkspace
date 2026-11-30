@@ -37,14 +37,31 @@ export const CORE_ALLOWLIST = Object.freeze([
     reason:
       "Docs documents are Drive files: the Docs home reuses Drive's file browser, lists and share dialog.",
   },
-  ...["calendar-core", "docs-core", "drive-core", "meet-core", "notes-core", "tasks-core"].map(
-    (from) => ({
-      from,
-      to: "text-editor-core",
-      reason:
-        "text-editor-core is the shared rich-text editor and collaboration layer (docs-collab) that apps embed.",
-    }),
-  ),
+  {
+    from: "sheets-core",
+    to: "docs-core",
+    reason:
+      "Sheets home is the Docs home with a spreadsheet file kind, and Sheets opens Drive files with the Docs route hooks (Epic #2430). Lift both into a shared file-home module when a third app needs them.",
+  },
+  {
+    from: "sheets-core",
+    to: "drive-core",
+    reason: "Spreadsheets are Drive files: rename and share use Drive's dialogs, as in Docs.",
+  },
+  ...[
+    "calendar-core",
+    "docs-core",
+    "drive-core",
+    "meet-core",
+    "notes-core",
+    "sheets-core",
+    "tasks-core",
+  ].map((from) => ({
+    from,
+    to: "text-editor-core",
+    reason:
+      "text-editor-core is the shared rich-text editor and collaboration layer (docs-collab) that apps embed.",
+  })),
   ...["meet-core", "notifications-core", "tasks-core"].map((from) => ({
     from,
     to: "presence-core",

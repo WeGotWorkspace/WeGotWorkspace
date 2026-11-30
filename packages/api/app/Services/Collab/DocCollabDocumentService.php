@@ -31,6 +31,18 @@ final class DocCollabDocumentService
 
     private const MAX_YJS_BYTES = 5_242_880;
 
+    /**
+     * Sheets (Epic #2430, decision 11): a spreadsheet of ~250k cells. The client
+     * gzips the sheet sidecar, so 8 MiB holds it with room to spare; the text
+     * cap is raised for the same size. Docs and Notes keep the caps above.
+     */
+    private const MAX_SHEET_TEXT_BYTES = 8_388_608;
+
+    private const MAX_SHEET_YJS_BYTES = 8_388_608;
+
+    /** Files the Sheets app saves through this endpoint (shape `ycsv`). */
+    private const SHEET_EXTENSIONS = ['ycsv', 'csv'];
+
     private const DOCUMENT_LOCK_TTL_SECONDS = 120;
 
     private const DOCUMENT_LOCK_WAIT_SECONDS = 10;
@@ -122,7 +134,7 @@ final class DocCollabDocumentService
                 $this->fail('invalid_markdown');
             }
             $markdown = $body['markdown'];
-            if (strlen($markdown) > self::MAX_MARKDOWN_BYTES) {
+            if (strlen($markdown) > $this->maxTextBytes($virtual)) {
                 $this->fail('markdown_too_large', 413);
             }
         }
@@ -133,7 +145,7 @@ final class DocCollabDocumentService
                 $this->fail('invalid_yjs');
             }
             $yjsBytes = $body['yjs'];
-            if (strlen($yjsBytes) > self::MAX_YJS_BYTES) {
+            if (strlen($yjsBytes) > $this->maxYjsBytes($virtual)) {
                 $this->fail('yjs_too_large', 413);
             }
         }
@@ -185,6 +197,21 @@ final class DocCollabDocumentService
         }
 
         return ['ok' => true, 'etag' => $this->storedSidecarEtag($sidecarKey)];
+    }
+
+    private function isSheetPath(string $virtual): bool
+    {
+        return in_array(strtolower(pathinfo($virtual, PATHINFO_EXTENSION)), self::SHEET_EXTENSIONS, true);
+    }
+
+    private function maxTextBytes(string $virtual): int
+    {
+        return $this->isSheetPath($virtual) ? self::MAX_SHEET_TEXT_BYTES : self::MAX_MARKDOWN_BYTES;
+    }
+
+    private function maxYjsBytes(string $virtual): int
+    {
+        return $this->isSheetPath($virtual) ? self::MAX_SHEET_YJS_BYTES : self::MAX_YJS_BYTES;
     }
 
     /**
