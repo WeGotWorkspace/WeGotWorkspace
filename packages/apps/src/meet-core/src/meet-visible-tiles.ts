@@ -42,6 +42,16 @@ export function meetVisibleTileLimit(deviceClass: MeetDeviceClass): number {
   return MEET_VISIBLE_TILES_TUNING.limits[deviceClass];
 }
 
+/**
+ * Everyone gets video when hiding would leave exactly one person out: a
+ * "+1 audio only" tile saves one video and costs a tile, so it is never shown.
+ * At the limit plus one, everyone fits; from the limit plus two, the extra
+ * people are audio only.
+ */
+export function meetEveryoneFits(remoteCount: number, limit: number): boolean {
+  return remoteCount <= Math.max(0, limit) + 1;
+}
+
 /** One person's speech, as this receiver heard it. Times in ms. */
 export type MeetSpeechTurn = {
   /** Start of the current turn, or null while silent. */
@@ -107,7 +117,7 @@ function promoted(turn: MeetSpeechTurn | undefined, now: number): boolean {
 export function selectMeetVisibleTiles(input: MeetVisibleTilesInput): string[] {
   const { remoteIds, now, speech } = input;
   const limit = Math.max(0, input.limit);
-  if (remoteIds.length <= limit) return [...remoteIds];
+  if (meetEveryoneFits(remoteIds.length, limit)) return [...remoteIds];
 
   const present = new Set(remoteIds);
   const picked = new Set<string>();

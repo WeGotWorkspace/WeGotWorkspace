@@ -3,6 +3,7 @@ import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-sub
 import {
   MEET_VISIBLE_TILES_TUNING,
   meetDeviceClassForWidth,
+  meetEveryoneFits,
   meetVisibleTileLimit,
   nextMeetSpeechTurn,
   selectMeetVisibleTiles,
@@ -52,7 +53,7 @@ export function useMeetVisibleTiles(options: {
   const [visible, setVisible] = useState<string[]>(() => remoteIds.slice(0, limit));
   const [tick, setTick] = useState(0);
 
-  const overflow = remoteIds.length > limit;
+  const overflow = !meetEveryoneFits(remoteIds.length, limit);
   useEffect(() => {
     if (!overflow) return;
     const id = window.setInterval(() => setTick((n) => n + 1), MEET_VISIBLE_TILES_TUNING.tickMs);
@@ -88,8 +89,8 @@ export function useMeetVisibleTiles(options: {
     }
   }, [levels, limit, mandatoryKey, remoteKey, tick]);
 
-  // Everyone fits: no decision to wait for. Otherwise the last decision,
-  // without people who left.
+  // Everyone fits (never one person hidden): no decision to wait for.
+  // Otherwise the last decision, without people who left.
   if (!overflow) return [...remoteIds];
   return visible.filter((id) => remoteIds.includes(id)).slice(0, limit);
 }

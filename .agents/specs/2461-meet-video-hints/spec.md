@@ -127,7 +127,7 @@ The featured tile needs `min(720, 491 × 9/16) × 2 = 552` px, so 0.85 × 552 = 
 
 **Speaker detection: decided.** The receiver's own audio levels (`useMeetSpeechLevels`, threshold `MEET_MINI_PLAYER_SPEECH_ON`). No wire traffic, works with old clients, and the visible set is a per-receiver decision that needs no agreement. `vad` and `rank` on channel id 2 stay reserved and unopened. Audio keeps flowing for every person, so a person on audio only is still heard and measured.
 
-**Limit per device class.** The class comes from the width of the call stage, not the screen, so a narrow side column on a laptop counts as a phone. Below 640 CSS px: phone, 4 remote videos. Below 1024: tablet, 6. Otherwise desktop, 9. The self tile is extra. A featured remote (pinned person or presenter) is one of the slots; the local screen preview is not (it is not received).
+**Limit per device class.** The class comes from the width of the call stage, not the screen, so a narrow side column on a laptop counts as a phone. Below 640 CSS px: phone, 4 remote videos. Below 1024: tablet, 6. Otherwise desktop, 9. The self tile is extra. A featured remote (pinned person or presenter) is one of the slots; the local screen preview is not (it is not received). **Never hide exactly one person:** when the limit would leave a single remote without a slot, that person gets video too (`meetEveryoneFits`: up to the limit plus one, everyone is shown). So a phone shows everyone at 6 people in the call, and at 7 it shows 4 plus "+2 audio only". The same rule holds on every device class.
 
 **Who gets a slot** (pure function `selectMeetVisibleTiles`, in claim order):
 
@@ -142,7 +142,7 @@ A pause shorter than 400 ms does not end a turn. Shown tiles keep join order, so
 
 **Not shown means not mounted.** A person outside the set has no tile, so no element registers for them in the view registry and (with #2464) their link reports `on: false`: the sender pauses that video. Their audio plays from a hidden audio element on the stage.
 
-**"+N audio only".** People outside the set share one tile-sized chip at the end of the grid or filmstrip, with up to three overlapping avatars (a speaker waiting for a slot first, and the speaking ring when one of them talks). The chip opens a list with each person's state and a pin button; pinning gives that person a slot at once.
+**"+N audio only".** N is always 2 or more. People outside the set share one tile-sized chip at the end of the grid or filmstrip, with up to three overlapping avatars (a speaker waiting for a slot first, and the speaking ring when one of them talks). The chip opens a list with each person's state and a pin button; pinning gives that person a slot at once.
 
 **Avatar until the first frame.** A remote tile shows the avatar until its video element reports a frame, so a resumed link never shows a black box.
 
