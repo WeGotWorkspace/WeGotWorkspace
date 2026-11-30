@@ -114,9 +114,11 @@ export function MeetStreamVideo({
     const el = ref.current;
     if (!el || !stream || !wantsFirstFrame) return;
     let done = false;
+    let intervalId = 0;
     const presented = () => {
       if (done) return;
       done = true;
+      window.clearInterval(intervalId);
       onFirstFrameRef.current?.();
     };
     if (typeof el.requestVideoFrameCallback === "function") {
@@ -130,7 +132,7 @@ export function MeetStreamVideo({
     const check = () => {
       if (el.videoWidth > 2 && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) presented();
     };
-    const intervalId = window.setInterval(check, 200);
+    intervalId = window.setInterval(check, 200);
     return () => {
       done = true;
       window.clearInterval(intervalId);
