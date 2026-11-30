@@ -91,6 +91,29 @@ type UseDocsCollabJoinOptions = {
   setFailedSync: (failed: boolean) => void;
 };
 
+/** Wraps the seed: a throw (too-large file) leaves the doc empty and exposes `seedError`. */
+function useGuardedSeed(
+  shapeSeedDocument: (ydoc: Y.Doc, markdown: string) => void,
+  setAwaitingContent: (awaiting: boolean) => void,
+) {
+  const [seedError, setSeedError] = useState<Error | null>(null);
+  /** Seeds the doc; returns false (and exposes `seedError`) when the seed throws. */
+  const seedDocument = useCallback(
+    (ydoc: Y.Doc, markdown: string): boolean => {
+      try {
+        shapeSeedDocument(ydoc, markdown);
+        return true;
+      } catch (error) {
+        setSeedError(error instanceof Error ? error : new Error(String(error)));
+        setAwaitingContent(false);
+        return false;
+      }
+    },
+    [shapeSeedDocument, setAwaitingContent],
+  );
+  return { seedError, seedDocument };
+}
+
 export function useDocsCollabJoin({
   refs,
   room,
@@ -126,23 +149,7 @@ export function useDocsCollabJoin({
   const loadedStateRef = useRef<{ ydoc: Y.Doc; stateVector: Map<number, number> } | null>(null);
   const serverJoinStartedRef = useRef(false);
   const shape = useDocsCollabTextFields({ refs, room, urls, documentFormat, loadedStateRef });
-  /** Set when the file cannot be seeded (too large): the doc stays empty and nothing saves. */
-  const [seedError, setSeedError] = useState<Error | null>(null);
-  const shapeSeedDocument = shape.seedDocument;
-  /** Seeds the doc; returns false (and exposes `seedError`) when the seed throws. */
-  const seedDocument = useCallback(
-    (ydoc: Y.Doc, markdown: string): boolean => {
-      try {
-        shapeSeedDocument(ydoc, markdown);
-        return true;
-      } catch (error) {
-        setSeedError(error instanceof Error ? error : new Error(String(error)));
-        setAwaitingContent(false);
-        return false;
-      }
-    },
-    [shapeSeedDocument],
-  );
+  const { seedError, seedDocument } = useGuardedSeed(shape.seedDocument, setAwaitingContent);
   const markDocReady = useCallback(() => {
     // A peer can fill the doc after a failed sidecar already showed the preview.
     setSnapshotPreview(null);
@@ -165,15 +172,11 @@ export function useDocsCollabJoin({
       return;
     }
 
-    if (!meshSession) {
-      if (!seedDocument(ydoc, markdown)) return;
-      markDocReady();
-      setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+    if (
+      meshSession &&
+      !canSeedFromFile(meshSession, meshSession.getMyId(), meshSession.getPeerIds())
+    )
       return;
-    }
-
-    const peerIds = meshSession.getPeerIds();
-    if (!canSeedFromFile(meshSession, meshSession.getMyId(), peerIds)) return;
 
     if (!seedDocument(ydoc, markdown)) return;
     markDocReady();
