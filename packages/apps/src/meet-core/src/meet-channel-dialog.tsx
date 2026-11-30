@@ -1,5 +1,6 @@
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
 import { useEffect, useState } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import { Copy } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { Input } from "@/ui/input";
@@ -333,12 +334,7 @@ export function MeetChannelDialog({
             <DialogFooter
               start={
                 canDelete ? (
-                  <IconButton
-                    type="button"
-                    variant="outline"
-                    severity="danger"
-                    size="md"
-                    icon={<Trash2 className="size-3.5" aria-hidden />}
+                  <DialogDangerButton
                     label={meetingKind ? meetLabels.deleteMeeting : meetLabels.deleteChannel}
                     onClick={() => setConfirmDeleteOpen(true)}
                   />
