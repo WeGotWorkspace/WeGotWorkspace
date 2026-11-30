@@ -10,6 +10,8 @@ import { createWgwCollabWire } from "@/text-editor-core/docs-collab/docs-collab-
 /** The live text of the open task: who types, the room, and the wire. */
 export type TaskTextCollabConfig = {
   userName: string;
+  /** Sent to peers so their avatar of you has your usual colour. */
+  username: string;
   urls: DocsCollabUrls;
   wire: DocsCollabWireOperations;
 };
@@ -120,7 +122,7 @@ export function useTaskTextCollab({
   const wire = useMemo(() => createWgwCollabWire(), []);
   const collab = useMemo<TaskTextCollabConfig | undefined>(() => {
     if (!urls || urls.taskId !== taskId || !username || lost) return undefined;
-    return { userName: displayName || username, urls: urls.urls, wire };
+    return { userName: displayName || username, username, urls: urls.urls, wire };
   }, [displayName, lost, taskId, urls, username, wire]);
 
   return { collab, accessLost: lost, lookingUp: lookup !== null && lookup === taskId };

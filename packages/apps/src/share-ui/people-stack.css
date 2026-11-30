@@ -1,30 +1,30 @@
 @import "../styles.css" reference;
 
-/* Header avatar stack: overlapping marks, each ringed in the header surface. */
-.team-members-stack {
+/* A stack of people's avatars in a header: overlapping marks, each ringed in the header surface. */
+.people-stack {
   @apply flex shrink-0 items-center;
   /* The first avatar pulls back 0.25rem; this leaves a clear 0.75rem after the title. */
   padding-inline-start: 1rem;
 }
 
-.team-members-stack__avatar,
-.team-members-stack__more {
+.people-stack__avatar,
+.people-stack__more {
   @apply relative inline-flex shrink-0 items-center justify-center rounded-full outline-none;
   margin-inline-start: -0.25rem;
 }
 
 /* The ring follows each mark's own shape: round for +X, the avatar's rounded square. */
-.team-members-stack__more,
-.team-members-stack__avatar .user-avatar__mark {
+.people-stack__more,
+.people-stack__avatar .user-avatar__mark {
   box-shadow: 0 0 0 2px var(--workspace-surface, var(--background));
 }
 
-.team-members-stack__avatar:focus-visible,
-.team-members-stack__more:focus-visible {
+.people-stack__avatar:focus-visible,
+.people-stack__more:focus-visible {
   @apply ring-2 ring-ring;
 }
 
-.team-members-stack__more {
+.people-stack__more {
   width: var(--control-height-xs, 1.5rem);
   height: var(--control-height-xs, 1.5rem);
   font-size: 0.6875rem;
@@ -38,7 +38,7 @@
   cursor: pointer;
 }
 
-.team-members-stack__more:hover {
+.people-stack__more:hover {
   background-color: color-mix(
     in oklab,
     var(--workspace-foreground) 16%,
@@ -47,20 +47,20 @@
 }
 
 /* The +X list: who has access, read-only rows (no hover, no click). */
-.team-members-stack__list-heading {
+.people-stack__list-heading {
   @apply px-2.5 pb-1 pt-2 text-xs font-medium;
   color: color-mix(in oklab, var(--workspace-foreground) 64%, transparent);
 }
 
-.team-members-stack__list-row {
+.people-stack__list-row {
   @apply flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-sm;
 }
 
-.team-members-stack__list-name {
+.people-stack__list-name {
   @apply min-w-0 flex-1 truncate;
 }
 
-.team-members-stack__list-status {
+.people-stack__list-status {
   @apply shrink-0 text-xs;
   color: color-mix(in oklab, var(--workspace-foreground) 56%, transparent);
 }

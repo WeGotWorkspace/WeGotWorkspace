@@ -125,7 +125,7 @@ export type SheetsWorkspaceProps = {
   onRename?: () => void;
   /** Header, before the actions: who else is here (the collab presence chrome). */
   headerLeading?: ReactNode;
-  /** After the title and its rename pencil: the Team's avatar stack. */
+  /** After the title and its rename pencil: who is in the spreadsheet now. */
   headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;

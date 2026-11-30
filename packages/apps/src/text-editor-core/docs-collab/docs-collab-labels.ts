@@ -12,6 +12,9 @@ export const docsCollabLabels = {
   /** Transient phase, only ever shown after a 1.5 s hold. */
   statusConnecting: "Connecting…",
   /** Presence chrome, in people terms rather than connection terms. */
+  presencePeersHeading: "Here now",
+  presencePeersMore: (count: number) =>
+    `${count} more ${count === 1 ? "person" : "people"} here now`,
   presenceConnectingOne: "Connecting to 1 person",
   presenceConnectingMany: (count: number) => `Connecting to ${count} people`,
   presenceWithNames: (summary: string, names: string) => `${summary}: ${names}`,

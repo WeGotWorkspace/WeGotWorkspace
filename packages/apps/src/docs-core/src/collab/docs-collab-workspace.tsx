@@ -1,5 +1,3 @@
-import { TeamMembersStack } from "@/share-ui/team-members-stack";
-import { teamSlugFromPath } from "@/lib/teams/use-team-members";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { Pencil } from "lucide-react";
@@ -243,6 +241,7 @@ function DocsCollabWorkspaceInner({
     registerMarkdownGetter,
   } = useDocsCollab({
     userName,
+    username: driveUsername,
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
@@ -662,28 +661,20 @@ function DocsCollabWorkspaceInner({
                       onClick={onRename}
                     />
                   ) : null}
-                  <TeamMembersStack
-                    teamSlug={teamSlugFromPath(docApiPath)}
-                    selfUsername={driveUsername}
-                  />
+                  {/* In the editor: only who is in the document now, not everyone with access. */}
+                  {collabSession ? (
+                    <DocsCollabPresenceChrome
+                      variant="header"
+                      className="docs-workspace__header-presence"
+                      peers={presencePeers}
+                      connectingPeers={connectingPeers}
+                      warningPeers={warningPeers}
+                    />
+                  ) : null}
                 </>
               }
               actions={
                 <DocsHeaderActions
-                  leading={
-                    <>
-                      {collabSession ? (
-                        <DocsCollabPresenceChrome
-                          variant="header"
-                          className="docs-workspace__header-presence"
-                          localUser={{ displayName: collabSession.user.name }}
-                          peers={presencePeers}
-                          connectingPeers={connectingPeers}
-                          warningPeers={warningPeers}
-                        />
-                      ) : null}
-                    </>
-                  }
                   trailing={
                     permissions.editable ? (
                       <DocsCollabSuggestControls editor={editor} disabled={viewSource} />
