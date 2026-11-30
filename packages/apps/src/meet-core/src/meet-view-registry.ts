@@ -78,6 +78,8 @@ type RemoteState = {
   lastSize: { w: number; h: number } | null;
   /** This remote left the call; its tile may unmount a moment later. */
   left: boolean;
+  /** The data channel opened in the current attach; leftovers of an earlier call are not. */
+  open: boolean;
   pending: Pending | null;
 };
 
@@ -144,6 +146,7 @@ export class MeetViewRegistry {
       this.cancel(state);
       state.sent = null;
       state.sentAt = Number.NEGATIVE_INFINITY;
+      state.open = false;
     }
   }
 
@@ -187,6 +190,7 @@ export class MeetViewRegistry {
     const state = this.state(remoteId);
     this.cancel(state);
     state.left = false;
+    state.open = true;
     state.sent = null;
     state.sentAt = Number.NEGATIVE_INFINITY;
     const view = this.viewFor(remoteId, state);
@@ -216,6 +220,7 @@ export class MeetViewRegistry {
     if (state.elements.size === 0) this.remotes.delete(remoteId);
     else {
       state.left = true;
+      state.open = false;
       state.sent = { on: false };
     }
     this.recheckFeatured(remoteId);
@@ -230,6 +235,7 @@ export class MeetViewRegistry {
         sentAt: Number.NEGATIVE_INFINITY,
         lastSize: null,
         left: false,
+        open: false,
         pending: null,
       };
       this.remotes.set(remoteId, state);
@@ -299,7 +305,7 @@ export class MeetViewRegistry {
     };
     const others: Array<MeetDcView | null> = [];
     for (const [remoteId, state] of this.remotes) {
-      if (remoteId === featuredId || state.left) continue;
+      if (remoteId === featuredId || state.left || !state.open) continue;
       const shown = this.shownView(state);
       const heavier =
         viewBitrateBps(shown, call.perLink) > viewBitrateBps(state.sent, call.perLink)
@@ -398,6 +404,7 @@ export class MeetViewRegistry {
   private send(remoteId: string, state: RemoteState, view: MeetDcView): void {
     const transport = this.transport;
     if (!transport) return;
+    // Re-enters through recheckFeatured -> evaluate -> fire -> send; minIntervalMs ends the loop.
     transport.send(remoteId, meetDcViewFrame(view));
     state.sent = view;
     state.sentAt = this.deps.now();

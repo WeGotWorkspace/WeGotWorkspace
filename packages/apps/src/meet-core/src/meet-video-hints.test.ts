@@ -267,6 +267,7 @@ describe("featured link (#2464)", () => {
   it("keeps the featured request when someone leaves while their tile is still mounted", () => {
     const call = { remotePeers: 3, maxVideoProfile: "p720" as const };
     const { registry, sent, advance } = viewRegistryHarness({ dpr: 2, call });
+    for (const id of ["ada", "bob", "cara"]) registry.channelOpened(id);
     const ada = registry.register("ada", { featured: true });
     const bob = registry.register("bob", { featured: false });
     const cara = registry.register("cara", { featured: false });

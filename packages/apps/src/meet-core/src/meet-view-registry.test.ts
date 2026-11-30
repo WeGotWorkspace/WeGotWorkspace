@@ -209,6 +209,43 @@ describe("MeetViewRegistry", () => {
     expect(sent).toEqual([]);
   });
 
+  it("does not count tiles left over from an earlier call in the viewer total", () => {
+    const featuredFrame = (stale: boolean) => {
+      const call = { remotePeers: 3, maxVideoProfile: "p720" as const };
+      const { registry, sent, advance } = viewRegistryHarness({ call });
+      if (stale) {
+        const tiles = ["a", "b", "c"].map((id) => {
+          registry.channelOpened(id);
+          const tile = registry.register(id, { featured: false });
+          tile.update({ w: 320, h: 180 });
+          return tile;
+        });
+        advance(2_000);
+        // Leaving the call detaches first, then the stage unmounts its tiles.
+        registry.detach();
+        for (const tile of tiles) tile.unregister();
+        registry.attach({
+          send: (remoteId, frame) => sent.push({ remoteId, frame: { ...frame }, at: 0 }),
+          call: () => call,
+        });
+      }
+      call.remotePeers = 2;
+      sent.length = 0;
+      registry.channelOpened("d");
+      registry.channelOpened("e");
+      const d = registry.register("d", { featured: true });
+      const e = registry.register("e", { featured: false });
+      d.update({ w: 1280, h: 720 });
+      e.update({ w: 320, h: 180 });
+      advance(150);
+      // The first frame, before the stale remotes could settle at "not shown".
+      return sent.find((entry) => entry.remoteId === "d")?.frame;
+    };
+    const fresh = featuredFrame(false);
+    expect(fresh).toMatchObject({ on: true, feat: true });
+    expect(featuredFrame(true)).toEqual(fresh);
+  });
+
   describe("not shown (#2464)", () => {
     const off = { t: "view", v: 1, on: false };
 
