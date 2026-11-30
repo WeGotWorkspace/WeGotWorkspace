@@ -67,18 +67,18 @@ async function editorText(page: Page): Promise<string> {
   });
 }
 
-/**
- * The owner sits in a settled room; the teammate opens the doc and must link
- * within 4 s, and keep its first minute under the host's per-IP limit. With
- * `stale`, a third peer (the owner's phone) was in the room and died without its
- * leave, so the teammate also finds a roster entry that never answers (#2460).
- */
 type PhoneJoin = {
   url: string;
   headers: Record<string, string>;
   joined: { peerId?: string; sessionKey?: string };
 };
 
+/**
+ * The owner sits in a settled room; the teammate opens the doc and must link
+ * within 4 s, and keep its first minute under the host's per-IP limit. With
+ * `stale`, a third peer (the owner's phone) was in the Team's presence room and died without its
+ * leave, so the teammate also finds a roster entry that never answers (#2460).
+ */
 async function joinSettledRoom(browser: Browser, stale: boolean): Promise<void> {
   const stamp = Date.now();
   const apiPath = `/groups/team/e2e-signaling-lane-${stamp}.md`;
@@ -88,7 +88,6 @@ async function joinSettledRoom(browser: Browser, stale: boolean): Promise<void> 
   const phoneJoins: PhoneJoin[] = [];
   try {
     for (const context of [owner, teammate]) await context.addInitScript(spyOnMesh);
-    await teammate.addInitScript(() => {});
     const a = await owner.newPage();
     const b = await teammate.newPage();
     const meter = new TrafficMeter(teammate);
