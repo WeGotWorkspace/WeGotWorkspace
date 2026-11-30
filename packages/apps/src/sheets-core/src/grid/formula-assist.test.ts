@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { segments, suggest, valueSuggestions } from "./formula-assist";
+import { refHighlights, segments, suggest, valueSuggestions } from "./formula-assist";
 
 const columns = [{ ref: "prijs" }, { ref: "groep", name: "Groep" }];
 const defs = {
@@ -84,5 +84,15 @@ describe("segments: another sheet's refs", () => {
 
   it("still lights up a ref on this sheet", () => {
     expect(kinds("=B3")).toEqual(["ref:B3"]);
+  });
+});
+
+describe("header refs in the formula bar (#2491)", () => {
+  it("a ref to the column names row is a ref, not an unknown name; it lights no cell", () => {
+    const resolve = (ident: string) =>
+      ident === "prijs0" ? { r: -1, c: 1 } : ident === "prijs3" ? { r: 2, c: 1 } : null;
+    const segs = segments("=prijs0+SUM(prijs0:prijs3)", resolve);
+    expect(segs.filter((s) => s.kind === "name")).toEqual([]);
+    expect(refHighlights(segs).map((h) => h.range)).toEqual([{ r1: 0, c1: 1, r2: 2, c2: 1 }]);
   });
 });

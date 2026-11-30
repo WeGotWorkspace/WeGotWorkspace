@@ -1,3 +1,4 @@
+import { HEADER_ROW } from "../formula/eval";
 import { scan, type Span } from "../formula/tokenize";
 
 /**
@@ -105,7 +106,8 @@ export function shiftFormula(src: string, dr: number, dc: number, ctx: ShiftCtx)
     }
     let row = parsed.row;
     if (row !== null && !parsed.rowAbs && dr !== 0) {
-      const idx = ctx.rowIndex.get(row);
+      // The column names row sits right before the first data row.
+      const idx = row === HEADER_ROW ? -1 : ctx.rowIndex.get(row);
       const nextRow = idx === undefined ? undefined : ctx.rowIds[idx + dr];
       if (nextRow === undefined) {
         out += "#REF!";
@@ -205,4 +207,65 @@ function rangeStartSheet(spans: Span[], i: number): string | null {
   if (left?.t !== "ident" || left.quoted) return null;
   const bang = left.v.indexOf("!");
   return bang >= 0 ? left.v.slice(0, bang) : null;
+}
+
+/** The previous or next non-blank span is a `:` (the ident is one end of a range). */
+function rangeEnd(spans: Span[], i: number): boolean {
+  const near = (step: number) => {
+    let j = i + step;
+    while (j >= 0 && j < spans.length && spans[j]?.t === "ws") j += step;
+    const span = spans[j];
+    return span?.t === "op" && span.v === ":";
+  };
+  return near(-1) || near(1);
+}
+
+/**
+ * Point refs at another row id when a row and the column names row trade places: `prijs@r_1`
+ * becomes `prijs@header` (`rowId` to `toRowId`), `$` marks kept, so a formula points at the same
+ * cell and a range that started there still does. `literal` may give a single cell (not a
+ * range end) something else, such as the empty text of a cell that had no name.
+ */
+export function retargetRowRefs(
+  src: string,
+  target: {
+    sheetId: string;
+    home: boolean;
+    rowId: string;
+    toRowId: string;
+    literal?: (col: string) => string | null;
+  },
+): string {
+  if (!src.startsWith("=") || !src.includes(target.rowId)) return src;
+  let spans: Span[];
+  try {
+    spans = scan(src.slice(1));
+  } catch {
+    return src;
+  }
+  let changed = false;
+  let out = "=";
+  for (let i = 0; i < spans.length; i += 1) {
+    const span = spans[i];
+    if (!span) continue;
+    if (span.t !== "ident" || span.quotedSheet || isCall(spans, i)) {
+      out += span.raw;
+      continue;
+    }
+    const bang = span.quoted ? -1 : span.v.indexOf("!");
+    const sheet = bang >= 0 ? span.v.slice(0, bang) : rangeStartSheet(spans, i);
+    const onSheet = sheet === null ? target.home : sheet === target.sheetId;
+    const local =
+      bang >= 0 ? { ...span, v: span.v.slice(bang + 1), raw: span.raw.slice(bang + 1) } : span;
+    const parsed = onSheet ? parseIdent(local) : null;
+    if (!parsed || parsed.row !== target.rowId) {
+      out += span.raw;
+      continue;
+    }
+    changed = true;
+    const prefix = bang >= 0 ? span.v.slice(0, bang + 1) : "";
+    const literal = rangeEnd(spans, i) ? null : target.literal?.(parsed.col);
+    out += literal ?? `${prefix}${format({ ...parsed, row: target.toRowId })}`;
+  }
+  return changed ? out : src;
 }

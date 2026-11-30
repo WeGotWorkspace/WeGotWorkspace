@@ -556,6 +556,62 @@
   color: var(--workspace-foreground);
 }
 
+/*
+ * Where the person may tag the row, the whole cell is a plain button that edits in place: no
+ * fill, no field, the chips as they are; "Add a tag" on an empty cell only while hovered.
+ */
+.drive-row-tags--editable {
+  @apply w-full cursor-pointer border-0 bg-transparent p-0 text-left;
+  min-height: 1.75rem;
+  color: inherit;
+  font: inherit;
+}
+
+/* No ring on the cell itself: a click shows none at all. */
+.drive-row-tags--editable:focus,
+.drive-row-tags--editable:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.drive-row-tags__focus {
+  @apply inline-flex min-w-0 max-w-full items-center gap-1 rounded-full;
+  /* Room for the ring around the chips, given back so they stay in line with the heading. */
+  margin-inline-start: -0.1875rem;
+  padding: 0.1875rem;
+}
+
+/*
+ * Keyboard focus only: a thin pill around the chips, as the tag field's own ring. Not after
+ * closing an editor opened with the mouse (`data-quiet-focus`).
+ */
+html:not([data-modality="pointer"])
+  .drive-row-tags--editable:focus-visible:not([data-quiet-focus])
+  .drive-row-tags__focus {
+  /* Inset: the cell clips at its edge, so an outer ring would be cut off. */
+  box-shadow: inset 0 0 0 1px var(--ring, var(--color-ring, currentColor));
+}
+
+/* Reads like the tag field's placeholder: the same dimmed colour. */
+.drive-row-tags__add {
+  @apply text-sm opacity-0;
+  color: var(
+    --tag-group-input-placeholder,
+    color-mix(in oklab, var(--color-muted-foreground) 42%, transparent)
+  );
+}
+
+.drive-list-row:hover .drive-row-tags__add,
+.drive-row-tags--editable:focus-visible .drive-row-tags__add,
+.drive-row-tags--editable[data-state="open"] .drive-row-tags__add {
+  @apply opacity-100;
+}
+
+/* The in-place editor: the dialog's chips and field, in a popover under the cell. */
+.drive-row-tags__editor {
+  @apply w-80 max-w-[calc(100vw-2rem)] p-3;
+}
+
 /* Every tag of an item, as chips (view only). */
 .drive-row-tags__all {
   @apply flex w-auto max-w-80 flex-wrap gap-1.5 p-2.5;

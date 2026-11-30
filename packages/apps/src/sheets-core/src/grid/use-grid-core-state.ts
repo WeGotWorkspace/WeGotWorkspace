@@ -48,11 +48,14 @@ export function useGridCorePart1(props: Props) {
     onRendered,
     readOnly = false,
     onAction,
+    onPasteHeader,
   } = props;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
+  const onPasteHeaderRef = useRef(onPasteHeader);
+  onPasteHeaderRef.current = onPasteHeader;
   // The band over which the formula bar floats (when the app asks for one) and the header.
   const [barH, setBarH] = useState(0);
   const topInset = chromeInset > 0 ? chromeInset + barH : 0;
@@ -134,6 +137,7 @@ export function useGridCorePart1(props: Props) {
     height,
     initialSel,
     onActionRef,
+    onPasteHeaderRef,
     onSelectionChange,
     onStatusChange,
     onStepElsewhere,

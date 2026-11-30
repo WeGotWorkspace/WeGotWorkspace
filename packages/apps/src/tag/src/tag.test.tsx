@@ -353,11 +353,24 @@ describe("TagGroup inline add keyboard and pointer", () => {
   it("moves the highlight with the arrow keys, wrapping around, and commits it", () => {
     const onAddTag = vi.fn();
     const input = openInput(onAddTag);
+    // "a" matches alpha, beta and gamma, then offers Create "a" last.
+    fireEvent.change(input, { target: { value: "a" } });
     fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onAddTag).toHaveBeenCalledWith("gamma");
+  });
+
+  it("offers no suggestions until a character is typed", () => {
+    const input = openInput();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    fireEvent.change(input, { target: { value: "b" } });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "beta",
+      "Create “b”",
+    ]);
   });
 
   it("ignores the arrow keys when nothing matches", () => {
@@ -370,7 +383,8 @@ describe("TagGroup inline add keyboard and pointer", () => {
 
   it("commits a hovered suggestion on mouse down", () => {
     const onAddTag = vi.fn();
-    openInput(onAddTag);
+    const input = openInput(onAddTag);
+    fireEvent.change(input, { target: { value: "be" } });
     const option = screen.getByRole("option", { name: "beta" });
     fireEvent.mouseEnter(option);
     fireEvent.mouseDown(option);

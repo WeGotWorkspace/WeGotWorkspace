@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import "@/docs-core/src/docs-doc-status.css";
 
 export type DocsDocStatusProps = Omit<ComponentProps<"span">, "children"> & {
   status: string;

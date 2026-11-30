@@ -148,25 +148,31 @@ const SHARED_SLOT_LOCK = "wgw.backgroundSync.slot";
  * localStorage, and a Web Lock makes read-and-reserve atomic across tabs.
  * Falls back to this tab's own schedule without Web Locks or storage.
  */
-export function createBrowserSlots(): BackgroundSyncSlots {
+export function createBrowserSlots(
+  keys: { slot: string; hold: string; lock: string } = {
+    slot: SHARED_SLOT_KEY,
+    hold: SHARED_HOLD_KEY,
+    lock: SHARED_SLOT_LOCK,
+  },
+): BackgroundSyncSlots {
   const local = createMemorySlots();
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   if (!locks || typeof localStorage === "undefined") return local;
   return {
     async claim(at, intervalMs, priority = "bulk") {
       try {
-        return await locks.request(SHARED_SLOT_LOCK, () => {
+        return await locks.request(keys.lock, () => {
           const schedule: SlotSchedule = {
-            nextSlotAt: Number(localStorage.getItem(SHARED_SLOT_KEY)),
-            heldUntil: Number(localStorage.getItem(SHARED_HOLD_KEY)),
+            nextSlotAt: Number(localStorage.getItem(keys.slot)),
+            heldUntil: Number(localStorage.getItem(keys.hold)),
           };
           const before = { ...schedule };
           const claim = claimSlot(schedule, at, intervalMs, priority);
           if (schedule.nextSlotAt !== before.nextSlotAt) {
-            localStorage.setItem(SHARED_SLOT_KEY, String(schedule.nextSlotAt));
+            localStorage.setItem(keys.slot, String(schedule.nextSlotAt));
           }
           if (schedule.heldUntil !== before.heldUntil) {
-            localStorage.setItem(SHARED_HOLD_KEY, String(schedule.heldUntil));
+            localStorage.setItem(keys.hold, String(schedule.heldUntil));
           }
           return claim;
         });

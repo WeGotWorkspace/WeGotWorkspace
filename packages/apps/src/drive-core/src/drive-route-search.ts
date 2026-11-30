@@ -1,3 +1,4 @@
+import { tagFromViewSearch, tagViewSearch } from "@/lib/files/tag-view-route";
 import type { ViewKey } from "@/lib/files/drive-models";
 import { normalizeDriveFolderUiPath } from "@/lib/files/drive-path-utils";
 
@@ -25,8 +26,8 @@ export function driveViewFromSearch(search: DriveRouteSearch): ViewKey {
   if (viewType === "starred") return { type: "starred" };
   if (viewType === "shared") return { type: "shared" };
   if (viewType === "uploads") return { type: "uploads" };
-  // A tag view carries its tag in `path`: /drive?view=tag&path=client-a (#2402).
-  if (viewType === "tag" && search.path?.trim()) return { type: "tag", tag: search.path.trim() };
+  const tag = tagFromViewSearch(search);
+  if (tag) return { type: "tag", tag };
   // Access manager is Storybook-only until product-ready; ignore deep links.
   if (viewType === "access") {
     return { type: "folder", path: "My Drive" };
@@ -63,6 +64,6 @@ export function driveSearchFromView(view: ViewKey): DriveRouteSearch {
   }
   if (view.type === "all") return {};
   if (view.type === "folder") return { view: "folder", path: view.path };
-  if (view.type === "tag") return { view: "tag", path: view.tag };
+  if (view.type === "tag") return tagViewSearch(view.tag);
   return { view: view.type };
 }

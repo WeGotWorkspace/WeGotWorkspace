@@ -40,6 +40,17 @@ export type SheetScope = {
   isColumn: (path: string) => boolean;
 };
 
+/**
+ * The id of the column names row (YCSV §7.1: row 0) in a ref: `prijs@header`, file form `prijs0`.
+ * It is no data row: it is in no row order. Its cell is the column's name, which is its ref.
+ */
+export const HEADER_ROW = "header";
+
+function cellAt(scope: SheetScope, col: string, row: string): Value {
+  if (row === HEADER_ROW) return scope.isColumn(col) ? col : "#REF";
+  return scope.cell(col, row);
+}
+
 function scopeOf(ctx: EvalCtx, sheet: string | undefined): SheetScope | null {
   if (sheet === undefined) return ctx;
   return ctx.sheet?.(sheet) ?? null;
@@ -120,12 +131,14 @@ function rowsBetween(
   // `*`: every data row (a whole column). `@`: the formula's own row (`@jan:@dec`).
   if (from === "*" && to === "*") return rowOrder;
   if (from === "@" && to === "@") return here === undefined ? null : [here];
-  const start = rowIndex.get(from);
-  const end = rowIndex.get(to);
+  // The names row sits right before the first data row.
+  const start = from === HEADER_ROW ? -1 : rowIndex.get(from);
+  const end = to === HEADER_ROW ? -1 : rowIndex.get(to);
   if (start === undefined || end === undefined) return null;
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  return rowOrder.slice(lo, hi + 1);
+  const rows = rowOrder.slice(Math.max(lo, 0), hi + 1);
+  return lo < 0 ? [HEADER_ROW, ...rows] : rows;
 }
 
 export function toNumber(value: Value): number | CellError {
@@ -354,7 +367,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
     case "ref": {
       const scope = scopeOf(ctx, node.sheet);
       if (!scope || (node.sheet !== undefined && !scope.isColumn(node.col))) return "#REF";
-      return formulaValue(scope.cell(node.col, node.row));
+      return formulaValue(cellAt(scope, node.col, node.row));
     }
     case "this": {
       const scope = scopeOf(ctx, node.sheet);
@@ -382,7 +395,7 @@ function evalAny(node: Node, ctx: EvalCtx): Result {
       const values: Value[] = [];
       for (const rowId of rows) {
         for (const col of cols) {
-          const value = scope.cell(col, rowId);
+          const value = cellAt(scope, col, rowId);
           if (isCellError(value)) return value;
           values.push(formulaValue(value));
         }
@@ -494,7 +507,7 @@ function firstOfRange(node: Extract<Node, { k: "range" }>, ctx: EvalCtx): Value 
   const cols = columnsBetween(scope.colOrder, node.col, node.col2) ?? [];
   for (const row of rows)
     for (const col of cols) {
-      const value = scope.cell(col, row);
+      const value = cellAt(scope, col, row);
       if (value !== "") return value;
     }
   return undefined;
@@ -511,7 +524,7 @@ function isDateExpr(node: Node, ctx: EvalCtx): boolean {
       const scope = scopeOf(ctx, node.sheet);
       if (!scope) return false;
       const row = node.k === "ref" ? node.row : hereRow(ctx, scope);
-      return row !== undefined && isDateText(scope.cell(node.col, row));
+      return row !== undefined && isDateText(cellAt(scope, node.col, row));
     }
     case "range": {
       const first = firstOfRange(node, ctx);

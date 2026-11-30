@@ -16,6 +16,7 @@ import {
 import { writeCells } from "./grid-ops";
 import { cycleWithin, single, type Cell, type Dir, type Range } from "./selection";
 import { cellPlace } from "./a11y";
+import { HEADER_ROW } from "../formula/eval";
 import { readSnap } from "./snapshot";
 import { EditState } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
@@ -224,7 +225,8 @@ export function useGridEditingTail(g: GridCore & GridEditingPart1) {
       let col = id.slice(1, at).replace(/^\$/, "");
       if (col.startsWith("'")) col = col.slice(1, -1).replaceAll("''", "'");
       const rowId = id.slice(at + 1).replace(/^\$/, "");
-      const r = snap.rowIndex.get(rowId);
+      // `prijs0`: the column names row (#2491), just above row 1.
+      const r = rowId === HEADER_ROW ? -1 : snap.rowIndex.get(rowId);
       const c = snap.colRefs.indexOf(col);
       return r === undefined || c < 0 ? null : { r, c };
     },

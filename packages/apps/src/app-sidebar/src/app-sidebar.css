@@ -101,8 +101,18 @@
 .app-sidebar__sections {
   @apply min-h-0 flex-1 overflow-y-auto pt-4;
   padding-inline: var(--app-sidebar-padding-x);
-  /* Scroll clear of the floating footer (height published by AppSidebar). */
-  padding-bottom: calc(var(--app-sidebar-footer-height, 0px) + 0.5rem);
+  padding-bottom: 0.5rem;
+}
+
+/*
+ * Scroll clear of the floating footer (height published by AppSidebar). A spacer, not
+ * padding: Chrome scrolled back from the padding at the end, leaving the last rows (Tags)
+ * under the footer and unclickable.
+ */
+.app-sidebar__sections::after {
+  content: "";
+  display: block;
+  height: var(--app-sidebar-footer-height, 0px);
 }
 
 /* The list still scrolls (wheel, touch, keyboard); only the scrollbar is not drawn. */
