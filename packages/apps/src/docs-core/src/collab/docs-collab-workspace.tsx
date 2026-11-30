@@ -59,7 +59,10 @@ import { DocsCollabEditor } from "@/text-editor-core/docs-collab/docs-collab-edi
 import { notifyDocumentGone } from "@/lib/collab/docs-collab-utils";
 import { DocsImagePickerDialog } from "./docs-image-picker-dialog";
 import { useDocsImageInsert } from "./use-docs-image-insert";
-import { DocsCollabSuggestControls } from "./docs-collab-suggest-controls";
+import {
+  DocsCollabSuggestControls,
+  useDocsSuggestModeMenuItems,
+} from "./docs-collab-suggest-controls";
 import { docsCollabHeaderActions, docsCollabSourceToggle } from "./docs-collab-header-actions";
 import { DocsFooterTools } from "@/docs-core/src/docs-footer-tools";
 import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
@@ -593,6 +596,9 @@ function DocsCollabWorkspaceInner({
     editor.commands.setEditMode();
   }, [editor, viewSource]);
 
+  // Phones: Edit and Suggest sit in the ⋯ menu instead of the toggle button.
+  const suggestModeMenuItems = useDocsSuggestModeMenuItems(editor, viewSource);
+
   const headerActionsInput = {
     labels,
     editor,
@@ -673,6 +679,7 @@ function DocsCollabWorkspaceInner({
                       <DocsCollabSuggestControls editor={editor} disabled={viewSource} />
                     ) : undefined
                   }
+                  trailingMenuItems={permissions.editable ? suggestModeMenuItems : undefined}
                   actions={docsCollabHeaderActions(headerActionsInput)}
                 />
               }
