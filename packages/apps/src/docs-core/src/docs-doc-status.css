@@ -1,0 +1,30 @@
+@import "../../styles.css" reference;
+
+/* The footer status line (Docs, Sheets): a status dot ahead of the copy. */
+.docs-workspace__doc-status {
+  @apply inline-flex items-center gap-2;
+}
+
+.docs-workspace__doc-status::before {
+  content: "";
+  @apply inline-block size-2 shrink-0 rounded-full;
+  background-color: var(--docs-status-dot, var(--color-success, oklch(0.72 0.19 150)));
+}
+
+.docs-workspace__doc-status[data-doc-status-kind="idle"]::before {
+  display: none;
+}
+
+.docs-workspace__doc-status:is(
+  [data-doc-status-kind="saving"],
+  [data-doc-status-kind="connecting"]
+) {
+  --docs-status-dot: var(--color-sync-pending);
+}
+
+.docs-workspace__doc-status:is(
+  [data-doc-status-kind="offline"],
+  [data-doc-status-kind="saveOnly"]
+) {
+  --docs-status-dot: var(--color-warning);
+}
