@@ -17,6 +17,7 @@ import {
   DriveShareIndicators,
 } from "@/drive-core/src/drive-browser-indicators";
 import { DriveRowTags, type RowTagEditor } from "@/drive-core/src/drive-row-tags";
+import { driveRowTagsLabelsFrom } from "@/drive-core/src/drive-tag-labels";
 import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
@@ -166,6 +167,7 @@ export function DriveListView({
     : "actions";
   const endAlign = (key: "modified" | "kind") => (endColumn === key ? "end" : "start");
   const focusId = listFocusId(items, activeId, selectedIds);
+  const rowTagsLabels = useMemo(() => driveRowTagsLabelsFrom(labels), [labels]);
   // One row's tag editor at a time: opening another closes the first.
   const [tagEditorId, setTagEditorId] = useState<string | null>(null);
   const renderRow = (f: DriveFile) => {
@@ -258,6 +260,7 @@ export function DriveListView({
           <td className="drive-list-col-tags py-2 min-w-0">
             <DriveRowTags
               tags={f.tags}
+              labels={rowTagsLabels}
               editor={
                 rowTagEditor && !f.upload && rowTagEditor.canEdit(f)
                   ? {

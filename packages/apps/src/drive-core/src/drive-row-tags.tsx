@@ -47,7 +47,7 @@ export type RowTagEditor = {
 
 export type DriveRowTagsLabels = {
   showAll: (count: number) => string;
-  edit: string;
+  edit: (tags: readonly string[]) => string;
   add: string;
   addAria: string;
   removeAria: (label: string) => string;
@@ -87,6 +87,8 @@ export function DriveRowTags({
   // Opened with the mouse: closing puts focus back without a ring (Escape included).
   const openedByPointer = useRef(false);
   const key = tags.join("\n");
+  // The cell is a button where it edits and a span where it does not: measure the new one.
+  const editable = Boolean(editor);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -107,7 +109,7 @@ export function DriveRowTags({
     return () => observer.disconnect();
     // `key` stands for the tag list's content.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, editable]);
 
   if (tags.length === 0 && !editor) return null;
   const candidates = tags.slice(0, ROW_TAG_LIMIT);
@@ -131,7 +133,7 @@ export function DriveRowTags({
             type="button"
             className="drive-row-tags drive-row-tags--editable"
             data-testid="drive-row-tags"
-            aria-label={labels.edit}
+            aria-label={labels.edit(tags)}
             ref={setRef}
             onPointerDown={() => {
               openedByPointer.current = true;
@@ -141,7 +143,11 @@ export function DriveRowTags({
             }}
             onClick={stop}
             onDoubleClick={stop}
-            onKeyDown={stop}
+            // Enter and Space press the cell, not the row (which would open the item); arrows
+            // and Escape still reach the list's keymap.
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+            }}
           >
             {/* Hugs the chips, so the keyboard focus ring sits around them, not the whole cell. */}
             <span className="drive-row-tags__focus">

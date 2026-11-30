@@ -97,6 +97,25 @@ describe("DriveRowTags", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onAdd).toHaveBeenCalledWith("finance");
   });
+
+  it("names its tags to a screen reader and lets the row's arrows and Escape through", () => {
+    const onRowKey = vi.fn();
+    const editor = {
+      onAdd: vi.fn(),
+      onRemove: vi.fn(),
+      suggestions: [],
+      open: false,
+      onOpenChange: vi.fn(),
+    };
+    render(
+      <div onKeyDown={(event) => onRowKey(event.key)}>
+        <DriveRowTags tags={["client-a", "finance"]} editor={editor} />
+      </div>,
+    );
+    const cell = screen.getByRole("button", { name: "Edit tags: client-a, finance" });
+    for (const key of ["ArrowDown", "Escape", "Enter", " "]) fireEvent.keyDown(cell, { key });
+    expect(onRowKey.mock.calls.map(([key]) => key)).toEqual(["ArrowDown", "Escape"]);
+  });
 });
 
 describe("fittingChipCount", () => {
