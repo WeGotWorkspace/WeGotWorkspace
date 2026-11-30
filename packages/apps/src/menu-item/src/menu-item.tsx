@@ -87,7 +87,13 @@ export const MenuItem = React.forwardRef<
         </span>
       </span>
       {badge != null && badge !== false ? <span className="menu-item__badge">{badge}</span> : null}
-      {checked ? <Check className="menu-item__check" aria-hidden /> : null}
+      {/* A checkable row keeps the check's room while unchecked: no width jump on toggle. */}
+      {checked !== undefined ? (
+        <Check
+          className={cn("menu-item__check", !checked && "menu-item__check--off")}
+          aria-hidden
+        />
+      ) : null}
     </>
   );
 
