@@ -51,6 +51,19 @@ final class MeetGuestSessionTest extends WgwDatabaseTestCase
             ->assertJson(['ok' => true]);
     }
 
+    public function test_guest_leave_answers_ok_for_peer_already_gone(): void
+    {
+        $sessionKey = $this->guestJoin('peer-alpha', 'Alpha')['sessionKey'];
+
+        foreach (['peer-alpha', 'peer-alpha', 'never-joined'] as $peerId) {
+            $this->deleteJson($this->meetRoomPath('/participants/'.$peerId), [
+                'sessionKey' => $sessionKey,
+            ])
+                ->assertOk()
+                ->assertJson(['ok' => true]);
+        }
+    }
+
     public function test_guest_rejoin_reuses_session_key(): void
     {
         $first = $this->guestJoin('peer-one', 'Guest');
