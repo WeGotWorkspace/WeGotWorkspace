@@ -47,6 +47,8 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 - **Match the preview URL to the body by substring.** Rejected after review: `https://a.com` would match `https://a.com/other`. Chosen: the URL as pasted, compared normalized against URLs extracted with the client's rules.
 - **Store the final URL after redirects.** Rejected after review: shortened and redirected links would fail the body match and lose their card.
 - **One 6-hour cache for every miss.** Rejected after review: a site that is down for a minute would get no card for 6 hours. Temporary failures are cached for 5 minutes.
+- **Refuse every host that shares an IP with us.** Rejected after the second review: on shared hosting and behind a CDN, our IPs front unrelated sites, so popular links would lose their card. The host check stays.
+- **Exact match on token-like query keys.** Rejected after the second review: it let `access_token`, `api_key` and `X-Amz-Signature` through. Long markers match as substrings; short words stay exact.
 - **`throttle:link-previews` middleware.** Rejected: the limiter class documents that a named second budget fails at runtime. This follows the search pattern.
 - **Trust previews sent by the client.** Rejected: only server-issued ids are accepted.
 - **Reuse `SsrfSafeIcsFetcher` as it is.** Rejected: its errors and size cap are ICS-specific. Chosen: move the guards into a shared `SsrfSafeHttpFetcher` and keep the ICS fetcher as a thin wrapper.
@@ -92,16 +94,16 @@ None — every choice for this work is made. The user chose to download images (
 - **Done when:**
   - OpenAPI has `POST /link-previews` and `GET /link-previews/images/{imageId}`, and `WgwChatMessage.previews` / `previewIds`.
   - `SsrfSafeHttpFetcher` is extracted, and the ICS fetcher uses it.
-  - The link-preview fetch refuses our own instance's hosts and their IPs, on every hop.
+  - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, with no IP-overlap rule.
   - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
   - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table.
   - The image endpoint sends the spec headers.
   - `consumeLinkPreview()` in `WgwApiRateLimiters` allows 10 a minute, called from the service like search.
-  - The URL cache keeps previews and permanent misses for 6 hours and temporary failures for 5 minutes.
+  - The URL cache keeps previews and permanent misses for 6 hours and temporary failures (timeout, connection error, 429, 5xx) for 5 minutes; other 4xx answers are permanent misses.
   - The parser detects the charset (header, then meta, then UTF-8) and converts before `DOMDocument`.
   - `SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` exists and the endpoint answers 404 when it is off.
   - `wgw:link-previews:prune` handles the 180-day rule and the 1 GB cap, oldest first, and is scheduled daily.
-  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host and a host that resolves to our IP, a redirect to our own host, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, and the 5-minute TTL after a 503.
+  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, and the 5-minute TTL after a 503 and a 429, and the 6-hour TTL after a 404.
   - The #701 spec non-goal line is replaced with a pointer to this spec.
 - **Verify with:** `cmd: pnpm test:api-done-gate` (locally `php packages/api/scripts/done-gate.php` when the 900 s timeout hits)
 - **Parallel with:** none
