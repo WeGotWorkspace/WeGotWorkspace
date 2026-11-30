@@ -5,6 +5,8 @@ import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import { mayWriteTags } from "@/drive-core/src/use-drive-tags";
 import { tagsAfterDelta } from "@/lib/tags/tag-delta";
+import { useFileTreeTags } from "@/lib/files/tree-view/use-file-tree-tags";
+import type { FileTreeEntryFilter } from "@/lib/files/tree-view/tree-view-predicates";
 import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
@@ -15,6 +17,9 @@ type UseDocsTagEditorArgs = {
   /** The rows on screen: the dialog reads its item's tags from here, so chips follow each write. */
   files: readonly DriveFile[];
   inTrash: boolean;
+  /** For the tags offered while typing: the signed-in user and what Docs lists. */
+  username: string;
+  entryFilter?: FileTreeEntryFilter;
   /** Tags shown at once while the list re-reads (see {@link useTagOverrides}). */
   overrides?: {
     set: (entries: ReadonlyMap<string, readonly string[]>) => void;
@@ -27,7 +32,14 @@ type UseDocsTagEditorArgs = {
  * (#2402). The write goes through Drive's operations (online or queued offline); the list
  * re-reads the file tree, so the chips in the row and the dialog follow.
  */
-export function useDocsTagEditor({ operations, files, inTrash, overrides }: UseDocsTagEditorArgs) {
+export function useDocsTagEditor({
+  operations,
+  files,
+  inTrash,
+  username,
+  entryFilter,
+  overrides,
+}: UseDocsTagEditorArgs) {
   const { showError } = useAppToast();
   const [openId, setOpenId] = useState<string | null>(null);
   const setTags = operations?.setTags;
@@ -124,10 +136,8 @@ export function useDocsTagEditor({ operations, files, inTrash, overrides }: UseD
     [bulk.writable, overrides, setTags, setTagsBulk, showError],
   );
 
-  const suggestions = useMemo(
-    () => [...new Set(files.flatMap((row) => row.tags))].sort((a, b) => a.localeCompare(b)),
-    [files],
-  );
+  // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
+  const suggestions = useFileTreeTags(username, entryFilter);
 
   const bulkDialog = {
     open: bulkIds !== null && bulk.writable.length > 0,

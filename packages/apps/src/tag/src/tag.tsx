@@ -147,6 +147,11 @@ export type TagGroupProps = {
   /** Density for chips + add control. Default `md` keeps compact call sites unchanged. */
   size?: TagSize;
   tagColors?: TagProps["colors"];
+  /**
+   * Keep the chips in the order given instead of A–Z (default A–Z, the suite norm). For an
+   * editor that should show a tag just added at the end.
+   */
+  keepChipOrder?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -410,6 +415,7 @@ export function TagGroup({
   tagIcon,
   size = "md",
   tagColors,
+  keepChipOrder = false,
   className,
   style,
 }: TagGroupProps) {
@@ -417,7 +423,7 @@ export function TagGroup({
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const canAdd = !readonly && !!onAddTag;
   // Suite norm: chips and suggestions read A–Z, whatever order the caller keeps.
-  const items = sortTagItems(normalizeTagItems(tags));
+  const items = keepChipOrder ? normalizeTagItems(tags) : sortTagItems(normalizeTagItems(tags));
   const suggestionItems = sortTagItems(normalizeTagItems(suggestions));
   // Suite norm: plain text chips, no tag glyph unless a caller asks for one.
   const defaultIcon = tagIcon;

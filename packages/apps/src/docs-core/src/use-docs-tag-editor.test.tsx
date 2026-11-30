@@ -35,7 +35,7 @@ describe("useDocsTagEditor (#2402)", () => {
     const operations = { setTags } as unknown as DriveAPIOperations;
     const row = file();
     const { result } = renderHook(() =>
-      useDocsTagEditor({ operations, files: [row], inTrash: false }),
+      useDocsTagEditor({ operations, files: [row], inTrash: false, username: "" }),
     );
 
     const [action] = result.current.actionsFor(row);
@@ -55,15 +55,15 @@ describe("useDocsTagEditor (#2402)", () => {
   it("offers nothing in Trash, without setTags, or for a view-level item", () => {
     const withOps = { setTags: vi.fn() } as unknown as DriveAPIOperations;
     const trash = renderHook(() =>
-      useDocsTagEditor({ operations: withOps, files: [], inTrash: true }),
+      useDocsTagEditor({ operations: withOps, files: [], inTrash: true, username: "" }),
     );
     expect(trash.result.current.actionsFor(file())).toEqual([]);
     const none = renderHook(() =>
-      useDocsTagEditor({ operations: undefined, files: [], inTrash: false }),
+      useDocsTagEditor({ operations: undefined, files: [], inTrash: false, username: "" }),
     );
     expect(none.result.current.actionsFor(file())).toEqual([]);
     const view = renderHook(() =>
-      useDocsTagEditor({ operations: withOps, files: [], inTrash: false }),
+      useDocsTagEditor({ operations: withOps, files: [], inTrash: false, username: "" }),
     );
     expect(
       view.result.current.actionsFor(file({ mayManageStructure: false, mayEditContent: false })),
@@ -82,7 +82,7 @@ describe("useDocsTagEditor (#2402)", () => {
       mayEditContent: false,
     });
     const { result } = renderHook(() =>
-      useDocsTagEditor({ operations, files: [a, b, ro], inTrash: false }),
+      useDocsTagEditor({ operations, files: [a, b, ro], inTrash: false, username: "" }),
     );
     expect(result.current.bulkEnabled).toBe(true);
 

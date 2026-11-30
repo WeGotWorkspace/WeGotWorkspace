@@ -6,6 +6,7 @@ import type { DriveListState } from "@/drive-core/src/use-drive-list";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { hasTagDelta, invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
+import { useFileTreeTags } from "@/lib/files/tree-view/use-file-tree-tags";
 import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 
 /**
@@ -29,7 +30,7 @@ export function mayWriteTags(
  * can set tags (signed-in accounts; not guests).
  */
 export function useDriveTags({ shell, list }: { shell: DriveShellState; list: DriveListState }) {
-  const { files, setFiles, view, operations, currentUsername, groupRootNames, inTrashView } = shell;
+  const { setFiles, view, operations, currentUsername, groupRootNames, inTrashView } = shell;
   const { fileById, queueMutation } = list;
   const setTags = operations?.setTags;
   const setTagsBulk = operations?.setTagsBulk;
@@ -137,11 +138,8 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     ],
   );
 
-  /** Tags in use on the rows the person has loaded, for the editor's suggestions. */
-  const tagSuggestions = useMemo(
-    () => [...new Set(files.flatMap((file) => file.tags))].sort((a, b) => a.localeCompare(b)),
-    [files],
-  );
+  /** Every tag in use on the device's file tree, for autocomplete (the same list as the sidebar). */
+  const tagSuggestions = useFileTreeTags(currentUsername);
 
   // Bulk tagging (#2402): the selection bar's Tag action opens a dialog over the selection.
   const { selectedIds } = list;

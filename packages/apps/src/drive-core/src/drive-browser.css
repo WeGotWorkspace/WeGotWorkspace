@@ -329,6 +329,10 @@
   min-width: 0;
 }
 
+.drive-workspace .drive-list-col-tags {
+  width: 15rem;
+}
+
 .drive-workspace .drive-list-col-offline {
   width: 2.75rem;
 }
@@ -483,10 +487,9 @@
   inset-block: var(--list-row-radius, 0.625rem);
 }
 
-/* The name keeps its width first: the chips shrink (and clip) before the title truncates. */
+/* The Tags column: chips that clip at the cell edge, then the "+n" button. */
 .drive-row-tags {
   @apply flex min-w-0 items-center gap-1 overflow-hidden;
-  flex: 0 100 auto;
 }
 
 .drive-row-tags > * {
@@ -494,6 +497,16 @@
 }
 
 .drive-row-tags__more {
-  @apply text-xs;
+  @apply cursor-pointer rounded-full border-0 bg-transparent px-1.5 text-xs;
   color: var(--workspace-muted-foreground, inherit);
+}
+
+.drive-row-tags__more:hover,
+.drive-row-tags__more[data-state="open"] {
+  color: var(--workspace-foreground);
+}
+
+/* Every tag of an item, as chips (view only). */
+.drive-row-tags__all {
+  @apply flex w-auto max-w-80 flex-wrap gap-1.5 p-2.5;
 }

@@ -412,6 +412,8 @@ export function DocsHomeWorkspace({
     operations: paneOperations,
     files,
     inTrash: isTrashView,
+    username: wgwIsGuestSession() ? "" : username,
+    entryFilter: config.entryFilter,
     overrides: tagOverrides,
   });
 

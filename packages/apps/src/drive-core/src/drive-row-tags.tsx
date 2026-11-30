@@ -1,19 +1,45 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tag } from "@/tag/src/tag";
 
-/** Tag chips a list row shows beside the name; the rest collapse into "+n". */
+/** Tag chips a list row shows; the rest collapse into a "+n" button that shows them all. */
 const ROW_TAG_LIMIT = 2;
 
-/** The tags of a Drive or Docs row (#2402), compact: two chips and a count for the rest. */
-export function DriveRowTags({ tags }: { tags: readonly string[] }) {
+/**
+ * The tags of a Drive or Docs row (#2402): two chips, and "+n" as a button that opens every
+ * tag of the item as chips. View only: tags are changed in the Details panel, the Tags
+ * dialog or the selection bar.
+ */
+export function DriveRowTags({
+  tags,
+  showAllLabel = (count) => `Show all ${count} tags`,
+}: {
+  tags: readonly string[];
+  showAllLabel?: (count: number) => string;
+}) {
   if (tags.length === 0) return null;
   const shown = tags.slice(0, ROW_TAG_LIMIT);
   const more = tags.length - shown.length;
   return (
     <span className="drive-row-tags" data-testid="drive-row-tags">
       {shown.map((tag) => (
-        <Tag key={tag} label={tag} size="lg" />
+        <Tag key={tag} label={tag} />
       ))}
-      {more > 0 ? <span className="drive-row-tags__more">{`+${more}`}</span> : null}
+      {more > 0 ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="drive-row-tags__more"
+              aria-label={showAllLabel(tags.length)}
+            >{`+${more}`}</button>
+          </PopoverTrigger>
+          <PopoverContent frost align="start" sideOffset={6} className="drive-row-tags__all">
+            {tags.map((tag) => (
+              <Tag key={tag} label={tag} />
+            ))}
+          </PopoverContent>
+        </Popover>
+      ) : null}
     </span>
   );
 }

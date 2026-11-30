@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Button } from "@/button/src/button";
 import { TagGroup } from "@/tag/src/tag";
 import { isValidNewTag } from "@/lib/tags/tag-rules";
@@ -50,6 +51,15 @@ export function TagEditDialog({
   onClose,
 }: TagEditDialogProps) {
   const editable = Boolean(onAdd && onRemove);
+  // A tag added here goes last; the list is A–Z only when the dialog is opened again.
+  const order = useRef<string[]>([]);
+  useEffect(() => {
+    if (!open) order.current = [];
+  }, [open]);
+  const present = new Set(tags);
+  const kept = order.current.filter((tag) => present.has(tag));
+  const keptSet = new Set(kept);
+  order.current = [...kept, ...tags.filter((tag) => !keptSet.has(tag))];
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className={surfaceClassName}>
@@ -59,7 +69,8 @@ export function TagEditDialog({
         </DialogHeader>
         <TagGroup
           size="lg"
-          tags={[...tags]}
+          tags={order.current}
+          keepChipOrder
           readonly={!editable}
           suggestions={suggestions ? [...suggestions] : undefined}
           acceptTag={isValidNewTag}
