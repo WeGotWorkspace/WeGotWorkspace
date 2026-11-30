@@ -273,7 +273,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - **Applied result:** applying a script stops as soon as the output passes `MAX_DIFF_BYTES`; the request fails with 422 `checkpoint_too_large`.
 - **Rate limit:** limiter `wgw-versions-write`, keyed by principal (not IP), on `POST files/versions/checkpoints` (30 per minute), and on `POST files/versions`, `PATCH files/versions/{id}` and `POST files/versions/{id}/restore` together (30 per minute). Over the limit is 429. History does not count toward storage yet (chunk Q), so this limit is what keeps one editor from filling `wgw_data`.
 
-**Collab GET and PUT** (`GET` / `PUT files/collaboration`) return the document's current version in their JSON: `versionId` (the open head, or the newest sealed version when no head is open) and `contentSha256` (the hash of the bytes just read or written). The browser keeps the pair as the base for offline checkpoints (see Offline).
+**Collab GET and PUT** (`GET` / `PUT files/collaboration`) return the document's current version: `versionId` (the open head, or the newest sealed version when no head is open) and `contentSha256` (the hash of the stored text, Markdown or `.ycsv`, that was just read or written; for a `?format=yjs` read, the text the sidecar was saved against). PUT returns them in its JSON body. GET answers with raw bytes, 204 or 304, so it returns them as headers `X-Wgw-Version-Id` and `X-Wgw-Content-Sha256`, on 200 and 304. The browser keeps the pair as the base for offline checkpoints (see Offline).
 
 **Collab PUT** accepts these optional headers:
 - `X-Wgw-Restored-From`
@@ -313,7 +313,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 
 **Upload order**
 **Base**
-- When the browser goes offline with a file, the base is the `versionId` and `contentSha256` from its last collab GET or PUT response, and the base text in `version_checkpoint_bases` is exactly the bytes of that response. Edits merged into the Y.Doc after it (remote or local, not yet saved) are part of the first checkpoint's script, not of the base.
+- When the browser goes offline with a file, the base is the `versionId` and `contentSha256` from its last collab GET or PUT response, and the base text in `version_checkpoint_bases` is the stored text of that response: the bytes it read, or the bytes it sent with the PUT. After a `?format=yjs` read the browser has no such bytes and stores its codec's text of the Y.Doc instead. `baseSha256` is always the hash of the browser's own stored base text, so any difference from the server's version (in-place head edits, a codec round trip) ends in `base_changed` and a rebase, never in a stuck upload. Edits merged into the Y.Doc after it (remote or local, not yet saved) are part of the first checkpoint's script, not of the base.
 - If that version was the open head, other peers may still change it in place while this browser is offline. The upload seals it first; its content hash then no longer matches `baseSha256`, and the server returns `base_changed` (see Rebase).
 
 **Upload order**
