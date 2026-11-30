@@ -4407,6 +4407,50 @@
         "x-wgw-access": "guest"
       }
     },
+    "/auth/fork": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start a separate session for an installed web app from a copied refresh cookie",
+        "description": "iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.",
+        "responses": {
+          "200": {
+            "description": "Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable refresh cookie. The response expires wgw_refresh.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many forks from this client (10 per minute)."
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
     "/auth/refresh": {
       "post": {
         "tags": [

@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\Admin\UpdateProgressController as AdminUpdatePro
 use App\Http\Controllers\Api\V1\Admin\UpdateStateController as AdminUpdateStateController;
 use App\Http\Controllers\Api\V1\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Api\V1\Auth\ConsumePasswordResetController;
+use App\Http\Controllers\Api\V1\Auth\ForkController;
 use App\Http\Controllers\Api\V1\Auth\JwksController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\MfaChallengeController;
@@ -102,6 +103,8 @@ Route::get('.well-known/jwks.json', JwksController::class);
 
 Route::post('auth/token', TokenController::class);
 Route::post('auth/refresh', RefreshController::class);
+// Each call starts a new session, so it is capped like a sign-in.
+Route::post('auth/fork', ForkController::class)->middleware('throttle:10,1');
 Route::post('auth/revoke', RevokeController::class);
 Route::post('auth/password-resets', RequestPasswordResetController::class);
 
