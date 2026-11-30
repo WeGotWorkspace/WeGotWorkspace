@@ -9,6 +9,7 @@ export const BUTTON_VARIANT_OPTIONS = [
   "destructive",
   "destructive-outline",
   "outline",
+  "stroke",
   "ghost",
   "link",
 ] as const;
@@ -64,6 +65,7 @@ export const BUTTON_VARIANT_CLASSNAMES: Record<ButtonVariant, string> = {
   destructive: "button--variant-destructive",
   "destructive-outline": "button--variant-destructive-outline",
   outline: "button--variant-outline",
+  stroke: "button--variant-stroke",
   ghost: "button--variant-ghost",
   link: "button--variant-link",
 };

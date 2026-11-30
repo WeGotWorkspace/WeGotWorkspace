@@ -35,6 +35,8 @@ const NOTE_EDITOR_ARIA_LABEL = "Note";
  */
 export type NoteCollabConfig = {
   userName: string;
+  /** Sent to peers so their avatar of you has your usual colour. */
+  username?: string;
   urls: DocsCollabUrls;
   wire?: DocsCollabWireOperations;
 };
@@ -74,6 +76,7 @@ function useNoteCollabContext(): NoteCollabContextValue {
 
 export type NoteCollabSessionProps = {
   userName: string;
+  username?: string;
   urls: DocsCollabUrls;
   wire?: DocsCollabWireOperations;
   initialMarkdown: string;
@@ -99,6 +102,7 @@ export type NoteCollabSessionProps = {
 /** Single Yjs collab session for a note body; wraps detail chrome + editor. */
 export function NoteCollabSession({
   userName,
+  username,
   urls,
   wire,
   initialMarkdown,
@@ -114,6 +118,7 @@ export function NoteCollabSession({
   const externalWriteRequest = useDocsExternalWriteRequest(noteUrls);
   const collab = useDocsCollab({
     userName,
+    username,
     autoJoin: true,
     urls: externalWriteRequest.urls,
     wire,
@@ -336,6 +341,7 @@ export function NoteTextEditorBody({
         key={collab.urls.room ?? noteId}
         initialMarkdown={initialMarkdown}
         userName={collab.userName}
+        username={collab.username}
         urls={collab.urls}
         wire={collab.wire}
         localDisplayName={collab.userName}

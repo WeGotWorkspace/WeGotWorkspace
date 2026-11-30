@@ -2,7 +2,7 @@ import type { TeamMember, TeamMemberCandidate, TeamMembersOperations } from "@/l
 import { TEAM_CANDIDATE_MIN_QUERY } from "@/lib/api/wgw/teams";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 
-type Person = Omit<TeamMember, "isTeamAdmin">;
+type Person = Omit<TeamMember, "isTeamAdmin" | "email"> & { email: string };
 
 /** Everyone in the mock instance; the candidates search reads from here. */
 export const MOCK_TEAM_DIRECTORY: Person[] = [

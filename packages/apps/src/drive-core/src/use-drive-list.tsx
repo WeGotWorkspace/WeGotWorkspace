@@ -62,7 +62,7 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
     storageKey: DRIVE_LIST_SORT_STORAGE_KEY,
   });
   // Sort at the source so grid, list, and shift-range selection share one order.
-  const unsortedVisibleItems = useDriveVisibleItems(shell);
+  const { items: unsortedVisibleItems, typeFilterState } = useDriveVisibleItems(shell);
   const visibleItems = useMemo(
     () => sortDriveFiles(unsortedVisibleItems, listSort),
     [listSort, unsortedVisibleItems],
@@ -193,6 +193,7 @@ export function useDriveList({ shell, onOpenDocsFile }: UseDriveListArgs) {
   const dropZoneProps = sidebarDropZoneProps;
 
   return {
+    ...typeFilterState,
     setTilesInView,
     activeId,
     setActiveId,

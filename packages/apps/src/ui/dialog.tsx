@@ -99,8 +99,8 @@ const DialogHeader = markUiModalSlot(
 
 type DialogFooterProps = React.HTMLAttributes<HTMLDivElement> & {
   /**
-   * Pinned to the start of the row: a destructive side action (icon-only `IconButton`,
-   * `variant="outline"` + `severity="danger"`, Trash2) or a quiet ghost link ("Open in
+   * Pinned to the start of the row: a destructive side action as a text button
+   * (`DialogDangerButton`: "Delete calendar", "Remove") or a quiet ghost link ("Open in
    * Settings"). The children stay at the end.
    */
   start?: React.ReactNode;

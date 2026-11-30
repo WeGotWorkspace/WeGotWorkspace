@@ -9674,7 +9674,7 @@ export interface paths {
         };
         /**
          * List a Team's members
-         * @description Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.
+         * @description Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.
          */
         get: {
             parameters: {
@@ -13311,6 +13311,7 @@ export interface components {
          *       "isDefault": true,
          *       "isSubscribed": true,
          *       "subscriptionId": null,
+         *       "publicFeed": null,
          *       "scope": "personal",
          *       "groupSlug": null,
          *       "projectId": null,
@@ -13335,6 +13336,11 @@ export interface components {
             isSubscribed: boolean;
             /** @description Owner-visible id of the live ICS/webcal subscription backing this collection; null for ordinary calendars. Distinct from isSubscribed. */
             subscriptionId?: string | null;
+            /**
+             * @description Mode of the calendar's public ICS/webcal feed (Calendar feeds), or null while it is not published. Sent only to members who may write the calendar; others always see null.
+             * @enum {string|null}
+             */
+            publicFeed?: "full" | "busy" | null;
             /**
              * @description Storage scope: personal (principals/{username}) or group (principals/groups/{slug}).
              * @enum {string}
@@ -15381,13 +15387,14 @@ export interface components {
             /** @description The new password: 16 lowercase letters. Returned once and never again. Clients show it in groups of four; spaces are ignored when it is used. */
             password: string;
         };
-        /** @description A member of a Team, as its team admins and organization admins see them. */
+        /** @description A member of a Team. Team admins and organization admins get every field; a plain member of the Team gets username and displayName only (no email, no isTeamAdmin). */
         TeamMember: {
             username: string;
             displayName: string;
-            /** @description Empty when the account has no address. */
-            email: string;
-            isTeamAdmin: boolean;
+            /** @description Empty when the account has no address. Only for who may manage the Team's members. */
+            email?: string;
+            /** @description Only for who may manage the Team's members. */
+            isTeamAdmin?: boolean;
         };
         TeamMemberListResponse: {
             list: components["schemas"]["TeamMember"][];
@@ -15436,6 +15443,8 @@ export interface components {
             resources: components["schemas"]["ProjectResources"];
         };
         ProjectListResponse: {
+            /** @description The Project push state this list was read for; absent for the archived list. */
+            state?: string;
             list: components["schemas"]["Project"][];
         };
         ProjectCreateRequest: {

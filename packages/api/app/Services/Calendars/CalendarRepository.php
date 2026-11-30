@@ -8,6 +8,7 @@ use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Events\EventDispatch;
 use App\Exceptions\ApiHttpException;
 use App\Models\Calendar;
+use App\Models\CalendarFeedToken;
 use App\Models\CalendarInstance;
 use App\Models\CalendarSubscription;
 use App\Models\Principal;
@@ -33,6 +34,9 @@ final class CalendarRepository
     /** @var array<string, array<string, string>> Subscription ids by owner principal, then calendar uri. */
     private array $subscriptionIdsByPrincipal = [];
 
+    /** @var array<string, array<int, string>> Published feed modes by principal, then Sabre calendar id. */
+    private array $feedModesByPrincipal = [];
+
     public function __construct(
         private readonly UserCalendarCollectionsProvisioner $calendarCollectionsProvisioner,
         private readonly DriveGroupResolver $groups,
@@ -46,6 +50,8 @@ final class CalendarRepository
     /** @return array<string, mixed> */
     public function list(string $username): array
     {
+        // Feeds change outside this service (CalendarFeedService): read them fresh per call.
+        $this->feedModesByPrincipal = [];
         $instances = $this->accessibleVeventInstances($username);
         $calendars = $instances
             ->map(function (CalendarInstance $instance) use ($username): array {
@@ -62,6 +68,7 @@ final class CalendarRepository
     /** @return array<string, mixed> */
     public function show(string $username, string $calendarId): array
     {
+        $this->feedModesByPrincipal = [];
         $instance = $this->findAccessibleCalendar($username, $calendarId);
         if ($instance === null) {
             throw new ApiHttpException(404, 'Calendar not found.', 'not_found');
@@ -153,6 +160,8 @@ final class CalendarRepository
      * @return array<string, mixed> */
     public function update(string $username, string $calendarId, array $payload): array
     {
+        $this->feedModesByPrincipal = [];
+
         return DB::connection('wgw')->transaction(function () use ($username, $calendarId, $payload): array {
             $this->collectionAccess->restoreWhenSubscribing($username, CollectionKind::EventCalendar, $calendarId, $payload);
             $resolved = $this->resolveWritableCalendar($username, $calendarId);
@@ -600,6 +609,8 @@ final class CalendarRepository
             'isDefault' => ! $isGroup && $uri === CalendarCollectionUris::EVENT_DEFAULT,
             'isSubscribed' => true,
             'subscriptionId' => $subscriptionId,
+            // Who may edit the calendar sees whether it has a public link (the sidebar marks it).
+            'publicFeed' => $rights['mayWrite'] ? $this->feedModeForInstance($instance) : null,
             'scope' => $isGroup ? 'group' : 'personal',
             'groupSlug' => $isGroup ? $groupSlug : null,
             'shareWith' => $this->shareInvites->shareWithForOwner($instance, $groupSlug),
@@ -610,6 +621,28 @@ final class CalendarRepository
     private function subscriptionIdForInstance(CalendarInstance $instance): ?string
     {
         return $this->subscriptionIdMap((string) $instance->principaluri)[(string) $instance->uri] ?? null;
+    }
+
+    /** The public ICS/webcal feed's mode (full or busy), or null while it is not published. */
+    private function feedModeForInstance(CalendarInstance $instance): ?string
+    {
+        $principalUri = (string) $instance->principaluri;
+        if (! array_key_exists($principalUri, $this->feedModesByPrincipal)) {
+            $this->feedModesByPrincipal[$principalUri] = CalendarFeedToken::query()
+                ->whereIn(
+                    'calendarid',
+                    CalendarInstance::query()->where('principaluri', $principalUri)->select('calendarid'),
+                )
+                ->pluck('mode', 'calendarid')
+                ->all();
+        }
+        $mode = $this->feedModesByPrincipal[$principalUri][(int) $instance->calendarid] ?? null;
+        if ($mode === null) {
+            return null;
+        }
+
+        // A stored value other than full is published as busy (CalendarFeedToken).
+        return $mode === 'full' ? 'full' : 'busy';
     }
 
     /**

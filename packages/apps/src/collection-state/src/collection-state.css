@@ -66,3 +66,8 @@
 .collection-state__body {
   margin: 0;
 }
+
+/* An action under the copy, such as the New button of an empty folder. */
+.collection-state__action {
+  @apply mt-4 flex justify-center;
+}

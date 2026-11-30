@@ -289,9 +289,10 @@ final class JmapPushStateResolver
 
     /**
      * The `Project` state (#817): a hash over the caller's Team slugs and each Team's Project
-     * marker. Joining or leaving a Team changes the set, so it changes the state.
+     * marker. Joining or leaving a Team changes the set, so it changes the state. Public so
+     * `GET /projects` can name the state its list was read for.
      */
-    private function projectState(string $username): string
+    public function projectState(string $username): string
     {
         $slugs = $this->colleagues->teamSlugsOf($username);
         sort($slugs, SORT_STRING);

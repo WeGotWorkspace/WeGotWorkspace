@@ -12,7 +12,6 @@ describe("DocsCollabPresence status dots", () => {
     const { container } = render(
       <TooltipProvider>
         <DocsCollabPresence
-          localUser={{ displayName: "Ada" }}
           peers={[{ id: "1", name: "Bo" }]}
           connectingPeers={[{ id: "2", name: "Cy" }]}
           warningPeers={[{ id: "3", name: "Di" }]}

@@ -15,6 +15,6 @@ export function ProjectsSync({ store = projectsStore() }: { store?: ProjectsStor
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [store]);
-  useJmapStateChange(PROJECT_PUSH_TYPES, () => store.load());
+  useJmapStateChange(PROJECT_PUSH_TYPES, (states) => store.load(states.Project));
   return null;
 }

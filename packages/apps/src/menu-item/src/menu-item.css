@@ -209,3 +209,7 @@
 .menu-item__check {
   @apply size-3.5 shrink-0 opacity-70;
 }
+
+.menu-item__check--off {
+  @apply invisible;
+}

@@ -7,7 +7,7 @@ import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 export const sheetsHomeLabels = {
   homeTitle: "Spreadsheets",
   homeSearchPlaceholder: "Search spreadsheets...",
-  homeEmpty: "No spreadsheets yet. Create one.",
+  homeEmpty: "No spreadsheets yet",
   homeSharedEmpty: "No shared spreadsheets yet.",
   homeRecentEmpty: "No recent spreadsheets yet.",
   homeStarredEmpty: "No starred spreadsheets yet.",
@@ -19,6 +19,7 @@ export const sheetsHomeLabels = {
   homeNewDocument: "New spreadsheet",
   homeCreateError: "Could not create a new spreadsheet.",
   homeAllDocs: "All spreadsheets",
+  homeTypeFilterOwn: "Spreadsheets",
   documentOpening: "Opening spreadsheet…",
   documentNotFoundTitle: "This spreadsheet could not be found",
   documentNotFoundDescription: "It may have been deleted, or you no longer have access to it.",

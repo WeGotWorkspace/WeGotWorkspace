@@ -1,3 +1,4 @@
+import { TruncatedLabel } from "@/ui/truncated-label";
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
@@ -82,12 +83,18 @@ export const MenuItem = React.forwardRef<
           </span>
         ) : null}
         <span className="menu-item__text">
-          <span className="menu-item__label">{label}</span>
+          <TruncatedLabel className="menu-item__label">{label}</TruncatedLabel>
           {hasDescription ? <span className="menu-item__description">{description}</span> : null}
         </span>
       </span>
       {badge != null && badge !== false ? <span className="menu-item__badge">{badge}</span> : null}
-      {checked ? <Check className="menu-item__check" aria-hidden /> : null}
+      {/* A checkable row keeps the check's room while unchecked: no width jump on toggle. */}
+      {checked !== undefined ? (
+        <Check
+          className={cn("menu-item__check", !checked && "menu-item__check--off")}
+          aria-hidden
+        />
+      ) : null}
     </>
   );
 

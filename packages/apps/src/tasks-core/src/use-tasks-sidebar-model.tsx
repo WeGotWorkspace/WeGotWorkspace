@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { Calendar, CalendarClock, CircleAlert, LayoutList } from "lucide-react";
-import { useAuthorPresence } from "@/presence-core/src/use-author-presence";
-import { UserAvatar } from "@/user-avatar/src/user-avatar";
-import { avatarColorForUserId } from "@/user-avatar/src/user-avatar-color";
+import { useAuthorPresence } from "@/lib/presence/author-presence";
+import { SidebarUserAvatar } from "@/user-avatar/src/sidebar-user-avatar";
 import { partitionOwnedAndShared } from "@/collection-sidebar/src/collection-sidebar-partition";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import type { TaskAssigneePerson } from "@/tasks-core/src/tasks-assignees";
@@ -81,18 +80,11 @@ export function useTasksSidebarModel({
   const presence = useAuthorPresence();
   const personIcon = useCallback(
     (person: TaskAssigneePerson) => (
-      // Decorative: the row's label is the name; the initials would only repeat it.
-      <span aria-hidden className="contents">
-        <UserAvatar
-          compact
-          size="xs"
-          className="tasks-sidebar-avatar"
-          displayName={person.name}
-          ariaLabel={person.name}
-          color={avatarColorForUserId(`u:${person.username.toLowerCase()}`)}
-          presence={presence ? (presence[person.username] ?? "offline") : undefined}
-        />
-      </span>
+      <SidebarUserAvatar
+        displayName={person.name}
+        username={person.username}
+        presence={presence ? (presence[person.username] ?? "offline") : undefined}
+      />
     ),
     [presence],
   );
