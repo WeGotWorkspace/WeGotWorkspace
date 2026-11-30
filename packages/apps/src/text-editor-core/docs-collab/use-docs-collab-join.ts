@@ -119,14 +119,10 @@ export function useDocsCollabJoin({
   const [snapshotPreview, setSnapshotPreview] = useState<string | null>(null);
   /** Read-only while the opened document is empty and its first content is on its way (#2056). */
   const [awaitingContent, setAwaitingContent] = useState(false);
-  /** The server answered the text read and the file holds nothing (not a timeout or a failed read). */
-  const [serverTextEmpty, setServerTextEmpty] = useState(false);
+  const [serverTextEmpty, setServerTextEmpty] = useState(false); // read answered, file empty
   const releaseContent = useCallback(() => setAwaitingContent(false), []);
   const meshJoinInFlightRef = useRef<object | null>(null);
-  /**
-   * What the local copy held once IndexedDB finished loading. Only that can be
-   * a stale seed; the server bootstrap keeps everything this session added.
-   */
+  /** The local copy once IndexedDB loaded: only that can be a stale seed (not this session's). */
   const loadedStateRef = useRef<{ ydoc: Y.Doc; stateVector: Map<number, number> } | null>(null);
   const serverJoinStartedRef = useRef(false);
   const shape = useDocsCollabTextFields({ refs, room, urls, documentFormat, loadedStateRef });
