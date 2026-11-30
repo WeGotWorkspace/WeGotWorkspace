@@ -13,7 +13,7 @@ import {
 
 /** Device class of the call stage, from its own width (a side column on a laptop counts as a phone). */
 export function useMeetStageDeviceClass(element: HTMLElement | null): MeetDeviceClass {
-  // Start from the window, never wider than the stage, so a phone does not
+  // Start from the window (the stage is never wider), so a phone does not
   // mount (and resume) every remote tile before the first measurement.
   const [deviceClass, setDeviceClass] = useState<MeetDeviceClass>(() =>
     typeof window === "undefined" ? "desktop" : meetDeviceClassForWidth(window.innerWidth),
