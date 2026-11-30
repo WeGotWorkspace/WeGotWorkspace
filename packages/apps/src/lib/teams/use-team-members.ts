@@ -52,5 +52,11 @@ export function useTeamMembers(teamSlug: string | null | undefined): TeamMemberS
  */
 export function teamSlugFromPath(apiPath: string | null | undefined): string | null {
   const match = /^\/?groups\/([^/]+)/i.exec(apiPath ?? "");
-  return match ? decodeURIComponent(match[1]!) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    // A malformed escape in a typed link: not a Team path.
+    return null;
+  }
 }

@@ -38,7 +38,6 @@ export function useDriveVisibleItems(shell: DriveShellState) {
       currentUsername,
       uploadFiles,
     });
-    // The upload queue lists what is on its way, whatever its type.
     // None chosen is All files; the upload queue lists what is on its way, whatever its type.
     return view.type === "uploads" || typeFilter.size === 0
       ? rows
