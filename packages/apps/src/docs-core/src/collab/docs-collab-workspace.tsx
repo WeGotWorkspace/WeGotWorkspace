@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Pencil } from "lucide-react";
-import { IconButton } from "@/button/src/button";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import {
@@ -66,7 +64,7 @@ import {
 import { docsCollabHeaderActions, docsCollabSourceToggle } from "./docs-collab-header-actions";
 import { DocsFooterTools } from "@/docs-core/src/docs-footer-tools";
 import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
-import { DocsCollabPresenceChrome } from "@/text-editor-core/docs-collab/docs-collab-presence-chrome";
+import { DocsCollabTitleSuffix } from "./docs-collab-title-suffix";
 import { DocsCollabStatusIndicator } from "./docs-collab-status-indicator";
 import { useDocsCollabStatusIndicator } from "./use-docs-collab-status-indicator";
 import { useDocsCollabReviewSurfaces } from "./use-docs-collab-review-surfaces";
@@ -648,30 +646,14 @@ function DocsCollabWorkspaceInner({
               title={resolvedDocumentTitle}
               sidebarOpen={sidebarOpen}
               onToggleSidebar={() => setSidebarOpen((open) => !open)}
-              // Rename sits on the name it changes (same pencil as the non-collab header).
               titleSuffix={
-                <>
-                  {onRename && permissions.editable ? (
-                    <IconButton
-                      label={labels.rename}
-                      icon={<Pencil />}
-                      size="sm"
-                      variant="outline"
-                      className="docs-workspace__rename"
-                      onClick={onRename}
-                    />
-                  ) : null}
-                  {/* In the editor: only who is in the document now, not everyone with access. */}
-                  {collabSession ? (
-                    <DocsCollabPresenceChrome
-                      variant="header"
-                      className="docs-workspace__header-presence"
-                      peers={presencePeers}
-                      connectingPeers={connectingPeers}
-                      warningPeers={warningPeers}
-                    />
-                  ) : null}
-                </>
+                <DocsCollabTitleSuffix
+                  renameLabel={labels.rename}
+                  onRename={permissions.editable ? onRename : undefined}
+                  presence={
+                    collabSession ? { peers: presencePeers, connectingPeers, warningPeers } : null
+                  }
+                />
               }
               actions={
                 <DocsHeaderActions

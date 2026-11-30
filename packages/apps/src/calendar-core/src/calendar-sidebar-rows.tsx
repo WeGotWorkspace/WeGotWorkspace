@@ -54,6 +54,11 @@ export function MyCalendarsSidebarSection({
   );
 }
 
+export type CalendarRowLabels = Pick<
+  CalendarUILabels,
+  "editCalendar" | "subscribedCalendarBadge" | "publishedCalendarBadge" | "viewOnlyCalendarBadge"
+>;
+
 /** My calendars / Shared with me rows: visibility, create target, edit, marks. */
 export function CalendarSidebarRows({
   calendars,
@@ -61,10 +66,7 @@ export function CalendarSidebarRows({
   defaultCalendarId,
   canDeleteCalendars,
   canUnsubscribe,
-  editLabel,
-  subscribedLabel,
-  publishedLabel,
-  viewOnlyLabel,
+  labels,
   pendingCalendarIds,
   pendingSyncLabel,
   onToggleVisibility,
@@ -76,11 +78,8 @@ export function CalendarSidebarRows({
   defaultCalendarId?: string;
   canDeleteCalendars: boolean;
   canUnsubscribe: boolean;
-  editLabel: string;
-  subscribedLabel: string;
-  /** Mark on a calendar with a public link; omitted, no mark. */
-  publishedLabel?: string;
-  viewOnlyLabel: string;
+  /** The edit button and the subscribed, public-link and view-only marks. */
+  labels: CalendarRowLabels;
   pendingCalendarIds?: ReadonlySet<string>;
   pendingSyncLabel: string;
   onToggleVisibility: (calendarId: string) => void;
@@ -111,20 +110,20 @@ export function CalendarSidebarRows({
             onToggleVisibility={() => onToggleVisibility(calendar.id)}
             onSelect={() => onSelectDefault(calendar.id)}
             onEdit={canManage ? () => onEdit(calendar.id) : undefined}
-            editLabel={editLabel}
+            editLabel={labels.editCalendar}
             badges={
               <>
                 {subscribed ? (
                   <CollectionSidebarMark
-                    label={subscribedLabel}
+                    label={labels.subscribedCalendarBadge}
                     className="calendar-sidebar-row__subscription"
                   >
                     <Rss className="size-3.5" aria-hidden />
                   </CollectionSidebarMark>
                 ) : null}
-                {calendar.publicFeed && publishedLabel ? (
+                {calendar.publicFeed ? (
                   <CollectionSidebarMark
-                    label={publishedLabel}
+                    label={labels.publishedCalendarBadge}
                     className="calendar-sidebar-row__published"
                   >
                     <Globe className="size-3.5" aria-hidden />
@@ -132,7 +131,7 @@ export function CalendarSidebarRows({
                 ) : null}
                 {viewOnly && !subscribed ? (
                   <CollectionSidebarMark
-                    label={viewOnlyLabel}
+                    label={labels.viewOnlyCalendarBadge}
                     className="calendar-sidebar-row__readonly"
                   >
                     <Eye className="size-3.5" aria-hidden />

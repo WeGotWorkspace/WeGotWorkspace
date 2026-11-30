@@ -987,6 +987,16 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
     "Connecting to Alpha people",
   ],
   "presenceConnectingOne": "Connecting to 1 person",
+  "presencePeersHeading": "Here now",
+  "presencePeersMore": [
+    "0 more people here now",
+    "1 more person here now",
+    "2 more people here now",
+    "Alpha more people here now",
+    "Alpha more people here now",
+    "Alpha more people here now",
+    "Alpha more people here now",
+  ],
   "presenceUnreachableAvatar": "Connection warning",
   "presenceUnreachableMany": [
     "Could not reach 0 people",

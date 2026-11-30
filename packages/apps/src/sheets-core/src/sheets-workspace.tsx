@@ -68,6 +68,7 @@ import { bookOf } from "@/sheets-core/src/model/workbook";
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
+import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
@@ -123,8 +124,6 @@ export type SheetsWorkspaceProps = {
    */
   title?: string;
   onRename?: () => void;
-  /** Header, before the actions: who else is here (the collab presence chrome). */
-  headerLeading?: ReactNode;
   /** After the title and its rename pencil: who is in the spreadsheet now. */
   headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
@@ -180,7 +179,6 @@ export function SheetsWorkspace({
   session = mockWorkspaceSession,
   title: fileTitle,
   onRename,
-  headerLeading,
   headerPeople,
   onShare,
   footerTags,
@@ -396,29 +394,14 @@ export function SheetsWorkspace({
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
-    ...(isMobile && onShare
-      ? [
-          {
-            id: "share",
-            label: labels.share,
-            icon: <SquareArrowOutUpRight aria-hidden />,
-            onClick: onShare,
-          },
-        ]
-      : []),
-    ...(isMobile && comments
-      ? [
-          {
-            id: "comments",
-            label: commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow,
-            icon: <MessageSquare aria-hidden />,
-            checked: commentsOpen,
-            onClick: () => setCommentsOpen(!commentsOpen),
-          },
-        ]
-      : []),
-    ...(isMobile && (onShare || comments)
-      ? [{ type: "separator" as const, id: "phone-actions-sep" }]
+    ...(isMobile
+      ? sheetsPhoneMenuItems({
+          labels,
+          onShare,
+          comments: Boolean(comments),
+          commentsOpen,
+          setCommentsOpen,
+        })
       : []),
     {
       id: "download-xlsx",
@@ -592,7 +575,6 @@ export function SheetsWorkspace({
             }
             actions={
               <>
-                {headerLeading}
                 {onShare && !isMobile ? (
                   <Button
                     label={labels.share}

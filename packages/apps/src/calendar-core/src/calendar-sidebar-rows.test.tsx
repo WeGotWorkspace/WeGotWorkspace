@@ -23,9 +23,7 @@ function renderSection(hidden: string[]) {
           hiddenCalendarIds: new Set(hidden),
           canDeleteCalendars: false,
           canUnsubscribe: false,
-          editLabel: "Edit",
-          subscribedLabel: "Subscribed",
-          viewOnlyLabel: "View only",
+          labels: defaultCalendarLabels,
           pendingSyncLabel: "Pending",
           onToggleVisibility: vi.fn(),
           onSelectDefault: vi.fn(),
@@ -93,9 +91,7 @@ describe("CalendarSidebarRows for a Project calendar", () => {
           hiddenCalendarIds={new Set()}
           canDeleteCalendars
           canUnsubscribe
-          editLabel="Edit calendar"
-          subscribedLabel="Subscribed"
-          viewOnlyLabel="View only"
+          labels={defaultCalendarLabels}
           pendingSyncLabel="Pending"
           onToggleVisibility={vi.fn()}
           onSelectDefault={vi.fn()}

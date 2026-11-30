@@ -7,7 +7,6 @@ import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import type {
   CalendarAPIOperations,
   CalendarFeedInfo,
-  CalendarFeedMode,
   CalendarInfo,
   CalendarPresentation,
   CalendarUIData,
@@ -1070,61 +1069,36 @@ export function useCalendarController({
     L.toastCalendarSaveFailed,
   ]);
 
-  // The sidebar's public-link mark follows a publish or unpublish without a refetch.
-  const setCalendarPublicFeed = useCallback(
-    (calendarId: string, mode: CalendarFeedMode | null) =>
-      setCalendars((prev) =>
-        prev.map((calendar) =>
-          calendar.id === calendarId ? { ...calendar, publicFeed: mode } : calendar,
-        ),
-      ),
-    [],
-  );
-
   const toggleCalendarPublish = useCallback(
     (enabled: boolean, mode?: "full" | "busy") => {
       if (calendarDialog?.mode !== "edit" || !calendarDialog.canPublish) return;
       const calendarId = calendarDialog.calendarId;
-      if (enabled) {
-        if (!operations?.publishCalendarFeed) return;
-        setPublishBusy(true);
-        void operations
-          .publishCalendarFeed(calendarId, mode)
-          .then((feed) => {
-            setPublishFeed(feed);
-            setCalendarPublicFeed(calendarId, feed.mode);
-            show(L.toastFeedPublished);
-          })
-          .catch(() => {
-            showError(L.toastFeedFailed);
-          })
-          .finally(() => {
-            setPublishBusy(false);
-          });
-        return;
-      }
-      if (!operations?.unpublishCalendarFeed) return;
+      const request: Promise<CalendarFeedInfo | null> | undefined = enabled
+        ? operations?.publishCalendarFeed?.(calendarId, mode)
+        : operations?.unpublishCalendarFeed?.(calendarId).then(() => null);
+      if (!request) return;
       setPublishBusy(true);
-      void operations
-        .unpublishCalendarFeed(calendarId)
-        .then(() => {
-          setPublishFeed(null);
-          setCalendarPublicFeed(calendarId, null);
-          show(L.toastFeedUnpublished);
+      void request
+        .then((feed) => {
+          setPublishFeed(feed);
+          // The sidebar's public-link mark follows without a refetch.
+          setCalendars((prev) =>
+            prev.map((calendar) =>
+              calendar.id === calendarId
+                ? { ...calendar, publicFeed: feed?.mode ?? null }
+                : calendar,
+            ),
+          );
+          show(feed ? L.toastFeedPublished : L.toastFeedUnpublished);
         })
-        .catch(() => {
-          showError(L.toastFeedFailed);
-        })
-        .finally(() => {
-          setPublishBusy(false);
-        });
+        .catch(() => showError(L.toastFeedFailed))
+        .finally(() => setPublishBusy(false));
     },
     [
       calendarDialog,
       operations,
       show,
       showError,
-      setCalendarPublicFeed,
       L.toastFeedPublished,
       L.toastFeedUnpublished,
       L.toastFeedFailed,
