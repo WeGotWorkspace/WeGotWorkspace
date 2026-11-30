@@ -300,3 +300,69 @@ describe("TagGroup inline add", () => {
     expect(onRemoveTag).toHaveBeenCalledWith("group-friends");
   });
 });
+
+describe("TagGroup inline add keyboard and pointer", () => {
+  beforeEach(() => {
+    cleanup();
+  });
+
+  function openInput(onAddTag = vi.fn(), extra: Record<string, unknown> = {}) {
+    renderTagGroup(
+      <TagGroup
+        tags={[]}
+        readonly={false}
+        suggestions={["alpha", "beta", "gamma"]}
+        onAddTag={onAddTag}
+        {...extra}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add tag" }));
+    return screen.getByRole("combobox", { name: "Add tag" });
+  }
+
+  it("moves the highlight with the arrow keys, wrapping around, and commits it", () => {
+    const onAddTag = vi.fn();
+    const input = openInput(onAddTag);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAddTag).toHaveBeenCalledWith("gamma");
+  });
+
+  it("ignores the arrow keys when nothing matches", () => {
+    const input = openInput();
+    fireEvent.change(input, { target: { value: "zzz" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(screen.getByRole("combobox", { name: "Add tag" })).toBeTruthy();
+  });
+
+  it("commits a hovered suggestion on mouse down", () => {
+    const onAddTag = vi.fn();
+    openInput(onAddTag);
+    const option = screen.getByRole("option", { name: "beta" });
+    fireEvent.mouseEnter(option);
+    fireEvent.mouseDown(option);
+    expect(onAddTag).toHaveBeenCalledWith("beta");
+  });
+
+  it("closes on Escape and on blur with an empty field", () => {
+    const input = openInput();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("combobox", { name: "Add tag" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add tag" }));
+    fireEvent.blur(screen.getByRole("combobox", { name: "Add tag" }));
+    expect(screen.queryByRole("combobox", { name: "Add tag" })).toBeNull();
+  });
+
+  it("shows the reject hint for a label that fails acceptTag", () => {
+    const input = openInput(vi.fn(), {
+      acceptTag: (value: string) => /^[a-z-]+$/.test(value),
+      rejectHint: "Use a–z and hyphens only",
+    });
+    fireEvent.change(input, { target: { value: "Bad Tag" } });
+    expect(screen.getByText("Use a–z and hyphens only")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+});

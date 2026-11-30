@@ -85,6 +85,8 @@ export const docsLabels = {
   /** Other files too, greyed, for the shape of the folder. */
   homeTypeFilterAll: "All files",
   homeProjectsSection: driveLabels.sidebarProjects,
+  /** Sidebar section listing the tags in use (#2402). */
+  homeTagsSection: driveLabels.sidebarTags,
   /** Personal-drive display label (SST). Drive UI path key remains `"My Drive"`. */
   homeMyDrive: filesBrowserSidebarLabels.personalDrive,
   /** Docs home confirm copy (Drive hardcodes a slightly different permanent-delete body). */
