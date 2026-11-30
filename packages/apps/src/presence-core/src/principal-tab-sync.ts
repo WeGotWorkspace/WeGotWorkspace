@@ -77,9 +77,10 @@ export type PrincipalTabSyncHandlers = {
   onEnvelopeFromLeader: (msg: { peerId: string; envelope: PresenceEnvelope }) => void;
   onRosterFromLeader: (snapshot: PrincipalRosterSnapshot) => void;
   /**
-   * Leader only: a tab this leader did not know yet pinged. The leader publishes
-   * its roster only on change, so without a fresh copy a new follower has no
-   * roster, and Docs/Sheets wait for one before joining their own mesh.
+   * Leader only: a tab this leader did not know yet pinged. The leader relays its
+   * roster on every principal poll, so without a fresh copy a new follower waits
+   * for the next poll (up to 4 s alone, up to 20 s once linked), and Docs/Sheets
+   * cap that wait at 8 s before joining their own mesh.
    */
   onNewFollower?: () => void;
   /** Pagehide on the tab that owns the principal session. Followers must not leave. */

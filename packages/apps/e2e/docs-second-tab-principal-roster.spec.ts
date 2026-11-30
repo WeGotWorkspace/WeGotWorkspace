@@ -1,49 +1,63 @@
-import { expect, test, type Page } from "./helpers/live-test";
-import {
-  docsUrlForFile,
-  loginToDocs,
-  myDriveDocSearchPath,
-  seedDocAtPath,
-} from "./helpers/docs-live";
+import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
+import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
+import { openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
+import type { Tab } from "./helpers/live-matrix";
+import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
 
-// Well under the 8 s PRINCIPAL_JOIN_WAIT_MS a tab used to wait for the principal roster.
-const ROSTER_BOUND_MS = 3_000;
+// More than the 8 s PRINCIPAL_JOIN_WAIT_MS a tab waits for the principal roster.
+const WATCH_MS = 9_000;
 
-/** The collab footer must not show "Connecting…" at any point in the bound after navigation. */
+/**
+ * Once the document shows, the collab footer must not show "Connecting…" for longer
+ * than the join wait. The watch starts after navigation, so page load does not use it up.
+ */
 async function expectNoLongConnecting(page: Page, navigate: () => Promise<unknown>): Promise<void> {
-  const connecting = page.getByText("Connecting…", { exact: true });
-  const deadline = Date.now() + ROSTER_BOUND_MS;
   await navigate();
+  await expect(page.locator(".ProseMirror")).toContainText("Roster body.", { timeout: 30_000 });
+  const connecting = page.getByText("Connecting…", { exact: true });
+  const deadline = Date.now() + WATCH_MS;
   while (Date.now() < deadline) {
     expect(await connecting.count()).toBe(0);
     await page.waitForTimeout(100);
   }
-  await expect(page.locator(".ProseMirror")).toContainText("Roster body.", { timeout: 30_000 });
   await expect(page.locator('[data-connectivity="online"]')).toBeVisible();
 }
+
+test.use({ actionTimeout: 15_000 });
 
 test.describe("Docs second tab joins the principal mesh (live app)", () => {
   test("a second tab, also after reload, does not wait out the roster timeout", async ({
     browser,
   }) => {
+    test.setTimeout(180_000);
     const fileName = `e2e-second-tab-roster-${Date.now()}.md`;
     const apiPath = `/${myDriveDocSearchPath(fileName)}`;
-    const context = await browser.newContext({ storageState: "e2e/.auth/admin.json" });
-    const tabA = await context.newPage();
-    const tabB = await context.newPage();
+    const contexts: BrowserContext[] = [];
 
     try {
       await seedDocAtPath(apiPath, "# Roster\n\nRoster body.\n");
-      await loginToDocs(tabA);
-      // Let the leader join and its roster settle before the second tab opens.
-      await tabA.waitForTimeout(8_000);
 
+      // The teammate is online, so admin's leader links to them and polls slowly.
+      const mateContext = await openUser(browser, TEAMMATE);
+      contexts.push(mateContext);
+      await (await mateContext.newPage()).goto("/meet");
+
+      const context = await openUser(browser, OWNER);
+      contexts.push(context);
+      await context.addInitScript(spyOnMesh);
+      const tabA = (await context.newPage()) as Tab;
+      await tabA.goto("/meet");
+      await expect.poll(() => meshOpen(tabA), { timeout: 90_000 }).toBeGreaterThan(0);
+      // Past the fast dial cadence: the leader's poll is at its idle interval now.
+      await tabA.waitForTimeout(6_000);
+
+      const tabB = await context.newPage();
       await expectNoLongConnecting(tabB, () => tabB.goto(docsUrlForFile(apiPath)));
 
       // A reload gives the tab a new id the leader has not seen yet.
       await expectNoLongConnecting(tabB, () => tabB.reload());
     } finally {
-      await context.close();
+      for (const context of contexts) await context.close();
     }
   });
 });
