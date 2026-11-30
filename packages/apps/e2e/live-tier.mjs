@@ -92,6 +92,7 @@ export const liveTierSpecs = [
   "meet-video-hints",
   "meet-video-hints-measure",
   "meet-video-mirror",
+  "meet-visible-tiles",
   "mesh-check-now",
   "notes-collab-access-lost",
   "notes-collab-missed-tail",

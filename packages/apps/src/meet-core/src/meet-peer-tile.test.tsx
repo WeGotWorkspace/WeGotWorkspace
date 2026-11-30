@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -19,6 +19,28 @@ const toastApi = {
 vi.mock("@/hooks/use-app-toast", () => ({
   useAppToast: () => toastApi,
 }));
+
+/** Stub `requestVideoFrameCallback` so a test decides when a frame is presented. */
+function stubFrameCallbacks() {
+  const pending: VideoFrameRequestCallback[] = [];
+  const proto = HTMLVideoElement.prototype as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: VideoFrameRequestCallback) => number;
+    cancelVideoFrameCallback?: (id: number) => void;
+  };
+  const request = proto.requestVideoFrameCallback;
+  const cancel = proto.cancelVideoFrameCallback;
+  proto.requestVideoFrameCallback = (cb) => pending.push(cb);
+  proto.cancelVideoFrameCallback = () => undefined;
+  return {
+    present: () => {
+      for (const frame of pending.splice(0)) frame(0, {} as VideoFrameCallbackMetadata);
+    },
+    restore: () => {
+      proto.requestVideoFrameCallback = request;
+      proto.cancelVideoFrameCallback = cancel;
+    },
+  };
+}
 
 function renderTile(props: Partial<ComponentProps<typeof MeetPeerTile>> = {}) {
   return render(
@@ -222,6 +244,45 @@ describe("MeetPeerTile view report", () => {
     register.mockRestore();
   });
 
+  it("shows video once the camera turns on for a tile that mounted camera-off", () => {
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const audio = audioOnlyStream().getAudioTracks();
+    const stream = {
+      getTracks: () => [...audio, videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => audio,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const tile = (camera: boolean) => (
+      <TooltipProvider>
+        <MeetPeerTile
+          name="Ada"
+          remoteId="ada"
+          stream={stream}
+          disclosedMedia={{ camera, mic: true }}
+        />
+      </TooltipProvider>
+    );
+    const frames = stubFrameCallbacks();
+    try {
+      const { container, rerender } = render(tile(false));
+      rerender(tile(true));
+      expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+      act(() => frames.present());
+      expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    } finally {
+      frames.restore();
+    }
+  });
+
   it("a tile with hideVideo registers no view", () => {
     const register = vi.spyOn(meetViewRegistry, "register");
     // Low data: the stream stays mounted so audio plays, but no picture is shown.
@@ -235,5 +296,49 @@ describe("MeetPeerTile view report", () => {
     expect(container.querySelector("video")).not.toBeNull();
     expect(register).not.toHaveBeenCalled();
     register.mockRestore();
+  });
+});
+
+describe("MeetPeerTile first frame", () => {
+  it("shows the avatar until a frame is presented, not when the size is known", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const frames = stubFrameCallbacks();
+    const width = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    const height = vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    try {
+      const track = {
+        kind: "video",
+        readyState: "live",
+        enabled: true,
+        muted: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      };
+      const stream = {
+        getTracks: () => [track],
+        getVideoTracks: () => [track],
+        getAudioTracks: () => [],
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      } as unknown as MediaStream;
+      const { container } = renderTile({
+        name: "Eva",
+        remoteId: "eva",
+        stream,
+        disclosedMedia: { camera: true, mic: true },
+      });
+      const video = container.querySelector("video")!;
+      // A resumed link: the element knows its size and fires loadeddata, but no new frame yet.
+      act(() => {
+        video.dispatchEvent(new Event("loadeddata"));
+      });
+      expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+      act(() => frames.present());
+      expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+      frames.restore();
+    }
   });
 });
