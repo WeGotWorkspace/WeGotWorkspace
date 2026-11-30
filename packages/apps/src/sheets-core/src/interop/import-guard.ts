@@ -49,13 +49,17 @@ function inflateCounted(data: Uint8Array, budget: { left: number }, keep: boolea
  * can declare any size), all of them together at most IMPORT_MAX_XML. Returns the entries
  * `keep` selects, by name without a leading `/`.
  */
-export function inflateZip(bytes: ArrayBuffer, keep: (name: string) => boolean) {
+export function inflateZip(
+  bytes: ArrayBuffer,
+  keep: (name: string) => boolean,
+  limit = IMPORT_MAX_XML, // a test passes a small one: inflating 256 MiB is slow
+) {
   const data = new Uint8Array(bytes);
   const view = new DataView(bytes);
   const u16 = (at: number) => view.getUint16(at, true);
   const u32 = (at: number) => view.getUint32(at, true);
   const kept: { name: string; data: Uint8Array }[] = [];
-  const budget = { left: IMPORT_MAX_XML };
+  const budget = { left: limit };
   const decoder = new TextDecoder();
   try {
     let end = data.length - 22;
@@ -129,8 +133,8 @@ function attribute(attrs: string, name: string): string | undefined {
  * Every merge and rule in the workbook counts, together. Worksheets are found as exceljs
  * finds them (the path anywhere in the entry name).
  */
-export function precheckXlsx(bytes: ArrayBuffer): void {
-  const sheets = inflateZip(bytes, (name) => /xl\/worksheets\/sheet\d+[.]xml/.test(name));
+export function precheckXlsx(bytes: ArrayBuffer, limit = IMPORT_MAX_XML): void {
+  const sheets = inflateZip(bytes, (name) => /xl\/worksheets\/sheet\d+[.]xml/.test(name), limit);
   const decoder = new TextDecoder();
   let covered = 0;
   for (const { data } of sheets) {

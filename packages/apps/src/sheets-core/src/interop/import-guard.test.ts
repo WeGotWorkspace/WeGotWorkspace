@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   convertBook,
   importSpreadsheet,
-  IMPORT_MAX_XML,
   ImportError,
   precheckXlsx,
   readWithSheetJs,
@@ -61,13 +60,14 @@ describe("precheckXlsx bypasses", () => {
     const zip = zipSync(
       {
         "xl/worksheets/sheet1.xml": strToU8("<worksheet/>"),
-        "xl/media/big.bin": new Uint8Array(IMPORT_MAX_XML + 1),
+        "xl/media/big.bin": new Uint8Array(1024 * 1024 + 1),
       },
       { level: 1 },
     );
-    expect(zip.length).toBeLessThan(1024 * 1024);
-    expect(code(() => precheckXlsx(buffer(zip)))).toBe("too-large");
-  }, 20_000);
+    // A small budget: inflating the real IMPORT_MAX_XML is slow under coverage.
+    expect(code(() => precheckXlsx(buffer(zip), 1024 * 1024))).toBe("too-large");
+    expect(code(() => precheckXlsx(buffer(zip), 2 * 1024 * 1024))).toBeNull();
+  });
 
   it("counts what an entry inflates to, not the size it declares", () => {
     const merge = `<mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells>${" ".repeat(1000)}`;
@@ -140,12 +140,14 @@ describe("ODS precheck", () => {
   it("refuses a sheet longer than SheetJS reads", async () => {
     const XLSX = await import("xlsx");
     const wb = XLSX.utils.book_new();
-    const sheet = { "!ref": "A1:A300000", A1: { t: "n", v: 1 }, A300000: { t: "n", v: 2 } };
+    const sheet = { "!ref": "A1:A3000", A1: { t: "n", v: 1 }, A3000: { t: "n", v: 2 } };
     XLSX.utils.book_append_sheet(wb, sheet as XLSXTypes.WorkSheet, "S");
     const out = XLSX.write(wb, { type: "array", bookType: "ods", compression: true });
-    await expect(readWithSheetJs(out as ArrayBuffer, "ods")).rejects.toMatchObject({
+    // A small row limit: building the real one (250,001 rows) is slow under coverage.
+    await expect(readWithSheetJs(out as ArrayBuffer, "ods", 1_001)).rejects.toMatchObject({
       code: "too-large",
     });
+    await expect(readWithSheetJs(out as ArrayBuffer, "ods", 3_001)).resolves.toBeDefined();
   });
 });
 

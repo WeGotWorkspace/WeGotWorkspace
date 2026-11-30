@@ -14,9 +14,13 @@ describe("gunzipSidecar", () => {
   });
 
   it("refuses a gzip bomb past the ceiling", async () => {
-    const bomb = gzipSync(new Uint8Array(SIDECAR_MAX_INFLATED_BYTES + 1), { level: 1 });
-    expect(bomb.length).toBeLessThan(1024 * 1024);
-    await expect(gunzipSidecar(bomb)).rejects.toBeInstanceOf(SidecarTooLargeError);
+    // The same ratio at a small ceiling: inflating the real 64 MiB is slow under coverage.
+    const limit = 1024 * 1024;
+    const bomb = gzipSync(new Uint8Array(limit + 1), { level: 1 });
+    expect(bomb.length).toBeLessThan(limit / 64);
+    await expect(gunzipSidecar(bomb, limit)).rejects.toBeInstanceOf(SidecarTooLargeError);
+    expect(await gunzipSidecar(bomb, limit + 1)).toHaveLength(limit + 1);
+    expect(SIDECAR_MAX_INFLATED_BYTES).toBe(64 * 1024 * 1024);
   });
 
   it("returns a plain update that only looks gzipped as it was", async () => {

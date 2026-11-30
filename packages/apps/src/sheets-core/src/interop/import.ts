@@ -250,6 +250,7 @@ function sheetjsValue(cell: XLSX.CellObject, ods: boolean): SourceCell {
 export async function readWithSheetJs(
   bytes: ArrayBuffer,
   format: "ods" | "numbers" | "xls",
+  maxRows = SHEETJS_MAX_ROWS, // a test passes a small one: a long sheet is slow to build
 ): Promise<SourceBook> {
   precheckSheetJs(bytes, format);
   const XLSXLib = (await import("xlsx")) as typeof XLSX;
@@ -261,7 +262,7 @@ export async function readWithSheetJs(
       cellDates: true,
       cellNF: true,
       dense: true,
-      sheetRows: SHEETJS_MAX_ROWS,
+      sheetRows: maxRows,
     });
   } catch {
     throw new ImportError("unreadable");

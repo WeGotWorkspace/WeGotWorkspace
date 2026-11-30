@@ -47,7 +47,7 @@ export class SidecarTooLargeError extends Error {
 }
 
 /** Inflates chunk by chunk and stops at the ceiling. */
-async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+async function inflate(bytes: Uint8Array, limit: number): Promise<Uint8Array> {
   const source = new Blob([bytes as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
@@ -58,7 +58,7 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > SIDECAR_MAX_INFLATED_BYTES) {
+    if (total > limit) {
       await reader.cancel().catch(() => undefined);
       throw new SidecarTooLargeError();
     }
@@ -78,10 +78,13 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
  * with the gzip magic fails to inflate (CRC, length) and comes back as it was.
  * One that inflates past SIDECAR_MAX_INFLATED_BYTES fails the load.
  */
-export async function gunzipSidecar(bytes: Uint8Array): Promise<Uint8Array> {
+export async function gunzipSidecar(
+  bytes: Uint8Array,
+  limit = SIDECAR_MAX_INFLATED_BYTES, // a test passes a small one: inflating 64 MiB is slow
+): Promise<Uint8Array> {
   if (!looksGzipped(bytes) || !canGzip()) return bytes;
   try {
-    return await inflate(bytes);
+    return await inflate(bytes, limit);
   } catch (error) {
     if (error instanceof SidecarTooLargeError) throw error;
     return bytes;
