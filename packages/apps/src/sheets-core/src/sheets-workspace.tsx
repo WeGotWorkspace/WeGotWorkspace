@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
@@ -389,7 +390,33 @@ export function SheetsWorkspace({
   });
 
   // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  // Phones: Share and the comments toggle join them, as Docs does.
+  const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
+    ...(isMobile && onShare
+      ? [
+          {
+            id: "share",
+            label: labels.share,
+            icon: <SquareArrowOutUpRight aria-hidden />,
+            onClick: onShare,
+          },
+        ]
+      : []),
+    ...(isMobile && comments
+      ? [
+          {
+            id: "comments",
+            label: commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow,
+            icon: <MessageSquare aria-hidden />,
+            checked: commentsOpen,
+            onClick: () => setCommentsOpen(!commentsOpen),
+          },
+        ]
+      : []),
+    ...(isMobile && (onShare || comments)
+      ? [{ type: "separator" as const, id: "phone-actions-sep" }]
+      : []),
     {
       id: "download-xlsx",
       label: labels.downloadXlsx,
@@ -560,7 +587,7 @@ export function SheetsWorkspace({
             actions={
               <>
                 {headerLeading}
-                {onShare ? (
+                {onShare && !isMobile ? (
                   <Button
                     label={labels.share}
                     icon={<SquareArrowOutUpRight aria-hidden />}
@@ -583,7 +610,7 @@ export function SheetsWorkspace({
                   items={moreItems}
                 />
                 {/* Last, at the far right, next to the panel it opens (as in Docs). */}
-                {comments ? (
+                {comments && !isMobile ? (
                   <IconButton
                     label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
                     icon={<MessageSquare aria-hidden />}
