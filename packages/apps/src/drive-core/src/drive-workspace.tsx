@@ -463,6 +463,7 @@ export function DriveWorkspace({
                 onMakeOfflineAvailable={handleMakeOfflineAvailable}
                 pinLoadingId={pinLoadingId}
                 extraFileActions={fileExtraActions}
+                rowTagEditor={controller.tags.rowEditor}
                 shareEnabled={shareEnabled}
                 onOpenShare={handleOpenShareForFile}
                 activeMayShare={activeMayShare}

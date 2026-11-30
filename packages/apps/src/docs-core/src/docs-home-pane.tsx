@@ -1,3 +1,4 @@
+import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DriveListLoadMore } from "@/drive-core/src/drive-list-load-more";
 import type { Dispatch, MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
@@ -113,6 +114,8 @@ export type DocsHomePaneProps = {
   username?: string;
   /** Extra row menu items per file, e.g. Save as Markdown on Word files (#1983). */
   extraFileActions?: (file: DriveFile) => DriveFileMenuAction[];
+  /** Edit tags in a list row's Tags cell. */
+  rowTagEditor?: RowTagEditor;
 };
 
 /** Docs home search rows omit `mayShare`; resolve Share visibility for row overflow menus. */
@@ -182,6 +185,7 @@ export function DocsHomePane({
   shareOperations,
   username = "",
   extraFileActions,
+  rowTagEditor,
 }: DocsHomePaneProps) {
   const { sort, toggleSort } = useListSort({
     columns: DRIVE_LIST_SORT_COLUMNS,
@@ -459,6 +463,7 @@ export function DocsHomePane({
                   {...sharedBrowserProps}
                   activeId={activeId}
                   showKindColumn={false}
+                  rowTagEditor={rowTagEditor}
                   locationColumnLabel={labels.homeLocationColumn}
                 />
               )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AutosaveStatusProvider, AutosaveStatusTag, useTrackAutosave } from "@/ui/autosave-status";
 import { Button } from "@/button/src/button";
 import { TagGroup } from "@/tag/src/tag";
@@ -43,24 +43,30 @@ type TagEditDialogProps = {
  * editor and chips as the panel; edits are written as they are made, so there is only Done.
  */
 export function TagEditDialog(props: TagEditDialogProps) {
+  // The status provider sits outside the dialog: inside, it would hide the header and footer
+  // from the surface, which then puts them in the body with no gap around the tags. A new
+  // provider per opening starts without the last opening's Saved (and keeps the close animation).
+  const [openings, setOpenings] = useState(0);
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    if (props.open) setOpenings((count) => count + 1);
+  }
   return (
-    <Dialog open={props.open} onOpenChange={(next) => !next && props.onClose()}>
-      <DialogContent className={props.surfaceClassName}>
-        <AutosaveStatusProvider>
-          <TagEditBody {...props} />
-        </AutosaveStatusProvider>
-      </DialogContent>
-    </Dialog>
+    <AutosaveStatusProvider key={openings}>
+      <TagEditSurface {...props} />
+    </AutosaveStatusProvider>
   );
 }
 
-function TagEditBody({
+function TagEditSurface({
   open,
   labels,
   tags,
   suggestions,
   onAdd,
   onRemove,
+  surfaceClassName,
   onClose,
 }: TagEditDialogProps) {
   const editable = Boolean(onAdd && onRemove);
@@ -83,30 +89,32 @@ function TagEditBody({
   const keptSet = new Set(kept);
   order.current = [...kept, ...tags.filter((tag) => !keptSet.has(tag))];
   return (
-    <>
-      <DialogHeader end={<AutosaveStatusTag />}>
-        <DialogTitle>{labels.title}</DialogTitle>
-        <DialogDescription>{labels.description}</DialogDescription>
-      </DialogHeader>
-      <TagGroup
-        size="lg"
-        tags={order.current}
-        keepChipOrder
-        readonly={!editable}
-        suggestions={suggestions ? [...suggestions] : undefined}
-        acceptTag={isValidNewTag}
-        rejectHint={labels.rejectHint}
-        addPlaceholder={labels.add}
-        addAriaLabel={labels.addAria}
-        removeAriaLabelFor={labels.removeAria}
-        onAddTag={tracked(onAdd)}
-        onRemoveTag={tracked(onRemove)}
-      />
-      <DialogFooter>
-        <Button type="button" onClick={onClose}>
-          {labels.done}
-        </Button>
-      </DialogFooter>
-    </>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className={surfaceClassName}>
+        <DialogHeader end={<AutosaveStatusTag />}>
+          <DialogTitle>{labels.title}</DialogTitle>
+          <DialogDescription>{labels.description}</DialogDescription>
+        </DialogHeader>
+        <TagGroup
+          size="lg"
+          tags={order.current}
+          keepChipOrder
+          readonly={!editable}
+          suggestions={suggestions ? [...suggestions] : undefined}
+          acceptTag={isValidNewTag}
+          rejectHint={labels.rejectHint}
+          addPlaceholder={labels.add}
+          addAriaLabel={labels.addAria}
+          removeAriaLabelFor={labels.removeAria}
+          onAddTag={tracked(onAdd)}
+          onRemoveTag={tracked(onRemove)}
+        />
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>
+            {labels.done}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
