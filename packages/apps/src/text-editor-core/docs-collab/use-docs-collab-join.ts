@@ -126,7 +126,23 @@ export function useDocsCollabJoin({
   const loadedStateRef = useRef<{ ydoc: Y.Doc; stateVector: Map<number, number> } | null>(null);
   const serverJoinStartedRef = useRef(false);
   const shape = useDocsCollabTextFields({ refs, room, urls, documentFormat, loadedStateRef });
-  const { seedDocument } = shape;
+  /** Set when the file cannot be seeded (too large): the doc stays empty and nothing saves. */
+  const [seedError, setSeedError] = useState<Error | null>(null);
+  const shapeSeedDocument = shape.seedDocument;
+  /** Seeds the doc; returns false (and exposes `seedError`) when the seed throws. */
+  const seedDocument = useCallback(
+    (ydoc: Y.Doc, markdown: string): boolean => {
+      try {
+        shapeSeedDocument(ydoc, markdown);
+        return true;
+      } catch (error) {
+        setSeedError(error instanceof Error ? error : new Error(String(error)));
+        setAwaitingContent(false);
+        return false;
+      }
+    },
+    [shapeSeedDocument],
+  );
   const markDocReady = useCallback(() => {
     // A peer can fill the doc after a failed sidecar already showed the preview.
     setSnapshotPreview(null);
@@ -150,7 +166,7 @@ export function useDocsCollabJoin({
     }
 
     if (!meshSession) {
-      seedDocument(ydoc, markdown);
+      if (!seedDocument(ydoc, markdown)) return;
       markDocReady();
       setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
       return;
@@ -159,7 +175,7 @@ export function useDocsCollabJoin({
     const peerIds = meshSession.getPeerIds();
     if (!canSeedFromFile(meshSession, meshSession.getMyId(), peerIds)) return;
 
-    seedDocument(ydoc, markdown);
+    if (!seedDocument(ydoc, markdown)) return;
     markDocReady();
     setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
   }, [markDocReady, refs, seedDocument, setDocStatus]);
@@ -407,9 +423,10 @@ export function useDocsCollabJoin({
       ) {
         const meshSession = refs.meshRef.current;
         if (shouldApplyImmediateSeed(meshSession, ydoc, refs.seedDoneRef.current, seed)) {
-          seedDocument(ydoc, seed);
-          markDocReady();
-          setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          if (seedDocument(ydoc, seed)) {
+            markDocReady();
+            setDocStatus(DOC_STATUS_LOADED_SHARED_DOCUMENT);
+          }
         } else if (meshSession && meshSession.getPeerIds().length > 0) {
           // A peer's copy or a later seed fills it; the gate waits for that.
           const tick = () => trySeedFromFile();
@@ -610,8 +627,7 @@ export function useDocsCollabJoin({
 
     if (!online || !allowServerRequests) {
       if (!refs.seedDoneRef.current && isYDocEmpty(ydoc) && refs.seedContentRef.current) {
-        seedDocument(ydoc, refs.seedContentRef.current);
-        markDocReady();
+        if (seedDocument(ydoc, refs.seedContentRef.current)) markDocReady();
       }
       setStatus("Editing offline");
       if (urls.roomNotPersistent && online) setDocStatus("");
@@ -694,6 +710,7 @@ export function useDocsCollabJoin({
     snapshotPreview,
     awaitingContent,
     serverTextEmpty,
+    seedError,
     join,
     teardown,
     markDocReady,

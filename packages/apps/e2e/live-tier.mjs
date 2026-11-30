@@ -129,6 +129,7 @@ export const liveTierSpecs = [
   "sheets-grid-ops",
   "sheets-guest-csv",
   "sheets-offline",
+  "sheets-offline-open",
   "sheets-slow-read-keeps-content",
   "sheets-touch",
   "sync-notice-bar",

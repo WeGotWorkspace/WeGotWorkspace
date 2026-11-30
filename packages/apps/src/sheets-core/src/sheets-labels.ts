@@ -247,6 +247,7 @@ export const sheetsLabels = {
   csvGuardSave: "Save as spreadsheet",
   // Collab
   joining: "Opening spreadsheet…",
+  tooLargeToOpen: "This spreadsheet is too large to open here.",
 } as const;
 
 export type SheetsLabels = typeof sheetsLabels;

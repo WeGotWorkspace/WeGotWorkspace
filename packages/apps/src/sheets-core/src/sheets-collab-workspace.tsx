@@ -127,6 +127,8 @@ export function SheetsCollabWorkspace({
   const ready = Boolean(doc && collab.joined && !collab.awaitingContent);
   const knownEmpty = collab.serverTextEmpty || !expectsServerContent(urls);
   const [, setSeeded] = useState(0);
+  const [legacySeedError, setLegacySeedError] = useState<Error | null>(null);
+  const seedError = collab.seedError ?? legacySeedError;
   useEffect(() => {
     if (!doc || !ready || !isYcsvEmpty(doc)) return;
     const plainCsv = title.toLowerCase().endsWith(".csv");
@@ -136,7 +138,13 @@ export function SheetsCollabWorkspace({
       let cancelled = false;
       void loadCollabContentCodec().then(({ readContentFromYDoc }) => {
         if (cancelled || !isYcsvEmpty(doc)) return;
-        seedYcsv(doc, readContentFromYDoc(doc, "text"), { origin: "seed", plainCsv });
+        try {
+          seedYcsv(doc, readContentFromYDoc(doc, "text"), { origin: "seed", plainCsv });
+        } catch (error) {
+          // Too large: the doc stays empty (nothing saves) and the error state shows.
+          setLegacySeedError(error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
         setSeeded((count) => count + 1);
       });
       return () => {
@@ -202,6 +210,14 @@ export function SheetsCollabWorkspace({
     ydoc: doc,
     resolveExternalWrite: collab.resolveExternalWrite,
   });
+
+  if (seedError) {
+    return (
+      <div className="sheets-collab-loading" data-testid="sheets-too-large">
+        <CollectionState>{sheetsLabels.tooLargeToOpen}</CollectionState>
+      </div>
+    );
+  }
 
   if (!doc || !awareness || !collab.joined || collab.awaitingContent || isYcsvEmpty(doc)) {
     return (
