@@ -15,6 +15,8 @@ import { DriveMoveToDialog } from "@/drive-core/src/drive-move-to-dialog";
 import { isForeignDriveApiPath } from "@/lib/files/drive-path-utils";
 import { DriveCreateMarkdownDialog } from "@/drive-core/src/drive-create-markdown-dialog";
 import { DriveUploadBatchDialog } from "@/drive-core/src/drive-upload-batch-dialog";
+import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
+import { driveBulkTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
 import { ShareDialog } from "@/share-ui/share-dialog";
 import type { DriveShareOperations } from "@/lib/files/drive-types";
 import type { useDriveShareDialog } from "@/drive-core/src/use-drive-share-dialog";
@@ -86,8 +88,18 @@ export function DriveWorkspaceModals({
       );
     });
 
+  const { bulkDialog } = controller.tags;
   return (
     <>
+      <TagEditDialog
+        open={bulkDialog.open}
+        labels={driveBulkTagDialogLabels(bulkDialog.count, bulkDialog.skipped)}
+        tags={bulkDialog.tags}
+        suggestions={bulkDialog.suggestions}
+        onAdd={bulkDialog.onAdd}
+        onRemove={bulkDialog.onRemove}
+        onClose={bulkDialog.onClose}
+      />
       <DriveCreateMarkdownDialog
         open={newFolderDialogOpen}
         kind="folder"

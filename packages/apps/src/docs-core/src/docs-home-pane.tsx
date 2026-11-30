@@ -89,6 +89,8 @@ export type DocsHomePaneProps = {
   inTrashView?: boolean;
   operations?: DriveAPIOperations;
   batchStar?: (ids: string[]) => void;
+  /** Opens the bulk tag dialog for the selection (#2402). */
+  requestTagSelected?: (ids: string[]) => void;
   requestMoveSelected?: (ids: string[]) => void;
   requestDeleteSelected?: (ids: string[]) => void;
   /** Undo the latest queued trash mutation (toast or Cmd+Z). */
@@ -158,6 +160,7 @@ export function DocsHomePane({
   operations,
   batchStar,
   requestMoveSelected,
+  requestTagSelected,
   requestDeleteSelected,
   onUndoQueuedAction,
   searchEnabled = true,
@@ -270,6 +273,7 @@ export function DocsHomePane({
     batchStar: () => batchStar?.(selectedIds),
     requestDeleteSelected: () => requestDeleteSelected?.(selectedIds),
     requestMoveSelected: () => requestMoveSelected?.(selectedIds),
+    requestTagSelected: requestTagSelected ? () => requestTagSelected(selectedIds) : undefined,
   });
 
   useWorkspaceListKeyboardShortcuts({

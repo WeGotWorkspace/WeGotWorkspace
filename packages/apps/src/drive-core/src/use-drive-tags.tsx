@@ -1,11 +1,12 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Tag as TagIcon } from "lucide-react";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
 import type { DriveListState } from "@/drive-core/src/use-drive-list";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
+import { hasTagDelta, invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
+import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 
 /**
  * Whether the rights an item reports allow a tag write: structure or edit rights, or rights
@@ -76,12 +77,19 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
         key: `drive:tags:${[...writable].join(",")}`,
         toastMessage: rows.length === 1 ? "Tags updated" : `Tags updated on ${rows.length} items`,
         icon: <TagIcon className="size-4" />,
-        execute: async (signal) => {
-          for (const write of writes)
+        execute: async (signal, markCompleted) => {
+          for (const write of writes) {
             await setTags({ path: write.path, ...write.delta }, { signal });
+            markCompleted(write.path);
+          }
         },
-        revert: async () => {
-          for (const write of writes) await setTags({ path: write.path, ...write.undoDelta });
+        // Only the items the server applied are taken back, each by its own delta.
+        revert: async (completed) => {
+          for (const write of writes) {
+            if (completed !== null && !completed.has(write.path)) continue;
+            if (!hasTagDelta(write.undoDelta)) continue;
+            await setTags({ path: write.path, ...write.undoDelta });
+          }
         },
         undo: () => {
           setFiles(restore);
@@ -109,5 +117,29 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     [files],
   );
 
-  return { canEditTags, changeTags, tagSuggestions };
+  // Bulk tagging (#2402): the selection bar's Tag action opens a dialog over the selection.
+  const { selectedIds } = list;
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const bulk = useMemo(
+    () =>
+      bulkTagSelection(
+        selectedIds.flatMap((id) => fileById(id) ?? []),
+        (file) => canEditTags(file),
+      ),
+    [canEditTags, fileById, selectedIds],
+  );
+  const bulkIds = useMemo(() => bulk.writable.map((file) => file.id), [bulk.writable]);
+  const openBulk = useCallback(() => setBulkOpen(true), []);
+  const bulkDialog = {
+    open: bulkOpen && bulk.writable.length > 0,
+    count: bulk.writable.length,
+    skipped: bulk.skipped,
+    tags: bulk.tags,
+    suggestions: tagSuggestions,
+    onAdd: (tag: string) => changeTags(bulkIds, { tagsAdd: [tag] }),
+    onRemove: (tag: string) => changeTags(bulkIds, { tagsRemove: [tag] }),
+    onClose: () => setBulkOpen(false),
+  };
+
+  return { canEditTags, changeTags, tagSuggestions, openBulk, bulkDialog };
 }
