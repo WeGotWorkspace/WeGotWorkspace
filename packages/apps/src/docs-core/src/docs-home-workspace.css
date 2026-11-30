@@ -35,3 +35,26 @@
 }
 
 /* Grid density + tile chrome: canonical in drive-browser.css (Docs remaps accent only). */
+
+/* The New document button under an empty list. */
+.docs-home-pane__empty-action {
+  @apply mt-4 flex justify-center;
+}
+
+/* A folder inside a drive: the trail before the title, as in Drive. */
+.docs-home-pane .view-header__title-prefix:has(.docs-home-pane__trail) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.docs-home-pane__trail {
+  @apply flex min-w-0 items-center gap-2;
+  --path-breadcrumb-link-color: color-mix(in oklch, var(--workspace-foreground) 65%, transparent);
+  --path-breadcrumb-current-color: var(--workspace-foreground);
+  --path-breadcrumb-link-hover-bg: var(--button-outline-active-background);
+}
+
+.docs-home-pane__trail-separator {
+  @apply size-4 shrink-0;
+  color: color-mix(in oklch, var(--workspace-foreground) 45%, transparent);
+}

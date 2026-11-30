@@ -44,10 +44,14 @@ export type DocsHomePaneProps = {
   labels: DocsUILabels;
   /** Header title; defaults to `labels.homeTitle`. */
   title?: string;
+  /** Before the title: the folder trail of a folder inside a drive. */
+  titlePrefix?: ReactNode;
   /** Empty-state copy; defaults to `labels.homeEmpty`. */
   emptyMessage?: string;
   /** Empty-state icon; defaults to a document icon. Use Share for Shared with me. */
   emptyIcon?: ReactNode;
+  /** Under the empty-state copy, such as the New document button. */
+  emptyAction?: ReactNode;
   files: DriveFile[];
   /** Shows the loading state while `files` is still empty. */
   loading: boolean;
@@ -128,8 +132,10 @@ export function resolveDocsHomeFileCanShare({
 export function DocsHomePane({
   labels,
   title,
+  titlePrefix,
   emptyMessage,
   emptyIcon,
+  emptyAction,
   files: unsortedFiles,
   loading,
   viewState = null,
@@ -382,6 +388,7 @@ export function DocsHomePane({
       <div className="docs-home-pane__header">
         <ViewHeader
           title={title ?? labels.homeTitle}
+          titlePrefix={titlePrefix}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           searchPlaceholder={searchEnabled ? labels.homeSearchPlaceholder : undefined}
@@ -420,7 +427,10 @@ export function DocsHomePane({
             </CollectionState>
           ) : files.length === 0 ? (
             <CollectionState icon={emptyIcon ?? <FileText className="size-12" />}>
-              {emptyMessage ?? labels.homeEmpty}
+              <p>{emptyMessage ?? labels.homeEmpty}</p>
+              {emptyAction ? (
+                <div className="docs-home-pane__empty-action">{emptyAction}</div>
+              ) : null}
             </CollectionState>
           ) : (
             <>

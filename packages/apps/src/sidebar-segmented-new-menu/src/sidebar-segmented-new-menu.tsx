@@ -3,7 +3,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { Button, IconButton } from "@/button/src/button";
 import type { ButtonSizeProp } from "@/button/src/button";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
-import type { DropdownMenuEntry, DropdownMenuItemProps } from "@/menu-dropdown/src/dropdown-menu";
+import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useAppSidebarPrimary } from "@/app-sidebar/src/app-sidebar-primary";
 import "./sidebar-segmented-new-menu.css";
@@ -16,7 +16,8 @@ export type SidebarSegmentedNewMenuProps = {
   mainLabel: string;
   menuLabel: string;
   onMainAction: () => void;
-  items?: readonly DropdownMenuItemProps[];
+  /** Menu rows; separators may group them. */
+  items?: readonly DropdownMenuEntry[];
   /** Disables the primary action only; the chevron menu stays available. */
   mainDisabled?: boolean;
   /** BEM block. Calendar passes `calendar-new-menu` to keep existing CSS. */
@@ -26,6 +27,8 @@ export type SidebarSegmentedNewMenuProps = {
   size?: SidebarSegmentedNewMenuSize;
   /** Stretch to the parent width. Sidebar primary stays content-sized. */
   stretch?: boolean;
+  /** `stroke` (bordered, no fill) outside the sidebar, such as an empty list's New button. */
+  variant?: "primary" | "stroke";
 };
 
 export function SidebarSegmentedNewMenu({
@@ -39,6 +42,7 @@ export function SidebarSegmentedNewMenu({
   icon,
   size = "md",
   stretch = false,
+  variant = "primary",
 }: SidebarSegmentedNewMenuProps) {
   // In the app sidebar: the app's Settings as the menu's last option (an app with no
   // other options gets the split button for it).
@@ -55,7 +59,7 @@ export function SidebarSegmentedNewMenu({
       onClick={onMainAction}
       size={size}
       pill
-      variant="primary"
+      variant={variant}
       disabled={mainDisabled}
       className={cn(
         hasMenu && `${blockName}__main`,
@@ -76,7 +80,7 @@ export function SidebarSegmentedNewMenu({
             label={menuLabel}
             icon={<ChevronDown />}
             size={size}
-            variant="primary"
+            variant={variant}
             showTooltip={false}
             className={`${blockName}__menu`}
           />

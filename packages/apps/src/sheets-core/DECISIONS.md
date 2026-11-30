@@ -473,7 +473,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   bold and notes without spike 11's raw-XML reader). SheetJS CE 0.20.3 from the SheetJS CDN
   tarball (npm `xlsx` 0.18.5 has known CVEs) reads ODS, Numbers and old `.xls`. Both load
   only in a worker that ends after one job.
-- **Import** lives on the Sheets home: "New ▾ → Import Excel, ODS or Numbers file", the
+- **Import** lives on the Sheets home: "New ▾ → Import xlsx, ODS or Numbers file", the
   same name-and-folder dialog as Docs' Word import, then the new `.ycsv` opens with its
   import report (shown once, in memory, as Docs). One file at a time.
 - **What is kept:** values, formulas (A1 → column refs with the header offset; a range

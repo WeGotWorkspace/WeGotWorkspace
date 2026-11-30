@@ -91,10 +91,12 @@ export function useDocsHomeRows({
   const readsTree = hasTree && !contentSearch;
 
   const tree = useMemo(() => config.treeView(view), [config, view]);
-  const entryFilter = useMemo(
-    () => (query.trim() ? { ...config.entryFilter, nameQuery: query.trim() } : config.entryFilter),
-    [config.entryFilter, query],
-  );
+  const entryFilter = useMemo(() => {
+    // A drive lists one folder, so its folders are rows too; the flat views stay files only.
+    const base =
+      tree.kind === "folder" ? { ...config.entryFilter, filesOnly: false } : config.entryFilter;
+    return query.trim() ? { ...base, nameQuery: query.trim() } : base;
+  }, [config.entryFilter, query, tree.kind]);
   const state = useFileTreeView(readsTree ? (treeUsername ?? "") : "", tree, entryFilter);
 
   const server = useDocsHomeServerRows({

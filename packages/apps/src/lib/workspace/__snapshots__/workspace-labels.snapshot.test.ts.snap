@@ -893,7 +893,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: docs 1`]
   "homeDeletePermanentlyOne": "This will permanently delete 1 file.",
   "homeDeletePermanentlyTitle": "Delete permanently?",
   "homeDrivesSection": "Drives",
-  "homeEmpty": "No documents yet. Create one, or import a Word file.",
+  "homeEmpty": "No documents yet",
   "homeLoadError": "Could not load documents.",
   "homeLoading": "Loading documents…",
   "homeLoadingMore": "Loading more…",

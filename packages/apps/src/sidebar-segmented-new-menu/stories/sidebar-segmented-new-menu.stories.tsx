@@ -35,6 +35,11 @@ export const Default: Story = {
   },
 };
 
+/** Bordered, no fill: outside the sidebar, such as the New button under an empty list. */
+export const Stroke: Story = {
+  args: { variant: "stroke" },
+};
+
 export const MainOnly: Story = {
   args: {
     items: [],

@@ -7,7 +7,7 @@ import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 export const sheetsHomeLabels = {
   homeTitle: "Spreadsheets",
   homeSearchPlaceholder: "Search spreadsheets...",
-  homeEmpty: "No spreadsheets yet. Create one.",
+  homeEmpty: "No spreadsheets yet",
   homeSharedEmpty: "No shared spreadsheets yet.",
   homeRecentEmpty: "No recent spreadsheets yet.",
   homeStarredEmpty: "No starred spreadsheets yet.",
