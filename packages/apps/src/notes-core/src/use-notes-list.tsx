@@ -5,6 +5,7 @@ import { useIsTouch } from "@/hooks/use-is-touch";
 import { useWorkspaceListController } from "@/hooks/use-workspace-list-controller";
 import type { Note } from "@/lib/models/note";
 import { afterViewTransition } from "@/lib/view-transition";
+import { useOpenNote } from "./use-open-note";
 import { useNotesVisibleList } from "./use-notes-visible-list";
 import type { NotesShellState } from "./use-notes-shell";
 
@@ -17,7 +18,16 @@ export type UseNotesListArgs = {
 };
 
 export function useNotesList({ shell, initialNoteId, onNoteChange }: UseNotesListArgs) {
-  const { notes, setNotes, view, workspaceLayoutRef, listLoading, data, showMutationError } = shell;
+  const {
+    notes,
+    setNotes,
+    view,
+    workspaceLayoutRef,
+    listLoading,
+    data,
+    showMutationError,
+    notebookCollections,
+  } = shell;
 
   const [activeId, setActiveId] = useState<string>(() => initialNoteId ?? "");
   const isTouch = useIsTouch();
@@ -157,33 +167,21 @@ export function useNotesList({ shell, initialNoteId, onNoteChange }: UseNotesLis
     }
   }, [selectSingle, setSelectedIds, setSelectionMode, view]);
 
-  useEffect(() => {
-    if (!activeId) return;
-    // Prefer in-memory rows, but also trust the latest bootstrap payload.
-    // Shell merges `data.notes` in an effect, so the first ready paint after
-    // `listLoading` flips can still have empty local `notes` for one frame.
-    if (
-      notes.some((note) => note.id === activeId) ||
-      data.notes.some((note) => note.id === activeId)
-    ) {
-      return;
-    }
-    // Deep link / refresh: WorkspaceLiveAppShell mounts with empty placeholder
-    // notes while hybrid IndexedDB + network bootstrap runs (`listLoading`).
-    // Clearing activeId here would replace `/notes/all/:noteId` → `/all` before
-    // local-first cache can hydrate the row.
-    if (listLoading) return;
-    // A note keeps its id for life (the app picks it), so a missing active
-    // note was deleted, not renamed.
-    setActiveId("");
-  }, [activeId, data.notes, listLoading, notes]);
-
-  const active = activeId ? notes.find((n) => n.id === activeId) : undefined;
+  const { active, activeAccessLost } = useOpenNote({
+    activeId,
+    setActiveId,
+    notes,
+    dataNotes: data.notes,
+    listLoading,
+    notebookCollections,
+  });
 
   return {
     activeId,
     setActiveId,
     active,
+    /** `active` left the list with its notebook: this account lost access to it. */
+    activeAccessLost,
     visibleNotes,
     listSort,
     setListSort,
