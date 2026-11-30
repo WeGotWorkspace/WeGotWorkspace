@@ -119,6 +119,15 @@ describe("ODS precheck", () => {
     expect(code(() => precheckOds(blank))).toBeNull();
   });
 
+  it("counts an empty cell written with a closing tag as empty, one with text as filled", () => {
+    const rows = (cell: string) =>
+      ods(`<table:table-row table:number-rows-repeated="1000">${cell}</table:table-row>`);
+    const empty = `<table:table-cell table:number-columns-repeated="16384"></table:table-cell>`;
+    expect(code(() => precheckOds(rows(empty)))).toBeNull();
+    const text = `<table:table-cell table:number-columns-repeated="1000"><text:p>x</text:p></table:table-cell>`;
+    expect(code(() => precheckOds(rows(text)))).toBe("too-large");
+  });
+
   it("refuses the bomb through the import too, before SheetJS", async () => {
     const bomb = ods(
       `<table:table-row table:number-rows-repeated="10000"><table:table-cell table:number-columns-repeated="10000" office:value-type="float" office:value="1"/></table:table-row>`,

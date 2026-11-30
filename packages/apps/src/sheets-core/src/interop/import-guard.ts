@@ -155,16 +155,28 @@ export function precheckOds(bytes: ArrayBuffer): void {
   let rowRepeat = 1;
   let cells = 0;
   const tags = /<(\/?)(?:[\w.-]+:)?(table-row|table-cell|covered-table-cell)\b([^>]*?)(\/?)>/g;
-  for (const [, closing, tag, attrs = "", selfClosing] of xml.matchAll(tags)) {
+  for (const match of xml.matchAll(tags)) {
+    const [whole, closing, tag, attrs = "", selfClosing] = match;
     if (tag === "table-row") {
       if (closing || selfClosing) rowRepeat = 1;
       else rowRepeat = Number(attribute(attrs, "number-rows-repeated") ?? 1) || 1;
       continue;
     }
-    if (closing || (selfClosing && attribute(attrs, "value-type") === undefined)) continue;
+    if (
+      closing ||
+      (attribute(attrs, "value-type") === undefined &&
+        isEmptyCell(xml, match.index + whole.length, selfClosing))
+    )
+      continue;
     cells += rowRepeat * (Number(attribute(attrs, "number-columns-repeated") ?? 1) || 1);
     if (cells > IMPORT_MAX_CELLS) throw new ImportError("too-large");
   }
+}
+
+/** A cell without a value type is empty when it closes at once (`<c/>` or `<c></c>`). */
+function isEmptyCell(xml: string, after: number, selfClosing: string | undefined): boolean {
+  if (selfClosing) return true;
+  return /^\s*<\/(?:[\w.-]+:)?(?:covered-)?table-cell>/.test(xml.slice(after, after + 200));
 }
 
 /** The precheck before SheetJS: ODS by its cells, Numbers by its inflated size. */

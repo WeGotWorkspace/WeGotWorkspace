@@ -131,6 +131,7 @@ export const liveTierSpecs = [
   "sheets-offline",
   "sheets-offline-open",
   "sheets-slow-read-keeps-content",
+  "sheets-too-large",
   "sheets-touch",
   "sync-notice-bar",
   "tasks-assignees",

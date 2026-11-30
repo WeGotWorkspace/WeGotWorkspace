@@ -6,12 +6,12 @@ import type { ColumnDef, YcsvFile } from "./types";
 import { IMPORT_MAX_TEXT } from "../interop/import-guard";
 
 /**
- * The most cells (rows × width, after padding) one open builds. A file at the save cap
- * (IMPORT_MAX_TEXT) holds at most this many when every cell is one character plus a
- * delimiter, so no file Sheets could save is refused; a crafted ragged file (one very wide
- * row, many short ones) that would pad to billions of cells is.
+ * The most cells (rows × width, after padding) one open builds. Every cell costs at least one
+ * byte (its delimiter), so a file at the save cap (IMPORT_MAX_TEXT) holds at most this many
+ * and no file Sheets could save is refused; a crafted ragged file (one very wide row, many
+ * short ones) that would pad to billions of cells is.
  */
-export const YCSV_MAX_CELLS = IMPORT_MAX_TEXT / 2;
+export const YCSV_MAX_CELLS = IMPORT_MAX_TEXT;
 
 /** A file that would build more than YCSV_MAX_CELLS cells. Never read as a fallback. */
 export class YcsvTooLargeError extends Error {

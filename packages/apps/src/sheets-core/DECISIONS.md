@@ -335,7 +335,7 @@ leaves them (they show an error). The page scrolls in the whole pane (scrollbar 
 the content keeps 56rem. Sidebar: the section is "Definitions", the item (and page title)
 "Values & Lists". No "Add value" button either (Wouter): the empty last row adds a value.
 
-## Wired into the suite: Drive files and live collab (2026-11-29, night, for Wouter's review)
+## Wired into the suite: Drive files and live collab (2026-11-29)
 
 Choices made while Wouter slept (UI and product: nothing pushed, all on this branch).
 
@@ -611,8 +611,7 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   parts of core and layout live in `use-grid-core-state.ts` and `use-grid-layout-base.tsx`.
   Two statements were too long to cut: the context menu's items are now a plain builder,
   `grid-menu-items.ts`, and the touch long-press is its own callback, `onTouchLongPress`.
-- **Nothing a file holds is lost on open and save** (review, 2026-11-30; decided at night,
-  Wouter asleep):
+- **Nothing a file holds is lost on open and save** (review, 2026-11-30):
   - A `.csv` has its own collab shape, `csv` (the same roots and file text as `ycsv`). It
     seeds as plain CSV, so a first line `---` is a cell, not frontmatter. The Source view of
     a `.csv` parses the same way.
@@ -635,19 +634,20 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   (`serverTextEmpty` from the join), or when the file is not on the server yet. A slow or
   failed read, or an offline open, leaves the grid loading, so a save can never overwrite a
   file's rows with the template.
-- **Limits against crafted files and formulas** (review round 3, 2026-11-30; decided at
-  night, Wouter asleep). Every limit sits above what a real file or Excel allows:
-  - Opening builds at most `IMPORT_MAX_TEXT / 2` cells (rows × width after padding, one
-    budget for all sheets of a book). Every file Sheets could save fits. A refused file is an
+- **Limits against crafted files and formulas** (review round 3, 2026-11-30). Every limit
+  sits above what a real file or Excel allows:
+  - Opening builds at most `IMPORT_MAX_TEXT` cells (rows × width after padding, one budget
+    for all sheets of a book). Every cell costs at least its delimiter's byte, so every file
+    Sheets could save fits. A refused file shows "too large to open" and nothing saves. A refused file is an
     error, never the one-text-column fallback, which would rewrite it on save.
   - A saved Yjs state (gzip sidecar) inflates to at most 64 MiB (8 × the server's cap).
   - Formulas: the 11 formulajs functions that build arrays are left out (they were only ever
     `#VALUE`, now `#NAME`, and autocomplete no longer offers them). Text results are capped
     at 32,767 characters (Excel's cell limit); loop-driven arguments at 1,000,000.
   - Import: XLSX entries inflate against one 256 MiB budget (sizes found by inflating, not
-    trusted from the zip); merges, data validations and ODS repeats are counted before
+    trusted from the zip); merges, data validations and filled ODS repeats are counted before
     SheetJS expands them; SheetJS reads at most 250,001 rows.
 - **Public-link guests stay in Docs** (review round 3, 2026-11-30): the collab room refuses
   guests, so a guest opening a `.csv` or `.ycsv` gets the read-only text view in Docs, as on
-  main, and Sheets is read-only for guests. A read-only grid for guests was built at night
-  and kept aside (not on this branch) for Wouter to decide.
+  main, and Sheets is read-only for guests. Whether guests get a read-only grid instead is
+  open.
