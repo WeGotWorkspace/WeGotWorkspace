@@ -1330,6 +1330,15 @@ exports[`workspace label snapshot > resolved labels match the snapshot: drive 1`
   ],
   "tagsDialogDescription": "Add or remove tags. Changes are saved as you make them.",
   "tagsDialogDone": "Done",
+  "tagsEditRow": [
+    "Edit tags",
+    "Edit tags",
+    "Edit tags",
+    "throws: tags.join is not a function",
+    "throws: tags.join is not a function",
+    "throws: tags.join is not a function",
+    "throws: tags.join is not a function",
+  ],
   "tagsNoneWritable": "You can't change the tags of the selected items.",
   "tagsShowAll": [
     "Show all 0 tags",

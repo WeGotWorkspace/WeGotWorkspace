@@ -83,7 +83,7 @@ export function useDocsTagEditor({
   const fileById = useCallback((id: string) => filesById.get(id), [filesById]);
   // Every tag in use on Docs files, for autocomplete (the same list as the sidebar).
   const suggestions = useFileTreeTags(username, entryFilter);
-  const { openFor, dialog } = useTagDialog({
+  const { openFor, dialog, rowEditor } = useTagDialog({
     fileById,
     canEdit,
     change,
@@ -111,6 +111,8 @@ export function useDocsTagEditor({
     bulkEnabled: Boolean(setTags) && !inTrash,
     openBulk: openFor,
     actionsFor,
+    /** Editing in a list row's Tags cell. */
+    rowEditor,
     /** One dialog for an item or a selection (count 1 reads as the plain dialog). */
     dialog,
   };

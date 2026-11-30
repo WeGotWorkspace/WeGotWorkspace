@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
@@ -34,6 +34,8 @@ export type MeetChatColumnProps = {
   onCaughtUpChange?: (caughtUp: boolean) => void;
   /** Images in the conversation composer; absent when this channel cannot take them. */
   images?: ChatComposerImagesOptions;
+  /** The open thread, shown under its message instead of in the side panel. */
+  inlineThread?: { messageId: string; node: ReactNode } | null;
   className?: string;
 };
 
@@ -55,6 +57,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   onComposerTyping,
   onCaughtUpChange,
   images,
+  inlineThread,
   className,
 }: MeetChatColumnProps) {
   const typingLabel = meetTypingLabel(typingNames);
@@ -72,6 +75,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
           if (meetMessage) onReply(meetMessage);
         }}
         authorPresence={authorPresence}
+        inlineThread={inlineThread}
         editingMessageId={editingMessageId}
         editComposer={(message) => (
           <ChatComposer

@@ -12,6 +12,7 @@ import { DocsCollabStatusIndicator } from "@/docs-core/src/collab/docs-collab-st
 import { useDocsCollabFailedSync } from "@/docs-core/src/collab/use-docs-collab-failed-sync";
 import { useDocsCollabStatusIndicator } from "@/docs-core/src/collab/use-docs-collab-status-indicator";
 import { docsLabels } from "@/docs-core/src/docs-labels";
+import { formatDocLastEdited } from "@/docs-core/src/docs-last-edited";
 import { isToastDocStatus } from "@/text-editor-core/docs-collab/docs-collab-status";
 import { DocsCollabPresenceChrome } from "@/text-editor-core/docs-collab/docs-collab-presence-chrome";
 import { mergeCollabPresencePeers } from "@/text-editor-core/docs-collab/docs-collab-presence-peers";
@@ -37,6 +38,7 @@ import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
 import { useSheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
+import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-last-edited-tag";
 
 registerYcsvShape();
 
@@ -198,6 +200,14 @@ export function SheetsCollabWorkspace({
     failedSync: collab.failedSync,
     unreachableCount: collab.warningPeers.length,
   });
+  // As Docs: the last save's time with a green dot, blue while a change is still on its way.
+  const lastEditedTag = detailFooterLastEditedTag({
+    lastEdited: formatDocLastEdited(collab.lastSavedAt),
+    editedLabel: docsLabels.editedLabel,
+    busy: collab.pendingSync && (!online || collab.failedSync),
+    busyLabel: collab.failedSync ? docsLabels.pendingSyncFailed : docsLabels.pendingSync,
+    sync: collab.pendingSync ? "pending" : collab.lastSavedAt ? "saved" : undefined,
+  });
   const showFailedSync = useDocsCollabFailedSync(urls.room);
   const syncNotice = useSyncRetryNotice({
     id: "sync:sheets-document",
@@ -258,6 +268,7 @@ export function SheetsCollabWorkspace({
           />
         }
         notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
+        footerTags={lastEditedTag}
         footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
       />
       <DocsConflictDialog

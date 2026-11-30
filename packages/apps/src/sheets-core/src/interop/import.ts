@@ -22,6 +22,7 @@ import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
 import { canonicalNumber } from "./numbers";
+import { sheetsImportLabels } from "./sheets-import-labels";
 import {
   a1ToFileForm,
   colIndex,
@@ -540,6 +541,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   if (book.sheets.length === 0) throw new ImportError("empty");
   const planned = plan(book, report);
   const sheets = planned.map((p) => p.info);
+  for (const info of sheets) report.add("note", sheetsImportLabels.header(info.header), info.name);
   const defs: Record<string, unknown> = {};
   const namesFor: Map<string, string>[] = sheets.map(() => new Map());
   for (const entry of book.names) {

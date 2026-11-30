@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import type { Node } from "../formula/ast";
-import { columnsBetween, isCellError, type EvalCtx, type Value } from "../formula/eval";
+import { HEADER_ROW, columnsBetween, isCellError, type EvalCtx, type Value } from "../formula/eval";
 import { astDeps, astFor, evalCell, type AstDeps } from "../formula/graph";
 import { resolveOrder } from "../model/order";
 import { readColumn } from "../model/view";
@@ -323,8 +323,9 @@ export class WorkbookEngine {
       const rows = sheet?.rowIds.length ?? 0;
       return rows === 0 ? null : [0, rows - 1];
     }
-    const a = sheet?.rowIndex.get(range.from);
-    const b = sheet?.rowIndex.get(range.to);
+    // The names row is no data row: a range from it starts at the first data row.
+    const a = range.from === HEADER_ROW ? 0 : sheet?.rowIndex.get(range.from);
+    const b = range.to === HEADER_ROW ? 0 : sheet?.rowIndex.get(range.to);
     if (a === undefined || b === undefined) return null;
     return a <= b ? [a, b] : [b, a];
   }
@@ -387,7 +388,7 @@ export class WorkbookEngine {
         ? { k: "range", col: first.path, from: "*", to: "*" }
         : first;
     if (!arg || arg.k !== "range" || (arg.col2 !== undefined && arg.col2 !== arg.col)) return null;
-    if (arg.from === "@") return null;
+    if (arg.from === "@" || arg.from === HEADER_ROW || arg.to === HEADER_ROW) return null;
     const sheetId = arg.sheet ?? own;
     const sheet = this.sheets.get(sheetId);
     if (!sheet) return "#REF";

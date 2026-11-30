@@ -372,6 +372,7 @@ export function useGridCoreTail(
     live: g.live,
     menu: g.menu,
     nameBoxRef: g.nameBoxRef,
+    onPasteHeaderRef: g.onPasteHeaderRef,
     onSelectionChange: g.onSelectionChange,
     onStatusChange: g.onStatusChange,
     overscan: g.overscan,

@@ -190,8 +190,12 @@ export function segments(draft: string, resolve: RefResolver): Segment[] {
 
 export function refHighlights(segs: Segment[]): { range: Range; color: number }[] {
   const out: { range: Range; color: number }[] = [];
-  for (const seg of segs)
-    if (seg.kind === "ref" && seg.target) out.push({ range: seg.target, color: seg.color });
+  for (const seg of segs) {
+    if (seg.kind !== "ref" || !seg.target) continue;
+    // The column names row (-1) has no cell box: only the data rows of a range light up.
+    const range = { ...seg.target, r1: Math.max(0, seg.target.r1) };
+    if (range.r2 >= 0) out.push({ range, color: seg.color });
+  }
   return out;
 }
 

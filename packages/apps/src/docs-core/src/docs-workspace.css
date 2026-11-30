@@ -523,46 +523,8 @@
   background: var(--floating-toolbar-separator-color);
 }
 
-/* Footer stats: plain text with hairline separators instead of chips. */
-.docs-workspace__stats-footer .tag {
-  background-color: transparent !important;
-  padding-inline: 0;
-  font-size: 0.8125rem;
-  font-weight: 450;
-  color: color-mix(in oklch, var(--workspace-foreground) 82%, transparent);
-}
-
-.docs-workspace__stats-footer
-  .workspace-detail-footer__meta-tag
-  + .workspace-detail-footer__meta-tag {
-  border-inline-start: 1px solid var(--docs-border);
-  padding-inline-start: 1rem;
-  margin-inline-start: 0.25rem;
-}
-
 .docs-workspace__footer-tools {
   @apply flex items-center gap-2;
-}
-
-.docs-workspace__stats-footer .workspace-chrome-footer__group--end {
-  @apply gap-0;
-}
-
-.docs-workspace__stats-footer .workspace-chrome-footer__group--end > * + * {
-  border-inline-start: 1px solid var(--docs-border);
-  margin-inline-start: 1rem;
-  padding-inline-start: 1rem;
-}
-
-/* Saved / synced: a green status dot ahead of the copy. */
-.docs-workspace__doc-status {
-  @apply inline-flex items-center gap-2;
-}
-
-.docs-workspace__doc-status::before {
-  content: "";
-  @apply inline-block size-2 shrink-0 rounded-full;
-  background-color: var(--docs-status-dot, var(--color-success, oklch(0.72 0.19 150)));
 }
 
 /* Shared floating-toolbar rhythm (styles.css). */
@@ -605,24 +567,6 @@
     --floating-toolbar-separator-height: 1rem;
     --floating-toolbar-separator-margin: 0.375rem;
   }
-}
-
-.docs-workspace__doc-status[data-doc-status-kind="idle"]::before {
-  display: none;
-}
-
-.docs-workspace__doc-status:is(
-  [data-doc-status-kind="saving"],
-  [data-doc-status-kind="connecting"]
-) {
-  --docs-status-dot: var(--color-sync-pending);
-}
-
-.docs-workspace__doc-status:is(
-  [data-doc-status-kind="offline"],
-  [data-doc-status-kind="saveOnly"]
-) {
-  --docs-status-dot: var(--color-warning);
 }
 
 /* Page sheets: paper, so only barely rounded. Pages mode draws page ends inside `.breaker`;

@@ -20,6 +20,8 @@ export type ChatMessageRowProps = {
   actionsFor?: (message: ChatMessageModel) => ChatMessageAction[] | undefined;
   toggleReaction?: (messageId: string, emoji: string) => void;
   openThread?: (message: ChatMessageModel) => void;
+  /** An open thread shown under this message. Only the expanded row gets one. */
+  inlineThread?: ReactNode;
 };
 
 /**
@@ -39,6 +41,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   actionsFor,
   toggleReaction,
   openThread,
+  inlineThread,
 }: ChatMessageRowProps) {
   return (
     <div
@@ -58,6 +61,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         onOpenThread={openThread ? () => openThread(message) : undefined}
         onToggleReaction={toggleReaction ? (emoji) => toggleReaction(message.id, emoji) : undefined}
       />
+      {inlineThread}
     </div>
   );
 }, workspaceListRowPropsEqual);

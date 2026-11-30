@@ -656,6 +656,7 @@ export function DocsHomeWorkspace({
             onUndoQueuedAction={actions.undoLatest}
             shareOperations={shareOperations}
             username={username}
+            rowTagEditor={tagEditor.rowEditor}
             extraFileActions={(file) => [
               ...saveAsMarkdown.actionsFor(file),
               ...tagEditor.actionsFor(file),

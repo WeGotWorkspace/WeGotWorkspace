@@ -71,9 +71,9 @@ final class WebRootKernelServeTest extends TestCase
         $plugin->assertDontSee('pluginUiAsset', false);
 
         $direct = $this->get('/wgw-plugins/demo-plugin/assets/plugin-ui.js');
-        // Not served either way. Anonymous requests that reach the DAV front now get its
-        // Basic challenge instead of a 404 (#2331); the body still holds nothing.
-        $direct->assertUnauthorized();
+        // Not a DAV root, so the DAV front answers 404 without a Basic challenge.
+        $direct->assertNotFound();
+        $direct->assertHeaderMissing('WWW-Authenticate');
         $direct->assertDontSee('pluginUiAsset', false);
     }
 
