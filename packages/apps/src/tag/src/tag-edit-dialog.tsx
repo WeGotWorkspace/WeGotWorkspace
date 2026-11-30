@@ -1,0 +1,81 @@
+import { Button } from "@/button/src/button";
+import { TagGroup } from "@/tag/src/tag";
+import { isValidNewTag } from "@/lib/tags/tag-rules";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/dialog";
+
+export type TagEditDialogLabels = {
+  title: string;
+  description: string;
+  done: string;
+  add: string;
+  addAria: string;
+  removeAria: (label: string) => string;
+  rejectHint: string;
+};
+
+type TagEditDialogProps = {
+  open: boolean;
+  labels: TagEditDialogLabels;
+  /** The item's tags now: the chips follow the write as it lands. */
+  tags: readonly string[];
+  /** Tags in use elsewhere, offered while typing. */
+  suggestions?: readonly string[];
+  /** Read-only when no handlers are given. */
+  onAdd?: (tag: string) => void;
+  onRemove?: (tag: string) => void;
+  /** The app's dialog surface class (`docs-dialog-surface`). */
+  surfaceClassName?: string;
+  onClose: () => void;
+};
+
+/**
+ * Edit the tags of one item in a dialog, for apps with no details panel (Docs). The same
+ * editor and chips as the panel; edits are written as they are made, so there is only Done.
+ */
+export function TagEditDialog({
+  open,
+  labels,
+  tags,
+  suggestions,
+  onAdd,
+  onRemove,
+  surfaceClassName,
+  onClose,
+}: TagEditDialogProps) {
+  const editable = Boolean(onAdd && onRemove);
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className={surfaceClassName}>
+        <DialogHeader>
+          <DialogTitle>{labels.title}</DialogTitle>
+          <DialogDescription>{labels.description}</DialogDescription>
+        </DialogHeader>
+        <TagGroup
+          size="lg"
+          tags={[...tags]}
+          readonly={!editable}
+          suggestions={suggestions ? [...suggestions] : undefined}
+          acceptTag={isValidNewTag}
+          rejectHint={labels.rejectHint}
+          addPlaceholder={labels.add}
+          addAriaLabel={labels.addAria}
+          removeAriaLabelFor={labels.removeAria}
+          onAddTag={onAdd}
+          onRemoveTag={onRemove}
+        />
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>
+            {labels.done}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

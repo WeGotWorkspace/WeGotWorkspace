@@ -1,11 +1,29 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Tag as TagIcon } from "lucide-react";
+import { useAppToast } from "@/hooks/use-app-toast";
+import { driveLabels } from "@/drive-core/src/drive-labels";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
 import type { DriveListState } from "@/drive-core/src/use-drive-list";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
+import { hasTagDelta, invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
+import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
+
+/**
+ * Whether the rights an item reports allow a tag write: structure or edit rights, or rights
+ * not named at all (the server decides then).
+ */
+export function mayWriteTags(
+  mayManageStructure: boolean | undefined,
+  mayEditContent: boolean | undefined,
+): boolean {
+  return (
+    mayManageStructure === true ||
+    mayEditContent === true ||
+    (mayManageStructure === undefined && mayEditContent === undefined)
+  );
+}
 
 /**
  * Tags on Drive and Docs rows (#2402). One write path for one file or a selection:
@@ -17,13 +35,19 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   const { fileById, queueMutation } = list;
   const setTags = operations?.setTags;
 
+  /**
+   * Tags are metadata: whoever may write the item may tag it (structure or edit rights,
+   * as the server checks). Rights the listing did not name leave the editor on; the server
+   * refuses a write that is not allowed.
+   */
   const canEditTags = useCallback(
-    (file: DriveFile | null | undefined): boolean =>
-      Boolean(setTags) &&
-      !inTrashView &&
-      file != null &&
-      file.mayManageStructure !== false &&
-      Boolean(file.apiPath?.trim()),
+    (file: DriveFile | null | undefined, fetchedMayManageStructure?: boolean): boolean => {
+      if (!setTags || inTrashView || file == null || !file.apiPath?.trim()) return false;
+      return mayWriteTags(
+        file.mayManageStructure ?? fetchedMayManageStructure,
+        file.mayEditContent,
+      );
+    },
     [inTrashView, setTags],
   );
 
@@ -55,12 +79,19 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
         key: `drive:tags:${[...writable].join(",")}`,
         toastMessage: rows.length === 1 ? "Tags updated" : `Tags updated on ${rows.length} items`,
         icon: <TagIcon className="size-4" />,
-        execute: async (signal) => {
-          for (const write of writes)
+        execute: async (signal, markCompleted) => {
+          for (const write of writes) {
             await setTags({ path: write.path, ...write.delta }, { signal });
+            markCompleted(write.path);
+          }
         },
-        revert: async () => {
-          for (const write of writes) await setTags({ path: write.path, ...write.undoDelta });
+        // Only the items the server applied are taken back, each by its own delta.
+        revert: async (completed) => {
+          for (const write of writes) {
+            if (completed !== null && !completed.has(write.path)) continue;
+            if (!hasTagDelta(write.undoDelta)) continue;
+            await setTags({ path: write.path, ...write.undoDelta });
+          }
         },
         undo: () => {
           setFiles(restore);
@@ -88,5 +119,39 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     [files],
   );
 
-  return { canEditTags, changeTags, tagSuggestions };
+  // Bulk tagging (#2402): the selection bar's Tag action opens a dialog over the selection.
+  const { selectedIds } = list;
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const bulk = useMemo(
+    () =>
+      bulkTagSelection(
+        selectedIds.flatMap((id) => fileById(id) ?? []),
+        (file) => canEditTags(file),
+      ),
+    [canEditTags, fileById, selectedIds],
+  );
+  const bulkIds = useMemo(() => bulk.writable.map((file) => file.id), [bulk.writable]);
+  const hasWritable = bulk.writable.length > 0;
+  // The flag follows the click: nothing to tag means no open, and it drops when the
+  // dialog stops being shown, so a later selection does not open it unasked.
+  const { showError } = useAppToast();
+  const openBulk = useCallback(() => {
+    if (!hasWritable) showError(driveLabels.tagsNoneWritable);
+    setBulkOpen(hasWritable);
+  }, [hasWritable, showError]);
+  useEffect(() => {
+    if (!hasWritable) setBulkOpen(false);
+  }, [hasWritable]);
+  const bulkDialog = {
+    open: bulkOpen && hasWritable,
+    count: bulk.writable.length,
+    skipped: bulk.skipped,
+    tags: bulk.tags,
+    suggestions: tagSuggestions,
+    onAdd: (tag: string) => changeTags(bulkIds, { tagsAdd: [tag] }),
+    onRemove: (tag: string) => changeTags(bulkIds, { tagsRemove: [tag] }),
+    onClose: () => setBulkOpen(false),
+  };
+
+  return { canEditTags, changeTags, tagSuggestions, openBulk, bulkDialog };
 }
