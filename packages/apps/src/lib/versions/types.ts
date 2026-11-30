@@ -8,12 +8,12 @@
  */
 export type {
   FileVersion,
-  FileVersionBaseMissingError,
   FileVersionBlobCheckpoint,
   FileVersionCheckpoint,
   FileVersionCheckpointUploadRequest,
   FileVersionCheckpointUploadResponse,
   FileVersionCheckpointUploadResult,
+  FileVersionCollabSaveResponse,
   FileVersionCreateRequest,
   FileVersionDataResponse,
   FileVersionEditOp,
@@ -21,6 +21,7 @@ export type {
   FileVersionLabel,
   FileVersionList,
   FileVersionListResponse,
+  FileVersionRebaseError,
   FileVersionRestoreResponse,
   FileVersionRestoreResult,
   FileVersionScriptCheckpoint,
@@ -37,12 +38,35 @@ export const VERSION_HEADERS = {
   mergesCheckpoint: "X-Wgw-Merges-Checkpoint",
 } as const;
 
+/**
+ * Response headers of `GET /files/collaboration` (its body is the raw
+ * document). With the `versionId` and `contentSha256` of the PUT JSON
+ * (`FileVersionCollabSaveResponse`) they are the base of offline checkpoints.
+ * Absent until version recording is on (chunk A1).
+ */
+export const VERSION_RESPONSE_HEADERS = {
+  versionId: "X-Wgw-Version-Id",
+  contentSha256: "X-Wgw-Content-Sha256",
+} as const;
+
 /** Machine codes (`code` in the error body) of the version routes and the collab PUT. */
 export type VersionErrorCode =
   /** 409 on checkpoint upload: the base was thinned or adopted away (body has `headVersionId`). */
   | "base_missing"
+  /** 409 on checkpoint upload: the base's content is not `baseSha256` (body has `headVersionId`). */
+  | "base_changed"
   /** 422 on checkpoint upload: a rebuilt checkpoint does not match its sha256; nothing stored. */
   | "checkpoint_mismatch"
+  /** 422 on checkpoint upload: more than `CHECKPOINT_MAX_PER_REQUEST` checkpoints. */
+  | "too_many_checkpoints"
+  /** 422 on checkpoint upload: a `blobId` not the caller's, too large, or not UTF-8 text. */
+  | "checkpoint_blob_invalid"
+  /** 422 on checkpoint upload: applying a script passes `MAX_DIFF_BYTES`. */
+  | "checkpoint_too_large"
+  /** 413 on checkpoint upload: body over `CHECKPOINT_MAX_BODY_BYTES`. */
+  | "payload_too_large"
+  /** 429 on version writes: over the `wgw-versions-write` limit (30 per minute per principal). */
+  | "rate_limited"
   /** 422 on collab PUT: `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names another document's version. */
   | "version_not_in_file"
   /** 409 on content or restore: the stored version does not rebuild to its sha256. */
@@ -67,8 +91,12 @@ export const VERSION_LIMITS = {
   DIFF_BUDGET_MS: 2000,
   /** Content larger than this (either side) is never diffed: keyframe. */
   MAX_DIFF_BYTES: 8 * 1024 * 1024,
-  /** Largest JSON body of one checkpoint upload batch. */
+  /** Largest JSON body the client sends in one checkpoint upload batch. */
   CHECKPOINT_BATCH_BYTES: 1024 * 1024,
+  /** The server refuses a checkpoint upload body over this (413), before parsing. */
+  CHECKPOINT_MAX_BODY_BYTES: 2 * 1024 * 1024,
+  /** The server refuses more checkpoints than this in one request (422). */
+  CHECKPOINT_MAX_PER_REQUEST: 200,
   /** Offline files cache version contents this many days back. */
   HISTORY_CACHE_DAYS: 30,
   /** Entries kept in the `collab-restores` array. */

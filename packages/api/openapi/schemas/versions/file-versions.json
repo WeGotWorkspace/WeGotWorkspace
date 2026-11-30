@@ -413,10 +413,11 @@
   },
   "FileVersionCheckpointUploadRequest": {
     "type": "object",
-    "description": "One batch of offline checkpoints, in order, at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The next batch's `baseVersionId` is the last version id this batch returned.",
+    "description": "Offline checkpoints, in order. The server refuses a body over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`) before parsing it and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`.",
     "required": [
       "nodeId",
       "baseVersionId",
+      "baseSha256",
       "checkpoints"
     ],
     "properties": {
@@ -428,12 +429,26 @@
         "type": "string",
         "description": "The version the first checkpoint's script applies to."
       },
+      "baseSha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "sha256 of the base content the first checkpoint's script applies to. When the base version's content differs (an open head that other peers changed and the upload sealed), the request fails with 409 `base_changed`."
+      },
+      "mergedInto": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+        "description": "The version of a collab save that already merged these offline edits without `X-Wgw-Merges-Checkpoint` (the save never waits on the upload). The server sets the merge link on it when it belongs to this document and has no merge link yet; otherwise the link is skipped and logged."
+      },
       "checkpoints": {
         "type": "array",
         "minItems": 1,
         "items": {
           "$ref": "#/components/schemas/FileVersionCheckpoint"
-        }
+        },
+        "maxItems": 200
       }
     },
     "additionalProperties": false
@@ -466,9 +481,9 @@
     },
     "additionalProperties": false
   },
-  "FileVersionBaseMissingError": {
+  "FileVersionRebaseError": {
     "type": "object",
-    "description": "409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once.",
+    "description": "409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once.",
     "required": [
       "error",
       "code",
@@ -480,12 +495,43 @@
       },
       "code": {
         "type": "string",
-        "const": "base_missing"
+        "enum": [
+          "base_missing",
+          "base_changed"
+        ]
       },
       "headVersionId": {
         "type": "string",
         "description": "The current sealed head of the document."
       }
     }
+  },
+  "FileVersionCollabSaveResponse": {
+    "type": "object",
+    "description": "Body of a successful `PUT /files/collaboration`.",
+    "required": [
+      "ok"
+    ],
+    "properties": {
+      "ok": {
+        "type": "boolean"
+      },
+      "versionId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The document's current version after this save: the open head, or the newest sealed version when no head is open. The browser keeps it with `contentSha256` as the base for offline checkpoints. Sent once version recording is on (Epic #2399 chunk A1); null for a file that is not versioned."
+      },
+      "contentSha256": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`."
+      }
+    },
+    "additionalProperties": false
   }
 }

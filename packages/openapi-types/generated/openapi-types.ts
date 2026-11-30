@@ -2381,6 +2381,10 @@ export interface paths {
                         "X-Wgw-External-Write"?: string;
                         /** @description Present with value `markdown` on `?format=yjs&fallback=markdown` when there is no Yjs sidecar. The body is then the markdown (`text/markdown`) and the ETag is the markdown tag, not a sidecar tag. */
                         "X-Wgw-Collab-Fallback"?: string;
+                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                        "X-Wgw-Version-Id"?: string;
+                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                        "X-Wgw-Content-Sha256"?: string;
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -2395,6 +2399,10 @@ export interface paths {
                 /** @description Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag. */
                 304: {
                     headers: {
+                        /** @description Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned. */
+                        "X-Wgw-Version-Id"?: string;
+                        /** @description Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`. */
+                        "X-Wgw-Content-Sha256"?: string;
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -2453,7 +2461,9 @@ export interface paths {
                         ETag?: string;
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["FileVersionCollabSaveResponse"];
+                    };
                 };
                 /** @description Malformed body or `node` */
                 400: {
@@ -11226,6 +11236,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -11245,7 +11264,7 @@ export interface paths {
         put?: never;
         /**
          * Upload offline checkpoints
-         * @description Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
+         * @description Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. A collab save never waits on this upload: when the offline edits were saved first, a later upload names that save in `mergedInto`. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.
          */
         post: {
             parameters: {
@@ -11287,16 +11306,16 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). Nothing is stored. The body names the current sealed head. */
+                /** @description `base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head. */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["FileVersionBaseMissingError"];
+                        "application/json": components["schemas"]["FileVersionRebaseError"];
                     };
                 };
-                /** @description `payload_too_large`: the batch is over the request limit. Batches stay at or under 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`); send a large checkpoint as `blobId`. */
+                /** @description `payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`. */
                 413: {
                     headers: {
                         [name: string]: unknown;
@@ -11305,8 +11324,17 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. The whole request is refused and nothing is stored. */
+                /** @description Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`. */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11374,6 +11402,15 @@ export interface paths {
                 };
                 /** @description Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399). */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11509,6 +11546,15 @@ export interface paths {
                 };
                 /** @description `version_corrupt`: the version does not rebuild to its sha256. Nothing is written. */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`. */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -16048,11 +16094,15 @@ export interface components {
         };
         /** @description One offline checkpoint. Its content is the previous checkpoint's content (the base version's for the first) with `script` applied, or the uploaded blob `blobId` when the script alone would not fit in a batch. Send exactly one of `script` and `blobId`. */
         FileVersionCheckpoint: components["schemas"]["FileVersionScriptCheckpoint"] | components["schemas"]["FileVersionBlobCheckpoint"];
-        /** @description One batch of offline checkpoints, in order, at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The next batch's `baseVersionId` is the last version id this batch returned. */
+        /** @description Offline checkpoints, in order. The server refuses a body over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`) before parsing it and more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`); the client sends batches of at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The first batch's base is the stored offline base (the `versionId` and `contentSha256` of the last collab GET or PUT); each later batch's base is the last version the batch before it returned, with that checkpoint's `sha256`. */
         FileVersionCheckpointUploadRequest: {
             nodeId: string;
             /** @description The version the first checkpoint's script applies to. */
             baseVersionId: string;
+            /** @description sha256 of the base content the first checkpoint's script applies to. When the base version's content differs (an open head that other peers changed and the upload sealed), the request fails with 409 `base_changed`. */
+            baseSha256: string;
+            /** @description The version of a collab save that already merged these offline edits without `X-Wgw-Merges-Checkpoint` (the save never waits on the upload). The server sets the merge link on it when it belongs to this document and has no merge link yet; otherwise the link is skipped and logged. */
+            mergedInto?: string | null;
             checkpoints: components["schemas"]["FileVersionCheckpoint"][];
         };
         FileVersionCheckpointUploadResult: {
@@ -16096,6 +16146,22 @@ export interface components {
             sha256: string;
             /** @description Blob from the chunked upload (`jmap/upload`) holding the full text. */
             blobId: string;
+        };
+        /** @description 409 on checkpoint upload. `base_missing`: the base version was thinned or adopted away. `base_changed`: the base version's content is not `baseSha256`. Nothing is stored. Fetch `headVersionId`'s content, replay the checkpoints from the stored base, diff the first one against that content, and retry once. */
+        FileVersionRebaseError: {
+            error: string;
+            /** @enum {string} */
+            code: "base_missing" | "base_changed";
+            /** @description The current sealed head of the document. */
+            headVersionId: string;
+        };
+        /** @description Body of a successful `PUT /files/collaboration`. */
+        FileVersionCollabSaveResponse: {
+            ok: boolean;
+            /** @description The document's current version after this save: the open head, or the newest sealed version when no head is open. The browser keeps it with `contentSha256` as the base for offline checkpoints. Sent once version recording is on (Epic #2399 chunk A1); null for a file that is not versioned. */
+            versionId?: string | null;
+            /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
+            contentSha256?: string | null;
         };
     };
     responses: {
