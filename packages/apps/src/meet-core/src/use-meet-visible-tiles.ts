@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
   MEET_VISIBLE_TILES_TUNING,
@@ -13,8 +13,12 @@ import {
 
 /** Device class of the call stage, from its own width (a side column on a laptop counts as a phone). */
 export function useMeetStageDeviceClass(element: HTMLElement | null): MeetDeviceClass {
-  const [deviceClass, setDeviceClass] = useState<MeetDeviceClass>("desktop");
-  useEffect(() => {
+  // Start from the window, never wider than the stage, so a phone does not
+  // mount (and resume) every remote tile before the first measurement.
+  const [deviceClass, setDeviceClass] = useState<MeetDeviceClass>(() =>
+    typeof window === "undefined" ? "desktop" : meetDeviceClassForWidth(window.innerWidth),
+  );
+  useLayoutEffect(() => {
     if (!element) return;
     const measure = () => {
       const width = element.getBoundingClientRect().width;
