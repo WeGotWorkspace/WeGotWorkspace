@@ -72,6 +72,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
           if (meetMessage) onReply(meetMessage);
         }}
         authorPresence={authorPresence}
+        inlineThread={inlineThread}
         editingMessageId={editingMessageId}
         editComposer={(message) => (
           <ChatComposer
