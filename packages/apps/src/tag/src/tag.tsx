@@ -299,6 +299,14 @@ function TagAddField({
       setHighlight((index) => (index - 1 + options.length) % options.length);
       return;
     }
+    // Tab confirms what is typed, like Enter, and keeps the caret for the next tag; with an
+    // empty field it moves on as usual. The suggestions are never tab stops.
+    if (event.key === "Tab" && !event.shiftKey && query.trim()) {
+      event.preventDefault();
+      if (activeOption) commit(activeOption.itemId);
+      else if (allowCreate) commit(query.trim());
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       if (activeOption) {
@@ -361,6 +369,7 @@ function TagAddField({
                       type="button"
                       id={`${listId}-${option.id}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={active}
                       className={cn(
                         "tag-group__suggestion",

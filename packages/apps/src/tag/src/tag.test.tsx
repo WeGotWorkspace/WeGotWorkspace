@@ -300,3 +300,33 @@ describe("TagGroup inline add", () => {
     expect(onRemoveTag).toHaveBeenCalledWith("group-friends");
   });
 });
+
+describe("TagGroup Tab (#2402)", () => {
+  beforeEach(() => {
+    cleanup();
+  });
+
+  it("confirms the typed tag like Enter and keeps the field for the next one", () => {
+    const onAddTag = vi.fn();
+    renderTagGroup(<TagGroup tags={[]} readonly={false} onAddTag={onAddTag} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add tag" }));
+    const input = screen.getByRole("combobox", { name: "Add tag" });
+    fireEvent.change(input, { target: { value: "wou" } });
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(onAddTag).toHaveBeenCalledWith("wou");
+    expect(screen.getByRole("combobox", { name: "Add tag" })).not.toBeNull();
+  });
+
+  it("leaves Tab alone when nothing is typed, and suggestions are not tab stops", () => {
+    const onAddTag = vi.fn();
+    renderTagGroup(
+      <TagGroup tags={[]} readonly={false} suggestions={["alpha"]} onAddTag={onAddTag} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add tag" }));
+    const input = screen.getByRole("combobox", { name: "Add tag" });
+    expect(fireEvent.keyDown(input, { key: "Tab" })).toBe(true);
+    expect(onAddTag).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "al" } });
+    expect(screen.getByRole("option", { name: "alpha" }).getAttribute("tabindex")).toBe("-1");
+  });
+});
