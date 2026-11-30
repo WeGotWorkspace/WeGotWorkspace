@@ -34,6 +34,9 @@ import {
 } from "@/docs-core/src/docs-home-workspace-model";
 import { DocsHomePane } from "@/docs-core/src/docs-home-pane";
 import { DocsHomeModals } from "@/docs-core/src/docs-home-modals";
+import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
+import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
+import { driveLabels } from "@/drive-core/src/drive-labels";
 import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
 import { docsHomeEmptyIcon } from "@/docs-core/src/docs-home-empty-icon";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
@@ -403,6 +406,12 @@ export function DocsHomeWorkspace({
     dialogSurfaceClassName: "docs-dialog-surface",
   });
 
+  const tagEditor = useDocsTagEditor({
+    operations: paneOperations,
+    files,
+    inTrash: isTrashView,
+  });
+
   const importWordFile = useImportWordFile({
     enabled: kind.wordImport && Boolean(onCreateDocument) && !wgwIsGuestSession(),
     onOpenDocsFile: onOpenFile,
@@ -489,7 +498,10 @@ export function DocsHomeWorkspace({
             onUndoQueuedAction={actions.undoLatest}
             shareOperations={shareOperations}
             username={username}
-            extraFileActions={saveAsMarkdown.actionsFor}
+            extraFileActions={(file) => [
+              ...saveAsMarkdown.actionsFor(file),
+              ...tagEditor.actionsFor(file),
+            ]}
           />
         }
       />
@@ -505,6 +517,19 @@ export function DocsHomeWorkspace({
         importLabels={fileImport?.dialogLabels}
       />
       {saveAsMarkdown.dialogs}
+      <TagEditDialog
+        {...tagEditor.dialog}
+        labels={{
+          title: driveLabels.detailTags,
+          description: driveLabels.tagsDialogDescription,
+          done: driveLabels.tagsDialogDone,
+          add: driveLabels.tagAdd,
+          addAria: driveLabels.tagAddAria,
+          removeAria: driveLabels.tagRemoveAria,
+          rejectHint: driveLabels.tagRejectHint,
+        }}
+        surfaceClassName="docs-dialog-surface"
+      />
       {importWordFile.dialogs}
       {fileImport?.picker(createDialog.handleImportWordFiles)}
       {fileImport?.dialogs}

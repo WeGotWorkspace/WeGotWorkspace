@@ -172,6 +172,9 @@ export const driveLabels = {
   detailTags: "Tags",
   /** Details panel metadata row: where the item lives (drive or folder). */
   detailLocation: "Location",
+  /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */
+  tagsDialogDescription: "Add or remove tags. Changes are saved as you make them.",
+  tagsDialogDone: "Done",
   tagAdd: "New tag",
   tagAddAria: "Add a tag",
   tagRemoveAria: (label: string) => `Remove tag ${label}`,
