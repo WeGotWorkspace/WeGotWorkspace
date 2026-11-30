@@ -43,3 +43,16 @@ The `.ics` files are CRLF byte for byte (`.gitattributes` keeps git from convert
 - **Text::JSCalendar** ([GitHub fastmail/Text-JSCalendar](https://github.com/fastmail/Text-JSCalendar)) — iCalendar golden `.ics` files
 
 WGW keeps its 27 contact golden pairs as primary strict goldens; external fixtures extend coverage per [#160](https://github.com/WeGotWorkspace/wegotworkspace/issues/160) (parent [#137](https://github.com/WeGotWorkspace/wegotworkspace/issues/137)).
+
+## Versions
+
+| File | Source | License | Assertion style |
+|------|--------|---------|-----------------|
+| `versions/line-diff-vectors.json` | WGW-authored conformance vectors for the version history edit script (Epic #2399, spec § Edit script format). Scripts are the output of the store spike's `LineDiff` (`spike/version-history-store` 7d177a6f5) with the spec's line split | Project | PHPUnit (`LineDiffVectorsTest`) and Vitest (`src/lib/versions/line-diff.vectors.test.ts`) run the same file |
+
+Strings are the file content as UTF-8; JSON keeps CR, LF and U+2028 exact. `defaults` holds `maxEdits` (`DIFF_EDIT_CAP`), `maxDiffBytes` (`MAX_DIFF_BYTES`) and `budgetMs` (`DIFF_BUDGET_MS`); a vector may override `maxEdits` or `maxDiffBytes`.
+
+- **`diff`**: `diff(base, target)` must return exactly `script`, op for op, so the PHP and TS ports keep the same tie-breaking. `script: null` means no script: store a keyframe. That happens when the edit count (deleted plus inserted lines) of the shortest script is over `maxEdits`, or when the base or the target has more than `maxDiffBytes` bytes (then no diff runs). Applying `script` to `base` must give content whose sha256 is `sha256`.
+- **`apply`**: `valid: true` vectors must apply to content with that `sha256`; `valid: false` vectors must be refused. A valid script has `v: 1`; ops `k`/`d` with a positive integer count, `i` with at least one non-empty line; no two adjacent ops of one type; LF only at the end of a line; only the last line of the result without LF; and it consumes every base line. A diff puts `d` before `i` in one hunk, but an applier also accepts `i` before `d`.
+
+Change a vector only on purpose, and in both implementations at once.

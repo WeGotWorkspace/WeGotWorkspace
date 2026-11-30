@@ -1,0 +1,491 @@
+{
+  "FileVersionLabel": {
+    "type": "string",
+    "description": "Why a version exists, when that is not an ordinary save (Epic #2399). `genesis`: the content before the first recorded write. `before_overwrite`: sealed before an outside write (WebDAV PUT, JMAP FileNode/set, MCP, replace on exists, save swap). `before_restore`: sealed before a restore. `restored_from`: the result of a restore (see `restoredFrom`). `offline`: an offline checkpoint. `after_gap`: the first version after content that was not recorded.",
+    "enum": [
+      "genesis",
+      "before_overwrite",
+      "before_restore",
+      "restored_from",
+      "offline",
+      "after_gap"
+    ]
+  },
+  "FileVersion": {
+    "type": "object",
+    "description": "One recorded state of a file's text. The open head (the newest version, still updated by writes) has `sealedAt: null`; its content is the current file, and the UI lists it as \"Current\".",
+    "required": [
+      "versionId",
+      "parentVersionIds",
+      "effectiveTime",
+      "sealedAt",
+      "clientTime",
+      "savedBy",
+      "editedBy",
+      "name",
+      "label",
+      "restoredFrom",
+      "sizeBytes",
+      "gapAfter"
+    ],
+    "properties": {
+      "versionId": {
+        "type": "string",
+        "description": "Public version id (ULID, 26 characters).",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "parentVersionIds": {
+        "type": "array",
+        "description": "The version this one was made from, then the offline branch tip it merged, when there is one. Empty for `genesis`.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 2
+      },
+      "effectiveTime": {
+        "type": "string",
+        "format": "date-time",
+        "description": "The time the list is ordered by (newest first): `clientTime` clamped between the base version's time and the upload time when present, otherwise `sealedAt`, and the last write time for the open head."
+      },
+      "sealedAt": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "When the version was sealed. Null for the open head."
+      },
+      "clientTime": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time",
+        "description": "Offline checkpoint time as the device reported it. Null for versions made on the server."
+      },
+      "savedBy": {
+        "type": "array",
+        "description": "Display names of the principals whose writes are in this version. Trusted. Empty when unknown (genesis, writes without a principal): the UI shows \"Unknown\".",
+        "items": {
+          "type": "string"
+        }
+      },
+      "editedBy": {
+        "type": "array",
+        "description": "Display names of the people whose edits a collab save carried (`X-Wgw-Editors`, filtered to editors). A display hint supplied by a client, not an audit value. Empty when not sent: the UI then shows `savedBy`.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "User-given name. A named version is never thinned.",
+        "maxLength": 200
+      },
+      "label": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FileVersionLabel"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "restoredFrom": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "With label `restored_from`: the version that was restored. Null otherwise."
+      },
+      "sizeBytes": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Size of the full content in bytes."
+      },
+      "gapAfter": {
+        "type": "boolean",
+        "description": "Changes after this version were not recorded (a recording failure). The UI shows \"Some changes between <time> and <time> were not recorded\"."
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionList": {
+    "type": "object",
+    "required": [
+      "versions",
+      "nextBefore"
+    ],
+    "properties": {
+      "versions": {
+        "type": "array",
+        "description": "Newest `effectiveTime` first. The open head, when there is one, is first on the first page.",
+        "items": {
+          "$ref": "#/components/schemas/FileVersion"
+        }
+      },
+      "nextBefore": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Opaque cursor for the next (older) page, to pass as `before`. Null on the last page."
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionListResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "$ref": "#/components/schemas/FileVersionList"
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionDataResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "$ref": "#/components/schemas/FileVersion"
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionCreateRequest": {
+    "type": "object",
+    "description": "Save a named version: seals the head under this name.",
+    "required": [
+      "nodeId",
+      "name"
+    ],
+    "properties": {
+      "nodeId": {
+        "type": "string",
+        "pattern": "^fn-[0-9a-f]{32}$",
+        "description": "FileNode id of the document."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionUpdateRequest": {
+    "type": "object",
+    "required": [
+      "name"
+    ],
+    "properties": {
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "The new name, or null to clear it."
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionRestoreResult": {
+    "type": "object",
+    "required": [
+      "restored",
+      "beforeRestoreVersionId"
+    ],
+    "properties": {
+      "restored": {
+        "$ref": "#/components/schemas/FileVersion",
+        "description": "The new version with label `restored_from`."
+      },
+      "beforeRestoreVersionId": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The `before_restore` version sealed just before the restore, so the person can go back in one click. Null when the content already matched a sealed version and nothing new was sealed."
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionRestoreResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "$ref": "#/components/schemas/FileVersionRestoreResult"
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionEditOp": {
+    "description": "One op of an edit script: `[\"k\", n]` keeps n base lines, `[\"d\", n]` deletes n base lines, `[\"i\", [line, …]]` inserts lines with their terminators. Lines split after every LF and keep it; CR is part of the line; only the last line of a file may lack LF.",
+    "oneOf": [
+      {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "const": "k"
+          },
+          {
+            "type": "integer",
+            "minimum": 1
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "const": "d"
+          },
+          {
+            "type": "integer",
+            "minimum": 1
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "const": "i"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    ]
+  },
+  "FileVersionEditScript": {
+    "type": "object",
+    "description": "Line edit script (spec § Edit script format), shared by the PHP and TS `LineDiff`. Applying the ops in order must consume every base line; adjacent ops never have the same type. Conformance vectors: `packages/api/tests/fixtures/versions/line-diff-vectors.json`.",
+    "required": [
+      "v",
+      "ops"
+    ],
+    "properties": {
+      "v": {
+        "type": "integer",
+        "const": 1
+      },
+      "ops": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/FileVersionEditOp"
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionCheckpoint": {
+    "description": "One offline checkpoint. Its content is the previous checkpoint's content (the base version's for the first) with `script` applied, or the uploaded blob `blobId` when the script alone would not fit in a batch. Send exactly one of `script` and `blobId`.",
+    "oneOf": [
+      {
+        "$ref": "#/components/schemas/FileVersionScriptCheckpoint"
+      },
+      {
+        "$ref": "#/components/schemas/FileVersionBlobCheckpoint"
+      }
+    ]
+  },
+  "FileVersionScriptCheckpoint": {
+    "type": "object",
+    "description": "A checkpoint sent as a script from the previous checkpoint (the base version for the first).",
+    "required": [
+      "checkpointId",
+      "clientTime",
+      "sha256",
+      "script"
+    ],
+    "properties": {
+      "checkpointId": {
+        "type": "string",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+        "description": "ULID made by the device. A checkpoint id already stored for this node returns that version unchanged, so retries are safe."
+      },
+      "clientTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "restoredFrom": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Set on an offline restore: the version that was restored. The checkpoint is stored with label `restored_from`."
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "sha256 of the checkpoint's full content."
+      },
+      "script": {
+        "$ref": "#/components/schemas/FileVersionEditScript"
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionBlobCheckpoint": {
+    "type": "object",
+    "description": "A checkpoint whose script alone is over the batch limit: its full text goes through the chunked upload (`jmap/upload`) and the server reads the blob.",
+    "required": [
+      "checkpointId",
+      "clientTime",
+      "sha256",
+      "blobId"
+    ],
+    "properties": {
+      "checkpointId": {
+        "type": "string",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+        "description": "ULID made by the device. A checkpoint id already stored for this node returns that version unchanged, so retries are safe."
+      },
+      "clientTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "restoredFrom": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Set on an offline restore: the version that was restored. The checkpoint is stored with label `restored_from`."
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "sha256 of the checkpoint's full content."
+      },
+      "blobId": {
+        "type": "string",
+        "description": "Blob from the chunked upload (`jmap/upload`) holding the full text."
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionCheckpointUploadRequest": {
+    "type": "object",
+    "description": "One batch of offline checkpoints, in order, at most 1 MiB of JSON (`CHECKPOINT_BATCH_BYTES`). The next batch's `baseVersionId` is the last version id this batch returned.",
+    "required": [
+      "nodeId",
+      "baseVersionId",
+      "checkpoints"
+    ],
+    "properties": {
+      "nodeId": {
+        "type": "string",
+        "pattern": "^fn-[0-9a-f]{32}$"
+      },
+      "baseVersionId": {
+        "type": "string",
+        "description": "The version the first checkpoint's script applies to."
+      },
+      "checkpoints": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/components/schemas/FileVersionCheckpoint"
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionCheckpointUploadResult": {
+    "type": "object",
+    "required": [
+      "versionIds"
+    ],
+    "properties": {
+      "versionIds": {
+        "type": "array",
+        "description": "The stored version id of each checkpoint, in request order. Send the last one in `X-Wgw-Merges-Checkpoint` on the next collab save.",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionCheckpointUploadResponse": {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "$ref": "#/components/schemas/FileVersionCheckpointUploadResult"
+      }
+    },
+    "additionalProperties": false
+  },
+  "FileVersionBaseMissingError": {
+    "type": "object",
+    "description": "409 `base_missing`: the base version was thinned or adopted away. Replay the checkpoints from the stored base, diff the first one against `headVersionId`'s content, and retry once.",
+    "required": [
+      "error",
+      "code",
+      "headVersionId"
+    ],
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "code": {
+        "type": "string",
+        "const": "base_missing"
+      },
+      "headVersionId": {
+        "type": "string",
+        "description": "The current sealed head of the document."
+      }
+    }
+  }
+}

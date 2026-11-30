@@ -216,6 +216,7 @@ final class OwnershipRegistry
             'chunk-g-drive' => self::pendingDrive(),
             'chunk-h-account' => self::pendingAccount(),
             'chunk-p-public' => self::pendingPublic(),
+            'chunk-a2-rest-checkpoints' => self::pendingVersionHistory(),
         ] as $chunk => $operations) {
             foreach ($operations as $operation) {
                 $pending[$operation] = $chunk;
@@ -240,6 +241,8 @@ final class OwnershipRegistry
             'chunk-g-drive',
             'chunk-h-account',
             'chunk-p-public',
+            // Epic #2399 (.agents/specs/2399-version-history/plan.md).
+            'chunk-a2-rest-checkpoints',
         ];
     }
 
@@ -323,6 +326,24 @@ final class OwnershipRegistry
     private static function pendingPublic(): array
     {
         return [
+        ];
+    }
+
+    /**
+     * Version history routes: 501 stubs from chunk 0 until chunk A2 adds
+     * ownership rows (editors only; viewers and guests get 404).
+     *
+     * @return list<string>
+     */
+    private static function pendingVersionHistory(): array
+    {
+        return [
+            'GET /files/versions',
+            'POST /files/versions',
+            'POST /files/versions/checkpoints',
+            'PATCH /files/versions/{versionId}',
+            'GET /files/versions/{versionId}/content',
+            'POST /files/versions/{versionId}/restore',
         ];
     }
 }

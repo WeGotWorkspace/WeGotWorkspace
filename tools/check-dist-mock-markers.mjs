@@ -42,6 +42,10 @@ export const MOCK_MARKERS = [
   { marker: "Alan Turing", source: "lib/api/mock/meet-chat-fixtures.ts" },
   { marker: "Bindery Workshop", source: "lib/api/mock/settings-bootstrap.ts" },
   { marker: "Default inbox task", source: "lib/api/mock/tasks-bootstrap.ts" },
+  {
+    marker: "Sent to client (demo)",
+    source: "lib/api/mock/file-versions-fixtures.ts",
+  },
 ];
 
 /** Markers whose source module no longer contains them (the list needs an update). */
