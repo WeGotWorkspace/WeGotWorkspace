@@ -982,12 +982,6 @@ describe("useDocsCollabJoin stored state that does not hold the served text", ()
   });
 });
 
-/**
- * The text-fields shape (#2208): a title and a plain description, joined
- * through the same session. The server answers `GET …/text` as JSON with
- * `title`, `description` and `objectEtag`, and `?format=yjs` with the state
- * or `204`.
- */
 describe("useDocsCollabJoin a seed that throws", () => {
   it("leaves the doc empty, raises no rejection and exposes the error", async () => {
     registerCollabDocumentShape({
@@ -1032,6 +1026,12 @@ describe("useDocsCollabJoin a seed that throws", () => {
   });
 });
 
+/**
+ * The text-fields shape (#2208): a title and a plain description, joined
+ * through the same session. The server answers `GET …/text` as JSON with
+ * `title`, `description` and `objectEtag`, and `?format=yjs` with the state
+ * or `204`.
+ */
 describe("useDocsCollabJoin text-fields shape", () => {
   type Served = { state: Uint8Array | null; flag?: boolean; title: string; description: string };
 
