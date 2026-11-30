@@ -10,7 +10,8 @@ import {
   resetPushHeartbeatPeersForTests,
 } from "@/lib/rtc/session/push-heartbeat-peers";
 import type { RoomDoorbell } from "@/lib/rtc/session/room-doorbell";
-import { MEET_RTC_POLL_INTERVALS } from "@/lib/rtc/types";
+import { LANE_DIAL_MS, RosterPeerClock } from "@/lib/rtc/session/roster-peer-clock";
+import { MEET_RTC_POLL_INTERVALS, type RtcLinkState } from "@/lib/rtc/types";
 
 function stableMeetCadence(): MeshPollCadenceSnapshot {
   return {
@@ -316,5 +317,47 @@ describe("MeshPollLoop Meet call lane signals (#2419)", () => {
     dialling.loop.schedule(false);
     dialling.loop.stop();
     expect(signals()).toEqual(["negotiating"]);
+  });
+
+  it("closes the lane for a dial that failed or went stale, and reopens it for a fresh one (#2460)", () => {
+    let now = 0;
+    const clock = new RosterPeerClock(() => now);
+    let state: RtcLinkState | null = null;
+    let peers = [{ id: "ghost", name: "Ghost" }];
+    const cadence = (): MeshPollCadenceSnapshot => ({
+      ...stableMeetCadence(),
+      channel: "collab",
+      roomPeers: peers,
+      linkStateOf: () => state,
+      isDialing: (id, linked) => clock.isDialing(id, linked),
+      isFreshDial: (id, linked, s) => clock.isFreshDial(id, linked, s),
+    });
+    clock.noteRoster(["ghost"]);
+    const { loop } = createLoop({ cadence });
+    const lanePolls = () => signals().filter((signal) => signal === "negotiating").length;
+    // Past the client's repeat throttle, so each poll decides on its own.
+    const poll = () => {
+      vi.setSystemTime(Date.now() + 3_000);
+      loop.schedule(false);
+    };
+
+    poll();
+    expect(lanePolls()).toBe(1);
+    state = "failed";
+    poll();
+    expect(lanePolls()).toBe(1);
+    state = null;
+    now = LANE_DIAL_MS;
+    poll();
+    expect(lanePolls()).toBe(1);
+
+    peers = [
+      { id: "ghost", name: "Ghost" },
+      { id: "bea", name: "Bea" },
+    ];
+    clock.noteRoster(["ghost", "bea"]);
+    poll();
+    expect(lanePolls()).toBe(2);
+    loop.stop();
   });
 });

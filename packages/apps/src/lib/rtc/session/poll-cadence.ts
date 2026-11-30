@@ -41,6 +41,11 @@ export type MeshPollCadenceSnapshot = {
    * poll (`RosterPeerClock`). Without it every unlinked peer counts as dialling.
    */
   isDialing?: (peerId: string, linkedNow: boolean) => boolean;
+  /**
+   * True while an unlinked peer is a fresh dial that may ride the signaling lane
+   * (`RosterPeerClock.isFreshDial`, #2460). Without it the lane follows `isDialing`.
+   */
+  isFreshDial?: (peerId: string, linkedNow: boolean, state: RtcLinkState | null) => boolean;
   /** A collab peer linked through another channel (collab reuse over the presence mesh). */
   linkedElsewhere?: (peerId: string) => boolean;
   /** The push doorbell is connected (`room-doorbell.ts`): newcomers ring instead of being polled for. */
@@ -74,6 +79,18 @@ export function isAnyPeerConnecting(snapshot: MeshPollCadenceSnapshot): boolean 
     const linked = isCollabPeerLinked(snapshot, peer.id);
     return snapshot.isDialing ? snapshot.isDialing(peer.id, linked) : !linked;
   });
+}
+
+/**
+ * A rostered peer is a fresh dial: not linked, not failed, and new enough for the
+ * signaling lane. A stale or failed peer keeps the fast cadence but not the lane (#2460).
+ */
+export function isAnyPeerFreshDial(snapshot: MeshPollCadenceSnapshot): boolean {
+  const isFreshDial = snapshot.isFreshDial;
+  if (!isFreshDial) return isAnyPeerConnecting(snapshot);
+  return snapshot.roomPeers.some((peer) =>
+    isFreshDial(peer.id, isCollabPeerLinked(snapshot, peer.id), snapshot.linkStateOf(peer.id)),
+  );
 }
 
 function isCollabPeerLinked(snapshot: MeshPollCadenceSnapshot, peerId: string): boolean {
