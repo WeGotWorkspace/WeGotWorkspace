@@ -1,0 +1,164 @@
+# Rich previews for outside links in Meet chat
+
+Derived from [spec.md](./spec.md). Three build chunks and one verify chunk.
+
+## Goal
+
+When someone pastes an outside link in Meet chat, the server fetches the page once, safely. It keeps plain text and a locally stored copy of the image, and embeds a server-issued snapshot in the message. Readers never contact the outside site. Details are in [spec.md](./spec.md).
+
+## Budget
+
+**Draws from:**
+
+- The traffic budget: at most one extra API request per paste, rate-limited to 10 a minute per user.
+- The `wgw_data` disk: up to 1 GB of cached images.
+
+**Displaces:** nothing. The composer does no extra work when nobody pastes a link.
+
+## Non-goals
+
+- The same list as [spec.md](./spec.md#non-goals): no typed or edited links, no other comment threads, no image re-encoding, no embeds, no guest previews, no per-user setting.
+
+## What exists
+
+- Chat already renders preview cards. Internal Docs and Drive links get a thumbnail; external links get text only. `path: packages/apps/src/chat-ui/src/chat-link-preview.tsx:49`
+- The preview model already has `url`, `kind: "external"`, `title`, `description` and `siteName`, but no image. `path: packages/apps/src/lib/models/chat-types.ts:24`
+- The live wire mapper always returns `previews: []`. `path: packages/apps/src/lib/api/wgw/meet-chat.ts:154`
+- The #701 spec lists the outside unfurl as a non-goal. `path: .agents/specs/701-meet-chat-backend/spec.md:80`
+- Message create already normalizes extra metadata (mentions) and writes it to the journal. `path: packages/api/app/Services/Chat/ChatMessageRepository.php:187`
+- Mentions are stored as `X-WGW-MENTIONS` JSON on the VJOURNAL; previews will follow the same pattern. `path: packages/api/app/Services/Chat/Conversion/ChatMessageJournalConverter.php:29`
+- An SSRF-safe fetcher already does the public-IP check, DNS pin, redirect re-check and capped sink. `path: packages/api/app/Services/Calendars/SsrfSafeIcsFetcher.php:99` and `path: packages/api/app/Services/Calendars/SsrfSafeIcsFetcher.php:170`
+- The public-IP check is shared. `path: packages/api/app/Support/Net/PublicIp.php:9`
+- The data disk exists. `path: packages/api/config/filesystems.php:19`
+- Docker images do not install GD. `path: docker/apache/Dockerfile:16`
+- Admin settings keys live in one class. `path: packages/api/app/Services/Settings/SettingKeys.php:9`
+- Named API rate limiters live in one class. `path: packages/api/app/Http/RateLimiting/WgwApiRateLimiters.php:32`
+
+## Considered
+
+- **Fetch in the reader's browser.** Rejected: CORS blocks it, and every reader would leak their IP to the outside site.
+- **Fetch in the sender's browser through a proxy.** Rejected: it needs the same server fetch anyway, and the client could forge a card.
+- **Fetch when the message is sent instead of on paste.** Rejected: the sender could not see or remove the card first.
+- **Hotlink `og:image`.** Rejected: it works as a tracking pixel. The user decided on 2026-11-30 to download images.
+- **Re-encode images with GD.** Rejected for v1: GD is missing in Docker and on many shared hosts. Checking magic bytes, serving with `nosniff` and a sandboxing CSP, and never accepting SVG covers the parser-confusion risk.
+- **A separate table for previews per message.** Rejected: `X-WGW-PREVIEWS` next to `X-WGW-MENTIONS` keeps one source of truth and works for JMAP and DAV.
+- **Trust previews sent by the client.** Rejected: only server-issued ids are accepted.
+- **Reuse `SsrfSafeIcsFetcher` as it is.** Rejected: its errors and size cap are ICS-specific. Chosen: move the guards into a shared `SsrfSafeHttpFetcher` and keep the ICS fetcher as a thin wrapper.
+
+## Affected packages
+
+- packages/api
+- packages/apps
+- .agents/specs/701-meet-chat-backend
+
+## Dependencies
+
+1. Chunk A lands first. It owns the OpenAPI contract for both endpoints and the `previews` / `previewIds` message fields.
+2. Chunks B and C start after A is merged and run in parallel.
+3. Chunk V runs after B and C.
+
+## Open decisions
+
+None — every choice for this work is made. The user chose to download images (2026-11-30). The admin switch defaults to on.
+
+## Invariants
+
+- **Chat messages without previews keep the same round trip.** A wrong change drops or rejects messages that carry no `previewIds`. Proof: `path: packages/api/tests/Feature/Chat/ChatMessagesTest.php` assertion `test_send_and_list_round_trip`.
+- **Create validation stays the same for existing fields.** A wrong change makes `previewIds` errors fail the whole message. Proof: `path: packages/api/tests/Feature/Chat/ChatMessagesTest.php` assertion `test_create_validation_matrix`.
+- **Every mutation still reaches the changes feed.** A wrong change leaves edits that only touch previews out of the feed. Proof: `path: packages/api/tests/Feature/Chat/ChatMessagesTest.php` assertion `test_every_mutation_surfaces_in_the_changes_feed`.
+- **The ICS subscribe fetch still refuses private hosts after the guards move.** A wrong change reopens SSRF on calendar subscriptions. Proof: `path: packages/api/tests/Unit/Calendars/SsrfSafeIcsFetcherTest.php` assertion `test_rejects_private_loopback_and_metadata_hosts`.
+- **The DNS pin survives the move.** A wrong change lets a second lookup rebind to a private IP. Proof: `path: packages/api/tests/Unit/Calendars/SsrfSafeIcsFetcherTest.php` assertion `test_pins_http_client_to_first_validated_ip_and_does_not_resolve_again`.
+- **The composer still sends when the preview request fails or never starts.** A wrong change blocks Send on a slow outside site. Proof: `path: packages/apps/src/chat-ui/src/chat-composer.test.tsx` assertion `still sends from the Send button`.
+- **After chunk A, main still works without B and C.** The endpoints exist and messages are unchanged. Proof: `cmd: pnpm test:api-done-gate`.
+- **After chunk B, old clients keep working.** Clients that ignore `previews` keep working. Proof: `cmd: pnpm test:apps-done-gate`.
+
+## Chunks
+
+### Chunk A: Fetch service and endpoints
+
+- **id:** `chunk-a-link-preview-api`
+- **Skill:** api, security
+- **Inputs:**
+  - The guards to extract. `path: packages/api/app/Services/Calendars/SsrfSafeIcsFetcher.php:170`
+  - The public-IP helper. `path: packages/api/app/Support/Net/PublicIp.php:9`
+  - The limiter class. `path: packages/api/app/Http/RateLimiting/WgwApiRateLimiters.php:32`
+  - The setting keys. `path: packages/api/app/Services/Settings/SettingKeys.php:9`
+- **Done when:**
+  - OpenAPI has `POST /link-previews` and `GET /link-previews/images/{imageId}`, and `WgwChatMessage.previews` / `previewIds`.
+  - `SsrfSafeHttpFetcher` is extracted, and the ICS fetcher uses it.
+  - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
+  - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table.
+  - The image endpoint sends the spec headers.
+  - The `link-previews` limiter allows 10 a minute.
+  - `SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` exists and the endpoint answers 404 when it is off.
+  - `wgw:link-previews:prune` handles the 180-day rule and the 1 GB cap, oldest first, and is scheduled daily.
+  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, and stripping control and bidi characters.
+  - The #701 spec non-goal line is replaced with a pointer to this spec.
+- **Verify with:** `cmd: pnpm test:api-done-gate` (locally `php packages/api/scripts/done-gate.php` when the 900 s timeout hits)
+- **Parallel with:** none
+
+### Chunk B: Previews on messages
+
+- **id:** `chunk-b-message-previews`
+- **Skill:** api
+- **Inputs:**
+  - The create path. `path: packages/api/app/Services/Chat/ChatMessageRepository.php:158`
+  - The journal converter properties. `path: packages/api/app/Services/Chat/Conversion/ChatMessageJournalConverter.php:29`
+- **Done when:**
+  - Create accepts `previewIds` (max 3) and resolves them only from the sender's issued cache.
+  - It drops any preview whose URL is not in the body, and writes `X-WGW-PREVIEWS`.
+  - Each embedded image's `last_used_at` is bumped.
+  - Edit keeps only the previews whose URL is still in the body.
+  - Delete clears the previews.
+  - `previews` appears on list, get, the changes feed and JMAP `ChatMessage/get`.
+  - Feature tests cover: a forged id, another user's id, an expired id, a URL not in the body, more than 3 ids, an edit that removes the URL, delete, and the JMAP shape.
+- **Verify with:** `cmd: pnpm test:api-done-gate`
+- **Parallel with:** `chunk-c-composer-previews`
+
+### Chunk C: Composer and card
+
+- **id:** `chunk-c-composer-previews`
+- **Skill:** apps-ui, storybook
+- **Inputs:**
+  - The card. `path: packages/apps/src/chat-ui/src/chat-link-preview.tsx:49`
+  - The model. `path: packages/apps/src/lib/models/chat-types.ts:24`
+  - The wire mapper. `path: packages/apps/src/lib/api/wgw/meet-chat.ts:154`
+- **Done when:**
+  - `ChatLinkPreview` has `image?: { id, width, height }` and `id?`.
+  - The wire mapper maps `previews` and keeps internal previews resolved client-side.
+  - The composer paste hook in `chat-ui` asks for the first outside URL, shows up to 3 removable cards, and sends `previewIds`.
+  - When offline, on an error or on a 404, the message sends without a preview.
+  - The external card shows the image from `/link-previews/images/{id}` with width and height set, and falls back to text only on an image error.
+  - The offline store keeps `previews` on pending messages.
+  - Mock-tier stories exist for the composer card and for an external card with and without an image.
+  - Vitest covers the paste hook, the offline skip and failure skip, and the mapper.
+- **Verify with:** `cmd: pnpm test:apps-done-gate`. Wouter reviews the UI before merge.
+- **Parallel with:** `chunk-b-message-previews`
+
+### Chunk V: Cross-chunk verify
+
+- **id:** `chunk-v-verify`
+- **Skill:** testing
+- **Inputs:**
+  - The verifier prompt. `path: .agents/skills/developer/multitask-verifier.md`
+- **Done when:**
+  - The verifier returns `PASS` or `PASS_WITH_NITS`.
+  - An own browser e2e on the local stack confirms all of these:
+    - pasting a public link shows a card;
+    - sending it makes it appear for a second user;
+    - the reader tab's network log has no request to the outside host;
+    - a link to a private IP gives no card;
+    - with the admin switch off, no request is made.
+- **Verify with:** the [done-checklist](../../skills/developer/done-checklist.md)
+- **Parallel with:** none
+
+## Test plan
+
+- [ ] API: OpenAPI → failing unit tests for the fetcher, parser and image store → implement → `composer done-gate`.
+- [ ] API: feature tests for issued-id resolution, edit and delete, the changes feed and JMAP.
+- [ ] UI: mock-tier Storybook for the composer card and the external card with an image → Vitest for the paste hook and mapper.
+- [ ] E2E: two browser tabs as two users; check the reader's network log for zero outside requests.
+
+## Doc updates (only if user wants)
+
+- Admin docs: one line on the outside link preview switch and what the server fetches.
