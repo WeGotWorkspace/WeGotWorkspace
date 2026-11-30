@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
+import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
 import { apiToken, openUser, OWNER, sleep } from "./helpers/live-matrix";
@@ -42,27 +43,6 @@ function check(report: TrafficReport, limits: Parameters<typeof overBudget>[1]):
 }
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-type HideableWindow = { __setHidden: (hidden: boolean) => void };
-
-/** Every Playwright page counts as visible; this lets the scenario put tabs in the background. */
-async function allowHiding(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    let hidden = false;
-    Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-    Object.defineProperty(Document.prototype, "visibilityState", {
-      configurable: true,
-      get: () => (hidden ? "hidden" : "visible"),
-    });
-    (window as unknown as HideableWindow).__setHidden = (value) => {
-      hidden = value;
-      document.dispatchEvent(new Event("visibilitychange"));
-    };
-  });
-}
-
-const setHidden = (page: Page, hidden: boolean) =>
-  page.evaluate((value) => (window as unknown as HideableWindow).__setHidden(value), hidden);
 
 async function seedDoc(): Promise<string> {
   const apiPath = `${E2E_GROUP_ROOT}/traffic-${Date.now().toString(36)}.md`;
