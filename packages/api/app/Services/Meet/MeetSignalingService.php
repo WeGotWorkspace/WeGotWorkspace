@@ -283,6 +283,10 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $room = $this->cleanRoom($body['room'] ?? null);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
+            // Already gone (closed twice, timed out): nothing to leave, so no 404 for a WAF to count.
+            if ($this->store->peerIsGone($room, $peerId)) {
+                return ['ok' => true];
+            }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
             $this->store->leave($room, $peerId);
 
