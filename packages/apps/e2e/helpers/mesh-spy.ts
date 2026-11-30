@@ -15,6 +15,8 @@ export function spyOnMesh() {
     open: 0,
     checkNow: 0,
     previews: 0,
+    created: 0,
+    closed: () => connections.filter((c) => c.connectionState === "closed").length,
     drop: () => {
       for (const connection of connections) connection.close();
       return connections.length;
@@ -42,6 +44,7 @@ export function spyOnMesh() {
     constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
       super(...args);
       connections.push(this);
+      state.created += 1;
       this.addEventListener("datachannel", (event) => track(event.channel));
     }
     createDataChannel(...args: Parameters<RTCPeerConnection["createDataChannel"]>) {
@@ -53,7 +56,14 @@ export function spyOnMesh() {
   window.RTCPeerConnection = SpiedPeerConnection;
 }
 
-type SpyState = { open: number; checkNow: number; previews: number; drop: () => number };
+type SpyState = {
+  open: number;
+  checkNow: number;
+  previews: number;
+  created: number;
+  closed: () => number;
+  drop: () => number;
+};
 type SpyWindow = Window & { __meshSpy?: SpyState };
 
 export function meshOpen(tab: Tab): Promise<number> {
@@ -62,6 +72,14 @@ export function meshOpen(tab: Tab): Promise<number> {
 
 export function spyCount(tab: Tab, key: "checkNow" | "previews"): Promise<number> {
   return tab.evaluate((name) => (window as SpyWindow).__meshSpy?.[name] ?? 0, key);
+}
+
+/** Peer connections the tab created, and how many of them are closed now. */
+export function meshConnections(tab: Tab): Promise<{ created: number; closed: number }> {
+  return tab.evaluate(() => {
+    const spy = (window as SpyWindow).__meshSpy;
+    return { created: spy?.created ?? 0, closed: spy?.closed() ?? 0 };
+  });
 }
 
 /** Closes every peer connection of the tab; returns how many. */
