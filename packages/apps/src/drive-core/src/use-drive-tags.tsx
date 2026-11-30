@@ -4,6 +4,7 @@ import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
 import type { DriveListState } from "@/drive-core/src/use-drive-list";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
+import { driveLabels } from "@/drive-core/src/drive-labels";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { TagBatchPartialError } from "@/lib/tags/tag-batch-error";
 import { hasTagDelta, invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
@@ -53,12 +54,12 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   );
 
   const changeTags = useCallback(
-    (ids: readonly string[], delta: TagDelta) => {
-      if (!setTags) return;
+    (ids: readonly string[], delta: TagDelta): Promise<void> => {
+      if (!setTags) return Promise.resolve();
       const rows = ids
         .map((id) => fileById(id))
         .filter((file): file is DriveFile => canEditTags(file));
-      if (rows.length === 0) return;
+      if (rows.length === 0) return Promise.resolve();
       const writable = new Set(rows.map((row) => row.id));
       const before = new Map(rows.map((row) => [row.id, row.tags]));
       const apply = (items: DriveFile[]) =>
@@ -76,31 +77,46 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
         const after = tagsAfterDelta(row.tags, delta);
         return { path, nodeId: row.nodeId, delta, undoDelta: invertTagDelta(row.tags, after) };
       });
+      const run = async (signal: AbortSignal, markCompleted: (key: string) => void) => {
+        if (setTagsBulk && writes.length > 1) {
+          // One request for the whole selection, not one per item.
+          try {
+            await setTagsBulk(
+              { items: writes.map(({ path, nodeId }) => ({ path, nodeId })), ...delta },
+              { signal },
+            );
+          } catch (error) {
+            // A partly rejected batch: the items that landed are marked, so Undo takes them back.
+            if (error instanceof TagBatchPartialError) {
+              for (const path of error.applied.keys()) markCompleted(path);
+            }
+            throw error;
+          }
+          for (const write of writes) markCompleted(write.path);
+          return;
+        }
+        for (const write of writes) {
+          await setTags({ path: write.path, ...write.delta }, { signal });
+          markCompleted(write.path);
+        }
+      };
+      // Settles when the write has run, so a dialog can show Saving and Saved.
+      let settle: { ok: () => void; fail: (error: unknown) => void } = { ok() {}, fail() {} };
+      const settled = new Promise<void>((ok, fail) => {
+        settle = { ok, fail };
+      });
+      settled.catch(() => undefined);
       queueMutation({
         key: `drive:tags:${[...writable].join(",")}`,
         toastMessage: rows.length === 1 ? "Tags updated" : `Tags updated on ${rows.length} items`,
         icon: <TagIcon className="size-4" />,
         execute: async (signal, markCompleted) => {
-          if (setTagsBulk && writes.length > 1) {
-            // One request for the whole selection, not one per item.
-            try {
-              await setTagsBulk(
-                { items: writes.map(({ path, nodeId }) => ({ path, nodeId })), ...delta },
-                { signal },
-              );
-            } catch (error) {
-              // A partly rejected batch: the items that landed are marked, so Undo takes them back.
-              if (error instanceof TagBatchPartialError) {
-                for (const path of error.applied.keys()) markCompleted(path);
-              }
-              throw error;
-            }
-            for (const write of writes) markCompleted(write.path);
-            return;
-          }
-          for (const write of writes) {
-            await setTags({ path: write.path, ...write.delta }, { signal });
-            markCompleted(write.path);
+          try {
+            await run(signal, markCompleted);
+            settle.ok();
+          } catch (error) {
+            settle.fail(error);
+            throw error;
           }
         },
         // Only the items the server applied are taken back, each by its own delta; items with
@@ -132,6 +148,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
         },
         undoToastMessage: "Tag change undone.",
       });
+      return settled;
     },
     [
       canEditTags,
@@ -153,19 +170,45 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   // Bulk tagging (#2402): the selection bar's Tag action opens a dialog over the selection.
   const { selectedIds } = list;
   const [bulkOpen, setBulkOpen] = useState(false);
+  // One item opened from its row menu (Tags), instead of the selection.
+  const [soloId, setSoloId] = useState<string | null>(null);
+  const targetIds = useMemo(() => (soloId ? [soloId] : selectedIds), [selectedIds, soloId]);
   const bulk = useMemo(
     () =>
       bulkTagSelection(
-        selectedIds.flatMap((id) => fileById(id) ?? []),
+        targetIds.flatMap((id) => fileById(id) ?? []),
         (file) => canEditTags(file),
       ),
-    [canEditTags, fileById, selectedIds],
+    [canEditTags, fileById, targetIds],
   );
   const bulkIds = useMemo(() => bulk.writable.map((file) => file.id), [bulk.writable]);
   const hasWritable = bulk.writable.length > 0;
   // The flag follows the click: nothing to tag means no open, and it drops when the
   // dialog stops being shown, so a later selection does not open it unasked.
-  const openBulk = useCallback(() => setBulkOpen(hasWritable), [hasWritable]);
+  const openBulk = useCallback(() => {
+    setSoloId(null);
+    setBulkOpen(hasWritable);
+  }, [hasWritable]);
+  /** The Tags action of a row menu: the dialog over that one item. */
+  const openFor = useCallback((id: string) => {
+    setSoloId(id);
+    setBulkOpen(true);
+  }, []);
+  /** Row menu entries: Tags, where the person may tag the item. */
+  const actionsFor = useCallback(
+    (file: DriveFile) =>
+      canEditTags(file)
+        ? [
+            {
+              id: "tags",
+              label: driveLabels.detailTags,
+              icon: <TagIcon className="size-4" />,
+              onClick: () => openFor(file.id),
+            },
+          ]
+        : [],
+    [canEditTags, openFor],
+  );
   useEffect(() => {
     if (!hasWritable) setBulkOpen(false);
   }, [hasWritable]);
@@ -177,8 +220,11 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     suggestions: tagSuggestions,
     onAdd: (tag: string) => changeTags(bulkIds, { tagsAdd: [tag] }),
     onRemove: (tag: string) => changeTags(bulkIds, { tagsRemove: [tag] }),
-    onClose: () => setBulkOpen(false),
+    onClose: () => {
+      setBulkOpen(false);
+      setSoloId(null);
+    },
   };
 
-  return { canEditTags, changeTags, tagSuggestions, openBulk, bulkDialog };
+  return { canEditTags, changeTags, tagSuggestions, openBulk, actionsFor, bulkDialog };
 }

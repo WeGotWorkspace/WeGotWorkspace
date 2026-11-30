@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -44,5 +44,33 @@ describe("TagEditDialog chip order (#2402)", () => {
     rerender(ui(false, ["alpha", "beta", "gamma"]));
     rerender(ui(true, ["alpha", "beta", "gamma"]));
     expect(chips()).toEqual(["alpha", "beta", "gamma"]);
+  });
+});
+
+describe("TagEditDialog save state (#2402)", () => {
+  it("shows Saving while an edit runs, then Saved", async () => {
+    let finish: () => void = () => undefined;
+    const write = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    render(
+      <TooltipProvider>
+        <TagEditDialog
+          open
+          labels={LABELS}
+          tags={["alpha"]}
+          onAdd={write}
+          onRemove={write}
+          onClose={() => undefined}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove tag alpha" }));
+    expect(await screen.findByText("Saving")).not.toBeNull();
+
+    await act(async () => finish());
+    expect(await screen.findByText("Saved")).not.toBeNull();
   });
 });

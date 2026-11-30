@@ -174,6 +174,7 @@ export function DriveWorkspace({
   // Same gate as New Doc: the new `.md` lands next to the Word file (#1983).
   const saveAsMarkdownActionsFor =
     controller.structureEnabled && controller.uploadEnabled ? saveAsMarkdown?.actionsFor : null;
+  const tagActionsFor = controller.tags.actionsFor;
   const fileExtraActions = useCallback(
     (file: DriveFile) =>
       file.upload
@@ -181,8 +182,15 @@ export function DriveWorkspace({
         : [
             ...(offlineEnabled ? extraFileActions(file) : []),
             ...(saveAsMarkdownActionsFor?.(file) ?? []),
+            ...tagActionsFor(file),
           ],
-    [extraFileActions, offlineEnabled, saveAsMarkdownActionsFor, uploadPlaceholderActions],
+    [
+      extraFileActions,
+      offlineEnabled,
+      saveAsMarkdownActionsFor,
+      tagActionsFor,
+      uploadPlaceholderActions,
+    ],
   );
 
   const handleMakeOfflineAvailable = useCallback(

@@ -72,16 +72,18 @@ export function useDocsTagEditor({
   const file = openId ? (files.find((row) => row.id === openId) ?? null) : null;
 
   const write = useCallback(
-    (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
+    async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
       if (!file?.apiPath || !setTags) return;
       const id = file.id;
       overrides?.set(new Map([[id, tagsAfterDelta(file.tags, delta)]]));
-      void setTags({ path: normalizeApiVirtualPath(file.apiPath), ...delta }).catch(
-        (error: unknown) => {
-          overrides?.clear([id]);
-          showError(error instanceof Error ? error.message : String(error));
-        },
-      );
+      try {
+        await setTags({ path: normalizeApiVirtualPath(file.apiPath), ...delta });
+      } catch (error) {
+        overrides?.clear([id]);
+        showError(error instanceof Error ? error.message : String(error));
+        // The dialog's Unsaved tag shows it too.
+        throw error;
+      }
     },
     [file, overrides, setTags, showError],
   );
@@ -122,6 +124,7 @@ export function useDocsTagEditor({
             targets.map((row) => row.id),
             error,
           );
+          throw error;
         }
         return;
       }
@@ -130,6 +133,7 @@ export function useDocsTagEditor({
           await setTags({ path: normalizeApiVirtualPath(row.apiPath ?? ""), ...delta });
         } catch (error) {
           failed([row.id], error);
+          throw error;
         }
       }
     },
@@ -145,8 +149,8 @@ export function useDocsTagEditor({
     skipped: bulk.skipped,
     tags: bulk.tags,
     suggestions,
-    onAdd: (tag: string) => void writeBulk({ tagsAdd: [tag] }),
-    onRemove: (tag: string) => void writeBulk({ tagsRemove: [tag] }),
+    onAdd: (tag: string) => writeBulk({ tagsAdd: [tag] }),
+    onRemove: (tag: string) => writeBulk({ tagsRemove: [tag] }),
     onClose: () => setBulkIds(null),
   };
 

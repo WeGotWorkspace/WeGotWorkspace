@@ -30,7 +30,7 @@ function file(extra: Partial<DriveFile> = {}): DriveFile {
 }
 
 describe("useDocsTagEditor (#2402)", () => {
-  it("offers a Tags action, opens the dialog on the item and writes deltas", () => {
+  it("offers a Tags action, opens the dialog on the item and writes deltas", async () => {
     const setTags = vi.fn(async () => ["client-a", "review"]);
     const operations = { setTags } as unknown as DriveAPIOperations;
     const row = file();
@@ -46,9 +46,9 @@ describe("useDocsTagEditor (#2402)", () => {
     expect(result.current.dialog.open).toBe(true);
     expect(result.current.dialog.tags).toEqual(["client-a"]);
 
-    act(() => result.current.dialog.onAdd("review"));
+    await act(async () => result.current.dialog.onAdd("review"));
     expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsAdd: ["review"] });
-    act(() => result.current.dialog.onRemove("client-a"));
+    await act(async () => result.current.dialog.onRemove("client-a"));
     expect(setTags).toHaveBeenLastCalledWith({ path: "/users/ada/a.md", tagsRemove: ["client-a"] });
   });
 
