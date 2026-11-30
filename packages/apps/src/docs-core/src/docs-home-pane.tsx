@@ -44,10 +44,20 @@ export type DocsHomePaneProps = {
   labels: DocsUILabels;
   /** Header title; defaults to `labels.homeTitle`. */
   title?: string;
+  /** Before the title: the folder trail of a folder inside a drive. */
+  titlePrefix?: ReactNode;
+  /** Before the view switch: the file type filter. */
+  headerFilter?: ReactNode;
+  /** After the title (the Team's avatar stack in a Team drive). */
+  headerPeople?: ReactNode;
+  /** Rows shown greyed and not opened (other files with All files on). */
+  isItemDisabled?: (file: DriveFile) => boolean;
   /** Empty-state copy; defaults to `labels.homeEmpty`. */
   emptyMessage?: string;
   /** Empty-state icon; defaults to a document icon. Use Share for Shared with me. */
   emptyIcon?: ReactNode;
+  /** Under the empty-state copy, such as the New document button. */
+  emptyAction?: ReactNode;
   files: DriveFile[];
   /** Shows the loading state while `files` is still empty. */
   loading: boolean;
@@ -89,6 +99,8 @@ export type DocsHomePaneProps = {
   inTrashView?: boolean;
   operations?: DriveAPIOperations;
   batchStar?: (ids: string[]) => void;
+  /** Opens the bulk tag dialog for the selection (#2402). */
+  requestTagSelected?: (ids: string[]) => void;
   requestMoveSelected?: (ids: string[]) => void;
   requestDeleteSelected?: (ids: string[]) => void;
   /** Undo the latest queued trash mutation (toast or Cmd+Z). */
@@ -128,8 +140,13 @@ export function resolveDocsHomeFileCanShare({
 export function DocsHomePane({
   labels,
   title,
+  titlePrefix,
+  headerFilter,
+  headerPeople,
+  isItemDisabled,
   emptyMessage,
   emptyIcon,
+  emptyAction,
   files: unsortedFiles,
   loading,
   viewState = null,
@@ -158,6 +175,7 @@ export function DocsHomePane({
   operations,
   batchStar,
   requestMoveSelected,
+  requestTagSelected,
   requestDeleteSelected,
   onUndoQueuedAction,
   searchEnabled = true,
@@ -270,6 +288,7 @@ export function DocsHomePane({
     batchStar: () => batchStar?.(selectedIds),
     requestDeleteSelected: () => requestDeleteSelected?.(selectedIds),
     requestMoveSelected: () => requestMoveSelected?.(selectedIds),
+    requestTagSelected: requestTagSelected ? () => requestTagSelected(selectedIds) : undefined,
   });
 
   useWorkspaceListKeyboardShortcuts({
@@ -354,6 +373,7 @@ export function DocsHomePane({
     folderDropZoneProps: () => ({}),
     onSelect: handleSelect,
     onOpen: openFile,
+    isItemDisabled,
     onLongPress: enterSelectionFor,
     onStar: onStar ?? noop,
     onDownload: onDownload ?? noop,
@@ -382,6 +402,8 @@ export function DocsHomePane({
       <div className="docs-home-pane__header">
         <ViewHeader
           title={title ?? labels.homeTitle}
+          titlePrefix={titlePrefix}
+          titleSuffix={headerPeople}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           searchPlaceholder={searchEnabled ? labels.homeSearchPlaceholder : undefined}
@@ -389,12 +411,15 @@ export function DocsHomePane({
           onSearchInput={searchEnabled ? onQueryChange : undefined}
           searchInputRef={searchInputRef}
           actions={
-            <ViewModeToggle
-              value={viewMode}
-              onChange={onViewModeChange}
-              gridLabel={driveLabels.gridView}
-              listLabel={driveLabels.listView}
-            />
+            <div className="docs-home-pane__actions">
+              {headerFilter}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={onViewModeChange}
+                gridLabel={driveLabels.gridView}
+                listLabel={driveLabels.listView}
+              />
+            </div>
           }
         />
       </div>
@@ -419,8 +444,11 @@ export function DocsHomePane({
               {error}
             </CollectionState>
           ) : files.length === 0 ? (
-            <CollectionState icon={emptyIcon ?? <FileText className="size-12" />}>
-              {emptyMessage ?? labels.homeEmpty}
+            <CollectionState
+              icon={emptyIcon ?? <FileText className="size-12" />}
+              action={emptyAction}
+            >
+              <p>{emptyMessage ?? labels.homeEmpty}</p>
             </CollectionState>
           ) : (
             <>

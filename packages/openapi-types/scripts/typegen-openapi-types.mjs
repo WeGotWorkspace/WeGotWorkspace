@@ -22,6 +22,7 @@ const tasksTypesPath = path.resolve(generatedDir, "tasks-types.ts");
 const projectsTypesPath = path.resolve(generatedDir, "projects-types.ts");
 const chatTypesPath = path.resolve(generatedDir, "chat-types.ts");
 const notificationsTypesPath = path.resolve(generatedDir, "notifications-types.ts");
+const versionsTypesPath = path.resolve(generatedDir, "versions-types.ts");
 
 function buildDomainTypesModule({
   domainName,
@@ -142,6 +143,12 @@ export async function generateOpenApiDomainTypes() {
     pathPrefix: "notifications",
     outputPath: notificationsTypesPath,
   });
+  buildDomainTypesModule({
+    domainName: "Versions",
+    domainPrefix: "FileVersion",
+    pathPrefix: "files/versions",
+    outputPath: versionsTypesPath,
+  });
 
   generateSettingsRequestZod();
 }
@@ -161,6 +168,7 @@ if (import.meta.url === new URL(process.argv[1], "file://").href) {
   process.stdout.write(`Wrote ${tasksTypesPath}\n`);
   process.stdout.write(`Wrote ${chatTypesPath}\n`);
   process.stdout.write(`Wrote ${notificationsTypesPath}\n`);
+  process.stdout.write(`Wrote ${versionsTypesPath}\n`);
   process.stdout.write(
     `Wrote ${path.resolve(packageRoot, "generated/settings-request-zod.ts")}\n`,
   );

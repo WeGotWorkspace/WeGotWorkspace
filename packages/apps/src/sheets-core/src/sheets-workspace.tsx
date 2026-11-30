@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
@@ -67,6 +68,7 @@ import { bookOf } from "@/sheets-core/src/model/workbook";
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
+import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
@@ -122,8 +124,8 @@ export type SheetsWorkspaceProps = {
    */
   title?: string;
   onRename?: () => void;
-  /** Header, before the actions: who else is here (the collab presence chrome). */
-  headerLeading?: ReactNode;
+  /** After the title and its rename pencil: who is in the spreadsheet now. */
+  headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
@@ -177,7 +179,7 @@ export function SheetsWorkspace({
   session = mockWorkspaceSession,
   title: fileTitle,
   onRename,
-  headerLeading,
+  headerPeople,
   onShare,
   footerTags,
   footerEnd,
@@ -389,7 +391,18 @@ export function SheetsWorkspace({
   });
 
   // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  // Phones: Share and the comments toggle join them, as Docs does.
+  const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
+    ...(isMobile
+      ? sheetsPhoneMenuItems({
+          labels,
+          onShare,
+          comments: Boolean(comments),
+          commentsOpen,
+          setCommentsOpen,
+        })
+      : []),
     {
       id: "download-xlsx",
       label: labels.downloadXlsx,
@@ -546,21 +559,23 @@ export function SheetsWorkspace({
             onToggleSidebar={() => setSidebarOpen((open) => !open)}
             // Rename sits on the name it changes, as in Docs.
             titleSuffix={
-              readOnly ? undefined : (
-                <IconButton
-                  label={labels.renameSpreadsheet}
-                  icon={<Pencil />}
-                  size="sm"
-                  variant="outline"
-                  className="sheets-workspace__rename"
-                  onClick={onRename ?? (() => setRenameDraft(title))}
-                />
-              )
+              <>
+                {readOnly ? null : (
+                  <IconButton
+                    label={labels.renameSpreadsheet}
+                    icon={<Pencil />}
+                    size="sm"
+                    variant="outline"
+                    className="sheets-workspace__rename"
+                    onClick={onRename ?? (() => setRenameDraft(title))}
+                  />
+                )}
+                {headerPeople}
+              </>
             }
             actions={
               <>
-                {headerLeading}
-                {onShare ? (
+                {onShare && !isMobile ? (
                   <Button
                     label={labels.share}
                     icon={<SquareArrowOutUpRight aria-hidden />}
@@ -583,7 +598,7 @@ export function SheetsWorkspace({
                   items={moreItems}
                 />
                 {/* Last, at the far right, next to the panel it opens (as in Docs). */}
-                {comments ? (
+                {comments && !isMobile ? (
                   <IconButton
                     label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
                     icon={<MessageSquare aria-hidden />}

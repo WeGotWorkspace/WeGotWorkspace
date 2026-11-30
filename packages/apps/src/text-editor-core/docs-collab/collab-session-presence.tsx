@@ -44,7 +44,6 @@ export function CollabSessionPresence({
     <DocsCollabPresenceChrome
       className={className}
       variant={variant}
-      localUser={{ displayName: userName }}
       peers={presencePeers}
       connectingPeers={connectingPeers}
       warningPeers={warningPeers}

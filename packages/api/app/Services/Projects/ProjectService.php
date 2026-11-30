@@ -49,12 +49,10 @@ final class ProjectService
     /** @return list<array<string, mixed>> the Projects of the caller's Teams, the default Project of each Team first */
     public function list(string $viewer, bool $includeArchived): array
     {
-        $teamSlugs = $this->colleagues->teamSlugsOf($viewer);
+        $teamSlugs = $this->ensureDefaultsFor($viewer);
         if ($teamSlugs === []) {
             return [];
         }
-        // A Team that predates Projects, or whose create was interrupted, gets its default Project here.
-        $this->defaults->ensureForTeams($teamSlugs);
 
         $query = Project::query()
             ->whereIn('group_slug', $teamSlugs)
@@ -69,6 +67,22 @@ final class ProjectService
         $this->ensure($projects);
 
         return $this->presenter->present($viewer, $projects);
+    }
+
+    /**
+     * A Team that predates Projects, or whose create was interrupted, gets its default Project here.
+     * Provisioning moves the Project marker, so a caller naming the push state of a list calls this first.
+     *
+     * @return list<string> the viewer's Team slugs
+     */
+    public function ensureDefaultsFor(string $viewer): array
+    {
+        $teamSlugs = $this->colleagues->teamSlugsOf($viewer);
+        if ($teamSlugs !== []) {
+            $this->defaults->ensureForTeams($teamSlugs);
+        }
+
+        return $teamSlugs;
     }
 
     /** @return array<string, mixed> */

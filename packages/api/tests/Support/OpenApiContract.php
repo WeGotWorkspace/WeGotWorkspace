@@ -206,6 +206,7 @@ final class OpenApiContract
             '{subjectType}' => 'task',
             '{subjectId}' => 'demo-task',
             '{entryId}' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBEX',
+            '{versionId}' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBEY',
             '{appPasswordId}' => '1',
             '{challenge}' => str_repeat('0', 64),
         ];

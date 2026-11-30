@@ -65,6 +65,7 @@ export function DriveListView({
   onLongPress,
   searchActive = false,
   showLocationColumn = false,
+  showTagsColumn = true,
   locationColumnLabel = "Location",
   showKindColumn = true,
   showSizeColumn = true,
@@ -98,6 +99,8 @@ export function DriveListView({
   searchActive?: boolean;
   /** Show a Location column (between Name and Last modified) for cross-drive listings. */
   showLocationColumn?: boolean;
+  /** A Tags column after the name (#2402); not on a phone, and not in the folder picker. */
+  showTagsColumn?: boolean;
   /** Header label for the optional Location column. */
   locationColumnLabel?: string;
   /** Show the "Kind" column. Defaults to `true`; Docs home hides it (all documents). */
@@ -232,7 +235,6 @@ export function DriveListView({
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <span className="min-w-0 truncate font-medium">{f.title}</span>
               <DriveShareIndicators file={f} labels={labels} />
-              <DriveRowTags tags={f.tags} />
               <DriveUploadStatus file={f} />
               {starred[f.id] ? (
                 <Star className="size-3 shrink-0 drive-list-folder-icon" fill="currentColor" />
@@ -247,6 +249,11 @@ export function DriveListView({
             </div>
           </div>
         </td>
+        {showTagsColumn ? (
+          <td className="drive-list-col-tags py-2 min-w-0">
+            <DriveRowTags tags={f.tags} showAllLabel={labels.tagsShowAll} />
+          </td>
+        ) : null}
         {slotColumn ? (
           <td className="drive-list-col-offline py-2" onClick={(event) => event.stopPropagation()}>
             <DriveFileOfflinePinCell
@@ -263,13 +270,13 @@ export function DriveListView({
           </td>
         ) : null}
         {showLocationColumn ? (
-          <td className="drive-list-col-location py-2 hidden sm:table-cell list-table__muted min-w-0">
+          <td className="drive-list-col-location py-2 list-table__muted min-w-0">
             <DriveLocationLabel file={f} />
           </td>
         ) : null}
         <td
           className={cn(
-            "drive-list-col-modified py-2 hidden sm:table-cell tabular-nums list-table__muted whitespace-nowrap",
+            "drive-list-col-modified py-2 tabular-nums list-table__muted whitespace-nowrap",
             endColumn === "modified" && "text-right",
           )}
         >
@@ -278,7 +285,7 @@ export function DriveListView({
         {showKindColumn ? (
           <td
             className={cn(
-              "drive-list-col-kind py-2 hidden lg:table-cell list-table__muted",
+              "drive-list-col-kind py-2 list-table__muted",
               endColumn === "kind" && "text-right",
             )}
           >
@@ -286,7 +293,7 @@ export function DriveListView({
           </td>
         ) : null}
         {showSizeColumn ? (
-          <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted hidden sm:table-cell">
+          <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted">
             {f.size}
           </td>
         ) : null}
@@ -321,6 +328,7 @@ export function DriveListView({
   const columnCount =
     2 +
     Number(slotColumn) +
+    Number(showTagsColumn) +
     Number(showLocationColumn) +
     Number(showKindColumn) +
     Number(showSizeColumn) +
@@ -351,6 +359,9 @@ export function DriveListView({
             <th className="drive-list-col-name list-table__head-cell" aria-sort={ariaSort("name")}>
               {head("name", searchActive ? labels.searchViewTitle : labels.listColumnName)}
             </th>
+            {showTagsColumn ? (
+              <th className="drive-list-col-tags list-table__head-cell">{labels.detailTags}</th>
+            ) : null}
             {slotColumn ? (
               <th className="drive-list-col-offline list-table__head-cell">
                 <span className="sr-only">{labels.listColumnOffline}</span>
@@ -358,7 +369,7 @@ export function DriveListView({
             ) : null}
             {showLocationColumn ? (
               <th
-                className="drive-list-col-location list-table__head-cell hidden sm:table-cell"
+                className="drive-list-col-location list-table__head-cell"
                 aria-sort={ariaSort("location")}
               >
                 {head("location", locationColumnLabel)}
@@ -366,7 +377,7 @@ export function DriveListView({
             ) : null}
             <th
               className={cn(
-                "drive-list-col-modified list-table__head-cell hidden sm:table-cell",
+                "drive-list-col-modified list-table__head-cell",
                 endColumn === "modified" && "list-table__cell--end",
               )}
               aria-sort={ariaSort("modified")}
@@ -376,7 +387,7 @@ export function DriveListView({
             {showKindColumn ? (
               <th
                 className={cn(
-                  "drive-list-col-kind list-table__head-cell hidden lg:table-cell",
+                  "drive-list-col-kind list-table__head-cell",
                   endColumn === "kind" && "list-table__cell--end",
                 )}
                 aria-sort={ariaSort("kind")}
@@ -386,7 +397,7 @@ export function DriveListView({
             ) : null}
             {showSizeColumn ? (
               <th
-                className="drive-list-col-size list-table__head-cell list-table__cell--end hidden sm:table-cell"
+                className="drive-list-col-size list-table__head-cell list-table__cell--end"
                 aria-sort={ariaSort("size")}
               >
                 {head("size", labels.listColumnSize, "end")}

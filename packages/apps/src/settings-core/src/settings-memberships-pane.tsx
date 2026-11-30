@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { SettingsTeamMembersDialog } from "@/settings-core/src/settings-team-members-dialog";
-import { defaultTeamMembersOperations } from "@/settings-core/src/settings-team-members-source";
+import { defaultTeamMembersOperations } from "@/lib/teams/team-members-source";
 import type { TeamMembersOperations } from "@/lib/api/wgw/teams";
 import { ProjectsManagePane } from "@/settings-core/src/settings-projects-pane";
 import type { SettingsGroup } from "@/lib/models/settings-types";

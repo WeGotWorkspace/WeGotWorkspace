@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DriveDetailPanel } from "@/drive-core/src/drive-detail-panel";
-import { DriveRowTags } from "@/drive-core/src/drive-row-tags";
+import { DriveRowTags, fittingChipCount } from "@/drive-core/src/drive-row-tags";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -73,16 +73,26 @@ describe("DriveDetailPanel tags (#2402)", () => {
 });
 
 describe("DriveRowTags", () => {
-  it("shows two chips and counts the rest", () => {
+  it("is a +n button for every tag that is not shown, and nothing without tags", () => {
+    // jsdom has no layout: no chip fits, so every tag sits behind the button.
     render(<DriveRowTags tags={["a", "b", "c", "d"]} />);
-    expect(screen.getByText("a")).not.toBeNull();
-    expect(screen.getByText("b")).not.toBeNull();
-    expect(screen.queryByText("c")).toBeNull();
-    expect(screen.getByText("+2")).not.toBeNull();
-  });
+    expect(screen.getByRole("button", { name: "Show all 4 tags" }).textContent).toBe("+4");
 
-  it("renders nothing without tags", () => {
+    cleanup();
     const { container } = render(<DriveRowTags tags={[]} />);
     expect(container.firstChild).toBeNull();
+  });
+});
+
+describe("fittingChipCount", () => {
+  it("shows whole chips that fit, keeps room for +n, and caps at three", () => {
+    // Plenty of room: three chips, and the fourth tag still needs +n.
+    expect(fittingChipCount([60, 60, 60], 4, 400)).toBe(3);
+    // Everything fits and nothing is left out: no +n room needed.
+    expect(fittingChipCount([60, 60], 2, 130)).toBe(2);
+    // The second chip fits, but then +n would not: show one chip and +n.
+    expect(fittingChipCount([60, 60], 3, 130)).toBe(1);
+    // Not even one chip next to +n: all behind the button.
+    expect(fittingChipCount([100], 2, 100)).toBe(0);
   });
 });

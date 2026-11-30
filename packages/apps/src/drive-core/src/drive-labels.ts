@@ -141,6 +141,14 @@ export const driveLabels = {
   newMarkdown: "New document",
   newSpreadsheet: "New spreadsheet",
   gridView: "Grid view",
+  fileTypeFilter: "Filter by file type",
+  fileTypeFilterHeading: "Show",
+  fileTypeAll: "All files",
+  fileTypeDocuments: "Documents",
+  fileTypeSpreadsheets: "Spreadsheets",
+  fileTypePdfs: "PDFs",
+  fileTypeImages: "Images",
+  fileTypeOther: "Other files",
   listView: "List view",
   detailPanelToggle: "Details panel",
   /** DocsCollabSidebarPanel title for the file detail side panel. */
@@ -152,6 +160,15 @@ export const driveLabels = {
   detailMultipleSelection: "Multiple selection",
   selectionDone: workspaceLabels.dialog.done,
   selectionStar: "Star",
+  /** Selection bar action: tag every selected item at once (#2402). */
+  selectionTag: "Tag",
+  tagsBulkTitle: (count: number) => (count === 1 ? "Tag 1 item" : `Tag ${count} items`),
+  /** Selection bar Tag, when every selected item is read-only. */
+  tagsNoneWritable: "You can't change the tags of the selected items.",
+  tagsBulkDescription: (skipped: number) =>
+    skipped > 0
+      ? `Changes apply to every selected item you may tag. ${skipped} ${skipped === 1 ? "item is" : "items are"} read-only and left out.`
+      : "Changes apply to every selected item and are saved as you make them.",
   selectionMove: workspaceLabels.dialog.move,
   selectionDownload: "Download",
   selectionMoveToTrash: "Move to trash",
@@ -170,8 +187,13 @@ export const driveLabels = {
   detailShare: "Share",
   /** Details panel: the tags on the file or folder (#2402). */
   detailTags: "Tags",
+  /** Row "+n" button: opens the list of every tag on the item. */
+  tagsShowAll: (count: number) => `Show all ${count} tags`,
   /** Details panel metadata row: where the item lives (drive or folder). */
   detailLocation: "Location",
+  /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */
+  tagsDialogDescription: "Add or remove tags. Changes are saved as you make them.",
+  tagsDialogDone: "Done",
   tagAdd: "New tag",
   tagAddAria: "Add a tag",
   tagRemoveAria: (label: string) => `Remove tag ${label}`,

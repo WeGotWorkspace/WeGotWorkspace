@@ -3,7 +3,7 @@ export const sheetsLabels = {
   appName: "Sheets",
   untitled: "Untitled spreadsheet",
   // Sheet navigation (left sidebar)
-  backToHome: "Back to sheets home",
+  backToHome: "All Spreadsheets",
   share: "Share",
   // Comments on cells (the Docs comment panel)
   commentsTitle: "Comments",

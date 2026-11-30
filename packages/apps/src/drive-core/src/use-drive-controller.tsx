@@ -53,8 +53,13 @@ export function useDriveController({
     onViewChange,
   });
   const list = useDriveList({ shell, onOpenDocsFile });
-  const mutations = useDriveMutations({ shell, list, onOpenDocsFile });
   const tags = useDriveTags({ shell, list });
+  const mutations = useDriveMutations({
+    shell,
+    list,
+    onOpenDocsFile,
+    requestTagSelected: shell.operations?.setTags && !shell.inTrashView ? tags.openBulk : undefined,
+  });
   const resetRenameRef = useRef(mutations.resetRenameDialog);
   resetRenameRef.current = mutations.resetRenameDialog;
 
@@ -144,6 +149,9 @@ export function useDriveController({
     setSelectionMode: list.setSelectionMode,
     viewMode: list.viewMode,
     setViewMode: list.setViewMode,
+    typeFilter: list.typeFilter,
+    toggleTypeFilter: list.toggleTypeFilter,
+    clearTypeFilter: list.clearTypeFilter,
     newFolderDialogOpen: mutations.newFolderDialogOpen,
     setNewFolderDialogOpen: mutations.setNewFolderDialogOpen,
     renameDialog: mutations.renameDialog,

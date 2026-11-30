@@ -147,6 +147,11 @@ export type TagGroupProps = {
   /** Density for chips + add control. Default `md` keeps compact call sites unchanged. */
   size?: TagSize;
   tagColors?: TagProps["colors"];
+  /**
+   * Keep the chips in the order given instead of A–Z (default A–Z, the suite norm). For an
+   * editor that should show a tag just added at the end.
+   */
+  keepChipOrder?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -299,6 +304,14 @@ function TagAddField({
       setHighlight((index) => (index - 1 + options.length) % options.length);
       return;
     }
+    // Tab confirms what is typed, like Enter, and keeps the caret for the next tag; with an
+    // empty field it moves on as usual. The suggestions are never tab stops.
+    if (event.key === "Tab" && !event.shiftKey && query.trim()) {
+      event.preventDefault();
+      if (activeOption) commit(activeOption.itemId);
+      else if (allowCreate) commit(query.trim());
+      return;
+    }
     if (event.key === "Enter") {
       event.preventDefault();
       if (activeOption) {
@@ -361,6 +374,7 @@ function TagAddField({
                       type="button"
                       id={`${listId}-${option.id}`}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={active}
                       className={cn(
                         "tag-group__suggestion",
@@ -401,6 +415,7 @@ export function TagGroup({
   tagIcon,
   size = "md",
   tagColors,
+  keepChipOrder = false,
   className,
   style,
 }: TagGroupProps) {
@@ -408,7 +423,7 @@ export function TagGroup({
   const [openedByKeyboard, setOpenedByKeyboard] = useState(false);
   const canAdd = !readonly && !!onAddTag;
   // Suite norm: chips and suggestions read A–Z, whatever order the caller keeps.
-  const items = sortTagItems(normalizeTagItems(tags));
+  const items = keepChipOrder ? normalizeTagItems(tags) : sortTagItems(normalizeTagItems(tags));
   const suggestionItems = sortTagItems(normalizeTagItems(suggestions));
   // Suite norm: plain text chips, no tag glyph unless a caller asks for one.
   const defaultIcon = tagIcon;

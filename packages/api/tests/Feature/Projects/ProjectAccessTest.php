@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Projects;
 
+use App\Services\Jmap\Push\JmapPushStateResolver;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -66,6 +67,18 @@ final class ProjectAccessTest extends WgwDatabaseTestCase
             ->assertJsonPath('code', 'team_admin_only');
 
         $this->assertSame('Launch', $this->listProjects('bob')->json('list.1.name'));
+    }
+
+    public function test_list_names_the_project_push_state_it_was_read_for(): void
+    {
+        $before = $this->listProjects('dave')->assertOk()->json('state');
+        $this->assertSame(app(JmapPushStateResolver::class)->resolve('dave', ['Project'])['states']['Project']['state'], $before);
+
+        $this->createProject('bob', 't1', 'Launch');
+        $after = $this->listProjects('dave')->assertOk()->json('state');
+        $this->assertNotSame($before, $after, 'A new Project moves the state.');
+
+        $this->assertArrayNotHasKey('state', $this->listProjects('dave', true)->assertOk()->json());
     }
 
     public function test_create_needs_membership_of_the_team(): void

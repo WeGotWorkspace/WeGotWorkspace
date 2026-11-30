@@ -37,7 +37,7 @@ import "@/text-editor-core/src/text-editor.css";
 export type DocsCollabEditorProps = {
   ydoc: Y.Doc;
   awareness: Awareness;
-  user: { name: string; color: string };
+  user: { name: string; color: string; username?: string };
   /** Principal plus document, so the suggestion author id survives a remount. */
   trackChangesUserKey: string;
   format?: TextEditorContentFormat;

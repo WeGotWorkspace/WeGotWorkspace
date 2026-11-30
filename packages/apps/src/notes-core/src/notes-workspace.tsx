@@ -381,6 +381,7 @@ export function NotesWorkspace({
           key={noteBodyCollab.urls.room ?? active.id}
           initialMarkdown={noteBodyToMarkdown(active.body)}
           userName={noteBodyCollab.userName}
+          username={noteBodyCollab.username}
           urls={noteBodyCollab.urls}
           wire={noteBodyCollab.wire}
           localDisplayName={noteBodyCollab.userName}

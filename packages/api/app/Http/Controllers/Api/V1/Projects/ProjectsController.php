@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Projects;
 
 use App\Http\Middleware\AuthenticateWgwApi;
+use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectService;
 use Illuminate\Http\JsonResponse;
@@ -20,13 +21,25 @@ final class ProjectsController
     public function __construct(
         private readonly ProjectService $projects,
         private readonly ProjectLifecycle $lifecycle,
+        private readonly JmapPushStateResolver $pushStates,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $archived = in_array((string) $request->query('archived', ''), ['1', 'true'], true);
 
-        return response()->json(['list' => $this->projects->list($this->username($request), $archived)]);
+        $username = $this->username($request);
+        if ($archived) {
+            return response()->json(['list' => $this->projects->list($username, true)]);
+        }
+
+        // Default Projects first: provisioning moves the state.
+        $this->projects->ensureDefaultsFor($username);
+        // The `Project` push state, read before the list: a change in between makes the next push
+        // differ from it, so the client reads again rather than trusting a list older than its state.
+        $state = $this->pushStates->projectState($username);
+
+        return response()->json(['state' => $state, 'list' => $this->projects->list($username, false)]);
     }
 
     public function show(Request $request, string $project): JsonResponse
