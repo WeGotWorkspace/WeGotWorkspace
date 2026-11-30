@@ -94,7 +94,7 @@ None — every choice for this work is made. The user chose to download images (
 - **Done when:**
   - OpenAPI has `POST /link-previews` and `GET /link-previews/images/{imageId}`, and `WgwChatMessage.previews` / `previewIds`.
   - `SsrfSafeHttpFetcher` is extracted, and the ICS fetcher uses it.
-  - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, with no IP-overlap rule.
+  - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, compared after URL normalization (lowercase, default port, trailing dot, punycode), with no IP-overlap rule.
   - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
   - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table.
   - The image endpoint sends the spec headers.
@@ -103,7 +103,7 @@ None — every choice for this work is made. The user chose to download images (
   - The parser detects the charset (header, then meta, then UTF-8) and converts before `DOMDocument`.
   - `SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` exists and the endpoint answers 404 when it is off.
   - `wgw:link-previews:prune` handles the 180-day rule and the 1 GB cap, oldest first, and is scheduled daily.
-  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, and the 5-minute TTL after a 503 and a 429, and the 6-hour TTL after a 404.
+  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, the exempt keys `author` and `design` that are still fetched, our own host written as `Example.com:443` and `example.com.`, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, and the 5-minute TTL after a 503 and a 429, and the 6-hour TTL after a 404.
   - The #701 spec non-goal line is replaced with a pointer to this spec.
 - **Verify with:** `cmd: pnpm test:api-done-gate` (locally `php packages/api/scripts/done-gate.php` when the 900 s timeout hits)
 - **Parallel with:** none
