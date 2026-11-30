@@ -31,7 +31,8 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
       const counts = { projects: 0, configuration: 0, settings: 0 };
       const onRequest = (request: Request) => {
         if (isRead(request, /^\/api\/v1\/projects$/)) counts.projects += 1;
-        if (isRead(request, /^\/api\/v1\/rooms\/[^/]+\/configuration$/)) counts.configuration += 1;
+        if (isRead(request, /^\/api\/v1\/rooms\/p_[^/]+\/configuration$/))
+          counts.configuration += 1;
         if (isRead(request, /^\/api\/v1\/settings\/state$/)) counts.settings += 1;
       };
       context.on("request", onRequest);
@@ -45,7 +46,8 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
 
       console.log(`projects and room reads: ${JSON.stringify(counts)}`);
       expect(counts.projects).toBeLessThanOrEqual(1);
-      expect(counts.configuration).toBeLessThanOrEqual(2);
+      // Presence rooms only (`p_…`); a document's collaboration room is its own access check.
+      expect(counts.configuration).toBeLessThanOrEqual(1);
       expect(counts.settings).toBeLessThanOrEqual(SETTINGS_LIMIT);
       context.off("request", onRequest);
     } finally {
