@@ -55,8 +55,9 @@ Spikes: `spike/version-history-store` (`docs/spikes/version-history-store.md`) a
 
 History holds text that was later removed (passwords, redacted passages). So:
 
-- Listing and reading versions require **edit access** (`DriveShareAuthorizer::assertMayEditContent`), not read access.
-- Viewers and guest sessions (`liveGuestSession`) see no history; the routes return 404 for them.
+- Listing and reading versions require **edit access** (`DriveShareAuthorizer::assertMayEditContent`), not read access, **and** a principal that is not a guest.
+- `assertMayEditContent` lets a guest with edit rights through (`effectiveRights`), so a new `assertMaySeeHistory` adds the role check (`role === 'guest'` → deny, as at `packages/api/app/Services/Drive/DriveShareAuthorizer.php:181`).
+- Viewers and all guest sessions (`liveGuestSession`), edit guests included, see no history; the routes return 404 for them. Edit guests can still save, and their writes are recorded.
 - Decided by the product lead on 2026-11-30.
 
 ### Recording
@@ -70,8 +71,9 @@ History holds text that was later removed (passwords, redacted passages). So:
   - 60 s have passed since it opened (`HEAD_WINDOW_S`), or
   - 60 s have passed since its last write (`HEAD_IDLE_S`).
 
-  The next write or read checks this.
-- **Sealing** copies the head's content to the data disk as a keyframe. Then, after the response (deferred), the previous keyframe is turned into a delta against it, and thinning runs.
+  Every seal check runs in the **pre-write hook**, before the bytes change, because the open head's content is the file itself. A read never seals; the open head is listed as "Current".
+- **Drift check.** If, in the pre-write hook, the file's current sha256 differs from the head's `content_sha256`, the current bytes are stored first as a version labelled `after_gap`. That happens after a change outside WGW or on a path without a hook. Nothing is lost silently.
+- **Sealing** happens in the pre-write hook. It copies the head's content to the data disk as a keyframe. After the response (deferred), the previous keyframe is turned into a delta against it, and thinning runs.
 - So at most two keyframes per file exist between a seal and its deferred step. The delta chain is never invalid, because a delta is only ever made against a sealed, immutable keyframe.
 
 **Forced seal**
@@ -85,11 +87,28 @@ It copies the current bytes to the data disk (a copy, no diff) and labels the ve
 **Genesis**
 - If the file has no history yet, the forced-seal step stores the old bytes as the first version (author unknown, label `genesis`). Every write path therefore calls a pre-write hook.
 
-**Save swap** (a WebDAV MOVE of a temp file over a document; `FileNodeIndexPlugin::isSaveSwap`, `packages/api/app/Dav/Server/FileNodeIndexPlugin.php:175`)
-- It counts as an outside content write to the **destination's** history.
-- Before the move, the destination's head gets a forced seal (`before_overwrite`).
-- After the move, the destination's versions are re-pointed to the node id that now lives at the destination (`VersionStore::adopt(fromNodeId, toNodeId)`), and the new content is recorded.
-- The temp file's own versions, if any, are dropped.
+**Save swap** (`FileNodeIndexPlugin::isSaveSwap`, `packages/api/app/Dav/Server/FileNodeIndexPlugin.php:175`)
+
+A WebDAV MOVE to or from a temporary name (`~…`, `….tmp`, `.~lock.…`, `…~`, `.#…`). Editors use two patterns:
+
+1. **Over the top:**
+   1. PUT `tmp`
+   2. MOVE `tmp` → `doc`, which overwrites.
+2. **Away and back:**
+   1. PUT `tmp`
+   2. MOVE `doc` → `doc~`
+   3. MOVE `tmp` → `doc`
+   4. DELETE `doc~`
+
+Rules:
+- **MOVE of a document to a temp name** (`doc` → `doc~`): an ordinary move. The history stays with the node (now at `doc~`). The server also writes a **swap ledger** row `{path: doc, documentId, at}` to table `wgw_file_version_swaps`, valid for 10 minutes.
+- **MOVE of a temp file onto a path** (`tmp` → `doc`), in either pattern:
+  1. The document for that path is the node that is overwritten, if there is one. Otherwise it is a ledger row for that path that is younger than 10 minutes.
+  2. In the pre-write hook, that document's head gets a forced seal (`before_overwrite`). For "away and back", its content is the file at `doc~`, where the node now lives.
+  3. After the move, the document's versions are re-pointed to the node that now lives at `doc` (`VersionStore::adopt(fromDocumentId, toNodeId)`). The new content is recorded, and the ledger row is used up.
+  4. The temp file's own versions, if any, are dropped.
+- **The later DELETE of `doc~`** deletes no history: its versions were adopted away.
+- **A `doc` → `doc~` with no swap back within 10 minutes** stays an ordinary rename. The history lives at `doc~`, like any rename. Expired ledger rows are removed on the next ledger write.
 
 **Replace on exists** (`FileNodeSetService::replaceSibling`, `packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:671`)
 - This destroys the existing node and creates a new one.
@@ -104,8 +123,9 @@ It copies the current bytes to the data disk (a copy, no diff) and labels the ve
 
 **Authors**
 - Each version records **saved by**: the principal of each write.
-- A collab save may also send `X-Wgw-Editors: <principal ids>`. These are the users whose Yjs updates the saving browser applied since its last save, collected from update origins mapped to awareness users.
+- A collab save may also send `X-Wgw-Editors: <principal ids>`. The saving browser collects the Yjs client ids of the structs in the updates it applied since its last save, and maps them to users through awareness. Clients without awareness (offline peers) stay unknown.
 - The server keeps only ids that have edit access, and stores them as **edited by**.
+- `edited_by` is a display hint that the client supplies; an editor could attribute edits to others. `saved_by` is the only trusted value (audit, accounting).
 - The UI shows "Edited by" when known, and "Saved by" otherwise.
 - Genesis and writes with no principal have no author and show as "Unknown".
 
@@ -133,7 +153,8 @@ It copies the current bytes to the data disk (a copy, no diff) and labels the ve
 
 ### Storage
 
-- **Reverse deltas.** The newest sealed version is a keyframe. Each older version is a delta back from the next newer one, and is made only in the deferred step.
+- **Storage order is insertion order.** Each version has a per-document `seq` that only grows. The storage chain runs by `seq`, apart from display order (`effective_time`) and from the parent graph. Offline checkpoints get their `seq` when they are uploaded, after the head that was sealed at that moment, so a branch never breaks the chain.
+- **Reverse deltas.** The sealed version with the highest `seq` is a keyframe. Each older version is a delta back from the next higher `seq`, and is made only in the deferred step. Folding a thinned version joins it with its next-lower `seq` neighbour.
 - **Extra keyframes:** a keyframe is also kept when the deflated bytes of the deltas since the last keyframe exceed 50 % of the newest full size (deflated).
 - **Diff:** a linear-space Myers line diff over interned line ids, with common prefix and suffix trimmed. It has an edit cap (`DIFF_EDIT_CAP` = 4000) and a time budget (`DIFF_BUDGET_MS` = 2000); above either, a keyframe is stored. It is ported from the store spike (`LineDiff`). The browser uses a TS port of the same algorithm (see Edit script format).
 - **Integrity:**
@@ -184,6 +205,7 @@ Table `wgw_file_versions`:
 | `document_id` | string, index | FileNode `node_id` of the current owner; rewritten by `adopt` |
 | `parent_version_id` | nullable | the version this one was made from |
 | `merge_parent_version_id` | nullable | the offline branch tip this version merged |
+| `seq` | int | per-document insertion order; unique with `document_id`; the storage chain |
 | `kind` | `open` \| `keyframe` \| `delta` | `open` = head, no blob |
 | `blob_key` | nullable string | on `wgw_data` |
 | `content_sha256` | char(64) | of the full content |
@@ -199,16 +221,23 @@ Table `wgw_file_versions`:
 | `client_checkpoint_id` | nullable char(26) | unique with `document_id`; idempotency |
 | `meta` | nullable json | reserved (row ids later) |
 
+Table `wgw_file_version_swaps`: `path_key`, `document_id`, `created_at`. This is the save swap ledger: rows live for 10 minutes and are used up when a swap comes back.
+
+**Blobs never move.** `blob_key` is the source of truth. After an `adopt`, older blobs stay under the old `versions/<documentId>/` prefix, and new blobs go under the new id. Hard delete and folding remove blobs by `blob_key`.
+
 ### Locking
 
 - One lock per document identity: `versions:<documentId>`. Every write path acquires it through the recorder, never directly.
+- **Reentrant within one request.** `Cache::lock` is not reentrant, so the recorder keeps a request-scoped set of held ids (`VersionLocks::with($documentIds, fn)`). Taking an id the request already holds is a no-op. A server-side restore holds the lock across its `before_restore` seal and the write, and the write's pre-write hook then takes it without waiting.
+- **Several ids** (for `adopt`) are taken in sorted order of `document_id`.
 - **Lock order** is fixed: a path that already holds the collab document lock (`DocCollabDocumentService`, `packages/api/app/Services/Collab/DocCollabDocumentService.php:281`) takes the version lock inside it. No path takes the version lock first and the document lock second.
 - **Under the lock**, only synchronous work runs: the head row update and the forced-seal copy. The deferred step (delta, thinning) takes the version lock again on its own, after the response.
 
 ### Request cost
 
 - In the request: a hash compare, a row update and, on a forced seal, one file copy. There is no diff.
-- After the response (`dispatchAfterResponse`, which works on shared hosting): at most one delta (≤ `DIFF_BUDGET_MS`) and up to `THIN_BATCH` folds, each with its own time check. If the deferred step stops early, the next seal finishes it.
+- After the response (`dispatchAfterResponse`): at most one delta (≤ `DIFF_BUDGET_MS`) and up to `THIN_BATCH` folds, each with its own time check. If the deferred step stops early, the next seal finishes it.
+- `dispatchAfterResponse` **runs** on shared hosting. The response only returns early under PHP-FPM (`fastcgi_finish_request`). Under CGI or mod_php the client waits for the deferred step; the time budget bounds that wait. Admin → Health shows the SAPI so admins can tell.
 
 ### API
 
@@ -219,17 +248,20 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 
 | Method and path | Does |
 |---|---|
-| `GET files/versions?nodeId=…&before=…&limit=…` | Lists versions, newest by `effective_time` first. Each item: `versionId`, `parentVersionIds`, `effectiveTime`, `sealedAt`, `clientTime`, `savedBy`, `editedBy` (display names), `name`, `label`, `sizeBytes`, `gapAfter`. The open head is listed as "Current". Paged by `before`. |
+| `GET files/versions?nodeId=…&before=…&limit=…` | Lists versions, newest by `effective_time` first. Each item: `versionId`, `parentVersionIds`, `effectiveTime`, `sealedAt`, `clientTime`, `savedBy`, `editedBy` (display names), `name`, `label`, `sizeBytes`, `gapAfter`. The open head is listed as "Current". Paged by `before`, an opaque cursor on (`effective_time`, `version_id`), because ULID order is not `effective_time` order. |
 | `GET files/versions/{versionId}/content` | The full text, as `text/plain; charset=utf-8`, with `ETag` = the content sha256. |
 | `POST files/versions` `{nodeId, name}` | Seals the head under that name and returns the version. |
 | `PATCH files/versions/{versionId}` `{name: string\|null}` | Renames the version, or clears the name. |
 | `POST files/versions/{versionId}/restore` | Server-side restore, for every text file. It seals the head as `before_restore` and writes the old content through the normal outside-write path. For collab files, the next client applies that write through the identity restore (`replaceDocumentWithExternalText`), so offline peers keep their edits. The version is recorded as `restored_from`. Used by the Drive panel when no editor is open, by MCP tools and by the API. |
-| `POST files/versions/checkpoints` `{nodeId, baseVersionId, checkpoints:[{checkpointId, clientTime, name?, restoredFrom?, sha256, script}]}` | Uploads offline checkpoints, in order (see Offline). A checkpoint id already stored for the node returns that version unchanged, so retries are safe. A hash mismatch rejects the whole request with `checkpoint_mismatch`. A base that no longer exists returns `base_missing`. Returns the stored version ids. |
+| `POST files/versions/checkpoints` `{nodeId, baseVersionId, checkpoints:[{checkpointId, clientTime, name?, restoredFrom?, sha256, script \| blobId}]}` | Uploads offline checkpoints, in order (see Offline). A checkpoint id already stored for the node returns that version unchanged, so retries are safe. A hash mismatch rejects the whole request with `checkpoint_mismatch`. A base that no longer exists returns `base_missing`. Returns the stored version ids. |
 
 **Collab PUT** (`PUT files/collaboration`) accepts these optional headers:
 - `X-Wgw-Restored-From`
 - `X-Wgw-Editors`
-- `X-Wgw-Merges-Checkpoint: <versionId>`: set on the first save after a checkpoint upload. The version recorded for that save gets `merge_parent_version_id` and is sealed at once, so another person's later edit never takes the merge link.
+- `X-Wgw-Merges-Checkpoint: <versionId>`: set on the first save after a checkpoint upload.
+  1. In the pre-write hook, the open head is sealed, so the merge version never holds someone else's still-open edits.
+  2. The save is recorded as its own version, with `merge_parent_version_id`, and sealed at once.
+  3. If the save is byte-identical to the head that was just sealed (another online peer already saved the merged state), the merge link goes on that head. The link is never dropped.
 
 **Diffs** for display are computed in the browser from two contents, with jsdiff (BSD-3-Clause). There is no diff endpoint.
 
@@ -256,18 +288,20 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 
 **Checkpoints**
 - While the browser has unsynced edits to a file, it keeps local checkpoints, with the same rolling-head rules (60 s window, 60 s idle) and named versions.
-- They are stored in Dexie table `version_checkpoints`: account, nodeId, baseVersionId, checkpointId (ULID), seq, clientTime, name, restoredFrom, sha256, `content` (deflated full text), script.
-- `content` makes it possible to recompute scripts after `base_missing`.
-- The base content is cached with the first checkpoint.
+- They are stored in Dexie table `version_checkpoints`: account, nodeId, baseVersionId, checkpointId (ULID), seq, clientTime, name, restoredFrom, sha256, script (forward, from the previous checkpoint).
+- The base content is stored once per offline run, in `version_checkpoint_bases`. Any checkpoint's content is the base plus its scripts replayed, so there is no full copy per checkpoint.
 
 **Upload order**
-1. The browser uploads its checkpoints (`POST files/versions/checkpoints`). The server applies each script, checks the hash, and stores the checkpoints as `offline` versions on a branch from the base.
+1. The browser uploads its checkpoints (`POST files/versions/checkpoints`) in batches of at most 1 MiB JSON (`CHECKPOINT_BATCH_BYTES`), below common `post_max_size` limits.
+   - Each batch's `baseVersionId` is the last version id returned by the batch before it.
+   - A checkpoint whose script alone is over the limit is sent as `blobId` instead of `script`: the full text goes through the existing chunked upload (`jmap/upload`), and the server reads the blob.
+   - The server applies each checkpoint, checks the hash, and stores the checkpoints as `offline` versions on a branch from the base.
 2. The browser sends its pending collab save with `X-Wgw-Merges-Checkpoint: <last uploaded versionId>`.
 3. The browser deletes its local checkpoints only after both steps succeed. On a failure, both steps are retried with the next sync; the checkpoint ids make the retry safe.
 
 **Base missing**
 - If the base was thinned or adopted away, the server returns `base_missing` with the current sealed head id.
-- The browser recomputes its scripts from the stored checkpoint contents against that head, and retries once.
+- The browser replays its checkpoints from the stored base, diffs the first one against that head, and retries once.
 - A file created offline uploads after its first save, based on its genesis version.
 
 **History cache**
@@ -311,7 +345,7 @@ Every content write path must record. Each one ends in `FileNodeIndexService::re
 | Path | Write | Pre-write hook | After |
 |---|---|---|---|
 | WebDAV PUT, existing and new file | `FlysystemFile::put` (`packages/api/app/Dav/Storage/FlysystemFile.php:17`), `FlysystemDirectory::createFile` (`FlysystemDirectory.php:23`) | `beforeWriteContent` / `beforeCreateFile` (`FileNodeIndexPlugin.php:57-58`) | `afterWriteMethod` (`:150`) |
-| WebDAV MOVE save swap | `afterMove(..., $saveSwap)` (`packages/api/app/Services/Drive/DrivePathBookkeeping.php:44`, `:55`) | new: `beforeMove` forced seal of the destination when `isSaveSwap` | adopt + record (see Recording) |
+| WebDAV MOVE save swap | `afterMove(..., $saveSwap)` (`packages/api/app/Services/Drive/DrivePathBookkeeping.php:44`, `:55`) | MOVE to a temp name: write a ledger row. MOVE from a temp name: forced seal of the document found by the overwritten node or the ledger | adopt + record (see Recording) |
 | JMAP FileNode/set create | `FileNodeSetService.php:300` | new | `recordCreate` |
 | JMAP FileNode/set with a blob | `FileNodeSetService::writeContent` (`FileNodeSetService.php:519`) | `recordBeforeContentWrite` (`:517`) | `:469` |
 | JMAP note Markdown | `FileNodeSetService.php:543` | to be added in chunk A1 | `recordContentWrite` |
@@ -363,3 +397,5 @@ Every content write path must record. Each one ends in `FileNodeIndexService::re
 - **A user who loses edit access:** the history is gone for them too (404).
 - **Two people restoring at once:** both transactions merge; both earlier states stay in history.
 - **A recording failure:** the write succeeds and history shows a gap.
+- **A file replaced by a guest (or anyone) through replace-on-exists:** the old node goes to the owner's trash, but its history was adopted by the new node. Restoring the old file from the trash gives it back without history; its versions live on the replacing file.
+- **A change outside WGW (directly on disk):** the next write's drift check stores the disk content as `after_gap` first.

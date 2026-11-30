@@ -90,8 +90,9 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **A yjs-only save does not touch the index, and so records no version.** Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_a_yjs_only_save_does_not_touch_the_file_node_index`.
 - **Content hashes stay true per write path.** Proof: `path: packages/api/tests/Feature/Jmap/FileNodeContentHashTest.php` assertions `test_dav_put_stores_the_hash_computed_while_streaming`, `test_a_byte_identical_rewrite_keeps_the_blob_id`.
 - **Every content write path records, with an actor, and a recording failure never fails the write.** A missed path silently has no history. Proof: `cmd: composer --working-dir=packages/api run phpstan`, because the actor and kind are required arguments. A1 adds `FileVersionRecordingTest`, one case per row of the spec's write-path table including save swap and replace-on-exists, plus a case where the recorder throws and the write still succeeds.
-- **A save swap and a replace-on-exists keep the document's history.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (A1 adds it; it asserts the same history length and the new version after a DAV MOVE save swap and after FileNode/set `onExists: replace`).
-- **The delta chain is valid after any sequence of saves, seals and thinning.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionStoreFuzzTest` (A1 adds it; seeded, it rebuilds every version and compares hashes).
+- **A save swap (both patterns) and a replace-on-exists keep the document's history.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (A1 adds it; it asserts the same history plus the new version after "tmp over doc", after "doc→doc~, tmp→doc, DELETE doc~", and after FileNode/set `onExists: replace`).
+- **No head content is lost to a write.** Every seal and the drift check run before the bytes change. Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (cases: a write after 60 s idle keeps the previous state as a version; a disk change outside WGW becomes `after_gap`).
+- **The delta chain is valid after any sequence of saves, seals and thinning.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionStoreFuzzTest` (A1 adds it; seeded, with offline branches inserted between main-line saves; it rebuilds every version and compares hashes).
 - **PHP and TS scripts are interchangeable.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter LineDiffVectorsTest` and `cmd: pnpm --dir packages/apps exec vitest run src/lib/versions/line-diff.vectors.test.ts` (chunk 0 vectors).
 - **An outside write over a readable state no longer drops offline edits, and an unreadable state still reseeds.** Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.test.tsx` assertion "reseeds from the text without applying a stored state no client can read (#2208)", plus B's ported fuzz.
 - **After A1 alone, main works with no client changes:** versions are recorded, nothing is exposed, and saves are as fast as before. Proof: `cmd: pnpm test:api-done-gate`.
@@ -123,8 +124,10 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
     - rolling head without blobs;
     - forced seals;
     - genesis through pre-write hooks on every row of the table;
-    - save swap and replace with `adopt`;
-    - one lock per document in the fixed order;
+    - every seal check and the drift check in the pre-write hook;
+    - save swap in both patterns (swap ledger `wgw_file_version_swaps`) and replace with `adopt`;
+    - the per-document `seq` storage chain;
+    - one lock per document, reentrant within a request, several ids in sorted order;
     - the failure policy, with gap marking.
   - The deferred step (`dispatchAfterResponse`): deltas and bounded thinning.
   - A hard delete removes versions.
@@ -140,7 +143,8 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 - **Inputs:** A1; spec.md § API, § Who sees history, § Offline.
 - **Done when:**
   - The routes replace the chunk 0 stubs, with the edit-access check (only editors see history; decided 2026-11-30).
-  - Checkpoint upload: idempotent, all-or-nothing, `base_missing`.
+  - Checkpoint upload: idempotent, all-or-nothing per batch, `base_missing`, batches of at most 1 MiB, `blobId` for large checkpoints.
+  - `assertMaySeeHistory`: edit access and not a guest.
   - Collab PUT headers: `X-Wgw-Restored-From` (checked against the document), `X-Wgw-Editors` (filtered to editors), `X-Wgw-Merges-Checkpoint`.
   - Server-side restore for every text file.
   - Named versions.
@@ -148,7 +152,9 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - a viewer and a guest get 404;
   - a wrong-document `versionId` gets 422;
   - an upload retry returns the same versions;
-  - the merge link lands on the right version when another person saves in between.
+  - the merge link lands on the right version when another person saves in between, and on the head when the merge save is byte-identical;
+  - an edit guest gets 404;
+  - a server restore does not deadlock on its own lock.
 - **Parallel with:** B, C, D, after A1 (same session).
 
 ### Chunk B: identity restore and outside writes (client)
@@ -182,7 +188,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - `types.ts` and the vectors from chunk 0.
 - **Done when:**
   - `src/lib/versions/line-diff.ts` (the TS port) passes the vectors.
-  - Dexie tables `version_checkpoints` (with content) and `version_cache`.
+  - Dexie tables `version_checkpoints` (scripts only), `version_checkpoint_bases` and `version_cache`.
   - Checkpoints follow the rolling-head rules; an offline restore is its own checkpoint.
   - Upload order: checkpoints, then the save with `X-Wgw-Merges-Checkpoint`, then delete locally; retry; recompute on `base_missing`.
   - The 30-day cache for offline files.
@@ -223,7 +229,7 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
   - a verifier subagent (`.agents/skills/developer/multitask-verifier.md`) returns `PASS` or `PASS_WITH_NITS`;
   - these e2e runs pass in a cold browser:
     - two peers, one of them offline: restore, reconnect, and the offline edits survive and show in history;
-    - a WebDAV save swap from a desktop editor keeps the history.
+    - a WebDAV save swap keeps the history, in both patterns ("tmp over doc" and "doc→doc~, tmp→doc, DELETE doc~").
 - **Verify with:** the verifier report and the e2e specs under `packages/apps/e2e/`.
 - **Parallel with:** none.
 
