@@ -62,27 +62,38 @@ test("a resolution step costs at most one keyframe and no freeze", async ({ brow
       ["down", SMALL],
       ["up", LARGE],
     ] as const) {
+      await settled();
       const before = await link();
       await receiver.page.setViewportSize(viewport);
-      // A step down waits out the receiver's 2 s hold; a step up is sent after 150 ms.
-      await expect
-        .poll(sentHeight, { timeout: 15_000, message: `${step}: the sent height changes` })
-        .not.toBe(before.out.height);
-      await receiver.page.waitForTimeout(3_000);
+      // Sample the sent height: a step down waits out the receiver's 2 s hold,
+      // a step up is sent after 150 ms. Then watch 3 s more.
+      const heights = [before.out.height];
+      let changedAt = 0;
+      for (let waited = 0; waited < 15_000; waited += 200) {
+        const height = await sentHeight();
+        if (height !== heights.at(-1)) heights.push(height);
+        if (!changedAt && heights.length > 1) changedAt = waited;
+        if (changedAt && waited - changedAt >= 3_000) break;
+        await sender.page.waitForTimeout(200);
+      }
+      expect(heights.length, `${step}: the sent height changes`).toBeGreaterThan(1);
       const after = await link();
+      const keyFrames = after.out.keyFrames - before.out.keyFrames;
       test.info().annotations.push({
         type: `step ${step}`,
         description: JSON.stringify({
-          sent: [before.out.height, after.out.height],
+          sent: heights,
           received: [before.in.height, after.in.height],
-          keyFrames: after.out.keyFrames - before.out.keyFrames,
+          keyFrames,
+          requests: after.out.keyFrameRequests - before.out.keyFrameRequests,
           freezes: after.in.freezes - before.in.freezes,
           params: after.params,
         }),
       });
-      expect(after.out.keyFrames - before.out.keyFrames, `${step}: keyframes`).toBeLessThanOrEqual(
-        1,
-      );
+      // One keyframe per resolution change, nothing more. Chromium's own CPU
+      // adaptation can add a resolution change of its own in the same window;
+      // that one costs its own keyframe and is not the hint's.
+      expect(keyFrames, `${step}: keyframes`).toBeLessThanOrEqual(Math.max(1, heights.length - 1));
       expect(after.in.freezes - before.in.freezes, `${step}: freezes`).toBe(0);
       expect(after.in.framesDecoded, `${step}: frames keep arriving`).toBeGreaterThan(
         before.in.framesDecoded,
@@ -136,10 +147,12 @@ test("a reloaded receiver gets the hinted video again on its new connection", as
     const first = await link();
     if (!first) throw new Error("no media link between the tabs");
     const smallBitrate = first.here.params?.maxBitrate;
+    const smallScale = first.here.params?.scale;
     // With two people today's profile is 720p / 1 200 000: the hint is lower.
     expect(smallHeight, "hinted height is below 720").toBeLessThan(720);
     expect(smallBitrate, "hinted bitrate is set").toBeDefined();
     expect(smallBitrate, "hinted bitrate is below 1 200 000").toBeLessThan(1_200_000);
+    expect(smallScale, "hinted scale is above today's 1").toBeGreaterThan(1);
 
     // Reload the receiver and join again: a new connection with new ICE ufrags.
     await receiver.page.reload();
@@ -165,12 +178,15 @@ test("a reloaded receiver gets the hinted video again on its new connection", as
         message: "the new link gets the hinted bitrate, not 1 200 000",
       })
       .toBe(smallBitrate);
+    // The scale, not the sent height: Chromium's CPU adaptation can lower the
+    // height on its own, differently on each connection.
     await expect
-      .poll(sentHeight, {
+      .poll(async () => (await link())?.here.params?.scale, {
         timeout: 30_000,
-        message: "the new link sends the small-tile height, not 720",
+        message: "the new link gets the small-tile scale, not today's",
       })
-      .toBe(smallHeight);
+      .toBe(smallScale);
+    expect(await sentHeight(), "the new link sends below 720").toBeLessThan(720);
 
     const current = await link();
     expect(current?.here.params?.active).not.toBe(false);

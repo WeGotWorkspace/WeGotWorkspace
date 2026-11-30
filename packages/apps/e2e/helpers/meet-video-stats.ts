@@ -98,6 +98,8 @@ export type OutboundVideo = {
   framesEncoded: number;
   encodeTime: number;
   keyFrames: number;
+  /** Keyframes the receiver asked for (PLI and FIR), for example after loss. */
+  keyFrameRequests: number;
 };
 
 export type InboundVideo = {
@@ -155,6 +157,7 @@ export async function linkStats(page: Page): Promise<LinkStats[]> {
             framesEncoded: Number(r.framesEncoded ?? 0),
             encodeTime: Number(r.totalEncodeTime ?? 0),
             keyFrames: Number(r.keyFramesEncoded ?? 0),
+            keyFrameRequests: Number(r.pliCount ?? 0) + Number(r.firCount ?? 0),
           };
         }
         if (r.type === "inbound-rtp" && r.kind === "video") {
