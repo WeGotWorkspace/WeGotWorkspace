@@ -330,7 +330,7 @@
 }
 
 .drive-workspace .drive-list-col-tags {
-  width: 15rem;
+  width: 13rem;
 }
 
 .drive-workspace .drive-list-col-offline {
@@ -339,23 +339,73 @@
 
 /* Fits the "Last modified" header and its sort arrow. */
 .drive-workspace .drive-list-col-modified {
-  width: 9.5rem;
+  width: 8rem;
 }
 
 .drive-workspace .drive-list-col-kind {
-  width: 7rem;
-}
-
-.drive-workspace .drive-list-col-size {
   width: 6rem;
 }
 
+.drive-workspace .drive-list-col-size {
+  width: 4.5rem;
+}
+
 .drive-workspace .drive-list-col-location {
-  width: 12rem;
+  width: 9rem;
 }
 
 .drive-workspace .drive-list-col-actions {
-  width: 6.5rem;
+  width: 4.5rem;
+}
+
+/*
+ * Columns by the room the list has, not by the window: the sidebar and the details panel
+ * share the window. Name and Actions always stay; the rest drop out as the list narrows,
+ * least important first (Kind, Size, Location, Tags, Last modified).
+ */
+.drive-workspace .drive-list-view {
+  container: drive-list / inline-size;
+}
+
+.drive-workspace
+  :is(
+    .drive-list-col-modified,
+    .drive-list-col-tags,
+    .drive-list-col-location,
+    .drive-list-col-size,
+    .drive-list-col-kind
+  ) {
+  display: none;
+}
+
+@container drive-list (min-width: 30rem) {
+  .drive-workspace .drive-list-col-modified {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 48rem) {
+  .drive-workspace .drive-list-col-tags {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 58rem) {
+  .drive-workspace .drive-list-col-location {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 66rem) {
+  .drive-workspace .drive-list-col-size {
+    display: table-cell;
+  }
+}
+
+@container drive-list (min-width: 76rem) {
+  .drive-workspace .drive-list-col-kind {
+    display: table-cell;
+  }
 }
 
 .drive-workspace
@@ -509,4 +559,43 @@
 /* Every tag of an item, as chips (view only). */
 .drive-row-tags__all {
   @apply flex w-auto max-w-80 flex-wrap gap-1.5 p-2.5;
+}
+
+/* The Tags cell clips its chips at its own edge, with a gap before the next column. */
+.drive-workspace td.drive-list-col-tags {
+  overflow: hidden;
+  padding-inline-end: 0.75rem;
+}
+
+/*
+ * A wide list shares its room instead of leaving it all to Name: Tags and Location grow,
+ * Name keeps what is left (about two fifths).
+ */
+@container drive-list (min-width: 80rem) {
+  /* Name takes what the other columns leave, not 100% of the table. */
+  .drive-workspace .drive-list-col-name {
+    width: auto;
+  }
+
+  .drive-workspace .drive-list-col-tags {
+    width: 26%;
+  }
+
+  .drive-workspace .drive-list-col-location {
+    width: 12%;
+  }
+
+  .drive-workspace .drive-list-col-modified {
+    width: 9rem;
+  }
+}
+
+@container drive-list (min-width: 100rem) {
+  .drive-workspace .drive-list-col-tags {
+    width: 28%;
+  }
+
+  .drive-workspace .drive-list-col-location {
+    width: 12%;
+  }
 }

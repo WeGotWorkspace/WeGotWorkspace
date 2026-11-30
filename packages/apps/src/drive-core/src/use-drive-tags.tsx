@@ -5,6 +5,7 @@ import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
 import type { DriveListState } from "@/drive-core/src/use-drive-list";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import type { DriveFile } from "@/lib/files/drive-models";
+import { TagBatchPartialError } from "@/lib/tags/tag-batch-error";
 import { hasTagDelta, invertTagDelta, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
 import { useFileTreeTags } from "@/lib/files/tree-view/use-file-tree-tags";
 import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
@@ -82,10 +83,18 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
         execute: async (signal, markCompleted) => {
           if (setTagsBulk && writes.length > 1) {
             // One request for the whole selection, not one per item.
-            await setTagsBulk(
-              { items: writes.map(({ path, nodeId }) => ({ path, nodeId })), ...delta },
-              { signal },
-            );
+            try {
+              await setTagsBulk(
+                { items: writes.map(({ path, nodeId }) => ({ path, nodeId })), ...delta },
+                { signal },
+              );
+            } catch (error) {
+              // A partly rejected batch: the items that landed are marked, so Undo takes them back.
+              if (error instanceof TagBatchPartialError) {
+                for (const path of error.applied.keys()) markCompleted(path);
+              }
+              throw error;
+            }
             for (const write of writes) markCompleted(write.path);
             return;
           }

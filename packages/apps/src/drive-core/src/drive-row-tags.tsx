@@ -31,9 +31,19 @@ export function DriveRowTags({
               type="button"
               className="drive-row-tags__more"
               aria-label={showAllLabel(tags.length)}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
             >{`+${more}`}</button>
           </PopoverTrigger>
-          <PopoverContent frost align="start" sideOffset={6} className="drive-row-tags__all">
+          <PopoverContent
+            frost
+            align="start"
+            sideOffset={6}
+            className="drive-row-tags__all"
+            // A portal's events bubble through React to the row: keep them off it.
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
             {tags.map((tag) => (
               <Tag key={tag} label={tag} />
             ))}

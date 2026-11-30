@@ -13,6 +13,7 @@ import {
 import { DOCS_DOMAIN } from "@/lib/offline/docs/docs-schema";
 import { DRIVE_DOMAIN, driveEntriesTable } from "@/lib/offline/drive/drive-schema";
 import { driveUploadItemsTable } from "@/lib/offline/drive/upload/drive-upload-schema";
+import { TagBatchPartialError } from "@/lib/tags/tag-batch-error";
 import { hasTagDelta, mergeTagDeltas, tagsAfterDelta, type TagDelta } from "@/lib/tags/tag-delta";
 
 /** A tag edit waiting in the Drive or Docs outbox (#2402): one row per path, merged. */
@@ -170,6 +171,14 @@ export function createHybridSetTagsBulk(
   setTags: NonNullable<DriveAPIOperations["setTags"]>,
   notify: () => void,
 ): NonNullable<DriveAPIOperations["setTagsBulk"]> {
+  const cacheTags = async (tagsByPath: ReadonlyMap<string, string[]>) => {
+    for (const [path, tags] of tagsByPath) {
+      const entry = await readDriveEntryFromCache(username, path);
+      if (!entry) continue;
+      const { tags: _previous, ...rest } = entry;
+      await upsertDriveEntry(username, tags.length > 0 ? { ...rest, tags } : rest);
+    }
+  };
   return async (input, opts) => {
     const items = input.items.map((item) => ({
       ...item,
@@ -189,15 +198,17 @@ export function createHybridSetTagsBulk(
       if (!items.some((item) => queued.has(item.path))) {
         try {
           const result = await live.setTagsBulk({ items, ...delta }, opts);
-          for (const [path, tags] of result) {
-            const entry = await readDriveEntryFromCache(username, path);
-            if (!entry) continue;
-            const { tags: _previous, ...rest } = entry;
-            await upsertDriveEntry(username, tags.length > 0 ? { ...rest, tags } : rest);
-          }
+          await cacheTags(result);
           notify();
           return result;
         } catch (error) {
+          // Some items landed and some were rejected: keep what landed in the cache, then
+          // let the caller see the failure (it marks those items, so Undo takes them back).
+          if (error instanceof TagBatchPartialError) {
+            await cacheTags(error.applied);
+            notify();
+            throw error;
+          }
           if (opts?.signal?.aborted || !isFetchNetworkError(error)) throw error;
         }
       }

@@ -20,6 +20,7 @@ import {
   createHybridSetTags,
   createHybridSetTagsBulk,
 } from "@/lib/offline/shared/drive-tag-operations";
+import { TagBatchPartialError } from "@/lib/tags/tag-batch-error";
 
 vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/offline/core/browser-online")>();
@@ -215,6 +216,24 @@ describe("createHybridSetTagsBulk", () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect((await readDriveEntryFromCache(username, path))?.tags).toEqual(["keep", "new"]);
     expect((await readDriveEntryFromCache(username, other))?.tags).toEqual(["keep", "new"]);
+  });
+
+  it("a partly rejected batch caches the items that landed, then rethrows", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(true);
+    const failure = new TagBatchPartialError(new Map([[path, ["keep", "new"]]]), new Error("gone"));
+    const live = {
+      setTagsBulk: vi.fn(async () => Promise.reject(failure)),
+    } as unknown as DriveAPIOperations;
+    const bulk = createHybridSetTagsBulk(username, live, vi.fn(), notify);
+
+    await expect(bulk({ items: [{ path }, { path: other }], tagsAdd: ["new"] })).rejects.toBe(
+      failure,
+    );
+
+    expect((await readDriveEntryFromCache(username, path))?.tags).toEqual(["keep", "new"]);
+    expect((await readDriveEntryFromCache(username, other))?.tags).toEqual(["keep"]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(await listOutboxMutationsForDomain(username, DRIVE_DOMAIN)).toHaveLength(0);
   });
 
   it("offline: falls back to one queued edit per item", async () => {

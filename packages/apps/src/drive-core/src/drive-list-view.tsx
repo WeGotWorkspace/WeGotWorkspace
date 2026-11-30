@@ -250,10 +250,7 @@ export function DriveListView({
           </div>
         </td>
         {showTagsColumn ? (
-          <td
-            className="drive-list-col-tags py-2 hidden sm:table-cell min-w-0"
-            onClick={(event) => event.stopPropagation()}
-          >
+          <td className="drive-list-col-tags py-2 min-w-0">
             <DriveRowTags tags={f.tags} showAllLabel={labels.tagsShowAll} />
           </td>
         ) : null}
@@ -273,13 +270,13 @@ export function DriveListView({
           </td>
         ) : null}
         {showLocationColumn ? (
-          <td className="drive-list-col-location py-2 hidden sm:table-cell list-table__muted min-w-0">
+          <td className="drive-list-col-location py-2 list-table__muted min-w-0">
             <DriveLocationLabel file={f} />
           </td>
         ) : null}
         <td
           className={cn(
-            "drive-list-col-modified py-2 hidden sm:table-cell tabular-nums list-table__muted whitespace-nowrap",
+            "drive-list-col-modified py-2 tabular-nums list-table__muted whitespace-nowrap",
             endColumn === "modified" && "text-right",
           )}
         >
@@ -288,7 +285,7 @@ export function DriveListView({
         {showKindColumn ? (
           <td
             className={cn(
-              "drive-list-col-kind py-2 hidden lg:table-cell list-table__muted",
+              "drive-list-col-kind py-2 list-table__muted",
               endColumn === "kind" && "text-right",
             )}
           >
@@ -296,7 +293,7 @@ export function DriveListView({
           </td>
         ) : null}
         {showSizeColumn ? (
-          <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted hidden sm:table-cell">
+          <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted">
             {f.size}
           </td>
         ) : null}
@@ -363,9 +360,7 @@ export function DriveListView({
               {head("name", searchActive ? labels.searchViewTitle : labels.listColumnName)}
             </th>
             {showTagsColumn ? (
-              <th className="drive-list-col-tags list-table__head-cell hidden sm:table-cell">
-                {labels.detailTags}
-              </th>
+              <th className="drive-list-col-tags list-table__head-cell">{labels.detailTags}</th>
             ) : null}
             {slotColumn ? (
               <th className="drive-list-col-offline list-table__head-cell">
@@ -374,7 +369,7 @@ export function DriveListView({
             ) : null}
             {showLocationColumn ? (
               <th
-                className="drive-list-col-location list-table__head-cell hidden sm:table-cell"
+                className="drive-list-col-location list-table__head-cell"
                 aria-sort={ariaSort("location")}
               >
                 {head("location", locationColumnLabel)}
@@ -382,7 +377,7 @@ export function DriveListView({
             ) : null}
             <th
               className={cn(
-                "drive-list-col-modified list-table__head-cell hidden sm:table-cell",
+                "drive-list-col-modified list-table__head-cell",
                 endColumn === "modified" && "list-table__cell--end",
               )}
               aria-sort={ariaSort("modified")}
@@ -392,7 +387,7 @@ export function DriveListView({
             {showKindColumn ? (
               <th
                 className={cn(
-                  "drive-list-col-kind list-table__head-cell hidden lg:table-cell",
+                  "drive-list-col-kind list-table__head-cell",
                   endColumn === "kind" && "list-table__cell--end",
                 )}
                 aria-sort={ariaSort("kind")}
@@ -402,7 +397,7 @@ export function DriveListView({
             ) : null}
             {showSizeColumn ? (
               <th
-                className="drive-list-col-size list-table__head-cell list-table__cell--end hidden sm:table-cell"
+                className="drive-list-col-size list-table__head-cell list-table__cell--end"
                 aria-sort={ariaSort("size")}
               >
                 {head("size", labels.listColumnSize, "end")}

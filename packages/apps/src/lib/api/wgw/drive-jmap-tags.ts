@@ -1,3 +1,5 @@
+import { JmapSetItemError } from "@/lib/jmap-client/core/errors";
+import { TagBatchPartialError } from "@/lib/tags/tag-batch-error";
 import { driveJmapSession, fetchDriveUser, resolveFileNodeId } from "@/lib/api/wgw/drive-jmap";
 
 /**
@@ -48,17 +50,12 @@ export async function setFileNodesTags(
   const result = new Map<string, string[]>();
   const pathById = new Map([...idByPath].map(([path, id]) => [id, path]));
   const ids = [...pathById.keys()];
-  for (let start = 0; start < ids.length; start += TAG_BATCH_CHUNK) {
-    const chunk = ids.slice(start, start + TAG_BATCH_CHUNK);
-    const response = await session.fileNodes.setFileNodes(
-      {
-        accountId: session.accountId,
-        update: Object.fromEntries(chunk.map((id) => [id, delta])),
-      },
-      { signal: opts?.signal },
-    );
-    for (const id of chunk) {
-      const tags = response.updated?.[id]?.tags;
+  const collect = (
+    ids: readonly string[],
+    updated: Record<string, object | null> | null | undefined,
+  ) => {
+    for (const id of ids) {
+      const tags = (updated?.[id] as { tags?: unknown } | null | undefined)?.tags;
       const path = pathById.get(id);
       if (path && Array.isArray(tags)) {
         result.set(
@@ -66,6 +63,27 @@ export async function setFileNodesTags(
           tags.filter((tag): tag is string => typeof tag === "string"),
         );
       }
+    }
+  };
+  for (let start = 0; start < ids.length; start += TAG_BATCH_CHUNK) {
+    const chunk = ids.slice(start, start + TAG_BATCH_CHUNK);
+    try {
+      const response = await session.fileNodes.setFileNodes(
+        {
+          accountId: session.accountId,
+          update: Object.fromEntries(chunk.map((id) => [id, delta])),
+        },
+        { signal: opts?.signal },
+      );
+      collect(chunk, response.updated);
+    } catch (error) {
+      // Some items of the chunk were rejected, the others are applied: say which landed.
+      if (error instanceof JmapSetItemError) {
+        const partial = error.response as { updated?: Record<string, object | null> };
+        collect(chunk, partial?.updated);
+        throw new TagBatchPartialError(result, error);
+      }
+      throw error;
     }
   }
   return result;
