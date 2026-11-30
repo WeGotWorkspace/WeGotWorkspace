@@ -1,16 +1,15 @@
 // One /projects read and one room configuration read per browser (live app, Epic #2284).
 // A fresh browser opens five apps at once. The Project list and the RTC settings of the
-// presence rooms are the same answer for all of them, so the server hears each once (a few
-// at most: the first read may be repeated once when the first push arrives with its state),
-// not once per app. A Project created elsewhere is read once by all open tabs together,
+// presence rooms are the same answer for all of them, so the server hears each once, not once
+// per app. (/settings/state may be read once more for the first push state.) A Project created elsewhere is read once by all open tabs together,
 // and every tab shows it.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
 
 const APPS = ["/calendar", "/contacts", "/tasks", "/notes", "/docs"];
 const TEAM = "team";
-/** Two reads is the plan (the first read plus one for the first push state); one retry of slack. */
-const LIMIT = 3;
+/** /settings/state: the first read plus one for the first push state; one retry of slack. */
+const SETTINGS_LIMIT = 3;
 
 type MemberRow = { username: string; isTeamAdmin: boolean };
 
@@ -44,9 +43,9 @@ test.describe("Shared Projects and room configuration reads (live app)", () => {
       await pages[0].waitForTimeout(8_000);
 
       console.log(`projects and room reads: ${JSON.stringify(counts)}`);
-      expect(counts.projects).toBeLessThanOrEqual(LIMIT);
+      expect(counts.projects).toBeLessThanOrEqual(1);
       expect(counts.configuration).toBeLessThanOrEqual(2);
-      expect(counts.settings).toBeLessThanOrEqual(LIMIT);
+      expect(counts.settings).toBeLessThanOrEqual(SETTINGS_LIMIT);
       context.off("request", onRequest);
     } finally {
       await context.close();
