@@ -222,6 +222,44 @@ describe("MeetPeerTile view report", () => {
     register.mockRestore();
   });
 
+  it("shows video once the camera turns on for a tile that mounted camera-off", () => {
+    const videoTrack = {
+      kind: "video",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    const audio = audioOnlyStream().getAudioTracks();
+    const stream = {
+      getTracks: () => [...audio, videoTrack],
+      getVideoTracks: () => [videoTrack],
+      getAudioTracks: () => audio,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+    const tile = (camera: boolean) => (
+      <TooltipProvider>
+        <MeetPeerTile
+          name="Ada"
+          remoteId="ada"
+          stream={stream}
+          disclosedMedia={{ camera, mic: true }}
+        />
+      </TooltipProvider>
+    );
+    const { container, rerender } = render(tile(false));
+    rerender(tile(true));
+
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "videoWidth", { value: 640 });
+    Object.defineProperty(video, "videoHeight", { value: 480 });
+    expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+    fireEvent(video, new Event("loadeddata"));
+    expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+  });
+
   it("a tile with hideVideo registers no view", () => {
     const register = vi.spyOn(meetViewRegistry, "register");
     // Low data: the stream stays mounted so audio plays, but no picture is shown.

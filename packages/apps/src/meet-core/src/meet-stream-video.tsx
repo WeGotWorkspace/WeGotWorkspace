@@ -24,6 +24,8 @@ export function MeetStreamVideo({
   const ref = useRef<HTMLVideoElement | null>(null);
   const onPresentationViableRef = useRef(onPresentationViable);
   onPresentationViableRef.current = onPresentationViable;
+  // A callback appearing later (tile turns its remote video on) must start the watcher.
+  const watching = onPresentationViable != null;
 
   useEffect(() => {
     const node = ref.current;
@@ -96,7 +98,7 @@ export function MeetStreamVideo({
       if (intervalId) window.clearInterval(intervalId);
       notify(true);
     };
-  }, [stream]);
+  }, [stream, watching]);
 
   if (!stream) return null;
 
