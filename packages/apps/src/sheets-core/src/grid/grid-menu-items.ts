@@ -323,8 +323,11 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       id: "row-to-names",
       label: "Use row 1 as column names",
       onSelect: () => {
-        firstRowToNames(sheet);
-        act("Row 1 is now the column names");
+        act(
+          firstRowToNames(sheet)
+            ? "Row 1 is now the column names"
+            : "Row 1 has a formula. Replace it with its value first",
+        );
       },
     });
   if (kind === "col" && hasColumnNames(sheet))

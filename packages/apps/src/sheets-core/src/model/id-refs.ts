@@ -1,3 +1,4 @@
+import { HEADER_ROW } from "../formula/eval";
 import { scan, type Span } from "../formula/tokenize";
 
 export type ColInfo = { colId: string; ref: string; header?: string };
@@ -21,7 +22,9 @@ function idRef(ref: string, rowId: string): string {
 }
 
 function rowRef(col: ColInfo, rowNumber: number, rowIds: string[]): string {
-  if (!col.ref || rowNumber < 1 || rowNumber > rowIds.length) return "#REF!";
+  if (!col.ref || rowNumber > rowIds.length) return "#REF!";
+  // Row 0 is the column names row (§7.1).
+  if (rowNumber === 0) return idRef(col.ref, HEADER_ROW);
   const rowId = rowIds[rowNumber - 1];
   if (!rowId) return "#REF!";
   return idRef(col.ref, rowId);
@@ -139,6 +142,8 @@ export function collapseColumnRanges(src: string, isColumn: (ref: string) => boo
   const plain = (span: Span | undefined): string | null => {
     if (span?.t !== "ident" || span.quotedSheet || span.v.includes("@") || span.v.includes("."))
       return null;
+    // `'2024'0:'2024'1` are two cells of a column, not the whole column twice.
+    if (span.suffix) return null;
     return span.v.replaceAll("$", "");
   };
   let out = "=";
@@ -185,8 +190,8 @@ export function toIdForm(
       const suffix = span.suffix ?? "";
       if (!/^\d+$/.test(suffix)) return name === span.v ? span.raw : quoteRef(name) + suffix;
       const rowNumber = Number(suffix);
-      if (rowNumber < 1 || rowNumber > rowIds.length) return "#REF!";
-      return `${quoteRef(name)}@${rowIds[rowNumber - 1]}`;
+      if (rowNumber > rowIds.length) return "#REF!";
+      return `${quoteRef(name)}@${rowNumber === 0 ? HEADER_ROW : rowIds[rowNumber - 1]}`;
     }
     if (span.v.includes(".")) return span.raw;
     if (span.v.includes("@")) {
@@ -233,8 +238,8 @@ export function toFileForm(
     const rowAbs = rowId.startsWith("$");
     if (colAbs) ref = ref.slice(1);
     if (rowAbs) rowId = rowId.slice(1);
-    const idx = rowIndex ? rowIndex.get(rowId) : rowIds.indexOf(rowId);
-    if (idx === undefined || idx < 0) return "#REF!";
+    const idx = rowId === HEADER_ROW ? -1 : rowIndex ? rowIndex.get(rowId) : rowIds.indexOf(rowId);
+    if (idx === undefined || (idx < 0 && rowId !== HEADER_ROW)) return "#REF!";
     const emitted = quoted.has(ref) ? quoteRef(ref) : ref;
     return `${colAbs ? "$" : ""}${emitted}${rowAbs ? "$" : ""}${idx + 1}`;
   });

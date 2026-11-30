@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { renameColumnRefs, retargetRowRefs } from "../grid/shift";
+import { HEADER_ROW } from "../formula/eval";
 import { columnLetters } from "./column-letters";
 import { newRowId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, resolveOrder } from "./order";
@@ -83,11 +84,38 @@ function renameColumns(sheet: SheetRef, p: SheetParts, renames: Map<string, stri
   });
 }
 
-/** A cell's text as a formula literal: a number stays a number, anything else a string. */
-function asLiteral(raw: string): string {
-  const text = raw.startsWith("'") ? raw.slice(1) : raw;
-  if (/^-?\d+(\.\d+)?$/.test(text.trim())) return text.trim();
-  return `"${text.replaceAll('"', '""')}"`;
+/** Row 1 holds a formula: its text is no name, and the row cannot leave the data. */
+export function firstRowHasFormula(sheet: SheetRef): boolean {
+  const p = parts(sheet);
+  const first = resolveOrder(p.rowOrder.toArray(), p.rowData)[0];
+  const cells = first ? p.rowData.get(first) : undefined;
+  if (!cells) return false;
+  for (const value of cells.values()) if (value.startsWith("=")) return true;
+  return false;
+}
+
+/** Point every formula of the workbook that refs `rowId` on this sheet at `toRowId`. */
+function retargetRows(
+  sheet: SheetRef,
+  rowId: string,
+  toRowId: string,
+  literal?: (col: string) => string | null,
+): void {
+  sheetsOf(sheet.doc).forEach((map, sheetId) => {
+    partsOf(map).rowData.forEach((rowCells) => {
+      rowCells.forEach((value, key) => {
+        if (value.charCodeAt(0) !== 61) return;
+        const next = retargetRowRefs(value, {
+          sheetId: sheet.id,
+          home: sheetId === sheet.id,
+          rowId,
+          toRowId,
+          literal,
+        });
+        if (next !== value) rowCells.set(key, next);
+      });
+    });
+  });
 }
 
 /** The first free `name`, `name 2`, `name 3`… (refs compare case-insensitively; decision 10). */
@@ -100,11 +128,13 @@ function freeRef(name: string, used: Set<string>): string {
 
 /**
  * "Use as column names": row 1's texts become the column names (and refs, §4.4) and row 1
- * leaves the data, in one undo step. Formulas keep their results: refs to other rows follow
- * the row ids, a single ref to row 1 becomes the value it showed, a range from row 1 starts
- * at the next row. A cell that is empty or a formula leaves its column's name as it was.
+ * leaves the data, in one undo step. Formulas keep pointing at the same cells: refs to other
+ * rows follow the row ids, refs to row 1 become header refs (`prijs0`, row 0, §7.1) and read
+ * the column's name. A cell that is empty leaves its column's name as it was, and a ref to it
+ * still reads as empty. Row 1 with a formula is refused (`false`): it would be deleted.
  */
-export function firstRowToNames(sheet: SheetRef): void {
+export function firstRowToNames(sheet: SheetRef): boolean {
+  if (firstRowHasFormula(sheet)) return false;
   sheet.doc.transact(() => {
     const p = parts(sheet);
     p.meta.set("header", true);
@@ -115,7 +145,6 @@ export function firstRowToNames(sheet: SheetRef): void {
     const cols = resolveOrder(p.colOrder.toArray(), p.colData);
     const texts = cols.map((colId) => {
       const raw = cells?.get(colId) ?? "";
-      if (raw.startsWith("=")) return "";
       return (raw.startsWith("'") ? raw.slice(1) : raw).trim();
     });
     const keep = new Set(
@@ -128,37 +157,19 @@ export function firstRowToNames(sheet: SheetRef): void {
       const text = texts[c];
       if (text) renames.set(colId, freeRef(text, keep));
     });
-    // Before the renames: the literal is looked up by the ref a formula still uses.
-    const byRef = new Map(
-      cols.map((colId) => [
-        String(p.colData.get(colId)?.get("ref") ?? ""),
-        cells?.get(colId) ?? "",
-      ]),
+    // Before the renames: a column is told apart by the ref a formula still uses.
+    const unnamed = new Set(
+      cols.flatMap((colId, c) =>
+        texts[c] ? [] : [String(p.colData.get(colId)?.get("ref") ?? "")],
+      ),
     );
-    sheetsOf(sheet.doc).forEach((map, sheetId) => {
-      partsOf(map).rowData.forEach((rowCells, rowId) => {
-        if (sheetId === sheet.id && rowId === firstId) return;
-        rowCells.forEach((value, key) => {
-          if (value.charCodeAt(0) !== 61) return;
-          const next = retargetRowRefs(value, {
-            sheetId: sheet.id,
-            home: sheetId === sheet.id,
-            rowId: firstId,
-            nextRowId: rows[1] ?? null,
-            literal: (col) => {
-              const raw = byRef.get(col) ?? "";
-              return raw.startsWith("=") ? "#REF!" : asLiteral(raw);
-            },
-          });
-          if (next !== value) rowCells.set(key, next);
-        });
-      });
-    });
+    retargetRows(sheet, firstId, HEADER_ROW, (col) => (unnamed.has(col) ? '""' : null));
     renameColumns(sheet, p, renames);
     for (const colId of renames.keys()) p.colData.get(colId)?.delete("name");
     deleteAllOccurrences(p.rowOrder, new Set([firstId]));
     p.rowData.delete(firstId);
   }, LOCAL);
+  return true;
 }
 
 /**
@@ -183,6 +194,8 @@ export function namesToFirstRow(sheet: SheetRef): void {
       const rows = resolveOrder(p.rowOrder.toArray(), p.rowData);
       p.rowData.set(rowId, row);
       p.rowOrder.insert(keeperIndex(p.rowOrder.toArray(), p.rowData, rows[0] ?? null), [rowId]);
+      // Header refs (`prijs0`) point at the names, which are now this row.
+      retargetRows(sheet, HEADER_ROW, rowId);
     }
     renameColumns(sheet, p, new Map(cols.map((colId, c) => [colId, columnLetters(c + 1)])));
     for (const colId of cols) p.colData.get(colId)?.delete("name");
@@ -195,9 +208,10 @@ export function columnNamesShown(sheet: SheetRef): boolean {
 }
 
 /** The switch: row 1 into the names, or the names back into row 1. */
-export function setColumnNamesRow(sheet: SheetRef, on: boolean): void {
-  if (on) firstRowToNames(sheet);
-  else namesToFirstRow(sheet);
+export function setColumnNamesRow(sheet: SheetRef, on: boolean): boolean {
+  if (on) return firstRowToNames(sheet);
+  namesToFirstRow(sheet);
+  return true;
 }
 
 /** No cell holds anything (stops at the first one that does). */

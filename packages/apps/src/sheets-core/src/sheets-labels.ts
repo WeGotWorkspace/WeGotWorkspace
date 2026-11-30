@@ -126,6 +126,8 @@ export const sheetsLabels = {
   headerRowDescription: "Off: the column names become row 1. Formulas keep their results.",
   headerRowOn: "Row 1 is now the column names",
   headerRowOff: "Column names are now row 1",
+  headerRowFormula:
+    "Row 1 has a formula. Replace it with its value to use the row as column names.",
   headerDetected: (on: boolean) =>
     on ? "First row used as column names" : "First row used as data",
   headerPasted: "The first pasted row looks like column names",

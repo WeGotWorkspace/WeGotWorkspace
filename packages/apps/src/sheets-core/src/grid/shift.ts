@@ -1,3 +1,4 @@
+import { HEADER_ROW } from "../formula/eval";
 import { scan, type Span } from "../formula/tokenize";
 
 /**
@@ -105,7 +106,8 @@ export function shiftFormula(src: string, dr: number, dc: number, ctx: ShiftCtx)
     }
     let row = parsed.row;
     if (row !== null && !parsed.rowAbs && dr !== 0) {
-      const idx = ctx.rowIndex.get(row);
+      // The column names row sits right before the first data row.
+      const idx = row === HEADER_ROW ? -1 : ctx.rowIndex.get(row);
       const nextRow = idx === undefined ? undefined : ctx.rowIds[idx + dr];
       if (nextRow === undefined) {
         out += "#REF!";
@@ -219,10 +221,10 @@ function rangeEnd(spans: Span[], i: number): boolean {
 }
 
 /**
- * Point refs away from a row that leaves the grid but not the sheet's content (it becomes the
- * column names row). A single cell (`prijs@r_1`) becomes `literal(col)`, the value it showed,
- * so results do not change; a range end moves to `nextRowId` (the range shrinks, as when
- * Excel deletes a range's first row), or `#REF!` when there is none.
+ * Point refs at another row id when a row and the column names row trade places: `prijs@r_1`
+ * becomes `prijs@header` (`rowId` to `toRowId`), `$` marks kept, so a formula points at the same
+ * cell and a range that started there still does. `literal` may give a single cell (not a
+ * range end) something else, such as the empty text of a cell that had no name.
  */
 export function retargetRowRefs(
   src: string,
@@ -230,8 +232,8 @@ export function retargetRowRefs(
     sheetId: string;
     home: boolean;
     rowId: string;
-    nextRowId: string | null;
-    literal: (col: string) => string;
+    toRowId: string;
+    literal?: (col: string) => string | null;
   },
 ): string {
   if (!src.startsWith("=") || !src.includes(target.rowId)) return src;
@@ -262,11 +264,8 @@ export function retargetRowRefs(
     }
     changed = true;
     const prefix = bang >= 0 ? span.v.slice(0, bang + 1) : "";
-    if (rangeEnd(spans, i)) {
-      out += target.nextRowId
-        ? `${prefix}${format({ ...parsed, row: target.nextRowId })}`
-        : "#REF!";
-    } else out += target.literal(parsed.col);
+    const literal = rangeEnd(spans, i) ? null : target.literal?.(parsed.col);
+    out += literal ?? `${prefix}${format({ ...parsed, row: target.toRowId })}`;
   }
   return changed ? out : src;
 }

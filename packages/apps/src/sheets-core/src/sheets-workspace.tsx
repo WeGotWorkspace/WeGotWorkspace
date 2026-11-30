@@ -316,8 +316,8 @@ export function SheetsWorkspace({
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
     if (patch.header === undefined) return;
-    setColumnNamesRow({ doc, id: sheetId }, patch.header);
-    showAction(patch.header ? labels.headerRowOn : labels.headerRowOff);
+    if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) showAction(labels.headerRowFormula);
+    else showAction(patch.header ? labels.headerRowOn : labels.headerRowOff);
   };
 
   // Format chords the grid doesn't know (⌘B, ⌘I, ⌘⇧L/E/R, ⌘⇧1/4/5), also while editing a cell.

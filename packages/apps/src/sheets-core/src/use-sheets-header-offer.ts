@@ -28,8 +28,10 @@ export function useSheetsHeaderOffer(
         canRetry: true,
         retryLabel: on ? labels.headerUseAsNames : labels.headerUseAsRow,
         onRetry: () => {
-          setColumnNamesRow({ doc, id: sheetId }, on);
-          toast.show(on ? labels.headerRowOn : labels.headerRowOff);
+          const done = setColumnNamesRow({ doc, id: sheetId }, on);
+          toast.show(
+            !done ? labels.headerRowFormula : on ? labels.headerRowOn : labels.headerRowOff,
+          );
         },
       });
     },

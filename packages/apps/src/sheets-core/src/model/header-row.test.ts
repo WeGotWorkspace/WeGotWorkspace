@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { docToText, textToDoc } from "./file";
-import { firstRowToNames, hasColumnNames, headerIsOn, namesToFirstRow } from "./header-row";
+import { WorkbookEngine } from "../engine/engine";
+import {
+  firstRowHasFormula,
+  firstRowToNames,
+  hasColumnNames,
+  headerIsOn,
+  namesToFirstRow,
+} from "./header-row";
+import { resolveOrder } from "./order";
 import { LOCAL, partsOf, sheetIds, sheetsOf } from "./workbook";
 
 function open(text: string) {
@@ -13,6 +21,21 @@ function open(text: string) {
 }
 
 const body = (text: string) => text.split("---\n").at(-1);
+
+/** What the engine shows for every formula cell of the first sheet, in reading order. */
+function formulaResults(doc: Y.Doc): unknown[] {
+  const id = sheetIds(doc)[0] as string;
+  const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+  const engine = new WorkbookEngine(doc);
+  const out: unknown[] = [];
+  for (const rowId of resolveOrder(p.rowOrder.toArray(), p.rowData))
+    for (const colId of resolveOrder(p.colOrder.toArray(), p.colData)) {
+      if (!p.rowData.get(rowId)?.get(colId)?.startsWith("=")) continue;
+      out.push(engine.value(id, String(p.colData.get(colId)?.get("ref")), rowId));
+    }
+  engine.destroy();
+  return out;
+}
 const meta = (doc: Y.Doc, id: string) => partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>).meta;
 
 describe("header row switch (#2491)", () => {
@@ -36,17 +59,44 @@ describe("header row switch (#2491)", () => {
     expect(headerIsOn(meta(doc, id))).toBe(true);
   });
 
-  it("a single ref to the old row 1 becomes its value; a range from it starts one row down", () => {
+  it("refs to the old row 1 become header refs (row 0) and keep their results", () => {
     const { doc, sheet } = open(
       ["---", "header: false", "---", "jaar,2024", "x,=B1+1", "y,=SUM(B1:B2)", "z,=A1", ""].join(
         "\n",
       ),
     );
+    // Results of the formula cells: x, y and z.
+    expect(formulaResults(doc)).toEqual([2025, 4049, "jaar"]);
     firstRowToNames(sheet);
     expect(body(docToText(doc))).toBe(
-      // CSV quotes the string literal: the cell is `="jaar"`.
-      'jaar,2024\nx,=2024+1\ny,=SUM(\'2024\'1:\'2024\'1)\nz,"=""jaar"""\n',
+      "jaar,2024\nx,='2024'0+1\ny,=SUM('2024'0:'2024'1)\nz,=jaar0\n",
     );
+    expect(formulaResults(doc)).toEqual([2025, 4049, "jaar"]);
+    // On → reload → off: the same cells, the same results.
+    const reloaded = new Y.Doc();
+    textToDoc(docToText(doc), reloaded);
+    expect(formulaResults(reloaded)).toEqual([2025, 4049, "jaar"]);
+    namesToFirstRow({ doc: reloaded, id: sheetIds(reloaded)[0] as string });
+    expect(body(docToText(reloaded))).toBe("jaar,2024\nx,=B1+1\ny,=SUM(B1:B2)\nz,=A1\n");
+    expect(formulaResults(reloaded)).toEqual([2025, 4049, "jaar"]);
+  });
+
+  it("a ref to an empty cell of row 1 still reads as empty", () => {
+    const { doc, sheet } = open(["---", "header: false", "---", "naam,", "a,=B1+1", ""].join("\n"));
+    firstRowToNames(sheet);
+    // CSV quotes the cell `=""+1`.
+    expect(body(docToText(doc))).toBe('naam,B\na,"=""""+1"\n');
+  });
+
+  it("refuses row 1 while it holds a formula: nothing is deleted", () => {
+    const { doc, id, sheet } = open(
+      ["---", "header: false", "---", "a,=1+1", "b,2", ""].join("\n"),
+    );
+    const before = docToText(doc);
+    expect(firstRowHasFormula(sheet)).toBe(true);
+    expect(firstRowToNames(sheet)).toBe(false);
+    expect(docToText(doc)).toBe(before);
+    expect(headerIsOn(meta(doc, id))).toBe(false);
   });
 
   it("duplicate and empty names: the later one is numbered, an empty one keeps its letter", () => {
