@@ -20,6 +20,28 @@ vi.mock("@/hooks/use-app-toast", () => ({
   useAppToast: () => toastApi,
 }));
 
+/** Stub `requestVideoFrameCallback` so a test decides when a frame is presented. */
+function stubFrameCallbacks() {
+  const pending: VideoFrameRequestCallback[] = [];
+  const proto = HTMLVideoElement.prototype as HTMLVideoElement & {
+    requestVideoFrameCallback?: (cb: VideoFrameRequestCallback) => number;
+    cancelVideoFrameCallback?: (id: number) => void;
+  };
+  const request = proto.requestVideoFrameCallback;
+  const cancel = proto.cancelVideoFrameCallback;
+  proto.requestVideoFrameCallback = (cb) => pending.push(cb);
+  proto.cancelVideoFrameCallback = () => undefined;
+  return {
+    present: () => {
+      for (const frame of pending.splice(0)) frame(0, {} as VideoFrameCallbackMetadata);
+    },
+    restore: () => {
+      proto.requestVideoFrameCallback = request;
+      proto.cancelVideoFrameCallback = cancel;
+    },
+  };
+}
+
 function renderTile(props: Partial<ComponentProps<typeof MeetPeerTile>> = {}) {
   return render(
     <TooltipProvider>
@@ -249,15 +271,16 @@ describe("MeetPeerTile view report", () => {
         />
       </TooltipProvider>
     );
-    const { container, rerender } = render(tile(false));
-    rerender(tile(true));
-
-    const video = container.querySelector("video") as HTMLVideoElement;
-    Object.defineProperty(video, "videoWidth", { value: 640 });
-    Object.defineProperty(video, "videoHeight", { value: 480 });
-    expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
-    fireEvent(video, new Event("loadeddata"));
-    expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    const frames = stubFrameCallbacks();
+    try {
+      const { container, rerender } = render(tile(false));
+      rerender(tile(true));
+      expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
+      act(() => frames.present());
+      expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
+    } finally {
+      frames.restore();
+    }
   });
 
   it("a tile with hideVideo registers no view", () => {
@@ -279,15 +302,7 @@ describe("MeetPeerTile view report", () => {
 describe("MeetPeerTile first frame", () => {
   it("shows the avatar until a frame is presented, not when the size is known", () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
-    const frames: VideoFrameRequestCallback[] = [];
-    const proto = HTMLVideoElement.prototype as HTMLVideoElement & {
-      requestVideoFrameCallback?: (cb: VideoFrameRequestCallback) => number;
-      cancelVideoFrameCallback?: (id: number) => void;
-    };
-    const request = proto.requestVideoFrameCallback;
-    const cancel = proto.cancelVideoFrameCallback;
-    proto.requestVideoFrameCallback = (cb) => frames.push(cb);
-    proto.cancelVideoFrameCallback = () => undefined;
+    const frames = stubFrameCallbacks();
     const width = vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
     const height = vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
     try {
@@ -318,15 +333,12 @@ describe("MeetPeerTile first frame", () => {
         video.dispatchEvent(new Event("loadeddata"));
       });
       expect(container.querySelector(".meet-peer-tile__fill")).not.toBeNull();
-      act(() => {
-        for (const frame of frames.splice(0)) frame(0, {} as VideoFrameCallbackMetadata);
-      });
+      act(() => frames.present());
       expect(container.querySelector(".meet-peer-tile__fill")).toBeNull();
     } finally {
       width.mockRestore();
       height.mockRestore();
-      proto.requestVideoFrameCallback = request;
-      proto.cancelVideoFrameCallback = cancel;
+      frames.restore();
     }
   });
 });
