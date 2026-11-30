@@ -1,6 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { type SyntheticEvent, useLayoutEffect, useRef, useState } from "react";
+import type { DriveFile } from "@/lib/files/drive-models";
+import { driveRowTagsLabels } from "@/drive-core/src/drive-tag-labels";
+import { isValidNewTag } from "@/lib/tags/tag-rules";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { Tag } from "@/tag/src/tag";
+import { Tag, TagGroup } from "@/tag/src/tag";
 
 /** At most this many chips are shown beside the "+n" button, as far as the cell has room. */
 const ROW_TAG_LIMIT = 3;
@@ -33,21 +36,56 @@ export function fittingChipCount(
   return count;
 }
 
+/** Editing tags in a list row's Tags cell (from {@link useTagDialog}). */
+export type RowTagEditor = {
+  canEdit: (file: DriveFile) => boolean;
+  onAdd: (file: DriveFile, tag: string) => Promise<unknown> | void;
+  onRemove: (file: DriveFile, tag: string) => Promise<unknown> | void;
+  /** Every tag in use, offered while typing. */
+  suggestions: readonly string[];
+};
+
+export type DriveRowTagsLabels = {
+  showAll: (count: number) => string;
+  edit: string;
+  add: string;
+  addAria: string;
+  removeAria: (label: string) => string;
+  rejectHint: string;
+};
+
+const stop = (event: SyntheticEvent) => event.stopPropagation();
+
 /**
  * The tags of a Drive or Docs row (#2402): up to three whole chips as the cell has room for,
- * then "+n" as a button that opens every tag of the item as chips (always there when a tag is
- * not shown). View only: tags are changed in the Details panel, the Tags dialog or the
- * selection bar.
+ * then "+n" (always there when a tag is not shown). Where the person may tag the item, the
+ * whole cell opens an editor in place (the same chips, field and suggestions as the Tags
+ * dialog); otherwise "+n" opens every tag as chips, view only.
  */
 export function DriveRowTags({
   tags,
-  showAllLabel = (count) => `Show all ${count} tags`,
+  labels = driveRowTagsLabels,
+  editor,
 }: {
   tags: readonly string[];
-  showAllLabel?: (count: number) => string;
+  labels?: DriveRowTagsLabels;
+  /** Given when the person may tag this row: the cell edits in place. */
+  editor?: {
+    onAdd: (tag: string) => Promise<unknown> | void;
+    onRemove: (tag: string) => Promise<unknown> | void;
+    suggestions: readonly string[];
+    /** The list keeps one editor open at a time: whether this row's is the one. */
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
 }) {
-  const ref = useRef<HTMLSpanElement | null>(null);
+  const ref = useRef<HTMLElement | null>(null);
+  const setRef = (el: HTMLElement | null) => {
+    ref.current = el;
+  };
   const [count, setCount] = useState(Math.min(tags.length, ROW_TAG_LIMIT));
+  // Opened with the mouse: closing puts focus back without a ring (Escape included).
+  const openedByPointer = useRef(false);
   const key = tags.join("\n");
 
   useLayoutEffect(() => {
@@ -71,30 +109,99 @@ export function DriveRowTags({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  if (tags.length === 0) return null;
+  if (tags.length === 0 && !editor) return null;
   const candidates = tags.slice(0, ROW_TAG_LIMIT);
   const more = tags.length - count;
-  return (
-    <span className="drive-row-tags" data-testid="drive-row-tags" ref={ref}>
-      {candidates.map((tag, index) => (
-        // Chips beyond the fitting count stay in the DOM, out of sight, so they can be measured.
-        <span
-          key={tag}
-          data-row-chip=""
-          className={index < count ? undefined : "drive-row-tags__measure"}
+  const chips = candidates.map((tag, index) => (
+    // Chips beyond the fitting count stay in the DOM, out of sight, so they can be measured.
+    <span
+      key={tag}
+      data-row-chip=""
+      className={index < count ? undefined : "drive-row-tags__measure"}
+    >
+      <Tag label={tag} size="lg" />
+    </span>
+  ));
+
+  if (editor) {
+    return (
+      <Popover open={editor.open} onOpenChange={editor.onOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="drive-row-tags drive-row-tags--editable"
+            data-testid="drive-row-tags"
+            aria-label={labels.edit}
+            ref={setRef}
+            onPointerDown={() => {
+              openedByPointer.current = true;
+            }}
+            onBlur={(event) => {
+              delete event.currentTarget.dataset.quietFocus;
+            }}
+            onClick={stop}
+            onDoubleClick={stop}
+            onKeyDown={stop}
+          >
+            {/* Hugs the chips, so the keyboard focus ring sits around them, not the whole cell. */}
+            <span className="drive-row-tags__focus">
+              {chips}
+              {more > 0 ? <span className="drive-row-tags__more">{`+${more}`}</span> : null}
+              {tags.length === 0 ? (
+                <span className="drive-row-tags__add" aria-hidden>
+                  {labels.addAria}
+                </span>
+              ) : null}
+            </span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          frost
+          align="start"
+          sideOffset={6}
+          className="drive-row-tags__editor"
+          // A portal's events bubble through React to the row: keep them off it.
+          onClick={stop}
+          onDoubleClick={stop}
+          onKeyDown={stop}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={() => {
+            const trigger = ref.current;
+            if (trigger && openedByPointer.current) trigger.dataset.quietFocus = "";
+            openedByPointer.current = false;
+          }}
         >
-          <Tag label={tag} />
-        </span>
-      ))}
+          <TagGroup
+            size="lg"
+            tags={[...tags]}
+            readonly={false}
+            keepAdding
+            suggestions={[...editor.suggestions]}
+            acceptTag={isValidNewTag}
+            rejectHint={labels.rejectHint}
+            addPlaceholder={labels.add}
+            addAriaLabel={labels.addAria}
+            removeAriaLabelFor={labels.removeAria}
+            onAddTag={(tag) => void editor.onAdd(tag)}
+            onRemoveTag={(tag) => void editor.onRemove(tag)}
+          />
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
+  return (
+    <span className="drive-row-tags" data-testid="drive-row-tags" ref={setRef}>
+      {chips}
       {more > 0 ? (
         <Popover>
           <PopoverTrigger asChild>
             <button
               type="button"
               className="drive-row-tags__more"
-              aria-label={showAllLabel(tags.length)}
-              onClick={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
+              aria-label={labels.showAll(tags.length)}
+              onClick={stop}
+              onDoubleClick={stop}
             >{`+${more}`}</button>
           </PopoverTrigger>
           <PopoverContent
@@ -103,11 +210,11 @@ export function DriveRowTags({
             sideOffset={6}
             className="drive-row-tags__all"
             // A portal's events bubble through React to the row: keep them off it.
-            onClick={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={stop}
+            onDoubleClick={stop}
           >
             {tags.map((tag) => (
-              <Tag key={tag} label={tag} />
+              <Tag key={tag} label={tag} size="lg" />
             ))}
           </PopoverContent>
         </Popover>

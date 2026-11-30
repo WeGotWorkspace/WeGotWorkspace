@@ -103,7 +103,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
 
   // Every tag in use on the device's file tree, for autocomplete (the same list as the sidebar).
   const tagSuggestions = useFileTreeTags(currentUsername);
-  const { openFor, dialog } = useTagDialog({
+  const { openFor, dialog, rowEditor } = useTagDialog({
     fileById,
     canEdit: canEditTags,
     change,
@@ -134,6 +134,7 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
     tagSuggestions,
     openBulk,
     actionsFor,
+    rowEditor,
     bulkDialog: dialog,
   };
 }

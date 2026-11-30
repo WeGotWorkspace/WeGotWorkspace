@@ -189,6 +189,7 @@ export const driveLabels = {
   detailTags: "Tags",
   /** Row "+n" button: opens the list of every tag on the item. */
   tagsShowAll: (count: number) => `Show all ${count} tags`,
+  tagsEditRow: "Edit tags",
   /** Details panel metadata row: where the item lives (drive or folder). */
   detailLocation: "Location",
   /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */

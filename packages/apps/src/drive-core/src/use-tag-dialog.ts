@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DriveFile } from "@/lib/files/drive-models";
+import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import type { TagDelta } from "@/lib/tags/tag-delta";
 import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 
@@ -63,5 +64,15 @@ export function useTagDialog({
     onRemove: (tag: string) => change(selection.writable, { tagsRemove: [tag] }),
     onClose: () => setIds(null),
   };
-  return { openFor, dialog };
+  /** Editing in a list row's Tags cell: the same rights, writes and suggestions as the dialog. */
+  const rowEditor = useMemo<RowTagEditor>(
+    () => ({
+      canEdit,
+      onAdd: (file, tag) => change([file], { tagsAdd: [tag] }),
+      onRemove: (file, tag) => change([file], { tagsRemove: [tag] }),
+      suggestions,
+    }),
+    [canEdit, change, suggestions],
+  );
+  return { openFor, dialog, rowEditor };
 }

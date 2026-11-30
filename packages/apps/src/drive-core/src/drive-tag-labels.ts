@@ -1,11 +1,22 @@
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import type { TagEditDialogLabels } from "@/tag/src/tag-edit-dialog";
+import type { DriveRowTagsLabels } from "@/drive-core/src/drive-row-tags";
 
 /** Wording of the tag dialog for one item (Docs row menu). */
 export const driveTagDialogLabels: TagEditDialogLabels = {
   title: driveLabels.detailTags,
   description: driveLabels.tagsDialogDescription,
   done: driveLabels.tagsDialogDone,
+  add: driveLabels.tagAdd,
+  addAria: driveLabels.tagAddAria,
+  removeAria: driveLabels.tagRemoveAria,
+  rejectHint: driveLabels.tagRejectHint,
+};
+
+/** Wording of the Tags cell in a list row. */
+export const driveRowTagsLabels: DriveRowTagsLabels = {
+  showAll: driveLabels.tagsShowAll,
+  edit: driveLabels.tagsEditRow,
   add: driveLabels.tagAdd,
   addAria: driveLabels.tagAddAria,
   removeAria: driveLabels.tagRemoveAria,

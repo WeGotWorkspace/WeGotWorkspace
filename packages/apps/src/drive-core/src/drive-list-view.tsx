@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import type { DriveFile } from "@/lib/files/drive-models";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import {
   DriveLocationLabel,
   DriveShareIndicators,
 } from "@/drive-core/src/drive-browser-indicators";
-import { DriveRowTags } from "@/drive-core/src/drive-row-tags";
+import { DriveRowTags, type RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
@@ -66,6 +66,7 @@ export function DriveListView({
   searchActive = false,
   showLocationColumn = false,
   showTagsColumn = true,
+  rowTagEditor,
   locationColumnLabel = "Location",
   showKindColumn = true,
   showSizeColumn = true,
@@ -101,6 +102,8 @@ export function DriveListView({
   showLocationColumn?: boolean;
   /** A Tags column after the name (#2402); not on a phone, and not in the folder picker. */
   showTagsColumn?: boolean;
+  /** Edit tags in the Tags cell, where the person may tag the row. */
+  rowTagEditor?: RowTagEditor;
   /** Header label for the optional Location column. */
   locationColumnLabel?: string;
   /** Show the "Kind" column. Defaults to `true`; Docs home hides it (all documents). */
@@ -163,6 +166,8 @@ export function DriveListView({
     : "actions";
   const endAlign = (key: "modified" | "kind") => (endColumn === key ? "end" : "start");
   const focusId = listFocusId(items, activeId, selectedIds);
+  // One row's tag editor at a time: opening another closes the first.
+  const [tagEditorId, setTagEditorId] = useState<string | null>(null);
   const renderRow = (f: DriveFile) => {
     const isFolder = f.kind === "folder";
     const folderPath = isFolder ? driveFolderUiPath(f) : "";
@@ -251,7 +256,23 @@ export function DriveListView({
         </td>
         {showTagsColumn ? (
           <td className="drive-list-col-tags py-2 min-w-0">
-            <DriveRowTags tags={f.tags} showAllLabel={labels.tagsShowAll} />
+            <DriveRowTags
+              tags={f.tags}
+              editor={
+                rowTagEditor && !f.upload && rowTagEditor.canEdit(f)
+                  ? {
+                      onAdd: (tag) => rowTagEditor.onAdd(f, tag),
+                      onRemove: (tag) => rowTagEditor.onRemove(f, tag),
+                      suggestions: rowTagEditor.suggestions,
+                      open: tagEditorId === f.id,
+                      onOpenChange: (open) =>
+                        setTagEditorId((current) =>
+                          open ? f.id : current === f.id ? null : current,
+                        ),
+                    }
+                  : undefined
+              }
+            />
           </td>
         ) : null}
         {slotColumn ? (

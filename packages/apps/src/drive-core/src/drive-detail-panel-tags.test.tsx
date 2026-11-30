@@ -82,6 +82,21 @@ describe("DriveRowTags", () => {
     const { container } = render(<DriveRowTags tags={[]} />);
     expect(container.firstChild).toBeNull();
   });
+
+  it("edits in place where the row may be tagged: the cell opens the field, Enter adds", () => {
+    const onAdd = vi.fn();
+    const onOpenChange = vi.fn();
+    const editor = { onAdd, onRemove: vi.fn(), suggestions: ["client-a"], onOpenChange };
+    const { rerender } = render(<DriveRowTags tags={[]} editor={{ ...editor, open: false }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit tags" }));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+
+    rerender(<DriveRowTags tags={[]} editor={{ ...editor, open: true }} />);
+    const input = screen.getByRole("combobox", { name: "Add a tag" });
+    fireEvent.change(input, { target: { value: "finance" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAdd).toHaveBeenCalledWith("finance");
+  });
 });
 
 describe("fittingChipCount", () => {
