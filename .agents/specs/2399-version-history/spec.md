@@ -1,11 +1,18 @@
-Source: #2399 (body-hash: 3efea617)
+Source: #2399 (body-hash: f8010e9b)
 Goal: WeGotWorkspace/Product#160 (also WeGotWorkspace/Product#45)
 
 # Version history for text files in Drive, Docs and Sheets
 
 ## Goal
 
-Every non-binary text file in Drive, Docs and Sheets included, keeps earlier versions. The server records them at the point where file content is written, as reverse line deltas with keyframes. The browser restores an old version into a live Doc or Sheet as one minimal-edit Yjs transaction, so offline peers keep their edits. The same restore replaces today's rebuild when a file is replaced from outside. While offline, the browser makes its own checkpoints and uploads them on sync, and it keeps recent history of offline files locally. Spikes: `spike/version-history-store` (`docs/spikes/version-history-store.md`) and `spike/version-history-restore` (`docs/spikes/version-history-restore.md`).
+Every non-binary text file in Drive, Docs and Sheets included, keeps its earlier versions.
+
+- **Recording:** the server records versions where file content is written. This covers save swaps and replace-on-exists, which keep the file's history.
+- **Storage:** reverse line deltas with keyframes.
+- **Restore:** one minimal-edit Yjs transaction. In an open editor the browser applies it; anywhere else the server writes the old text, and the next client applies it through the same function the outside-write path uses. Either way offline peers keep their edits.
+- **Offline:** the browser makes its own checkpoints and uploads them on sync, and it keeps recent history of offline files locally.
+
+Spikes: `spike/version-history-store` (`docs/spikes/version-history-store.md`) and `spike/version-history-restore` (`docs/spikes/version-history-restore.md`).
 
 ## Non-goals
 
@@ -14,68 +21,157 @@ Every non-binary text file in Drive, Docs and Sheets included, keeps earlier ver
 - Opening more formats in Docs.
 - Per-keystroke history; the editor's undo covers that.
 - Comments and suggestions in old versions.
-- Row ids stored with Sheets versions (spike recommendation 3). They would bring lost offline typing in Sheets restores from 9 % of fuzz runs to 1 in 5,000. Follow-up after v1; the version record keeps room for it (see Data model).
-- Visual design. The UI behaviour and acceptance criteria are here. Layout and look are the UI slice, reviewed with the product lead in Storybook.
+- Row ids stored with Sheets versions (spike recommendation 3). They would bring lost offline typing in Sheets restores from 9 % of fuzz runs to 1 in 5,000. This is a follow-up after v1; `meta` keeps room for it.
+- Visual design. UI behaviour and acceptance criteria are here; layout and look are the UI slice, reviewed with the product lead in Storybook.
 
 ## Affected packages
 
-- packages/api: version store, recording at every content write, thinning, REST endpoints, OpenAPI.
-- packages/apps: identity restore, outside-write replacement, offline checkpoints and history cache, shared history panel.
+- packages/api: version store, recording on every content write, deferred seal and thinning, REST endpoints, OpenAPI.
+- packages/apps: shared line diff (TS port), identity restore, outside-write replacement, offline checkpoints and history cache, shared history panel.
 
 ## Terms
 
 - **Version:** one recorded state of a file's text, identified by `versionId`.
-- **Head:** the newest version of a file. It is *open* while saves still update it in place, and *sealed* after that.
-- **Keyframe:** a version stored as full content. Every other version is a **delta**: a line edit script that turns the next newer version back into this one.
+- **Head:** the newest version of a file. It is *open* while writes still update it, and *sealed* after that.
+- **Open head:** has no blob of its own. Its content is the current Drive file.
+- **Keyframe:** a version stored as full content.
+- **Delta:** a version stored as a line edit script that turns the next newer version back into this one.
 - **Named version:** a version with a user-given name. It is never thinned.
+- **Document identity:** the history owner. This is the FileNode id, carried over to the surviving node by a save swap and by replace-on-exists (see Recording).
 
 ## Behaviour
 
 ### Which files
 
-- A file is versioned when its content is valid UTF-8, has no NUL byte in the first 8 KiB, and its extension or MIME type is text. The Docs collab allowlist (`packages/apps/src/lib/files/docs-collab-text-files.ts:4`) is a subset.
+- A file is versioned when all of these hold:
+  - its content is valid UTF-8,
+  - it has no NUL byte in the first 8 KiB,
+  - its extension or MIME type is text.
+- On the server, the collab-editable subset is `CollabDocFormats` (`packages/api/app/Services/Drive/CollabDocFormats.php`). The client mirror is `packages/apps/src/lib/files/docs-collab-text-files.ts:4`.
 - Files above 8 MiB (`MAX_DIFF_BYTES`) are versioned as keyframes only.
-- A file that stops being text (for example, a binary upload over a `.txt`) keeps its history. New binary content is not recorded.
+- A file that stops being text (for example a binary upload over a `.txt`) keeps its history. Its new binary content is not recorded.
+
+### Who sees history
+
+History holds text that was later removed (passwords, redacted passages). So:
+
+- Listing and reading versions require **edit access** (`DriveShareAuthorizer::assertMayEditContent`), not read access.
+- Viewers and guest sessions (`liveGuestSession`) see no history; the routes return 404 for them.
+- *Default proposed in this spec; the product lead confirms (Open decisions in plan.md).*
 
 ### Recording
 
-- A version is recorded on every content write, from every write path. The server compares the new content's sha256 with the head. If they are equal, nothing is recorded.
-- **Rolling head.** While the head is open, a write replaces the head's content and adds the writer to its authors. The head is sealed when either:
-  - 60 s have passed since it opened (`HEAD_WINDOW_S`), or
-  - 60 s have passed since its last write (`HEAD_IDLE_S`). This is checked lazily, on the next write or read.
+**When a write is recorded**
+- Every content write from every write path (table under Technical constraints) is recorded. The server compares the new content's sha256 with the head; if they are equal, nothing is recorded.
 
-  The next write after sealing opens a new head.
-- **Forced seal** (the current head is sealed and a new version starts), in these cases:
-  - Before an outside overwrite. An outside overwrite is any write that is not a collab save, so: WebDAV, JMAP FileNode/set, MCP tools, replace on exists.
-  - Before a restore.
-  - When a user saves a named version.
-- **First write of a file with no history (genesis).** Before the content is replaced, the old bytes are stored as the first version, with author unknown. This needs the bytes before the write, so every write path calls a pre-write hook (see Constraints).
-- **Restore labels.** A collab save that carries `X-Wgw-Restored-From: <versionId>`, or a server-side restore, becomes its own version labelled `restored_from`. It is never coalesced with neighbouring writes.
-- **Authors:** the principal of each write. Genesis and writes with no principal are recorded as `null` and shown as "Unknown".
+**Rolling head**
+- While the head is open, a write only updates the head row (`last_write_at`, authors). There is no blob and no diff, because the open head's content is the Drive file itself.
+- The head is sealed when either:
+  - 60 s have passed since it opened (`HEAD_WINDOW_S`), or
+  - 60 s have passed since its last write (`HEAD_IDLE_S`).
+
+  The next write or read checks this.
+- **Sealing** copies the head's content to the data disk as a keyframe. Then, after the response (deferred), the previous keyframe is turned into a delta against it, and thinning runs.
+- So at most two keyframes per file exist between a seal and its deferred step. The delta chain is never invalid, because a delta is only ever made against a sealed, immutable keyframe.
+
+**Forced seal**
+A forced seal happens synchronously, before the new content lands:
+- before an outside overwrite (any write that is not a collab save): WebDAV PUT, JMAP FileNode/set, MCP tools, replace on exists, and save swap;
+- before a restore;
+- when a user saves a named version.
+
+It copies the current bytes to the data disk (a copy, no diff) and labels the version `before_overwrite` or `before_restore` when that applies.
+
+**Genesis**
+- If the file has no history yet, the forced-seal step stores the old bytes as the first version (author unknown, label `genesis`). Every write path therefore calls a pre-write hook.
+
+**Save swap** (a WebDAV MOVE of a temp file over a document; `FileNodeIndexPlugin::isSaveSwap`, `packages/api/app/Dav/Server/FileNodeIndexPlugin.php:175`)
+- It counts as an outside content write to the **destination's** history.
+- Before the move, the destination's head gets a forced seal (`before_overwrite`).
+- After the move, the destination's versions are re-pointed to the node id that now lives at the destination (`VersionStore::adopt(fromNodeId, toNodeId)`), and the new content is recorded.
+- The temp file's own versions, if any, are dropped.
+
+**Replace on exists** (`FileNodeSetService::replaceSibling`, `packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:671`)
+- This destroys the existing node and creates a new one.
+- The existing node's history is adopted by the new node in the same step that keeps the Docs state (`replaceKeepingDocsState`, `:682`, `:688`) **before** the hard delete runs.
+- It is recorded as an outside overwrite.
+
+**Restore labels**
+- A restore is saved at once, not debounced, with `X-Wgw-Restored-From: <versionId>`.
+- The server checks that `versionId` belongs to the same document identity. A wrong id gets 422 `version_not_in_file`.
+- The server seals before and after, so the `restored_from` version holds exactly the restore result plus anything merged in that same save.
+- An offline restore is its own checkpoint, labelled `restored_from`. It does not ride on a later save.
+
+**Authors**
+- Each version records **saved by**: the principal of each write.
+- A collab save may also send `X-Wgw-Editors: <principal ids>`. These are the users whose Yjs updates the saving browser applied since its last save, collected from update origins mapped to awareness users.
+- The server keeps only ids that have edit access, and stores them as **edited by**.
+- The UI shows "Edited by" when known, and "Saved by" otherwise.
+- Genesis and writes with no principal have no author and show as "Unknown".
+
+**Failure policy**
+- Recording never fails a write. The recorder runs inside a try/catch at every call site, as the index update does today.
+- On a failure it logs `file_version_record_failed` (node id, error) and sets `gap_after` on the last good version.
+- The next recorded version gets label `after_gap`. The UI shows "Some changes between <time> and <time> were not recorded".
+- A missing pre-write genesis copy also counts as a gap.
 
 ### Thinning
 
-This runs when a head is sealed, for that file only. There is no cron.
-
-- Keep every version from the last 24 h.
-- Between 24 h and 7 days, keep the last version of each hour.
-- Older than 7 days, keep the last version of each day.
-- These are always kept:
-  - named versions,
-  - versions labelled `before_overwrite`, `before_restore` or `restored_from`,
-  - the genesis version.
-- When a version is thinned away, its delta is folded into its older neighbour, so the chain stays valid.
+- Thinning runs in the deferred step after a seal, for that file only. There is no cron.
+- **Time used:** `effective_time` = `client_time` when present, clamped between the base version's time and the upload time; otherwise `sealed_at`.
+- **Rules by `effective_time`:**
+  - keep every version from the last 24 h;
+  - between 24 h and 7 days, keep the last version of each hour;
+  - older than 7 days, keep the last version of each day.
+- **Always kept:**
+  - named versions;
+  - versions labelled `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `after_gap`;
+  - the last checkpoint of each offline upload (the one its merge points to).
+- **Folding:** when a version is thinned away, its delta is folded into its older neighbour, so the chain stays valid.
+- **Bounds:** one deferred step folds at most 50 versions (`THIN_BATCH`), and continues on the next seal.
+- A file that is never written again is never thinned. A day of heavy editing then stays at up to 60 versions per hour. This is accepted for v1, and chunk Q's storage accounting must count it.
 
 ### Storage
 
-- Reverse deltas. The head is always a keyframe; each older version is a delta back from the next newer one. A keyframe is also written when the bytes of the deltas since the last keyframe exceed 50 % of the newest full size (deflated). It is written by size, not by count.
-- **Diff:** our own linear-space Myers line diff over interned line ids. It trims the common prefix and suffix first. It stops at an edit cap (`DIFF_EDIT_CAP` = 4000) or a time budget (`DIFF_BUDGET_MS` = 2000) and then stores a keyframe. Port it from the store spike (`LineDiff`).
-- **Edit script format:** runs of keep n / delete n / insert lines, deflated.
+- **Reverse deltas.** The newest sealed version is a keyframe. Each older version is a delta back from the next newer one, and is made only in the deferred step.
+- **Extra keyframes:** a keyframe is also kept when the deflated bytes of the deltas since the last keyframe exceed 50 % of the newest full size (deflated).
+- **Diff:** a linear-space Myers line diff over interned line ids, with common prefix and suffix trimmed. It has an edit cap (`DIFF_EDIT_CAP` = 4000) and a time budget (`DIFF_BUDGET_MS` = 2000); above either, a keyframe is stored. It is ported from the store spike (`LineDiff`). The browser uses a TS port of the same algorithm (see Edit script format).
 - **Integrity:**
   - Each version stores the sha256 of its full content.
   - A delta is applied once and checked against that hash before it is stored.
-  - A read that rebuilds a version also checks the hash. On a mismatch it fails with `version_corrupt`; it never returns wrong text.
-- **Location:** blobs live on the `wgw_data` disk under `versions/<nodeId>/`, never on the Drive files disk, so they never appear in Drive or WebDAV. History follows the FileNode id, so moves and renames keep it. A tombstoned node keeps its history until the trash is emptied, which hard-deletes the node and its versions.
+  - A read that rebuilds a version checks the hash. On a mismatch it returns `version_corrupt` and never wrong text.
+- **Location:**
+  - Blobs live on the `wgw_data` disk under `versions/<documentId>/`, never on the Drive files disk.
+  - History follows the document identity, so moves and renames keep it.
+  - A tombstoned node keeps its history until the trash is emptied.
+  - A hard delete that is **not** adopted (see Recording) deletes the versions and blobs.
+
+### Edit script format (wire and storage, shared by PHP and TS)
+
+**Lines**
+- Content is bytes. It is split after every `\n` (LF), and each line keeps its terminator.
+- `\r` is part of the line, so CRLF files round-trip exactly.
+- A final segment without `\n` is a line without a terminator.
+- An empty file has zero lines.
+
+**Script**
+- JSON: `{"v":1,"ops":[…]}`. Each op is one of:
+  - `["k",n]` keeps n lines;
+  - `["d",n]` deletes n lines;
+  - `["i",["line\n",…]]` inserts lines, terminators included.
+- Applying the ops in order to the base lines must consume every base line.
+
+**Storage and wire encoding**
+- Storage: the JSON is UTF-8 and raw-deflated (zlib level 6).
+- Wire: plain JSON inside the request body.
+
+**Implementations**
+- The client diff is `packages/apps/src/lib/versions/line-diff.ts`, a port of the PHP `LineDiff` with the same cap and budget.
+- jsdiff is used **only for display** in the panel, never for scripts.
+
+**Conformance**
+- A shared set of vectors, `packages/api/tests/Fixtures/versions/line-diff-vectors.json` (base, target, script, sha256), is run by PHPUnit and by Vitest.
+- It covers: CRLF, no trailing newline, empty file, Unicode, a whole-file replace, and cap overflow.
 
 ### Data model
 
@@ -85,118 +181,185 @@ Table `wgw_file_versions`:
 |---|---|---|
 | `id` | bigint PK | |
 | `version_id` | char(26) unique | public id (ULID) |
-| `node_id` | string, index | `jmap_file_nodes.node_id` |
+| `document_id` | string, index | FileNode `node_id` of the current owner; rewritten by `adopt` |
 | `parent_version_id` | nullable | the version this one was made from |
-| `merge_parent_version_id` | nullable | the second parent when offline checkpoints rejoin |
-| `kind` | `keyframe` \| `delta` | |
-| `blob_key` | string | on `wgw_data` |
+| `merge_parent_version_id` | nullable | the offline branch tip this version merged |
+| `kind` | `open` \| `keyframe` \| `delta` | `open` = head, no blob |
+| `blob_key` | nullable string | on `wgw_data` |
 | `content_sha256` | char(64) | of the full content |
 | `size_bytes` | int | full content size |
 | `stored_bytes` | int | blob size |
-| `opened_at`, `sealed_at` | timestamps | `sealed_at` null = open head |
-| `authors` | json | list of principals, `null` for unknown |
-| `name` | nullable string(200) | named version |
-| `label` | nullable enum | `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `offline` |
+| `opened_at`, `last_write_at`, `sealed_at` | timestamps | |
+| `client_time` | nullable timestamp | offline checkpoint time |
+| `saved_by`, `edited_by` | json | principal ids |
+| `name` | nullable string(200) | |
+| `label` | nullable enum | `genesis`, `before_overwrite`, `before_restore`, `restored_from`, `offline`, `after_gap` |
 | `restored_from_version_id` | nullable | |
-| `client_time` | nullable timestamp | time an offline checkpoint was made |
+| `gap_after` | bool | |
+| `client_checkpoint_id` | nullable char(26) | unique with `document_id`; idempotency |
 | `meta` | nullable json | reserved (row ids later) |
+
+### Locking
+
+- One lock per document identity: `versions:<documentId>`. Every write path acquires it through the recorder, never directly.
+- **Lock order** is fixed: a path that already holds the collab document lock (`DocCollabDocumentService`, `packages/api/app/Services/Collab/DocCollabDocumentService.php:281`) takes the version lock inside it. No path takes the version lock first and the document lock second.
+- **Under the lock**, only synchronous work runs: the head row update and the forced-seal copy. The deferred step (delta, thinning) takes the version lock again on its own, after the response.
+
+### Request cost
+
+- In the request: a hash compare, a row update and, on a forced seal, one file copy. There is no diff.
+- After the response (`dispatchAfterResponse`, which works on shared hosting): at most one delta (≤ `DIFF_BUDGET_MS`) and up to `THIN_BATCH` folds, each with its own time check. If the deferred step stops early, the next seal finishes it.
 
 ### API
 
-All REST, under the existing `files/*` group, with the same auth as `files/collaboration`. Every route checks read access to the node first (`DriveShareAuthorizer::assertMayRead`). Writing routes also check edit access (`assertMayEditContent`). Versions of a node the caller cannot read return 404.
+All routes are REST under the `files/*` group, with the same auth as `files/collaboration`.
+
+- Every route requires edit access to the document (see Who sees history).
+- Versions of a document the caller cannot edit return 404.
 
 | Method and path | Does |
 |---|---|
-| `GET files/versions?nodeId=…&before=…&limit=…` | Lists versions, newest first. Each item: `versionId`, `parentVersionIds`, `sealedAt`, `openedAt`, `clientTime`, `authors` (display names), `name`, `label`, `sizeBytes`. Paged by `before`. |
-| `GET files/versions/{versionId}/content` | The full text, `text/plain; charset=utf-8`, with `ETag` = content sha256. |
-| `POST files/versions` `{nodeId, name}` | Seals the head under that name. Returns the version. |
-| `PATCH files/versions/{versionId}` `{name: string\|null}` | Renames the version, or clears its name. |
-| `POST files/versions/{versionId}/restore` | Server-side restore, only for files that are **not** collab-editable. It seals the head as `before_restore`, writes the old content through the normal write path, and records it as `restored_from`. Returns 409 `restore_in_browser` for collab-editable files. |
-| `POST files/versions/checkpoints` `{nodeId, baseVersionId, checkpoints:[{clientTime, name?, sha256, script}]}` | Uploads offline checkpoints in order. Each `script` is a forward line edit script from the previous checkpoint (the first one from `baseVersionId`). The server applies each one, checks the sha256, and stores them as `offline` versions on a branch from the base. The next sealed head gets `merge_parent_version_id`. Rejects a checkpoint whose hash fails, with `checkpoint_mismatch` (all-or-nothing per request). |
+| `GET files/versions?nodeId=…&before=…&limit=…` | Lists versions, newest by `effective_time` first. Each item: `versionId`, `parentVersionIds`, `effectiveTime`, `sealedAt`, `clientTime`, `savedBy`, `editedBy` (display names), `name`, `label`, `sizeBytes`, `gapAfter`. The open head is listed as "Current". Paged by `before`. |
+| `GET files/versions/{versionId}/content` | The full text, as `text/plain; charset=utf-8`, with `ETag` = the content sha256. |
+| `POST files/versions` `{nodeId, name}` | Seals the head under that name and returns the version. |
+| `PATCH files/versions/{versionId}` `{name: string\|null}` | Renames the version, or clears the name. |
+| `POST files/versions/{versionId}/restore` | Server-side restore, for every text file. It seals the head as `before_restore` and writes the old content through the normal outside-write path. For collab files, the next client applies that write through the identity restore (`replaceDocumentWithExternalText`), so offline peers keep their edits. The version is recorded as `restored_from`. Used by the Drive panel when no editor is open, by MCP tools and by the API. |
+| `POST files/versions/checkpoints` `{nodeId, baseVersionId, checkpoints:[{checkpointId, clientTime, name?, restoredFrom?, sha256, script}]}` | Uploads offline checkpoints, in order (see Offline). A checkpoint id already stored for the node returns that version unchanged, so retries are safe. A hash mismatch rejects the whole request with `checkpoint_mismatch`. A base that no longer exists returns `base_missing`. Returns the stored version ids. |
 
-Collab PUT (`PUT files/collaboration`) accepts the optional header `X-Wgw-Restored-From: <versionId>`.
+**Collab PUT** (`PUT files/collaboration`) accepts these optional headers:
+- `X-Wgw-Restored-From`
+- `X-Wgw-Editors`
+- `X-Wgw-Merges-Checkpoint: <versionId>`: set on the first save after a checkpoint upload. The version recorded for that save gets `merge_parent_version_id` and is sealed at once, so another person's later edit never takes the merge link.
 
-Diffs are computed in the browser from two contents, with `diff` (jsdiff, BSD-3-Clause). There is no diff endpoint.
+**Diffs** for display are computed in the browser from two contents, with jsdiff (BSD-3-Clause). There is no diff endpoint.
 
-**Traffic budget:** the list and content routes run only when the history panel is open. Checkpoint upload runs once per sync. Nothing polls.
+**Traffic budget:** list and content run only while the panel is open, and the checkpoint upload once per sync. Nothing polls.
 
-### Restore in the browser (collab-editable files)
+### Restore in an open editor
 
-- The restorer's browser fetches the version content, parses it with the file's codec into a scratch Y.Doc, and applies one minimal-edit transaction to the live Y.Doc with origin `version-restore`:
+- The browser fetches the version content and parses it with the file's codec into a scratch Y.Doc.
+- It applies one minimal-edit transaction to the live Y.Doc, with origin `version-restore`:
   - **Docs and text:** Myers over blocks, best-overlap alignment of same-type blocks, a word-level text diff, and marks as formats.
   - **Sheets:** columns by ref; rows by content, then shared cells, then moves; minimal order edits.
 
-  Port this from the restore spike.
-- The transaction also writes the root map `collab-restore`: `{versionId, by, at}`.
-- Then the normal save runs, with `X-Wgw-Restored-From`.
-- **Undo:** one undo step for the restorer. Docs passes `trackedOrigins` including `version-restore` to the Collaboration extension. Sheets runs the restore under the per-user UndoManager's local origin.
-- **Epochs (#2446):** the restorer must be on the current epoch. On `409 epoch_changed` it re-reads the document and recomputes. A restore never runs together with a compaction.
-- **Outside writes (#1349):** `replaceDocumentWithExternalText` uses the same function: an outside write is "restore to this text". The salted rebuild stays only for a stored state that no client can read (`reseedOverUnreadableState`).
+  Both are ported from the restore spike.
+- The transaction also appends `{versionId, by, at}` to the root `Y.Array` `collab-restores`. It keeps the last 10.
+- Then the browser saves at once, with `X-Wgw-Restored-From`.
+- **Undo:** one undo step for the restorer.
+  - Docs passes `trackedOrigins` including `version-restore` to the Collaboration extension.
+  - Sheets runs the restore under the per-user UndoManager's local origin.
+- **Epochs (#2446):** the restorer must be on the current epoch. On `409 epoch_changed` it re-reads and recomputes. A restore never runs together with a compaction.
+- **Outside writes (#1349):** `replaceDocumentWithExternalText` uses the same function. The salted rebuild stays only for a stored state that no client can read (`reseedOverUnreadableState`).
+- **No editor open:** the panel uses the server-side restore. There is no undo step; the `before_restore` version is one click away.
 
 ### Offline
 
-- **Checkpoints.** While the browser has unsynced edits to a file, it keeps local checkpoints with the same rolling-head rules (60 s window, 60 s idle) and named versions. They are stored in Dexie table `version_checkpoints`, with fields: account, nodeId, baseVersionId, seq, clientTime, name, sha256, script.
-- **Upload.** When the document's pending save succeeds, the browser uploads its checkpoints, then deletes them locally. If the upload fails, they stay and are retried with the next sync. A file with no `baseVersionId` (created offline) uploads after its first save, based on its genesis version.
-- **History cache.** For files that are available offline (`drive_availability` / `docs_availability`), the browser caches the version list and the content of versions from the last 30 days (`HISTORY_CACHE_DAYS`) in Dexie table `version_cache`, filled when the panel opens or when the file syncs. Offline, the panel shows these cached versions and the local checkpoints, and marks older versions "Available when online".
-- **Restoring offline** works for collab-editable files. It is an ordinary edit, and the restored-from header goes with the next save. For other text files, restore is online only.
+**Checkpoints**
+- While the browser has unsynced edits to a file, it keeps local checkpoints, with the same rolling-head rules (60 s window, 60 s idle) and named versions.
+- They are stored in Dexie table `version_checkpoints`: account, nodeId, baseVersionId, checkpointId (ULID), seq, clientTime, name, restoredFrom, sha256, `content` (deflated full text), script.
+- `content` makes it possible to recompute scripts after `base_missing`.
+- The base content is cached with the first checkpoint.
+
+**Upload order**
+1. The browser uploads its checkpoints (`POST files/versions/checkpoints`). The server applies each script, checks the hash, and stores the checkpoints as `offline` versions on a branch from the base.
+2. The browser sends its pending collab save with `X-Wgw-Merges-Checkpoint: <last uploaded versionId>`.
+3. The browser deletes its local checkpoints only after both steps succeed. On a failure, both steps are retried with the next sync; the checkpoint ids make the retry safe.
+
+**Base missing**
+- If the base was thinned or adopted away, the server returns `base_missing` with the current sealed head id.
+- The browser recomputes its scripts from the stored checkpoint contents against that head, and retries once.
+- A file created offline uploads after its first save, based on its genesis version.
+
+**History cache**
+- For files that are available offline (`drive_availability` / `docs_availability`), the browser caches in Dexie table `version_cache`:
+  - the version list;
+  - the content of versions from the last 30 days (`HISTORY_CACHE_DAYS`).
+- The cache is filled when the panel opens and when the file syncs.
+- While offline, the panel shows the cached versions and the local checkpoints, and marks older versions "Available when online".
+
+**Restoring offline** works for collab-editable files, as a `restored_from` checkpoint. For other text files, restore is online only.
 
 ### UI behaviour (look and layout: UI slice, reviewed with the product lead)
 
-- One shared history panel in `src/lib`. Drive, Docs and Sheets each declare an entry point; nothing in it is per app. It uses the shared `SidebarPanel` (`packages/apps/src/sidebar-panel/src/sidebar-panel.tsx:59`).
+- **One shared panel** in `src/lib`. Drive, Docs and Sheets each declare an entry point. It uses the shared `SidebarPanel` (`packages/apps/src/sidebar-panel/src/sidebar-panel.tsx:59`).
 - **The list:**
-  - Grouped by editing session (consecutive versions less than 30 min apart), showing who and when; expanding a group shows its versions.
-  - A filter for named versions only.
-  - Labels: "Restored from …", "Before overwrite", "Made offline".
+  - grouped by editing session (consecutive versions less than 30 min apart), showing who ("Edited by" or "Saved by") and when;
+  - expanding a group shows its versions;
+  - a filter for named versions only;
+  - labels: "Restored from …", "Before overwrite", "Made offline";
+  - a gap note where `gapAfter` is set.
 - **Selecting a version:**
-  - shows its content, read-only;
-  - can show a diff against now or against the previous version (text: inline line and word diff; Sheets: changed cells).
+  - shows its content read-only;
+  - can show a diff against now or against the previous version: text as an inline line and word diff (jsdiff), Sheets as changed cells.
 - **Actions:**
-  - "Restore this version". Docs and Sheets: no confirm, the toast offers Undo. Other text files: a confirm, because the restore writes the file.
-  - "Name this version" and "Save version" (needs edit rights).
+  - "Restore this version": in an open editor no confirm, and the toast offers Undo; otherwise a confirm.
+  - "Name this version" and "Save version".
   - "Copy text".
 - **Notices:**
   - Active peers see a quiet toast: "<name> restored the version of <date>".
-  - A peer who receives `collab-restore` after being offline sees, once: "Restored to the version of <date> by <name> while you were offline", with a link to history.
-- **Offline:** cached and local versions work as above; the others show "Available when online".
+  - A peer who receives new `collab-restores` entries after being offline sees one notice that lists them ("Restored to the version of <date> by <name> while you were offline", or "Restored twice while you were offline"), with a link to history.
+- **Offline:** as above.
 
 ## Technical constraints
 
-- **Write paths.** Every write path below must record. Each one already ends in `FileNodeIndexService::recordContentWrite` (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`), but that call runs *after* the bytes are replaced and has no actor. So:
-  - `recordContentWrite` gets a required `?WriteActor $actor` argument, plus the write kind (`collab` | `outside`). Every caller must change, which makes a missed path a static-analysis error and not a silent miss.
-  - The version recorder runs inside it.
-  - For genesis, every path calls `recordBeforeContentWrite` (`:515`) before the bytes change. The recorder copies the old bytes there only if the node has no history yet.
+**Write paths**
 
-  The paths:
+Every content write path must record. Each one ends in `FileNodeIndexService::recordContentWrite` (`packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`) or in `recordCreate` (`:218`, which calls `recordContentWrite` for an existing key). Both run after the bytes are replaced and take no actor. So:
+- `recordContentWrite` and `recordCreate` get required arguments `?WriteActor $actor` and `WriteKind $kind` (`collab` | `outside` | `create` | `binary`). Every caller must change, so a missed path is a static-analysis error and not a silent miss.
+- The version recorder runs inside these calls (after the write) and inside `recordBeforeContentWrite` (`:515`, before the write).
 
-  | Path | Write | Today |
-  |---|---|---|
-  | WebDAV PUT (existing and new file) | `FlysystemFile::put` (`packages/api/app/Dav/Storage/FlysystemFile.php:17`), `FlysystemDirectory::createFile` (`FlysystemDirectory.php:23`) | after: `FileNodeIndexPlugin::afterWriteMethod` (`packages/api/app/Dav/Server/FileNodeIndexPlugin.php:150`); before: `beforeWriteContent` / `beforeCreateFile` (`:57-58`) |
-  | JMAP FileNode/set with a blob | `FileNodeSetService::writeContent` (`packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:519`) | before: `recordBeforeContentWrite` (`:517`) |
-  | JMAP note Markdown | `FileNodeSetService.php:543` | to verify |
-  | Replace on exists | `FileNodeSetService.php:682,688` | to verify |
-  | Collab PUT | `DocCollabDocumentService::put`, markdown write (`packages/api/app/Services/Collab/DocCollabDocumentService.php:173`), index at `:182` | no pre-write hook |
-  | MCP Drive and Docs write tools | `DriveService::writeText` (`packages/api/app/Services/Drive/DriveService.php:354`) | no pre-write hook |
+| Path | Write | Pre-write hook | After |
+|---|---|---|---|
+| WebDAV PUT, existing and new file | `FlysystemFile::put` (`packages/api/app/Dav/Storage/FlysystemFile.php:17`), `FlysystemDirectory::createFile` (`FlysystemDirectory.php:23`) | `beforeWriteContent` / `beforeCreateFile` (`FileNodeIndexPlugin.php:57-58`) | `afterWriteMethod` (`:150`) |
+| WebDAV MOVE save swap | `afterMove(..., $saveSwap)` (`packages/api/app/Services/Drive/DrivePathBookkeeping.php:44`, `:55`) | new: `beforeMove` forced seal of the destination when `isSaveSwap` | adopt + record (see Recording) |
+| JMAP FileNode/set create | `FileNodeSetService.php:300` | new | `recordCreate` |
+| JMAP FileNode/set with a blob | `FileNodeSetService::writeContent` (`FileNodeSetService.php:519`) | `recordBeforeContentWrite` (`:517`) | `:469` |
+| JMAP note Markdown | `FileNodeSetService.php:543` | to be added in chunk A1 | `recordContentWrite` |
+| Replace on exists | `replaceSibling` (`FileNodeSetService.php:671`, `:682`, `:688`) | forced seal of the existing node | adopt before `destroyNode`, then record |
+| Collab PUT | `DocCollabDocumentService::put` (`DocCollabDocumentService.php:173`) | new, under the document lock | `:182` |
+| MCP Drive and Docs write tools | `DriveService::writeText` (`packages/api/app/Services/Drive/DriveService.php:354`) | new | `:355` |
+| Doc attachment images | `DocAttachmentsService::storeImageForDoc` (`packages/api/app/Services/Drive/DocAttachmentsService.php:57`) | none (binary) | kind `binary`: actor recorded, no version |
 
-- **Actor per path:**
-  - REST/collab: `CollabActorResolver::requirePrincipal`.
-  - JMAP: `principalFor($username)` (`FileNodeSetService.php:111`).
-  - DAV: `DavCurrentUsername::of($server)`.
-  - MCP: the `$principal` argument (`DriveService.php:333`).
-- **Not content writes:** uploads land on the data disk and reach Drive only through FileNode/set. WebDAV COPY is index-only (`recordCopy`); the copy starts with no history, and its first write makes a genesis version. JMAP copy is refused.
-- **Moves, renames, trash** keep `node_id` (`FileNodeIndexService::moveNode`, `:428-431`; trash is a move, `FileNodeRelocator.php:58-68`). History needs no move hook.
-- **Hard delete** of a node (`FileNodeSetService.php:204-210`, and emptying trash) deletes its versions and blobs in the same bookkeeping step (`DrivePathBookkeeping::afterDelete`, `packages/api/app/Services/Drive/DrivePathBookkeeping.php:74`).
-- **Locking:** recording runs under the per-file lock the write already holds (the collab PUT takes a cache lock). Other paths take `versions:<nodeId>` for the head update.
-- **Shared hosting:** no git, no PECL, no shell. The diff stays inside `memory_limit` 128M up to 8 MiB (spike: 64 MB peak at 8.2 MB). The time budget keeps one diff under 2 s.
-- **Licences:** the PHP side is our own code. The client adds `diff` (jsdiff, BSD-3-Clause), which goes into `THIRD_PARTY_NOTICES.md` and must pass `pnpm run check:licenses`.
-- **Backups:** the `wgw_data` disk must be in the admin backup ZIP so that history is backed up. To verify in chunk A.
+**Actor per path**
+- REST/collab: `CollabActorResolver::requirePrincipal`.
+- JMAP: `principalFor($username)` (`FileNodeSetService.php:111`).
+- DAV: `DavCurrentUsername::of($server)`.
+- MCP: the `$principal` argument (`DriveService.php:333`).
+- Doc attachments: the document's writer.
+
+**Not content writes**
+- Uploads land on the data disk and reach Drive only through FileNode/set.
+- WebDAV COPY is index-only (`recordCopy`); the copy starts with no history, and its first write creates the genesis version.
+- JMAP copy is refused.
+
+**Moves, renames, trash**
+- These keep `node_id` (`FileNodeIndexService::moveNode`, `:428-431`; trash is a move, `FileNodeRelocator.php:58-68`). Only save swap and replace need `adopt`.
+
+**Hard delete**
+- A hard delete that is not adopted removes versions and blobs in the same bookkeeping step (`DrivePathBookkeeping::afterDelete`, `DrivePathBookkeeping.php:74`).
+
+**Shared hosting**
+- No git, no PECL, no shell.
+- The diff stays inside `memory_limit` 128M up to 8 MiB (spike: 64 MB peak at 8.2 MB).
+- The deferred step bounds work per request.
+
+**Licences**
+- The PHP side is our own code.
+- The client adds `diff` (jsdiff, BSD-3-Clause) for display only. It goes into `THIRD_PARTY_NOTICES.md` and must pass `pnpm run check:licenses`.
+
+**Backups**
+- The `wgw_data` disk must be in the admin backup ZIP. To verify in chunk A1.
 
 ## Edge cases
 
-- **Two writers in one minute:** one head, both authors.
-- **A byte-identical rewrite:** no version (hash equal).
-- **An outside overwrite during an open collab head:** the head is sealed first (`before_overwrite`), then the overwrite is its own version.
-- **An offline checkpoint based on a thinned version:** the server keeps the base it can still rebuild (thinning never removes a version that has a pending branch child within 30 days). If the base is gone, the upload gets `base_missing` and the browser rebases its checkpoints on the current head. Their scripts are recomputed from their stored content.
+- **Two writers in one minute:** one head; both are in `saved_by` (and in `edited_by` when sent).
+- **A byte-identical rewrite:** no version.
+- **An outside overwrite during an open collab head:** the head gets a forced seal (`before_overwrite`), then the overwrite is its own version.
+- **A save swap by an editor that never writes in place:** every save keeps the same history (adopt).
+- **An offline checkpoint whose base was thinned:** `base_missing`, then recompute from the stored contents against the current head.
+- **A checkpoint upload whose response is lost:** the retry returns the same versions (`client_checkpoint_id`).
 - **A file that grows past 8 MiB:** keyframes from then on; older deltas stay valid.
-- **Restore of a version whose text the codec cannot round-trip:** the restore applies what the codec parsed. The resulting version records its own content, which may differ from the source (spike: 7 % of Docs round-trips differ in whitespace).
-- **A user who loses read access:** the history is gone for them too (404).
-- **Two people restoring at once:** both transactions merge, and both prior states stay in history.
+- **A version whose text the codec cannot round-trip:** the restore applies what the codec parsed. The resulting version records its own content, which may differ from the source (spike: 7 % of Docs round-trips differ in whitespace).
+- **A user who loses edit access:** the history is gone for them too (404).
+- **Two people restoring at once:** both transactions merge; both earlier states stay in history.
+- **A recording failure:** the write succeeds and history shows a gap.

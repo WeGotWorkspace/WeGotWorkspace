@@ -2,11 +2,18 @@
 
 ## Goal
 
-Record a version of every text file at each content write, with a rolling one-minute head, named versions and thinning. Store versions as reverse line deltas on the data disk. Expose them over REST. Restore old versions into live Docs and Sheets as minimal Yjs edits, and use the same function for outside writes. Make checkpoints while offline and cache recent history. Show it all in one shared history panel. See [spec.md](./spec.md).
+Record a version of every text file at each content write, save swaps and replace-on-exists included, with:
+- a rolling one-minute head,
+- named versions,
+- deferred delta-making and thinning.
+
+Store versions as reverse line deltas on the data disk, and expose them over REST to editors. Restore old versions with the minimal-edit Yjs function, in the browser or through the server's outside-write path. Make checkpoints while offline and cache recent history. Show it all in one shared history panel. See [spec.md](./spec.md).
 
 ## Budget
 
-Draws from the Drive and Docs offline Goals and from the traffic budget (#2284). It adds no polling: list and content requests run only while the panel is open, and checkpoints upload once per sync. It displaces the salted rebuild for outside writes (#1349). Server cost per write: one diff, under 160 ms for realistic edits up to 8 MiB (spike).
+- **Draws from:** the Drive and Docs offline Goals, and the traffic budget (#2284). It adds no polling: the list and content routes run only while the panel is open, and checkpoints upload once per sync.
+- **Displaces:** the salted rebuild for outside writes (#1349).
+- **Server cost per write in the request:** a hash compare, a row update, and a file copy on a forced seal. Diffs and thinning run after the response.
 
 ## Non-goals
 
@@ -15,23 +22,30 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 ## What exists
 
 - Every Drive content write ends in `FileNodeIndexService::recordContentWrite`, called "the chokepoint for content writes". `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:253`
-- `recordContentWrite` takes only a key and a hash, no actor. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`
+- `recordContentWrite` takes only a key and a hash, with no actor. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`
+- `createNode` calls `recordContentWrite` for a key that already exists. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:218`
 - A pre-write hook exists for outside writes to Docs. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:515`
 - DAV registers pre-write and post-write listeners. `path: packages/api/app/Dav/Server/FileNodeIndexPlugin.php:54`
 - The DAV post-write listener records content writes. `path: packages/api/app/Dav/Server/FileNodeIndexPlugin.php:150`
+- DAV detects a save swap and passes it to the move bookkeeping. `path: packages/api/app/Dav/Server/FileNodeIndexPlugin.php:139`
+- A save swap move goes through `recordMoveWithSidecar` and skips the share and thread rewrites. `path: packages/api/app/Services/Drive/DrivePathBookkeeping.php:44`
 - JMAP FileNode/set calls the pre-write hook before it places the bytes. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:517`
-- The collab PUT writes the sidecar, then the markdown, then indexes, with no pre-write hook. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:168`
+- Replace on exists destroys the existing node and keeps only the Docs state. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeSetService.php:671`
+- The collab PUT takes a document lock, writes the sidecar, then the markdown, then indexes. `path: packages/api/app/Services/Collab/DocCollabDocumentService.php:281`
 - MCP writes go through `DriveService::writeText`: put, then index. `path: packages/api/app/Services/Drive/DriveService.php:354`
+- Doc attachment images are written by `storeImageForDoc`. `path: packages/api/app/Services/Drive/DocAttachmentsService.php:57`
+- The server-side list of collab formats. `path: packages/api/app/Services/Drive/CollabDocFormats.php:1`
+- Read and edit access checks. `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:31`
+- Guest sessions exist. `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:337`
 - Collab PUT behaviour is covered by feature tests. `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php:200` (`test_markdown_save_updates_the_file_node_index`)
 - Content hashes per write path are covered. `path: packages/api/tests/Feature/Jmap/FileNodeContentHashTest.php:109` (`test_dav_put_stores_the_hash_computed_while_streaming`)
 - A move keeps the node id and rewrites only key and name. `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:428`
 - Deletes go through one bookkeeping service. `path: packages/api/app/Services/Drive/DrivePathBookkeeping.php:74`
-- Read and edit access checks. `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:31`
 - The data disk exists apart from the files disk. `path: packages/api/config/filesystems.php:19`
 - The outside-write rebuild is `replaceDocumentWithExternalText`. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:76`
 - The outside-write rebuild has tests. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.test.tsx:13`
-- The browser saves 2 s after the last edit, at most 3 s after the first. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-save-queue.ts:1`
-- Offline Dexie database and Drive and Docs availability stores. `path: packages/apps/src/lib/offline/core/offline-db.ts:66`, `path: packages/apps/src/lib/offline/drive/drive-schema.ts:113`, `path: packages/apps/src/lib/offline/docs/docs-schema.ts:44`
+- The browser saves 2 s after the last edit, and at most 3 s after the first. `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-save-queue.ts:1`
+- The offline Dexie database, and the Drive and Docs availability stores. `path: packages/apps/src/lib/offline/core/offline-db.ts:66`, `path: packages/apps/src/lib/offline/drive/drive-schema.ts:113`, `path: packages/apps/src/lib/offline/docs/docs-schema.ts:44`
 - The shared right-hand panel. `path: packages/apps/src/sidebar-panel/src/sidebar-panel.tsx:59`
 - Sheets and `.ycsv` are on main, with a codec registration. `path: packages/apps/src/sheets-core/src/provide-collab-content-codec.ts:13`
 - Spikes: store and diff code in `spikes/version-history-store/` on `spike/version-history-store`; restore code and fuzz in `packages/apps/src/spikes/version-history-restore/` on `spike/version-history-restore`.
@@ -40,12 +54,18 @@ See [spec.md](./spec.md) § Non-goals. In particular: no row ids with Sheets ver
 
 ## Considered
 
-Considered:
-- **Git as the version store.** Rejected: deltas exist only after packing with the git binary, which shared hosting lacks, and no PHP library writes packs safely (store spike).
-- **`sebastian/diff`, `ergebnis/differ`, `php-forge/diff`, diff-match-patch.** Rejected: none can stop early, and all time out or run out of memory on a sorted sheet (store spike).
+- **Git as the version store.** Rejected: deltas exist only after packing with the git binary, and no PHP library writes packs safely (store spike).
+- **`sebastian/diff`, `ergebnis/differ`, `php-forge/diff`, diff-match-patch.** Rejected: none of them can stop early (store spike).
+- **jsdiff for offline checkpoint scripts.** Rejected: its line splitting and output must match the PHP applier byte for byte. A TS port of our `LineDiff` with shared conformance vectors avoids `checkpoint_mismatch` from format drift. jsdiff stays for display only.
 - **The Yjs update log from #2446 as history.** Rejected: only browsers can read it, and it misses outside writes.
-- **Today's outside-write rebuild for restore** (`replaceDocumentWithExternalText`). Rejected: it loses offline typing in ~91 % of runs (restore spike). The identity restore replaces it.
-- **Chosen:** our own capped Myers diff, reverse deltas, recording inside the existing `recordContentWrite` chokepoint.
+- **The outside-write rebuild for restore.** Rejected: it loses offline typing in ~91 % of runs (restore spike).
+- **Restore only in the browser** (409 for collab files on the server). Rejected after review: outside writes now use the identity restore, so a server-side restore is just as safe for offline peers, and it also serves MCP and the API.
+- **An open head stored as a keyframe on every save.** Rejected after review: it made the delta below it invalid on every save, or forced a diff under the lock every 2–3 s.
+- **Chosen:**
+  - our own capped Myers diff, in PHP and a TS port;
+  - reverse deltas made only against sealed keyframes, after the response;
+  - recording inside the existing `recordContentWrite` / `recordCreate` chokepoint, with a required actor and kind;
+  - `adopt` for save swaps and replace-on-exists.
 
 ## Affected packages
 
@@ -56,58 +76,102 @@ Considered:
 ## Dependencies
 
 1. This spec is approved and merged.
-2. Chunks A, B, C and D run in parallel. They meet at the API contract in spec.md § API. B, C and D use mocks until A lands.
-3. Chunk V runs after A, B and C land; D merges after the product lead approves the UI.
+2. Chunk 0 (shared contract) lands first. It is small and has no behaviour.
+3. Then A1→A2 (one session, in order), B, C and D run in parallel: four sessions, within the RAM budget. B, C and D use mocks of the chunk 0 contract until A2 lands.
+4. Chunk V runs after A1, A2, B and C land. D merges after the product lead approves the UI.
 
 ## Open decisions
 
-- [ ] Chunk Q: whether history counts toward the per-tenant storage, and any limit beyond thinning. This is the product lead's call; until then history does not count. Only chunk Q waits on it.
+- [ ] Chunk A2: the spec's default is that only people with edit access see history (lists and content). The product lead confirms or changes this before A2's routes merge. A1, B, C and D do not wait.
+- [ ] Chunk Q: whether history counts toward the per-tenant storage, and any limit beyond thinning. Until then history does not count. Only chunk Q waits on it.
 
 ## Invariants
 
 - **Collab saves still write the markdown and sidecar and update the index.** A wrong change in `recordContentWrite` would break saving Docs. Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_markdown_save_updates_the_file_node_index`.
 - **A yjs-only save does not touch the index, and so records no version.** Proof: `path: packages/api/tests/Feature/Collab/CollabDocumentEndpointsTest.php` assertion `test_a_yjs_only_save_does_not_touch_the_file_node_index`.
-- **Content hashes stay true per write path.** Recording must not change the hash or the blob id. Proof: `path: packages/api/tests/Feature/Jmap/FileNodeContentHashTest.php` assertions `test_dav_put_stores_the_hash_computed_while_streaming`, `test_a_byte_identical_rewrite_keeps_the_blob_id`.
-- **Every content write path records, with an actor.** A missed path silently has no history. Proof: `cmd: composer --working-dir=packages/api run phpstan`. `recordContentWrite` takes a required actor, and a new feature test per path in chunk A (`FileVersionRecordingTest`) asserts a version per path.
-- **An outside write over a readable state no longer drops offline edits, and an unreadable state still reseeds.** Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.test.tsx` assertion "reseeds from the text without applying a stored state no client can read (#2208)", plus the ported fuzz in chunk B.
-- **After chunk A alone, main works with no client changes:** versions are recorded and the endpoints answer, with no UI. Proof: `cmd: pnpm test:api-done-gate`.
-- **After chunk B alone, an outside write and a restore keep offline edits, with no panel.** Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/versions`.
+- **Content hashes stay true per write path.** Proof: `path: packages/api/tests/Feature/Jmap/FileNodeContentHashTest.php` assertions `test_dav_put_stores_the_hash_computed_while_streaming`, `test_a_byte_identical_rewrite_keeps_the_blob_id`.
+- **Every content write path records, with an actor, and a recording failure never fails the write.** A missed path silently has no history. Proof: `cmd: composer --working-dir=packages/api run phpstan`, because the actor and kind are required arguments. A1 adds `FileVersionRecordingTest`, one case per row of the spec's write-path table including save swap and replace-on-exists, plus a case where the recorder throws and the write still succeeds.
+- **A save swap and a replace-on-exists keep the document's history.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionRecordingTest` (A1 adds it; it asserts the same history length and the new version after a DAV MOVE save swap and after FileNode/set `onExists: replace`).
+- **The delta chain is valid after any sequence of saves, seals and thinning.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter FileVersionStoreFuzzTest` (A1 adds it; seeded, it rebuilds every version and compares hashes).
+- **PHP and TS scripts are interchangeable.** Proof: `cmd: composer --working-dir=packages/api exec phpunit -- --filter LineDiffVectorsTest` and `cmd: pnpm --dir packages/apps exec vitest run src/lib/versions/line-diff.vectors.test.ts` (chunk 0 vectors).
+- **An outside write over a readable state no longer drops offline edits, and an unreadable state still reseeds.** Proof: `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.test.tsx` assertion "reseeds from the text without applying a stored state no client can read (#2208)", plus B's ported fuzz.
+- **After A1 alone, main works with no client changes:** versions are recorded, nothing is exposed, and saves are as fast as before. Proof: `cmd: pnpm test:api-done-gate`.
+- **After B alone, an outside write keeps offline edits, with no panel.** Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/versions src/text-editor-core/docs-collab`.
 
 ## Chunks
 
-### Chunk A: server version store and API
+### Chunk 0: shared contract
+- **Skill:** api, workspace
+- **Inputs:** spec.md § API, § Edit script format, § Data model.
+- **Done when:**
+  - The OpenAPI paths and schemas for the `files/versions` routes and the new collab PUT headers are in `packages/api/openapi/openapi.json`, with the routes stubbed to 501.
+  - `packages/apps/src/lib/versions/types.ts` exists, generated from or matching the OpenAPI.
+  - `packages/api/tests/Fixtures/versions/line-diff-vectors.json` holds the conformance vectors.
+- **Verify with:** `pnpm check:api-types`; `node tools/check-plan-structure.mjs`.
+- **Parallel with:** none (it goes first).
+
+### Chunk A1: version store and recording (server)
 - **Skill:** api
 - **Inputs:**
   - The chokepoint, `path: packages/api/app/Services/Jmap/FileNodes/FileNodeIndexService.php:260`.
-  - The write paths in spec.md § Technical constraints.
+  - The write-path table in spec.md.
   - `LineDiff` and the store from `spike/version-history-store`.
   - The data disk, `path: packages/api/config/filesystems.php:19`.
 - **Done when:**
   - Migration `wgw_file_versions`.
-  - `LineDiff` (capped, linear-space) and the applier, with the spike fuzz as a PHPUnit test.
-  - The version recorder: rolling head, forced seals, genesis through pre-write hooks on every path in the table (collab PUT and `DriveService::writeText` get one), and authors.
-  - Thinning on seal.
-  - Hard delete removes versions.
-  - The REST routes and OpenAPI from spec.md § API, including checkpoint upload and server-side restore for files that are not collab-editable.
-  - `X-Wgw-Restored-From` on collab PUT.
-  - It is checked whether `wgw_data` is in the backup ZIP; if it is not, it is added.
-- **Verify with:** `pnpm test:api-done-gate`; `FileVersionRecordingTest` (one case per write path); `FileVersionStoreFuzzTest`; a benchmark script under `packages/api/scripts/` reporting time and peak memory at 8 MiB under `memory_limit=128M`.
+  - `LineDiff` and the applier, passing the vectors.
+  - The recorder:
+    - rolling head without blobs;
+    - forced seals;
+    - genesis through pre-write hooks on every row of the table;
+    - save swap and replace with `adopt`;
+    - one lock per document in the fixed order;
+    - the failure policy, with gap marking.
+  - The deferred step (`dispatchAfterResponse`): deltas and bounded thinning.
+  - A hard delete removes versions.
+  - It is checked whether `wgw_data` is in the backup ZIP; if not, it is added.
+- **Verify with:**
+  - `pnpm test:api-done-gate`;
+  - `FileVersionRecordingTest`, `FileVersionStoreFuzzTest`, `LineDiffVectorsTest`;
+  - a benchmark script under `packages/api/scripts/` that reports request time with and without recording on a collab save of an 8 MiB sheet under `memory_limit=128M`.
 - **Parallel with:** B, C, D.
+
+### Chunk A2: REST, checkpoints and server restore
+- **Skill:** api, security
+- **Inputs:** A1; spec.md § API, § Who sees history, § Offline.
+- **Done when:**
+  - The routes replace the chunk 0 stubs, with the edit-access check (or whatever the open decision settles).
+  - Checkpoint upload: idempotent, all-or-nothing, `base_missing`.
+  - Collab PUT headers: `X-Wgw-Restored-From` (checked against the document), `X-Wgw-Editors` (filtered to editors), `X-Wgw-Merges-Checkpoint`.
+  - Server-side restore for every text file.
+  - Named versions.
+- **Verify with:** `pnpm test:api-done-gate`, plus feature tests:
+  - a viewer and a guest get 404;
+  - a wrong-document `versionId` gets 422;
+  - an upload retry returns the same versions;
+  - the merge link lands on the right version when another person saves in between.
+- **Parallel with:** B, C, D, after A1 (same session).
 
 ### Chunk B: identity restore and outside writes (client)
 - **Skill:** workspace
 - **Inputs:**
-  - The restore code from `spike/version-history-restore` (`packages/apps/src/spikes/version-history-restore/`).
+  - The restore code from `spike/version-history-restore`.
   - `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-external-write.ts:76`.
   - The Sheets codec, `path: packages/apps/src/sheets-core/src/provide-collab-content-codec.ts:13`.
+  - `types.ts` from chunk 0.
 - **Done when:**
-  - `src/lib/versions/restore-*`: Docs, Sheets and text minimal-edit transaction (origin `version-restore`), the `collab-restore` root map, undo wiring (Docs `trackedOrigins`, the Sheets local origin), epoch guard.
-  - `replaceDocumentWithExternalText` uses it for readable states.
-  - The save sends `X-Wgw-Restored-From`.
-  - The one-time offline notice hook.
+  - `src/lib/versions/restore-*`:
+    - the Docs, Sheets and text minimal-edit transaction;
+    - the `collab-restores` array (last 10);
+    - the undo wiring;
+    - the epoch guard;
+    - an immediate save with `X-Wgw-Restored-From`.
+  - `replaceDocumentWithExternalText` uses the function for readable states.
+  - `X-Wgw-Editors` is collected from update origins and awareness.
+  - The offline notice hook lists every new restore.
   - Pure lib and orchestrator are split per `.agents/skills/workspace/collab-hooks.md`.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/text-editor-core/docs-collab`. The spike fuzz runs in CI at a reduced run count (1,000 per shape). Acceptance thresholds come from the spike: identity ≥ 99 % on defined runs, 0 diverged replicas, 0 duplicated text in Sheets and text.
-- **Parallel with:** A, C, D.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/text-editor-core/docs-collab`. The spike fuzz runs in CI at 1,000 runs per shape, with these thresholds: identity ≥ 99 % on defined runs, 0 diverged replicas, 0 duplicated text in Sheets and text.
+- **Parallel with:** A1/A2, C, D.
 
 ### Chunk C: offline checkpoints and history cache (client)
 - **Skill:** workspace
@@ -116,47 +180,59 @@ Considered:
   - `path: packages/apps/src/lib/offline/drive/drive-schema.ts:113`.
   - `path: packages/apps/src/lib/offline/docs/docs-schema.ts:44`.
   - The save queue, `path: packages/apps/src/text-editor-core/docs-collab/docs-collab-save-queue.ts:1`.
+  - `types.ts` and the vectors from chunk 0.
 - **Done when:**
-  - Dexie tables `version_checkpoints` and `version_cache`.
-  - Checkpoints follow the rolling-head rules while edits are unsynced.
-  - Upload after the pending save succeeds, retry on failure, rebase on `base_missing`.
-  - The history cache for offline-available files (30 days).
-  - A `useFileVersions(nodeId)` data hook that merges server, cache and local checkpoints, for chunk D.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/lib/offline`, and a browser e2e: edit offline for over 2 minutes, reconnect, and the history shows the offline versions with their real times (production build on :4190, per the offline test notes).
-- **Parallel with:** A, B, D.
+  - `src/lib/versions/line-diff.ts` (the TS port) passes the vectors.
+  - Dexie tables `version_checkpoints` (with content) and `version_cache`.
+  - Checkpoints follow the rolling-head rules; an offline restore is its own checkpoint.
+  - Upload order: checkpoints, then the save with `X-Wgw-Merges-Checkpoint`, then delete locally; retry; recompute on `base_missing`.
+  - The 30-day cache for offline files.
+  - A `useFileVersions(nodeId)` data hook for chunk D.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/versions src/lib/offline`, and a browser e2e: edit offline for over 2 minutes, reconnect, and the history shows the offline versions with their times (production build on :4190, per the offline test notes).
+- **Parallel with:** A1/A2, B, D.
 
 ### Chunk D: shared history panel (UI, reviewed with the product lead)
 - **Skill:** apps-ui, storybook
 - **Inputs:**
   - `SidebarPanel`, `path: packages/apps/src/sidebar-panel/src/sidebar-panel.tsx:59`.
   - spec.md § UI behaviour.
-  - The `useFileVersions` contract from chunk C (mocked until then).
+  - `types.ts` from chunk 0; `useFileVersions` mocked until chunk C lands.
 - **Done when:**
-  - `src/lib/version-history/`: the panel (grouped list, named filter, labels), the read-only preview, the text diff (jsdiff) and the Sheets cell diff, the actions (restore, name, save version, copy) and the toasts.
-  - Entry points declared by Drive, Docs and Sheets.
-  - Mock-tier Storybook stories for every state: empty, long, offline, named-only, corrupt version, restoring.
+  - `src/lib/version-history/` contains:
+    - the panel: grouped list, "Edited by"/"Saved by", named filter, labels, gap note;
+    - the read-only preview;
+    - the text diff (jsdiff) and the Sheets cell diff;
+    - the actions: restore (in an editor or on the server), name, save version, copy;
+    - the toasts and the offline notice.
+  - Entry points are declared by Drive, Docs and Sheets.
+  - Mock-tier Storybook stories cover every state: empty, long, offline, named-only, gap, corrupt version, restoring.
   - `diff` is added to `THIRD_PARTY_NOTICES.md`.
-- **Verify with:** Storybook review with the product lead; `pnpm run check:licenses`; `pnpm --dir packages/apps exec vitest run src/lib/version-history`.
-- **Parallel with:** A, B, C. It merges only after the product lead approves the UI.
+- **Verify with:** the Storybook review with the product lead; `pnpm run check:licenses`; `pnpm --dir packages/apps exec vitest run src/lib/version-history`.
+- **Parallel with:** A1/A2, B, C. It merges only after the product lead approves the UI.
 
 ### Chunk Q: storage accounting
 - **Skill:** api
-- **Inputs:** the open decision above.
+- **Inputs:** the open decision above; spec.md § Thinning (files never written again are never thinned).
 - **Done when:** the decision is made and implemented.
-- **Verify with:** set by the decision.
-- **Parallel with:** none. Blocked on the open decision.
+- **Verify with:** the check that the decision sets.
+- **Parallel with:** none; it is blocked on the open decision.
 
 ### Chunk V: cross-chunk verify
 - **Skill:** testing
-- **Inputs:** A, B, C merged; D on its branch.
-- **Done when:** a verifier subagent (`.agents/skills/developer/multitask-verifier.md`) gives `PASS` or `PASS_WITH_NITS`, and an e2e passes in a cold browser with two peers, one offline: restore while the other is offline, reconnect, and the offline edits survive and show in history.
-- **Verify with:** the verifier report and the e2e spec under `packages/apps/e2e/`.
+- **Inputs:** 0, A1, A2, B and C merged; D on its branch.
+- **Done when:**
+  - a verifier subagent (`.agents/skills/developer/multitask-verifier.md`) returns `PASS` or `PASS_WITH_NITS`;
+  - these e2e runs pass in a cold browser:
+    - two peers, one of them offline: restore, reconnect, and the offline edits survive and show in history;
+    - a WebDAV save swap from a desktop editor keeps the history.
+- **Verify with:** the verifier report and the e2e specs under `packages/apps/e2e/`.
 - **Parallel with:** none.
 
 ## Test plan
 
-- [ ] API: OpenAPI → failing feature tests (recording per write path, endpoints, access, thinning, corruption) → implement → `composer done-gate`.
-- [ ] Store fuzz (PHPUnit, seeded): random edit chains, rebuild every version, hashes match; corrupted blobs fail loudly.
+- [ ] Contract: OpenAPI and vectors first (chunk 0).
+- [ ] API: failing feature tests first, for recording per write path, save swap, replace, failure policy, access (editor, viewer, guest), thinning, idempotent checkpoints and the merge link. Then implement, then `composer done-gate`.
+- [ ] Store fuzz (PHPUnit, seeded): random write, seal and thin sequences; rebuild every version; hashes match; corrupted blobs fail loudly.
 - [ ] Restore fuzz (Vitest, seeded, 1,000 runs per shape in CI).
-- [ ] UI: mock-tier Storybook → Vitest for grouping and diff logic → a `play` test for restore + Undo.
-- [ ] E2E: offline checkpoints; restore with an offline peer; outside write (WebDAV PUT) with an offline peer.
+- [ ] UI: mock-tier Storybook, then Vitest for the grouping and diff logic, then a `play` test for restore and Undo.
+- [ ] E2E: offline checkpoints; restore with an offline peer; an outside write (WebDAV PUT) with an offline peer; a save swap.
