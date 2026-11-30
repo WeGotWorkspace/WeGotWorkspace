@@ -7,6 +7,7 @@ namespace App\Services\Chat\Conversion;
 use App\Models\CalendarObject;
 use App\Services\Threads\ThreadEntryJournal;
 use DateTimeImmutable;
+use Sabre\VObject\Component\VJournal;
 
 /**
  * Chat message <-> VJOURNAL mapping (Epic #701; mirrors NoteJournalConverter).
@@ -27,6 +28,9 @@ use DateTimeImmutable;
  * - X-WGW-REACTIONS = JSON array [{emoji, authors: [username]}], rewritten
  *                   server-side inside a transaction (OR-set toggle semantics)
  * - X-WGW-MENTIONS  = JSON array [{id, displayName}] of @principals
+ * - ATTACH;FMTTYPE=…;X-WGW-FILENAME=…;X-WGW-SIZE=…:drive:{nodeId}
+ *                   = images in the channel's hidden folder (#2495); chat
+ *                   only, never edited, dropped on tombstones
  *
  * All of these live in the shared ThreadEntryJournal (#2173 chunk A); this
  * class keeps Chat's property order, error wording and read shape.
@@ -36,6 +40,8 @@ final class ChatMessageJournalConverter
     public const MAX_BODY_BYTES = ThreadEntryJournal::MAX_BODY_BYTES;
 
     private const LABEL = 'Message';
+
+    private const DRIVE_URI = 'drive:';
 
     private readonly ThreadEntryJournal $journal;
 
@@ -50,7 +56,7 @@ final class ChatMessageJournalConverter
     }
 
     /**
-     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>}  $message
+     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name: string, type: string, size: int}>}  $message
      */
     public function toIcs(array $message, DateTimeImmutable $createdAt): string
     {
@@ -62,6 +68,13 @@ final class ChatMessageJournalConverter
         );
         $this->journal->addParent($journal, $message['parentId'] ?? null);
         $this->journal->addMentions($journal, $message['mentions'] ?? []);
+        foreach ($message['attachments'] ?? [] as $attachment) {
+            $journal->add('ATTACH', self::DRIVE_URI.$attachment['nodeId'], [
+                'FMTTYPE' => $attachment['type'],
+                'X-WGW-FILENAME' => $attachment['name'],
+                'X-WGW-SIZE' => (string) $attachment['size'],
+            ]);
+        }
         $journal->SEQUENCE = 0;
 
         return $calendar->serialize();
@@ -82,7 +95,14 @@ final class ChatMessageJournalConverter
      */
     public function applyTombstone(string $ics, DateTimeImmutable $deletedAt): string
     {
-        return $this->journal->applyTombstone($ics, $deletedAt);
+        $tombstoned = $this->journal->applyTombstone($ics, $deletedAt);
+        [$calendar, $journal] = $this->journal->read($tombstoned);
+        if (! isset($journal->ATTACH)) {
+            return $tombstoned;
+        }
+        unset($journal->ATTACH);
+
+        return $calendar->serialize();
     }
 
     /**
@@ -131,8 +151,31 @@ final class ChatMessageJournalConverter
             'parentId' => $base['parentId'],
             'reactions' => $this->journal->reactionsOf($journal),
             'mentions' => $this->journal->mentionsOf($journal),
+            'attachments' => $tombstoned ? [] : $this->attachmentsOf($journal),
             'sequence' => $sequence,
         ];
+    }
+
+    /**
+     * @return list<array{nodeId: string, name: string, type: string, size: int}>
+     */
+    private function attachmentsOf(VJournal $journal): array
+    {
+        $attachments = [];
+        foreach ($journal->select('ATTACH') as $attach) {
+            $value = (string) $attach->getValue();
+            if (! str_starts_with($value, self::DRIVE_URI) || strlen($value) === strlen(self::DRIVE_URI)) {
+                continue;
+            }
+            $attachments[] = [
+                'nodeId' => substr($value, strlen(self::DRIVE_URI)),
+                'name' => isset($attach['X-WGW-FILENAME']) ? (string) $attach['X-WGW-FILENAME'] : '',
+                'type' => isset($attach['FMTTYPE']) ? (string) $attach['FMTTYPE'] : '',
+                'size' => isset($attach['X-WGW-SIZE']) ? max(0, (int) (string) $attach['X-WGW-SIZE']) : 0,
+            ];
+        }
+
+        return $attachments;
     }
 
     public function assertBodySize(string $body): void

@@ -53,6 +53,7 @@ final class ChatMessageRepository
         private readonly ChatMessageJournalConverter $converter,
         private readonly ChatChangesFeed $changesFeed,
         private readonly CalendarCollectionAccess $collectionAccess,
+        private readonly ChatAttachmentFolders $attachmentFolders,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -152,7 +153,9 @@ final class ChatMessageRepository
     }
 
     /**
-     * @param  array{id: string, body: string, parentId?: string|null, mentions?: mixed}  $payload
+     * Body may be empty only when the message carries attachments (#2495).
+     *
+     * @param  array{id: string, body: string, parentId?: string|null, mentions?: mixed, attachments?: list<array{nodeId: string, name?: string}>}  $payload
      * @return array{message: array<string, mixed>, created: bool}
      */
     public function create(string $username, string $channelId, array $payload): array
@@ -162,7 +165,8 @@ final class ChatMessageRepository
 
         $uid = ChatMessageJournalConverter::normalizeUlid((string) $payload['id']);
         $body = (string) $payload['body'];
-        if (trim($body) === '') {
+        $refs = $this->uniqueAttachmentRefs($payload['attachments'] ?? []);
+        if (trim($body) === '' && $refs === []) {
             throw new ApiHttpException(400, 'body is required.', 'bad_request');
         }
         $this->converter->assertBodySize($body);
@@ -184,6 +188,7 @@ final class ChatMessageRepository
             }
         }
 
+        $attachments = $this->attachmentFolders->resolve($instance, $refs);
         $mentions = $this->normalizeMentions($payload['mentions'] ?? null);
         $ics = $this->converter->toIcs([
             'id' => $uid,
@@ -191,6 +196,7 @@ final class ChatMessageRepository
             'author' => $username,
             'parentId' => $parentId,
             'mentions' => $mentions,
+            'attachments' => $attachments,
         ], new DateTimeImmutable('now', new DateTimeZone('UTC')));
 
         try {
@@ -214,7 +220,7 @@ final class ChatMessageRepository
             throw new ApiHttpException(500, 'Could not load created message.', 'server_error');
         }
 
-        $this->notifyMessageCreate($instance, $username, $body, $uid, $mentions);
+        $this->notifyMessageCreate($instance, $username, $body, $uid, $mentions, count($attachments));
 
         return ['message' => $this->presentSingle($object, $instance), 'created' => true];
     }
@@ -285,6 +291,7 @@ final class ChatMessageRepository
             (string) $object->uri,
             $ics,
         );
+        $this->attachmentFolders->deleteFilesBestEffort($instance, $this->attachmentsOnlyOn($instance, $message));
 
         return ['ok' => true];
     }
@@ -517,6 +524,7 @@ final class ChatMessageRepository
                 'replyCount' => $replyCounts[(string) $message['id']] ?? 0,
                 'reactions' => $message['reactions'] ?? [],
                 'mentions' => is_array($message['mentions'] ?? null) ? $message['mentions'] : [],
+                'attachments' => is_array($message['attachments'] ?? null) ? $message['attachments'] : [],
             ];
         }
 
@@ -532,6 +540,7 @@ final class ChatMessageRepository
         string $body,
         string $messageUid,
         array $mentions,
+        int $attachmentCount,
     ): void {
         $roster = $this->channels->rosterUsernames($instance, null, true);
         $rosterSet = [];
@@ -550,7 +559,7 @@ final class ChatMessageRepository
             array_values($rosterSet),
             static fn (string $username): bool => ! isset($mentioned[$username]),
         ));
-        $postedData = $this->messagePostedNotifyData($instance, $authorUsername, $body, $messageUid);
+        $postedData = $this->messagePostedNotifyData($instance, $authorUsername, $body, $messageUid, $attachmentCount);
         if ($postedRecipients !== []) {
             $this->eventDispatch->fireMutation(
                 $authorUsername,
@@ -582,6 +591,7 @@ final class ChatMessageRepository
                         $body,
                         $messageUid,
                         array_values($mentioned),
+                        $attachmentCount,
                     ),
                 ],
             );
@@ -615,6 +625,7 @@ final class ChatMessageRepository
         string $authorUsername,
         string $body,
         string $messageUid,
+        int $attachmentCount,
     ): array {
         $kind = ChatChannelMeta::query()
             ->where('calendarid', (int) $instance->calendarid)
@@ -630,7 +641,47 @@ final class ChatMessageRepository
             $displayNames[$authorUsername] ?? $authorUsername,
             $body,
             $messageUid,
+            $attachmentCount,
         );
+    }
+
+    /**
+     * Node ids of a message's images that no other live message in the
+     * channel shows, so deleting one message never breaks another (#2495).
+     *
+     * @param  array<string, mixed>  $message
+     * @return list<string>
+     */
+    private function attachmentsOnlyOn(CalendarInstance $instance, array $message): array
+    {
+        $own = array_column(is_array($message['attachments'] ?? null) ? $message['attachments'] : [], 'nodeId');
+        if ($own === []) {
+            return [];
+        }
+        $elsewhere = [];
+        foreach ($this->sortedChannelMessages($instance) as $other) {
+            if (($other['id'] ?? null) !== ($message['id'] ?? null)) {
+                array_push($elsewhere, ...array_column($other['attachments'] ?? [], 'nodeId'));
+            }
+        }
+
+        return array_values(array_diff(array_map('strval', $own), $elsewhere));
+    }
+
+    /**
+     * Duplicate node ids collapse to one; the first ref's name wins.
+     *
+     * @param  list<array{nodeId: string, name?: string}>  $refs
+     * @return list<array{nodeId: string, name?: string}>
+     */
+    private function uniqueAttachmentRefs(array $refs): array
+    {
+        $unique = [];
+        foreach ($refs as $ref) {
+            $unique[$ref['nodeId']] ??= $ref;
+        }
+
+        return array_values($unique);
     }
 
     private function findObjectByUid(int $calendarId, string $uid): ?CalendarObject

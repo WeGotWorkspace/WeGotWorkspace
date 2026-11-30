@@ -9,6 +9,15 @@ export type PresenceChannelMessage = {
   body: string;
   createdAt: number;
   parentId?: string | null;
+  /** Images; the body may then be empty. */
+  attachments?: PresenceChannelAttachment[];
+};
+
+export type PresenceChannelAttachment = {
+  nodeId: string;
+  name: string;
+  type: string;
+  size: number;
 };
 
 /**

@@ -14,6 +14,7 @@ import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { type UserAvatarPresence } from "@/lib/models/user-presence";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
+import { ChatMessageImages } from "@/chat-ui/src/chat-message-images";
 import { ChatReactionBar } from "@/chat-ui/src/chat-reaction-bar";
 import { ReactionPicker } from "@/reaction-picker/src/reaction-picker";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
@@ -121,6 +122,7 @@ export function ChatMessage({
 }: ChatMessageProps) {
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   const deleted = Boolean(message.deletedAt);
+  const attachments = deleted ? [] : (message.attachments ?? []);
   const showHeader = !continuation;
   const showReactions =
     !deleted && message.reactions.length > 0 && (Boolean(onToggleReaction) || reactionsReadOnly);
@@ -217,16 +219,21 @@ export function ChatMessage({
         ) : editing && editComposer ? (
           editComposer
         ) : (
-          <div className="chat-message__body">
-            <ChatMarkdownBody
-              // The read-only editor takes its content at mount: a new body (an edit,
-              // here or from someone else) mounts a fresh one.
-              key={message.body}
-              content={message.body}
-              mentions={message.mentions}
-              htmlAsText={htmlAsText}
-            />
-          </div>
+          <>
+            {attachments.length > 0 ? <ChatMessageImages attachments={attachments} /> : null}
+            {message.body.trim() !== "" || attachments.length === 0 ? (
+              <div className="chat-message__body">
+                <ChatMarkdownBody
+                  // The read-only editor takes its content at mount: a new body (an edit,
+                  // here or from someone else) mounts a fresh one.
+                  key={message.body}
+                  content={message.body}
+                  mentions={message.mentions}
+                  htmlAsText={htmlAsText}
+                />
+              </div>
+            ) : null}
+          </>
         )}
         {message.syncState && !editing ? <ChatMessageSync state={message.syncState} /> : null}
         {!deleted && !editing && message.previews.length > 0 ? (

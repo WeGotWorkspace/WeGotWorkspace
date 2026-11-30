@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { ChatComposer, type ChatComposerImages } from "@/chat-ui/src/chat-composer";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
@@ -32,6 +32,8 @@ export type MeetChatColumnProps = {
   /** Composer activity for typing broadcasts: `true` = content present, `false` = stop. */
   onComposerTyping?: (typing: boolean) => void;
   onCaughtUpChange?: (caughtUp: boolean) => void;
+  /** Images in the conversation composer; absent when this channel cannot take them. */
+  images?: ChatComposerImages;
   className?: string;
 };
 
@@ -52,6 +54,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   typingNames = [],
   onComposerTyping,
   onCaughtUpChange,
+  images,
   className,
 }: MeetChatColumnProps) {
   const typingLabel = meetTypingLabel(typingNames);
@@ -115,6 +118,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
             placeholder={placeholder}
             onSend={onSend}
             onTypingChange={onComposerTyping}
+            images={images}
           />
         </div>
       </div>

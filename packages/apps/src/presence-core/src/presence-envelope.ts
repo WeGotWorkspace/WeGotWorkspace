@@ -1,6 +1,27 @@
-import type { PresenceChannelMessage, PresenceEnvelope } from "@/presence-core/src/presence-types";
+import type {
+  PresenceChannelAttachment,
+  PresenceChannelMessage,
+  PresenceEnvelope,
+} from "@/presence-core/src/presence-types";
 
 const MAX_CHAT_BODY_LENGTH = 4000;
+const MAX_CHAT_ATTACHMENTS = 10;
+
+function parseChannelAttachments(value: unknown): PresenceChannelAttachment[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_CHAT_ATTACHMENTS) return null;
+  const out: PresenceChannelAttachment[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") return null;
+    const row = entry as Record<string, unknown>;
+    if (typeof row.nodeId !== "string" || !/^fn-[0-9a-f]{32}$/.test(row.nodeId)) return null;
+    if (typeof row.name !== "string" || typeof row.type !== "string") return null;
+    if (!row.type.startsWith("image/")) return null;
+    if (typeof row.size !== "number" || !Number.isFinite(row.size)) return null;
+    out.push({ nodeId: row.nodeId, name: row.name.slice(0, 255), type: row.type, size: row.size });
+  }
+  return out;
+}
 
 function parseChannelMessage(value: unknown): PresenceChannelMessage | null {
   if (!value || typeof value !== "object") return null;
@@ -9,7 +30,10 @@ function parseChannelMessage(value: unknown): PresenceChannelMessage | null {
   if (typeof row.channelId !== "string" || row.channelId === "") return null;
   if (typeof row.authorId !== "string" || row.authorId === "") return null;
   if (typeof row.authorName !== "string") return null;
-  if (typeof row.body !== "string" || row.body.trim() === "") return null;
+  const attachments = parseChannelAttachments(row.attachments);
+  if (attachments === null) return null;
+  if (typeof row.body !== "string") return null;
+  if (row.body.trim() === "" && attachments.length === 0) return null;
   if (typeof row.createdAt !== "number" || !Number.isFinite(row.createdAt)) return null;
   const parentId = row.parentId;
   if (parentId !== undefined && parentId !== null && typeof parentId !== "string") return null;
@@ -21,6 +45,7 @@ function parseChannelMessage(value: unknown): PresenceChannelMessage | null {
     body: row.body.slice(0, MAX_CHAT_BODY_LENGTH),
     createdAt: row.createdAt,
     parentId: typeof parentId === "string" ? parentId : null,
+    ...(attachments.length ? { attachments } : {}),
   };
 }
 

@@ -6,6 +6,7 @@ namespace App\Services\Jmap\FileNodes;
 
 use App\Events\EventDispatch;
 use App\Models\JmapFileNode;
+use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DocAttachmentPaths;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveStarService;
@@ -267,6 +268,7 @@ final class FileNodeSetService
         }
 
         $name = $this->validName($payload['name'] ?? null);
+        $this->assertNotChatAttachmentKey($parent->storage_key.'/'.$name);
         $note = $this->notes->patch($payload);
         $blobId = $payload['blobId'] ?? null;
         $hasBlob = is_string($blobId) && $blobId !== '';
@@ -411,6 +413,7 @@ final class FileNodeSetService
 
             $fromKey = (string) $node->storage_key;
             $toKey = $newParent->storage_key.'/'.$newName;
+            $this->assertNotChatAttachmentKey($toKey);
             if ($toKey !== $fromKey) {
                 $relocate = function () use (&$node, $toKey): void {
                     $node = $this->relocator->move($node, $toKey);
@@ -569,6 +572,14 @@ final class FileNodeSetService
         }
 
         return $counts;
+    }
+
+    /** Only POST /chat/channels/{channelId}/images writes chat image folders (#2495). */
+    private function assertNotChatAttachmentKey(string $key): void
+    {
+        if (ChatAttachmentPaths::parseStorageKey($key) !== null) {
+            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'Chat image folders are written by the server only.']);
+        }
     }
 
     private function finalizeAttachmentFileName(JmapFileNode $node, JmapFileNode $parent): JmapFileNode

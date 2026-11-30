@@ -7,6 +7,8 @@ namespace App\Services\Drive;
 use App\Exceptions\ApiHttpException;
 use App\Models\DriveShare;
 use App\Models\DriveShareSession;
+use App\Services\Chat\ChatAttachmentFolders;
+use App\Services\Chat\ChatChannelRepository;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Storage\StoragePaths;
@@ -23,6 +25,8 @@ final class DriveShareAuthorizer
         private FileNodeIndexService $fileNodes,
         private DriveShareOwnerReach $ownerReach,
         private ProjectFolderRegistry $projectFolders,
+        private ChatAttachmentFolders $chatFolders,
+        private ChatChannelRepository $chatChannels,
     ) {}
 
     /**
@@ -272,7 +276,8 @@ final class DriveShareAuthorizer
                 ];
             }
 
-            $inherited = $this->inheritAttachmentContext($path, $principal);
+            $inherited = $this->inheritAttachmentContext($path, $principal)
+                ?? $this->inheritChatAttachmentContext($path, $username);
             if ($inherited !== null) {
                 return $inherited;
             }
@@ -425,6 +430,43 @@ final class DriveShareAuthorizer
             'scopeRoot' => $context['scopeRoot'],
             'access' => $context['access'],
             'rights' => $rights,
+        ];
+    }
+
+    /**
+     * Chat images (#2495): `/{users|groups}/{owner}/.attachments/{chat-…|dm-…}/…`
+     * is view-only for every reader of that channel, checked live, when the
+     * prefix is the channel collection owner's. Members only (no guests).
+     *
+     * @return array{
+     *   scopeRoot: string|null,
+     *   access: string,
+     *   rights: array{
+     *     mayView: bool,
+     *     mayComment: bool,
+     *     mayReview: bool,
+     *     mayEditContent: bool,
+     *     mayManageStructure: bool,
+     *     mayShare: bool
+     *   }
+     * }|null
+     */
+    private function inheritChatAttachmentContext(string $path, string $username): ?array
+    {
+        $parsed = ChatAttachmentPaths::parseStorageKey($this->paths->virtualToStorageKey($path));
+        if ($parsed === null || $username === '') {
+            return null;
+        }
+        $channel = $this->chatChannels->findAccessibleChannel($username, $parsed['channelId']);
+        if ($channel === null
+            || ChatAttachmentPaths::prefixForPrincipalUri($this->chatFolders->ownerPrincipalUri($channel)) !== $parsed['prefix']) {
+            return null;
+        }
+
+        return [
+            'scopeRoot' => '/'.ChatAttachmentPaths::folderKey($parsed['prefix'], $parsed['channelId']),
+            'access' => DriveShareAccess::VIEW,
+            'rights' => DriveShareAccess::rightsFor(DriveShareAccess::VIEW, false),
         ];
     }
 

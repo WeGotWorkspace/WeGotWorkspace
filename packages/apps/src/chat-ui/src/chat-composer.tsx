@@ -1,6 +1,13 @@
-import { useCallback, useRef, type MouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import type { Editor } from "@tiptap/react";
-import { X } from "lucide-react";
+import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { ComposerSendButton } from "@/button/src/composer-send-button";
@@ -16,7 +23,17 @@ import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { parseChatMentions } from "@/chat-ui/src/chat-mention-utils";
 import { ChatMentionNode } from "@/chat-ui/src/chat-mention-node";
 import { shouldSendChatOnEnter } from "@/chat-ui/src/chat-send-on-enter";
-import type { ChatMentionPrincipal, ChatSendPayload } from "@/lib/models/chat-types";
+import type {
+  ChatImageUploader,
+  ChatMentionPrincipal,
+  ChatSendPayload,
+} from "@/lib/models/chat-types";
+import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-images";
+import {
+  CHAT_IMAGE_TYPES,
+  chatImageFilesFromTransfer,
+  useChatComposerImages,
+} from "@/chat-ui/src/use-chat-composer-images";
 import { useChatComposerMentions } from "@/chat-ui/src/use-chat-composer-mentions";
 import { cn } from "@/lib/utils";
 import "@/text-editor-core/src/text-editor.css";
@@ -25,6 +42,27 @@ import "@/chat-ui/src/chat-composer.css";
 
 /** Stable across renders: the editor reads its extensions once. */
 const CHAT_COMPOSER_EXTENSIONS = [ChatMentionNode];
+
+export type ChatComposerImages = {
+  /** Stores one image; the message then carries what it answers. */
+  upload: ChatImageUploader;
+  /** Why images cannot be added right now (offline); the button is then disabled. */
+  disabledReason?: string | null;
+  /** A short notice for the person, e.g. files that were not images. */
+  onNotice?: (message: string) => void;
+  /**
+   * The host's image dialog (Meet: pick from Drive or upload). Absent, the image button
+   * and `/image` open the computer's file chooser.
+   */
+  renderPicker?: (picker: ChatComposerImagePicker) => ReactNode;
+};
+
+export type ChatComposerImagePicker = {
+  open: boolean;
+  onClose: () => void;
+  /** The picked or uploaded files; they join the tray like dropped ones. */
+  onFiles: (files: File[]) => void;
+};
 
 export type ChatComposerProps = {
   principals?: readonly ChatMentionPrincipal[];
@@ -49,6 +87,11 @@ export type ChatComposerProps = {
    * Pass a stable array (`CHAT_COMPOSER_BASIC`, `CHAT_COMPOSER_RICH`).
    */
   allow?: readonly TextEditorFeature[];
+  /**
+   * Lets the person add images (button, paste, drop). The text becomes their caption
+   * and may then be empty. Absent: text only.
+   */
+  images?: ChatComposerImages;
   className?: string;
 };
 
@@ -64,8 +107,44 @@ export function ChatComposer({
   submitShortcut,
   leading,
   allow = CHAT_COMPOSER_BASIC,
+  images,
   className,
 }: ChatComposerProps) {
+  const imageState = useChatComposerImages(images?.upload);
+  const imageStateRef = useRef(imageState);
+  imageStateRef.current = imageState;
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const imagesEnabled = Boolean(images) && !images?.disabledReason && !disabled;
+  const imagesEnabledRef = useRef(imagesEnabled);
+  imagesEnabledRef.current = imagesEnabled;
+  /** Adds what it can from `files`; true when the event carried any file. */
+  const addImageFiles = useCallback((files: File[], total: number): boolean => {
+    if (total === 0) return false;
+    if (!imagesEnabledRef.current) return true;
+    const { skipped } = imageStateRef.current.add(files);
+    const notSkipped = files.length - skipped;
+    const left = total - notSkipped;
+    if (left > 0) imagesRef.current?.onNotice?.(chatUiLabels.imagesSkipped(left));
+    return true;
+  }, []);
+  /** Files from the chooser or the host dialog: only the image types we take. */
+  const addPickedFiles = useCallback(
+    (files: File[]) => {
+      addImageFiles(
+        files.filter((file) => (CHAT_IMAGE_TYPES as readonly string[]).includes(file.type)),
+        files.length,
+      );
+    },
+    [addImageFiles],
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const openImages = useCallback(() => {
+    if (!imagesEnabledRef.current) return;
+    if (imagesRef.current?.renderPicker) setPickerOpen(true);
+    else uploadInputRef.current?.click();
+  }, []);
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
   const onCancelRef = useRef(onCancel);
@@ -88,12 +167,18 @@ export function ChatComposer({
       const body = unedited
         ? initialRef.current.trim()
         : getTextEditorContent(current, "markdown").trim();
-      if (!body) return;
+      const pending = imageStateRef.current;
+      // Images still uploading (or failed) hold the send: it would lose them.
+      if (pending.images.length > 0 && !pending.ready) return;
+      const attachments = pending.attachments;
+      if (!body && attachments.length === 0) return;
       onSendRef.current({
         body,
         mentions: parseChatMentions(body, principals),
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
       current.commands.clearContent();
+      pending.clear();
       onTypingChangeRef.current?.(false);
     },
     [principals],
@@ -123,6 +208,18 @@ export function ChatComposer({
           return false;
         },
       },
+      // A pasted or dropped image joins the tray; other files are not the text's to keep.
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []);
+        return addImageFiles(chatImageFilesFromTransfer(event.clipboardData), files.length);
+      },
+      handleDrop: (_view, event) => {
+        const transfer = (event as globalThis.DragEvent).dataTransfer;
+        const files = Array.from(transfer?.files ?? []);
+        if (files.length === 0) return false;
+        event.preventDefault();
+        return addImageFiles(chatImageFilesFromTransfer(transfer), files.length);
+      },
       handleKeyDown: (_view, event) => {
         if (mentionKeyRef.current(event)) return true;
         if (event.key === "Escape" && onCancelRef.current) {
@@ -150,6 +247,19 @@ export function ChatComposer({
   const onCardMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     focusTextEditorFromChromeEvent(event, editor);
   };
+  // A drop on the card's chrome (the tray, the padding) counts like one on the text.
+  const onCardDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (images && event.dataTransfer.types.includes("Files")) event.preventDefault();
+  };
+  const onCardDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!images || event.defaultPrevented) return;
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+    addImageFiles(chatImageFilesFromTransfer(event.dataTransfer), files.length);
+  };
+  const imagesHoldSend = imageState.images.length > 0 && !imageState.ready;
+  const sendDisabled = disabled || imagesHoldSend;
 
   // One line to start, growing with the text. Markdown comes from typing (`**bold**`,
   // `- list`) and the editor shortcuts; there is no format bar.
@@ -165,11 +275,51 @@ export function ChatComposer({
         }}
       >
         <PopoverAnchor asChild>
-          <div ref={cardRef} className="chat-composer__card" onMouseDown={onCardMouseDown}>
+          <div
+            ref={cardRef}
+            className="chat-composer__card"
+            onMouseDown={onCardMouseDown}
+            onDragOver={onCardDragOver}
+            onDrop={onCardDrop}
+          >
+            <ChatComposerImageTray
+              images={imageState.images}
+              onRemove={imageState.remove}
+              onRetry={imageState.retry}
+            />
             <div className="chat-composer__row">
               <div className="chat-composer__sheet">
-                <TextEditorSheet editor={editor} variant="inline" />
+                <TextEditorSheet
+                  editor={editor}
+                  variant="inline"
+                  onAttachImage={imagesEnabled ? openImages : undefined}
+                />
               </div>
+              {images ? (
+                <>
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    accept={CHAT_IMAGE_TYPES.join(",")}
+                    multiple
+                    hidden
+                    tabIndex={-1}
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? []);
+                      event.target.value = "";
+                      addPickedFiles(files);
+                    }}
+                  />
+                  <IconButton
+                    label={images.disabledReason ?? chatUiLabels.addImage}
+                    icon={<ImagePlus />}
+                    size="md"
+                    variant="ghost"
+                    onClick={openImages}
+                    disabled={!imagesEnabled}
+                  />
+                </>
+              ) : null}
               {onCancel ? (
                 <IconButton
                   label={chatUiLabels.cancel}
@@ -188,7 +338,7 @@ export function ChatComposer({
                   onClick={() => {
                     if (editor) submit(editor);
                   }}
-                  disabled={disabled}
+                  disabled={sendDisabled}
                   aria-keyshortcuts="Enter"
                 >
                   {submitLabel}
@@ -203,7 +353,7 @@ export function ChatComposer({
                   onClick={() => {
                     if (editor) submit(editor);
                   }}
-                  disabled={disabled}
+                  disabled={sendDisabled}
                 />
               )}
             </div>
@@ -235,6 +385,15 @@ export function ChatComposer({
           ) : null}
         </PopoverContent>
       </Popover>
+      {/* Outside the card: a dialog's clicks and drops must not reach the card's handlers. */}
+      {images?.renderPicker?.({
+        open: pickerOpen,
+        onClose: () => setPickerOpen(false),
+        onFiles: (files) => {
+          setPickerOpen(false);
+          addPickedFiles(files);
+        },
+      })}
     </div>
   );
 }

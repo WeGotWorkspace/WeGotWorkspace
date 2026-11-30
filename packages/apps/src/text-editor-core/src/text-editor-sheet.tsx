@@ -20,6 +20,8 @@ export type TextEditorSheetProps = {
   slashMenu?: boolean;
   /** Opens the Docs image picker from the slash menu. */
   onInsertImage?: () => void;
+  /** Slash menu Image for pictures kept beside the text (Chat attachments). */
+  onAttachImage?: () => void;
   /** Opens the Docs image picker to swap the picture at this position (image bar > Replace). */
   onReplaceImage?: (pos: number) => void;
   /** Docs only: slash menu offers Page break. */
@@ -44,6 +46,7 @@ export function TextEditorSheet({
   fill = false,
   slashMenu = true,
   onInsertImage,
+  onAttachImage,
   onReplaceImage,
   pageBreak = false,
   paginated = false,
@@ -83,7 +86,12 @@ export function TextEditorSheet({
         <TextEditorImageBar editor={editor} onReplaceImage={onReplaceImage} />
       ) : null}
       {slashMenu ? (
-        <TextEditorSlashMenu editor={editor} onInsertImage={onInsertImage} pageBreak={pageBreak} />
+        <TextEditorSlashMenu
+          editor={editor}
+          onInsertImage={onInsertImage}
+          onAttachImage={onAttachImage}
+          pageBreak={pageBreak}
+        />
       ) : null}
       {/* Table chrome is letter-sheet only — skip for inline chat/message editors. */}
       {variant === "sheet" ? <TextEditorTableControls editor={editor} /> : null}
