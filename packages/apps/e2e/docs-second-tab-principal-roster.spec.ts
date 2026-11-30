@@ -1,7 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "./helpers/live-test";
 import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
-import { openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
-import type { Tab } from "./helpers/live-matrix";
+import { openUser, OWNER, TEAMMATE, type Tab } from "./helpers/live-matrix";
 import { meshOpen, spyOnMesh } from "./helpers/mesh-spy";
 
 // More than the 8 s PRINCIPAL_JOIN_WAIT_MS a tab waits for the principal roster.
