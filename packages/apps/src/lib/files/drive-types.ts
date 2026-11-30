@@ -192,6 +192,18 @@ export type DriveAPIOperations = {
     input: { path: string; tagsAdd?: string[]; tagsRemove?: string[] },
     opts?: { signal?: AbortSignal },
   ) => Promise<string[]>;
+  /**
+   * The same tag delta on many items in one request (bulk tagging, #2402). `nodeId` skips the
+   * path lookup. Resolves with the tags each item has now, by path.
+   */
+  setTagsBulk?: (
+    input: {
+      items: { path: string; nodeId?: string }[];
+      tagsAdd?: string[];
+      tagsRemove?: string[];
+    },
+    opts?: { signal?: AbortSignal },
+  ) => Promise<Map<string, string[]>>;
   uploadFiles: (
     input: { cwd: string; files: File[] },
     opts?: {

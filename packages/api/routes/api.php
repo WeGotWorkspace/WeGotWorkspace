@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\Admin\UpdateProgressController as AdminUpdatePro
 use App\Http\Controllers\Api\V1\Admin\UpdateStateController as AdminUpdateStateController;
 use App\Http\Controllers\Api\V1\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\Api\V1\Auth\ConsumePasswordResetController;
+use App\Http\Controllers\Api\V1\Auth\ForkController;
 use App\Http\Controllers\Api\V1\Auth\JwksController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\MfaChallengeController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\Api\V1\Files\DriveSharesController;
 use App\Http\Controllers\Api\V1\Files\DriveShareSessionsController;
 use App\Http\Controllers\Api\V1\Files\FileNodeLocateController;
 use App\Http\Controllers\Api\V1\Files\FilesController;
+use App\Http\Controllers\Api\V1\Files\FileVersionsController;
 use App\Http\Controllers\Api\V1\Home\StateController as HomeStateController;
 use App\Http\Controllers\Api\V1\Installer\ActionController as InstallerActionController;
 use App\Http\Controllers\Api\V1\Installer\BootstrapController as InstallerBootstrapController;
@@ -102,6 +104,8 @@ Route::get('.well-known/jwks.json', JwksController::class);
 
 Route::post('auth/token', TokenController::class);
 Route::post('auth/refresh', RefreshController::class);
+// Each call starts a new session, so it is capped like a sign-in.
+Route::post('auth/fork', ForkController::class)->middleware('throttle:10,1');
 Route::post('auth/revoke', RevokeController::class);
 Route::post('auth/password-resets', RequestPasswordResetController::class);
 
@@ -460,6 +464,17 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
         Route::match(['GET', 'HEAD'], 'files/content', [FilesController::class, 'content']);
         Route::get('files/collaboration', [FilesController::class, 'showCollaboration']);
         Route::put('files/collaboration', [FilesController::class, 'updateCollaboration']);
+        // Version history (Epic #2399). Same auth as files/collaboration so the
+        // controller can answer 404, not 401/403, to viewers and guest sessions.
+        Route::get('files/versions', [FileVersionsController::class, 'index']);
+        Route::post('files/versions', [FileVersionsController::class, 'store']);
+        Route::post('files/versions/checkpoints', [FileVersionsController::class, 'storeCheckpoints']);
+        Route::patch('files/versions/{versionId}', [FileVersionsController::class, 'update'])
+            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
+        Route::get('files/versions/{versionId}/content', [FileVersionsController::class, 'content'])
+            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
+        Route::post('files/versions/{versionId}/restore', [FileVersionsController::class, 'restore'])
+            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
     });
 });
 

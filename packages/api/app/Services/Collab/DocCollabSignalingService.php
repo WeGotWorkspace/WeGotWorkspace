@@ -230,6 +230,11 @@ final class DocCollabSignalingService
 
                 return ['ok' => true];
             }
+            // A tab closing twice or after the peer timed out: nothing is left to leave, so
+            // answer ok instead of a 404 that WAFs read as probing (the peer id carries the user name).
+            if ($this->store->peerIsGone($roomKey, $peerId)) {
+                return ['ok' => true];
+            }
             $this->store->assertPeerOwnedByActor($roomKey, $peerId, $ownerMarker);
             $this->store->leave($roomKey, $peerId);
 

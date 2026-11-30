@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import { apiPathFromUiPath } from "@/lib/files/drive-path-utils";
+import { apiPathFromUiPath, uiPathFromApiPath } from "@/lib/files/drive-path-utils";
 import {
   DOCS_DRIVE_UI_PERSONAL_PATH,
   resolveDocsHomeCreateDialogBrowsePath,
@@ -16,6 +16,8 @@ export type DocsHomeCreateDialogState = {
   createDialogOpen: boolean;
   createDialogDefaultName: string;
   createDialogBrowsePath: string;
+  /** The drive open in the sidebar when the dialog opened: create there, no picker. */
+  createDialogFixedPath: string | null;
   createDialogView: ViewKey;
   /** Set while the dialog names a Doc imported from this Word file (#1619). */
   createDialogImportSourceName: string | null;
@@ -35,6 +37,8 @@ type UseDocsHomeCreateDialogArgs = {
   listingOperations: Pick<DriveAPIOperations, "listDirectory"> | undefined;
   files: readonly DriveFile[];
   groupRootSlugs: readonly string[];
+  /** Extension of a new file, without the dot. Default `md`. */
+  newFileExtension?: string;
 };
 
 const markdownBaseFor = (file: File) => markdownNameFor(file.name).replace(/\.md$/, "");
@@ -48,11 +52,15 @@ export function useDocsHomeCreateDialog({
   listingOperations,
   files,
   groupRootSlugs,
+  newFileExtension = "md",
 }: UseDocsHomeCreateDialogArgs): DocsHomeCreateDialogState {
   const groupRootNames = useMemo(() => new Set(groupRootSlugs), [groupRootSlugs]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [createDialogDefaultName, setCreateDialogDefaultName] = useState("Untitled.md");
+  const [createDialogDefaultName, setCreateDialogDefaultName] = useState(
+    `Untitled.${newFileExtension}`,
+  );
   const [createDialogBrowsePath, setCreateDialogBrowsePath] = useState(DOCS_DRIVE_UI_PERSONAL_PATH);
+  const [createDialogFixedPath, setCreateDialogFixedPath] = useState<string | null>(null);
   const createDialogView = useMemo(
     () => ({ type: "folder" as const, path: createDialogBrowsePath }),
     [createDialogBrowsePath],
@@ -65,21 +73,33 @@ export function useDocsHomeCreateDialog({
   const openDialog = useCallback(
     (picked: File[]) => {
       // Freeze the sidebar drive at click time (path key stays "My Drive" / "Groups/…").
-      const browsePath = resolveDocsHomeCreateDialogBrowsePath(browsePathPrefix ?? null);
+      // The open drive, Project or folder itself, not just its Team drive root.
+      const fixedPath = browsePathPrefix
+        ? uiPathFromApiPath(`/${browsePathPrefix}`, username)
+        : null;
+      const browsePath =
+        fixedPath ?? resolveDocsHomeCreateDialogBrowsePath(browsePathPrefix ?? null);
       setCreateDialogBrowsePath(browsePath);
+      setCreateDialogFixedPath(fixedPath);
       setImportFiles(picked);
       const apiRoot = apiPathFromUiPath(browsePath, username, groupRootNames);
       const only = picked.length === 1 ? picked[0] : undefined;
       const base = only ? markdownBaseFor(only) : undefined;
       const request = ++openRequestRef.current;
       void (async () => {
-        const name = await resolveNewDocumentName(listingOperations, apiRoot, files, base);
+        const name = await resolveNewDocumentName(
+          listingOperations,
+          apiRoot,
+          files,
+          base,
+          newFileExtension,
+        );
         if (request !== openRequestRef.current) return;
         setCreateDialogDefaultName(name);
         setCreateDialogOpen(true);
       })();
     },
-    [browsePathPrefix, files, groupRootNames, listingOperations, username],
+    [browsePathPrefix, files, groupRootNames, listingOperations, newFileExtension, username],
   );
 
   const handleCreateDocument = useCallback(() => {
@@ -162,6 +182,7 @@ export function useDocsHomeCreateDialog({
     createDialogOpen,
     createDialogDefaultName,
     createDialogBrowsePath,
+    createDialogFixedPath,
     createDialogView,
     createDialogImportSourceName: importFiles.length === 1 ? importFiles[0]!.name : null,
     createDialogImportCount: importFiles.length,

@@ -1,0 +1,469 @@
+// What the SheetGrid renders: visible window, rows, overlays, headers, editor placement.
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ClipboardEvent,
+  type CSSProperties,
+} from "react";
+import { isCellError } from "../formula/eval";
+import { validationProblem } from "../model/validate";
+import {
+  hereText,
+  REF_COLORS,
+  type Suggestion,
+  segments,
+  wholeColumnWhereValue,
+  type Segment,
+} from "./formula-assist";
+import { isWholeCols, isWholeRows, lastRange } from "./selection";
+import { cellDetails, selectionSpeech } from "./a11y";
+import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
+import { GridRow, HostProps } from "./grid-row";
+import type { GridCore } from "./use-grid-core";
+import type { GridEditing } from "./use-grid-editing";
+import type { GridEdits } from "./use-grid-edits";
+import type { GridMenu } from "./use-grid-menu";
+import type { GridKeyboard } from "./use-grid-keyboard";
+import type { GridPointer } from "./use-grid-pointer";
+import type { GridViewport } from "./use-grid-viewport";
+
+import {
+  useGridLayoutPart1,
+  useGridLayoutPart2,
+  useGridLayoutPart3,
+  type GridLayoutPart1,
+  type GridLayoutPart2,
+  type GridLayoutPart3,
+} from "./use-grid-layout-base";
+
+export function useGridLayoutPart4(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointer &
+    GridViewport &
+    GridLayoutPart1 &
+    GridLayoutPart2 &
+    GridLayoutPart3,
+) {
+  const {
+    acIndex,
+    acPicked,
+    active,
+    activeRaw,
+    activeValue,
+    bounds,
+    coarse,
+    columns,
+    defs,
+    docked,
+    edit,
+    gridId,
+    gridOwnsFocus,
+    headerName,
+    inputBox,
+    isColumnRef,
+    onSelectionChange,
+    onStatusChange,
+    peers,
+    rowH,
+    say,
+    scrollerRef,
+    segs,
+    sel,
+    valueAt,
+    vv,
+  } = g;
+  const activeDetails = edit
+    ? ""
+    : cellDetails({
+        formula: activeRaw.startsWith("=") ? activeRaw : null,
+        errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
+        invalid: isCellError(activeValue)
+          ? null
+          : validationProblem(activeValue, columns[active.c]?.validate, defs),
+        peers: peers
+          .filter((p) => p.active.r === active.r && p.active.c === active.c)
+          .map((p) => p.user.name),
+      });
+  function errorHelpFor(value: string, formula: string): string | null {
+    const col = value === "#VALUE" ? wholeColumnWhereValue(formula, isColumnRef) : null;
+    if (col) return `${col} is the whole column. Did you mean ${hereText(fileRef(col))}?`;
+    return ERROR_HELP[value] ?? null;
+  }
+  const isFormula = !!edit && edit.draft.startsWith("=");
+  const acId = `${gridId}-ac`;
+  // A suggestion is coloured like its token in the cell; a column wears the colour its
+  // ref gets once inserted.
+  const acRefColor = (ref: string) => {
+    const keys = new Map<string, number>();
+    for (const seg of segs)
+      if (seg.kind === "ref") keys.set(seg.text.replaceAll("$", "").toLowerCase(), seg.color);
+    return keys.get(ref.toLowerCase()) ?? keys.size % REF_COLORS.length;
+  };
+  const optionLabel = (item: Suggestion) => (
+    <span
+      className={`sx-option-label ${
+        item.kind === "fn"
+          ? "sx-t-fn"
+          : item.kind === "def"
+            ? "sx-t-name"
+            : item.kind === "value"
+              ? ""
+              : "sx-t-ref"
+      }`}
+      style={item.kind === "col" ? { color: REF_COLORS[acRefColor(item.insert)] } : undefined}
+    >
+      {item.label}
+    </span>
+  );
+  // Arrowing through a long list keeps the chosen item in view.
+  useEffect(() => {
+    document.getElementById(`${acId}-${acIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [acId, acIndex, acPicked]);
+  const segClass = (seg: Segment) => {
+    if (seg.kind === "name") {
+      // Still typing this one: not an error yet.
+      if (edit && seg.end === edit.caret) return "sx-t-name";
+      const known =
+        seg.text
+          .split(".")
+          .reduce<unknown>(
+            (o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined),
+            defs,
+          ) !== undefined;
+      return known ? "sx-t-name" : "sx-t-name-unknown";
+    }
+    return `sx-t-${seg.kind}`;
+  };
+  const status = useMemo(() => {
+    let sum = 0;
+    let count = 0;
+    let nums = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    let seen = 0;
+    for (const range of sel.ranges) {
+      for (let r = range.r1; r <= range.r2 && seen < 200_000; r += 1)
+        for (let c = range.c1; c <= range.c2; c += 1) {
+          seen += 1;
+          const v = valueAt(r, c);
+          if (v === undefined || v === "") continue;
+          count += 1;
+          if (typeof v === "number") {
+            sum += v;
+            nums += 1;
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+        }
+    }
+    return { sum, count, nums, min, max };
+  }, [sel, valueAt]);
+  useEffect(() => {
+    onStatusChange?.(status);
+  }, [status, onStatusChange]);
+  // Layout effect: the app's format bar must see the new selection before the next click
+  // (a passive effect left one quick click acting on the previous cell).
+  useLayoutEffect(() => {
+    onSelectionChange?.(sel);
+  }, [sel, onSelectionChange]);
+  // Range size is not expressed by focus (focus stays on the active cell): say it, debounced so
+  // holding Shift+arrow gives one line when the key is released, not one per step.
+  const selKey = sel.ranges.map((x) => `${x.r1},${x.c1},${x.r2},${x.c2}`).join(";");
+  const lastSaidSel = useRef("");
+  useEffect(() => {
+    if (edit || !gridOwnsFocus.current) return;
+    const t = window.setTimeout(() => {
+      const range = lastRange(sel);
+      const all =
+        sel.ranges.length === 1 && isWholeRows(range, bounds) && isWholeCols(range, bounds);
+      const text = selectionSpeech(sel.ranges, headerName, {
+        all,
+        wholeRows: isWholeRows(range, bounds),
+        wholeCols: isWholeCols(range, bounds),
+        sum: status.nums > 0 ? status.sum : null,
+      });
+      if (text && text !== lastSaidSel.current) say(text);
+      lastSaidSel.current = text;
+    }, 250);
+    return () => window.clearTimeout(t);
+    // selKey covers sel.ranges; status follows sel.
+  }, [selKey, edit, gridOwnsFocus]);
+  // Popover placement. Phone: above the docked editor. Tablet: below the cell, or
+  // above it when the keyboard leaves too little room below.
+  const vpTop = scrollerRef.current?.getBoundingClientRect().top ?? 0;
+  const roomBelow = vv.top + vv.height - vpTop - (inputBox.top + rowH + 4);
+  const acPlacement: "dock" | "below" | "above" = docked
+    ? "dock"
+    : coarse && roomBelow < 220 && inputBox.top > roomBelow
+      ? "above"
+      : "below";
+  return { acId, acPlacement, activeDetails, isFormula, optionLabel, roomBelow, segClass, status };
+}
+
+type GridLayoutPart4 = ReturnType<typeof useGridLayoutPart4>;
+
+export function useGridLayoutPart5(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointer &
+    GridViewport &
+    GridLayoutPart1 &
+    GridLayoutPart2 &
+    GridLayoutPart3 &
+    GridLayoutPart4,
+) {
+  const {
+    HEAD,
+    acPlacement,
+    active,
+    activeDetails,
+    barMirrorRef,
+    barRef,
+    cellFocus,
+    cellStyles,
+    coarse,
+    colCount,
+    colLeftInView,
+    colRef,
+    columns,
+    composing,
+    defs,
+    dockTop,
+    edit,
+    fileFormAt,
+    frozenCols,
+    gridId,
+    hRange,
+    hWholeRows,
+    inputBox,
+    lefts,
+    onCellInput,
+    onCellKeyDown,
+    onCopyOrCut,
+    onPaste,
+    resolver,
+    roomBelow,
+    rowCount,
+    rowH,
+    rowHeadW,
+    rowTopInView,
+    rows,
+    scroll,
+    segClass,
+    segs,
+    sel,
+    selRows,
+    setComposing,
+    showHandles,
+    totalW,
+    values,
+    visCols,
+    visKey,
+    vv,
+    wholeRowSet,
+    widths,
+  } = g;
+  const acStyle: CSSProperties =
+    acPlacement === "dock"
+      ? {
+          position: "fixed",
+          left: vv.left + 8,
+          width: vv.width - 16,
+          top: "auto",
+          bottom: window.innerHeight - dockTop + 4,
+          maxHeight: Math.min(4.5 * 44 + 8, Math.max(132, dockTop - vv.top - 16)),
+        }
+      : acPlacement === "above"
+        ? {
+            left: inputBox.left,
+            top: "auto",
+            bottom: scroll.h - inputBox.top + 4,
+            maxHeight: Math.max(132, inputBox.top - 8),
+          }
+        : {
+            left: inputBox.left,
+            top: inputBox.top + rowH + 4,
+            maxHeight: coarse ? Math.max(132, roomBelow - 8) : 288,
+          };
+  // Variant B callout after a handle drag: the iOS-style edit menu, at the selection.
+  const calloutW = 300;
+  const selTopY = rowTopInView(hRange.r1);
+  const calloutTop =
+    selTopY - 52 >= HEAD
+      ? selTopY - 52
+      : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
+  const calloutLeft = Math.max(4, Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)));
+  // Fresh each render: the active row re-renders, the others stay memoised.
+  const hostProps: HostProps | null = cellFocus
+    ? {
+        composing,
+        describedBy: activeDetails ? `${gridId}-desc` : undefined,
+        onKeyDown: (e) => onCellKeyDown(e),
+        onInput: (e) => onCellInput(e.currentTarget),
+        onCompositionStart: () => setComposing(true),
+        onCompositionEnd: (e) => {
+          setComposing(false);
+          onCellInput(e.currentTarget, true);
+        },
+        onCopy: (e) => onCopyOrCut(e as unknown as ClipboardEvent<HTMLInputElement>, false),
+        onCut: (e) => onCopyOrCut(e as unknown as ClipboardEvent<HTMLInputElement>, true),
+        onPaste: (e) => onPaste(e as unknown as ClipboardEvent<HTMLInputElement>),
+      }
+    : null;
+  const lr = lastRange(sel);
+  const nameBox = sel.ranges.length > 1 ? `${sel.ranges.length} ranges` : rangeLabel(lr, colRef);
+  const barValue = edit ? edit.draft : rowCount && colCount ? fileFormAt(active.r, active.c) : "";
+  // The formula bar colours a formula the same way the cell editor does, editing or not.
+  const barIsFormula = barValue.startsWith("=");
+  const barSegs = !barIsFormula ? [] : edit ? segs : segments(barValue, resolver);
+  const mirrorSpans = (list: Segment[]) =>
+    list.map((seg, i) =>
+      seg.kind === "ref" ? (
+        <span
+          key={i}
+          className="sx-t-ref"
+          data-ref-color={seg.color}
+          style={{ color: REF_COLORS[seg.color] }}
+        >
+          {seg.text}
+        </span>
+      ) : (
+        <span key={i} className={segClass(seg)}>
+          {seg.text}
+        </span>
+      ),
+    );
+  const syncBarMirror = () => {
+    const input = barRef.current;
+    const mirror = barMirrorRef.current;
+    if (input && mirror) mirror.scrollLeft = input.scrollLeft;
+  };
+  const renderRow = (r: number, top: number) => {
+    const row = rows[r];
+    if (!row) return null;
+    // Everything selection-related this row needs, as one string, so memo can skip unchanged rows.
+    let cover = "";
+    for (const range of sel.ranges)
+      if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
+    const headHandle =
+      showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
+    return (
+      <GridRow
+        key={row.rowId}
+        row={row}
+        r={r}
+        top={top}
+        rowH={rowH}
+        rowHeadW={rowHeadW}
+        totalW={totalW}
+        columns={columns}
+        values={values}
+        lefts={lefts}
+        widths={widths}
+        gridId={gridId}
+        visCols={visCols}
+        visKey={visKey}
+        cover={cover}
+        activeC={r === active.r ? active.c : -1}
+        editing={!!edit && r === active.r}
+        activeDescribedBy={r === active.r && activeDetails ? `${gridId}-desc` : undefined}
+        host={cellFocus && r === active.r ? hostProps : null}
+        head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
+        headHandle={headHandle}
+        cellStyles={cellStyles}
+        frozenCols={frozenCols}
+        defs={defs}
+      />
+    );
+  };
+  return {
+    acStyle,
+    barIsFormula,
+    barSegs,
+    barValue,
+    calloutLeft,
+    calloutTop,
+    mirrorSpans,
+    nameBox,
+    renderRow,
+    syncBarMirror,
+  };
+}
+
+type GridLayoutPart5 = ReturnType<typeof useGridLayoutPart5>;
+
+export function useGridLayoutTail(
+  g: GridCore &
+    GridEditing &
+    GridEdits &
+    GridMenu &
+    GridKeyboard &
+    GridPointer &
+    GridViewport &
+    GridLayoutPart1 &
+    GridLayoutPart2 &
+    GridLayoutPart3 &
+    GridLayoutPart4 &
+    GridLayoutPart5,
+) {
+  return {
+    acId: g.acId,
+    acPlacement: g.acPlacement,
+    acStyle: g.acStyle,
+    active: g.active,
+    activeDetails: g.activeDetails,
+    activeRendered: g.activeRendered,
+    barIsFormula: g.barIsFormula,
+    barSegs: g.barSegs,
+    barValue: g.barValue,
+    bodyH: g.bodyH,
+    bodyRowIdx: g.bodyRowIdx,
+    bodyRows: g.bodyRows,
+    calloutLeft: g.calloutLeft,
+    calloutTop: g.calloutTop,
+    colHead: g.colHead,
+    first: g.first,
+    frozenOverlay: g.frozenOverlay,
+    hRange: g.hRange,
+    hWholeCols: g.hWholeCols,
+    hWholeRows: g.hWholeRows,
+    handle: g.handle,
+    handlesFor: g.handlesFor,
+    inputBox: g.inputBox,
+    isFormula: g.isFormula,
+    last: g.last,
+    mirrorSpans: g.mirrorSpans,
+    nameBox: g.nameBox,
+    optionLabel: g.optionLabel,
+    overlayFor: g.overlayFor,
+    renderRow: g.renderRow,
+    resizer: g.resizer,
+    showCallout: g.showCallout,
+    showHandles: g.showHandles,
+    status: g.status,
+    syncBarMirror: g.syncBarMirror,
+    visCols: g.visCols,
+  };
+}
+
+export function useGridLayout(
+  g: GridCore & GridEditing & GridEdits & GridMenu & GridKeyboard & GridPointer & GridViewport,
+) {
+  const p1 = useGridLayoutPart1(g);
+  const p2 = useGridLayoutPart2({ ...g, ...p1 });
+  const p3 = useGridLayoutPart3({ ...g, ...p1, ...p2 });
+  const p4 = useGridLayoutPart4({ ...g, ...p1, ...p2, ...p3 });
+  const p5 = useGridLayoutPart5({ ...g, ...p1, ...p2, ...p3, ...p4 });
+  return useGridLayoutTail({ ...g, ...p1, ...p2, ...p3, ...p4, ...p5 });
+}
+
+export type GridLayout = ReturnType<typeof useGridLayout>;

@@ -251,7 +251,7 @@ html[data-modality="pointer"]
 /* A fixed tail inside the field (a file extension): quiet ink, not part of the value. */
 .input__suffix {
   @apply shrink-0 select-none;
-  color: color-mix(in oklab, var(--color-foreground) 60%, transparent);
+  color: color-mix(in oklab, var(--color-foreground) 70%, transparent);
 }
 
 .input__field {

@@ -1,3 +1,4 @@
+import { docsHomeReturnSearch } from "@/docs-core/src/docs-home-route";
 import { useMemo } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown } from "lucide-react";
@@ -37,7 +38,7 @@ export function DocsOutlineSidebar({
       {
         label: labels.sidebarBackToHome,
         icon: <ArrowLeft className="size-4" aria-hidden />,
-        onClick: () => void navigate({ to: "/docs" }),
+        onClick: () => void navigate({ to: "/docs", search: docsHomeReturnSearch("/docs") }),
         className: "docs-outline-sidebar__back",
       },
     ],
@@ -46,7 +47,7 @@ export function DocsOutlineSidebar({
 
   const menuItems = useMemo((): MenuItemProps[] => {
     if (items.length === 0) {
-      return [{ label: labels.outlineEmpty }];
+      return [{ label: labels.outlineEmpty, className: "docs-outline-sidebar__empty" }];
     }
 
     // Tree look: depth from the shallowest heading; top rows get a fold chevron or a dot.

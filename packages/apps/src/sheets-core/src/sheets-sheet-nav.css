@@ -1,0 +1,5 @@
+@import "../../styles.css" reference;
+
+.sheets-sheet-nav__rename {
+  @apply px-1 py-0.5;
+}

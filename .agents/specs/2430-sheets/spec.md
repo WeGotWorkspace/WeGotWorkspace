@@ -35,6 +35,36 @@ A Sheets app in the suite that edits YCSV and CSV files live with others on the 
 - `docs/architecture/ycsv-spec.md`: the YCSV spec
 - repo root: one collab file registry source shared by client and API
 
+## App shell: Sheets home and the spreadsheet route
+
+- **Sheets home is the Docs home.** One component, `DocsHomeWorkspace`, takes a file kind (`FileHomeKind` in `src/lib/files/file-home-kind.ts`): the extensions it lists and opens, the search categories it asks for, the extension "New" creates, the app id and name in the sidebar (settings, app switcher) and where list/grid is remembered. Docs passes `DOCS_HOME_KIND` (unchanged behaviour); Sheets passes `SHEETS_HOME_KIND`: lists `.ycsv` and `.csv`, "New spreadsheet" creates `Untitled.ycsv` (`ycsv_version: 1`, `header: true`, columns A–F, no rows). No Word, Excel, ODS or Numbers import from the home in this step (chunk N).
+- **Route** `/sheets`, a spreadsheet at `/sheets?file=<path>` or `?id=<nodeId>`, resolved by the Docs route resolver with a `route` option. App id `sheets` in the rail and switcher, PWA manifest and scope, push scope `/sheets`, the API SPA allowlist and `PushScope` enum.
+- **Engine choice:** formulas run in the Web Worker by default; `?engine=main` keeps them on the main thread for measuring. The engine, read cache and undo manager live as long as the workspace component and survive React StrictMode's double mount (`sheets-core/src/use-owned.ts`).
+- **Status in the footer** as in Docs (connection phase, "Saving…" for a pending upload); no separate "Saved" tag.
+- Naming in the UI: the app is "Sheets", a file is a "spreadsheet", a tab is a "sheet"; never "workbook", "worksheet" or "tab".
+
+## Collab: the `ycsv` document shape on the shared engine
+
+- The Docs collab engine runs a spreadsheet through a registered document shape (`src/lib/collab/collab-document-shape.ts`: `recognises`, `isEmpty`, `read`, `seed`, `compressSidecar`), the spike 5 seam. Sheets registers `ycsv` (`sheets-core/src/collab/register.ts`); the session is opened with `documentFormat: "text"` and `documentShape: "ycsv"`. `text-fields` keeps its own path, Docs markdown is the default.
+- Saved as today for Docs: one framed PUT of the file text plus the Yjs state to `/api/v1/files/collaboration`; the server keeps the state as the sidecar `/.<file>.yjs`, opaque. A shape with `compressSidecar` sends the state gzipped (`src/lib/collab/collab-sidecar-gzip.ts`); every reader accepts gzipped and plain state.
+- Every local gesture (origin `local`) and every undo/redo step schedules a save of `readYcsv(doc)`; remote updates do not.
+- Outside writes use the shared Docs dialog; presence uses the shared presence chrome and awareness, with cell positions as ids.
+- **Server caps:** a path ending in `.ycsv` or `.csv` may save up to 8 MiB text and 8 MiB Yjs state (`DocCollabDocumentService`); every other document keeps 2 MiB / 5 MiB. `CollabRoomPolicy::DOCUMENT_EXTENSIONS` includes `ycsv`. The file registry (#2445) will replace the extension check with the shape.
+- **Byte order mark:** the shared loader keeps a UTF-8 BOM when the document path ends in `.csv` or `.ycsv` (`Response.text()` drops it); every other document reads as before.
+
+## Plain CSV in Sheets (§2.4)
+
+- A file without frontmatter (a `.csv`, or a `.ycsv` that has none yet) is read as plain CSV: the dialect (delimiter `,` `;` tab `|`, line ends, BOM) is detected and kept in the book under `_csv`, the header is detected (D1–D7) and stored as the sheet's `header`, and a cell starting with `=` or `'` is kept as text (stored with the §7.5 `'` prefix, written back without it).
+- Writing back: the first sheet as CSV in the same dialect, values only, with minimal quoting. A file written that way (Excel, LibreOffice) comes back byte for byte apart from the edited cells; quotes a value does not need are dropped.
+- The first YCSV-only change in a CSV — a formula, a column type or format, a style, a second sheet, a setting — asks: **Keep CSV** (that change is undone, one undo step) or **Save as spreadsheet** (a `.ycsv` copy with the change is written next to the CSV under a free name and opened; the CSV is left without it).
+- Writers always write `ycsv_version: 1` and `header` per sheet, also for a spreadsheet first read from CSV.
+
+## CSV / TSV download
+
+- ⋮ → **Download as CSV or TSV…** opens a dialog (`DelimitedDownloadDialog` in `src/dialogs/src/`, shared by default) with inline rows: **Separator** (comma, semicolon, tab → `.tsv`), **Decimal mark** (point or comma), **For Excel** (UTF-8 BOM, on). Download / Cancel.
+- The separator starts at the file's own (a spreadsheet opened from a `.csv`, `_csv` dialect), else the language's: `;` where the decimal mark is `,` (nl-NL), else `,`. The decimal mark follows the separator: point with `,`, the language's with `;` or tab.
+- Only the current sheet goes in the file; with more sheets the dialog says so and the file name gets ` - <sheet>`. Values only (formulas as their result), CRLF, YCSV Appendix C. The plain-CSV save path ("Keep CSV") is separate and unchanged.
+
 ## Module boundaries (`packages/apps/src/sheets-core/src/`)
 
 ```
@@ -70,9 +100,9 @@ sheets:     Y.Map<sheetId, Y.Map{
               ref, name?,
               rowOrder: Y.Array<rowId>,  rowData: Y.Map<rowId, Y.Map<colId, idFormText>>,
               colOrder: Y.Array<colId>,  colData: Y.Map<colId, Y.Map{ref, name, type, rest, width}>,
-              meta:     Y.Map{frozen_rows, defs, cells, …} }>
+              meta:     Y.Map{frozen_rows, cells, …} }>
 sheetOrder: Y.Array<sheetId>
-book:       Y.Map{ycsv_version, defs, …}
+book:       Y.Map{ycsv_version, defs, …}     (defs are file-wide only, YCSV §3.5)
 ```
 
 - Read rule on `sheetOrder`, `rowOrder`, `colOrder`: the first occurrence with data wins; `repair()` on save writes the rule back.
@@ -82,6 +112,7 @@ book:       Y.Map{ycsv_version, defs, …}
 ## Technical constraints
 
 - **Format:** YCSV as committed in `docs/architecture/ycsv-spec.md` (`ycsv_version: 1`; a `.csv` holds no formulas, `=` is text there, §2.4). Row 1 = first data row, header = row 0 and unnumbered in the grid; grid number = formula number. Empty rows keep their number; no blank-line skipping. `header: true|false` explicit, detected for plain CSV. `---` splits sheets only outside quoted fields. A `.csv` stays CSV until a YCSV-only feature is used (then the editor asks). Writers emit block-style YAML.
+- **References (2026-11-29, ycsv-spec §8.2):** `@prijs` is this row, a bare `prijs` the whole column (data rows; `prijs:prijs` still read, never written), `prijs3` one cell. The editor writes same-row picks and completions as `@prijs` (`@'q1'` when the ref ends in a digit); fill down keeps `@prijs`, fill right makes it `@aantal`, `@$prijs` locks the column. A whole column where one value is expected (`=prijs*2`) is `#VALUE!` with the hint "Did you mean `@prijs`?"; `=SUM(prijs)` inside `prijs` is circular. XLSX: `@prijs` ↔ the A1 cell of the row, `prijs` → the A1 range over the data rows; Excel's `@col`/`[@col]` → `@ref`, any other `@` → `source_formula` + import report (spec Appendix C).
 - **Collab:** the shared engine moves to `src/lib/collab` with a document-shape registry before Sheets plugs in. One collab file registry replaces `DOCS_COLLAB_TEXT_EXTENSIONS` (client) and `CollabDocFormats` (API).
 - **Size:** ~250k cells: gzip the Yjs sidecar and raise the text cap for the `ycsv` shape; Docs caps stay. Warn from ~150k cells. Beyond ~250k cells the route is #2446, not a further cap raise.
 - **Performance:** row + column windowing reusing `workspace-list-window.ts`; the window moves in steps; memoised rows; incremental engine in a worker on a replica `Y.Doc`; save serialisation off the main thread. A typical edit paints within one frame (16.7 ms) at 25k × 10.
@@ -117,3 +148,8 @@ Product decisions 1–18 and the spec decisions are listed in #2430. Behaviour-s
 - A save above the per-shape cap: a clear message, never a silent drop.
 - An outside write (WebDAV) while the sheet is open: the shared outside-write dialog.
 - A deleted sheet: refs to it become `#REF!`. A circular reference: `#CIRC!` on the cells of the cycle only.
+- A row inserted, deleted or moved between same-row formulas: no other formula changes, because `=@prijs*@aantal` is the same text in every row (test `sheets-core/src/formula/at-refs.test.ts`).
+- A `.csv` whose sheet is renamed: not caught as a YCSV-only change yet (the CSV keeps no sheet name, so the name is lost on reopen).
+- A formula with a letter ref (`C1`) in a sheet whose column C has a header ref: spec §4.2 says `C1` is not that column; the engine still reads it as column C and the writer saves it as the header ref. To be fixed in chunk F.
+- A `.csv` opened from Drive: Drive still opens `.csv` in Docs until chunk M routes it to Sheets.
+

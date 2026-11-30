@@ -1,0 +1,63 @@
+@import "../../styles.css" reference;
+
+/*
+ * The Docs format pill as a frame of its own: frost chrome, one row of `lg` outline
+ * icon buttons that scrolls sideways when the bar is narrower than its controls.
+ * Parents place it (centred band, floating); the frame only paints the pill.
+ */
+.format-bar:not(.format-bar--band) {
+  @apply floating-toolbar max-w-full;
+}
+
+.format-bar__controls {
+  @apply flex min-w-0 flex-1 flex-nowrap items-center overflow-x-auto whitespace-nowrap;
+  gap: var(--floating-toolbar-gap);
+  scrollbar-width: none;
+}
+
+.format-bar__controls > * {
+  @apply shrink-0;
+}
+
+.format-bar__controls::-webkit-scrollbar {
+  display: none;
+}
+
+.format-bar__sep {
+  @apply floating-toolbar-separator;
+}
+
+.format-bar__end {
+  @apply flex shrink-0 items-center;
+  gap: var(--floating-toolbar-gap);
+}
+
+/* Hover target for a disabled control's tooltip (see FormatBarTooltip). */
+.format-bar__disabled-tip {
+  display: inline-flex;
+}
+
+/*
+ * `format-bar--band`: the bar as Docs shows it. Below md the shared band (full width,
+ * outline wash, no line under it, the row centred and scrolling sideways); from md the
+ * pill again.
+ */
+.format-bar.format-bar--band {
+  @apply format-bar-band w-full;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.format-bar.format-bar--band .format-bar__controls {
+  justify-content: safe center;
+}
+
+/* `format-bar--flat`: the band at every width (Docs' source view). */
+@media (min-width: 768px) {
+  .format-bar.format-bar--band:not(.format-bar--flat) {
+    @apply floating-toolbar;
+    width: auto;
+    max-width: 100%;
+  }
+}

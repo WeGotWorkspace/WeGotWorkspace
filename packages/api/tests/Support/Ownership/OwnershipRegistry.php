@@ -107,7 +107,7 @@ final class OwnershipRegistry
         ] as $operation) {
             $exempt[$operation] = [
                 'reason' => ExemptionReason::TeamRole,
-                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin; anyone else gets the 404 of an unknown Team.',
+                'why' => 'Member management of the Team in the path (#2278): a team admin of it or an organization admin (the member list also for a member of the Team, names only); anyone else gets the 404 of an unknown Team.',
             ];
         }
         foreach ([
@@ -138,6 +138,7 @@ final class OwnershipRegistry
             'GET /jmap/events/{types}/{closeafter}/{ping}' => 'Event-source stub; path params are ignored.',
             'POST /auth/token' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/refresh' => 'Proves identity, not object access (spec non-goal).',
+            'POST /auth/fork' => 'Proves identity, not object access: forks the caller\'s own refresh cookie into a new session.',
             'POST /auth/revoke' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets' => 'Proves identity, not object access (spec non-goal).',
             'POST /auth/password-resets/{token}' => 'Proves identity, not object access (spec non-goal).',
@@ -215,6 +216,7 @@ final class OwnershipRegistry
             'chunk-g-drive' => self::pendingDrive(),
             'chunk-h-account' => self::pendingAccount(),
             'chunk-p-public' => self::pendingPublic(),
+            'chunk-a2-rest-checkpoints' => self::pendingVersionHistory(),
         ] as $chunk => $operations) {
             foreach ($operations as $operation) {
                 $pending[$operation] = $chunk;
@@ -239,6 +241,8 @@ final class OwnershipRegistry
             'chunk-g-drive',
             'chunk-h-account',
             'chunk-p-public',
+            // Epic #2399 (.agents/specs/2399-version-history/plan.md).
+            'chunk-a2-rest-checkpoints',
         ];
     }
 
@@ -322,6 +326,24 @@ final class OwnershipRegistry
     private static function pendingPublic(): array
     {
         return [
+        ];
+    }
+
+    /**
+     * Version history routes: 501 stubs from chunk 0 until chunk A2 adds
+     * ownership rows (editors only; viewers and guests get 404).
+     *
+     * @return list<string>
+     */
+    private static function pendingVersionHistory(): array
+    {
+        return [
+            'GET /files/versions',
+            'POST /files/versions',
+            'POST /files/versions/checkpoints',
+            'PATCH /files/versions/{versionId}',
+            'GET /files/versions/{versionId}/content',
+            'POST /files/versions/{versionId}/restore',
         ];
     }
 }

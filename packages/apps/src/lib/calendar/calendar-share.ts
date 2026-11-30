@@ -107,6 +107,9 @@ export function calendarInfoFromJmap(calendar: JmapCalendar): CalendarInfo {
     ...(typeof calendar.subscriptionId === "string" && calendar.subscriptionId
       ? { subscriptionId: calendar.subscriptionId }
       : {}),
+    ...(calendar.publicFeed === "full" || calendar.publicFeed === "busy"
+      ? { publicFeed: calendar.publicFeed }
+      : {}),
     ...(shareWith !== undefined ? { shareWith } : {}),
   };
 }

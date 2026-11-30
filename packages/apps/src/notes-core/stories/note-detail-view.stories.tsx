@@ -119,7 +119,6 @@ export const CollabChromePreview: Story = {
         rightLeading={
           <DocsCollabPresenceChrome
             variant="header"
-            localUser={{ displayName: "Alex Example" }}
             peers={[
               { id: "peer-1", name: "Sam Lee" },
               { id: "peer-2", name: "Jordan Kim" },

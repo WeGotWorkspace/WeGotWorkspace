@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { decodeFramedPayload } from "@/lib/wire/framed-payload";
 import { writeNoteTitle } from "./docs-collab-document-title";
 import {
+  collabUrlKeepsBom,
   fetchYjsSnapshot,
   loadMarkdown,
   loadYjsSnapshot,
@@ -282,5 +283,22 @@ describe("docs-collab-server-io", () => {
     await saveDocument("/doc", "# x", new Y.Doc());
     const plainFrame = decodeFramedPayload(fetchMock.mock.calls[1]![1]!.body as Uint8Array);
     expect((plainFrame?.header as { title?: string }).title).toBeUndefined();
+  });
+});
+
+describe("byte order mark", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps it for a spreadsheet and drops it for a document, as before", async () => {
+    const bytes = new TextEncoder().encode("\uFEFFa;b\r\n1;2\r\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(bytes, { status: 200 })),
+    );
+    expect(collabUrlKeepsBom("/api/v1/files/collaboration?path=users%2Fa%2FX.csv")).toBe(true);
+    const sheet = await loadMarkdown("/api/v1/files/collaboration?path=users%2Fa%2FX.csv");
+    expect(sheet.charCodeAt(0)).toBe(0xfeff);
+    const doc = await loadMarkdown("/api/v1/files/collaboration?path=users%2Fa%2FX.md");
+    expect(doc.charCodeAt(0)).not.toBe(0xfeff);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactElement, type ReactN
 
 import { cn } from "@/lib/utils";
 import type { UserAvatarPresence } from "@/lib/models/user-presence";
+import { userPresenceLabel } from "@/user-avatar/src/user-presence-label";
 import type { ControlSize } from "@/ui/control-size";
 import type { UserAvatarColor } from "@/user-avatar/src/user-avatar-color";
 import "@/user-avatar/src/user-avatar.css";
@@ -157,16 +158,7 @@ export function UserAvatar({
     (fallback ?? initials)
   );
 
-  const presenceLabel =
-    presence === "online"
-      ? "online"
-      : presence === "away"
-        ? "away"
-        : presence === "offline"
-          ? "offline"
-          : presence === "pending"
-            ? "syncing"
-            : null;
+  const presenceLabel = userPresenceLabel(presence);
   const avatarLabel =
     ariaLabel ??
     (presenceLabel ? `${resolvedName} avatar, ${presenceLabel}` : `${resolvedName} avatar`);

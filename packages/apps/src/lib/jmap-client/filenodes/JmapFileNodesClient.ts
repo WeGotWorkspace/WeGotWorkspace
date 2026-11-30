@@ -44,12 +44,14 @@ export function fileNodeUsing(client: JmapClient): string[] {
 
 function assertSetSucceeded<T>(response: SetResponse<T>): void {
   const notCreated = Object.entries(response.notCreated ?? {});
-  if (notCreated.length) throw new JmapSetItemError("create", notCreated[0][0], notCreated[0][1]);
+  if (notCreated.length)
+    throw new JmapSetItemError("create", notCreated[0][0], notCreated[0][1], response);
   const notUpdated = Object.entries(response.notUpdated ?? {});
-  if (notUpdated.length) throw new JmapSetItemError("update", notUpdated[0][0], notUpdated[0][1]);
+  if (notUpdated.length)
+    throw new JmapSetItemError("update", notUpdated[0][0], notUpdated[0][1], response);
   const notDestroyed = Object.entries(response.notDestroyed ?? {});
   if (notDestroyed.length)
-    throw new JmapSetItemError("destroy", notDestroyed[0][0], notDestroyed[0][1]);
+    throw new JmapSetItemError("destroy", notDestroyed[0][0], notDestroyed[0][1], response);
 }
 
 type QueryAndGetOutcome<T> =

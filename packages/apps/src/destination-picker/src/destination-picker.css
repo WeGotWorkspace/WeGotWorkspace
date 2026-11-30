@@ -6,12 +6,11 @@
   --destination-picker-body-height: calc(var(--list-row-height, 3rem) * 6 + 1.125rem);
 }
 
-/* The list reaches past the content edge by the rows' padding (below). The dialog's
- * scrolling body widens its scroll box by the same amount, so that reach is not a
- * sideways scroll. */
+/* The list reaches past the content edge by the rows' padding (below): the dialog's
+ * scrolling body bleeds by that much (modal-surface.css), so the reach is no sideways
+ * scroll. */
 .ui-modal-body:has(.destination-picker) {
-  margin-inline: calc(-1 * var(--list-row-padding-x, 1rem));
-  padding-inline: var(--list-row-padding-x, 1rem);
+  --modal-body-bleed: var(--list-row-padding-x, 1rem);
 }
 
 .destination-picker {

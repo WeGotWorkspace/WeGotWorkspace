@@ -8,6 +8,10 @@
   @apply flex flex-wrap items-center gap-2;
 }
 
+.swatch-color-picker__swatches--grid {
+  @apply grid;
+}
+
 .swatch-color-picker__swatch {
   @apply inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-transparent p-0 transition-shadow;
 }
@@ -20,6 +24,18 @@
 .swatch-color-picker__swatch--selected {
   @apply ring-2 ring-offset-2;
   ring-color: var(--workspace-foreground);
+}
+
+/* "No colour": an empty ring with a hairline diagonal. */
+.swatch-color-picker__swatch--clear {
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.5px),
+    color-mix(in oklab, var(--workspace-foreground) 35%, transparent) calc(50% - 0.5px),
+    color-mix(in oklab, var(--workspace-foreground) 35%, transparent) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 20%, transparent);
 }
 
 .swatch-color-picker__swatch--custom {

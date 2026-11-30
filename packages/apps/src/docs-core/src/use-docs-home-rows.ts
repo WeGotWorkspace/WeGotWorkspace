@@ -7,6 +7,7 @@ import { useFileTreeView } from "@/lib/files/tree-view/use-file-tree-view";
 import { notifyDriveRemoteChange } from "@/lib/offline/drive/drive-file-node-push";
 import type { DriveViewState } from "@/drive-core/src/use-drive-tree-rows";
 import type { FileWorkspaceConfig } from "@/drive-core/src/file-workspace-config";
+import type { FileHomeKind } from "@/lib/files/file-home-kind";
 import type { DocsHomeGroupRoot } from "@/docs-core/src/docs-home-drives";
 import type { DocsHomeView } from "@/docs-core/src/docs-home-shared";
 import { docsFilesFromTreeEntries } from "@/docs-core/src/docs-home-tree-rows";
@@ -33,6 +34,10 @@ export type UseDocsHomeRowsArgs = {
   /** Mock lists only: Shared with me. */
   shareOperations?: DriveShareOperations;
   debounceMs?: number;
+  /** What the home lists. Default Docs. */
+  kind?: FileHomeKind;
+  /** In a folder: every file, not only this app's (the type filter's All files). */
+  allFiles?: boolean;
 };
 
 export type DocsHomeRows = {
@@ -79,6 +84,8 @@ export function useDocsHomeRows({
   operations,
   shareOperations,
   debounceMs = 300,
+  kind,
+  allFiles = false,
 }: UseDocsHomeRowsArgs): DocsHomeRows {
   const debouncedQuery = useDebounced(query, debounceMs);
   const hasTree = Boolean(treeUsername);
@@ -87,10 +94,17 @@ export function useDocsHomeRows({
   const readsTree = hasTree && !contentSearch;
 
   const tree = useMemo(() => config.treeView(view), [config, view]);
-  const entryFilter = useMemo(
-    () => (query.trim() ? { ...config.entryFilter, nameQuery: query.trim() } : config.entryFilter),
-    [config.entryFilter, query],
-  );
+  const entryFilter = useMemo(() => {
+    // A drive lists one folder, so its folders are rows too; the flat views stay files only.
+    // With All files on, a folder lists everything in it; the pane greys what the app does not open.
+    const base =
+      tree.kind !== "folder"
+        ? config.entryFilter
+        : allFiles
+          ? { filesOnly: false }
+          : { ...config.entryFilter, filesOnly: false };
+    return query.trim() ? { ...base, nameQuery: query.trim() } : base;
+  }, [allFiles, config.entryFilter, query, tree.kind]);
   const state = useFileTreeView(readsTree ? (treeUsername ?? "") : "", tree, entryFilter);
 
   const server = useDocsHomeServerRows({
@@ -104,6 +118,7 @@ export function useDocsHomeRows({
     shareOperations,
     personalDriveLabel,
     groupRoots,
+    kind,
   });
 
   const groupRootsKey = groupRoots?.map((root) => `${root.slug}\0${root.label}`).join("\n") ?? "";

@@ -16,6 +16,7 @@ import {
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
 import { decodeFramedPayload } from "@/lib/wire/framed-payload";
 import { TEXT_FIELDS_BODY, TEXT_FIELDS_TITLE } from "./docs-collab-text-fields";
+import { collabDocumentFormat } from "@/lib/collab/docs-collab-utils";
 
 let counter = 0;
 
@@ -210,5 +211,36 @@ describe("uploadPendingCollabRooms", () => {
     // The document part, not the Yjs bytes (which hold "Pack" either way).
     expect(new TextDecoder().decode(document)).toBe("Pack");
     expect(header.title).toBe("Buy milk");
+  });
+  it("saves a .csv typed offline in Docs before Sheets took .csv over as that text", async () => {
+    server();
+    counter += 1;
+    // Before the update, Docs edited `.csv` as text: the room holds the editor fragment.
+    const roomName = `/users/ann/Before-${counter}.csv`;
+    const databaseName = `${roomName}:v2`;
+    const format = collabDocumentFormat(roomName);
+    const ydoc = new Y.Doc();
+    applyContentSeedToYDoc(ydoc, "naam,bedrag\nAnn,7\n", format);
+    const persistence = new IndexeddbPersistence(databaseName, ydoc);
+    await persistence.whenSynced;
+    await persistence.set(PENDING_SERVER_SAVE_KEY, 1);
+    await persistence.destroy();
+    ydoc.destroy();
+    const urls: DocsCollabUrls = {
+      room: roomName,
+      signalUrl: "",
+      authToken: "token",
+      documentUrl: `https://wgw.test/drive/file?path=${encodeURIComponent(roomName)}`,
+      yjsUrl: `https://wgw.test/drive/file?path=${encodeURIComponent(roomName)}&format=yjs`,
+    };
+
+    await uploadPendingCollabRooms([{ room: roomName, databaseName, urls: () => urls, format }]);
+
+    expect(puts()).toHaveLength(1);
+    const framed = decodeFramedPayload(puts()[0]?.[1]?.body as Uint8Array);
+    const header = framed?.header as { documentLen: number };
+    const document = new TextDecoder().decode(framed?.tail.slice(0, header.documentLen));
+    // Read as a spreadsheet, this room is empty and the file would be overwritten with "".
+    expect(document).toContain("Ann,7");
   });
 });

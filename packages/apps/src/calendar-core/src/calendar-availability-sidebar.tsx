@@ -48,7 +48,7 @@ export type CalendarAvailabilitySidebarProps = {
 };
 
 function rowName(member: JmapTeamMember, labels: SidebarLabels): string {
-  return member.isSelf ? labels.teamAvailabilitySelf : member.name;
+  return member.isSelf ? labels.teamAvailabilitySelf(member.name) : member.name;
 }
 
 /** "Show/Hide {name}'s availability"; the own row reads "your own availability". */

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { selectedPairIsRelay as selectedPairIsRelayFromStats } from "@/lib/rtc/stats";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import {
+  applyPeerVideoSenders,
   applyVideoSender,
   effectiveSendProfile,
   effectiveShareProfile,
@@ -195,5 +196,101 @@ describe("applyVideoSender screen share size", () => {
       maxFramerate: 24,
       scaleResolutionDownBy: 2,
     });
+  });
+});
+
+describe("applyVideoSender with a view hint", () => {
+  const small = { on: true as const, w: 121, h: 76, dpr: 2, feat: false };
+
+  function videoSender(setParameters: (params: RTCRtpSendParameters) => Promise<void>) {
+    const track = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const set = vi.fn(setParameters);
+    const rtp = {
+      track,
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: set,
+    } as unknown as RTCRtpSender;
+    return { track, set, rtp };
+  }
+
+  const apply = {
+    profile: "p360" as const,
+    shareProfile: "p720" as const,
+    screen: false,
+    screenMode: "text" as const,
+    lowData: false,
+    cameraOn: true,
+    view: small,
+  };
+
+  it("keeps resolution and bitrate when the browser ignores maxFramerate", async () => {
+    // Some WebKit builds accept the call and drop maxFramerate: nothing is read back.
+    const video = videoSender(async () => {});
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set).toHaveBeenCalledTimes(1);
+    const encoding = video.set.mock.calls[0]?.[0].encodings?.[0];
+    expect(encoding?.scaleResolutionDownBy).toBe(4);
+    expect(encoding?.maxBitrate).toBe(120_000);
+  });
+
+  it("retries once without maxFramerate when setParameters rejects", async () => {
+    let calls = 0;
+    const video = videoSender(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("maxFramerate not supported");
+    });
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set).toHaveBeenCalledTimes(2);
+    expect(video.set.mock.calls[0]?.[0].encodings?.[0]?.maxFramerate).toBe(12);
+    const retry = video.set.mock.calls[1]?.[0].encodings?.[0];
+    expect(retry).toEqual({ maxBitrate: 120_000, scaleResolutionDownBy: 4 });
+  });
+
+  it("keeps the previous parameters when the retry also rejects", async () => {
+    const video = videoSender(async () => {
+      throw new Error("not ready");
+    });
+    await expect(applyVideoSender(video.rtp, apply)).resolves.toBeUndefined();
+    expect(video.set).toHaveBeenCalledTimes(2);
+    expect(video.track.enabled).toBe(true);
+  });
+
+  it("pauses only the video encoding of that link", async () => {
+    const video = videoSender(async () => {});
+    await applyVideoSender(video.rtp, { ...apply, view: { on: false } });
+    expect(video.set).toHaveBeenCalledTimes(1);
+    expect(video.set.mock.calls[0]?.[0].encodings?.[0]?.active).toBe(false);
+    expect(video.track.enabled).toBe(true);
+
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set.mock.calls[1]?.[0].encodings?.[0]).toMatchObject({
+      maxBitrate: 120_000,
+      scaleResolutionDownBy: 4,
+    });
+  });
+
+  it("never disables the shared camera track or the audio sender for a pause", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const mic = { kind: "audio", id: "mic", enabled: true };
+    const videoSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const audioSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const pc = {
+      getSenders: () => [
+        { track: camera, getParameters: () => ({ encodings: [{}] }), setParameters: videoSet },
+        { track: mic, getParameters: () => ({ encodings: [{}] }), setParameters: audioSet },
+      ],
+    } as unknown as RTCPeerConnection;
+    await applyPeerVideoSenders(pc, {
+      profile: "p360",
+      shareProfile: "p720",
+      screenMode: "text",
+      lowData: false,
+      cameraOn: true,
+      view: { on: false },
+    });
+    expect(videoSet.mock.calls[0]?.[0].encodings?.[0]?.active).toBe(false);
+    expect(camera.enabled).toBe(true);
+    expect(audioSet).not.toHaveBeenCalled();
+    expect(mic.enabled).toBe(true);
   });
 });

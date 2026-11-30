@@ -93,6 +93,7 @@ const preview: Preview = {
         createRoute({ getParentRoute: () => rootRoute, path: "tasks", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "drive", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "docs", component: renderStory }),
+        createRoute({ getParentRoute: () => rootRoute, path: "sheets", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "install", component: renderStory }),
         createRoute({ getParentRoute: () => rootRoute, path: "settings", component: renderStory }),
         createRoute({

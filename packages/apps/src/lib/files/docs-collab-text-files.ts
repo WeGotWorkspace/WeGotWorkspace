@@ -12,6 +12,8 @@ export const DOCS_COLLAB_TEXT_EXTENSIONS = new Set([
   "markdown",
   "toml",
   "txt",
+  // Sheets: a spreadsheet room (the `ycsv` collab shape); `.csv` is edited there too.
+  "ycsv",
   "xml",
   "yaml",
   "yml",

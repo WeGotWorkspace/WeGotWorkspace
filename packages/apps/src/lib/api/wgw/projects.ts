@@ -1,4 +1,11 @@
-import { wgwErrorMessageFromBody, wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import {
+  wgwErrorMessageFromBody,
+  wgwFetch,
+  wgwProjectsRead,
+  wgwReadJson,
+  wgwSettingsStateRead,
+} from "@/lib/api/wgw/http";
+import type { AccountRead, SharedAccountRead } from "@/lib/api/wgw/shared-account-read";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
 import type {
   Project,
@@ -21,9 +28,14 @@ export type ProjectTeamsResult = { username: string; teams: ProjectTeam[] };
  * archive, restore and delete for good. Every failure is a `WgwRequestError` with the HTTP status.
  */
 export type ProjectOperations = {
-  list: (opts?: { archived?: boolean }) => Promise<Project[]>;
+  /**
+   * Active Projects come from one read per browser (kept until a write or a push
+   * says otherwise); `state` is the `Project` push state the read answers for.
+   * Archived Projects are read straight from the server.
+   */
+  list: (opts?: { archived?: boolean; state?: string }) => Promise<Project[]>;
   /** The caller and their Teams, with names: the Projects API only carries the Team slug. */
-  listTeams: () => Promise<ProjectTeamsResult>;
+  listTeams: (opts?: { state?: string }) => Promise<ProjectTeamsResult>;
   create: (request: ProjectCreateRequest) => Promise<Project>;
   patch: (id: string, patch: ProjectPatchRequest) => Promise<Project>;
   archive: (id: string) => Promise<Project>;
@@ -57,21 +69,43 @@ function slugOfGroupUri(uri: string): string {
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
-export function createWgwProjectOperations(): ProjectOperations {
-  const project = async (path: string, init: RequestInit, label: string) =>
-    (await readOk(await wgwFetch(path, init), label)) as Project;
+/** The shared answer, or the same `WgwRequestError` a direct read would throw. */
+function sharedJson(result: AccountRead, label: string): unknown {
+  if (!result.ok) {
+    throw new WgwRequestError(`${label} failed (${result.status})`, result.status);
+  }
+  return result.json;
+}
+
+export function createWgwProjectOperations(
+  reads: { projects: SharedAccountRead; settings: SharedAccountRead } = {
+    projects: wgwProjectsRead,
+    settings: wgwSettingsStateRead,
+  },
+): ProjectOperations {
+  // A write changes the Team's Projects: no tab may keep the list it read before.
+  const project = async (path: string, init: RequestInit, label: string) => {
+    const stored = (await readOk(await wgwFetch(path, init), label)) as Project;
+    reads.projects.invalidate();
+    return stored;
+  };
 
   return {
     list: async (opts) => {
-      const path = opts?.archived ? "/projects?archived=1" : "/projects";
-      const body = (await readOk(await wgwFetch(path), `GET ${path}`)) as ProjectListResponse;
-      return body.list;
+      if (opts?.archived) {
+        const path = "/projects?archived=1";
+        return ((await readOk(await wgwFetch(path), `GET ${path}`)) as ProjectListResponse).list;
+      }
+      const result = await (opts?.state
+        ? reads.projects.readForState(opts.state)
+        : reads.projects.read());
+      return (sharedJson(result, "GET /projects") as ProjectListResponse).list;
     },
-    listTeams: async () => {
-      const body = (await readOk(
-        await wgwFetch("/settings/state"),
-        "GET /settings/state",
-      )) as SettingsStateGroups;
+    listTeams: async (opts) => {
+      const result = await (opts?.state
+        ? reads.settings.readForState(opts.state)
+        : reads.settings.read());
+      const body = sharedJson(result, "GET /settings/state") as SettingsStateGroups;
       return {
         username: body.user?.username ?? "",
         teams: (body.groups ?? []).map((group) => ({
@@ -93,6 +127,7 @@ export function createWgwProjectOperations(): ProjectOperations {
         await wgwFetch(`/projects/${encodeURIComponent(id)}`, jsonInit("DELETE")),
         "Delete project",
       );
+      reads.projects.invalidate();
     },
   };
 }

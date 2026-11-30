@@ -11,7 +11,7 @@ import {
   normalizeApiVirtualPath,
   uiPathFromApiPath,
 } from "@/lib/files/drive-path-utils";
-import { resolveCreateMarkdownDialogDefaults } from "@/drive-core/src/drive-create-markdown-dialog-utils";
+import { useDriveNewFileDialog } from "@/drive-core/src/use-drive-new-file-dialog";
 import { driveCreateJumpsToPersonal } from "@/drive-core/src/drive-folder-picker-utils";
 import { driveFileFromEntry, optimisticDriveFolder } from "@/drive-core/src/drive-file-utils";
 import { useDriveBatchActions } from "@/drive-core/src/use-drive-batch-actions";
@@ -24,6 +24,8 @@ import type { DriveUIData } from "@/lib/files/drive-types";
 import type { DriveShellState } from "@/drive-core/src/use-drive-shell";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { joinFileNameForRename, splitFileNameForRename } from "@/lib/files/filename-rename";
+
+export type { DriveNewFileKind } from "@/drive-core/src/use-drive-new-file-dialog";
 
 /**
  * The guest session flag counts too: the workspace mounts with placeholder or
@@ -61,6 +63,8 @@ export type UseDriveMutationsArgs = {
   shell: DriveShellState;
   list: DriveListState;
   onOpenDocsFile?: (apiPath: string) => void;
+  /** Opens the bulk tag dialog from the selection bar (#2402). */
+  requestTagSelected?: () => void;
 };
 
 type ServerListingTarget = Pick<DriveShellState, "setFiles" | "commitView" | "currentUsername"> & {
@@ -106,9 +110,13 @@ function createFolderOnServer(input: {
     });
 }
 
-export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutationsArgs) {
+export function useDriveMutations({
+  shell,
+  list,
+  onOpenDocsFile,
+  requestTagSelected,
+}: UseDriveMutationsArgs) {
   const { show, showError } = useAppToast();
-
   const {
     data,
     labels,
@@ -150,9 +158,6 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     null,
   );
   const [moveDialog, setMoveDialog] = useState<{ ids: string[]; rows: DriveFile[] } | null>(null);
-  const [markdownDialogOpen, setMarkdownDialogOpen] = useState(false);
-  const [markdownDialogSubmitting, setMarkdownDialogSubmitting] = useState(false);
-  const [markdownDialogError, setMarkdownDialogError] = useState<string | null>(null);
   const [dropUploadActive, setDropUploadActive] = useState(false);
   // A guest uploads only through the queue, on a link that allows it (#1715).
   const uploadEnabled = isDriveUploadEnabled(data.user.role, wgwIsGuestSession(), operations);
@@ -353,18 +358,17 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     }
   };
 
-  const createMarkdown = useCallback(() => {
-    if (!onOpenDocsFile || !structureEnabled) return;
-    jumpToPersonalForCreate();
-    setMarkdownDialogError(null);
-    setMarkdownDialogOpen(true);
-  }, [jumpToPersonalForCreate, onOpenDocsFile, structureEnabled]);
-
-  const closeMarkdownDialog = useCallback(() => {
-    if (markdownDialogSubmitting) return;
-    setMarkdownDialogOpen(false);
-    setMarkdownDialogError(null);
-  }, [markdownDialogSubmitting]);
+  const newFile = useDriveNewFileDialog({
+    enabled: Boolean(onOpenDocsFile) && structureEnabled,
+    beforeOpen: jumpToPersonalForCreate,
+    view,
+    files,
+  });
+  const {
+    setOpen: setMarkdownDialogOpen,
+    setSubmitting: setMarkdownDialogSubmitting,
+    setError: setMarkdownDialogError,
+  } = newFile;
 
   const submitCreateMarkdown = useCallback(
     (name: string, destinationPath: string) => {
@@ -432,8 +436,6 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     ],
   );
 
-  const markdownDialogDefaults = resolveCreateMarkdownDialogDefaults(view, files);
-
   useDriveDeleteShortcut({
     selectedIds,
     inTrashView,
@@ -455,6 +457,7 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     batchStar,
     requestDeleteSelected,
     requestMoveSelected,
+    requestTagSelected,
   });
 
   return {
@@ -468,11 +471,12 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     setConfirmDelete,
     moveDialog,
     setMoveDialog,
-    markdownDialogOpen,
-    markdownDialogDefaults,
-    markdownDialogSubmitting,
-    markdownDialogError,
-    closeMarkdownDialog,
+    markdownDialogOpen: newFile.open,
+    markdownDialogDefaults: newFile.defaults,
+    newFileKind: newFile.kind,
+    markdownDialogSubmitting: newFile.submitting,
+    markdownDialogError: newFile.error,
+    closeMarkdownDialog: newFile.close,
     submitCreateMarkdown,
     dropUploadActive,
     setDropUploadActive,
@@ -500,7 +504,8 @@ export function useDriveMutations({ shell, list, onOpenDocsFile }: UseDriveMutat
     uploadAction: upload,
     createFolder,
     submitCreateFolder,
-    createMarkdown,
+    createMarkdown: newFile.createMarkdown,
+    createSpreadsheet: newFile.createSpreadsheet,
     resetRenameDialog,
   };
 }

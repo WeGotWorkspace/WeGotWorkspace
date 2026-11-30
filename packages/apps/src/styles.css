@@ -104,6 +104,17 @@
   color: var(--workspace-foreground);
 }
 
+/*
+ * The format bar as a band (Docs and Sheets below md): full width on the outline wash, no
+ * line under it (the wash is the edge). From md the same bar is a `floating-toolbar` pill.
+ */
+@utility format-bar-band {
+  @apply flex items-center gap-2;
+  background: var(--button-outline-hover-background);
+  padding: 0.375rem 0.5rem;
+  backdrop-filter: blur(8px);
+}
+
 /* Hairline between toolbar groups. */
 @utility floating-toolbar-separator {
   @apply shrink-0 self-center;
@@ -555,16 +566,20 @@
  * - `.input` / `.input__field` / `.textarea` — size-class tokens
  * - `.note-detail-view__title` — title-scale (`--text-4xl`)
  * - `.tag-group__input` — chip scale
- * - `.text-editor-source__input` — shares `--text-editor-source-font-size` with the
+ * - `.source-view__input` — shares `--source-view-font-size` with the
  *   line-number gutter
  * - `.calendar-event-dialog__notes` — the event popover's plain notes, field size tokens
+ * - `.sx-input` / `.sx-bar-input` / `.sx-namebox` — the Sheets grid editor, formula bar
+ *   and name box match the cell text; the grid sets 16px itself under a coarse pointer
  */
 input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not(
     [type="radio"]
   ):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not(
     [type="image"]
-  ):not(.note-detail-view__title):not(.tag-group__input):not(.input):not(.input__field),
-textarea:not(.note-detail-view__title):not(.textarea):not(.text-editor-source__input):not(
+  ):not(.note-detail-view__title):not(.tag-group__input):not(.input):not(.input__field):not(
+    .sx-input
+  ):not(.sx-bar-input):not(.sx-namebox),
+textarea:not(.note-detail-view__title):not(.textarea):not(.source-view__input):not(
     .calendar-event-dialog__notes
   ),
 select {

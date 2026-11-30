@@ -53,7 +53,10 @@ import {
 } from "@/lib/offline/drive/drive-folder-fetch-share";
 import { getDocsSyncRunner } from "@/lib/offline/docs/docs-sync-runner";
 import { notifyDriveRemoteChange } from "@/lib/offline/drive/drive-file-node-push";
-import { createHybridSetTags } from "@/lib/offline/shared/drive-tag-operations";
+import {
+  createHybridSetTags,
+  createHybridSetTagsBulk,
+} from "@/lib/offline/shared/drive-tag-operations";
 import { DRIVE_DOMAIN } from "@/lib/offline/drive/drive-schema";
 import { DOCS_DOMAIN } from "@/lib/offline/docs/docs-schema";
 import type { DriveOutboxPayload } from "@/lib/offline/drive/drive-outbox-flush";
@@ -136,6 +139,23 @@ async function waitsForQueuedDocsCreate(
     if (created.startsWith(`${target}/`)) found = "under";
   }
   return found;
+}
+
+/** `setTags` and `setTagsBulk` of the hybrid Drive operations (#2402). */
+function hybridTagOperations(
+  username: string,
+  live: DriveAPIOperations,
+  flushAfterWrite: () => void,
+): Pick<DriveAPIOperations, "setTags" | "setTagsBulk"> {
+  const notify = () => notifyDriveRemoteChange(username);
+  const setTags = createHybridSetTags(
+    username,
+    live,
+    DRIVE_DOMAIN,
+    notify,
+    () => void flushAfterWrite(),
+  );
+  return { setTags, setTagsBulk: createHybridSetTagsBulk(username, live, setTags, notify) };
 }
 
 function runnerFor(username: string): ConnectivitySyncRunner<DriveOutboxFlushResult> {
@@ -568,13 +588,7 @@ export function createHybridDriveOperations(
       await queueOfflineDriveUploadFiles(username, input);
       return offlineQueuedDriveData(username, cwd);
     },
-    setTags: createHybridSetTags(
-      username,
-      live,
-      DRIVE_DOMAIN,
-      () => notifyDriveRemoteChange(username),
-      () => void runnerFor(username).flushAfterWrite(),
-    ),
+    ...hybridTagOperations(username, live, () => runnerFor(username).flushAfterWrite()),
     ...driveUploadQueueOperations(username),
     downloadFile: async (path, opts) => {
       const normalized = normalizeApiVirtualPath(path);

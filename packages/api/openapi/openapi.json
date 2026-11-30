@@ -4407,6 +4407,50 @@
         "x-wgw-access": "guest"
       }
     },
+    "/auth/fork": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start a separate session for an installed web app from a copied refresh cookie",
+        "description": "iOS and macOS copy the browser's cookies once when a page is added to the Home Screen or Dock. The installed app calls this on its first start instead of /auth/refresh: it gets a new session (refresh token family) and the presented token is not rotated, so the browser keeps its own session. A live token may fork; a rotated token only within the 60 s rotation grace. A refused fork revokes nothing. Reuse of a stolen token in the parent session also ends sessions forked from it.",
+        "responses": {
+          "200": {
+            "description": "Token pair of the new session. The JSON body has no refresh_token; the new session's token is Set-Cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly wgw_refresh cookie of the new session. Same attributes as /auth/refresh.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable refresh cookie. The response expires wgw_refresh.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the wgw_refresh cookie (expired, empty value, same path and SameSite=Strict).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many forks from this client (10 per minute)."
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
     "/auth/refresh": {
       "post": {
         "tags": [
@@ -4780,6 +4824,18 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Wgw-Version-Id": {
+                "description": "Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Wgw-Content-Sha256": {
+                "description": "Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -4787,7 +4843,21 @@
             "description": "`?format=yjs` without `fallback=markdown`: there is no Yjs sidecar. No body and no entity tag."
           },
           "304": {
-            "description": "Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag."
+            "description": "Not modified — this representation still matches `If-None-Match`. A markdown tag does not match a yjs tag.",
+            "headers": {
+              "X-Wgw-Version-Id": {
+                "description": "Version history (Epic #2399): the document's current version, the open head or the newest sealed version when no head is open. The browser keeps it with `X-Wgw-Content-Sha256` as the base for offline checkpoints. Sent once version recording is on (chunk A1); absent for a file that is not versioned.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Wgw-Content-Sha256": {
+                "description": "Version history (Epic #2399): sha256 of the stored text (the markdown) the version holds, also on `?format=yjs` reads. Sent with `X-Wgw-Version-Id`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "description": "A share-link guest: live collaboration is for signed-in users",
@@ -4867,6 +4937,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Wgw-Restored-From",
+            "in": "header",
+            "required": false,
+            "description": "Version history (Epic #2399): this save carries a restore made in the browser, of this `versionId`. The server seals the head before and after the save, so the version recorded with label `restored_from` holds exactly the restore result plus anything merged into this same save. A version of another document is refused with 422 `version_not_in_file`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            }
+          },
+          {
+            "name": "X-Wgw-Editors",
+            "in": "header",
+            "required": false,
+            "description": "Version history (Epic #2399): comma-separated principal ids of the people whose Yjs updates this browser applied since its last save, mapped through awareness. The server keeps only ids with edit access and stores them as `editedBy`, a display hint. The saving principal is always recorded as `savedBy`.",
+            "schema": {
+              "type": "string",
+              "example": "alice,carol"
+            }
+          },
+          {
+            "name": "X-Wgw-Merges-Checkpoint",
+            "in": "header",
+            "required": false,
+            "description": "Version history (Epic #2399): the last version id returned by `POST /files/versions/checkpoints`, sent on the first save after that upload. The server seals the open head first, then records this save as its own sealed version whose merge parent is that checkpoint. When the save is byte-identical to the head it just sealed, the merge link goes on that head; it is never dropped. A version of another document is refused with 422 `version_not_in_file`.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            }
           }
         ],
         "responses": {
@@ -4877,6 +4977,13 @@
                 "description": "Entity tag of the stored Yjs sidecar (sha1 of the sidecar bytes). This is the tag `If-Match` checks. It is not the markdown representation tag.",
                 "schema": {
                   "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionCollabSaveResponse"
                 }
               }
             }
@@ -4912,7 +5019,7 @@
             }
           },
           "409": {
-            "description": "`external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it.",
+            "description": "`external_write` — the stored text changed outside the app since the sidecar was saved, and the request did not name that text in `X-Wgw-External-Write`. Nothing is written. Load the text, let the person choose, then save with its entity tag. Not a sidecar divergence: reloading the sidecar does not resolve it. `epoch_changed` (with incremental saves and epoch compaction, #2446) — the client is not on the current epoch. Nothing is written. Re-read the document, then recompute: a version restore always runs on the current epoch.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4941,8 +5048,492 @@
               }
             }
           },
+          "422": {
+            "description": "`version_not_in_file` — `X-Wgw-Restored-From` or `X-Wgw-Merges-Checkpoint` names a version that does not belong to this document. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "428": {
             "description": "A yjs write over an existing sidecar carried neither If-Match nor If-None-Match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/files/versions": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "List versions of a text file",
+        "description": "Newest `effectiveTime` first; the open head (`sealedAt: null`) is listed first as \"Current\". Runs only while the history panel is open; nothing polls. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "nodeId",
+            "in": "query",
+            "required": true,
+            "description": "FileNode id of the document. History follows this identity across moves, renames, save swaps and replace on exists.",
+            "schema": {
+              "type": "string",
+              "pattern": "^fn-[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor from `nextBefore` of the previous page, on (`effectiveTime`, `versionId`). ULID order is not `effectiveTime` order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size. The server caps it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed `nodeId`, `before` or `limit`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      },
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Save a named version",
+        "description": "Seals the head under the given name and returns that version. A named version is never thinned. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The named version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionDataResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body, or a name that is empty or longer than 200 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/files/versions/checkpoints": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Upload offline checkpoints",
+        "description": "Stores the checkpoints in order as `offline` versions on a branch from `baseVersionId`, after sealing the open head. All or nothing per request. A `checkpointId` already stored for the node returns that version unchanged, so a retry after a lost response is safe. The tip of each batch is kept until the merge save (`X-Wgw-Merges-Checkpoint` on `PUT /files/collaboration`) arrives. A collab save never waits on this upload: when the offline edits were saved first, a later upload names that save in `mergedInto`. Sent once per sync. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionCheckpointUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored version ids, in request order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionCheckpointUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body, script or `blobId`, or a script that does not consume every base line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`base_missing`: `baseVersionId` no longer exists (thinned or adopted away). `base_changed`: its content is not `baseSha256`. Nothing is stored. The body names the current sealed head.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionRebaseError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: the body is over 2 MiB (`CHECKPOINT_MAX_BODY_BYTES`). Refused before the JSON is parsed. Clients send batches of at most 1 MiB and a large checkpoint as `blobId`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing is stored. `checkpoint_mismatch`: a checkpoint's rebuilt content does not match its `sha256`. `too_many_checkpoints`: more than 200 checkpoints (`CHECKPOINT_MAX_PER_REQUEST`). `checkpoint_blob_invalid`: a `blobId` that is not the caller's, is over `MAX_DIFF_BYTES`, or is not UTF-8 text without NUL bytes. `checkpoint_too_large`: applying a script passes `MAX_DIFF_BYTES`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 checkpoint uploads per minute. Honour `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/files/versions/{versionId}": {
+      "patch": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Rename a version",
+        "description": "Sets or clears the version's name. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileVersionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionDataResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed body, or a name that is empty or longer than 200 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/files/versions/{versionId}/content": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Read a version's full text",
+        "description": "The full text of the version. For the open head this is the current file. A rebuilt version is checked against its stored sha256 and never returns wrong text. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` from an earlier read. A sealed version never changes, so a match answers 304.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The text",
+            "headers": {
+              "ETag": {
+                "description": "The sha256 of the content (64 lowercase hex characters), quoted.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: `If-None-Match` matches the content."
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_corrupt`: the stored version does not rebuild to its sha256. No text is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
+      }
+    },
+    "/files/versions/{versionId}/restore": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Restore a version on the server",
+        "description": "For every text file, when no editor is open (the Drive panel, MCP tools, the API). Seals the head as `before_restore`, then writes the version's text through the normal outside-write path and records the result as `restored_from`. For a collab file the next client applies that write as minimal edits (`replaceDocumentWithExternalText`), so offline peers keep their edits. There is no undo step; the `before_restore` version is one click away. An open editor restores in the browser instead and saves with `X-Wgw-Restored-From`. Requires edit access to the document and a signed-in principal (`assertMaySeeHistory`). Viewers and all guest sessions get 404, never 403, so a caller without history access cannot tell whether a file or version exists.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersionRestoreResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed `versionId`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown node or version, or a caller who may not see history. History needs edit access and a signed-in user: viewers and every share-link guest session, edit guests included, get 404 (Epic #2399).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_corrupt`: the version does not rebuild to its sha256. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: over the `wgw-versions-write` limit, per principal: 30 per minute across saving, renaming and restoring versions. Honour `Retry-After`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7251,7 +7842,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Left",
+            "description": "Left, or the peer was already gone (a second leave, or after a timeout)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7272,16 +7863,6 @@
           },
           "403": {
             "description": "Peer not owned by the calling actor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown peer",
             "content": {
               "application/json": {
                 "schema": {
@@ -8055,7 +8636,7 @@
           "Teams"
         ],
         "summary": "List a Team's members",
-        "description": "Members with their team-admin flag, ordered by username. For a team admin of this Team, or an organization admin. Anyone else gets the same 404 as for an unknown Team.",
+        "description": "Members ordered by username. A team admin of this Team or an organization admin gets each member's email and team-admin flag; a plain member of the Team gets username and display name only. Anyone else gets the same 404 as for an unknown Team.",
         "security": [
           {
             "bearerAuth": []

@@ -32,6 +32,9 @@ vi.mock("@/hooks/use-connectivity", () => ({
 
 vi.mock("@/lib/api/wgw/http", () => ({
   wgwLiveApiEnabled: () => true,
+  // The Projects store is built on the shared account reads; this test never reads through them.
+  wgwProjectsRead: {},
+  wgwSettingsStateRead: {},
 }));
 
 vi.mock("@/lib/offline/tasks/tasks-bootstrap-sync", () => ({

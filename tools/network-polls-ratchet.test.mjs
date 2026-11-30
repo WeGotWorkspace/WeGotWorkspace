@@ -29,6 +29,11 @@ const SET_INTERVAL = /\bsetInterval\s*\(/;
 
 /** `file::constant` or `file::setInterval` → why the poll exists. */
 const ALLOWED = {
+  // Storybook only: a scripted peer edits an in-memory Y.Doc; no request leaves the page.
+  "sheets-core/stories/sheet-grid.stories.tsx::setInterval":
+    "Storybook demo peer typing into the in-memory spreadsheet, no network",
+  "sheets-core/stories/sheets-story-scope.tsx::setInterval":
+    "Storybook demo peers typing into the in-memory spreadsheet, no network",
   // Backup polls for push-driven lists: they slow down or stop while push is up.
   "docs-core/src/collab/use-docs-threads-source.ts::DOCS_THREADS_POLL_MS":
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
@@ -150,6 +155,8 @@ const ALLOWED = {
   "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
   "meet-core/src/use-meet-speech-levels.ts::setInterval":
     "no network: audio level sampling",
+  "meet-core/src/use-meet-visible-tiles.ts::setInterval":
+    "no network: re-ranks visible tiles while the grid overflows",
   "meet-core/src/use-peer-stream-presence.ts::setInterval":
     "no network: stream presence check",
   "meet-core/src/use-meet-workspace-shell.tsx::setInterval":

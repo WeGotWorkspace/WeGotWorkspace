@@ -7,7 +7,12 @@ import type { DocsCollabAccess } from "./docs-collab-access";
 import type { DocsCollabWireOperations } from "./docs-collab-wire";
 import type { DocsRtcSession } from "./docs-rtc-session";
 
-export type DocsCollabMeshPeer = { id: string; name: string };
+export type DocsCollabMeshPeer = {
+  id: string;
+  name: string;
+  /** Their username, for the avatar colour they have elsewhere; older clients do not send it. */
+  username?: string;
+};
 
 export type DocsCollabPeerLinkState =
   "connected" | "connecting" | "failed" | "disconnected" | "closed";
@@ -78,7 +83,7 @@ export type DocsCollabUrls = {
    * with no editor schema (Tasks). The session asks the shape for the seed,
    * emptiness, save body and re-read. Without it the Docs/Notes shape applies.
    */
-  documentShape?: "text-fields";
+  documentShape?: "text-fields" | (string & {});
   /** The title a text-fields document seeds with offline, before the server answers. */
   seedTitle?: string;
   /**
@@ -128,11 +133,13 @@ export type DocsCollabSession = {
   ydoc: Y.Doc;
   awareness: awarenessProtocol.Awareness;
   /** Caret label and colour for peers (awareness only, never stored in the document). */
-  user: { name: string; color: string };
+  user: { name: string; color: string; username?: string };
 };
 
 export type UseDocsCollabOptions = {
   userName: string;
+  /** Sent to peers with the name, so their avatar of you has your usual colour. */
+  username?: string;
   autoJoin?: boolean;
   urls?: DocsCollabUrls;
   wire?: DocsCollabWireOperations;

@@ -1,5 +1,5 @@
 import type { ChatAuthorPresenceMap } from "@/lib/models/chat-types";
-export { authorPresenceFromRoster } from "@/presence-core/src/use-author-presence";
+export { authorPresenceFromRoster } from "@/lib/presence/author-presence";
 
 /**
  * Live roster first, fixture/demo map last so Storybook `authorPresence` still

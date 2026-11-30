@@ -1,6 +1,6 @@
 import type { Task } from "@/lib/models/tasks-types";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
-import { useAuthorPresence } from "@/presence-core/src/use-author-presence";
+import { useAuthorPresence } from "@/lib/presence/author-presence";
 import { ThreadPanel } from "@/thread-ui/src/thread-panel";
 import { useTaskThread } from "@/tasks-core/src/tasks-thread-adapter";
 

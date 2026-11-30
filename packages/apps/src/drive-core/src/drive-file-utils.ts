@@ -94,6 +94,7 @@ export function driveFileFromEntry(
     location,
     mayShare: entry.myRights?.mayShare,
     mayManageStructure: entry.myRights?.mayManageStructure,
+    mayEditContent: entry.myRights?.mayEditContent,
     ...driveShareFlagsFromListing(entry),
     ...(upload ? { upload } : {}),
   };
@@ -198,15 +199,18 @@ export function driveFileFromSharedWithMeEntry(
 }
 
 /** Pick a unique `Untitled.md` name against existing file titles in the current listing. */
-export function suggestNewMarkdownFileName(files: readonly DriveFile[]): string {
+export function suggestNewMarkdownFileName(
+  files: readonly DriveFile[],
+  extension: string = "md",
+): string {
   const taken = new Set(
     files.filter((file) => file.kind !== "folder").map((file) => file.title.trim().toLowerCase()),
   );
   const base = "Untitled";
-  let candidate = `${base}.md`;
+  let candidate = `${base}.${extension}`;
   let index = 2;
   while (taken.has(candidate.toLowerCase())) {
-    candidate = `${base} ${index}.md`;
+    candidate = `${base} ${index}.${extension}`;
     index += 1;
   }
   return candidate;

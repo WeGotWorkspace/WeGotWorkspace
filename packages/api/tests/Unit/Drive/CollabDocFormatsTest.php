@@ -18,6 +18,14 @@ final class CollabDocFormatsTest extends TestCase
         $this->assertSame('markdown', $formats->docTypeForPath('/users/bob/plan.md'));
     }
 
+    public function test_spreadsheets_are_collab_docs(): void
+    {
+        $formats = new CollabDocFormats;
+
+        $this->assertSame('spreadsheet', $formats->docTypeForPath('/users/bob/Budget.ycsv'));
+        $this->assertSame('spreadsheet', $formats->docTypeForPath('/groups/finance/Expenses.CSV'));
+    }
+
     public function test_non_markdown_paths_are_not_collab_docs(): void
     {
         $formats = new CollabDocFormats;

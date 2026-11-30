@@ -55,6 +55,7 @@ const ContactsApp = lazyRouteComponent(
   "ContactsApp",
 );
 const DocsApp = lazyRouteComponent(() => import("@/docs-core/src/docs-app"), "DocsApp");
+const SheetsApp = lazyRouteComponent(() => import("@/sheets-core/src/sheets-app"), "SheetsApp");
 const DriveApp = lazyRouteComponent(
   () => import("@/docs-core/src/drive-app-with-docs"),
   "DriveAppWithDocs",
@@ -86,6 +87,7 @@ export type WeGotWorkspaceMockRoutes = Record<
   | "notes"
   | "drive"
   | "docs"
+  | "sheets"
   | "settings"
   | "meet"
   | "admin"
@@ -105,6 +107,7 @@ const loginPwaHead = () =>
 const notesPwaHead = () => createWorkspacePwaHead("notes");
 const drivePwaHead = () => createWorkspacePwaHead("drive");
 const docsPwaHead = () => createWorkspacePwaHead("docs");
+const sheetsPwaHead = () => createWorkspacePwaHead("sheets");
 const settingsPwaHead = () => createWorkspacePwaHead("settings");
 const meetPwaHead = () => createWorkspacePwaHead("meet");
 const meetGuestPwaHead = () =>
@@ -322,6 +325,14 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     head: docsPwaHead,
     validateSearch: validateDocsRouteSearch,
     component: isLive ? withWeGotWorkspaceAuth(DocsApp) : mock.docs,
+  });
+
+  const sheetsRoute = createRoute({
+    getParentRoute: () => wegotworkspaceRootRoute,
+    path: "/sheets",
+    head: sheetsPwaHead,
+    validateSearch: validateDocsRouteSearch,
+    component: isLive ? withWeGotWorkspaceAuth(SheetsApp) : mock.sheets,
   });
 
   const settingsRoute = createRoute({
@@ -650,6 +661,7 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
     notesNotebookNoteRoute,
     driveRoute,
     docsRoute,
+    sheetsRoute,
     settingsRoute,
     settingsSectionRoute,
     meetRoute.addChildren([

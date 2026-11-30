@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pencil, Star, StarOff, Trash2 } from "lucide-react";
 import { runQueuedBatchAction } from "@/hooks/use-batch-actions";
-import { settleAll, useQueuedMutation } from "@/hooks/use-queued-mutation";
+import { settleAll, useQueuedMutation, type CompletedWriteKeys } from "@/hooks/use-queued-mutation";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { DRIVE_DELETE_NEEDS_CONNECTION } from "@/lib/offline/drive/drive-hybrid-operations";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
@@ -80,6 +80,19 @@ function permanentDeleteNeedsConnection(
   if (!state.permanent || !offlineUsername || getConnectivitySnapshot()) return false;
   showError(DRIVE_DELETE_NEEDS_CONNECTION);
   return true;
+}
+
+async function revertStars(
+  operations: DriveAPIOperations,
+  paths: string[],
+  starred: boolean,
+  completedKeys: CompletedWriteKeys,
+) {
+  await Promise.all(
+    paths
+      .filter((path) => !completedKeys || completedKeys.has(path))
+      .map((path) => operations.setStar({ path, starred })),
+  );
 }
 
 export function useDocsHomeActions({
@@ -451,13 +464,7 @@ export function useDocsHomeActions({
             }),
           );
         },
-        revert: async (completedKeys) => {
-          await Promise.all(
-            starChanges
-              .filter((path) => !completedKeys || completedKeys.has(path))
-              .map((path) => operations.setStar({ path, starred: !nextValue })),
-          );
-        },
+        revert: (completedKeys) => revertStars(operations, starChanges, !nextValue, completedKeys),
         rollback: () => setStarredPaths(previousPaths),
         undoToastMessage: "Star changes undone.",
       });
@@ -472,6 +479,7 @@ export function useDocsHomeActions({
     fileById,
     hiddenFileIds,
     undoLatest,
+    queueMutation,
     onStar,
     onDownload,
     onRename,
