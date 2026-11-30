@@ -83,6 +83,8 @@ export async function setFileNodesTags(
         collect(chunk, partial?.updated);
         throw new TagBatchPartialError(result, error);
       }
+      // An earlier chunk landed: report it, so the caller can take exactly those back.
+      if (result.size > 0) throw new TagBatchPartialError(result, error);
       throw error;
     }
   }
