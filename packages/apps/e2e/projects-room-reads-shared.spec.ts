@@ -1,7 +1,8 @@
 // One /projects read and one room configuration read per browser (live app, Epic #2284).
 // A fresh browser opens five apps at once. The Project list and the RTC settings of the
 // presence rooms are the same answer for all of them, so the server hears each once, not once
-// per app. (/settings/state may be read once more for the first push state.) A Project created elsewhere is read once by all open tabs together,
+// per app. (/settings/state may be read once more for the first push state.)
+// A Project created elsewhere is read once by all open tabs together,
 // and every tab shows it.
 import { expect, test, type Page, type Request } from "./helpers/live-test";
 import { api, openUser, OWNER } from "./helpers/live-matrix";
