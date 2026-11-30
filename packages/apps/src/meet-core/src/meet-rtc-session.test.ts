@@ -5,6 +5,8 @@ import { toSessionDescriptionPayload } from "@/lib/rtc/session/sdp";
 import type { RtcSettings } from "@/lib/rtc/types";
 
 const meshOptions = vi.hoisted(() => [] as CreateRtcSessionOptions[]);
+/** When set, the next session gets this stub mesh instead of a real one. */
+const meshStub = vi.hoisted(() => ({ current: null as null | (() => unknown) }));
 
 vi.mock("@/lib/rtc/session/create-rtc-session", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/rtc/session/create-rtc-session")>();
@@ -12,6 +14,7 @@ vi.mock("@/lib/rtc/session/create-rtc-session", async (importOriginal) => {
     ...actual,
     createRtcSession: (options: CreateRtcSessionOptions) => {
       meshOptions.push(options);
+      if (meshStub.current) return meshStub.current() as never;
       return actual.createRtcSession(options);
     },
   };
@@ -98,5 +101,123 @@ describe("MeetRtcSession SDP wiring", () => {
     ).toBe(true);
 
     await session.leave();
+  });
+});
+
+describe("MeetRtcSession view hints", () => {
+  function videoPc() {
+    const track = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const setParameters = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const rtp = { track, getParameters: () => ({ encodings: [{}] }), setParameters };
+    const pc = {
+      iceConnectionState: "connected" as RTCIceConnectionState,
+      getStats: vi.fn(async () => new Map()),
+      getSenders: () => [rtp],
+      createOffer: vi.fn(),
+    } as unknown as RTCPeerConnection;
+    return { pc, setParameters };
+  }
+
+  it("stores a view hint under the remote id of the connection it arrived on", async () => {
+    const ada = videoPc();
+    const bob = videoPc();
+    const current: Record<string, RTCPeerConnection> = { ada: ada.pc, bob: bob.pc };
+    meshStub.current = () => ({
+      join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+      getPeerIds: () => Object.keys(current),
+      getPeerConnection: (id: string) => current[id] ?? null,
+      getMyId: () => "me",
+      sendJsonTo: vi.fn(),
+      leave: vi.fn(async () => {}),
+      sendByeToAll: vi.fn(async () => {}),
+    });
+    const onMeetData = vi.fn();
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      getLocalStream: () => null,
+      onMeetData,
+    });
+    await session.join({ room: "room", peerId: "me", name: "Me" });
+    const options = meshOptions.at(-1);
+    const frame = JSON.stringify({ t: "view", v: 1, on: true, w: 121, h: 76, dpr: 2 });
+
+    // A view frame from Ada's connection changes only Ada's link and never reaches chat.
+    options?.onMeetData?.("ada", frame, ada.pc);
+    await vi.waitFor(() =>
+      expect(ada.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(120_000),
+    );
+    expect(bob.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(500_000);
+    expect(onMeetData).not.toHaveBeenCalled();
+
+    // A frame that names Bob in its payload is still Ada's: the connection decides.
+    options?.onMeetData?.(
+      "ada",
+      JSON.stringify({ ...JSON.parse(frame), from: "bob", w: 1280, h: 720 }),
+      ada.pc,
+    );
+    await vi.waitFor(() =>
+      expect(ada.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(500_000),
+    );
+    expect(bob.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(500_000);
+
+    // Chat still goes to the caller.
+    const chat = JSON.stringify({ t: "chat", id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", text: "hi", ts: 1 });
+    options?.onMeetData?.("bob", chat, bob.pc);
+    expect(onMeetData).toHaveBeenCalledWith("bob", chat);
+
+    // Bob leaves: the hint is gone and a new link for Bob starts from today's profile.
+    options?.onMeetData?.("bob", frame, bob.pc);
+    await vi.waitFor(() =>
+      expect(bob.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(120_000),
+    );
+    // Bob leaves and the mesh still lists the same connection: the entry itself is gone.
+    options?.onPeerRemoved?.("bob", "Bob", "bye");
+    session.setEncodingPrefs({});
+    await vi.waitFor(() =>
+      expect(bob.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(500_000),
+    );
+
+    meshStub.current = null;
+    await session.leave();
+  });
+
+  it("applies a burst of view frames at most four times a second per link", async () => {
+    vi.useFakeTimers();
+    try {
+      const ada = videoPc();
+      meshStub.current = () => ({
+        join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+        getPeerIds: () => ["ada"],
+        getPeerConnection: () => ada.pc,
+        getMyId: () => "me",
+        sendJsonTo: vi.fn(),
+        leave: vi.fn(async () => {}),
+        sendByeToAll: vi.fn(async () => {}),
+      });
+      const session = new MeetRtcSession({ rtcSettings: RTC_SETTINGS, getLocalStream: () => null });
+      await session.join({ room: "room", peerId: "me", name: "Me" });
+      await vi.advanceTimersByTimeAsync(10);
+      const before = ada.setParameters.mock.calls.length;
+      const options = meshOptions.at(-1);
+      for (let i = 0; i < 40; i += 1) {
+        const w = 100 + i * 20;
+        options?.onMeetData?.(
+          "ada",
+          JSON.stringify({ t: "view", v: 1, on: true, w, h: Math.round((w * 9) / 16), dpr: 1 }),
+          ada.pc,
+        );
+        await vi.advanceTimersByTimeAsync(25);
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      const applies = ada.setParameters.mock.calls.length - before;
+      // 40 frames over one second: at most four applies, plus the trailing one.
+      expect(applies).toBeLessThanOrEqual(5);
+      // The last frame wins (880 × 495 → the 540 rung under a 720 ceiling).
+      expect(ada.setParameters.mock.calls.at(-1)?.[0].encodings?.[0]?.maxBitrate).toBe(800_000);
+      meshStub.current = null;
+      await session.leave();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

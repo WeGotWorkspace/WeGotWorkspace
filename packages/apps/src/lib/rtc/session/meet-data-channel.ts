@@ -15,7 +15,7 @@ export const MEET_DATA_CHANNEL_INIT: RTCDataChannelInit = {
   ordered: true,
 };
 
-/** Reserved for larger calls (#580). They are ignored, not handled. */
+/** Reserved for larger calls (#580). They are ignored, not handled. `view` is not one of them. */
 const IGNORED_MEET_DC_TYPES = new Set(["vad", "caps", "rank", "sig"]);
 
 /** Same alphabet the room echo accepts, so the channel ULID fits either path. */
@@ -56,6 +56,82 @@ export function isMeetDcPoke(raw: string): boolean {
 }
 
 /**
+ * How the receiver shows the sender it sends this frame to (#2463). One frame
+ * describes one sender: the connection it travels on. `w` and `h` are CSS
+ * pixels; they are read only when `on` is true.
+ */
+export type MeetDcView =
+  { on: false } | { on: true; w: number; h: number; dpr: number; feat: boolean };
+
+export const MEET_DC_VIEW_TYPE = "view";
+
+/** A longer frame is dropped before `JSON.parse`. */
+export const MEET_DC_VIEW_MAX_BYTES = 256;
+
+export const MEET_DC_VIEW_SIZE_MAX = 8192;
+export const MEET_DC_VIEW_DPR_MIN = 0.5;
+export const MEET_DC_VIEW_DPR_MAX = 4;
+
+export type MeetDcViewFrame = { t: "view"; v: 1; on: boolean } & Partial<{
+  w: number;
+  h: number;
+  dpr: number;
+  feat: boolean;
+}>;
+
+export function meetDcViewFrame(view: MeetDcView): MeetDcViewFrame {
+  if (!view.on) return { t: MEET_DC_VIEW_TYPE, v: 1, on: false };
+  return {
+    t: MEET_DC_VIEW_TYPE,
+    v: 1,
+    on: true,
+    w: view.w,
+    h: view.h,
+    dpr: view.dpr,
+    feat: view.feat,
+  };
+}
+
+function isViewSize(value: unknown): value is number {
+  return (
+    Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MEET_DC_VIEW_SIZE_MAX
+  );
+}
+
+function isViewDpr(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= MEET_DC_VIEW_DPR_MIN &&
+    value <= MEET_DC_VIEW_DPR_MAX
+  );
+}
+
+/**
+ * Parse a `view` frame. Like chat, the sender is the connection the bytes
+ * arrived on: no peer field is read. Anything invalid returns null, and the
+ * caller keeps the last valid hint for that connection.
+ */
+export function parseMeetDcView(raw: string): MeetDcView | null {
+  if (raw.length > MEET_DC_VIEW_MAX_BYTES) return null;
+  if (new TextEncoder().encode(raw).length > MEET_DC_VIEW_MAX_BYTES) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (record.t !== MEET_DC_VIEW_TYPE || record.v !== 1) return null;
+  if (record.on === false) return { on: false };
+  if (record.on !== true) return null;
+  if (!isViewSize(record.w) || !isViewSize(record.h) || !isViewDpr(record.dpr)) return null;
+  if (record.feat !== undefined && typeof record.feat !== "boolean") return null;
+  return { on: true, w: record.w, h: record.h, dpr: record.dpr, feat: record.feat === true };
+}
+
+/**
  * Parse one data-channel payload. The sender is the connection the bytes
  * arrived on — a `from` or `name` field in the JSON is never returned.
  * Unknown types, including `vad`, `caps`, `rank`, and `sig`, are ignored.
@@ -77,14 +153,20 @@ export function parseMeetDcMessage(raw: string): MeetDcChat | null {
   return { id: record.id, text: record.text, ts: record.ts };
 }
 
-/** Both the offerer and the answerer call this while the peer connection is built. */
+/**
+ * Both the offerer and the answerer call this while the peer connection is
+ * built. `onOpen` fires once the channel can carry frames (also after a
+ * reconnect, which builds a new channel), so a receiver can send its view.
+ */
 export function openMeetDataChannel(
   pc: RTCPeerConnection,
   onText: (data: string) => void,
+  onOpen?: () => void,
 ): RTCDataChannel {
   const channel = pc.createDataChannel(MEET_DATA_CHANNEL_LABEL, MEET_DATA_CHANNEL_INIT);
   const reassembler = new FrameReassembler();
   channel.binaryType = "arraybuffer";
+  if (onOpen) channel.onopen = () => onOpen();
   channel.onmessage = (event) => {
     const decoded = ingestDataChannelData(reassembler, MEET_DATA_CHANNEL_LABEL, event.data);
     if (!decoded) return;

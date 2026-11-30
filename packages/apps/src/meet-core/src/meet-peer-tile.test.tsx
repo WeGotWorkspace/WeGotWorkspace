@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { MeetPeerTile } from "@/meet-core/src/meet-peer-tile";
+import { meetViewRegistry } from "@/meet-core/src/meet-view-registry";
 
 const toastApi = {
   show: vi.fn(),
@@ -170,5 +171,54 @@ describe("MeetPeerTile mute", () => {
     expect(mark.closest(".meet-peer-tile__fill")).not.toBeNull();
     expect(mark.closest(".sr-only")).toBeNull();
     expect(document.querySelector(".meet-peer-tile__display-name")).toBeNull();
+  });
+});
+
+describe("MeetPeerTile view report", () => {
+  function audioOnlyStream(): MediaStream {
+    const track = {
+      kind: "audio",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+    return {
+      getTracks: () => [track],
+      getVideoTracks: () => [],
+      getAudioTracks: () => [track],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as MediaStream;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  });
+
+  it("registers a remote tile that mounts playback, before any frame arrives", () => {
+    const register = vi.spyOn(meetViewRegistry, "register");
+    const { unmount } = renderTile({
+      name: "Ada",
+      remoteId: "ada",
+      stream: audioOnlyStream(),
+      disclosedMedia: { camera: false, mic: true },
+    });
+    expect(register).toHaveBeenCalledWith("ada", { featured: false });
+    const entry = register.mock.results[0]?.value as { unregister: () => void };
+    const unregister = vi.spyOn(entry, "unregister");
+    unmount();
+    expect(unregister).toHaveBeenCalled();
+    register.mockRestore();
+  });
+
+  it("registers no view for the filmstrip copy, the self tile or a tile without playback", () => {
+    const register = vi.spyOn(meetViewRegistry, "register");
+    renderTile({ name: "Ada", remoteId: "ada", stream: audioOnlyStream(), omitPlayback: true });
+    renderTile({ name: "You", self: true, stream: audioOnlyStream() });
+    renderTile({ name: "Bob", remoteId: "bob", stream: null });
+    expect(register).not.toHaveBeenCalled();
+    register.mockRestore();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Pin } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -8,6 +8,7 @@ import { MeetStreamVideo } from "@/meet-core/src/meet-stream-video";
 import { Tag } from "@/tag/src/tag";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { usePeerStreamPresence } from "@/meet-core/src/use-peer-stream-presence";
+import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
 import { cn } from "@/lib/utils";
 
 type MeetPeerTileProps = {
@@ -53,6 +54,12 @@ type MeetPeerTileProps = {
    * `stream` for the mic indicator; the featured tile owns playback.
    */
   omitPlayback?: boolean;
+  /**
+   * The remote peer this tile shows. While the tile plays that peer's stream
+   * it tells them its size, so they send video that fits (#2463). Absent on
+   * the self tile.
+   */
+  remoteId?: string;
 };
 
 export function MeetPeerTile({
@@ -74,6 +81,7 @@ export function MeetPeerTile({
   muted,
   hideVideo = false,
   omitPlayback = false,
+  remoteId,
 }: MeetPeerTileProps) {
   const toast = useAppToast();
   const [uncontrolledPinned, setUncontrolledPinned] = useState(false);
@@ -111,6 +119,11 @@ export function MeetPeerTile({
   const showAvatarFill = !showRemoteVideo || !remoteVideoOk;
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
+  // A layout fact, not a media fact: report the tile while it mounts playback,
+  // whether or not frames arrive, so a paused link can always resume.
+  const tileRef = useRef<HTMLDivElement | null>(null);
+  const reportsView = !self && playbackStream !== null && !omitPlayback;
+  useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, { featured: false });
   const playbackMuted = muted ?? isSelfMute;
   const canForceMute = !isSelfMute && typeof onMuteParticipant === "function";
   const canToggleMute = isSelfMute || canForceMute;
@@ -146,6 +159,7 @@ export function MeetPeerTile({
 
   return (
     <div
+      ref={tileRef}
       className={cn(
         "meet-peer-tile",
         compact && "meet-peer-tile--compact",

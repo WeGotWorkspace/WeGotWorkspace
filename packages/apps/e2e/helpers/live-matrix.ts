@@ -95,16 +95,29 @@ export async function api(
 
 export type Tab = Page & { tag: string; user: string; cdp?: CDPSession };
 
-/** One isolated browser context (own IndexedDB) signed in as `user`. */
-export async function openUser(browser: Browser, user: string): Promise<BrowserContext> {
+/**
+ * One isolated browser context (own IndexedDB) signed in as `user`. `baseURL`
+ * points it at another app build on the same API (a mixed-version call).
+ */
+export async function openUser(
+  browser: Browser,
+  user: string,
+  options: {
+    baseURL?: string;
+    viewport?: { width: number; height: number };
+    deviceScaleFactor?: number;
+  } = {},
+): Promise<BrowserContext> {
   const { accessToken, refreshCookie } = await login(user);
+  const baseURL = options.baseURL ?? APP;
   const context = await browser.newContext({
-    baseURL: APP,
+    baseURL,
     storageState: { cookies: [], origins: [] },
-    viewport: { width: 1400, height: 900 },
+    viewport: options.viewport ?? { width: 1400, height: 900 },
+    deviceScaleFactor: options.deviceScaleFactor,
   });
   if (refreshCookie) {
-    const app = new URL(APP);
+    const app = new URL(baseURL);
     await context.addCookies([
       {
         name: "wgw_refresh",
