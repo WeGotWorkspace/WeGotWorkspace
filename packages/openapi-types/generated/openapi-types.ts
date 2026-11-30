@@ -15436,6 +15436,8 @@ export interface components {
             resources: components["schemas"]["ProjectResources"];
         };
         ProjectListResponse: {
+            /** @description The Project push state this list was read for; absent for the archived list. */
+            state?: string;
             list: components["schemas"]["Project"][];
         };
         ProjectCreateRequest: {

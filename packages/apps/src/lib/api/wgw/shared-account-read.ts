@@ -44,6 +44,11 @@ export type SharedAccountReadOptions = {
    * read is then only shared while in flight, never kept.
    */
   identity: () => string | null;
+  /**
+   * The push state a kept answer reflects, when the answer names it (`GET /projects` does).
+   * Lets the first read of a start serve the first push state instead of a second read.
+   */
+  stateOf?: (json: Record<string, unknown>) => string | null;
   maxAgeMs?: number;
   now?: () => number;
 };
@@ -112,7 +117,7 @@ export function createSharedAccountRead(options: SharedAccountReadOptions): Shar
     state: string | null = null,
   ): entry is Stored => {
     if (!entry || identity === null || entry.identity !== identity) return false;
-    if (state !== null) return entry.state === state;
+    if (state !== null) return entry.state === state || options.stateOf?.(entry.json) === state;
     return now() - entry.at < maxAge;
   };
 
@@ -273,7 +278,7 @@ export type AccountReads = {
   me: SharedAccountRead;
   /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
   projects: SharedAccountRead;
-  /** Every read ask the server again (sign-out, or a change the client cannot see). */
+  /** Every read asks the server again (sign-out, or a change the client cannot see). */
   invalidateAll: () => void;
   resetForTests: () => void;
 };
@@ -304,6 +309,7 @@ export function createAccountReads(deps: {
     name: "projects",
     load: load("/projects"),
     identity: deps.identity,
+    stateOf: (json) => (typeof json.state === "string" ? json.state : null),
   });
   return {
     settings,

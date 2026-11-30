@@ -10,12 +10,14 @@ function make(options: {
   identity?: () => string | null;
   now?: () => number;
   name?: string;
+  stateOf?: (json: Record<string, unknown>) => string | null;
 }) {
   return createSharedAccountRead({
     name: options.name ?? "t",
     load: options.load,
     identity: options.identity ?? (() => "alice"),
     now: options.now,
+    stateOf: options.stateOf,
   });
 }
 
@@ -185,6 +187,22 @@ describe("createSharedAccountRead", () => {
       const shared = make({ load, name: "state-plain" });
       await shared.read();
       expect(await shared.readForState("S1")).toEqual(ok({ n: 2 }));
+    });
+
+    it("takes a plain read that names the push state as the answer to it", async () => {
+      const load = vi
+        .fn<() => Promise<AccountRead>>()
+        .mockResolvedValueOnce(ok({ state: "S1", n: 1 }))
+        .mockResolvedValueOnce(ok({ state: "S2", n: 2 }));
+      const shared = make({
+        load,
+        name: "state-named",
+        stateOf: (json) => (typeof json.state === "string" ? json.state : null),
+      });
+      await shared.read();
+      expect(await shared.readForState("S1")).toEqual(ok({ state: "S1", n: 1 }));
+      expect(await shared.readForState("S2")).toEqual(ok({ state: "S2", n: 2 }));
+      expect(load).toHaveBeenCalledTimes(2);
     });
 
     it("a write drops the answer of a state, in this page and the next one", async () => {
