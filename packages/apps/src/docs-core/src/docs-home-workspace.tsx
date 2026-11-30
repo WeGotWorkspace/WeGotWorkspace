@@ -35,6 +35,7 @@ import {
 import { DocsHomePane } from "@/docs-core/src/docs-home-pane";
 import { DocsHomeModals } from "@/docs-core/src/docs-home-modals";
 import { TagEditDialog } from "@/tag/src/tag-edit-dialog";
+import { useTagOverrides } from "@/docs-core/src/use-tag-overrides";
 import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
 import { driveBulkTagDialogLabels, driveTagDialogLabels } from "@/drive-core/src/drive-tag-labels";
 import { DocsHomeSidebar } from "@/docs-core/src/docs-home-sidebar";
@@ -201,7 +202,8 @@ export function DocsHomeWorkspace({
     shareOperations,
     kind,
   });
-  const files = listing.files;
+  const tagOverrides = useTagOverrides(listing.files);
+  const files = tagOverrides.files;
   const reload = listing.reload;
 
   const { offlineAvailableIds, offlinePendingSyncIds, refresh } = useDocsHomeOfflineAvailability(
@@ -410,6 +412,7 @@ export function DocsHomeWorkspace({
     operations: paneOperations,
     files,
     inTrash: isTrashView,
+    overrides: tagOverrides,
   });
 
   const importWordFile = useImportWordFile({

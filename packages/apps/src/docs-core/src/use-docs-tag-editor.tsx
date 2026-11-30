@@ -4,6 +4,7 @@ import { useAppToast } from "@/hooks/use-app-toast";
 import type { DriveFileMenuAction } from "@/drive-core/src/drive-file-actions";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import { mayWriteTags } from "@/drive-core/src/use-drive-tags";
+import { tagsAfterDelta } from "@/lib/tags/tag-delta";
 import { bulkTagSelection } from "@/lib/tags/bulk-tag-selection";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
@@ -14,6 +15,11 @@ type UseDocsTagEditorArgs = {
   /** The rows on screen: the dialog reads its item's tags from here, so chips follow each write. */
   files: readonly DriveFile[];
   inTrash: boolean;
+  /** Tags shown at once while the list re-reads (see {@link useTagOverrides}). */
+  overrides?: {
+    set: (entries: ReadonlyMap<string, readonly string[]>) => void;
+    clear: (ids: readonly string[]) => void;
+  };
 };
 
 /**
@@ -21,7 +27,7 @@ type UseDocsTagEditorArgs = {
  * (#2402). The write goes through Drive's operations (online or queued offline); the list
  * re-reads the file tree, so the chips in the row and the dialog follow.
  */
-export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEditorArgs) {
+export function useDocsTagEditor({ operations, files, inTrash, overrides }: UseDocsTagEditorArgs) {
   const { showError } = useAppToast();
   const [openId, setOpenId] = useState<string | null>(null);
   const setTags = operations?.setTags;
@@ -56,11 +62,16 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
   const write = useCallback(
     (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
       if (!file?.apiPath || !setTags) return;
+      const id = file.id;
+      overrides?.set(new Map([[id, tagsAfterDelta(file.tags, delta)]]));
       void setTags({ path: normalizeApiVirtualPath(file.apiPath), ...delta }).catch(
-        (error: unknown) => showError(error instanceof Error ? error.message : String(error)),
+        (error: unknown) => {
+          overrides?.clear([id]);
+          showError(error instanceof Error ? error.message : String(error));
+        },
       );
     },
-    [file, setTags, showError],
+    [file, overrides, setTags, showError],
   );
 
   // Bulk (#2402): the selection bar's Tag action. Each edit is written to every item the
@@ -78,6 +89,12 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
     async (delta: { tagsAdd?: string[]; tagsRemove?: string[] }) => {
       if (!setTags) return;
       const targets = bulk.writable.filter((row) => row.apiPath);
+      // The chips follow the click; a failed write takes its items' override back.
+      overrides?.set(new Map(targets.map((row) => [row.id, tagsAfterDelta(row.tags, delta)])));
+      const failed = (ids: readonly string[], error: unknown) => {
+        overrides?.clear(ids);
+        showError(error instanceof Error ? error.message : String(error));
+      };
       if (setTagsBulk && targets.length > 1) {
         // One request for the whole selection, not one per item.
         try {
@@ -89,20 +106,22 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
             ...delta,
           });
         } catch (error) {
-          showError(error instanceof Error ? error.message : String(error));
+          failed(
+            targets.map((row) => row.id),
+            error,
+          );
         }
         return;
       }
-      for (const row of bulk.writable) {
-        if (!row.apiPath) continue;
+      for (const row of targets) {
         try {
-          await setTags({ path: normalizeApiVirtualPath(row.apiPath), ...delta });
+          await setTags({ path: normalizeApiVirtualPath(row.apiPath ?? ""), ...delta });
         } catch (error) {
-          showError(error instanceof Error ? error.message : String(error));
+          failed([row.id], error);
         }
       }
     },
-    [bulk.writable, setTags, setTagsBulk, showError],
+    [bulk.writable, overrides, setTags, setTagsBulk, showError],
   );
 
   const suggestions = useMemo(
