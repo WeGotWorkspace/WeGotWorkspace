@@ -65,6 +65,27 @@ function tapPeerConnections(): void {
   Tapped.prototype = Native.prototype;
   Object.setPrototypeOf(Tapped, Native);
   window.RTCPeerConnection = Tapped;
+  // Every view hint this tab sends, with the time it left.
+  const views: unknown[] = [];
+  (window as unknown as { __views: unknown[] }).__views = views;
+  const send = RTCDataChannel.prototype.send;
+  RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+    const text =
+      typeof data === "string"
+        ? data
+        : ArrayBuffer.isView(data) || (data as unknown) instanceof ArrayBuffer
+          ? new TextDecoder().decode(data as ArrayBuffer)
+          : "";
+    if (text.includes('"t":"view"')) {
+      views.push({ at: Math.round(performance.now()), frame: text });
+    }
+    return send.call(this, data);
+  };
+}
+
+/** The view hints a tab has sent so far. */
+export async function sentViews(page: Page): Promise<unknown[]> {
+  return page.evaluate(() => (window as unknown as { __views?: unknown[] }).__views ?? []);
 }
 
 export type CallTab = { user: string; page: Page; context: BrowserContext };
@@ -227,4 +248,62 @@ export async function startCall(tabs: readonly CallTab[]): Promise<void> {
   if (!first) return;
   await clickCallButton(first, "Meet");
   for (const tab of rest) await clickCallButton(tab, "Join");
+}
+
+/** Inbound audio bytes over every live connection on this tab. */
+export async function inboundAudioBytes(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    let bytes = 0;
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type === "inbound-rtp" && r.kind === "audio") bytes += Number(r.bytesReceived ?? 0);
+      });
+    }
+    return bytes;
+  });
+}
+
+/**
+ * Hide or show a call tab. Chromium under Playwright never reports a page as
+ * hidden: not with another tab in front, not with its window minimized, not
+ * headed. So the page's visibility state is set here and the event the
+ * browser would fire is dispatched; everything after that is the real code.
+ */
+export async function setTabHidden(tab: CallTab, hidden: boolean): Promise<void> {
+  await tab.page.evaluate((value) => {
+    const state = value ? "hidden" : "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+export async function visibility(page: Page): Promise<DocumentVisibilityState> {
+  return page.evaluate(() => document.visibilityState);
+}
+
+/** Why an encoder sends less than asked: capture size and WebRTC's own limit reason, per link. */
+export async function encoderLimits(page: Page): Promise<unknown[]> {
+  return page.evaluate(async () => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    const out: unknown[] = [];
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      const track = pc.getSenders().find((s) => s.track?.kind === "video")?.track;
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type !== "outbound-rtp" || r.kind !== "video") return;
+        out.push({
+          capture: track ? { w: track.getSettings().width, h: track.getSettings().height } : null,
+          sent: { w: r.frameWidth, h: r.frameHeight },
+          limit: r.qualityLimitationReason,
+          durations: r.qualityLimitationDurations,
+          resolutionChanges: r.qualityLimitationResolutionChanges,
+          targetBitrate: r.targetBitrate,
+        });
+      });
+    }
+    return out;
+  });
 }

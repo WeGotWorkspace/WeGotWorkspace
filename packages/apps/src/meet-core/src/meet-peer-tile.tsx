@@ -57,9 +57,11 @@ type MeetPeerTileProps = {
   /**
    * The remote peer this tile shows. While the tile plays that peer's stream
    * it tells them its size, so they send video that fits (#2463). Absent on
-   * the self tile.
+   * the self tile and on a stage that is parked.
    */
   remoteId?: string;
+  /** The featured (large) tile of a pinned peer: that sender may send it sharper (#2464). */
+  featured?: boolean;
 };
 
 export function MeetPeerTile({
@@ -82,6 +84,7 @@ export function MeetPeerTile({
   hideVideo = false,
   omitPlayback = false,
   remoteId,
+  featured = false,
 }: MeetPeerTileProps) {
   const toast = useAppToast();
   const [uncontrolledPinned, setUncontrolledPinned] = useState(false);
@@ -120,10 +123,11 @@ export function MeetPeerTile({
   const mirrored = shouldMirrorMeetStream(stream, { local: self, screen: disclosedMedia?.screen });
   const playbackStream = stream && stream.getTracks().length > 0 ? stream : null;
   // A layout fact, not a media fact: report the tile while it mounts playback,
-  // whether or not frames arrive, so a paused link can always resume.
+  // whether or not frames arrive, so a paused link can always resume. A
+  // low-data avatar tile reports nothing, so its sender sends audio only.
   const tileRef = useRef<HTMLDivElement | null>(null);
-  const reportsView = !self && playbackStream !== null && !omitPlayback;
-  useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, { featured: false });
+  const reportsView = !self && playbackStream !== null && !omitPlayback && !hideVideo;
+  useMeetViewReport(reportsView ? (remoteId ?? null) : null, tileRef, { featured });
   const playbackMuted = muted ?? isSelfMute;
   const canForceMute = !isSelfMute && typeof onMuteParticipant === "function";
   const canToggleMute = isSelfMute || canForceMute;

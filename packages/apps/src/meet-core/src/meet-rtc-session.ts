@@ -89,6 +89,11 @@ export class MeetRtcSession {
 
   private readonly viewTransport: MeetViewTransport = {
     send: (remoteId, frame) => this.mesh?.sendJsonTo(remoteId, frame),
+    // The receiver keeps its own total within today's (#2464).
+    call: () => ({
+      remotePeers: this.remotePeerCount(),
+      maxVideoProfile: (this.limits ?? DEFAULT_VIDEO_LIMITS).maxVideoProfile,
+    }),
   };
 
   constructor(private readonly options: MeetRtcSessionOptions) {}
@@ -121,12 +126,14 @@ export class MeetRtcSession {
       onPollData: this.options.onPollData,
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
+        this.viewRegistry.peerLeft(remoteId);
         this.options.onPeerRemoved?.(remoteId, name, reason);
       },
       onConnectionFailed: this.options.onConnectionFailed,
       onPollError: this.options.onPollError,
       onPeerConnected: (remoteId) => {
         this.scheduleEncodingRefresh();
+        this.viewRegistry.callChanged();
         this.options.onPeerConnected?.(remoteId);
       },
       onRelayOutcome: this.options.onRelayOutcome,
@@ -373,6 +380,7 @@ export class MeetRtcSession {
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
     this.scheduleEncodingRefresh();
+    this.viewRegistry.callChanged();
     announceMeetJoin(input.room, joined.peers);
     return joined;
   }

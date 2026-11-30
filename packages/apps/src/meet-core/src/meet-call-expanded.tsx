@@ -33,6 +33,11 @@ export type MeetCallExpandedProps = MeetCallStageRoomProps & {
   onToggleChat?: () => void;
   /** Sample speech for the speaking tag. Off while the stage is parked. */
   monitorSpeech?: boolean;
+  /**
+   * Tiles tell each sender how they show them (#2463). Off while the stage is
+   * parked: nothing on it is shown, so every sender sends audio only (#2464).
+   */
+  reportViews?: boolean;
   className?: string;
 };
 
@@ -76,6 +81,7 @@ export function MeetCallExpanded({
   defaultChatOpen,
   onToggleChat,
   monitorSpeech = true,
+  reportViews = true,
   className,
   ...room
 }: MeetCallExpandedProps) {
@@ -141,7 +147,8 @@ export function MeetCallExpanded({
         self={isSelf}
         muted={playbackMuted}
         omitPlayback={filmstripCopy}
-        remoteId={isSelf ? undefined : peer.id}
+        remoteId={isSelf || !reportViews ? undefined : peer.id}
+        featured={featured}
         spotlight={!showFilmstrip && peers.length === 1}
         speaking={(levels[peer.id] ?? 0) >= MEET_MINI_PLAYER_SPEECH_ON}
         pinned={peer.id === pinnedPeer?.id}

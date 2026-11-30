@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
+import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
   CAMERA_MAX_FRAMERATE,
   clampHintToCeiling,
+  fitFeaturedView,
   fpsForView,
   hintEncodingForView,
+  hintPeerCount,
   rungForView,
+  viewerBudgetBps,
+  viewerTotalBps,
   viewNeedPx,
+  type ViewerCall,
 } from "@/meet-core/src/meet-video-hints";
+import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
 import { effectiveSendProfile, type VideoLimits } from "@/meet-core/src/meet-video-sender";
 
 const limits: VideoLimits = { maxVideoProfile: "p720", maxVideoProfileRelay: "p360" };
@@ -126,5 +133,186 @@ describe("clampHintToCeiling", () => {
     });
     expect(hintEncodingForView(big, relayAudio)).toBe("paused");
     expect(hintEncodingForView({ on: false }, "p720")).toBe("paused");
+  });
+});
+
+describe("featured link (#2464)", () => {
+  const big = view(1280, 720, 2);
+  const bigFeatured = view(1280, 720, 2, true);
+
+  function linkCeiling(
+    linkView: MeetDcView,
+    input: Partial<Parameters<typeof effectiveSendProfile>[0]> & { remotePeers: number },
+  ) {
+    return effectiveSendProfile({
+      limits,
+      relayed: false,
+      lowData: false,
+      ...input,
+      remotePeers: hintPeerCount(linkView, input.remotePeers),
+    });
+  }
+
+  it("lets a featured link rise above the peer-count profile up to the admin, relay and low-data limits", () => {
+    // Four remote people: a grid tile stays at 360p, the featured tile reaches 720p.
+    expect(hintEncodingForView(big, linkCeiling(big, { remotePeers: 4 }))).toMatchObject({
+      height: 360,
+    });
+    expect(
+      hintEncodingForView(bigFeatured, linkCeiling(bigFeatured, { remotePeers: 4 })),
+    ).toMatchObject({ height: 720, maxBitrate: 1_200_000, maxFramerate: 24 });
+    // Every other limit stays per link.
+    const adminP360 = { maxVideoProfile: "p360", maxVideoProfileRelay: "p360" } as const;
+    expect(
+      hintEncodingForView(
+        bigFeatured,
+        linkCeiling(bigFeatured, { remotePeers: 4, limits: { ...adminP360 } }),
+      ),
+    ).toMatchObject({ height: 360 });
+    const relay = { maxVideoProfile: "p720", maxVideoProfileRelay: "p270" } as const;
+    expect(
+      hintEncodingForView(
+        bigFeatured,
+        linkCeiling(bigFeatured, { remotePeers: 4, limits: { ...relay }, relayed: true }),
+      ),
+    ).toMatchObject({ height: 270 });
+    expect(
+      hintEncodingForView(bigFeatured, linkCeiling(bigFeatured, { remotePeers: 4, lowData: true })),
+    ).toMatchObject({ height: 180 });
+    // A featured link that is not shown is paused like any other.
+    expect(hintPeerCount({ on: false }, 4)).toBe(4);
+  });
+
+  function call(remotePeers: number, maxVideoProfile: VideoLimits["maxVideoProfile"] = "p720") {
+    const perLink = effectiveSendProfile({
+      remotePeers,
+      limits: { maxVideoProfile, maxVideoProfileRelay: maxVideoProfile },
+      relayed: false,
+      lowData: false,
+    });
+    const featuredCeiling = effectiveSendProfile({
+      remotePeers: 1,
+      limits: { maxVideoProfile, maxVideoProfileRelay: maxVideoProfile },
+      relayed: false,
+      lowData: false,
+    });
+    return { remotePeers, perLink, featuredCeiling } satisfies ViewerCall;
+  }
+
+  it("keeps the viewer total within today's total by lowering only the featured request", () => {
+    // Two remote people, both on large tiles: today 2 × 500 kbps.
+    const shape = call(2);
+    expect(viewerBudgetBps(shape)).toBe(1_000_000);
+    const other = view(640, 360, 2);
+    const fitted = fitFeaturedView(bigFeatured, [other], shape);
+    expect(rungForView(fitted).height).toBe(360);
+    expect(fitted.feat).toBe(true);
+    expect(fitted.dpr).toBe(2);
+    // The largest size that maps to the lower rung: one pixel more maps above it.
+    expect(rungForView({ ...fitted, w: fitted.w + 1, h: fitted.h + 1 }).height).toBeGreaterThan(
+      360,
+    );
+    expect(viewerTotalBps(fitted, [other], shape)).toBeLessThanOrEqual(viewerBudgetBps(shape));
+    // A featured tile that already fits is untouched.
+    const small = view(320, 180, 1, true);
+    expect(fitFeaturedView(small, [other], shape)).toEqual(small);
+    // Nothing to lower below the bottom rung.
+    expect(rungForView(fitFeaturedView(bigFeatured, [big, big, big], call(2))).height).toBe(180);
+  });
+
+  it("counts a link that is not shown as zero in the viewer total", () => {
+    const shape = call(2);
+    // The other person is not shown: 720 (1 200 kbps) is still over 1 000, 540 fits.
+    expect(rungForView(fitFeaturedView(bigFeatured, [{ on: false }], shape)).height).toBe(540);
+    // The other person sends no view at all: counted at today's 500 kbps.
+    expect(rungForView(fitFeaturedView(bigFeatured, [], shape)).height).toBe(360);
+    expect(viewerTotalBps(view(320, 180, 1, true), [{ on: false }], shape)).toBe(
+      VIDEO_PROFILE_SPECS.p180.maxBitrate,
+    );
+  });
+
+  it("re-checks the viewer total when another link turns on and lowers the featured request without the hold", () => {
+    const { registry, sent, advance } = viewRegistryHarness({
+      dpr: 2,
+      call: { remotePeers: 2, maxVideoProfile: "p720" },
+    });
+    const rungOf = (frame: Record<string, unknown> | undefined) =>
+      rungForView(frame as unknown as Parameters<typeof rungForView>[0]).height;
+
+    // Bob's channel is open but no tile shows him; Ada is pinned in the docked layout.
+    registry.channelOpened("bob");
+    const ada = registry.register("ada", { featured: true });
+    ada.update({ w: 491, h: 720 });
+    advance(150);
+    // Until Bob's sender hears "not shown", his link counts at today's 500 kbps.
+    expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 150 });
+    expect(rungOf(sent.at(-1)?.frame)).toBe(360);
+    advance(1_850);
+    expect(sent.at(-1)).toMatchObject({ remoteId: "bob", frame: { on: false }, at: 2_000 });
+    // Room in the total: Ada steps up through the normal 150 ms path.
+    advance(150);
+    expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 2_150 });
+    expect(rungOf(sent.at(-1)?.frame)).toBe(540);
+
+    // Bob's tile turns on: Ada's request drops at once, before Bob's own frame.
+    advance(2_850);
+    const bob = registry.register("bob", { featured: false });
+    bob.update({ w: 640, h: 360 });
+    expect(sent.at(-1)).toMatchObject({ remoteId: "ada", at: 5_000 });
+    expect(rungOf(sent.at(-1)?.frame)).toBe(360);
+    advance(150);
+    expect(sent.at(-1)).toMatchObject({ remoteId: "bob", frame: { on: true }, at: 5_150 });
+  });
+
+  it("keeps the featured request when someone leaves while their tile is still mounted", () => {
+    const call = { remotePeers: 3, maxVideoProfile: "p720" as const };
+    const { registry, sent, advance } = viewRegistryHarness({ dpr: 2, call });
+    for (const id of ["ada", "bob", "cara"]) registry.channelOpened(id);
+    const ada = registry.register("ada", { featured: true });
+    const bob = registry.register("bob", { featured: false });
+    const cara = registry.register("cara", { featured: false });
+    ada.update({ w: 491, h: 720 });
+    bob.update({ w: 121, h: 76 });
+    cara.update({ w: 121, h: 76 });
+    // Ada's first frame goes out before the others' senders heard their small
+    // tiles, so it starts lower and rises once they have.
+    advance(1_000);
+    const adaFrames = () => sent.filter((entry) => entry.remoteId === "ada");
+    const settled = adaFrames().length;
+    expect(rungForView(adaFrames().at(-1)!.frame as never).height).toBe(540);
+
+    // Cara leaves before her tile unmounts: she counts as 0 at once, not at today's rate.
+    call.remotePeers = 2;
+    registry.peerLeft("cara");
+    registry.callChanged();
+    advance(100);
+    cara.unregister();
+    advance(5_000);
+    expect(adaFrames()).toHaveLength(settled);
+  });
+
+  it("matches the worked examples for 3, 4 and 5 people docked and 4 people wide", () => {
+    const featured = view(491, 720, 2, true);
+    const filmstrip = view(121, 76, 2);
+    for (const [people, todayKbps, pinKbps] of [
+      [3, 1_000, 920],
+      [4, 1_500, 1_040],
+      [5, 2_000, 1_160],
+    ] as const) {
+      const shape = call(people - 1);
+      const others = Array.from({ length: people - 2 }, () => filmstrip);
+      expect(viewerBudgetBps(shape)).toBe(todayKbps * 1_000);
+      const fitted = fitFeaturedView(featured, others, shape);
+      expect(fitted).toEqual(featured);
+      expect(rungForView(fitted).height).toBe(540);
+      expect(viewerTotalBps(fitted, others, shape)).toBe(pinKbps * 1_000);
+    }
+    // Wide: 4 people, the featured tile reaches 720.
+    const shape = call(3);
+    const wide = view(1280, 720, 2, true);
+    const others = [filmstrip, filmstrip];
+    expect(fitFeaturedView(wide, others, shape)).toEqual(wide);
+    expect(rungForView(wide).height).toBe(720);
+    expect(viewerTotalBps(wide, others, shape)).toBe(1_440_000);
   });
 });
