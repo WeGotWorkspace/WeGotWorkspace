@@ -432,7 +432,7 @@
       "baseSha256": {
         "type": "string",
         "pattern": "^[0-9a-f]{64}$",
-        "description": "sha256 of the base content the first checkpoint's script applies to. When the base version's content differs (an open head that other peers changed and the upload sealed), the request fails with 409 `base_changed`."
+        "description": "sha256 of the browser's own stored base text, the text the first checkpoint's script applies to: for the first batch the bytes of the last collab GET or PUT response (`X-Wgw-Content-Sha256` / `contentSha256`), for a later batch the previous batch's last checkpoint `sha256`. When the base version's content on the server differs (for example an open head other peers changed, which the upload seals), the request fails with 409 `base_changed` and the browser rebases."
       },
       "mergedInto": {
         "type": [

@@ -16099,7 +16099,7 @@ export interface components {
             nodeId: string;
             /** @description The version the first checkpoint's script applies to. */
             baseVersionId: string;
-            /** @description sha256 of the base content the first checkpoint's script applies to. When the base version's content differs (an open head that other peers changed and the upload sealed), the request fails with 409 `base_changed`. */
+            /** @description sha256 of the browser's own stored base text, the text the first checkpoint's script applies to: for the first batch the bytes of the last collab GET or PUT response (`X-Wgw-Content-Sha256` / `contentSha256`), for a later batch the previous batch's last checkpoint `sha256`. When the base version's content on the server differs (for example an open head other peers changed, which the upload seals), the request fails with 409 `base_changed` and the browser rebases. */
             baseSha256: string;
             /** @description The version of a collab save that already merged these offline edits without `X-Wgw-Merges-Checkpoint` (the save never waits on the upload). The server sets the merge link on it when it belongs to this document and has no merge link yet; otherwise the link is skipped and logged. */
             mergedInto?: string | null;
