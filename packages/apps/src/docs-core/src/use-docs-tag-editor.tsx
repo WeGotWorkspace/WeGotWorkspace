@@ -107,7 +107,15 @@ export function useDocsTagEditor({ operations, files, inTrash }: UseDocsTagEdito
   return {
     /** The selection bar offers Tag only where tags can be written. */
     bulkEnabled: Boolean(setTags) && !inTrash,
-    openBulk: (ids: readonly string[]) => setBulkIds(ids),
+    openBulk: (ids: readonly string[]) => {
+      const rows = ids.flatMap((id) => files.find((row) => row.id === id) ?? []);
+      if (bulkTagSelection(rows, canEdit).writable.length === 0) {
+        setBulkIds(null);
+        showError(driveLabels.tagsNoneWritable);
+        return;
+      }
+      setBulkIds(ids);
+    },
     bulkDialog,
     actionsFor,
     dialog: {

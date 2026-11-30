@@ -4,8 +4,9 @@ import { useDocsTagEditor } from "@/docs-core/src/use-docs-tag-editor";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
 
+const showError = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-app-toast", () => ({
-  useAppToast: () => ({ show: vi.fn(), showError: vi.fn() }),
+  useAppToast: () => ({ show: vi.fn(), showError }),
 }));
 
 afterEach(cleanup);
@@ -94,5 +95,17 @@ describe("useDocsTagEditor (#2402)", () => {
     expect(setTags).toHaveBeenCalledTimes(2);
     expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/a.md", tagsAdd: ["review"] });
     expect(setTags).toHaveBeenCalledWith({ path: "/users/ada/b.md", tagsAdd: ["review"] });
+  });
+
+  it("tells the person when no selected item may be tagged, and opens nothing", () => {
+    showError.mockClear();
+    const operations = { setTags: vi.fn() } as unknown as DriveAPIOperations;
+    const readOnly = file({ mayManageStructure: false, mayEditContent: false });
+    const { result } = renderHook(() =>
+      useDocsTagEditor({ operations, files: [readOnly], inTrash: false }),
+    );
+    act(() => result.current.openBulk([readOnly.id]));
+    expect(result.current.bulkDialog.open).toBe(false);
+    expect(showError).toHaveBeenCalledTimes(1);
   });
 });

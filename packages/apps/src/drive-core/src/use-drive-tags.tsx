@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Tag as TagIcon } from "lucide-react";
+import { useAppToast } from "@/hooks/use-app-toast";
+import { driveLabels } from "@/drive-core/src/drive-labels";
 import { resolveDriveFileApiPath } from "@/drive-core/src/drive-batch-utils";
 import { patchAllFilesRows } from "@/drive-core/src/drive-view-rows";
 import type { DriveListState } from "@/drive-core/src/use-drive-list";
@@ -132,7 +134,11 @@ export function useDriveTags({ shell, list }: { shell: DriveShellState; list: Dr
   const hasWritable = bulk.writable.length > 0;
   // The flag follows the click: nothing to tag means no open, and it drops when the
   // dialog stops being shown, so a later selection does not open it unasked.
-  const openBulk = useCallback(() => setBulkOpen(hasWritable), [hasWritable]);
+  const { showError } = useAppToast();
+  const openBulk = useCallback(() => {
+    if (!hasWritable) showError(driveLabels.tagsNoneWritable);
+    setBulkOpen(hasWritable);
+  }, [hasWritable, showError]);
   useEffect(() => {
     if (!hasWritable) setBulkOpen(false);
   }, [hasWritable]);
