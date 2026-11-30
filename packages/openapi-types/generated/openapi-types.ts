@@ -3454,7 +3454,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Left */
+                /** @description Left, or the peer was already gone (a second leave, or after a timeout) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3474,15 +3474,6 @@ export interface paths {
                 };
                 /** @description Peer not owned by the calling actor */
                 403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Unknown peer */
-                404: {
                     headers: {
                         [name: string]: unknown;
                     };

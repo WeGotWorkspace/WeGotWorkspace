@@ -16720,7 +16720,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Left",
+                        "description": "Left, or the peer was already gone (a second leave, or after a timeout)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16741,16 +16741,6 @@
                     },
                     "403": {
                         "description": "Peer not owned by the calling actor",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Unknown peer",
                         "content": {
                             "application/json": {
                                 "schema": {

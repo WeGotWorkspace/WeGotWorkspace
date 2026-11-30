@@ -172,6 +172,31 @@ final class CollabEndpointsTest extends WgwDatabaseTestCase
             ->assertExactJson(['error' => 'unknown_peer', 'code' => 'unknown_peer', 'message' => 'Unknown peer — refresh and join again']);
     }
 
+    public function test_leaving_a_peer_that_is_already_gone_answers_ok(): void
+    {
+        $token = $this->issueBearerTokenFor('alice');
+        $roomId = $this->roomId();
+
+        $join = $this->withBearer($token)
+            ->postJson('/api/v1/rooms/'.$roomId.'/participants', ['name' => 'Alice']);
+        $join->assertOk();
+        $peerId = (string) $join->json('peerId');
+
+        // Closing a tab twice, or after the peer timed out, must not be a 404: the peer id
+        // carries the user name, and a WAF reads a run of 404s on such paths as probing.
+        $this->withBearer($token)
+            ->deleteJson('/api/v1/rooms/'.$roomId.'/participants/'.$peerId)
+            ->assertOk();
+        $this->withBearer($token)
+            ->deleteJson('/api/v1/rooms/'.$roomId.'/participants/'.$peerId)
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+        $this->withBearer($token)
+            ->deleteJson('/api/v1/rooms/'.$roomId.'/participants/'.str_repeat('ab', 8))
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+    }
+
     public function test_same_user_on_two_browsers_keeps_both_peers(): void
     {
         $token = $this->issueBearerTokenFor('alice');

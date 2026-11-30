@@ -516,6 +516,16 @@ final class HttpSignalingStore
         ]);
     }
 
+    /**
+     * True when this channel answers "unknown peer" for a missing peer and the peer is
+     * no longer in the room. A leave for such a peer has nothing left to do.
+     */
+    public function peerIsGone(string $room, string $peerId): bool
+    {
+        return $this->policy->unknownPeerWhenMissing
+            && ! $this->peerQuery()->where('room', $room)->where('peer_id', $peerId)->exists();
+    }
+
     public function leave(string $room, string $peerId): void
     {
         $this->peerQuery()
