@@ -187,6 +187,8 @@ export const driveLabels = {
   detailShare: "Share",
   /** Details panel: the tags on the file or folder (#2402). */
   detailTags: "Tags",
+  /** Row "+n" button: opens the list of every tag on the item. */
+  tagsShowAll: (count: number) => `Show all ${count} tags`,
   /** Details panel metadata row: where the item lives (drive or folder). */
   detailLocation: "Location",
   /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */

@@ -14,6 +14,8 @@ export const driveTagDialogLabels: TagEditDialogLabels = {
 
 /** Wording of the bulk tag dialog: how many items it changes and how many it leaves out. */
 export function driveBulkTagDialogLabels(count: number, skipped: number): TagEditDialogLabels {
+  // One item (from its row menu): the plain dialog.
+  if (count === 1 && skipped === 0) return driveTagDialogLabels;
   return {
     ...driveTagDialogLabels,
     title: driveLabels.tagsBulkTitle(count),

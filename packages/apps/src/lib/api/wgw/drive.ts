@@ -24,7 +24,7 @@ import type { DriveAPIOperations, DriveAppBootstrap, DriveUIData } from "@/lib/f
 import { parentAndName, normalizeApiVirtualPath as normalizePath } from "@/lib/files/api-path";
 import { DRIVE_READ_BLOB_MAX_BYTES, readResponseBlobWithin } from "@/lib/files/read-blob-limit";
 import { isShareTargetFile } from "@/lib/files/drive-path-utils";
-import { setFileNodeTags } from "@/lib/api/wgw/drive-jmap-tags";
+import { setFileNodesTags, setFileNodeTags } from "@/lib/api/wgw/drive-jmap-tags";
 import { fetchWgwUnifiedSearch } from "@/lib/api/wgw/search";
 import {
   createFileNodeFile,
@@ -460,6 +460,14 @@ function createSignedInWgwDriveOperations(initialCwd: string): DriveAPIOperation
     async setTags(input, opts) {
       const { path, ...delta } = input;
       return setFileNodeTags(normalizePath(path), delta, opts);
+    },
+    async setTagsBulk(input, opts) {
+      const { items, ...delta } = input;
+      return setFileNodesTags(
+        items.map((item) => ({ ...item, path: normalizePath(item.path) })),
+        delta,
+        opts,
+      );
     },
     async deleteItems(paths, opts) {
       return destroyFileNodes(
