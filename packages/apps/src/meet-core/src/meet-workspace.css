@@ -731,9 +731,8 @@
   --app-switch-label-color: var(--workspace-foreground);
   --app-switch-lockup-bg: var(--app-sidebar-bg);
   --sidebar-logo-close-button-color: var(--workspace-foreground);
-  --sidebar-badge-fg: var(--workspace-accent-foreground);
-  --meet-unread-bg: var(--workspace-accent-strong);
-  --meet-unread-fg: var(--workspace-accent-foreground);
+  --meet-unread-bg: color-mix(in oklab, var(--workspace-foreground) 16%, transparent);
+  --meet-unread-fg: color-mix(in oklab, var(--workspace-foreground) 85%, transparent);
   --workspace-user-footer-text-color: color-mix(
     in oklch,
     var(--workspace-foreground) 70%,
@@ -1754,4 +1753,27 @@
     transparent,
     var(--workspace-surface) calc(100% - var(--chat-dock-height, 0px) / 2)
   );
+}
+
+/* A thread under its message in the main chat, indented past the avatar column. */
+.meet-inline-thread {
+  @apply flex flex-col gap-1 pb-2;
+  padding-inline-start: 2.875rem;
+}
+
+.meet-inline-thread__count {
+  @apply flex items-center gap-3 pt-1 text-xs font-medium;
+  padding-inline-start: var(--list-item-padding-x, 1.25rem);
+  color: var(--chat-muted, var(--workspace-label-color));
+}
+
+.meet-inline-thread__count::after {
+  content: "";
+  @apply h-px flex-1;
+  background-color: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+}
+
+.meet-inline-thread__composer {
+  @apply pt-1;
+  padding-inline: var(--list-item-padding-x, 1.25rem);
 }

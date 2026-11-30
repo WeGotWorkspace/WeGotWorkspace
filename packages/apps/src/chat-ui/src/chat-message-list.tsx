@@ -47,6 +47,8 @@ export type ChatMessageListProps = {
   authorPresence?: ChatAuthorPresenceMap;
   editingMessageId?: string | null;
   editComposer?: (message: ChatMessageModel) => ReactNode;
+  /** A thread shown inline under one message of the list. */
+  inlineThread?: { messageId: string; node: ReactNode } | null;
   className?: string;
   allowThread?: boolean;
   onCaughtUpChange?: (caughtUp: boolean) => void;
@@ -97,6 +99,7 @@ export function ChatMessageList({
   authorPresence,
   editingMessageId,
   editComposer,
+  inlineThread,
   className,
   allowThread = true,
   onCaughtUpChange,
@@ -172,6 +175,7 @@ export function ChatMessageList({
         actionsFor={actionsForMessage ? actionsFor : undefined}
         toggleReaction={onToggleReaction ? toggleReaction : undefined}
         openThread={onOpenThread ? openThread : undefined}
+        inlineThread={inlineThread?.messageId === message.id ? inlineThread.node : undefined}
       />
     );
   };
@@ -186,8 +190,8 @@ export function ChatMessageList({
     </div>
   );
   const pinnedKeys = useMemo(
-    () => (editingMessageId ? [editingMessageId] : []),
-    [editingMessageId],
+    () => [editingMessageId, inlineThread?.messageId].filter((id): id is string => Boolean(id)),
+    [editingMessageId, inlineThread?.messageId],
   );
   const followEnd = useCallback(() => stickRef.current, []);
 
