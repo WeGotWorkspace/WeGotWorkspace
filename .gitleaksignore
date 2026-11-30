@@ -3,3 +3,8 @@
 2eb6445fd96f30496aec33ce4792bafd91293ede:tools/load/rtc-shared-hosting.k6.js:generic-api-key:68
 # A placeholder app password in a docs curl example (#2276); the example now reads env vars.
 84cd3c4ed537abebb943cfb259352ff2b98a4589:packages/api/docs/api-auth.md:curl-auth-user:221
+# Keyboard key names ("Shift+ArrowLeft", "Shift+ArrowUp") in the YCSV a11y keyboard-walk spec, not secrets.
+7057aa8cbdffe59ae7b1d2c34a884c9a18056eef:prototypes/ycsv/e2e/a11y/a11y.spec.ts:generic-api-key:96
+7057aa8cbdffe59ae7b1d2c34a884c9a18056eef:prototypes/ycsv/e2e/a11y/a11y.spec.ts:generic-api-key:97
+82cf86854659c075c35cef8d52f2d31b935429ba:prototypes/ycsv/e2e/a11y/a11y.spec.ts:generic-api-key:96
+82cf86854659c075c35cef8d52f2d31b935429ba:prototypes/ycsv/e2e/a11y/a11y.spec.ts:generic-api-key:97
