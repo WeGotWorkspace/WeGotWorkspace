@@ -3,6 +3,7 @@ import { rtcSdpMeta } from "@/lib/rtc/log";
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
 import { openMeetDataChannel } from "@/lib/rtc/session/meet-data-channel";
 import type { MeshPeerEntry, MeshPeerRegistry } from "@/lib/rtc/session/mesh-peer-registry";
+import type { RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh-options";
 import { logSelectedPairTelemetry } from "@/lib/rtc/telemetry/selected-pair";
 import type { IceMode, RtcSettings, SignalingChannel, TurnCredentials } from "@/lib/rtc/types";
 
@@ -32,8 +33,8 @@ export type MeshPeerDialerContext = {
   onRemoteSignalError: (remoteId: string, error: unknown) => void;
   removePeer: (remoteId: string) => void;
   wirePeerConnection: (remoteId: string, entry: MeshPeerEntry) => void;
-  /** Text from the negotiated Meet channel. Absent on collab and principal. */
-  onMeetData?: (remoteId: string, data: string) => void;
+  /** Meet channel text and open events. Unused on collab and principal. */
+  meetEvents?: Pick<RtcPeerMeshOptions, "onMeetData" | "onMeetDataOpen">;
   /** Test clock. Production uses `Date.now`. */
   now?: () => number;
 };
@@ -229,9 +230,12 @@ export class MeshPeerDialer {
   /** Negotiated Meet chat channel, created with the peer connection. Collab keeps its own binding. */
   private openMeetChannel(pc: RTCPeerConnection, remoteId: string): RTCDataChannel | null {
     if (this.context.channel !== "meet") return null;
-    return openMeetDataChannel(pc, (data) => {
-      this.context.onMeetData?.(remoteId, data);
-    });
+    const events = this.context.meetEvents;
+    return openMeetDataChannel(
+      pc,
+      (data) => events?.onMeetData?.(remoteId, data, pc),
+      () => events?.onMeetDataOpen?.(remoteId),
+    );
   }
 
   private attachBinding(remoteId: string, pc: RTCPeerConnection, initiator: boolean): void {

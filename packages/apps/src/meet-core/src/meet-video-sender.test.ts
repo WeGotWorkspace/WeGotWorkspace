@@ -197,3 +197,60 @@ describe("applyVideoSender screen share size", () => {
     });
   });
 });
+
+describe("applyVideoSender with a view hint", () => {
+  const small = { on: true as const, w: 121, h: 76, dpr: 2, feat: false };
+
+  function videoSender(setParameters: (params: RTCRtpSendParameters) => Promise<void>) {
+    const track = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const set = vi.fn(setParameters);
+    const rtp = {
+      track,
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: set,
+    } as unknown as RTCRtpSender;
+    return { track, set, rtp };
+  }
+
+  const apply = {
+    profile: "p360" as const,
+    shareProfile: "p720" as const,
+    screen: false,
+    screenMode: "text" as const,
+    lowData: false,
+    cameraOn: true,
+    view: small,
+  };
+
+  it("keeps resolution and bitrate when the browser ignores maxFramerate", async () => {
+    // Some WebKit builds accept the call and drop maxFramerate: nothing is read back.
+    const video = videoSender(async () => {});
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set).toHaveBeenCalledTimes(1);
+    const encoding = video.set.mock.calls[0]?.[0].encodings?.[0];
+    expect(encoding?.scaleResolutionDownBy).toBe(4);
+    expect(encoding?.maxBitrate).toBe(120_000);
+  });
+
+  it("retries once without maxFramerate when setParameters rejects", async () => {
+    let calls = 0;
+    const video = videoSender(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("maxFramerate not supported");
+    });
+    await applyVideoSender(video.rtp, apply);
+    expect(video.set).toHaveBeenCalledTimes(2);
+    expect(video.set.mock.calls[0]?.[0].encodings?.[0]?.maxFramerate).toBe(12);
+    const retry = video.set.mock.calls[1]?.[0].encodings?.[0];
+    expect(retry).toEqual({ maxBitrate: 120_000, scaleResolutionDownBy: 4 });
+  });
+
+  it("keeps the previous parameters when the retry also rejects", async () => {
+    const video = videoSender(async () => {
+      throw new Error("not ready");
+    });
+    await expect(applyVideoSender(video.rtp, apply)).resolves.toBeUndefined();
+    expect(video.set).toHaveBeenCalledTimes(2);
+    expect(video.track.enabled).toBe(true);
+  });
+});

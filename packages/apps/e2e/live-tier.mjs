@@ -89,6 +89,8 @@ export const liveTierSpecs = [
   "meet-mesh-channel-roster",
   "meet-opus-dtx",
   "meet-push-heartbeat",
+  "meet-video-hints",
+  "meet-video-hints-measure",
   "meet-video-mirror",
   "mesh-check-now",
   "notes-collab-access-lost",
