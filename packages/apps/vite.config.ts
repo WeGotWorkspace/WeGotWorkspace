@@ -122,6 +122,9 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
+    // The interop worker (sheets import/export) loads its parsers with dynamic
+    // imports; code-splitting needs ES output, the default IIFE cannot split.
+    worker: { format: "es" },
     publicDir: "public",
   };
 });
