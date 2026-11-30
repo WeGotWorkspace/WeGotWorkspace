@@ -12,6 +12,12 @@ type MeetStreamVideoProps = {
   muted?: boolean;
   /** When set, detect blank/zero-size frames (remote camera off while track stays "live") and notify. */
   onPresentationViable?: (viable: boolean) => void;
+  /**
+   * Called once per stream when a frame is actually presented. Knowing the
+   * size is not enough: a resumed link keeps its size while no new frame has
+   * arrived yet, and the element then paints black.
+   */
+  onFirstFrame?: () => void;
 };
 
 export function MeetStreamVideo({
@@ -20,12 +26,16 @@ export function MeetStreamVideo({
   mirrored = false,
   muted = false,
   onPresentationViable,
+  onFirstFrame,
 }: MeetStreamVideoProps) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const onPresentationViableRef = useRef(onPresentationViable);
   onPresentationViableRef.current = onPresentationViable;
   // A callback appearing later (tile turns its remote video on) must start the watcher.
   const watching = onPresentationViable != null;
+  const onFirstFrameRef = useRef(onFirstFrame);
+  onFirstFrameRef.current = onFirstFrame;
+  const wantsFirstFrame = Boolean(onFirstFrame);
 
   useEffect(() => {
     const node = ref.current;
@@ -99,6 +109,33 @@ export function MeetStreamVideo({
       notify(true);
     };
   }, [stream, watching]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !stream || !wantsFirstFrame) return;
+    let done = false;
+    const presented = () => {
+      if (done) return;
+      done = true;
+      onFirstFrameRef.current?.();
+    };
+    if (typeof el.requestVideoFrameCallback === "function") {
+      const id = el.requestVideoFrameCallback(presented);
+      return () => {
+        done = true;
+        el.cancelVideoFrameCallback?.(id);
+      };
+    }
+    // Without frame callbacks: the first time the element has a size and data.
+    const check = () => {
+      if (el.videoWidth > 2 && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) presented();
+    };
+    const intervalId = window.setInterval(check, 200);
+    return () => {
+      done = true;
+      window.clearInterval(intervalId);
+    };
+  }, [stream, wantsFirstFrame]);
 
   if (!stream) return null;
 

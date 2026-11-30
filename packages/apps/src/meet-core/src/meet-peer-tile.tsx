@@ -97,8 +97,8 @@ export function MeetPeerTile({
 
   const onPresentationViable = useCallback((viable: boolean) => {
     setRemoteVideoOk(viable);
-    if (viable) setFramed(true);
   }, []);
+  const onFirstFrame = useCallback(() => setFramed(true), []);
 
   useEffect(() => {
     setRemoteVideoOk(true);
@@ -186,6 +186,7 @@ export function MeetPeerTile({
             mirrored={mirrored}
             muted={playbackMuted}
             onPresentationViable={showRemoteVideo ? onPresentationViable : undefined}
+            onFirstFrame={showRemoteVideo && !self ? onFirstFrame : undefined}
             className={cn(
               "meet-peer-tile__stream h-full w-full",
               !showRemoteVideo && "pointer-events-none absolute h-px w-px opacity-0",
