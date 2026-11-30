@@ -284,8 +284,8 @@ export class PresenceStore implements MeshCheckNowPort {
       });
       // Cold followers never see onResignLeader — attach the proxy while waiting / after loss.
       // During election grace the tab is not yet leader; stay on the follower proxy until
-      // onBecomeLeader swaps in the real mesh session. Attach before start(): a
-      // sitting leader answers our first ping with its roster.
+      // onBecomeLeader swaps in the real mesh session. Attach before start() so the
+      // proxy is ready for the leader's roster answering our first ping.
       this.attachFollowerSession();
       this.update({ status: "waiting" });
       this.coordinator.start();
