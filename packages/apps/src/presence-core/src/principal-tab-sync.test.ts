@@ -81,6 +81,7 @@ function handlers() {
     onEnvelopeFromFollower: vi.fn(),
     onEnvelopeFromLeader: vi.fn(),
     onRosterFromLeader: vi.fn(),
+    onNewFollower: vi.fn(),
     onOwnerPageHide: undefined as (() => void) | undefined,
   };
 }
@@ -352,6 +353,23 @@ describe("PrincipalTabCoordinator", () => {
     expect(a.onEnvelopeFromLeader).not.toHaveBeenCalled();
   });
 
+  it("tells the leader once when a new tab appears", () => {
+    const a = handlers();
+    const b = handlers();
+    const leaderA = new PrincipalTabCoordinator(a, "tab-a");
+    leaderA.start();
+    advanceElectionGrace();
+    expect(leaderA.meshLeader).toBe(true);
+    expect(a.onNewFollower).not.toHaveBeenCalled();
+
+    new PrincipalTabCoordinator(b, "tab-b").start();
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PRINCIPAL_TAB_PING_INTERVAL_MS * 2);
+    expect(a.onNewFollower).toHaveBeenCalledTimes(1);
+    expect(b.onNewFollower).not.toHaveBeenCalled();
+  });
+
   it("passes the leader's targetPeerIds through to followers", () => {
     const a = handlers();
     const b = handlers();
@@ -414,6 +432,68 @@ describe("PrincipalTabCoordinator async BroadcastChannel", () => {
     expect(leaderA.meshLeader).toBe(true);
     expect(leaderB.meshLeader).toBe(false);
     expect(b.onBecomeLeader).not.toHaveBeenCalled();
+  });
+
+  it("newcomer with a smaller tab id does not take over from a sitting leader", () => {
+    const old = handlers();
+    const fresh = handlers();
+    const sitting = new PrincipalTabCoordinator(old, "tab-9");
+    const newcomer = new PrincipalTabCoordinator(fresh, "tab-1");
+
+    sitting.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(sitting.meshLeader).toBe(true);
+
+    // The newcomer runs its first election before any BC delivery, like a real tab.
+    newcomer.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+
+    expect(sitting.meshLeader).toBe(true);
+    expect(newcomer.meshLeader).toBe(false);
+    expect(newcomer.leaderTabId).toBe("tab-9");
+    expect(fresh.onBecomeLeader).not.toHaveBeenCalled();
+    expect(old.onResignLeader).not.toHaveBeenCalled();
+  });
+
+  it("newcomer follows the sitting leader even when a smaller follower pings first", () => {
+    const leaderHandlers = handlers();
+    const followerHandlers = handlers();
+    const newcomerHandlers = handlers();
+    const leader = new PrincipalTabCoordinator(leaderHandlers, "tab-9");
+    const follower = new PrincipalTabCoordinator(followerHandlers, "tab-5");
+    // Register the follower's channel first so its reply ping is delivered first.
+    follower.start();
+    leader.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    // Cold start: lex-min wins, so make tab-9 the sitting leader explicitly.
+    follower.stop();
+    DeferredBroadcastChannel.flush();
+    expect(leader.meshLeader).toBe(true);
+    const follower2 = new PrincipalTabCoordinator(followerHandlers, "tab-5");
+    follower2.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+    expect(leader.meshLeader).toBe(true);
+    expect(follower2.meshLeader).toBe(false);
+
+    const newcomer = new PrincipalTabCoordinator(newcomerHandlers, "tab-1");
+    newcomer.start();
+    DeferredBroadcastChannel.flush();
+    advanceElectionGrace();
+    DeferredBroadcastChannel.flush();
+
+    expect(leader.meshLeader).toBe(true);
+    expect(follower2.meshLeader).toBe(false);
+    expect(newcomer.meshLeader).toBe(false);
+    expect(newcomer.leaderTabId).toBe("tab-9");
+    expect(follower2.leaderTabId).toBe("tab-9");
   });
 
   it("resolves split-brain when delayed delivery lets both tabs claim leadership", () => {

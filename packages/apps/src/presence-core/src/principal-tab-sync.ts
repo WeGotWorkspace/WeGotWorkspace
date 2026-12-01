@@ -76,6 +76,13 @@ export type PrincipalTabSyncHandlers = {
   }) => void;
   onEnvelopeFromLeader: (msg: { peerId: string; envelope: PresenceEnvelope }) => void;
   onRosterFromLeader: (snapshot: PrincipalRosterSnapshot) => void;
+  /**
+   * Leader only: a tab this leader did not know yet pinged. The leader relays its
+   * roster on every principal poll, so without a fresh copy a new follower waits
+   * for the next poll (up to 4 s alone, up to 20 s once linked), and Docs/Sheets
+   * cap that wait at 8 s before joining their own mesh.
+   */
+  onNewFollower?: () => void;
   /** Pagehide on the tab that owns the principal session. Followers must not leave. */
   onOwnerPageHide?: () => void;
 };
@@ -275,8 +282,8 @@ export class PrincipalTabCoordinator {
     }
 
     this.sendPing();
-    // Collect peer pings before claiming leadership (BC delivery is async).
-    this.runElection();
+    // Collect peer pings before electing (BC delivery is async): a sitting
+    // leader's `isLeader` ping must win over this newcomer's own id.
     this.graceTimer = setTimeout(() => {
       this.graceTimer = null;
       this.electionReady = true;
@@ -356,6 +363,9 @@ export class PrincipalTabCoordinator {
         data.isLeader === true,
       );
       this.runElection();
+      if (!wasKnown && data.tabId !== this.tabId && this.isLeader) {
+        this.handlers.onNewFollower?.();
+      }
       return;
     }
 
@@ -419,15 +429,19 @@ export class PrincipalTabCoordinator {
   }
 
   private runElection(): void {
+    if (!this.electionReady && !this.isLeader) {
+      // Still listening for peer leader claims before dialing. Electing now
+      // would make the sticky `knownLeaderId` a guess from an incomplete tab
+      // map (often this tab itself, before any BC delivery), and a later
+      // claim from the sitting leader would lose to it when the guess sorts
+      // first. During grace `knownLeaderId` is set only by explicit claims.
+      return;
+    }
     const leaderId = electStickyLeaderTabId(this.tabs, this.knownLeaderId);
     this.knownLeaderId = leaderId;
     const shouldLead = leaderId === this.tabId;
 
     if (shouldLead && !this.isLeader) {
-      if (!this.electionReady) {
-        // Still listening for peer leader claims before dialing.
-        return;
-      }
       this.isLeader = true;
       this.handlers.onBecomeLeader();
       // Announce leadership immediately so late tabs adopt us during their grace.
