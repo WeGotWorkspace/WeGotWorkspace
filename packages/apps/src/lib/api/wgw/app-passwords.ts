@@ -10,6 +10,7 @@ import type {
   SettingsAppPasswordCreated,
   SettingsAppPasswordCreateRequest,
   SettingsAppPasswordList,
+  SettingsAppPasswordScope,
 } from "@wgw/openapi-types/settings-types";
 
 /**
@@ -30,7 +31,8 @@ export type AppPasswordCreated = SettingsAppPasswordCreated;
  * 403 `mfa_code_invalid`, like replacing recovery codes.
  */
 export type AppPasswordCreateInput =
-  SettingsAppPasswordCreateRequest | { name: string; code: string };
+  | SettingsAppPasswordCreateRequest
+  | { name: string; code: string; scope?: SettingsAppPasswordScope };
 
 export type AppPasswordOperations = {
   list: () => Promise<AppPassword[]>;

@@ -49,7 +49,7 @@ function mockPlaintext(): string {
  * In-memory stand-in for `/api/v1/settings/app-passwords` with the server's rules: create
  * needs the account password (403 `current_password_invalid` otherwise, 429 for `throttled`), or
  * with two-factor on the mock code (403 `mfa_code_invalid` otherwise),
- * the plaintext comes back once, the newest is listed first. `failList` makes the list fail.
+ * the plaintext comes back once, a `scope` is stored and returned on the summary, the newest is listed first. `failList` makes the list fail.
  */
 export function createMockAppPasswordOperations(
   initial: AppPassword[] = [],
@@ -59,14 +59,14 @@ export function createMockAppPasswordOperations(
   let nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
   const wait = () =>
     options.latencyMs ? new Promise((resolve) => setTimeout(resolve, options.latencyMs)) : null;
-  const add = (name: string) => {
+  const add = (name: string, scope?: AppPassword["scope"]) => {
     const appPassword: AppPassword = {
       id: nextId++,
       name: name.trim(),
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
       lastUsedClient: null,
-      scope: { service: "all", collection: null },
+      scope: scope ?? { service: "all", collection: null },
       available: true,
     };
     rows = [appPassword, ...rows];
@@ -80,7 +80,7 @@ export function createMockAppPasswordOperations(
     },
     create: async (input) => {
       await wait();
-      const { name } = input;
+      const { name, scope } = input;
       if ("code" in input) {
         if (input.code === MOCK_SIGN_IN.throttledCode) {
           throw new AppPasswordThrottledError("Too many attempts", 900, "throttled");
@@ -88,7 +88,7 @@ export function createMockAppPasswordOperations(
         if (input.code !== MOCK_SIGN_IN.code) {
           throw new WgwRequestError("Code is incorrect.", 403, "mfa_code_invalid");
         }
-        return add(name);
+        return add(name, scope);
       }
       const { currentPassword } = input;
       if (currentPassword === "throttled") {
@@ -101,7 +101,7 @@ export function createMockAppPasswordOperations(
           "current_password_invalid",
         );
       }
-      return add(name);
+      return add(name, scope);
     },
     revoke: async (id) => {
       await wait();

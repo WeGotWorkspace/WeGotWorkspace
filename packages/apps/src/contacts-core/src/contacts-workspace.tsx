@@ -65,6 +65,7 @@ import { useContactsFailedSync } from "@/contacts-core/src/use-contacts-failed-s
 import { useContactsPendingSync } from "@/contacts-core/src/use-contacts-pending-sync";
 import { useContactsSidebarModel } from "@/contacts-core/src/use-contacts-sidebar-model";
 import { getContactsSyncRunner } from "@/lib/offline/contacts/contacts-hybrid-operations";
+import { useContactsAppleContactsSource } from "@/contacts-core/src/use-contacts-apple-contacts-source";
 import { resolveContactsOfflineUsername } from "@/lib/offline/core/offline-session";
 import "@/contacts-core/src/contacts-workspace.css";
 
@@ -191,6 +192,7 @@ export function ContactsWorkspace({
   });
 
   const offlineUsername = resolveContactsOfflineUsername(session.user.username);
+  const appleContacts = useContactsAppleContactsSource(session.user.username);
   const pendingCardIds = useContactsPendingSync(offlineUsername, data.cards.length);
   const failedSyncCount = useContactsFailedSync(offlineUsername, data.cards.length);
 
@@ -623,6 +625,7 @@ export function ContactsWorkspace({
       <ContactsAddressBookDialog
         dialog={addressBookDialog}
         labels={contactsAddressBookDialogLabelsFrom(L)}
+        appleContacts={appleContacts}
         onClose={() => setAddressBookDialog(null)}
         share={
           addressBookDialog?.mayShare

@@ -17,6 +17,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
+import {
+  ContactsAppleContactsSection,
+  contactsAppleContactsLabelsFrom,
+  type ContactsAppleContactsLabels,
+} from "@/contacts-core/src/contacts-apple-contacts-dialog";
+import {
+  isTeamAddressBookId,
+  type ContactsAppleContactsSource,
+} from "@/contacts-core/src/contacts-apple-contacts";
 import { CollectionShareSection } from "@/share-ui/collection-share-section";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
 import {
@@ -62,12 +71,14 @@ export type ContactsAddressBookDialogLabels = Pick<
   | "removeSharedAddressBook"
   | "removeSharedAddressBookConfirmTitle"
   | "removeSharedAddressBookConfirmDescription"
->;
+> &
+  ContactsAppleContactsLabels;
 
 export function contactsAddressBookDialogLabelsFrom(
   labels: ContactsUILabels,
 ): ContactsAddressBookDialogLabels {
   return {
+    ...contactsAppleContactsLabelsFrom(labels),
     addressBookSettingsTitle: labels.addressBookSettingsTitle,
     personalAddressBook: labels.personalAddressBook,
     addressBookNameLabel: labels.addressBookNameLabel,
@@ -92,6 +103,8 @@ type ContactsAddressBookDialogProps = {
   labels: ContactsAddressBookDialogLabels;
   onClose: () => void;
   share?: ContactsAddressBookDialogShare;
+  /** Offers "Add to Apple Contacts" on a Team address book (#2511). */
+  appleContacts?: ContactsAppleContactsSource;
   onRemoveShared?: () => void;
   contentClassName?: string;
 };
@@ -101,6 +114,7 @@ export function ContactsAddressBookDialog({
   labels,
   onClose,
   share,
+  appleContacts,
   onRemoveShared,
   contentClassName = "contacts-dialog-surface",
 }: ContactsAddressBookDialogProps) {
@@ -108,6 +122,7 @@ export function ContactsAddressBookDialog({
   const colorOverrides = useAddressBookColorOverrides();
   const open = dialog !== null;
   const showShare = Boolean(dialog?.mayShare) && Boolean(share);
+  const showAppleContacts = Boolean(dialog && appleContacts && isTeamAddressBookId(dialog.bookId));
   const canRemoveShared = Boolean(dialog?.isSharee) && Boolean(onRemoveShared);
   const selectedColor = dialog
     ? addressBookDotColor({ id: dialog.bookId }, colorOverrides)
@@ -187,6 +202,15 @@ export function ContactsAddressBookDialog({
                   }}
                   onSearchPrincipals={share.onSearchPrincipals}
                   onPatchShareWith={share.onPatchShareWith}
+                />
+              ) : null}
+
+              {showAppleContacts && dialog && appleContacts ? (
+                <ContactsAppleContactsSection
+                  book={{ id: dialog.bookId, name: dialog.name }}
+                  source={appleContacts}
+                  labels={labels}
+                  contentClassName={contentClassName}
                 />
               ) : null}
 
