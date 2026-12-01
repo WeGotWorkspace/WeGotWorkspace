@@ -204,7 +204,7 @@ export const AccessColumn: Story = {
     await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
     // Never "All apps": the apps themselves, by the suite's names.
     await expect(page.queryByText(labels.scopeAll)).toBeNull();
-    await expect(page.getAllByText("Notes,").length).toBeGreaterThan(0);
+    await expect(page.getAllByRole("img", { name: "Notes" }).length).toBeGreaterThan(0);
   },
 };
 

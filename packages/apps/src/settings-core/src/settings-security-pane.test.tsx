@@ -209,9 +209,17 @@ describe("SettingsSecurityPane", () => {
     const access = (name: string) =>
       within(screen.getByText(name).closest("tr")!).getAllByRole("cell")[1]!.textContent;
     // Never "All apps": every app the password reaches, by the suite's names, in its order.
-    expect(access("Thunderbird on the laptop")).toBe("Contacts,Calendar,Tasks,Notes,Drive,Meet");
+    expect(access("Thunderbird on the laptop")).toBe(
+      "Contacts, Calendar, Tasks, Notes, Drive, Meet",
+    );
     expect(access("Android contacts")).toBe("Contacts");
-    expect(access("iPhone calendar")).toBe("Calendar,Tasks,Notes");
+    // Each icon is an image named after its app.
+    expect(
+      within(screen.getByText("iPhone calendar").closest("tr")!)
+        .getAllByRole("img")
+        .map((icon) => icon.getAttribute("aria-label")),
+    ).toEqual(["Calendar", "Tasks", "Notes"]);
+    expect(access("iPhone calendar")).toBe("Calendar, Tasks, Notes");
     expect(access("Design contacts")).toBe(`Contacts${labels.accessIn("Design")}`);
     expect(access("Mac Contacts")).toBe(`Contacts${labels.accessIn("Personal")}`);
     expect(access("Old project contacts")).toBe(`Contacts${labels.scopeUnavailable}`);

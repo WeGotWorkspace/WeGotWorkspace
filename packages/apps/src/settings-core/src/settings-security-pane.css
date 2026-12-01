@@ -89,12 +89,12 @@
 
 /* App passwords table (#2511). The table is the suite's list look; these are its cells. */
 .settings-app-passwords__access {
-  @apply inline-flex flex-wrap items-center gap-x-2.5 gap-y-1;
+  @apply inline-flex flex-wrap items-center gap-x-1.5 gap-y-1;
 }
 
-/* The apps wrap as whole units, an icon never parts from its name. */
+/* Icons wrap as whole units; the muted "in {name}" follows them. */
 .settings-app-passwords__app {
-  @apply inline-flex items-center gap-1.5 whitespace-nowrap;
+  @apply inline-flex shrink-0 items-center;
 }
 
 .settings-app-passwords__access img {

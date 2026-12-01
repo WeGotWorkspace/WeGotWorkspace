@@ -15,6 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
 /** The suite icon(s) of a service for the Access option; All apps gets the suite mark. */
 export function AppPasswordScopeIcons({ service }: { service: string }) {
@@ -35,7 +36,7 @@ export function appPasswordLastUsed(row: AppPassword, now = new Date()): string 
   return formatRelativeDay(new Date(used), now, { capitalised: true });
 }
 
-/** App icon and name, then (muted) the book it is limited to, or that the book is gone. */
+/** The app icons (names in their tooltips), then (muted) the book it is limited to, or that the book is gone. */
 function AccessCell({ row }: { row: AppPassword }) {
   const { service, collection, collectionName } = row.scope;
   let limit: string | null = null;
@@ -43,17 +44,29 @@ function AccessCell({ row }: { row: AppPassword }) {
     if (!row.available) limit = labels.scopeUnavailable;
     else if (collectionName) limit = labels.accessIn(collectionName);
   }
+  const appIds = APP_PASSWORD_SERVICE_APPS[service] ?? APP_PASSWORD_SERVICE_APPS.all!;
+  const names = appIds.map(workspaceAppLabel);
   return (
     <span className="settings-app-passwords__access">
-      {(APP_PASSWORD_SERVICE_APPS[service] ?? APP_PASSWORD_SERVICE_APPS.all!).map(
-        (appId, index, apps) => (
-          <span key={appId} className="settings-app-passwords__app">
-            <WorkspaceAppIcon appId={appId} />
-            {workspaceAppLabel(appId)}
-            {index < apps.length - 1 ? "," : null}
-          </span>
-        ),
-      )}
+      {/* The names, written out for text and tests; the icons carry them for sight and hearing. */}
+      <span className="sr-only" aria-hidden>
+        {names.join(", ")}
+      </span>
+      {appIds.map((appId, index) => (
+        <Tooltip key={appId}>
+          <TooltipTrigger asChild>
+            <span
+              className="settings-app-passwords__app"
+              role="img"
+              aria-label={names[index]}
+              tabIndex={-1}
+            >
+              <WorkspaceAppIcon appId={appId} />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{names[index]}</TooltipContent>
+        </Tooltip>
+      ))}
       {limit ? (
         <span
           className={
