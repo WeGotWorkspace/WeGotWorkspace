@@ -12,10 +12,11 @@ Do not record chunk completion here. The issue and the test or file that proves 
 | id | owner / agent | skill | key paths | verify command |
 |----|---------------|-------|-----------|----------------|
 | `scope-model` | builder | api | `packages/api/app/Services/Auth/`, `packages/api/database/migrations/wgw/`, `packages/api/openapi/openapi.json` | `composer done-gate` |
-| `scope-enforce` | builder | api | `packages/api/app/Dav/`, `packages/api/tests/Feature/Dav/ScopedAppPasswordTest.php` | `php artisan test --filter=ScopedAppPasswordTest` |
+| `scope-enforce` | builder | api | `packages/api/app/Dav/`, `packages/api/tests/Feature/Dav/ScopedAppPasswordTest.php` | `vendor/bin/phpunit --filter=ScopedAppPasswordTest` |
 | `scope-endpoints` | builder | api | `packages/api/app/Http/Controllers/Api/V1/Settings/AppPasswordsController.php` | `composer done-gate` |
-| `scope-ui` | builder | apps-ui | `packages/apps/src/settings-core/`, `packages/apps/src/contacts-*` | `pnpm --dir packages/apps exec vitest run settings-core` |
-| `scope-verify` | verifier | testing | read-only | real Apple Contacts run |
+| `scope-ui-settings` | builder | apps-ui | `packages/apps/src/settings-core/` | `pnpm --dir packages/apps exec vitest run settings-core` |
+| `scope-ui-contacts` | builder | apps-ui | `packages/apps/src/contacts-core/` | `pnpm --dir packages/apps exec vitest run contacts-core` |
+| `scope-verify` | verifier | testing | read-only | real Apple run |
 
 ## Notes
 
