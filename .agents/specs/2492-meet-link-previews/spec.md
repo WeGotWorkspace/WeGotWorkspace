@@ -1,4 +1,4 @@
-Source: #2492 (body-hash: d93a69b9)
+Source: #2492 (body-hash: 70925230)
 
 # Rich previews for outside links in Meet chat
 
@@ -115,12 +115,13 @@ The direction comes from Wouter's mockups (2026-12-01). It is built only from ex
 - **Composer card:** the existing `ChatLinkPreview` gets an external layout:
   - icon and domain on the first line, then the title, then a one-line description with an ellipsis;
   - the thumbnail on the right;
-  - a remove button using `DialogCloseButton`.
-- **Inline link in a sent message:** a link that has a preview renders inline as icon, underlined title, then the domain in muted text (`The Linear Method · linear.app`).
-  - The domain is always visible, because the outside site chooses the title. A site titled "PayPal – log in" still shows its own domain.
+  - a light fill, no border;
+  - a remove button using `DialogCloseButton` (ghost, `xs`) in its own column at the top right, clear of the thumbnail.
+- **Inline link in a sent message:** a link that has a preview renders inline as the site icon and the underlined title, which is the link. There is no domain inline (Wouter, 2026-12-01).
   - It is rendered in the message markdown renderer, at the same place mentions are highlighted.
   - The shared `Tooltip` shows the full URL with ↗, on hover and on keyboard focus.
-- **Card under the message:** the same card as in the composer, without the remove button, below the message body. The image comes from our own origin.
+  - The outside site chooses the title. So the card under the message always shows the real domain, never `og:site_name`; a site titled "PayPal – log in" shows its own domain there.
+- **Card under the message:** the same card as in the composer, without the remove button, below the message body. It has a light fill and no border. The image comes from our own origin.
 - **Fallback:** a link without a preview, or after its preview was dropped, stays a plain URL. A pruned image or icon falls back to text, or to the link glyph.
 
 ### Admin setting
