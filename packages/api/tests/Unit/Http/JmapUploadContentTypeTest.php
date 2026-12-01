@@ -21,6 +21,20 @@ final class JmapUploadContentTypeTest extends TestCase
         }
     }
 
+    public function test_a_json_typed_checkpoint_upload_is_hidden_from_the_json_preparse(): void
+    {
+        $server = JmapUploadContentType::mask([
+            'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/api/v1/files/versions/checkpoints', 'CONTENT_TYPE' => 'application/json',
+        ]);
+        $this->assertSame('application/octet-stream', $server['CONTENT_TYPE']);
+
+        $request = \Illuminate\Http\Request::createFromBase(\Symfony\Component\HttpFoundation\Request::create(
+            '/api/v1/files/versions/checkpoints', 'POST', [], [], [], $server, '{"a":1}',
+        ));
+        $this->assertSame([], $request->request->all());
+        $this->assertNull($request->json);
+    }
+
     public function test_other_requests_are_left_alone(): void
     {
         $other = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/api/v1/jmap', 'CONTENT_TYPE' => 'application/json'];

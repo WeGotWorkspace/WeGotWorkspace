@@ -61,6 +61,24 @@ final class FileVersionsApiTest extends VersionHistoryTestCase
         $this->assertSame($sorted, $times);
     }
 
+    public function test_a_limit_of_one_still_reaches_every_version_behind_the_open_head(): void
+    {
+        $id = $this->historyOf(self::DOC, ["one\n", "two\n", "three\n"]);
+
+        $page = $this->listAs($this->token, $id, 1)->assertOk();
+        $this->assertNull($page->json('data.versions.0.sealedAt'));
+        $seen = [$page->json('data.versions.0.versionId')];
+        $cursor = (string) $page->json('data.nextBefore');
+        $this->assertNotSame('', $cursor);
+        while ($cursor !== '') {
+            $page = $this->listAs($this->token, $id, 1, $cursor)->assertOk();
+            $this->assertCount(1, $page->json('data.versions'));
+            $seen[] = $page->json('data.versions.0.versionId');
+            $cursor = (string) $page->json('data.nextBefore');
+        }
+        $this->assertSame(FileVersion::query()->where('document_id', $id)->count(), count(array_unique($seen)));
+    }
+
     public function test_content_returns_the_text_with_an_etag_and_answers_304(): void
     {
         $id = $this->historyOf(self::DOC, ["one\n", "two\n"]);

@@ -26,6 +26,9 @@ final class VersionHistory
 
     public const PAGE_MAX = 200;
 
+    /** Cursor for "the sealed versions from the newest", used when the head fills the first page. */
+    private const START_CURSOR = 'start';
+
     private const RESTORE_LOCK_WAIT_SECONDS = 10;
 
     public function __construct(
@@ -54,12 +57,16 @@ final class VersionHistory
             if ($head !== null) {
                 $versions[] = $head;
             }
-        } else {
+        } elseif ($before !== self::START_CURSOR) {
             [$time, $versionId] = self::decodeCursor($before);
             $query->where(function ($q) use ($time, $versionId): void {
                 $q->where('effective_time', '<', $time)
                     ->orWhere(fn ($same) => $same->where('effective_time', $time)->where('version_id', '<', $versionId));
             });
+        }
+        if (count($versions) >= $limit) {
+            // The head alone fills the page: the cursor starts the sealed list.
+            return ['versions' => $versions, 'nextBefore' => (clone $query)->exists() ? self::START_CURSOR : null];
         }
         $rows = $query->orderByDesc('effective_time')->orderByDesc('version_id')
             ->limit($limit - count($versions) + 1)->get()->all();

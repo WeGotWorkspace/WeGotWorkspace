@@ -19,9 +19,11 @@ use Symfony\Component\HttpFoundation\Response;
  * JSON is decoded. The controller parses the capped copy in
  * {@see BODY_ATTRIBUTE}.
  *
- * TrimStrings and ConvertEmptyStringsToNull are global and would decode a
- * JSON body before route middleware runs, so {@see register()} makes them
- * skip this route. As for `CspReportBodyLimit`, the SAPI still buffers up to
+ * `Request::capture()` decodes any `application/json` body, so `index.php`
+ * hides the JSON type for this route first
+ * ({@see \App\Http\Support\JmapUploadContentType::mask()}). TrimStrings and
+ * ConvertEmptyStringsToNull are global, so {@see register()} makes them skip
+ * this route. As for `CspReportBodyLimit`, the SAPI still buffers up to
  * `post_max_size` first.
  */
 final class VersionCheckpointBodyLimit
