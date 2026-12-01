@@ -6,18 +6,23 @@ namespace Tests\Feature\Versions;
 
 use App\Models\FileVersion;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\CheckpointBatch;
+use App\Services\Versions\LineDiff;
+use App\Services\Versions\VersionCheckpoints;
 use App\Services\Versions\VersionContent;
 use App\Services\Versions\VersionMaintenance;
 use App\Services\Versions\VersionRecorder;
 use App\Services\Versions\WriteActor;
 use App\Services\Versions\WriteKind;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Seeded random histories through the real recorder, deferred step and
  * thinning (ported from the spike's bench/fuzz.php, Epic #2399): collab
  * saves, outside writes, disk changes outside WGW, named versions, time
- * travel across the head window, the hourly and the daily buckets. After
+ * travel across the head window, the hourly and the daily buckets, and
+ * offline checkpoint batches on any sealed version. After
  * every maintenance run each sealed version still rebuilds to the bytes it
  * was sealed with, and a version id never changes its content.
  */
@@ -53,6 +58,7 @@ final class FileVersionStoreFuzzTest extends VersionHistoryTestCase
         mt_srand($seed);
         $actor = new WriteActor('alice');
         $folded = 0;
+        $deltas = 0;
         for ($doc = 0; $doc < self::DOCUMENTS; $doc++) {
             $key = 'users/alice/fuzz-'.$seed.'-'.$doc.'.txt';
             // Document 0 is large enough that deltas beat keyframes (the 50 % rule).
@@ -75,6 +81,11 @@ final class FileVersionStoreFuzzTest extends VersionHistoryTestCase
                 if ($action === 0) {
                     app(VersionRecorder::class)->sealCurrent($this->liveNode($key));
                     FileVersion::query()->where('document_id', $id)->whereNotNull('seq')->orderByDesc('seq')->first()?->update(['name' => 'Named '.$step]);
+                } elseif ($action === 19 && ($base = $this->randomSealed($id)) !== null) {
+                    // Offline checkpoints from an older or the newest sealed version, inserted below the top.
+                    foreach ($this->uploadCheckpoints($key, $base, $alphabet, $separator) as $sha) {
+                        $written[$sha] = true;
+                    }
                 } elseif ($action <= 2) {
                     $this->runDeferred();
                     app(VersionMaintenance::class)->run($id);
@@ -92,6 +103,7 @@ final class FileVersionStoreFuzzTest extends VersionHistoryTestCase
                 if ($step % 8 === 7 || $step === self::STEPS - 1) {
                     $this->runDeferred();
                     $this->assertHistory($id, $written, $sealed, $seed, $step, $diskChanged);
+                    $deltas += FileVersion::query()->where('document_id', $id)->where('kind', FileVersion::KIND_DELTA)->count();
                 }
             }
             // A burst of saves a minute apart: one daily bucket once it is old.
@@ -111,7 +123,7 @@ final class FileVersionStoreFuzzTest extends VersionHistoryTestCase
             $folded += count($sealed) - FileVersion::query()->where('document_id', $id)->whereNotNull('seq')->count();
         }
         // The run exercised the deferred step and thinning, not only keyframes.
-        $this->assertGreaterThan(0, FileVersion::query()->where('kind', FileVersion::KIND_DELTA)->count());
+        $this->assertGreaterThan(0, $deltas);
         $this->assertGreaterThan(0, $folded);
     }
 
@@ -143,6 +155,47 @@ final class FileVersionStoreFuzzTest extends VersionHistoryTestCase
         }
         $this->assertSame(count($seqs), count(array_unique($seqs)), "seed $seed step $step: duplicate seq");
         $this->assertLessThanOrEqual(1, count(array_filter($rows, static fn (FileVersion $v): bool => $v->isOpen())));
+    }
+
+    private function randomSealed(string $id): ?FileVersion
+    {
+        $sealed = FileVersion::query()->where('document_id', $id)->whereNotNull('seq')->orderBy('seq')->get()->all();
+
+        return $sealed === [] ? null : $sealed[mt_rand(0, count($sealed) - 1)];
+    }
+
+    /**
+     * @param  list<string>|null  $alphabet
+     * @return list<string> the sha256 of every checkpoint stored
+     */
+    private function uploadCheckpoints(string $key, FileVersion $base, ?array $alphabet, string $separator): array
+    {
+        $previous = app(VersionContent::class)->of($base);
+        $lines = explode($separator, $previous);
+        $checkpoints = [];
+        $shas = [];
+        for ($i = mt_rand(1, 3); $i > 0; $i--) {
+            $lines = self::mutate($lines, $alphabet);
+            $text = implode($separator, $lines);
+            $checkpoints[] = [
+                'checkpointId' => (string) Str::ulid(),
+                'clientTime' => now()->subSeconds(mt_rand(0, 3_600))->toIso8601ZuluString(),
+                'sha256' => $shas[] = hash('sha256', $text),
+                'script' => LineDiff::script($previous, $text),
+            ];
+            $previous = $text;
+        }
+        $node = $this->liveNode($key);
+        $batch = CheckpointBatch::parse((string) json_encode([
+            'nodeId' => (string) $node->node_id,
+            'baseVersionId' => (string) $base->version_id,
+            'baseSha256' => (string) $base->content_sha256,
+            'checkpoints' => $checkpoints,
+        ]));
+        $ids = app(VersionCheckpoints::class)->upload($node, 'alice', $batch);
+        $this->assertCount(count($checkpoints), $ids);
+
+        return $shas;
     }
 
     private function write(string $key, string $content, WriteActor $actor, ?WriteKind $kind): void

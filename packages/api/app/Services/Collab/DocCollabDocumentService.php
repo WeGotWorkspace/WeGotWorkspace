@@ -8,6 +8,7 @@ use App\Events\EventDispatch;
 use App\Exceptions\RealtimeApiException;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\CollabVersionSave;
 use App\Services\Versions\VersionHeaders;
 use App\Services\Versions\VersionStore;
 use App\Services\Versions\WriteActor;
@@ -60,6 +61,7 @@ final class DocCollabDocumentService
         private FileNodeIndexService $fileNodes,
         private DocYjsStateStore $states,
         private VersionStore $versions,
+        private CollabVersionSave $versionSave,
         private EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -207,6 +209,7 @@ final class DocCollabDocumentService
             $this->assertSidecarPrecondition($request, $sidecarKey, $yjsBytes !== null);
             $previousSidecar = $this->readSidecarBytes($sidecarKey);
             $this->assertNoUnseenExternalWrite($request, $documentKey, $previousSidecar);
+            $versionOptions = $markdown !== null ? $this->versionSave->options($request, $documentKey) : CollabVersionSave::NONE;
             $wroteSidecar = false;
             if ($yjsBytes !== null) {
                 $disk->put($sidecarKey, $yjsBytes);
@@ -215,7 +218,7 @@ final class DocCollabDocumentService
             if ($markdown !== null) {
                 $actor = WriteActor::fromUsername($username);
                 // Version pre-write hook, inside the document lock; never the outside-write marker.
-                $this->fileNodes->recordBeforeVersionedWrite($documentKey, $actor, WriteKind::Collab);
+                $this->versionSave->before($documentKey, $actor, $versionOptions);
                 try {
                     $disk->put($documentKey, $markdown);
                 } catch (\Throwable $e) {
@@ -227,6 +230,9 @@ final class DocCollabDocumentService
                 $this->recordSidecarLink($documentKey, $markdown, $yjsBytes);
                 try {
                     $node = $this->fileNodes->recordContentWrite($documentKey, hash('sha256', $markdown), $actor, WriteKind::Collab, $markdown);
+                    if ($node !== null) {
+                        $this->versionSave->after($node, hash('sha256', $markdown), $versionOptions);
+                    }
                     $current = $node === null ? null : $this->versions->current((string) $node->node_id);
                     if ($current !== null) {
                         $version = ['versionId' => $current->version_id, 'contentSha256' => hash('sha256', $markdown)];

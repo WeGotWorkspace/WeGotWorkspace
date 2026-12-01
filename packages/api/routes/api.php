@@ -80,9 +80,11 @@ use App\Http\Controllers\Api\V1\Tasks\TaskTextController;
 use App\Http\Controllers\Api\V1\Teams\TeamMembersController;
 use App\Http\Controllers\Api\V1\Threads\ThreadsController;
 use App\Http\Middleware\CspReportBodyLimit;
+use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
+use App\Http\RateLimiting\VersionRateLimiters;
 use App\Services\Jmap\Download\DownloadTicketService;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -467,14 +469,18 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api'])->group(function () use ($fil
         // Version history (Epic #2399). Same auth as files/collaboration so the
         // controller can answer 404, not 401/403, to viewers and guest sessions.
         Route::get('files/versions', [FileVersionsController::class, 'index']);
-        Route::post('files/versions', [FileVersionsController::class, 'store']);
-        Route::post('files/versions/checkpoints', [FileVersionsController::class, 'storeCheckpoints']);
-        Route::patch('files/versions/{versionId}', [FileVersionsController::class, 'update'])
-            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
         Route::get('files/versions/{versionId}/content', [FileVersionsController::class, 'content'])
             ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
-        Route::post('files/versions/{versionId}/restore', [FileVersionsController::class, 'restore'])
-            ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
+        // `wgw-versions-write`, per principal: checkpoints have their own bucket (VersionRateLimiters).
+        Route::middleware('throttle:'.VersionRateLimiters::WRITE)->group(function (): void {
+            Route::post('files/versions', [FileVersionsController::class, 'store']);
+            Route::post('files/versions/checkpoints', [FileVersionsController::class, 'storeCheckpoints'])
+                ->middleware(VersionCheckpointBodyLimit::class);
+            Route::patch('files/versions/{versionId}', [FileVersionsController::class, 'update'])
+                ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
+            Route::post('files/versions/{versionId}/restore', [FileVersionsController::class, 'restore'])
+                ->where('versionId', '[0-9A-HJKMNP-TV-Z]{26}');
+        });
     });
 });
 
