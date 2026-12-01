@@ -292,7 +292,7 @@ final class InstallerWizardService
                 'redirect' => $redirect,
                 'state' => $this->runtimeState($webBase),
             ];
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
             return [
                 'ok' => false,
                 'error' => $e->getMessage(),
