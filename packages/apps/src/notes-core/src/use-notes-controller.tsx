@@ -123,6 +123,7 @@ export function useNotesController({
     removeSharedNotebook: notebookMutations.removeSharedNotebook,
     tags: shell.tags,
     active: list.active,
+    activeAccessLost: list.activeAccessLost,
     activeId: list.activeId,
     view: shell.view,
     viewLabel: shell.viewLabel,

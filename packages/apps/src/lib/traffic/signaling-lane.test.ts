@@ -72,9 +72,15 @@ describe("signaling lane (#2419)", () => {
   it("extends on negotiating signals but never beyond maxOpenMs", () => {
     const h = harness();
     h.governor.signalLane("join");
-    h.advance(20_000);
-    h.governor.signalLane("negotiating");
-    h.advance(SIGNALING_LANE.maxOpenMs - 20_000 + 1);
+    const step = SIGNALING_LANE.windowMs - 1_000;
+    let open = 0;
+    while (open + step < SIGNALING_LANE.maxOpenMs) {
+      h.advance(step);
+      open += step;
+      expect(h.governor.laneOpen()).toBe(true);
+      h.governor.signalLane("negotiating");
+    }
+    h.advance(SIGNALING_LANE.maxOpenMs - open + 1);
     expect(h.governor.laneOpen()).toBe(false);
   });
 

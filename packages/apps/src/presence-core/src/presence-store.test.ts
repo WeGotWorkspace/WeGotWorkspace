@@ -979,6 +979,28 @@ describe("PresenceStore cross-window leadership", () => {
     expect(storeB.getSnapshot().status).toBe("online");
   });
 
+  it("hands a tab that opens later the leader's roster at once", async () => {
+    const { storeA, storeB, sessions } = setupLeaderPair();
+    storeA.start(SELF);
+    await settle();
+    const leaderSession = sessions[0]!;
+    leaderSession.peers = [{ id: "bob-aaa111", name: "Bob", user: "bob" }];
+    leaderSession.emit({ type: "roster" });
+    await drain();
+
+    // No roster change after B opens: before, B waited for the next one, and
+    // Docs/Sheets in B waited 8 s for it before joining their own mesh.
+    storeB.start(SELF);
+    await settle();
+
+    expect(storeB.meshLeader).toBe(false);
+    expect(sessions).toHaveLength(1);
+    expect(storeB.getSnapshot().status).toBe("online");
+    expect(storeB.getSnapshot().roster).toEqual([
+      { username: "bob", name: "Bob", status: "online" },
+    ]);
+  });
+
   it("proxies follower chat through the leader mesh session", async () => {
     const { storeA, storeB, sessions } = setupLeaderPair();
     storeA.start(SELF);

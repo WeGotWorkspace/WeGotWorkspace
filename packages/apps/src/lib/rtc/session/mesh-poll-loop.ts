@@ -6,7 +6,7 @@ import {
 } from "@/lib/rtc/signaling/http-client";
 import {
   hasStableCollabTopology,
-  isAnyPeerConnecting,
+  isAnyPeerFreshDial,
   steadyPollDelayMs,
   type MeshPollCadenceSnapshot,
 } from "@/lib/rtc/session/poll-cadence";
@@ -132,7 +132,7 @@ export class MeshPollLoop {
    * the peers talk over WebRTC. A Meet room also says it is in a call.
    */
   private signalLane(base: MeshPollCadenceSnapshot, steady: boolean): void {
-    if (!steady && isAnyPeerConnecting(base)) signalLane("negotiating");
+    if (!steady && isAnyPeerFreshDial(base)) signalLane("negotiating");
     if (base.channel !== "meet") return;
     signalLane("call");
     // Behind the doorbell a quiet room schedules nothing, yet the worker's call

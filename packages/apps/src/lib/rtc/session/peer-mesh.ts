@@ -510,7 +510,7 @@ export class RtcPeerMesh {
       linkStateOf: (peerId) => this.peers.linkStateOf(peerId),
       hidden: this.visibility?.getState() === "hidden",
       peerConnectionCount: this.peers.size,
-      isDialing: (peerId, linkedNow) => this.rosterClock.isDialing(peerId, linkedNow),
+      ...this.rosterClock.cadenceHooks(),
       linkedElsewhere: this.options.linkedElsewhere,
     };
   }
