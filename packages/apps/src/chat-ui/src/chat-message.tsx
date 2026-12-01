@@ -69,6 +69,11 @@ export type ChatMessageProps = {
   presence?: UserAvatarPresence;
   /** In-place editor (typically `ChatComposer`) while `editing` is true. */
   editComposer?: ReactNode;
+  /**
+   * Outside-link previews (#2492): the inline icon + title link always shows; false
+   * leaves out the cards under the message (comment threads keep it compact).
+   */
+  linkPreviewCards?: boolean;
   className?: string;
 };
 
@@ -131,6 +136,7 @@ export function ChatMessage({
   allowThread = true,
   presence,
   editComposer,
+  linkPreviewCards = true,
   className,
 }: ChatMessageProps) {
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
@@ -253,7 +259,7 @@ export function ChatMessage({
           </>
         )}
         {message.syncState && !editing ? <ChatMessageSync state={message.syncState} /> : null}
-        {!deleted && !editing && previews.length > 0 ? (
+        {linkPreviewCards && !deleted && !editing && previews.length > 0 ? (
           <div className="chat-message__previews">
             {previews.map((preview) => (
               <ChatLinkPreview key={preview.url} preview={preview} />

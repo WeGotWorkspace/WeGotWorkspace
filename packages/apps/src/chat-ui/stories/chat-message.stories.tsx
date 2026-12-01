@@ -224,6 +224,19 @@ export const OutsideLink: Story = {
   },
 };
 
+/** Comment threads (Tasks, Docs): the inline icon + title link, no card under the message. */
+export const OutsideLinkInlineOnly: Story = {
+  name: "Outside link: inline only (comments)",
+  args: {
+    message: CHAT_STORY_MESSAGE_OUTSIDE_LINK,
+    currentUserId: CHAT_STORY_CURRENT_USER_ID,
+    actions,
+    presence: CHAT_STORY_AUTHOR_PRESENCE["demo.user"],
+    onToggleReaction: fn(),
+    linkPreviewCards: false,
+  },
+};
+
 export const OutsideLinkPhishingTitle: Story = {
   name: "Outside link: misleading title, real domain",
   args: {
