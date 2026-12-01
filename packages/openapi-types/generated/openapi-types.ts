@@ -579,6 +579,13 @@ export interface paths {
                         "application/json": components["schemas"]["SettingsStateResponse"];
                     };
                 };
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -2150,7 +2157,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2238,7 +2245,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;

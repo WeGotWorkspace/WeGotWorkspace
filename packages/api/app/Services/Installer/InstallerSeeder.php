@@ -9,7 +9,11 @@ use App\Models\User;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
 use App\Support\AppPaths;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 final class InstallerSeeder
 {
@@ -17,6 +21,7 @@ final class InstallerSeeder
         private AppPaths $paths,
         private UserCalendarCollectionsProvisioner $calendarCollections,
         private AddressBookProvisioner $addressBooks,
+        private PrincipalEmailGuard $emails,
     ) {}
 
     public function seed(
@@ -28,22 +33,37 @@ final class InstallerSeeder
         bool $enableContacts,
         bool $isAdmin = false,
     ): void {
-        $email = $email !== null && $email !== '' ? $email : $username.'@localhost';
+        $email = EmailAddress::normalize($email);
+        if ($email === null) {
+            // The default is skipped when taken, so claiming it cannot block a future account.
+            $default = $username.'@localhost';
+            $email = $this->emails->isTaken($default) ? null : $default;
+        }
         $hash = password_hash($password, PASSWORD_DEFAULT);
 
-        User::query()->create([
-            'username' => $username,
-            'digesta1' => '',
-            'digest' => $hash,
-            'is_admin' => $isAdmin,
-        ]);
-
         $principalUri = 'principals/'.$username;
-        Principal::query()->create([
-            'uri' => $principalUri,
-            'email' => $email,
-            'displayname' => $displayName,
-        ]);
+        // One transaction, so a principal rejected by the email index leaves no user behind.
+        try {
+            DB::connection('wgw')->transaction(function () use ($username, $hash, $isAdmin, $principalUri, $email, $displayName): void {
+                User::query()->create([
+                    'username' => $username,
+                    'digesta1' => '',
+                    'digest' => $hash,
+                    'is_admin' => $isAdmin,
+                ]);
+
+                Principal::query()->create([
+                    'uri' => $principalUri,
+                    'email' => $email,
+                    'displayname' => $displayName,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            if ($email !== null && $this->emails->isTaken($email)) {
+                throw new \InvalidArgumentException(PrincipalEmailGuard::IN_USE_MESSAGE, 0, $e);
+            }
+            throw $e;
+        }
 
         if ($enableCalendars) {
             Principal::query()->firstOrCreate(

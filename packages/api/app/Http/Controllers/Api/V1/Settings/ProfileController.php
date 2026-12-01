@@ -10,6 +10,7 @@ use App\Http\Resources\Api\V1\SettingsStateResource;
 use App\Models\Principal;
 use App\Services\Auth\CurrentPasswordCheck;
 use App\Services\Auth\UserSessionRevoker;
+use App\Services\Identity\EmailAddress;
 use App\Services\Settings\SettingsStateService;
 use App\Services\Settings\UserProfileService;
 use Illuminate\Http\JsonResponse;
@@ -41,8 +42,8 @@ final class ProfileController
         }
         $emailProvided = array_key_exists('email', $validated);
         $nextEmail = $emailProvided
-            ? $this->normalizeEmail($validated['email'] ?? null)
-            : $this->normalizeEmail($currentEmail);
+            ? EmailAddress::normalize($validated['email'] ?? null)
+            : EmailAddress::normalize($currentEmail);
         $password = $this->submittedPassword($validated);
         $emailChanged = $emailProvided && $this->emailsDiffer($currentEmail, $nextEmail);
 
@@ -74,20 +75,9 @@ final class ProfileController
         return $validated['password'];
     }
 
-    private function normalizeEmail(mixed $email): ?string
-    {
-        if (! is_string($email)) {
-            return null;
-        }
-
-        $trimmed = trim($email);
-
-        return $trimmed === '' ? null : $trimmed;
-    }
-
     private function emailsDiffer(?string $current, ?string $next): bool
     {
-        return trim((string) $current) !== trim((string) $next);
+        return EmailAddress::normalize($current) !== EmailAddress::normalize($next);
     }
 
     private function assertCurrentPassword(SettingsProfileRequest $request, string $username): void
