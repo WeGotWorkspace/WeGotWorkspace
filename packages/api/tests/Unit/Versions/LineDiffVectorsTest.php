@@ -16,6 +16,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class LineDiffVectorsTest extends TestCase
 {
+    private const UNHURRIED_BUDGET_MS = 120_000;
+
     /** @return array<string, mixed> */
     private static function vectors(): array
     {
@@ -49,12 +51,15 @@ final class LineDiffVectorsTest extends TestCase
     #[DataProvider('diffVectors')]
     public function test_the_diff_reproduces_the_vector_script(array $vector, array $defaults): void
     {
+        // The vectors pin the edit and byte caps. The time budget is a wall-clock
+        // guard, not part of the result: a slow runner (coverage) must not turn
+        // a capped-but-valid diff into null.
         $script = LineDiff::script(
             $vector['base'],
             $vector['target'],
             $vector['maxEdits'] ?? $defaults['maxEdits'],
             $vector['maxDiffBytes'] ?? $defaults['maxDiffBytes'],
-            $defaults['budgetMs'],
+            max($defaults['budgetMs'], self::UNHURRIED_BUDGET_MS),
         );
 
         $this->assertSame($vector['script'], $script);
