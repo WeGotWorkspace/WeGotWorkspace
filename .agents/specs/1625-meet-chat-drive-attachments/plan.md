@@ -1,0 +1,100 @@
+# Attach Drive files to a Meet chat message
+
+Derived from [spec.md](./spec.md).
+
+## Goal
+
+Meet chat messages can reference Drive files. Missing access is asked once, at send time, per person. See spec.md.
+
+## Budget
+
+Draws from the Meet chat budget (Goal WeGotWorkspace/Product#98). It displaces nothing. It reuses the `files` shape that #2495 left room for in its non-goals.
+
+## Non-goals
+
+See spec.md. In short: no device uploads here, no records, no "Shared with me", no guests, no folders, no thumbnails.
+
+## What exists
+
+- Chat images are stored as `ATTACH;...:drive:{nodeId}` lines inside the channel's hidden folder, and only those are resolved on create. `path: packages/api/app/Services/Chat/ChatAttachmentFolders.php:86`
+- The message read shape already has `attachments` and `previews`, and tombstones empty them. `path: packages/api/app/Services/Chat/Conversion/ChatMessageJournalConverter.php:164`
+- The create request has `attachments[]` and no field for a Drive file reference. `path: packages/api/app/Http/Requests/Api/V1/ChatMessageCreateRequest.php:23`
+- Channel roster with `visibleGrantsOnly`. `path: packages/api/app/Services/Chat/ChatChannelRepository.php:661`
+- Drive grants are rows on a path-keyed share, written by `mergeShareWith`. `path: packages/api/app/Services/Drive/DriveShareService.php:144`
+- Only owners and Team members reach a path and can share it. Grant-only access has `mayShare=false`. `path: packages/api/app/Services/Drive/DriveShareOwnerReach.php:40`, `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:290`
+- A user grant requires a shared Team. `path: packages/api/app/Services/Drive/DriveShareGrantWriter.php:102`
+- Team drives are listed by `fetchDriveGroupRoots`. `path: packages/apps/src/drive-core/src/drive-group-roots.ts:118`
+- The Drive picker is image-oriented, with `accept="image/*"` on its upload input. `path: packages/apps/src/drive-core/src/drive-image-picker-dialog.tsx:102`
+- Today a Drive pick in chat is downloaded and re-uploaded into the channel folder. `path: packages/apps/src/meet-core/src/meet-chat-image-picker.tsx:62`
+- Guests receive channel messages as plain text echo, and room guests cannot read images. `path: packages/apps/src/meet-core/src/meet-channel-chat-echo.ts:65`
+- The source issue is the open Task #1625 under Goal Product#98. [WeGotWorkspace/WeGotWorkspace#1625](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1625)
+
+## Considered
+
+- **Copy the file into the channel folder (the #2495 approach for images):** rejected for Drive files. A copy bypasses the file's access rules and duplicates storage (product lead, 2026-12-01).
+- **Only link, no access dialog:** rejected. Readers outside the file's access would see a dead card in most Team-to-personal cases.
+- **Scope the picker to the channel's own Team drive and drop the dialog:** considered and rejected the same day. People attach files from their personal Drive in Team channels, and the dialog covers that.
+- **Grant through the Drive share dialog before sending (client-side, two requests):** rejected. A failed send would leave grants behind and the client would need rights logic that only the server has.
+- **Add the references to `attachments`:** rejected. `attachments` entries must live inside the channel folder (`ChatAttachmentFolders::resolve`), and mixing kinds would loosen that check.
+- **Show Drive images inline as references:** deferred. Version 1 shows a card; device uploads and paste keep the inline grid.
+
+## Affected packages
+
+- packages/api
+- packages/apps
+
+## Dependencies
+
+1. Contract: OpenAPI `ChatFileRef`, `ChatMessage.files`, `ChatMessageCreate.files`, `POST /chat/channels/{channelId}/file-access`. Lands first in the branch.
+2. Chunks A and B in parallel against that contract.
+3. Chunk C: browser e2e on the local stack.
+
+## Open decisions
+
+- [ ] Records in chat (tasks, notes, contacts) need a Goal before any Epic or Task exists, so no chunk covers them yet. Chunk R, later: file the Goal, then spec it. Chunks A, B and C do not depend on it.
+
+## Invariants
+
+- A `noAccess` file ref carries no name, type or size. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (reader without access, assertion on the exact response keys).
+- Grants and message are written together or not at all. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (failing grant leaves no message and no share row).
+- A caller without share rights cannot grant, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
+- Messages without files are unchanged on the wire apart from `files: []`. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
+- Chat image upload, paste and the hidden-folder access rule are unchanged. Proof: `path: packages/api/tests/Feature/Chat/ChatImagesTest.php`.
+- After chunk A, main still works without chunk B: the new field is optional on create and an empty array on read. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
+
+## Chunks
+
+### Chunk A: api-chat-files
+
+- **Skill:** api, security
+- **Inputs:** spec.md §Message model, §Access check endpoint, §Grants on create, §Notifications
+- **Done when:**
+  - The `X-WGW-KIND=ref` storage, the read-time `ChatFileRef` states, the access check endpoint, grants-on-create in one transaction, and the notification snippet are built.
+  - Feature tests cover: all-open, missing access with grants, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, guest-unrelated REST shape.
+  - OpenAPI is updated and the contract tests pass.
+- **Verify with:** `cd packages/api && composer test -- --filter 'Chat|DriveShare'`, then `php scripts/done-gate.php`
+- **Parallel with:** B
+
+### Chunk B: apps-chat-files
+
+- **Skill:** apps-ui, workspace, storybook
+- **Inputs:** spec.md §Client
+- **Done when:**
+  - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
+  - The access dialog, file tray chips, file cards and states render. Wire mapping and guest echo carry files.
+  - The image button is device-only.
+  - Mock operations and one story per state (open, noAccess, unavailable, composer tray, access dialog) exist.
+  - Vitest is green.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/chat-ui src/meet-core src/drive-core src/lib/api/wgw`
+- **Parallel with:** A
+
+### Chunk C: e2e
+
+- **Skill:** testing
+- **Done when:** in a real browser on the local stack, with screenshots in the PR:
+  - Team channel: attach a Team-drive file everyone can open, with no question.
+  - Attach a personal file: the dialog lists the missing people, view and edit apply, the message sends, and readers open the file.
+  - A reader without access sees a neutral card and no name. A file deleted afterwards shows unavailable.
+  - A sender with grant-only access is refused for a file someone cannot open.
+  - A guest in an ad hoc call sees only "File".
+- **Verify with:** manual browser run.
