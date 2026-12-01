@@ -48,7 +48,7 @@ final class DocCollabDocumentService
     /** Files the Sheets app saves through this endpoint (shape `ycsv`). */
     private const SHEET_EXTENSIONS = ['ycsv', 'csv'];
 
-    private const DOCUMENT_LOCK_TTL_SECONDS = 120;
+    public const DOCUMENT_LOCK_TTL_SECONDS = 120;
 
     private const DOCUMENT_LOCK_WAIT_SECONDS = 10;
 

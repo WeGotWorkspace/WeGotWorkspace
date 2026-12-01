@@ -104,12 +104,18 @@ final class VersionHistory
     /** Seals the head under `$name` (or names the newest version when no head is open). */
     public function name(JmapFileNode $node, string $name): FileVersion
     {
-        $version = $this->recorder->sealCurrent($node);
+        $version = $this->locks->with([(string) $node->node_id], function () use ($node, $name): ?FileVersion {
+            $version = $this->recorder->sealCurrent($node);
+            if ($version !== null) {
+                $version->name = $name;
+                $version->save();
+            }
+
+            return $version;
+        });
         if ($version === null) {
             VersionAccess::notFound();
         }
-        $version->name = $name;
-        $version->save();
 
         return $version;
     }
@@ -140,7 +146,7 @@ final class VersionHistory
         $key = (string) $node->storage_key;
         $sidecarKey = $this->paths->virtualToStorageKey(CollabSidecarPaths::sidecarVirtualPath($this->paths, '/'.$key));
         // Lock order (spec § Locking): the collab document lock, then the version lock.
-        $documentLock = Cache::lock(DocCollabDocumentService::documentLockKey($sidecarKey), 120);
+        $documentLock = Cache::lock(DocCollabDocumentService::documentLockKey($sidecarKey), DocCollabDocumentService::DOCUMENT_LOCK_TTL_SECONDS);
         try {
             $documentLock->block(self::RESTORE_LOCK_WAIT_SECONDS);
         } catch (LockTimeoutException) {
@@ -160,9 +166,12 @@ final class VersionHistory
                 $before = $this->fileNodes->recordBeforeContentWrite($key, $actor, FileVersion::LABEL_BEFORE_RESTORE);
                 $disk->put($key, $text);
                 $written = $this->fileNodes->recordContentWrite($key, $sha256, $actor, WriteKind::Outside, $text) ?? $node;
-                $restored = $this->recorder->sealCurrent($written, FileVersion::LABEL_RESTORED_FROM);
+                // The text is on disk now: a recording failure (logged, `after_gap` next) does not undo it.
+                $restored = $this->recorder->sealCurrent($written, FileVersion::LABEL_RESTORED_FROM)
+                    ?? $this->store->current((string) $node->node_id);
                 if ($restored === null) {
-                    throw new ApiHttpException(409, 'The restore was written but not recorded.', 'version_corrupt');
+                    // No version at all for a file that was just written: a server error, never "nothing written".
+                    throw new \RuntimeException('The text was restored, but no version could be recorded.');
                 }
                 if ($restored->label === FileVersion::LABEL_RESTORED_FROM) {
                     $restored->restored_from_version_id = (string) $source->version_id;

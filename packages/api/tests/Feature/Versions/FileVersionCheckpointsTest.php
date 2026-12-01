@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Versions;
 
 use App\Http\RateLimiting\VersionRateLimiters;
+use App\Http\Support\JmapUploadContentType;
 use App\Models\FileVersion;
 use App\Models\JmapBlob;
 use App\Services\Versions\LineDiff;
 use App\Services\Versions\VersionHeaders;
 use App\Services\Versions\VersionLimits;
 use App\Services\Versions\VersionRecorder;
+use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -141,6 +144,29 @@ final class FileVersionCheckpointsTest extends VersionHistoryTestCase
             $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)
                 ->assertStatus(413)->assertJson(['code' => 'payload_too_large']);
         }
+    }
+
+    public function test_a_json_typed_batch_is_not_decoded_before_the_route_reads_it(): void
+    {
+        $base = $this->baseFrom($this->collabSave(self::DOC, "a\n"));
+        $body = (string) json_encode([
+            'nodeId' => $this->nodeId(self::DOC), 'baseVersionId' => $base['versionId'], 'baseSha256' => $base['sha256'],
+            'checkpoints' => $this->scripts("a\n", ["a\nb\n"]),
+        ]);
+        $parsedAtMatch = null;
+        Event::listen(RouteMatched::class, function (RouteMatched $event) use (&$parsedAtMatch): void {
+            $parsedAtMatch = $event->request->request->all();
+        });
+        // As public/index.php does before Request::capture().
+        $server = JmapUploadContentType::mask([
+            'REQUEST_METHOD' => 'POST',
+            'REQUEST_URI' => '/api/v1/files/versions/checkpoints',
+            ...$this->transformHeadersToServerVars(['Authorization' => 'Bearer '.$this->token, 'Content-Type' => 'application/json', 'Accept' => 'application/json']),
+        ]);
+        $this->assertSame('application/octet-stream', $server['CONTENT_TYPE']);
+
+        $this->call('POST', '/api/v1/files/versions/checkpoints', server: $server, content: $body)->assertOk()->assertJsonCount(1, 'data.versionIds');
+        $this->assertSame([], $parsedAtMatch);
     }
 
     public function test_a_blob_checkpoint_must_be_the_callers_own_text_under_the_cap(): void
