@@ -5,6 +5,11 @@ import "@/text-editor-core/src/text-editor.css";
 
 /** A comment body, read-only: markdown with links that open; inline HTML shows as text. */
 export function DocsCommentBody({ content }: { content: string }) {
+  // useTextEditor applies `content` only on creation, so remount when it changes.
+  return <DocsCommentBodyView key={content} content={content} />;
+}
+
+function DocsCommentBodyView({ content }: { content: string }) {
   const editor = useTextEditor({
     content: escapeMarkdownHtml(content),
     format: "markdown",
