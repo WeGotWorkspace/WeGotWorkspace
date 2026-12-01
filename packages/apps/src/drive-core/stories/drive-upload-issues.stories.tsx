@@ -123,27 +123,48 @@ const problems: Story = {
   ),
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    // Row actions live in the row's ⋯ menu; the explanation is its tooltip.
+    const rowOf = (name: string) => canvas.getByText(name).closest("tr") as HTMLElement;
+    const openMenu = (name: string) =>
+      userEvent.click(within(rowOf(name)).getByRole("button", { name: "More actions" }));
+    const closeMenu = async () => {
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    };
     // Folder gone: choose another folder or remove.
     await expect(await canvas.findByText("The folder no longer exists")).toBeInTheDocument();
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Choose another folder: Minutes.docx" }),
-    );
+    await openMenu("Minutes.docx");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Choose another folder" }));
     await expect(args.chooseFolder).toHaveBeenCalledWith(driveUploadStoryItemId("targetMissing"));
     // No access: explained, no sign-in, another folder offered.
-    await expect(canvas.getByText(/Ask the owner to share the folder/)).toBeInTheDocument();
+    await userEvent.hover(within(rowOf("Floor plan.pdf")).getByRole("status"));
     await expect(
-      canvas.getByRole("button", { name: "Choose another folder: Floor plan.pdf" }),
+      (await screen.findAllByText(/Ask the owner to share the folder/)).length,
+    ).toBeGreaterThan(0);
+    await openMenu("Floor plan.pdf");
+    await expect(
+      await screen.findByRole("menuitem", { name: "Choose another folder" }),
     ).toBeInTheDocument();
+    await closeMenu();
     // No https: only Remove, and the way to Admin for an administrator.
-    await expect(canvas.getByText(/Ask your administrator to set up https/)).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retry Backup.tar" })).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Remove Backup.tar" })).toBeInTheDocument();
+    await userEvent.hover(within(rowOf("Backup.tar")).getByRole("status"));
     await expect(
-      await canvas.findByRole("link", { name: "Open Admin" }, { timeout: 5000 }),
-    ).toHaveAttribute("href", "/admin");
+      (await screen.findAllByText(/Ask your administrator to set up https/)).length,
+    ).toBeGreaterThan(0);
+    await openMenu("Backup.tar");
+    await expect(await screen.findByRole("menuitem", { name: "Remove" })).toBeInTheDocument();
+    await expect(screen.queryByRole("menuitem", { name: "Retry" })).toBeNull();
+    await expect(
+      await screen.findByRole("menuitem", { name: "Open Admin" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    await closeMenu();
     // Signed out: Retry says it goes through sign-in.
-    await expect(canvas.getByText(/Retry takes you to sign in/)).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Retry Logo.svg" })).toBeInTheDocument();
+    await userEvent.hover(within(rowOf("Logo.svg")).getByRole("status"));
+    await expect((await screen.findAllByText(/Retry takes you to sign in/)).length).toBeGreaterThan(
+      0,
+    );
+    await openMenu("Logo.svg");
+    await expect(await screen.findByRole("menuitem", { name: "Retry" })).toBeInTheDocument();
   },
 };
 
