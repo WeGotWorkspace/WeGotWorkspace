@@ -14861,6 +14861,9 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
                     }
                 },
                 "x-wgw-access": "user"
@@ -16075,7 +16078,7 @@
                         "description": "User created"
                     },
                     "400": {
-                        "description": "Invalid request"
+                        "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
                     },
                     "403": {
                         "description": "Forbidden"
@@ -16110,7 +16113,7 @@
                         "description": "User updated"
                     },
                     "400": {
-                        "description": "Invalid request"
+                        "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
                     },
                     "403": {
                         "description": "Forbidden"
