@@ -96,6 +96,14 @@ final class AdminUserProvisionerService
             $this->emails->assertAvailable(EmailAddress::normalize($input['email']), $username);
         }
 
+        // Refusals that read no database state also run before any write.
+        if (array_key_exists('enabled', $input) && ! (bool) $input['enabled'] && $username === strtolower(trim($actingAdmin))) {
+            throw new \InvalidArgumentException('You cannot disable your own account.');
+        }
+        if (array_key_exists('password', $input) && $input['password'] !== '' && strlen((string) $input['password']) < 10) {
+            throw new \InvalidArgumentException('Use a password of at least 10 characters.');
+        }
+
         // One transaction: a role change is refused before the principal is saved, and an email
         // rejected by the unique index rolls the role change back.
         DB::connection('wgw')->transaction(function () use ($username, $input, $actingAdmin): void {
@@ -125,9 +133,6 @@ final class AdminUserProvisionerService
 
         if (array_key_exists('enabled', $input)) {
             $enabled = (bool) $input['enabled'];
-            if (! $enabled && $username === strtolower(trim($actingAdmin))) {
-                throw new \InvalidArgumentException('You cannot disable your own account.');
-            }
             User::query()->where('username', $username)->update(['enabled' => $enabled]);
             if (! $enabled) {
                 $this->sessions->revokeAll($username);
@@ -135,11 +140,7 @@ final class AdminUserProvisionerService
         }
 
         if (array_key_exists('password', $input) && $input['password'] !== '') {
-            $password = (string) $input['password'];
-            if (strlen($password) < 10) {
-                throw new \InvalidArgumentException('Use a password of at least 10 characters.');
-            }
-            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $hash = password_hash((string) $input['password'], PASSWORD_DEFAULT);
             User::query()->where('username', $username)->update(['digest' => $hash]);
             $this->sessions->revokeAll($username);
         }
