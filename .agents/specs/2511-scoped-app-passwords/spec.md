@@ -1,4 +1,4 @@
-Source: #2511 (body-hash: d9e551da)
+Source: #2511 (body-hash: 38a5480e)
 Goal: WeGotWorkspace/Product#139
 
 # Scoped app passwords (Team address books in Apple Contacts)
@@ -21,13 +21,14 @@ An app password carries a **scope**: a service and an optional collection. The f
 2. The password is created **on request**, from a button on the Team address book, not automatically for everyone. Only the hash of an app password is stored, so an automatically created one could never be shown.
 3. A scope has two parts: a **service** (`all`, `carddav`, `caldav`, `files`, `meet`) and an optional **collection**. Existing and new unscoped passwords stay `all` with no collection. In this version a collection is accepted only with `carddav`, and then it is an address book; what a collection means for another service is decided by the spec that adds it.
 4. Enforcement is **hard**: a scoped password cannot reach anything outside its scope, not only a filtered listing. The rules are under "Enforcement rules".
-6. The collection is stored as the address book's **id**, not its home name (`team~{slug}~{uri}`), so a rename of the Team or the book does not silently kill the password. The home name is looked up on each request.
 5. The interface offers only CardDAV with a Team address book. Calendar and tasks are not offered (nothing is wrong there); the model and the enforcement still support them.
+6. The collection is stored as the address book's **id**, not its home name (`team~{slug}~{uri}`), so a rename of the Team or the book does not silently kill the password. The home name is looked up on each request.
 
 ## Enforcement rules
 
 A password with service `carddav` and an address book collection may do exactly this, and everything else answers 403:
 
+- `OPTIONS` on any path (a capability probe that changes nothing; Apple sends it on the member's principal) and `HEAD` on cards.
 - `PROPFIND` on `/`, on the member's own principal, on the member's address book home (listing only the scoped book) and on the scoped book and its cards. The well-known redirect stays.
 - `REPORT` only on the scoped book: `sync-collection`, `addressbook-query`, `addressbook-multiget`. No `REPORT` on `/principals/` or on the member's principal (`expand-property`, `principal-property-search`, `principal-match`, `principal-search-property-set`), and no listing of the principal collection, so no colleague or Team data leaks through discovery.
 - `GET`, `PUT` and `DELETE` on cards inside the scoped book.
@@ -35,7 +36,7 @@ A password with service `carddav` and an address book collection may do exactly 
 - On the book itself: read only. No `DELETE` of the book, no `PROPPATCH` (name, colour, settings), no sharing changes, and no `MKCOL` of a new address book in the home. Apple needs to read and write contacts, not manage the book, so a leaked password cannot wipe or reshape the Team book.
 - The canonical Team path (`addressbooks/groups/{slug}/...`) is refused.
 
-A `carddav` password with no collection reaches CardDAV only. `all` is unchanged.
+A `carddav` password with no collection reaches CardDAV only, discovery of its own account included (`/`, the member's own principal and home). `all` is unchanged.
 
 ## Non-goals
 
@@ -55,7 +56,7 @@ A `carddav` password with no collection reaches CardDAV only. `all` is unchanged
 
 - Creating an app password already needs the current password or an authenticator code with two-factor on (`AppPasswordsController::store`). A scoped one keeps that rule.
 - `ProtocolCredentials::verify` and `verifyAppPasswordOnly` return a bool today. Both must also say which app password matched, so the scope can reach the DAV layer; they are shared with Meet Basic, so a scoped password whose service is not `meet` or `all` is refused there.
-- The scope is request state: a field on the DAV auth backend, set where the password is matched (`validateUserPass`), read by one DAV plugin. It is not a static and not a singleton, so it cannot leak between requests. Nothing else in the server knows about it.
+- The scope is request state: a field on the DAV auth backend, set where the password is matched (`validateUserPass`), read by one DAV plugin. `validateUserPass` has two ways in, the normal `verify()` and the throttled `verifyAppPasswordOnly()`, and the scope is set in both: a scope set in one only would give a throttled sign-in full access. It is not a static and not a singleton, so it cannot leak between requests. Nothing else in the server knows about it.
 - A scoped password never works with the cookie/UI gate (`SabreUiAuthGate`) and never with the account-password path.
 - An address book scope stores the book's id. Each request resolves it to the book the member sees in the home (`team~{slug}~{uri}` per `TeamCollectionName`, or the member's own book URI). If the member no longer reaches that book, the home is empty for that password and the password is effectively dead; it does not fall back to another book.
 - Rate limiting and the throttled `verifyAppPasswordOnly` path keep working for scoped passwords.
