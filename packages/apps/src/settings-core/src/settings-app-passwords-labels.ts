@@ -35,7 +35,7 @@ export const appPasswordLabels = {
   scopeAllApps: "All Apps",
   scopeNoneChosen: "Choose at least one app",
   accessLabel: "Access",
-  accessDescription: "Limit it to one Team's contacts.",
+  accessDescription: "Limit it to your own things or one Team's.",
   accessAll: "All",
   accessPersonal: "Personal",
   /** The chip text of a password for an address book that is gone or not reachable any more. */

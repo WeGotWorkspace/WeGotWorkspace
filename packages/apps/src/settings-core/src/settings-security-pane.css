@@ -102,6 +102,8 @@
 }
 
 .settings-app-passwords__limit {
+  /* One step beyond the gap between icons (gap-1.5), so the app list and its owner read apart. */
+  @apply ms-1;
   color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
 }
 

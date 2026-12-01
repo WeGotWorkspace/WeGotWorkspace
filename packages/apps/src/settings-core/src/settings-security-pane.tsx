@@ -16,8 +16,6 @@ import {
   type SettingsTwoFactorOptions,
 } from "@/settings-core/src/use-settings-two-factor";
 import {
-  APP_PASSWORD_ACCESS_ALL,
-  isOnlyContacts,
   useSettingsAppPasswords,
   type SettingsAppPasswordsController,
 } from "@/settings-core/src/use-settings-app-passwords";
@@ -172,21 +170,17 @@ function CreateAppPasswordDialog({
                 />
                 <ScopeField
                   value={form.watch("apps")}
-                  onChange={(apps) => {
-                    form.setValue("apps", apps, { shouldValidate: form.formState.isSubmitted });
-                    // Only Contacts alone can be limited to a Team's or the personal address book.
-                    if (!isOnlyContacts(apps)) form.setValue("access", APP_PASSWORD_ACCESS_ALL);
-                  }}
+                  onChange={(apps) =>
+                    form.setValue("apps", apps, { shouldValidate: form.formState.isSubmitted })
+                  }
                   disabled={busy}
                   error={form.formState.errors.apps?.message}
                 />
-                {isOnlyContacts(form.watch("apps")) ? (
-                  <AccessField
-                    value={form.watch("access")}
-                    onChange={(value) => form.setValue("access", value)}
-                    teams={teams}
-                  />
-                ) : null}
+                <AccessField
+                  value={form.watch("access")}
+                  onChange={(value) => form.setValue("access", value)}
+                  teams={teams}
+                />
                 {asksCode ? (
                   <TwoFactorCodeField
                     layout="inline"

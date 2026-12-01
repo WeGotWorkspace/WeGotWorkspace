@@ -124,6 +124,21 @@ export const ScopeMenuChosenApps: Story = {
   },
 };
 
+/** Unticking the last chosen app checks All Apps again. */
+export const ScopeMenuUntickLast: Story = {
+  name: "Scope menu: untick the last app",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await openScopeMenu(page);
+    await userEvent.click(page.getByRole("menuitem", { name: "Calendar" }));
+    await expect(scopeButton(page)).toHaveTextContent("Calendar");
+    await userEvent.click(page.getByRole("menuitem", { name: "Calendar" }));
+    await expect(scopeButton(page)).toHaveTextContent(labels.scopeAllApps);
+  },
+};
+
 async function pickScopeApps(page: ReturnType<typeof within>, ...apps: string[]) {
   await openScopeMenu(page);
   for (const app of apps) await userEvent.click(page.getByRole("menuitem", { name: app }));
@@ -145,15 +160,15 @@ export const AccessEnabledForContacts: Story = {
   },
 };
 
-/** Two apps cannot be limited to a Team: the Access field is not shown at all. */
-export const AccessHiddenForTwoApps: Story = {
-  name: "Two apps: Access hidden",
+/** Access shows for any choice of apps, here two: All, Personal, then the Teams. */
+export const AccessShownForTwoApps: Story = {
+  name: "Two apps: Access shown",
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
     await pickScopeApps(page, "Contacts", "Calendar");
-    await expect(page.queryByRole("combobox", { name: labels.accessLabel })).toBeNull();
+    await expect(page.getByRole("combobox", { name: labels.accessLabel })).toBeEnabled();
   },
 };
 
@@ -233,7 +248,7 @@ export const AccessColumn: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await expect(await page.findByText(labels.accessIn("Design"))).toBeInTheDocument();
+    await expect((await page.findAllByText(labels.accessIn("Design"))).length).toBeGreaterThan(0);
     await expect(page.getByText(labels.accessIn("Personal"))).toBeInTheDocument();
     await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
     // Never "All apps": the apps themselves, by the suite's names.

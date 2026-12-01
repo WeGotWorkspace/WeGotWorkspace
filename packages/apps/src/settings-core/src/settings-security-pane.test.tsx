@@ -90,7 +90,6 @@ async function revokeRow(name: string): Promise<void> {
 }
 
 const accessSelect = () => screen.getByRole("combobox", { name: labels.accessLabel });
-const accessField = () => screen.queryByRole("combobox", { name: labels.accessLabel });
 
 async function chooseAccess(option: string): Promise<void> {
   fireEvent.keyDown(accessSelect(), { key: "ArrowDown" });
@@ -141,7 +140,6 @@ describe("appPasswordFormSchema apps", () => {
 describe("appPasswordCreateScope", () => {
   it("sends nothing for All Apps", () => {
     expect(appPasswordCreateScope(null, "all")).toEqual({});
-    expect(appPasswordCreateScope(null, "group-design")).toEqual({});
   });
 
   it("sends the chosen apps in the suite's order", () => {
@@ -150,12 +148,15 @@ describe("appPasswordCreateScope", () => {
     });
   });
 
-  it("adds the address book only for Contacts alone", () => {
+  it("adds the owner for any apps, null apps included", () => {
     expect(appPasswordCreateScope(["contacts"], "group-design")).toEqual({
       scope: { apps: ["contacts"], owner: "group-design" },
     });
-    expect(appPasswordCreateScope(["calendar", "contacts"], "group-design")).toEqual({
-      scope: { apps: ["contacts", "calendar"] },
+    expect(appPasswordCreateScope(["calendar", "contacts"], "personal")).toEqual({
+      scope: { apps: ["contacts", "calendar"], owner: "personal" },
+    });
+    expect(appPasswordCreateScope(null, "group-design")).toEqual({
+      scope: { apps: null, owner: "group-design" },
     });
   });
 });
@@ -253,6 +254,9 @@ describe("SettingsSecurityPane", () => {
     ).toEqual(["Calendar", "Tasks"]);
     expect(access("iPhone calendar")).toBe("Calendar, Tasks");
     expect(access("Notes on the laptop")).toBe("Notes");
+    expect(access("Backup laptop")).toBe(
+      `Contacts, Calendar, Tasks, Notes, Drive${labels.accessIn("Design")}`,
+    );
     expect(access("Design contacts")).toBe(`Contacts${labels.accessIn("Design")}`);
     expect(access("Mac Contacts")).toBe(`Contacts${labels.accessIn("Personal")}`);
     expect(access("Old project contacts")).toBe(`Contacts${labels.scopeUnavailable}`);
@@ -305,12 +309,13 @@ describe("SettingsSecurityPane", () => {
     expect((screen.getByLabelText(labels.nameLabel) as HTMLInputElement).value).toBe("");
   });
 
-  it("starts at All Apps: checked, no app ticked, and no Access field", async () => {
+  it("starts at All Apps: checked, no app ticked, and Access shown at All", async () => {
     renderPane([]);
     await openCreate();
     expect(scopeTrigger().textContent).toContain(labels.scopeAllApps);
     expect(screen.getByText(labels.scopeDescription)).toBeTruthy();
-    expect(accessField()).toBeNull();
+    expect(accessSelect().textContent).toBe(labels.accessAll);
+    expect(screen.getByText(labels.accessDescription)).toBeTruthy();
     await openScope();
     const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
     expect(rows).toEqual([labels.scopeAllApps, "Contacts", "Calendar", "Tasks", "Notes", "Drive"]);
@@ -329,7 +334,7 @@ describe("SettingsSecurityPane", () => {
     });
   });
 
-  it("sends the ticked apps, keeps the last one ticked, and starts at All Apps again", async () => {
+  it("sends the ticked apps, goes back to All Apps when the last is unticked, and starts at All Apps again", async () => {
     const operations = renderPane([]);
     const dialog = await openCreate();
     type(labels.nameLabel, "Phone");
@@ -340,8 +345,7 @@ describe("SettingsSecurityPane", () => {
     tick("Calendar");
     expect(scopeRow("Tasks")).toBeTruthy();
     tick("Tasks");
-    // Calendar is the only one left: it cannot be unticked.
-    expect(scopeRow("Calendar").getAttribute("aria-disabled")).toBe("true");
+    expect(scopeRow("Calendar").getAttribute("aria-disabled")).toBeNull();
     closeMenu();
     expect(scopeTrigger().textContent).toContain("Calendar");
     fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
@@ -354,6 +358,25 @@ describe("SettingsSecurityPane", () => {
     fireEvent.click(screen.getByRole("button", { name: labels.done }));
     await openCreate();
     expect(scopeTrigger().textContent).toContain(labels.scopeAllApps);
+  });
+
+  it("unticking the last app checks All Apps again", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    await openScope();
+    tick("Notes");
+    expect(scopeTrigger().textContent).toContain("Notes");
+    tick("Notes");
+    expect(scopeTrigger().textContent).toContain(labels.scopeAllApps);
+    closeMenu();
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+    });
   });
 
   it("goes back to every app when All Apps is chosen again", async () => {
@@ -375,7 +398,7 @@ describe("SettingsSecurityPane", () => {
     });
   });
 
-  it("limits a Contacts-only password to a Team, with the ids the web app uses", async () => {
+  it("limits a Contacts-only password to a Team", async () => {
     const operations = renderPane([]);
     const dialog = await openCreate();
     type(labels.nameLabel, "Phone");
@@ -399,7 +422,7 @@ describe("SettingsSecurityPane", () => {
     });
   });
 
-  it("sends Personal as the default address book", async () => {
+  it("sends Personal as the owner", async () => {
     const operations = renderPane([]);
     const dialog = await openCreate();
     type(labels.nameLabel, "Phone");
@@ -415,26 +438,41 @@ describe("SettingsSecurityPane", () => {
     );
   });
 
-  it("hides Access and starts it at All again when the apps are no longer Contacts alone", async () => {
+  it("limits any apps to an owner: All Apps and a Team send a null apps list", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    await chooseAccess("Sales");
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+      scope: { apps: null, owner: "group-sales" },
+    });
+  });
+
+  it("sends chosen apps with an owner, and Access starts at All again", async () => {
     const operations = renderPane([]);
     const dialog = await openCreate();
     type(labels.nameLabel, "Phone");
     type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
     await openScope();
     tick("Contacts");
-    closeMenu();
-    await chooseAccess("Sales");
-    await openScope();
     tick("Calendar");
     closeMenu();
-    expect(accessField()).toBeNull();
+    await chooseAccess(labels.accessPersonal);
     fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
     await screen.findByLabelText(labels.createdLabel);
     expect(operations.create).toHaveBeenCalledWith({
       name: "Phone",
       currentPassword: MOCK_ACCOUNT_PASSWORD,
-      scope: { apps: ["contacts", "calendar"] },
+      scope: { apps: ["contacts", "calendar"], owner: "personal" },
     });
+    fireEvent.click(screen.getByRole("button", { name: labels.done }));
+    await openCreate();
+    expect(accessSelect().textContent).toBe(labels.accessAll);
   });
 
   it("copies the password without spaces", async () => {

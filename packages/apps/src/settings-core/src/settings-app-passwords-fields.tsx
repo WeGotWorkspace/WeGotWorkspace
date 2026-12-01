@@ -51,15 +51,17 @@ type ScopeFieldProps = {
 /**
  * Which apps may use the password: a field that opens the suite's menu with check marks. All
  * Apps is the first row (the default, no list); the six apps are rows below it. Ticking an app
- * leaves All Apps, choosing All Apps clears the ticks, and the last ticked app stays ticked.
+ * leaves All Apps, choosing All Apps clears the ticks, and unticking the last app goes back to All Apps.
  */
 export function ScopeField({ value, onChange, disabled = false, error }: ScopeFieldProps) {
   const id = useId();
   const toggle = (app: AppPasswordApp) => {
     if (value === null) return onChange([app]);
     const next = value.includes(app) ? value.filter((chosen) => chosen !== app) : [...value, app];
-    if (next.length > 0)
-      onChange(APP_PASSWORD_APPS.filter((candidate) => next.includes(candidate)));
+    // Unticking the last app goes back to All Apps.
+    onChange(
+      next.length > 0 ? APP_PASSWORD_APPS.filter((candidate) => next.includes(candidate)) : null,
+    );
   };
   const items: DropdownMenuEntry[] = [
     {
@@ -78,8 +80,6 @@ export function ScopeField({ value, onChange, disabled = false, error }: ScopeFi
         label: workspaceAppLabel(app),
         icon: <WorkspaceAppIcon appId={app} className="settings-app-passwords__menu-icon" />,
         checked,
-        // The last ticked app cannot be unticked.
-        disabled: checked && value?.length === 1,
         keepOpen: true,
         onClick: () => toggle(app),
       };
@@ -125,7 +125,7 @@ type AccessFieldProps = {
   teams: readonly ProjectTeam[];
 };
 
-/** One address book for a Contacts-only password (the pane shows the field only then): All, Personal or a Team's. */
+/** Whose things the password reaches, for any apps: All, Personal or one Team's. */
 export function AccessField({ value, onChange, teams }: AccessFieldProps) {
   const id = useId();
   return (

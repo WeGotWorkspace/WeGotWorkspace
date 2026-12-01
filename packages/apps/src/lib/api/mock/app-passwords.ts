@@ -12,6 +12,15 @@ export const MOCK_ACCOUNT_PASSWORD = "storybook-dev";
 
 export const MOCK_APP_PASSWORDS: AppPassword[] = [
   {
+    id: 8,
+    name: "Backup laptop",
+    createdAt: "2026-12-01T07:00:00Z",
+    lastUsedAt: null,
+    lastUsedClient: null,
+    scope: { apps: null, owner: "group-design", ownerName: "Design" },
+    available: true,
+  },
+  {
     id: 7,
     name: "Mac Contacts",
     createdAt: "2026-11-24T10:00:00Z",

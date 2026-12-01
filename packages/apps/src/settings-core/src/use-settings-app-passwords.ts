@@ -46,19 +46,15 @@ export function defaultAppPasswordOperations(): AppPasswordOperations {
 /** The Access field's "All": no address book. */
 export const APP_PASSWORD_ACCESS_ALL = "all";
 
-/** Contacts is the only app: the one case where an address book can be named. */
-export function isOnlyContacts(apps: readonly AppPasswordApp[] | null): boolean {
-  return apps !== null && apps.length === 1 && apps[0] === "contacts";
-}
-
 /**
- * The scope a create sends. All Apps sends none; chosen apps send them in the suite's order,
- * and Contacts alone can name an owner ("personal" or "group-{slug}").
+ * The scope a create sends. All Apps with All sends none. Otherwise the chosen apps (null for
+ * every app, else in the suite's order) and, with an owner picked, the owner: "personal" or
+ * "group-{slug}", for any apps.
  */
 export function appPasswordCreateScope(apps: readonly AppPasswordApp[] | null, access: string) {
-  if (apps === null) return {};
-  const ordered = APP_PASSWORD_APPS.filter((app) => apps.includes(app));
-  const owner = isOnlyContacts(ordered) && access !== APP_PASSWORD_ACCESS_ALL ? access : null;
+  const owner = access !== APP_PASSWORD_ACCESS_ALL ? access : null;
+  if (apps === null && owner === null) return {};
+  const ordered = apps && APP_PASSWORD_APPS.filter((app) => apps.includes(app));
   return { scope: { apps: ordered, ...(owner ? { owner } : {}) } };
 }
 
