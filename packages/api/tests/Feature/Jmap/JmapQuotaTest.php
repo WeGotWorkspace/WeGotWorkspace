@@ -9,6 +9,7 @@ use App\Models\Principal;
 use App\Services\Jmap\Blobs\FreeSpaceSource;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Testing\TestResponse;
@@ -93,7 +94,7 @@ final class JmapQuotaTest extends WgwDatabaseTestCase
     private function writeFile(string $key, string $contents): void
     {
         app(WgwStorage::class)->files()->put($key, $contents);
-        app(FileNodeIndexService::class)->recordContentWrite($key, hash('sha256', $contents));
+        app(FileNodeIndexService::class)->recordContentWrite($key, hash('sha256', $contents), null, WriteKind::Outside);
     }
 
     private function rootNodeId(string $key): string

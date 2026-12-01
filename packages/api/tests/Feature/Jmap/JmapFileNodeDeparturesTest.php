@@ -10,6 +10,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeRelocator;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
@@ -117,8 +118,8 @@ final class JmapFileNodeDeparturesTest extends WgwDatabaseTestCase
         $disk->put('groups/team/Plans/a.md', 'a');
         $disk->put('groups/team/Plans/Q3/b.md', 'b');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('groups/team/Plans/Q3/b.md');
-        $index->recordCreate('groups/team/Plans/a.md');
+        $index->recordCreate('groups/team/Plans/Q3/b.md', null, null, WriteKind::Discovered);
+        $index->recordCreate('groups/team/Plans/a.md', null, null, WriteKind::Discovered);
         $folder = $this->nodeAt('groups/team/Plans');
         $expected = [
             (string) $folder->node_id,
@@ -160,7 +161,7 @@ final class JmapFileNodeDeparturesTest extends WgwDatabaseTestCase
         $this->nodeIdsByName('bob');
         $bobState = app(FileNodeSyncState::class)->current('bob');
         $this->seedGroupFile('brief.md');
-        app(FileNodeIndexService::class)->recordCreate('groups/team/brief.md');
+        app(FileNodeIndexService::class)->recordCreate('groups/team/brief.md', null, null, WriteKind::Discovered);
 
         app(FileNodeRelocator::class)->trashForOwner($this->nodeAt('groups/team/brief.md'), 'alice');
 

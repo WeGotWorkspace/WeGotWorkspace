@@ -13,6 +13,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Projects\ProjectFolder;
 use App\Services\Projects\ProjectKind;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Testing\TestResponse;
@@ -57,7 +58,7 @@ final class ProjectFolderTest extends WgwDatabaseTestCase
     {
         $project = $this->createProject('bob', 't1', 'Launch');
         $this->files()->put('groups/t1/Launch/plan.md', '# Plan');
-        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md');
+        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md', null, null, WriteKind::Discovered);
         $this->assertNotNull($file);
 
         $patched = $this->asUser('bob')->patchJson('/api/v1/projects/'.$project['id'], ['name' => 'Big launch'])->assertOk()->json();
@@ -131,10 +132,10 @@ final class ProjectFolderTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $folderId = (string) $project['resources']['driveFolderId'];
         $this->files()->makeDirectory('groups/t1/Elsewhere');
-        $elsewhere = app(FileNodeIndexService::class)->recordCreate('groups/t1/Elsewhere');
+        $elsewhere = app(FileNodeIndexService::class)->recordCreate('groups/t1/Elsewhere', null, null, WriteKind::Discovered);
         $this->assertNotNull($elsewhere);
         $this->files()->put('groups/t1/Launch/plan.md', '# Plan');
-        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md');
+        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md', null, null, WriteKind::Discovered);
         $this->assertNotNull($file);
 
         $rights = $this->fileNodes('bob', [['FileNode/get', ['accountId' => 'bob', 'ids' => [$folderId, $file->node_id]], 'g']])

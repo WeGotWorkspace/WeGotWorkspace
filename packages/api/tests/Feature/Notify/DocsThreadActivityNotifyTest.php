@@ -7,6 +7,7 @@ namespace Tests\Feature\Notify;
 use App\Models\Notification;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Notify\DocsThreadActivityNotify;
+use App\Services\Versions\WriteKind;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\DocsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -68,7 +69,7 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
 
     public function test_comment_notification_links_to_the_doc_by_node_id(): void
     {
-        $node = app(FileNodeIndexService::class)->recordCreate(ltrim(self::PATH, '/'));
+        $node = app(FileNodeIndexService::class)->recordCreate(ltrim(self::PATH, '/'), null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
         $this->shareWithAliceComment();
 

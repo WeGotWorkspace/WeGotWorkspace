@@ -311,7 +311,6 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - They are stored in Dexie table `version_checkpoints`: account, nodeId, baseVersionId, checkpointId (ULID), seq, clientTime, name, restoredFrom, sha256, script (forward, from the previous checkpoint).
 - The base content is stored once per offline run, in `version_checkpoint_bases`. Any checkpoint's content is the base plus its scripts replayed, so there is no full copy per checkpoint.
 
-**Upload order**
 **Base**
 - When the browser goes offline with a file, the base is the `versionId` and `contentSha256` from its last collab GET or PUT response, and the base text in `version_checkpoint_bases` is the stored text of that response: the bytes it read, or the bytes it sent with the PUT. After a `?format=yjs` read the browser has no such bytes and stores its codec's text of the Y.Doc instead. `baseSha256` is always the hash of the browser's own stored base text, so any difference from the server's version (in-place head edits, a codec round trip) ends in `base_changed` and a rebase, never in a stuck upload. Edits merged into the Y.Doc after it (remote or local, not yet saved) are part of the first checkpoint's script, not of the base.
 - If that version was the open head, other peers may still change it in place while this browser is offline. The upload seals it first; its content hash then no longer matches `baseSha256`, and the server returns `base_changed` (see Rebase).

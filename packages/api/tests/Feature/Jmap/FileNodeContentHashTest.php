@@ -10,6 +10,7 @@ use App\Services\Drive\DriveService;
 use App\Services\Jmap\FileNodes\FileNodeHashJobRunner;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteKind;
 use App\Support\WgwSettings;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
@@ -323,12 +324,12 @@ final class FileNodeContentHashTest extends WgwDatabaseTestCase
         $this->files()->put('users/bob/lazy.txt', 'lazy bytes');
         $index = app(FileNodeIndexService::class);
 
-        $index->recordCreate('users/bob/lazy.txt');
+        $index->recordCreate('users/bob/lazy.txt', null, null, WriteKind::Discovered);
         $this->assertSame(hash('sha256', 'lazy bytes'), $this->row('users/bob/lazy.txt')->content_sha256);
 
         // Existing row, no hash given (the lazy-index path): hashed, not nulled.
-        $index->recordCreate('users/bob/lazy.txt');
-        $index->recordContentWrite('users/bob/lazy.txt');
+        $index->recordCreate('users/bob/lazy.txt', null, null, WriteKind::Discovered);
+        $index->recordContentWrite('users/bob/lazy.txt', null, null, WriteKind::Outside);
         $this->assertSame(hash('sha256', 'lazy bytes'), $this->row('users/bob/lazy.txt')->content_sha256);
     }
 

@@ -9,6 +9,7 @@ use App\Services\Drive\DrivePathBookkeeping;
 use App\Services\Drive\GroupFilesHomeProvisioner;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeRelocator;
+use App\Services\Versions\WriteKind;
 use App\Storage\ProjectArchivePaths;
 use App\Storage\WgwStorage;
 
@@ -41,7 +42,7 @@ final class ProjectFolder
         $this->teamHomes->ensureForSlug($teamSlug);
         $key = $this->freeKey($teamSlug, self::folderName($projectName), null);
         $this->storage->files()->makeDirectory($key);
-        $node = $this->index->recordCreate($key);
+        $node = $this->index->recordCreate($key, null, null, WriteKind::Create);
         if ($node === null) {
             throw new \RuntimeException('The Project folder '.$key.' could not be indexed.');
         }

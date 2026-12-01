@@ -7,6 +7,7 @@ namespace Tests\Feature\Docs;
 use App\Models\JmapFileNode;
 use App\Services\Drive\DriveService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
@@ -115,7 +116,7 @@ final class DocsCollabSaveByNodeIdTest extends WgwDatabaseTestCase
     {
         $this->createDriveFile($this->userBearerToken(), '/users/bob', $name);
         $index = app(FileNodeIndexService::class);
-        $node = $index->liveByKey('users/bob/'.$name) ?? $index->recordCreate('users/bob/'.$name);
+        $node = $index->liveByKey('users/bob/'.$name) ?? $index->recordCreate('users/bob/'.$name, null, null, WriteKind::Discovered);
         $this->assertInstanceOf(JmapFileNode::class, $node);
 
         return (string) $node->node_id;

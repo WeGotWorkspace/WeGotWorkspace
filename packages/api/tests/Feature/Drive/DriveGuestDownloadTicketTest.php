@@ -7,6 +7,7 @@ namespace Tests\Feature\Drive;
 use App\Models\DriveShareSession;
 use App\Models\JmapDownloadTicket;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
@@ -171,7 +172,7 @@ final class DriveGuestDownloadTicketTest extends WgwDatabaseTestCase
 
         // A WGW write records the new content hash, so the node's blobId moves on.
         app(WgwStorage::class)->files()->put('users/bob/shared/report.txt', 'different bytes now');
-        app(FileNodeIndexService::class)->recordContentWrite('users/bob/shared/report.txt', hash('sha256', 'different bytes now'));
+        app(FileNodeIndexService::class)->recordContentWrite('users/bob/shared/report.txt', hash('sha256', 'different bytes now'), null, WriteKind::Outside);
 
         $this->get($path)->assertNotFound();
     }

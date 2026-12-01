@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Projects\Cycle;
 
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -23,7 +24,7 @@ final class DocsCycleTest extends WgwDatabaseTestCase
     protected function seedProjectContent(): void
     {
         app(WgwStorage::class)->files()->put('groups/t1/Launch/plan.md', '# Plan');
-        app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md');
+        app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md', null, null, WriteKind::Discovered);
     }
 
     protected function seesProjectContent(string $user): ?bool
