@@ -55,6 +55,30 @@ This is one more source of the kind `JmapPushStateResolver` already has, not a n
 - **Cost in the existing timings:** the source adds 10 queries (about 3.6 ms at 50 colleagues x 3 calendars, 11.4 ms at 200, measured on SQLite; see section 2) to a push request that costs 4.4 ms for all 16 types today. The build records it as a `teamavailability` entry next to `caldav` in the timings and keeps the all-types total at 25 ms or less.
 - **What is different:** (a) visibility is free/busy only and per person (`AvailabilityAudience`: shared Team, switch on, enabled), not collection access; the viewer can not read these calendars at all, so the state must be an opaque hash and never expose tokens the way `Calendar` states do; (b) over-triggering: a collection token moves on any write, including edits that do not change busy time and writes by other members of a colleague's other Teams, so the client coalesces pulls (section 3); (c) the set of collections depends on other people's settings (switch, include), so those settings are part of the state.
 
+### 1b. Every source today, and what does not ring yet
+
+Checked against `origin/main` (`JmapPushStateResolver::TYPES`, `docs/architecture/jmap-push.md`, `docs/architecture/threads.md`, `.agents/specs/2173-task-threads/`). Every row is a composite over collections or roots the user may read, one cheap read per source; the two gaps below follow the same rule.
+
+| Data | Push type(s) | Rings today | Collections the state covers |
+|---|---|---|---|
+| Notes | `Note`, `Notebook` | yes | notebook collections the user can access (shared CalDAV read) |
+| Calendar events | `CalendarEvent`, `Calendar` | yes, for the user's own, shared and Team calendars | event calendars the user can access (shared CalDAV read) |
+| Contacts | `ContactCard`, `AddressBook` | yes | address books the user can access |
+| Chat | `ChatMessage`, `ChatChannel` | yes | channel collections the user can access (shared CalDAV read) |
+| Tasks | `Task`, `TaskList` | yes | task list collections the user can access (shared CalDAV read) |
+| Files (Drive, Docs home) | `FileNode` | yes | change marker per visible root plus member grants |
+| Docs comments | `DocThread` | yes | thread pools behind the user's Drive roots |
+| Inbox | `Notification` | yes | marker per principal |
+| Signaling rooms | `RtcRoom` | yes | rooms where the user has a live peer |
+| Projects | `Project` | yes | marker per Team |
+| Meet calls | `MeetCall` | yes | rooms of the user's channels and DMs |
+| **Colleagues' availability** | `TeamAvailability` | **no, this task** | colleagues' counted calendars (sections 1 and 1a) |
+| **Task comments** | `ThreadEntry` | **no, planned** in Epic #2173 chunk C; not in the resolver on main | see below |
+
+**Task comments, and why the bell may not need a new type here.** The assumption "if comments live inside the VTODO, the existing `Task` state moves on a new comment" is **refuted** by the specs and the code on main. Task comments are not stored in the task. Epic #2173 stores each comment as one VJOURNAL in a DAV-hidden `thread_pool` collection (one pool per owner and subject type, `task-threads` for tasks), keyed on the task's UID and its current list (`X-WGW-SUBJECT-*`), with an index table `thread_index` (the shared thread service, `App\Services\Threads`, and the `task` subject type are built; the panel, push and offline parts are not). A comment therefore changes the hidden pool's sync token and `thread_index`, and does not touch the VTODO, its list's token or the `Task`/`TaskList` states. Tasks already ring; their comments will not, until `ThreadEntry` exists.
+
+The right pattern is the `DocThread` one: a pool scoped to what the user can read, one composite state. #2173 already specifies it: `ThreadEntry`, source `threads`, state = a hash of `max(thread_index.modseq)` per **readable scope**, over every registered subject type's readable scopes (for tasks: the task lists the user can read), so a comment in another list of the same owner's pool never moves a user who cannot read that list. That keeps the bell cheap and leak-free for these reasons: it is one grouped read of `thread_index` by `subject_scope` over the list ids the resolver already has from the shared task-list read (so unlike availability it shares the existing CalDAV read and adds one query); it needs no per-comment fan-out; and it does not use the pool's own token, which would also move for lists the user cannot read. This spec does not build it and does not change #2173: chunk C there owns it. What this task adds for tasks is only a requirement: availability and task comments use the same architecture (one source in `SOURCE_OF_TYPE`, one composite state, one timing entry), and the 25 ms all-types budget is measured with both new sources present once `ThreadEntry` lands. #2173 decided the client subscribes to `ThreadEntry` only while a thread panel is open (`docs/architecture/threads.md`); a list-level hint (an unread or comment count on the task list) would need an always-on subscription and is a product question (plan.md Q5), not a decision here.
+
 ### 2. How the state is computed (cost)
 
 A new service `TeamAvailabilityPushState` (next to `MeetCallPushState`) with a fixed number of queries whatever the number of colleagues. Plan of reads, each a `whereIn` on a key or an existing index (`calendar_availability_owners` PK `principal_uri`; `calendar_availability_prefs` PK `(principal_uri, calendarid)`; `calendarinstances` by `principaluri`; `groupmembers`; `principals.uri`). The harness ran on SQLite, so the build confirms the plans with `EXPLAIN` on MariaDB (**not yet checked**):
@@ -141,4 +165,4 @@ Reuse, do not copy (Wouter: shared by default):
 
 ## Open questions for Wouter (not decided here)
 
-See plan.md, "Open decisions" (Q1 to Q4). Nothing in this spec depends on an answer except the proposed defaults named there.
+See plan.md, "Open decisions" (Q1 to Q5). Nothing in this spec depends on an answer except the proposed defaults named there.
