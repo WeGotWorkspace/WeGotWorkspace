@@ -196,7 +196,8 @@ export const ComposerUploading: Story = {
     await userEvent.upload(input, [storyImage("a.png"), storyImage("b.png")]);
     await expect(await canvas.findAllByRole("status")).toHaveLength(2);
     await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: /Release 2/ }));
+    // Each image is made fit to send first, so the uploads start a moment later.
+    await userEvent.click(await canvas.findByRole("button", { name: /Release 2/ }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
     await expect(await canvas.findByRole("button", { name: "Open a.png" })).toBeInTheDocument();
