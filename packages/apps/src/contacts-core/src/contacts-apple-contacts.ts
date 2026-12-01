@@ -43,7 +43,8 @@ export function appleContactsPasswordName(bookName: string): string {
 }
 
 export function appleContactsScope(bookId: string): AppPasswordCreateScope {
-  return { service: "carddav", collection: bookId };
+  // The web app names the personal book "default"; the API names that owner "personal".
+  return { apps: ["contacts"], owner: bookId === "default" ? "personal" : bookId };
 }
 
 /** The create body: the account password, or with two-factor on a current code. */

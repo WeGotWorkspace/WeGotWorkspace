@@ -7,14 +7,8 @@ import { formatAppPassword, type AppPasswordOperations } from "@/lib/api/wgw/app
 import { projectsStore, useProjects, type ProjectsStore } from "@/lib/projects/projects-store";
 import type { ProjectTeam } from "@/lib/api/wgw/projects";
 import { copyShareText } from "@/share-ui/share-path-utils";
-import {
-  AppPasswordScopeIcons,
-  AppPasswordsTable,
-} from "@/settings-core/src/settings-app-passwords-table";
-import {
-  appPasswordLabels as labels,
-  appPasswordScopeLabel,
-} from "@/settings-core/src/settings-app-passwords-labels";
+import { AppPasswordsTable } from "@/settings-core/src/settings-app-passwords-table";
+import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { SettingsTwoFactorSection } from "@/settings-core/src/settings-two-factor-section";
 import {
@@ -22,10 +16,9 @@ import {
   type SettingsTwoFactorOptions,
 } from "@/settings-core/src/use-settings-two-factor";
 import {
-  APP_PASSWORD_SCOPE_CHOICES,
-  APP_PASSWORD_TEAM_ALL,
+  APP_PASSWORD_ACCESS_ALL,
+  isOnlyContacts,
   useSettingsAppPasswords,
-  type AppPasswordScopeChoice,
   type SettingsAppPasswordsController,
 } from "@/settings-core/src/use-settings-app-passwords";
 import {
@@ -51,7 +44,7 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form } from "@/ui/form";
 import { FormTextField } from "@/ui/form-text-field";
 import { Input } from "@/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
+import { AccessField, ScopeField } from "@/settings-core/src/settings-app-passwords-fields";
 import "./settings-security-pane.css";
 
 /**
@@ -178,20 +171,22 @@ function CreateAppPasswordDialog({
                   autoFocus
                 />
                 <ScopeField
-                  value={form.watch("scope")}
-                  onChange={(value) => {
-                    form.setValue("scope", value);
-                    // Only Contacts can be limited to a Team.
-                    if (value !== "carddav") form.setValue("team", APP_PASSWORD_TEAM_ALL);
+                  value={form.watch("apps")}
+                  onChange={(apps) => {
+                    form.setValue("apps", apps, { shouldValidate: form.formState.isSubmitted });
+                    // Only Contacts alone can be limited to a Team's or the personal address book.
+                    if (!isOnlyContacts(apps)) form.setValue("access", APP_PASSWORD_ACCESS_ALL);
                   }}
                   disabled={busy}
+                  error={form.formState.errors.apps?.message}
                 />
-                <TeamField
-                  value={form.watch("team")}
-                  onChange={(value) => form.setValue("team", value)}
-                  disabled={busy || form.watch("scope") !== "carddav"}
-                  teams={teams}
-                />
+                {isOnlyContacts(form.watch("apps")) ? (
+                  <AccessField
+                    value={form.watch("access")}
+                    onChange={(value) => form.setValue("access", value)}
+                    teams={teams}
+                  />
+                ) : null}
                 {asksCode ? (
                   <TwoFactorCodeField
                     layout="inline"
@@ -228,93 +223,6 @@ function CreateAppPasswordDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function TeamField({
-  value,
-  onChange,
-  disabled,
-  teams,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  teams: readonly ProjectTeam[];
-}) {
-  const id = useId();
-  return (
-    <FieldLabelRow
-      layout="inline"
-      fill
-      label={labels.teamLabel}
-      description={labels.teamDescription}
-      htmlFor={id}
-    >
-      <Select
-        value={disabled ? APP_PASSWORD_TEAM_ALL : value}
-        disabled={disabled}
-        onValueChange={onChange}
-      >
-        <SelectTrigger id={id}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={APP_PASSWORD_TEAM_ALL}>{labels.teamAll}</SelectItem>
-          <SelectItem value="default">{labels.teamPersonal}</SelectItem>
-          {/* Team address book ids are `group-{slug}`, as the web app and the API name them. */}
-          {teams.map((team) => (
-            <SelectItem key={team.slug} value={`group-${team.slug}`}>
-              {team.displayName}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FieldLabelRow>
-  );
-}
-
-function ScopeField({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: AppPasswordScopeChoice;
-  onChange: (value: AppPasswordScopeChoice) => void;
-  disabled: boolean;
-}) {
-  const id = useId();
-  return (
-    <FieldLabelRow
-      layout="inline"
-      fill
-      label={labels.scopeLabel}
-      description={labels.scopeDescription}
-      htmlFor={id}
-    >
-      <Select
-        value={value}
-        disabled={disabled}
-        onValueChange={(next) => {
-          const choice = APP_PASSWORD_SCOPE_CHOICES.find((option) => option === next);
-          if (choice) onChange(choice);
-        }}
-      >
-        <SelectTrigger id={id}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {APP_PASSWORD_SCOPE_CHOICES.map((choice) => (
-            <SelectItem key={choice} value={choice}>
-              <span className="settings-app-passwords__access">
-                <AppPasswordScopeIcons service={choice} />
-                {appPasswordScopeLabel(choice)}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FieldLabelRow>
   );
 }
 

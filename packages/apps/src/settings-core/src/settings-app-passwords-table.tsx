@@ -3,10 +3,10 @@ import { IconButton } from "@/button/src/icon-button";
 import { DataTable, type DataTableColumn } from "@/data-table/src/data-table";
 import { formatRelativeDay, parseTimestamp } from "@/lib/datetime/format-list-date";
 import type { AppPassword } from "@/lib/api/wgw/app-passwords";
-import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
+import { WorkspaceAppIcon } from "@/lib/workspace-app-icon";
 import { workspaceAppLabel } from "@/lib/workspace-app-icons";
 import {
-  APP_PASSWORD_SERVICE_APPS,
+  APP_PASSWORD_APPS,
   appPasswordLabels as labels,
 } from "@/settings-core/src/settings-app-passwords-labels";
 import {
@@ -17,18 +17,6 @@ import {
 } from "@/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 
-/** The suite icon(s) of a service for the Access option; All apps gets the suite mark. */
-export function AppPasswordScopeIcons({ service }: { service: string }) {
-  if (service === "all") return <WorkspaceHomeIcon />;
-  return (
-    <>
-      {(APP_PASSWORD_SERVICE_APPS[service] ?? []).map((appId) => (
-        <WorkspaceAppIcon key={appId} appId={appId} />
-      ))}
-    </>
-  );
-}
-
 /** "2 days ago", or "Never" for a password no app has used yet. */
 export function appPasswordLastUsed(row: AppPassword, now = new Date()): string {
   const used = row.lastUsedAt ? parseTimestamp(row.lastUsedAt) : null;
@@ -38,13 +26,13 @@ export function appPasswordLastUsed(row: AppPassword, now = new Date()): string 
 
 /** The app icons (names in their tooltips), then (muted) the book it is limited to, or that the book is gone. */
 function AccessCell({ row }: { row: AppPassword }) {
-  const { service, collection, collectionName } = row.scope;
+  const { apps, owner, ownerName } = row.scope;
   let limit: string | null = null;
-  if (collection !== null) {
+  if (owner !== null) {
     if (!row.available) limit = labels.scopeUnavailable;
-    else if (collectionName) limit = labels.accessIn(collectionName);
+    else if (ownerName) limit = labels.accessIn(ownerName);
   }
-  const appIds = APP_PASSWORD_SERVICE_APPS[service] ?? APP_PASSWORD_SERVICE_APPS.all!;
+  const appIds = apps ?? APP_PASSWORD_APPS;
   const names = appIds.map(workspaceAppLabel);
   return (
     <span className="settings-app-passwords__access">

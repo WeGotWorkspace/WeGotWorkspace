@@ -108,3 +108,13 @@
 .settings-app-passwords__limit--gone {
   @apply text-destructive;
 }
+
+/* Scope field (#2511): the trigger shows icons and names, the list holds the six apps. */
+.settings-app-passwords__scope-summary {
+  @apply inline-flex min-w-0 items-center gap-1.5;
+}
+
+.settings-app-passwords__scope-summary img,
+.settings-app-passwords__menu-icon {
+  @apply size-4 shrink-0 rounded-[0.25rem];
+}

@@ -79,7 +79,7 @@ describe("Add to Apple Contacts", () => {
       expect(field(labels.appleContactsAppPasswordLabel)).toBe("abcd efgh ijkl mnop"),
     );
     expect(src.createAppPassword).toHaveBeenCalledWith(
-      expect.objectContaining({ scope: { service: "carddav", collection: "group-design" } }),
+      expect.objectContaining({ scope: { apps: ["contacts"], owner: "group-design" } }),
     );
     expect(field(labels.appleContactsServerLabel)).toBe("https://work.example");
     expect(field(labels.appleContactsUsernameLabel)).toBe("ada");

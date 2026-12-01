@@ -34,7 +34,7 @@ describe("useContactsAppleContactsPassword", () => {
     expect(src.createAppPassword).toHaveBeenCalledWith({
       name: "Design contacts",
       currentPassword: "hunter2",
-      scope: { service: "carddav", collection: "group-design" },
+      scope: { apps: ["contacts"], owner: "group-design" },
     });
     expect(result.current.created).toBe("abcdefghijklmnop");
     expect(result.current.secret).toBe("");

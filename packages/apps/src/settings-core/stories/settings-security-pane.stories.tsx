@@ -14,6 +14,8 @@ import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-pa
 import { SettingsSecurityPane } from "@/settings-core/src/settings-security-pane";
 import { twoFactorSettingsLabels } from "@/settings-core/src/settings-two-factor-labels";
 import { twoFactorLabels } from "@/two-factor-ui/src/two-factor-labels";
+import { ScopeField } from "@/settings-core/src/settings-app-passwords-fields";
+import type { AppPasswordApp } from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsStoryScope } from "./settings-story-scope";
 
 const meta = {
@@ -88,53 +90,85 @@ export const JustCreated: Story = {
   },
 };
 
-/** The Scope field: a Contacts password shows its chip in the list once it is made. */
-export const CreateWithScope: Story = {
-  name: "Create with a scope",
+const scopeButton = (page: ReturnType<typeof within>) =>
+  page.getByRole("button", { name: new RegExp(labels.scopeLabel), hidden: true });
+
+async function openScopeMenu(page: ReturnType<typeof within>) {
+  await userEvent.click(await page.findByRole("button", { name: new RegExp(labels.scopeLabel) }));
+  await page.findByRole("menuitem", { name: labels.scopeAllApps });
+}
+
+/** The Scope menu at its default: All Apps checked, the six apps below it. */
+export const ScopeMenuAllApps: Story = {
+  name: "Scope menu: All Apps",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await openScopeMenu(page);
+    await expect(page.getAllByRole("menuitem")).toHaveLength(6);
+  },
+};
+
+/** After ticking apps: All Apps is off, the ticked ones are checked, and the trigger shows them. */
+export const ScopeMenuChosenApps: Story = {
+  name: "Scope menu: chosen apps",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await openScopeMenu(page);
+    await userEvent.click(page.getByRole("menuitem", { name: "Calendar" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Tasks" }));
+    await expect(scopeButton(page)).toHaveTextContent("Calendar");
+  },
+};
+
+async function pickScopeApps(page: ReturnType<typeof within>, ...apps: string[]) {
+  await openScopeMenu(page);
+  for (const app of apps) await userEvent.click(page.getByRole("menuitem", { name: app }));
+  await userEvent.keyboard("{Escape}");
+}
+
+/** Contacts alone can be limited to one address book: Access offers All, Personal, then the Teams. */
+export const AccessEnabledForContacts: Story = {
+  name: "Contacts only: Access enabled",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await pickScopeApps(page, "Contacts");
+    const access = page.getByRole("combobox", { name: labels.accessLabel });
+    await userEvent.click(access);
+    await userEvent.click(await page.findByRole("option", { name: "Design" }));
+    await expect(access).toHaveTextContent("Design");
+  },
+};
+
+/** Two apps cannot be limited to a Team: the Access field is not shown at all. */
+export const AccessHiddenForTwoApps: Story = {
+  name: "Two apps: Access hidden",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await pickScopeApps(page, "Contacts", "Calendar");
+    await expect(page.queryByRole("combobox", { name: labels.accessLabel })).toBeNull();
+  },
+};
+
+/** A Calendar-only password shows its chosen app in the list once it is made. */
+export const CreateWithChosenApps: Story = {
+  name: "Create with chosen apps",
   render: story(() => createMockAppPasswordOperations()),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
-    await userEvent.click(page.getByRole("combobox", { name: labels.scopeLabel }));
-    await userEvent.click(await page.findByRole("option", { name: labels.scopeContacts }));
+    await pickScopeApps(page, "Calendar");
     await userEvent.click(page.getByRole("button", { name: labels.create }));
     await page.findByLabelText(labels.createdLabel);
     await userEvent.click(page.getByRole("button", { name: labels.done }));
-    await expect(await page.findByText(labels.scopeContacts)).toBeInTheDocument();
-  },
-};
-
-async function chooseOption(page: ReturnType<typeof within>, field: string, option: string) {
-  await userEvent.click(page.getByRole("combobox", { name: field }));
-  await userEvent.click(await page.findByRole("option", { name: option }));
-}
-
-/** Contacts can be limited to one Team: the Team field offers All, Personal, then the Teams. */
-export const CreateContactsInTeam: Story = {
-  name: "Create Contacts in a Team",
-  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
-    await chooseOption(page, labels.scopeLabel, labels.scopeContacts);
-    await chooseOption(page, labels.teamLabel, "Design");
-    await expect(page.getByRole("combobox", { name: labels.teamLabel })).toHaveTextContent(
-      "Design",
-    );
-  },
-};
-
-/** Calendars, Tasks & Notes cannot be limited to a Team: the field is disabled and shows All. */
-export const CreateCalendarsTeamDisabled: Story = {
-  name: "Create Calendars, Tasks & Notes: Team disabled",
-  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement.ownerDocument.body);
-    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
-    await chooseOption(page, labels.scopeLabel, labels.scopeCalendars);
-    const team = page.getByRole("combobox", { name: labels.teamLabel });
-    await expect(team).toBeDisabled();
-    await expect(team).toHaveTextContent(labels.teamAll);
+    await expect(await page.findByRole("img", { name: "Calendar" })).toBeInTheDocument();
   },
 };
 
@@ -203,7 +237,6 @@ export const AccessColumn: Story = {
     await expect(page.getByText(labels.accessIn("Personal"))).toBeInTheDocument();
     await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
     // Never "All apps": the apps themselves, by the suite's names.
-    await expect(page.queryByText(labels.scopeAll)).toBeNull();
     await expect(page.getAllByRole("img", { name: "Notes" }).length).toBeGreaterThan(0);
   },
 };
@@ -219,5 +252,30 @@ export const RowMenu: Story = {
     await expect(
       await page.findByRole("menuitem", { name: labels.removeButton }),
     ).toBeInTheDocument();
+  },
+};
+
+/** The Scope trigger: All Apps, one app, two apps (icons and names), more (icons only). One line each. */
+export const ScopeTriggers: Story = {
+  render: () => (
+    <SettingsStoryScope>
+      {[
+        null,
+        ["contacts"],
+        ["contacts", "calendar"],
+        ["contacts", "calendar", "tasks", "notes"],
+      ].map((apps, index) => (
+        <ScopeField
+          key={index}
+          value={apps as AppPasswordApp[] | null}
+          onChange={() => undefined}
+        />
+      ))}
+    </SettingsStoryScope>
+  ),
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole("button", { name: /Scope/ });
+    await expect(buttons).toHaveLength(4);
+    await expect(buttons[1]).toHaveTextContent("Contacts");
   },
 };

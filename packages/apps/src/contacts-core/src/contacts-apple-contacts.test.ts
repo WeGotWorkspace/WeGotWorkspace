@@ -36,8 +36,8 @@ describe("appleContactsCreateInput", () => {
 
   it("scopes to the one address book", () => {
     expect(appleContactsScope("group-design")).toEqual({
-      service: "carddav",
-      collection: "group-design",
+      apps: ["contacts"],
+      owner: "group-design",
     });
   });
 
@@ -45,7 +45,7 @@ describe("appleContactsCreateInput", () => {
     expect(appleContactsCreateInput(book, "pw", false)).toEqual({
       name: "Design contacts",
       currentPassword: "pw",
-      scope: { service: "carddav", collection: "group-design" },
+      scope: { apps: ["contacts"], owner: "group-design" },
     });
   });
 
@@ -53,7 +53,7 @@ describe("appleContactsCreateInput", () => {
     expect(appleContactsCreateInput(book, "123 456", true)).toEqual({
       name: "Design contacts",
       code: "123456",
-      scope: { service: "carddav", collection: "group-design" },
+      scope: { apps: ["contacts"], owner: "group-design" },
     });
   });
 });

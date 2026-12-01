@@ -3,9 +3,9 @@ import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 /** Copy for Settings → Security → App passwords (#2272). */
 export const appPasswordLabels = {
   panel: "Security",
-  panelDescription: "Two-factor sign-in, and app passwords for calendar and contacts apps",
+  panelDescription: "Two-factor sign-in, and app passwords for apps that can't ask for a code",
   title: "App passwords",
-  lead: "For calendar and contacts apps that can't ask for a two-factor code.",
+  lead: "For apps that can't ask for a two-factor code.",
   loading: "Loading app passwords…",
   offline: "You are offline. App passwords show when the connection is back.",
   loadFailed: "Could not load your app passwords.",
@@ -27,21 +27,18 @@ export const appPasswordLabels = {
   createTitle: "New app password",
   createDescription: "Name it after the app or device that will use it.",
   nameLabel: "Name",
-  namePlaceholder: "iPhone calendar",
+  namePlaceholder: "Work laptop",
   nameRequired: "Give it a name",
   nameTooLong: (max: number) => `At most ${max} characters`,
-  scopeLabel: "Access",
+  scopeLabel: "Scope",
   scopeDescription: "Which apps can use this password.",
-  teamLabel: "Team",
-  teamDescription: "Limit it to one Team's contacts.",
-  teamAll: "All",
-  teamPersonal: "Personal",
-  scopeAll: "All apps",
-  scopeContacts: "Contacts",
-  scopeCalendars: "Calendars, Tasks & Notes",
-  scopeFiles: "Files",
-  scopeMeet: "Meet",
-  /** The chip of a password for an address book that is gone or not reachable any more. */
+  scopeAllApps: "All Apps",
+  scopeNoneChosen: "Choose at least one app",
+  accessLabel: "Access",
+  accessDescription: "Limit it to one Team's contacts.",
+  accessAll: "All",
+  accessPersonal: "Personal",
+  /** The chip text of a password for an address book that is gone or not reachable any more. */
   scopeUnavailable: "No longer available",
   currentPasswordLabel: "Account password",
   currentPasswordRequired: "Enter your account password",
@@ -70,30 +67,17 @@ export const appPasswordLabels = {
 } as const;
 
 /**
- * The apps a password of a service reaches. Keep this the same as what the server really lets
- * the service reach: CalDAV covers calendars, task lists and notebooks (Notes are VJOURNAL),
- * Files is the Drive app (Docs and Sheets are files in it). Order is the one shown in the table.
+ * The apps an app password can be limited to, in the suite's order. They follow what the server
+ * can scope (contacts, calendar, tasks, notes, drive); names and icons are the suite's own
+ * (`workspaceAppLabel`, `WorkspaceAppIcon`), Drive being the Files app. Null apps on a password
+ * means every app, including ones added later.
  */
-export const APP_PASSWORD_SERVICE_APPS: Readonly<Record<string, readonly WorkspaceAppId[]>> = {
-  carddav: ["contacts"],
-  caldav: ["calendar", "tasks", "notes"],
-  files: ["drive"],
-  meet: ["meet"],
-  all: ["contacts", "calendar", "tasks", "notes", "drive", "meet"],
-};
+export const APP_PASSWORD_APPS = [
+  "contacts",
+  "calendar",
+  "tasks",
+  "notes",
+  "drive",
+] as const satisfies readonly WorkspaceAppId[];
 
-/** The chip text for an app password's service. */
-export function appPasswordScopeLabel(service: string): string {
-  switch (service) {
-    case "carddav":
-      return appPasswordLabels.scopeContacts;
-    case "caldav":
-      return appPasswordLabels.scopeCalendars;
-    case "files":
-      return appPasswordLabels.scopeFiles;
-    case "meet":
-      return appPasswordLabels.scopeMeet;
-    default:
-      return appPasswordLabels.scopeAll;
-  }
-}
+export type AppPasswordApp = (typeof APP_PASSWORD_APPS)[number];

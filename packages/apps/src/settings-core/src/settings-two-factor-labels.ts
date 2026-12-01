@@ -36,7 +36,7 @@ export const twoFactorSettingsLabels = {
         : `This device has ${count} changes that are not synced yet. They will be lost.`,
   scanDescription:
     "Scan the QR code with your authenticator app, then enter the 6-digit code it shows.",
-  davWarningTitle: "A calendar or contacts app uses your account password",
+  davWarningTitle: "An app uses your account password",
   davWarning: (when: string) =>
     `An app signed in with your account password on ${when}. Once two-factor is on, it needs an app password instead.`,
   davWarningAction: "Make an app password first",
@@ -48,7 +48,7 @@ export const twoFactorSettingsLabels = {
   replaceConfirm: "Replace codes",
   disableTitle: "Turn off two-factor sign-in?",
   disableDescription:
-    "Enter a code from your authenticator app. Signing in then asks for your password only, and calendar and contacts apps may use your account password again.",
+    "Enter a code from your authenticator app. Signing in then asks for your password only, and other apps may use your account password again.",
   disableConfirm: "Turn off",
   codeRequired: "Enter the 6-digit code from your app",
   wrongCode: "That code is not right.",

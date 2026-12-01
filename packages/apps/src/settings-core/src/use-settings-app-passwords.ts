@@ -22,7 +22,11 @@ import {
 import { isCompleteTotpCode, normalizeTotpCode } from "@/lib/api/wgw/auth-sign-in";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
-import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
+import {
+  APP_PASSWORD_APPS,
+  appPasswordLabels as labels,
+  type AppPasswordApp,
+} from "@/settings-core/src/settings-app-passwords-labels";
 import { twoFactorSettingsLabels } from "@/settings-core/src/settings-two-factor-labels";
 import { twoFactorFailure } from "@/settings-core/src/settings-two-factor-model";
 import {
@@ -39,25 +43,30 @@ export function defaultAppPasswordOperations(): AppPasswordOperations {
   });
 }
 
-/** What the create dialog offers; Files and Meet passwords are not made here. */
-export const APP_PASSWORD_SCOPE_CHOICES = ["all", "carddav", "caldav"] as const;
+/** The Access field's "All": no address book. */
+export const APP_PASSWORD_ACCESS_ALL = "all";
 
-/** The Team field's "All": no address book. */
-export const APP_PASSWORD_TEAM_ALL = "all";
-
-/** The scope a create sends, or nothing for All apps. Only Contacts can name an address book. */
-export function appPasswordCreateScope(scope: AppPasswordScopeChoice, team: string) {
-  if (scope === "all") return {};
-  const collection = scope === "carddav" && team !== APP_PASSWORD_TEAM_ALL ? team : null;
-  return { scope: { service: scope, collection } };
+/** Contacts is the only app: the one case where an address book can be named. */
+export function isOnlyContacts(apps: readonly AppPasswordApp[] | null): boolean {
+  return apps !== null && apps.length === 1 && apps[0] === "contacts";
 }
 
-export type AppPasswordScopeChoice = (typeof APP_PASSWORD_SCOPE_CHOICES)[number];
+/**
+ * The scope a create sends. All Apps sends none; chosen apps send them in the suite's order,
+ * and Contacts alone can name an owner ("personal" or "group-{slug}").
+ */
+export function appPasswordCreateScope(apps: readonly AppPasswordApp[] | null, access: string) {
+  if (apps === null) return {};
+  const ordered = APP_PASSWORD_APPS.filter((app) => apps.includes(app));
+  const owner = isOnlyContacts(ordered) && access !== APP_PASSWORD_ACCESS_ALL ? access : null;
+  return { scope: { apps: ordered, ...(owner ? { owner } : {}) } };
+}
 
 export const appPasswordFormSchema = z.object({
-  scope: z.enum(APP_PASSWORD_SCOPE_CHOICES),
-  /** "all", or the address book id the web app uses: "default" (Personal) or "group-{slug}". */
-  team: z.string(),
+  /** Null: every app. Otherwise at least one. */
+  apps: z.array(z.enum(APP_PASSWORD_APPS)).min(1, labels.scopeNoneChosen).nullable(),
+  /** "all", or whose things: "personal" or "group-{slug}" (a Team). */
+  access: z.string(),
   name: z
     .string()
     .trim()
@@ -116,8 +125,8 @@ export type SettingsAppPasswordsController = {
 
 const EMPTY_FORM: AppPasswordFormValues = {
   name: "",
-  scope: "all",
-  team: APP_PASSWORD_TEAM_ALL,
+  apps: null,
+  access: APP_PASSWORD_ACCESS_ALL,
   currentPassword: "",
   code: "",
 };
@@ -195,7 +204,7 @@ export function useSettingsAppPasswords(
   const submitCreate = form.handleSubmit(async (values) => {
     const name = values.name.trim();
     try {
-      const scope = appPasswordCreateScope(values.scope, values.team);
+      const scope = appPasswordCreateScope(values.apps, values.access);
       const result = await ops.create(
         twoFactorOn
           ? { name, code: normalizeTotpCode(values.code), ...scope }
