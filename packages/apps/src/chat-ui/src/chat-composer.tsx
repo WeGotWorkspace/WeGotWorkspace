@@ -25,16 +25,21 @@ import { ChatMentionNode } from "@/chat-ui/src/chat-mention-node";
 import { shouldSendChatOnEnter } from "@/chat-ui/src/chat-send-on-enter";
 import type {
   ChatImageUploader,
+  ChatLinkPreview as ChatLinkPreviewModel,
+  ChatLinkPreviewRequest,
   ChatMentionPrincipal,
   ChatSendPayload,
 } from "@/lib/models/chat-types";
 import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
+import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
 import {
   CHAT_IMAGE_TYPES,
   chatImageFilesFromTransfer,
   useChatComposerImages,
 } from "@/chat-ui/src/use-chat-composer-images";
 import { useChatComposerMentions } from "@/chat-ui/src/use-chat-composer-mentions";
+import { useChatComposerLinkPreviews } from "@/chat-ui/src/use-chat-composer-link-previews";
+import { useChatLinkPreviewSources } from "@/chat-ui/src/use-chat-link-preview-sources";
 import { cn } from "@/lib/utils";
 import "@/text-editor-core/src/text-editor.css";
 import "@/chat-ui/src/chat-ui.css";
@@ -92,6 +97,14 @@ export type ChatComposerProps = {
    * and may then be empty. Absent: text only.
    */
   images?: ChatComposerImagesOptions;
+  /**
+   * Asks for a preview of a pasted outside link (#2492). The card shows above the text
+   * until sent and has a remove button; a removed card is not sent. Absent: no cards.
+   */
+  requestLinkPreview?: ChatLinkPreviewRequest;
+  /** Cards shown from the start (stories, tests); pasted ones join them. */
+  linkPreviews?: readonly ChatLinkPreviewModel[];
+  onRemoveLinkPreview?: (url: string) => void;
   className?: string;
 };
 
@@ -108,8 +121,15 @@ export function ChatComposer({
   leading,
   allow = CHAT_COMPOSER_BASIC,
   images,
+  requestLinkPreview,
+  linkPreviews: initialLinkPreviews,
+  onRemoveLinkPreview,
   className,
 }: ChatComposerProps) {
+  const linkPreviewState = useChatComposerLinkPreviews(requestLinkPreview, initialLinkPreviews);
+  const linkPreviewStateRef = useRef(linkPreviewState);
+  linkPreviewStateRef.current = linkPreviewState;
+  const shownLinkPreviews = useChatLinkPreviewSources(linkPreviewState.previews);
   const imageState = useChatComposerImages(images?.upload);
   const imageStateRef = useRef(imageState);
   imageStateRef.current = imageState;
@@ -172,10 +192,12 @@ export function ChatComposer({
       if (pending.images.length > 0 && !pending.ready) return;
       const attachments = pending.attachments;
       if (!body && attachments.length === 0) return;
+      const previews = linkPreviewStateRef.current.take();
       onSendRef.current({
         body,
         mentions: parseChatMentions(body, principals),
         ...(attachments.length > 0 ? { attachments } : {}),
+        ...(previews.length > 0 ? { previews } : {}),
       });
       current.commands.clearContent();
       pending.clear();
@@ -209,8 +231,13 @@ export function ChatComposer({
         },
       },
       // A pasted or dropped image joins the tray; other files are not the text's to keep.
+      // A pasted outside link also asks for its preview card; the text pastes as usual.
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
+        if (files.length === 0) {
+          linkPreviewStateRef.current.onPasteText(event.clipboardData?.getData("text/plain") ?? "");
+          return false;
+        }
         return addImageFiles(chatImageFilesFromTransfer(event.clipboardData), files.length);
       },
       handleDrop: (_view, event) => {
@@ -287,6 +314,21 @@ export function ChatComposer({
               onRemove={imageState.remove}
               onRetry={imageState.retry}
             />
+            {shownLinkPreviews.length > 0 ? (
+              <ul className="chat-composer__link-previews">
+                {shownLinkPreviews.map((preview) => (
+                  <li key={preview.url}>
+                    <ChatLinkPreview
+                      preview={preview}
+                      onRemove={() => {
+                        linkPreviewState.remove(preview.url);
+                        onRemoveLinkPreview?.(preview.url);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div className="chat-composer__row">
               <div className="chat-composer__sheet">
                 <TextEditorSheet

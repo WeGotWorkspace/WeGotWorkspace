@@ -480,6 +480,7 @@ export function MeetWorkspace({
     onExpandChatPanel: expandCallChatPanel,
     onSendThreadReply,
     uploadImage: operations?.uploadImage,
+    requestLinkPreview: operations?.requestLinkPreview,
     imageDrive: operations?.imageDrive,
     onNotice: notifyChatNotice,
     onError: notifyChatError,

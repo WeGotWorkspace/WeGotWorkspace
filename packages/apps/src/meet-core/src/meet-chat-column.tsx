@@ -5,6 +5,7 @@ import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
 import type {
   ChatAuthorPresenceMap,
+  ChatLinkPreviewRequest,
   ChatMentionPrincipal,
   ChatSendPayload,
 } from "@/lib/models/chat-types";
@@ -34,6 +35,8 @@ export type MeetChatColumnProps = {
   onCaughtUpChange?: (caughtUp: boolean) => void;
   /** Images in the conversation composer; absent when this channel cannot take them. */
   images?: ChatComposerImagesOptions;
+  /** Previews for pasted outside links (#2492); absent: no card on paste. */
+  requestLinkPreview?: ChatLinkPreviewRequest;
   /** The open thread, shown under its message instead of in the side panel. */
   inlineThread?: { messageId: string; node: ReactNode } | null;
   className?: string;
@@ -57,6 +60,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   onComposerTyping,
   onCaughtUpChange,
   images,
+  requestLinkPreview,
   inlineThread,
   className,
 }: MeetChatColumnProps) {
@@ -123,6 +127,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
             onSend={onSend}
             onTypingChange={onComposerTyping}
             images={images}
+            requestLinkPreview={requestLinkPreview}
           />
         </div>
       </div>
