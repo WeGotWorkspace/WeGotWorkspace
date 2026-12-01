@@ -32,9 +32,9 @@ describe("docsLabels Drive SST re-exports", () => {
     expect(docsLabels.homeEmpty).not.toContain("Google");
   });
 
-  it("keeps English Suggest toggle and mode-switch toast labels for the collab header", () => {
-    expect(docsLabels.editMode).toBe("Edit");
-    expect(docsLabels.suggestMode).toBe("Suggest");
+  it("keeps English editing-mode menu and mode-switch toast labels for the collab header", () => {
+    expect(docsLabels.editingModeChoice).toBe("Editing");
+    expect(docsLabels.suggestingModeChoice).toBe("Suggesting");
     expect(docsLabels.editingModeAria).toBe("Editing mode");
     expect(docsLabels.toastSwitchedToEditMode).toBe("Switched to Edit mode");
     expect(docsLabels.toastSwitchedToSuggestMode).toBe("Switched to Suggest mode");

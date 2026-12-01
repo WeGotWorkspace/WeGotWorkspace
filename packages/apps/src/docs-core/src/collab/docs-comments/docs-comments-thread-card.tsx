@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { IconButton } from "@/button/src/button";
+import { ChatMarkdownBody } from "@/chat-ui/src/chat-message";
 import { ComposerSendButton } from "@/button/src/composer-send-button";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type {
@@ -10,7 +11,7 @@ import type {
 import {
   DocsCollabCardHeader,
   DocsCollabCardShell,
-  DocsCollabMessageReply,
+  DocsCollabReplyList,
   DocsCollabReactions,
   useDocsCollabCardExit,
 } from "../docs-collab-card";
@@ -118,7 +119,11 @@ export function DocsCommentsThreadCard({
         </blockquote>
       ) : null}
 
-      {firstMessage ? <p className="docs-comments-thread-card__body">{firstMessage.body}</p> : null}
+      {firstMessage ? (
+        <div className="docs-comments-thread-card__body">
+          <ChatMarkdownBody content={firstMessage.body} mentions={[]} htmlAsText />
+        </div>
+      ) : null}
 
       {!isDraft && (canMutate || (thread.reactions?.length ?? 0) > 0) ? (
         <DocsCollabReactions
@@ -131,15 +136,11 @@ export function DocsCommentsThreadCard({
         />
       ) : null}
 
-      {replies.length > 0 ? (
-        <ul className="docs-comments-thread-card__replies" aria-live="polite">
-          {replies.map((message) => (
-            <li key={message.id}>
-              <DocsCollabMessageReply message={message} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <DocsCollabReplyList
+        messages={replies}
+        className="docs-comments-thread-card__replies"
+        showEarlierLabel={labels.commentsShowEarlierReplies}
+      />
 
       {active && canMutate ? (
         <div

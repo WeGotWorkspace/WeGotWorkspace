@@ -21,3 +21,5 @@ export type {
   DocsCollabHighlightTextProps,
   DocsCollabHighlightVariant,
 } from "./docs-collab-highlight-text";
+export { DocsCollabReplyList, DOCS_COLLAB_REPLIES_SHOWN } from "./docs-collab-reply-list";
+export type { DocsCollabReplyListProps } from "./docs-collab-reply-list";

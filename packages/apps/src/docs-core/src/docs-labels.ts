@@ -150,12 +150,16 @@ export const docsLabels = {
   suggestionsUnknownAuthor: "Unknown author",
   reviewCountOne: "1 item",
   reviewCountMany: (count: number) => `${count} items`,
+  reviewMarkerComment: "Open comment",
+  reviewMarkerSuggestion: "Open suggestion",
   reviewToggleShow: "Show review",
   reviewToggleHide: "Hide review",
   /** Suggest-mode header toggle (Tasks “Show completed” state-button pattern). */
-  editMode: "Edit",
-  suggestMode: "Suggest",
-  suggestModeActive: "Suggesting",
+  /** The editing-mode menu: what the person is doing, and what each choice means. */
+  editingModeChoice: "Editing",
+  editingModeChoiceDescription: "Changes go straight into the document",
+  suggestingModeChoice: "Suggesting",
+  suggestingModeChoiceDescription: "Changes are proposed for review",
   sourceSwitch: "Source",
   editingModeAria: "Editing mode",
   toastSwitchedToEditMode: "Switched to Edit mode",
@@ -177,6 +181,8 @@ export const docsLabels = {
   commentsToggleHide: "Hide comments",
   commentsReplyPlaceholder: "Reply…",
   commentsReplyAction: "Post",
+  commentsShowEarlierReplies: (count: number) =>
+    count === 1 ? "Show 1 earlier reply" : `Show ${count} earlier replies`,
   commentsResolve: "Resolve thread",
   commentsDelete: "Delete thread",
   suggestionsSidebarTitle: "Suggestions",

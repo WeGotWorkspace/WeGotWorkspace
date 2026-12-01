@@ -1,0 +1,57 @@
+@import "../../../../styles.css" reference;
+
+/* A zero-height host at the sheet's top edge; the dots sit absolutely inside it. */
+.docs-collab-review-markers {
+  @apply pointer-events-none absolute left-0 top-0 z-10 h-0 w-full;
+}
+
+.docs-collab-review-markers__dot {
+  @apply pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border-0 p-0 transition-transform duration-150;
+  background-color: var(--review-dot-color);
+}
+
+/* The dot stays small; its hit area is larger: 28px for a mouse, 44px (the touch minimum) for a finger. */
+.docs-collab-review-markers__dot::after {
+  content: "";
+  @apply absolute -inset-[10px] rounded-full;
+}
+
+@media (pointer: coarse) {
+  .docs-collab-review-markers__dot::after {
+    @apply -inset-[18px];
+  }
+}
+
+.docs-collab-review-markers__dot[data-kind="comment"] {
+  --review-dot-color: var(--highlight-amber-active, oklch(0.86 0.17 78));
+}
+
+.docs-collab-review-markers__dot[data-kind="suggestion"] {
+  --review-dot-color: oklch(0.68 0.2 150);
+}
+
+.docs-collab-review-markers__dot[data-kind="removal"] {
+  --review-dot-color: oklch(0.66 0.23 22);
+}
+
+.docs-collab-review-markers__dot:hover,
+.docs-collab-review-markers__dot[data-active="true"] {
+  @apply scale-150;
+}
+
+.docs-collab-review-markers__dot[data-active="true"] {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--review-dot-color) 30%, transparent);
+}
+
+/* Narrow screens have no margin to spare: the passage itself is the way in. */
+@media (max-width: 1159px) {
+  .docs-collab-review-markers {
+    display: none;
+  }
+}
+
+@media print {
+  .docs-collab-review-markers {
+    display: none;
+  }
+}

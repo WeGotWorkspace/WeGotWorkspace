@@ -67,7 +67,8 @@ export type ChatMessageProps = {
   className?: string;
 };
 
-function ChatMarkdownBody({
+/** A message body as Chat, Meet and thread comments render it: markdown, links open, mentions highlighted. */
+export function ChatMarkdownBody({
   content,
   mentions,
   htmlAsText = false,

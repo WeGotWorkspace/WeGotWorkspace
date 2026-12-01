@@ -68,6 +68,8 @@ import { DocsCollabTitleSuffix } from "./docs-collab-title-suffix";
 import { DocsCollabStatusIndicator } from "./docs-collab-status-indicator";
 import { useDocsCollabStatusIndicator } from "./use-docs-collab-status-indicator";
 import { useDocsCollabReviewSurfaces } from "./use-docs-collab-review-surfaces";
+import { DocsCollabReviewPopover } from "./docs-collab-review/docs-collab-review-popover";
+import { DocsCollabReviewMarkers } from "./docs-collab-review/docs-collab-review-markers";
 import type { DocsCollabWireOperations } from "@/text-editor-core/docs-collab/docs-collab-wire";
 import { useDocsCollabAwarenessPresence } from "@/text-editor-core/docs-collab/use-docs-collab-awareness-presence";
 import { useDocsComments } from "./use-docs-comments";
@@ -92,6 +94,9 @@ import { countWords, defaultTitleFromRoom } from "./docs-collab-workspace-utils"
 
 import "@/docs-core/src/docs-workspace.css";
 import "@/docs-core/src/collab/docs-collab-review/docs-collab-review-panel.css";
+
+/** Spike switch: popovers on the passage instead of the review panel. */
+const DOCS_REVIEW_POPOVERS = true;
 
 export type DocsCollabWorkspaceProps = {
   /** When set (e.g. tests), skips the on-load `window.prompt`. */
@@ -280,8 +285,12 @@ function DocsCollabWorkspaceInner({
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(() => !isSidebarOverlayViewport());
-  const [reviewPanelOpen, setReviewPanelOpen] = useState(false);
+  const [reviewPanelOpenState, setReviewPanelOpen] = useState(false);
   const [viewSource, setViewSource] = useState(false);
+  // Spike: comments and suggestions open as popovers on their passage. Marks stay
+  // live without a panel toggle; flip to false for the old review panel.
+  const reviewPopovers = DOCS_REVIEW_POPOVERS;
+  const reviewPanelOpen = reviewPopovers ? !viewSource : reviewPanelOpenState;
   const [sourceClosedDialogOpen, setSourceClosedDialogOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [markdown, setMarkdown] = useState("");
@@ -426,9 +435,10 @@ function DocsCollabWorkspaceInner({
     (commentId: string, clickPos: number) => {
       if (viewSource) return;
       setReviewPanelOpen(true);
+      clearActiveSuggestion();
       activateThreadFromMark(commentId, clickPos);
     },
-    [activateThreadFromMark, viewSource],
+    [activateThreadFromMark, clearActiveSuggestion, viewSource],
   );
 
   const handleAddCommentFromSelection = useCallback(() => {
@@ -464,15 +474,16 @@ function DocsCollabWorkspaceInner({
     (changeId: string) => {
       if (viewSource) return;
       setReviewPanelOpen(true);
+      clearActiveThread();
       activateSuggestionFromMark(changeId);
     },
-    [activateSuggestionFromMark, viewSource],
+    [activateSuggestionFromMark, clearActiveThread, viewSource],
   );
 
   const reviewItemCount = openThreads.length + suggestions.length;
 
   const { sidebar: reviewSidebar, drawer: reviewDrawer } = useDocsCollabReviewSurfaces({
-    active: Boolean(collabSession),
+    active: Boolean(collabSession) && !reviewPopovers,
     open: reviewPanelOpen,
     useDrawer: useCommentsDrawer,
     onClose: handleReviewClose,
@@ -608,7 +619,9 @@ function DocsCollabWorkspaceInner({
     download: collabSession && !snapshotPreview ? download : undefined,
     share:
       showShare && onShare ? { label: shareLabel ?? labels.share, onClick: onShare } : undefined,
-    review: { itemCount: reviewItemCount, onToggle: handleToggleReview },
+    review: reviewPopovers
+      ? undefined
+      : { itemCount: reviewItemCount, onToggle: handleToggleReview },
   };
 
   return (
@@ -693,6 +706,20 @@ function DocsCollabWorkspaceInner({
                   canAddCommentFromSelection={
                     permissions.canComment && selectionQualifiesForComment
                   }
+                  commentsOverlay={
+                    reviewPopovers && !viewSource ? (
+                      <DocsCollabReviewMarkers
+                        editor={editor}
+                        labels={labels}
+                        threads={commentThreads}
+                        suggestions={suggestions}
+                        activeThreadId={activeThreadId}
+                        activeChangeId={activeChangeId}
+                        onOpenComment={handleCommentActivated}
+                        onOpenSuggestion={handleSuggestionActivated}
+                      />
+                    ) : undefined
+                  }
                   commentsDisabled={viewSource || !permissions.canComment}
                   commentsDisabledTitle={
                     viewSource
@@ -741,6 +768,31 @@ function DocsCollabWorkspaceInner({
           }
         />
         {reviewDrawer}
+        {reviewPopovers && collabSession && !viewSource ? (
+          <DocsCollabReviewPopover
+            editor={editor}
+            labels={labels}
+            threads={commentThreads}
+            draftThread={draftThread}
+            suggestions={suggestions}
+            currentUserId={session.user.username}
+            activeThreadId={activeThreadId}
+            activeChangeId={activeChangeId}
+            canMutateComments={permissions.canComment}
+            canReviewSuggestions={permissions.canReview}
+            onDismiss={handleReviewClose}
+            onSelectThread={selectThread}
+            onAddReply={addReply}
+            onToggleReaction={toggleReaction}
+            onResolveThread={resolveThread}
+            onCancelDraft={cancelDraft}
+            onSelectSuggestion={selectSuggestion}
+            onAcceptSuggestion={acceptSuggestion}
+            onRejectSuggestion={rejectSuggestion}
+            onAddSuggestionReply={addSuggestionReply}
+            onToggleSuggestionReaction={toggleSuggestionReaction}
+          />
+        ) : null}
         <DocsImagePickerDialog
           open={imageInsert.pickerOpen}
           operations={driveOperations}
