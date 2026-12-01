@@ -286,6 +286,27 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertSame(1, AppPassword::query()->count());
     }
 
+    public function test_the_book_can_be_named_the_way_the_web_app_names_it(): void
+    {
+        $service = app(AppPasswordService::class);
+        $team = $this->bookId('principals/groups/t1');
+        $own = $this->bookId('principals/bob');
+
+        $service->create('bob', 'Team', new AppPasswordScope(AppPasswordScope::CARDDAV, 'group-t1'));
+        $service->create('bob', 'Own', new AppPasswordScope(AppPasswordScope::CARDDAV, 'default'));
+
+        $this->assertSame($team, AppPassword::query()->where('name', 'Team')->sole()->collection);
+        $this->assertSame($own, AppPassword::query()->where('name', 'Own')->sole()->collection);
+        foreach (['group-t2', 'group-nope', 'shared-999999', 'nonsense'] as $bad) {
+            try {
+                $service->create('bob', 'Bad', new AppPasswordScope(AppPasswordScope::CARDDAV, $bad));
+                $this->fail('Expected '.$bad.' to be refused');
+            } catch (ApiHttpException $e) {
+                $this->assertSame(422, $e->getStatusCode());
+            }
+        }
+    }
+
     // ---- The settings route ----------------------------------------------------
 
     public function test_the_settings_route_creates_and_lists_a_scoped_password(): void

@@ -22,7 +22,7 @@ An app password carries a **scope**: a service and an optional collection. The f
 3. A scope has two parts: a **service** (`all`, `carddav`, `caldav`, `files`, `meet`) and an optional **collection**. Existing and new unscoped passwords stay `all` with no collection. In this version a collection is accepted only with `carddav`, and then it is an address book; what a collection means for another service is decided by the spec that adds it.
 4. Enforcement is **hard**: a scoped password cannot reach anything outside its scope, not only a filtered listing. The rules are under "Enforcement rules".
 5. The interface offers only CardDAV with a Team address book. Calendar and tasks are not offered (nothing is wrong there); the model and the enforcement still support them.
-6. The collection is stored as the address book's **id**, not its home name (`team~{slug}~{uri}`), so a rename of the Team or the book does not silently kill the password. The home name is looked up on each request.
+6. The collection is stored as the address book's **id**, not its home name (`team~{slug}~{uri}`), so a rename of the Team or the book does not silently kill the password. The home name is looked up on each request. On create the book may be named with the id the web app uses (`default`, `group-{slug}`, `shared-{n}`); the server stores the database id.
 
 ## Enforcement rules
 

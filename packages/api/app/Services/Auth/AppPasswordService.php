@@ -78,8 +78,7 @@ final class AppPasswordService
     public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
         $username = $this->user($username);
-        $scope ??= AppPasswordScope::all();
-        $this->assertScope($username, $scope);
+        $scope = $this->checkedScope($username, $scope ?? AppPasswordScope::all());
         $active = AppPassword::query()->where('username', $username)->whereNull('revoked_at')->count();
         if ($active >= self::MAX_ACTIVE) {
             throw new ApiHttpException(422, 'Revoke an app password before you create another one.', 'app_password_limit');
@@ -168,23 +167,27 @@ final class AppPasswordService
     }
 
     /**
-     * A collection only goes with service `carddav` and is an address book the
-     * user reaches through their own home (their books and their Teams' books).
+     * A collection only goes with service `carddav` and is an address book the user reaches
+     * through their own home (their books and their Teams' books). It may be named with the id the
+     * web app uses; it is stored as the database id.
      */
-    private function assertScope(string $username, AppPasswordScope $scope): void
+    private function checkedScope(string $username, AppPasswordScope $scope): AppPasswordScope
     {
         if (! in_array($scope->service, AppPasswordScope::SERVICES, true)) {
             throw new ApiHttpException(422, 'Unknown scope service.', 'app_password_scope_invalid', ['scope']);
         }
         if ($scope->collection === null) {
-            return;
+            return $scope;
         }
         if ($scope->service !== AppPasswordScope::CARDDAV) {
             throw new ApiHttpException(422, 'A collection is only allowed with the CardDAV service.', 'app_password_scope_invalid', ['scope']);
         }
-        if (! $this->addressBooks->reaches($username, $scope->collection)) {
+        $id = $this->addressBooks->resolve($username, $scope->collection);
+        if ($id === null) {
             throw new ApiHttpException(422, 'That address book is not one you can reach.', 'app_password_scope_invalid', ['scope']);
         }
+
+        return new AppPasswordScope($scope->service, $id);
     }
 
     private function generate(): string

@@ -16251,7 +16251,7 @@ export interface components {
              * @enum {string}
              */
             service: "all" | "carddav" | "caldav" | "files" | "meet";
-            /** @description The id of one address book, only with service `carddav`. The person then sees that book and no other in their address book home, and may only read and write its contacts. */
+            /** @description One address book, only with service `carddav`. Send the id the web app uses (`default`, `group-{slug}`, `shared-{n}`); the response carries the stored database id. The person then sees that book and no other in their address book home, and may only read and write its contacts. */
             collection: string | null;
         };
     };

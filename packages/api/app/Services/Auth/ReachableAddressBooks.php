@@ -8,6 +8,7 @@ use App\Dav\Server\AppAddressBook;
 use App\Dav\Server\AppAddressBookHome;
 use App\Dav\Server\TeamAddressBook;
 use App\Dav\Server\WgwCardBackend;
+use App\Services\Contacts\AddressBookCollectionUris;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,6 +20,31 @@ final class ReachableAddressBooks
     public function reaches(string $username, string $addressBookId): bool
     {
         return $this->homeName($username, $addressBookId) !== null;
+    }
+
+    /**
+     * The address book's database id for a book the person reaches, or null. `$collection` is
+     * the id the web app uses (`default`, `group-{slug}`, `shared-{n}`) or the database id itself.
+     */
+    public function resolve(string $username, string $collection): ?string
+    {
+        $username = strtolower(trim($username));
+        $teamSlug = AddressBookCollectionUris::parseGroupApiId($collection);
+        $sharedId = AddressBookCollectionUris::parseSharedApiId($collection);
+        $query = DB::connection('wgw')->table('addressbooks');
+        if ($collection === AddressBookCollectionUris::PERSONAL_DEFAULT) {
+            $id = $query->where('principaluri', 'principals/'.$username)->where('uri', AddressBookCollectionUris::CALDAV_URI)->value('id');
+        } elseif ($teamSlug !== null) {
+            $id = $query->where('principaluri', 'principals/groups/'.$teamSlug)->where('uri', AddressBookCollectionUris::CALDAV_URI)->value('id');
+        } elseif ($sharedId !== null) {
+            $id = $sharedId;
+        } elseif (ctype_digit($collection)) {
+            $id = (int) $collection;
+        } else {
+            return null;
+        }
+
+        return $id !== null && $this->reaches($username, (string) $id) ? (string) $id : null;
     }
 
     /**
