@@ -77,6 +77,12 @@
   @apply flex flex-col gap-3 pb-6 pt-2;
 }
 
+@media (min-width: 48rem) {
+  .drive-uploads {
+    --drive-uploads-inset: 1.5rem;
+  }
+}
+
 /* Lines up with the list rows below: same inset as the first and last cell. */
 .drive-uploads__header {
   @apply flex flex-wrap items-center justify-end gap-3;
@@ -156,10 +162,4 @@
 
 .drive-uploads__paused {
   margin-inline: var(--drive-uploads-inset, 1rem);
-}
-
-@media (min-width: 48rem) {
-  .drive-uploads {
-    --drive-uploads-inset: 1.5rem;
-  }
 }
