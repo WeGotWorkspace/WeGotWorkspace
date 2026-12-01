@@ -4,7 +4,7 @@ Derived from [spec.md](./spec.md).
 
 ## Goal
 
-Meet chat messages can reference Drive files. Missing access is asked once, at send time, per person. See spec.md.
+Meet chat messages can reference Drive files. Missing access is asked once, at send time: for the Team in Team channels, per person elsewhere. See spec.md.
 
 ## Budget
 
@@ -33,6 +33,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 
 - **Copy the file into the channel folder (the #2495 approach for images):** rejected for Drive files. A copy bypasses the file's access rules and duplicates storage (product lead, 2026-12-01).
 - **Only link, no access dialog:** rejected. Readers outside the file's access would see a dead card in most Team-to-personal cases.
+- **Per-person grants in Team channels:** rejected on 2026-12-01 after review. One row per Team member does not scale and misses later members. Team channels grant to the Team; DMs and personal channels stay per person.
 - **Scope the picker to the channel's own Team drive and drop the dialog:** considered and rejected the same day. People attach files from their personal Drive in Team channels, and the dialog covers that.
 - **Grant through the Drive share dialog before sending (client-side, two requests):** rejected. A failed send would leave grants behind and the client would need rights logic that only the server has.
 - **A new share row per send:** rejected. The sender's existing member share on the path is reused, so one file does not collect a share per message.
@@ -60,7 +61,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - Grants and message are written together or not at all, and a failed message write sends no Drive share notice. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (failing message write leaves no share row and no notice).
 - Resending the same message ULID, also two racing sends, creates one message and no extra share row. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (replay and race cases).
 - Attaching the same file again reuses the sender's share. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (one share row after five sends).
-- A caller without share rights cannot grant and gets no `missing` list, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
+- A caller without share rights cannot grant and gets no `missing` or `team` answer, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
 - Messages without files are unchanged on the wire apart from `files: []`. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
 - Chat image upload, paste and the hidden-folder access rule are unchanged. Proof: `path: packages/api/tests/Feature/Chat/ChatImagesTest.php`.
 - After chunk A, main still works without chunk B: the new field is optional on create and an empty array on read. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
@@ -72,8 +73,9 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Skill:** api, security
 - **Inputs:** spec.md §Message model, §Access check endpoint, §Grants on create, §Notifications
 - **Done when:**
+  - Team grants (`groupSlug`) and per-person grants both work, and the check answers `team` in Team channels.
   - The `X-WGW-KIND=ref` storage, the read-time `ChatFileRef` states, the access check endpoint, grants-on-create in one transaction, and the notification snippet are built.
-  - Feature tests cover: all-open, missing access with grants, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse, notice after commit.
+  - Feature tests cover: all-open, missing access with grants, a Team grant, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse, notice after commit.
   - OpenAPI is updated and the contract tests pass.
 - **Verify with:** `cd packages/api && composer test -- --filter 'Chat|DriveShare'`, then `php scripts/done-gate.php`
 - **Parallel with:** B
@@ -84,7 +86,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Inputs:** spec.md §Client
 - **Done when:**
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
-  - The access dialog, file tray chips, file cards and states render. Wire mapping and guest echo carry files.
+  - The access dialog (Team row in Team channels, people list elsewhere), file tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
   - Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
   - Vitest is green.
@@ -96,7 +98,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Skill:** testing
 - **Done when:** in a real browser on the local stack, with screenshots in the PR:
   - Team channel: attach a Team-drive file everyone can open, with no question.
-  - Attach a personal file: the dialog lists the missing people, view and edit apply, the message sends, and readers open the file.
+  - Attach a personal file in a Team channel: the dialog shows one Team row, and a member who joins later can open it. In a DM the dialog lists the missing person, view and edit apply, the message sends, and readers open the file.
   - A reader without access sees a neutral card and no name. A file deleted afterwards shows unavailable.
   - A sender with grant-only access is refused for a file someone cannot open.
   - A guest in an ad hoc call sees only "File".
