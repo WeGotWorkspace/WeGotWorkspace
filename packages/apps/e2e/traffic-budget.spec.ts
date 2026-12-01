@@ -106,11 +106,7 @@ test("one Calendar tab, untouched", async ({ browser }) => {
   const tab = await context.newPage();
   meter.name(tab, "calendar");
   await tab.goto("/calendar");
-  await tab
-    .locator(".fc, [data-testid^='calendar']")
-    .first()
-    .waitFor({ timeout: 30_000 })
-    .catch(() => {});
+  await tab.locator(".calendar-workspace").waitFor({ timeout: 30_000 });
   await sleep(30_000);
   meter.start();
   await sleep(Number(process.env.WGW_TRAFFIC_CALENDAR_MINUTES ?? "5") * 60_000);
