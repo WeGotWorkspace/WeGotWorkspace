@@ -57,9 +57,9 @@ final class AppPasswordsController
         }
 
         $scopeInput = is_array($validated['scope'] ?? null) ? $validated['scope'] : null;
-        $scope = $scopeInput === null
-            ? AppPasswordScope::all()
-            : new AppPasswordScope((string) $scopeInput['service'], isset($scopeInput['collection']) ? (string) $scopeInput['collection'] : null);
+        $apps = is_array($scopeInput['apps'] ?? null) ? array_values(array_map('strval', $scopeInput['apps'])) : null;
+        $owner = isset($scopeInput['owner']) ? (string) $scopeInput['owner'] : null;
+        $scope = new AppPasswordScope($apps, $owner);
 
         return response()->json($this->appPasswords->create($username, (string) $validated['name'], $scope), 201);
     }

@@ -36,8 +36,11 @@ final class AppPasswordCreateRequest extends FormRequest
             'code' => ['sometimes', 'nullable', 'string', 'max:32'],
             // What the password may reach (#2511). Left out: everything, as before.
             'scope' => ['sometimes', 'nullable', 'array'],
-            'scope.service' => ['required_with:scope', 'string', Rule::in(AppPasswordScope::SERVICES)],
-            'scope.collection' => ['sometimes', 'nullable', 'string', 'max:64'],
+            // Null or left out: every app. Otherwise the apps the password may reach.
+            'scope.apps' => ['sometimes', 'nullable', 'array', 'min:1'],
+            'scope.apps.*' => ['string', 'distinct', Rule::in(AppPasswordScope::APPS)],
+            // Null or left out: everyone's things. `personal`, or `group-{slug}` for one Team.
+            'scope.owner' => ['sometimes', 'nullable', 'string', 'max:200'],
         ];
     }
 }

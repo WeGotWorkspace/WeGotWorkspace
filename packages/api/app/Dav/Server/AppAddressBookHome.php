@@ -61,12 +61,14 @@ final class AppAddressBookHome extends AddressBookHome
     private function inScope(DAV\INode $book): bool
     {
         $scope = $this->scope?->get();
-        if ($scope === null || $scope->service !== AppPasswordScope::CARDDAV || $scope->collection === null) {
+        if ($scope === null || $scope->isAll()) {
             return true;
         }
+        if (! $scope->has(AppPasswordScope::CONTACTS)) {
+            return false;
+        }
 
-        return ($book instanceof AppAddressBook || $book instanceof TeamAddressBook)
-            && $book->addressBookId() === $scope->collection;
+        return $scope->allowsOwner(TeamCollectionName::parse($book->getName())['slug'] ?? null);
     }
 
     public function getChild($name): DAV\INode

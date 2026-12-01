@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use Sabre\CalDAV\Backend\BackendInterface;
 use Sabre\CalDAV\CalendarRoot;
 use Sabre\DAV;
@@ -23,6 +24,7 @@ final class AppCalendarRoot extends CalendarRoot
         BackendInterface $caldavBackend,
         private readonly AuthPlugin $authPlugin,
         string $principalPrefix = 'principals',
+        private readonly ?RequestAppPasswordScope $scope = null,
     ) {
         parent::__construct($principalBackend, $caldavBackend, $principalPrefix);
     }
@@ -54,7 +56,7 @@ final class AppCalendarRoot extends CalendarRoot
     {
         $viewer = $this->authPlugin->getCurrentPrincipal();
 
-        return new AppCalendarHome($this->caldavBackend, $principal, is_string($viewer) ? $viewer : null);
+        return new AppCalendarHome($this->caldavBackend, $principal, is_string($viewer) ? $viewer : null, $this->scope);
     }
 
     public function getChild($name): DAV\INode

@@ -6,9 +6,10 @@ use App\Database\Migrations\WgwMigration;
 use Illuminate\Database\Schema\Blueprint;
 
 /**
- * An app password carries a scope (#2511): a service and an optional collection.
- * Every existing row stays `all` with no collection, so it signs in exactly as
- * before. `collection` holds an address book id, and only with service `carddav`.
+ * An app password carries a scope (#2511): a set of apps and whose things they reach.
+ * `apps` is null for every app, so every existing row signs in exactly as before;
+ * otherwise a comma-separated list such as `contacts,calendar`. `owner` is null for
+ * everyone's things, `personal` for the person's own, or `group-{slug}` for one Team's.
  */
 return new class extends WgwMigration
 {
@@ -18,15 +19,15 @@ return new class extends WgwMigration
             return;
         }
 
-        if (! $this->wgwHasColumn('app_passwords', 'service')) {
+        if (! $this->wgwHasColumn('app_passwords', 'apps')) {
             $this->wgw()->table('app_passwords', function (Blueprint $table): void {
-                $table->string('service', 16)->default('all');
+                $table->string('apps', 80)->nullable();
             });
         }
 
-        if (! $this->wgwHasColumn('app_passwords', 'collection')) {
+        if (! $this->wgwHasColumn('app_passwords', 'owner')) {
             $this->wgw()->table('app_passwords', function (Blueprint $table): void {
-                $table->string('collection', 64)->nullable();
+                $table->string('owner', 200)->nullable();
             });
         }
     }
@@ -37,7 +38,7 @@ return new class extends WgwMigration
             return;
         }
 
-        foreach (['collection', 'service'] as $column) {
+        foreach (['owner', 'apps'] as $column) {
             if ($this->wgwHasColumn('app_passwords', $column)) {
                 $this->wgw()->table('app_passwords', function (Blueprint $table) use ($column): void {
                     $table->dropColumn($column);

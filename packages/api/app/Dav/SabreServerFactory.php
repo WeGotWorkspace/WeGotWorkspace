@@ -94,7 +94,7 @@ final class SabreServerFactory
             // Collections whose kind is davHidden() are API-only: hidden from
             // home-set enumeration and from direct DAV access.
             $caldavBackend = new WgwCalendarBackend($pdo);
-            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin);
+            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin, scope: $scopeHolder);
         }
         if ($card) {
             $carddavBackend = new WgwCardBackend($pdo);

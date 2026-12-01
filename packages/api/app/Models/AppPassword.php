@@ -22,15 +22,12 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_used_at
  * @property string|null $last_used_client
  * @property Carbon|null $revoked_at
- * @property string $service
- * @property string|null $collection
+ * @property string|null $apps
+ * @property string|null $owner
  */
 final class AppPassword extends Model
 {
     use UsesWgwConnection;
-
-    /** @var array<string, mixed> */
-    protected $attributes = ['service' => 'all'];
 
     protected $table = 'app_passwords';
 
@@ -45,8 +42,8 @@ final class AppPassword extends Model
         'last_used_at',
         'last_used_client',
         'revoked_at',
-        'service',
-        'collection',
+        'apps',
+        'owner',
     ];
 
     /** @var list<string> */
@@ -54,7 +51,7 @@ final class AppPassword extends Model
 
     public function scope(): AppPasswordScope
     {
-        return new AppPasswordScope((string) $this->service, $this->collection);
+        return AppPasswordScope::fromStored($this->apps, $this->owner);
     }
 
     /**

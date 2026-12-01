@@ -31,7 +31,7 @@ final class AppPasswordService
 
     private const int CLIENT_MAX = 120;
 
-    public function __construct(private ReachableAddressBooks $addressBooks) {}
+    public function __construct(private ScopeOwners $owners) {}
 
     /**
      * The only place an app password is hashed. Whitespace is stripped first, so
@@ -56,7 +56,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}>
+     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}>
      */
     public function listFor(string $username): array
     {
@@ -73,7 +73,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}, password: string}
+     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}, password: string}
      */
     public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
@@ -90,8 +90,8 @@ final class AppPasswordService
             'name' => $name,
             'token_hash' => self::hashNormalized($plain),
             'created_at' => Carbon::now(),
-            'service' => $scope->service,
-            'collection' => $scope->collection,
+            'apps' => $scope->stored(),
+            'owner' => $scope->owner,
         ]);
 
         return ['appPassword' => $this->summary($row, true), 'password' => $plain];
@@ -149,7 +149,7 @@ final class AppPasswordService
             ->where('username', $this->user($username))
             ->where('token_hash', $hash)
             ->whereNull('revoked_at')
-            ->first(['id', 'token_hash', 'service', 'collection']);
+            ->first(['id', 'token_hash', 'apps', 'owner']);
         if ($row === null || ! hash_equals((string) $row->token_hash, $hash)) {
             return null;
         }
@@ -167,27 +167,19 @@ final class AppPasswordService
     }
 
     /**
-     * A collection only goes with service `carddav` and is an address book the user reaches
-     * through their own home (their books and their Teams' books). It may be named with the id the
-     * web app uses; it is stored as the database id.
+     * The apps must be known ones, and the owner (the person's own things or a Team's) one the
+     * person can reach.
      */
     private function checkedScope(string $username, AppPasswordScope $scope): AppPasswordScope
     {
-        if (! in_array($scope->service, AppPasswordScope::SERVICES, true)) {
-            throw new ApiHttpException(422, 'Unknown scope service.', 'app_password_scope_invalid', ['scope']);
+        if ($scope->apps !== null && ! AppPasswordScope::knowsApps($scope->apps)) {
+            throw new ApiHttpException(422, 'Unknown app in the scope.', 'app_password_scope_invalid', ['scope']);
         }
-        if ($scope->collection === null) {
-            return $scope;
-        }
-        if ($scope->service !== AppPasswordScope::CARDDAV) {
-            throw new ApiHttpException(422, 'A collection is only allowed with the CardDAV service.', 'app_password_scope_invalid', ['scope']);
-        }
-        $id = $this->addressBooks->resolve($username, $scope->collection);
-        if ($id === null) {
-            throw new ApiHttpException(422, 'That address book is not one you can reach.', 'app_password_scope_invalid', ['scope']);
+        if ($scope->owner !== null && ! $this->owners->reaches($username, $scope->owner)) {
+            throw new ApiHttpException(422, 'That is not something you can limit a password to.', 'app_password_scope_invalid', ['scope']);
         }
 
-        return new AppPasswordScope($scope->service, $id);
+        return $scope;
     }
 
     private function generate(): string
@@ -214,16 +206,16 @@ final class AppPasswordService
     }
 
     /**
-     * False once the person no longer reaches the address book the password is scoped to
-     * (they left the Team, or the book is gone). The password then sees an empty home.
+     * False once the person no longer reaches the owner the password is limited to (they left the
+     * Team). The password then sees nothing.
      */
     private function isAvailable(AppPassword $row): bool
     {
-        return $row->collection === null || $this->addressBooks->reaches((string) $row->username, (string) $row->collection);
+        return $row->owner === null || $this->owners->reaches((string) $row->username, (string) $row->owner);
     }
 
     /**
-     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}
+     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}
      */
     private function summary(AppPassword $row, bool $available): array
     {
@@ -234,9 +226,9 @@ final class AppPasswordService
             'lastUsedAt' => $row->last_used_at?->toIso8601String(),
             'lastUsedClient' => $row->last_used_client,
             'scope' => [
-                'service' => (string) $row->service,
-                'collection' => $row->collection,
-                'collectionName' => $row->collection === null ? null : $this->addressBooks->displayName((string) $row->collection),
+                'apps' => $row->scope()->apps,
+                'owner' => $row->owner,
+                'ownerName' => $row->owner === null ? null : $this->owners->name((string) $row->owner),
             ],
             'available' => $available,
         ];

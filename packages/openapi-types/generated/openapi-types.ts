@@ -9552,7 +9552,7 @@ export interface paths {
                         "application/json": components["schemas"]["SettingsAppPasswordCreated"];
                     };
                 };
-                /** @description Name missing, blank or longer than 60 characters, a malformed scope, or `currentPassword` missing when two-factor is off */
+                /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9570,7 +9570,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown service, a collection without service `carddav`, or an address book the caller does not reach (`app_password_scope_invalid`) */
+                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -16244,25 +16244,24 @@ export interface components {
             /** @description Original file name; sanitized server-side. */
             name?: string;
         };
-        /** @description What an app password may reach. `all` with no collection is the default and the same as before scopes existed. */
+        /** @description What an app password may reach: some apps, and whose things. No limit on either is the default and the same as before scopes existed. */
         SettingsAppPasswordScope: {
-            /**
-             * @description DAV takes every service but `meet`; Meet Basic takes `all` and `meet`. `caldav` reaches calendars, task lists and notebooks (Notes are VJOURNAL in CalDAV). `all` reaches Contacts, Calendar, Tasks, Notes, Drive and Meet.
-             * @enum {string}
-             */
-            service: "all" | "carddav" | "caldav" | "files" | "meet";
-            /** @description One address book, only with service `carddav`. Send the id the web app uses (`default`, `group-{slug}`, `shared-{n}`); the response carries the stored database id. The person then sees that book and no other in their address book home, and may only read and write its contacts. */
-            collection: string | null;
-            /** @description The name of that address book (a Team address book carries the Team's name), for showing it. Null without a collection or when the book is gone. */
-            collectionName: string | null;
+            /** @description The apps the password may reach, in suite order. Null means every app, including ones added later. Only a password with null apps signs in to Meet Basic. Calendar, Tasks and Notes are CalDAV collections told apart by their kind; Drive is the files tree. */
+            apps: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things the apps reach: null for everyone's, `personal` for the person's own, or `group-{slug}` for one Team's (the Team collections in the person's home, and the Team's Drive folder). */
+            owner: string | null;
+            /** @description The owner as the person reads it: Personal, or the Team's name. Null when there is no owner. */
+            ownerName: string | null;
         };
-        /** @description What the new app password may reach. The response gives it back as `SettingsAppPasswordScope`, with the stored address book id and its name. */
+        /** @description What the new app password may reach. The response gives it back as `SettingsAppPasswordScope`, with the owner's name. */
         SettingsAppPasswordScopeRequest: {
-            /** @enum {string} */
-            service: "all" | "carddav" | "caldav" | "files" | "meet";
-            /** @description One address book, only with service `carddav`: the id the web app uses (`default`, `group-{slug}`, `shared-{n}`). */
-            collection?: string | null;
+            /** @description The apps the password may reach. Null or left out: every app. */
+            apps?: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things: `personal`, or `group-{slug}` for a Team the caller is in. Null or left out: everyone's. */
+            owner?: string | null;
         };
+        /** @enum {string} */
+        SettingsAppPasswordApp: "contacts" | "calendar" | "tasks" | "notes" | "drive";
     };
     responses: {
         /** @description Invalid request */

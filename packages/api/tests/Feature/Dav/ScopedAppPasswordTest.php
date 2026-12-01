@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Dav;
 
 use App\Dav\SabreServerFactory;
+use App\Dav\Server\WgwCalendarBackendFactory;
 use App\Exceptions\ApiHttpException;
 use App\Models\AppPassword;
 use App\Models\Principal;
 use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\LoginRateLimiter;
+use App\Services\Calendars\CollectionKind;
+use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Meet\MeetRequestAuth;
 use App\Support\WgwSettings;
@@ -19,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Sabre\CalDAV\Xml\Property\SupportedCalendarComponentSet;
 use Sabre\DAV\Exception as SabreDavException;
 use Sabre\HTTP\Request as SabreRequest;
 use Sabre\HTTP\Response as SabreResponse;
@@ -59,6 +63,17 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         }
         app(AddressBookProvisioner::class)->ensureForGroupPrincipal('principals/groups/t1', 'T1');
         app(AddressBookProvisioner::class)->ensureForGroupPrincipal('principals/groups/t2', 'T2');
+        $this->seedDefaultCalendarFor('bob');
+        app(UserCalendarCollectionsProvisioner::class)->ensureForGroupPrincipal('principals/groups/t1', 'T1');
+        $backend = app(WgwCalendarBackendFactory::class)->make();
+        $backend->createCollection(CollectionKind::TaskList, 'principals/bob', 'todo', [
+            '{DAV:}displayname' => 'Todo',
+            '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VTODO']),
+        ]);
+        $backend->createCollection(CollectionKind::Notebook, 'principals/bob', 'journal', [
+            '{DAV:}displayname' => 'Journal',
+            '{urn:ietf:params:xml:ns:caldav}supported-calendar-component-set' => new SupportedCalendarComponentSet(['VJOURNAL']),
+        ]);
         Mail::fake();
     }
 
@@ -212,7 +227,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
 
     public function test_a_calendar_service_password_reaches_calendars_only(): void
     {
-        $password = app(AppPasswordService::class)->create('bob', 'Calendar only', new AppPasswordScope(AppPasswordScope::CALDAV))['password'];
+        $password = app(AppPasswordService::class)->create('bob', 'Calendar only', new AppPasswordScope([AppPasswordScope::CALENDAR, AppPasswordScope::TASKS, AppPasswordScope::NOTES]))['password'];
 
         $this->assertSame(207, $this->dav('bob', $password, 'PROPFIND', '/calendars/bob/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
         $this->assertSame(403, $this->dav('bob', $password, 'PROPFIND', '/addressbooks/bob/default/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
@@ -227,8 +242,154 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
             $this->assertContains('team~t1~default', $this->homeChildren('bob', $password));
         }
         $row = AppPassword::query()->where('name', 'Phone')->sole();
-        $this->assertSame('all', $row->service);
-        $this->assertNull($row->collection);
+        $this->assertNull($row->apps);
+        $this->assertNull($row->owner);
+    }
+
+    // ---- Calendar, Tasks and Notes are told apart by the kind of each collection ------
+
+    public function test_each_calendar_app_reaches_only_collections_of_its_kind(): void
+    {
+        $cases = [
+            'calendar' => [[AppPasswordScope::CALENDAR], ['default'], ['todo', 'journal']],
+            'tasks' => [[AppPasswordScope::TASKS], ['todo'], ['default', 'journal']],
+            'notes' => [[AppPasswordScope::NOTES], ['journal'], ['default', 'todo']],
+            'tasks and notes' => [[AppPasswordScope::TASKS, AppPasswordScope::NOTES], ['todo', 'journal'], ['default']],
+            'all three' => [[AppPasswordScope::CALENDAR, AppPasswordScope::TASKS, AppPasswordScope::NOTES], ['default', 'todo', 'journal'], []],
+        ];
+        foreach ($cases as $label => [$apps, $reached, $refused]) {
+            $password = app(AppPasswordService::class)->create('bob', $label, new AppPasswordScope($apps))['password'];
+            $listed = $this->calendarHomeChildren('bob', $password);
+            foreach ($reached as $name) {
+                $this->assertContains($name, $listed, $label.' lists '.$name);
+                $this->assertSame(207, $this->dav('bob', $password, 'PROPFIND', '/calendars/bob/'.$name.'/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status'], $label.' reaches '.$name);
+            }
+            foreach ($refused as $name) {
+                $this->assertNotContains($name, $listed, $label.' hides '.$name);
+                $this->assertSame(403, $this->dav('bob', $password, 'PROPFIND', '/calendars/bob/'.$name.'/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status'], $label.' is refused '.$name);
+            }
+            $this->assertSame(403, $this->dav('bob', $password, 'PROPFIND', '/addressbooks/bob/default/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status'], $label.' has no Contacts');
+            $this->assertSame(403, $this->dav('bob', $password, 'PROPFIND', '/files/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status'], $label.' has no Drive');
+        }
+    }
+
+    public function test_scheduling_goes_with_calendar_only(): void
+    {
+        $calendar = app(AppPasswordService::class)->create('bob', 'Cal', new AppPasswordScope([AppPasswordScope::CALENDAR]))['password'];
+        $tasks = app(AppPasswordService::class)->create('bob', 'Tasks', new AppPasswordScope([AppPasswordScope::TASKS]))['password'];
+
+        $this->assertSame(207, $this->dav('bob', $calendar, 'PROPFIND', '/calendars/bob/inbox/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $tasks, 'PROPFIND', '/calendars/bob/inbox/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+        $this->assertNotContains('inbox', $this->calendarHomeChildren('bob', $tasks));
+        $this->assertContains('inbox', $this->calendarHomeChildren('bob', $calendar));
+    }
+
+    public function test_an_item_cannot_move_to_a_kind_the_password_does_not_reach(): void
+    {
+        $password = app(AppPasswordService::class)->create('bob', 'Cal', new AppPasswordScope([AppPasswordScope::CALENDAR]))['password'];
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WGW//Test//EN\r\nBEGIN:VEVENT\r\nUID:kind-1\r\nDTSTAMP:20300101T000000Z\r\nSUMMARY:One\r\nDTSTART:20300304T100000Z\r\nDTEND:20300304T103000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $put = $this->dav('bob', $password, 'PUT', '/calendars/bob/default/one.ics', $ics, ['Content-Type' => 'text/calendar']);
+        $this->assertContains($put['status'], [201, 204], $put['body']);
+
+        foreach (['MOVE', 'COPY'] as $method) {
+            $result = $this->dav('bob', $password, $method, '/calendars/bob/default/one.ics', '', ['Destination' => '/calendars/bob/todo/one.ics']);
+            $this->assertContains($result['status'], [400, 403], $method.' '.$result['body']);
+        }
+        $this->assertSame(200, $this->dav('bob', $password, 'GET', '/calendars/bob/default/one.ics')['status']);
+    }
+
+    public function test_a_new_collection_needs_all_three_calendar_apps(): void
+    {
+        $one = app(AppPasswordService::class)->create('bob', 'Cal', new AppPasswordScope([AppPasswordScope::CALENDAR]))['password'];
+
+        $this->assertSame(403, $this->dav('bob', $one, 'MKCALENDAR', '/calendars/bob/fresh/')['status']);
+        $this->assertSame(403, $this->dav('bob', $one, 'MKCOL', '/calendars/bob/fresh/')['status']);
+    }
+
+    public function test_drive_is_its_own_app(): void
+    {
+        $drive = app(AppPasswordService::class)->create('bob', 'Drive', new AppPasswordScope([AppPasswordScope::DRIVE]))['password'];
+
+        $this->assertNotSame(403, $this->dav('bob', $drive, 'PROPFIND', '/files/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $drive, 'PROPFIND', '/calendars/bob/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $drive, 'PROPFIND', '/addressbooks/bob/default/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+    }
+
+    public function test_contacts_with_another_app_reaches_every_address_book(): void
+    {
+        $password = app(AppPasswordService::class)->create('bob', 'Two', new AppPasswordScope([AppPasswordScope::CONTACTS, AppPasswordScope::CALENDAR]))['password'];
+
+        $this->assertContains('default', $this->homeChildren('bob', $password));
+        $this->assertContains('team~t1~default', $this->homeChildren('bob', $password));
+        $this->assertContains('default', $this->calendarHomeChildren('bob', $password));
+        $this->assertNotContains('todo', $this->calendarHomeChildren('bob', $password));
+    }
+
+    // ---- Whose things: the person's own, or one Team's ---------------------------------
+
+    public function test_the_owner_narrows_every_app(): void
+    {
+        $team = app(AppPasswordService::class)->create('bob', 'Team', new AppPasswordScope([AppPasswordScope::CALENDAR, AppPasswordScope::TASKS, AppPasswordScope::CONTACTS], 'group-t1'))['password'];
+        $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::CALENDAR, AppPasswordScope::TASKS, AppPasswordScope::CONTACTS], AppPasswordScope::PERSONAL))['password'];
+
+        $teamCalendars = $this->calendarHomeChildren('bob', $team);
+        $this->assertContains('team~t1~t1', $teamCalendars);
+        $this->assertContains('team~t1~tasks-t1', $teamCalendars);
+        $this->assertNotContains('default', $teamCalendars);
+        $this->assertNotContains('todo', $teamCalendars);
+        $this->assertNotContains('inbox', $teamCalendars);
+        $this->assertSame(['team~t1~default'], $this->homeChildren('bob', $team));
+
+        $ownCalendars = $this->calendarHomeChildren('bob', $own);
+        $this->assertContains('default', $ownCalendars);
+        $this->assertContains('todo', $ownCalendars);
+        $this->assertContains('inbox', $ownCalendars);
+        $this->assertNotContains('team~t1~t1', $ownCalendars);
+        $this->assertSame(['default'], $this->homeChildren('bob', $own));
+
+        $propfind = $this->propBody('<d:resourcetype/>');
+        $this->assertSame(207, $this->dav('bob', $team, 'PROPFIND', '/calendars/bob/team~t1~t1/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/calendars/bob/default/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/calendars/bob/inbox/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(207, $this->dav('bob', $own, 'PROPFIND', '/calendars/bob/default/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/calendars/bob/team~t1~t1/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/addressbooks/bob/team~t1~default/', $propfind, ['Depth' => '0'])['status']);
+    }
+
+    public function test_an_item_cannot_move_between_owners(): void
+    {
+        $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::CALENDAR], AppPasswordScope::PERSONAL))['password'];
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//WGW//Test//EN\r\nBEGIN:VEVENT\r\nUID:owner-1\r\nDTSTAMP:20300101T000000Z\r\nSUMMARY:One\r\nDTSTART:20300304T100000Z\r\nDTEND:20300304T103000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $this->dav('bob', $own, 'PUT', '/calendars/bob/default/one.ics', $ics, ['Content-Type' => 'text/calendar']);
+
+        foreach (['MOVE', 'COPY'] as $method) {
+            $result = $this->dav('bob', $own, $method, '/calendars/bob/default/one.ics', '', ['Destination' => '/calendars/bob/team~t1~t1/one.ics']);
+            $this->assertContains($result['status'], [400, 403], $method.' '.$result['body']);
+        }
+    }
+
+    public function test_drive_follows_the_owner(): void
+    {
+        $team = app(AppPasswordService::class)->create('bob', 'Team', new AppPasswordScope([AppPasswordScope::DRIVE], 'group-t1'))['password'];
+        $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::DRIVE], AppPasswordScope::PERSONAL))['password'];
+        $propfind = $this->propBody('<d:resourcetype/>');
+
+        $this->assertNotSame(403, $this->dav('bob', $team, 'PROPFIND', '/files/groups/t1/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/files/users/bob/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/files/groups/t2/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertNotSame(403, $this->dav('bob', $own, 'PROPFIND', '/files/users/bob/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/files/groups/t1/', $propfind, ['Depth' => '0'])['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/files/users/dave/', $propfind, ['Depth' => '0'])['status']);
+    }
+
+    public function test_contacts_alone_with_an_owner_keeps_the_books_read_only(): void
+    {
+        $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::CONTACTS], AppPasswordScope::PERSONAL))['password'];
+
+        $this->assertSame(403, $this->dav('bob', $own, 'DELETE', '/addressbooks/bob/default/')['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'MKCOL', '/addressbooks/bob/new/')['status']);
+        $put = $this->dav('bob', $own, 'PUT', '/addressbooks/bob/default/own.vcf', $this->vcard('own-1'), ['Content-Type' => 'text/vcard']);
+        $this->assertContains($put['status'], [201, 204], $put['body']);
     }
 
     // ---- Who still reaches the book -----------------------------------------
@@ -264,47 +425,29 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
     public function test_a_scope_must_be_valid_and_reachable(): void
     {
         $service = app(AppPasswordService::class);
-        $bobsOwn = $this->bookId('principals/bob');
 
         foreach ([
-            new AppPasswordScope('telepathy'),
-            new AppPasswordScope(AppPasswordScope::CALDAV, $bobsOwn),
-            new AppPasswordScope(AppPasswordScope::CARDDAV, $this->bookId('principals/groups/t2')),
-            new AppPasswordScope(AppPasswordScope::CARDDAV, $this->bookId('principals/carol')),
-            new AppPasswordScope(AppPasswordScope::CARDDAV, '999999'),
+            new AppPasswordScope(['telepathy']),
+            new AppPasswordScope([]),
+            new AppPasswordScope([AppPasswordScope::CONTACTS], 'group-t2'),
+            new AppPasswordScope([AppPasswordScope::CONTACTS], 'group-nope'),
+            new AppPasswordScope(null, 'nonsense'),
+            new AppPasswordScope(null, 'carol'),
         ] as $scope) {
             try {
                 $service->create('bob', 'Bad', $scope);
-                $this->fail('Expected the scope to be refused: '.$scope->service.' '.$scope->collection);
+                $this->fail('Expected the scope to be refused: '.implode(',', (array) $scope->apps).' '.$scope->owner);
             } catch (ApiHttpException $e) {
                 $this->assertSame(422, $e->getStatusCode());
             }
         }
         $this->assertSame(0, AppPassword::query()->count());
 
-        $service->create('bob', 'Own book', new AppPasswordScope(AppPasswordScope::CARDDAV, $bobsOwn));
-        $this->assertSame(1, AppPassword::query()->count());
-    }
-
-    public function test_the_book_can_be_named_the_way_the_web_app_names_it(): void
-    {
-        $service = app(AppPasswordService::class);
-        $team = $this->bookId('principals/groups/t1');
-        $own = $this->bookId('principals/bob');
-
-        $service->create('bob', 'Team', new AppPasswordScope(AppPasswordScope::CARDDAV, 'group-t1'));
-        $service->create('bob', 'Own', new AppPasswordScope(AppPasswordScope::CARDDAV, 'default'));
-
-        $this->assertSame($team, AppPassword::query()->where('name', 'Team')->sole()->collection);
-        $this->assertSame($own, AppPassword::query()->where('name', 'Own')->sole()->collection);
-        foreach (['group-t2', 'group-nope', 'shared-999999', 'nonsense'] as $bad) {
-            try {
-                $service->create('bob', 'Bad', new AppPasswordScope(AppPasswordScope::CARDDAV, $bad));
-                $this->fail('Expected '.$bad.' to be refused');
-            } catch (ApiHttpException $e) {
-                $this->assertSame(422, $e->getStatusCode());
-            }
-        }
+        $service->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::CONTACTS], AppPasswordScope::PERSONAL));
+        $service->create('bob', 'Team', new AppPasswordScope(null, 'group-t1'));
+        $this->assertSame(2, AppPassword::query()->count());
+        $this->assertSame('group-t1', AppPassword::query()->where('name', 'Team')->sole()->owner);
+        $this->assertNull(AppPassword::query()->where('name', 'Team')->sole()->apps);
     }
 
     // ---- The settings route ----------------------------------------------------
@@ -312,29 +455,28 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
     public function test_the_settings_route_creates_and_lists_a_scoped_password(): void
     {
         $token = $this->issueBearerTokenFor('bob');
-        $book = $this->bookId('principals/groups/t1');
-
         $created = $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', [
             'name' => 'Apple Contacts: T1',
             'currentPassword' => 'secret',
-            'scope' => ['service' => 'carddav', 'collection' => $book],
+            'scope' => ['apps' => ['contacts'], 'owner' => 'group-t1'],
         ])->assertCreated()
-            ->assertJsonPath('appPassword.scope.service', 'carddav')
-            ->assertJsonPath('appPassword.scope.collection', $book)
+            ->assertJsonPath('appPassword.scope.apps', ['contacts'])
+            ->assertJsonPath('appPassword.scope.owner', 'group-t1')
+            ->assertJsonPath('appPassword.scope.ownerName', 'T1')
             ->assertJsonPath('appPassword.available', true);
 
         $this->assertSame(['team~t1~default'], $this->homeChildren('bob', (string) $created->json('password')));
 
         $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')
             ->assertOk()
-            ->assertJsonPath('appPasswords.0.scope.collection', $book)
+            ->assertJsonPath('appPasswords.0.scope.owner', 'group-t1')
             ->assertJsonPath('appPasswords.0.available', true);
 
         // An unscoped password still reads as everything.
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'Phone', 'currentPassword' => 'secret'])
             ->assertCreated()
-            ->assertJsonPath('appPassword.scope.service', 'all')
-            ->assertJsonPath('appPassword.scope.collection', null);
+            ->assertJsonPath('appPassword.scope.apps', null)
+            ->assertJsonPath('appPassword.scope.owner', null);
 
         DB::connection('wgw')->table('groupmembers')->where('member_id', Principal::forUsername('bob')?->id)->delete();
         $listed = $this->withBearer($token)->getJson('/api/v1/settings/app-passwords')->assertOk();
@@ -346,17 +488,18 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
     public function test_the_settings_route_keeps_asking_for_the_current_password_and_refuses_bad_scopes(): void
     {
         $token = $this->issueBearerTokenFor('bob');
-        $book = $this->bookId('principals/groups/t1');
-        $scope = ['service' => 'carddav', 'collection' => $book];
+        $scope = ['apps' => ['contacts'], 'owner' => 'group-t1'];
 
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'scope' => $scope])->assertBadRequest();
         $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'wrong', 'scope' => $scope])
             ->assertForbidden();
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['service' => 'caldav', 'collection' => $book]])
+        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['owner' => 'nonsense']])
             ->assertStatus(422)->assertJsonPath('code', 'app_password_scope_invalid');
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['service' => 'carddav', 'collection' => $this->bookId('principals/groups/t2')]])
+        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => ['contacts'], 'owner' => 'group-t2']])
             ->assertStatus(422)->assertJsonPath('code', 'app_password_scope_invalid');
-        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['service' => 'telepathy']])
+        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => ['telepathy']]])
+            ->assertBadRequest();
+        $this->withBearer($token)->postJson('/api/v1/settings/app-passwords', ['name' => 'X', 'currentPassword' => 'secret', 'scope' => ['apps' => []]])
             ->assertBadRequest();
 
         $this->assertSame(0, AppPassword::query()->count());
@@ -381,14 +524,17 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->davHttp('bob', $scoped, '/addressbooks/bob/default/')->assertStatus(403);
     }
 
-    public function test_meet_basic_refuses_a_carddav_scoped_password_and_dav_refuses_a_meet_one(): void
+    public function test_meet_basic_takes_only_a_password_with_no_limit_on_its_apps(): void
     {
         $scoped = $this->scopedPassword('bob', 't1');
-        $meetOnly = app(AppPasswordService::class)->create('bob', 'Meet', new AppPasswordScope(AppPasswordScope::MEET))['password'];
+        $someApps = app(AppPasswordService::class)->create('bob', 'Some', new AppPasswordScope([AppPasswordScope::CONTACTS, AppPasswordScope::DRIVE]))['password'];
+        $everything = app(AppPasswordService::class)->create('bob', 'Everything')['password'];
+        $teamEverything = app(AppPasswordService::class)->create('bob', 'Team', new AppPasswordScope(null, 'group-t1'))['password'];
 
         $this->assertNull($this->meet('bob', $scoped));
-        $this->assertSame('bob', $this->meet('bob', $meetOnly));
-        $this->assertSame(401, $this->dav('bob', $meetOnly, 'PROPFIND', '/addressbooks/bob/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
+        $this->assertNull($this->meet('bob', $someApps));
+        $this->assertSame('bob', $this->meet('bob', $everything));
+        $this->assertSame('bob', $this->meet('bob', $teamEverything));
     }
 
     public function test_a_scoped_password_does_not_sign_in_to_the_rest_api(): void
@@ -405,12 +551,12 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
 
     private function scopedPassword(string $username, ?string $slug): string
     {
-        $collection = $slug === null ? null : $this->bookId('principals/groups/'.$slug);
+        $owner = $slug === null ? null : 'group-'.$slug;
 
         return app(AppPasswordService::class)->create(
             $username,
             'Apple Contacts',
-            new AppPasswordScope(AppPasswordScope::CARDDAV, $collection),
+            new AppPasswordScope([AppPasswordScope::CONTACTS], $owner),
         )['password'];
     }
 
@@ -437,6 +583,19 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
     private function homeChildren(string $username, string $password): array
     {
         $home = '/addressbooks/'.$username.'/';
+        $result = $this->dav($username, $password, 'PROPFIND', $home, $this->propBody('<d:resourcetype/>'), ['Depth' => '1']);
+        $this->assertSame(207, $result['status'], $result['body']);
+        preg_match_all('#<d:href>'.preg_quote($home, '#').'([^/<]+)/</d:href>#', $result['body'], $matches);
+
+        return array_map('rawurldecode', $matches[1]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function calendarHomeChildren(string $username, string $password): array
+    {
+        $home = '/calendars/'.$username.'/';
         $result = $this->dav($username, $password, 'PROPFIND', $home, $this->propBody('<d:resourcetype/>'), ['Depth' => '1']);
         $this->assertSame(207, $result['status'], $result['body']);
         preg_match_all('#<d:href>'.preg_quote($home, '#').'([^/<]+)/</d:href>#', $result['body'], $matches);
