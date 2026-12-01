@@ -60,4 +60,13 @@ export type JmapChatMessage = {
   replyCount?: number;
   reactions: JmapChatReaction[];
   mentions: JmapChatMention[];
+  /** Images (absent from servers before chat images, #2495). */
+  attachments?: JmapChatAttachment[];
+};
+
+export type JmapChatAttachment = {
+  nodeId: string;
+  name: string;
+  type: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+  size: number;
 };

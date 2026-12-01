@@ -1,5 +1,10 @@
+import type { DriveAPIOperations } from "@/lib/files/drive-types";
 import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
-import type { ChatAuthorPresenceMap, ChatMessageSyncState } from "@/lib/models/chat-types";
+import type {
+  ChatAttachment,
+  ChatAuthorPresenceMap,
+  ChatMessageSyncState,
+} from "@/lib/models/chat-types";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
@@ -77,19 +82,9 @@ export type ChatMention = {
   displayName: string;
 };
 
-export type ChatLinkPreviewKind = "internal-file" | "internal-docs" | "external";
-
-export type ChatLinkPreview = {
-  url: string;
-  kind: ChatLinkPreviewKind;
-  title?: string;
-  description?: string;
-  siteName?: string;
-  fileId?: string;
-  docsId?: string;
-  /** Optional fixture body for compact Docs previews (no network). */
-  content?: string;
-};
+// One preview shape for every chat surface (chat-ui owns it).
+export type { ChatLinkPreview, ChatLinkPreviewKind } from "@/lib/models/chat-types";
+import type { ChatLinkPreview, ChatLinkPreviewRequest } from "@/lib/models/chat-types";
 
 export type ChatMessage = {
   id: string;
@@ -103,6 +98,8 @@ export type ChatMessage = {
   reactions: ChatReaction[];
   mentions: ChatMention[];
   previews: ChatLinkPreview[];
+  /** Images on the message; absent or empty when it has none. */
+  attachments?: ChatAttachment[];
   threadId?: string | null;
   replyCount?: number;
   parentId?: string | null;
@@ -120,7 +117,7 @@ export type ChatMessage = {
   sendQueued?: boolean;
 };
 
-export type { ChatMessageSyncState };
+export type { ChatAttachment, ChatMessageSyncState };
 
 export type MeetDirectoryGroup = TeamOwnerOption;
 
@@ -151,8 +148,35 @@ export type MeetChatOperations = {
   sendMessage?: (
     channelId: string,
     body: string,
-    opts?: { parentId?: string | null; messageId?: string; mentions?: ChatMention[] },
+    opts?: {
+      parentId?: string | null;
+      messageId?: string;
+      mentions?: ChatMention[];
+      attachments?: ChatAttachment[];
+      /** Outside-link previews the sender kept; their ids go up as `previewIds` (#2492). */
+      previews?: ChatLinkPreview[];
+    },
   ) => Promise<ChatMessage>;
+  /**
+   * Asks the server for a preview of a pasted outside link (#2492). Absent (mock
+   * tier, guests): pasting a link shows no card.
+   */
+  requestLinkPreview?: ChatLinkPreviewRequest;
+  /**
+   * Stores one image for a message in this channel (needs the network). The
+   * message then attaches the answer with `sendMessage`.
+   */
+  uploadImage?: (
+    channelId: string,
+    file: File,
+    opts?: { signal?: AbortSignal },
+  ) => Promise<ChatAttachment>;
+  /**
+   * The viewer's Drive, for picking an image already there (the chat image dialog).
+   * Absent (mock tier, guests): the composer opens the computer's file chooser.
+   */
+  imageDrive?: DriveAPIOperations;
+
   /**
    * Mints the client ULID the next `sendMessage` will save under. The room
    * echo needs that id before the save starts, so it cannot be minted inside.

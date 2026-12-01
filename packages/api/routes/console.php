@@ -10,6 +10,7 @@ use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\GroupMemberUriBackfill;
+use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
 use App\Services\Installer\DevCalendarEventSeeder;
 use App\Services\Installer\DevContactCatalog;
@@ -26,6 +27,8 @@ use App\Services\Installer\WgwConfigMigrator;
 use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Jmap\Blobs\JmapBlobMaintenance;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
+use App\Services\LinkPreviews\LinkPreviewImageStore;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
@@ -39,8 +42,10 @@ use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -61,6 +66,24 @@ Artisan::command('wgw:schema-migrate', function (WgwSchemaMigrator $migrator): i
 
     return Command::SUCCESS;
 })->purpose('Apply pending database/migrations/wgw migrations on the wgw connection');
+
+Artisan::command('wgw:email:enforce-unique', function (UniqueEmailEnforcer $enforcer): int {
+    $result = $enforcer->enforce();
+
+    foreach ($result['cleared'] as $row) {
+        $this->warn("Cleared {$row['email']} of {$row['username']}.");
+    }
+    if ($result['cleared'] === []) {
+        $this->info('No addresses had to be cleared.');
+    }
+    if ($result['indexed']) {
+        $this->info('Emails are unique (uniq_principals_email is in place).');
+    } else {
+        $this->warn('The unique index could not be added; see the log. Run this command again.');
+    }
+
+    return Command::SUCCESS;
+})->purpose('Resolve duplicate emails by role and add the unique index on principals.email');
 
 Artisan::command('wgw:ensure-app-key', function (): int {
     // Docker entrypoints run this on every start. Generate APP_KEY only when
@@ -422,6 +445,37 @@ Artisan::command('wgw:e2e-reset-api-budget {usernames*}', function (DevSeedGuard
     return Command::SUCCESS;
 })->purpose('Local e2e only: print and clear the wgw-api request budget of the named accounts (refused outside a local checkout)');
 
+Artisan::command('wgw:e2e-link-preview {username} {url}', function (DevSeedGuard $guard): int {
+    try {
+        $guard->assertAllowed('a link preview seed');
+    } catch (RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return Command::FAILURE;
+    }
+
+    $username = $this->argument('username');
+    $username = strtolower(trim(is_string($username) ? $username : ''));
+    $url = $this->argument('url');
+    $url = trim(is_string($url) ? $url : '');
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $preview = [
+        'id' => (string) Str::ulid(),
+        'url' => $url,
+        'title' => 'E2E preview title',
+        'description' => 'Seeded without an outside fetch.',
+        'siteName' => $host,
+    ];
+    Cache::put(
+        LinkPreviewService::issuedKey($username, $preview['id']),
+        $preview,
+        LinkPreviewService::ISSUED_TTL_SECONDS,
+    );
+    $this->line((string) json_encode($preview));
+
+    return Command::SUCCESS;
+})->purpose('Local e2e only: issue one link preview to the named account without an outside fetch (refused outside a local checkout)');
+
 Artisan::command('wgw:seed-dev {apps?*} {--force} {--username=} {--profile=}', function (DevSeedRunner $runner): int {
     $rawName = $this->option('username');
     if (! is_string($rawName) || $rawName === '') {
@@ -508,6 +562,13 @@ Artisan::command('wgw:auth:prune-challenges', function (AuthChallengeService $ch
 
     return Command::SUCCESS;
 })->purpose('Delete two-factor sign-in challenges that expired more than an hour ago');
+
+Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $images): int {
+    $deleted = $images->prune(LinkPreviewImageStore::PRUNE_AFTER_DAYS);
+    $this->info(sprintf('Deleted %d link preview image(s) unused for %d days.', $deleted, LinkPreviewImageStore::PRUNE_AFTER_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete outside link preview images and icons that no message used for 180 days');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();

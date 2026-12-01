@@ -87,8 +87,12 @@ export function isLaneSignal(value: unknown): value is LaneSignal {
  * `negotiating`, so the bucket, not `maxOpenMs`, is the cap.
  */
 export const SIGNALING_LANE = {
-  /** The lane stays open this long after the last `join` / `negotiating` signal. */
-  windowMs: 30_000,
+  /**
+   * The lane stays open this long after the last `join` / `negotiating` signal. A page
+   * signals every 2 s while a dial is fresh (`LANE_DIAL_MS`), so a short window closes
+   * the lane soon after a dial links, fails or goes stale (#2460).
+   */
+  windowMs: 5_000,
   /** … but never longer than this after it opened, however often the page signals. */
   maxOpenMs: 45_000,
   /** The doorbell read may skip the queue this long after the last `call` signal (the page re-sends). */

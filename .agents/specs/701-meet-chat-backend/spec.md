@@ -77,7 +77,7 @@ The calendar event form gains a picker for an existing meeting-kind Meet channel
 
 - CRDT for messages — semantic server-side operations instead.
 - Persistent guest messages: guests keep `/meet/join` + ephemeral room chat in v1 (follow-up needs `MeetActorResolver` sessionKey write auth on the channel).
-- External link-unfurl service — previews stay client-side.
+- Previews of outside links are specified in [2492-meet-link-previews](../2492-meet-link-previews/spec.md): the server fetches them once on paste and embeds a server-issued snapshot in the message.
 - Moderation-style deletion of others' messages — fits the rights model but is an explicit deferred product decision.
 - Hiding Notes collections from DAV — Notes stay visible by design.
 - `lib/rtc` signaling / SDP changes — calls stay on existing Meet signaling.

@@ -14,12 +14,15 @@ use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\Mfa\UserMfaService;
 use App\Services\Auth\UserSessionRevoker;
 use App\Services\Drive\DriveShareRevoker;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Installer\InstallerSeeder;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
 use App\Support\AppPaths;
 use App\Support\WgwSettings;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
@@ -35,6 +38,7 @@ final class AdminUserProvisionerService
         private AdminRoleWriter $roles,
         private AppPasswordService $appPasswords,
         private UserMfaService $mfa,
+        private PrincipalEmailGuard $emails,
     ) {}
 
     /**
@@ -56,6 +60,8 @@ final class AdminUserProvisionerService
         if (User::query()->where('username', $username)->exists()) {
             throw new \InvalidArgumentException('That username is already taken.');
         }
+        $email = EmailAddress::normalize($email);
+        $this->emails->assertAvailable($email);
 
         $cfg = WgwSettings::normalized();
         $enableCalendars = (bool) ($cfg[WgwSettings::CALENDAR_ENABLED] ?? true);
@@ -85,16 +91,48 @@ final class AdminUserProvisionerService
             throw new \InvalidArgumentException('User not found.');
         }
 
-        // First, so a refused role change leaves the rest of the user untouched.
-        if (array_key_exists('isAdmin', $input)) {
-            $this->roles->set($username, (bool) $input['isAdmin'], $actingAdmin);
+        // Before any write, so a refused address leaves the rest of the user untouched.
+        if (array_key_exists('email', $input)) {
+            $this->emails->assertAvailable(EmailAddress::normalize($input['email']), $username);
         }
+
+        // Refusals that read no database state also run before any write.
+        if (array_key_exists('enabled', $input) && ! (bool) $input['enabled'] && $username === strtolower(trim($actingAdmin))) {
+            throw new \InvalidArgumentException('You cannot disable your own account.');
+        }
+        if (array_key_exists('password', $input) && $input['password'] !== '' && strlen((string) $input['password']) < 10) {
+            throw new \InvalidArgumentException('Use a password of at least 10 characters.');
+        }
+
+        // One transaction: a role change is refused before the principal is saved, and an email
+        // rejected by the unique index rolls the role change back.
+        DB::connection('wgw')->transaction(function () use ($username, $input, $actingAdmin): void {
+            if (array_key_exists('isAdmin', $input)) {
+                $this->roles->set($username, (bool) $input['isAdmin'], $actingAdmin);
+            }
+
+            if (array_key_exists('displayName', $input) || array_key_exists('email', $input)) {
+                $principal = Principal::forUsername($username);
+                if ($principal === null) {
+                    throw new \InvalidArgumentException('No principal row for this user (contacts/calendars may be disabled).');
+                }
+                if (array_key_exists('displayName', $input)) {
+                    $displayName = trim((string) $input['displayName']);
+                    $principal->displayname = $displayName !== '' ? $displayName : null;
+                }
+                if (array_key_exists('email', $input)) {
+                    $principal->email = EmailAddress::normalize($input['email']);
+                }
+                try {
+                    $principal->save();
+                } catch (UniqueConstraintViolationException $e) {
+                    throw new \InvalidArgumentException(PrincipalEmailGuard::IN_USE_MESSAGE, 0, $e);
+                }
+            }
+        });
 
         if (array_key_exists('enabled', $input)) {
             $enabled = (bool) $input['enabled'];
-            if (! $enabled && $username === strtolower(trim($actingAdmin))) {
-                throw new \InvalidArgumentException('You cannot disable your own account.');
-            }
             User::query()->where('username', $username)->update(['enabled' => $enabled]);
             if (! $enabled) {
                 $this->sessions->revokeAll($username);
@@ -102,29 +140,9 @@ final class AdminUserProvisionerService
         }
 
         if (array_key_exists('password', $input) && $input['password'] !== '') {
-            $password = (string) $input['password'];
-            if (strlen($password) < 10) {
-                throw new \InvalidArgumentException('Use a password of at least 10 characters.');
-            }
-            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $hash = password_hash((string) $input['password'], PASSWORD_DEFAULT);
             User::query()->where('username', $username)->update(['digest' => $hash]);
             $this->sessions->revokeAll($username);
-        }
-
-        if (array_key_exists('displayName', $input) || array_key_exists('email', $input)) {
-            $principal = Principal::forUsername($username);
-            if ($principal === null) {
-                throw new \InvalidArgumentException('No principal row for this user (contacts/calendars may be disabled).');
-            }
-            if (array_key_exists('displayName', $input)) {
-                $displayName = trim((string) $input['displayName']);
-                $principal->displayname = $displayName !== '' ? $displayName : null;
-            }
-            if (array_key_exists('email', $input)) {
-                $email = trim((string) ($input['email']));
-                $principal->email = $email !== '' ? $email : null;
-            }
-            $principal->save();
         }
 
         if (array_key_exists('groups', $input)) {

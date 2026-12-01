@@ -72,6 +72,30 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->assertJsonPath('rtc.turnUrls', 'turn:turn.example.test:3478?transport=udp');
     }
 
+    public function test_outside_link_previews_switch_defaults_on_and_persists(): void
+    {
+        $token = $this->adminBearerToken();
+
+        $this->withBearer($token)
+            ->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.linkPreviewsExternalEnabled', true);
+
+        $saved = $this->withBearer($token)
+            ->putJson('/api/v1/admin/settings', [
+                'values' => [SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED => 'false'],
+            ])
+            ->assertOk()
+            ->json('saved');
+        $this->assertContains(SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED, $saved);
+        $this->assertFalse(AppSetting::getValue(SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED, true));
+
+        $this->withBearer($token)
+            ->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.linkPreviewsExternalEnabled', false);
+    }
+
     public function test_webdav_and_app_toggles_persist_in_admin_state(): void
     {
         $token = $this->adminBearerToken();

@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Services\Installer;
 
 use App\Models\AppMigration;
+use App\Services\Identity\UniqueEmailEnforcer;
 use App\Support\WgwConnectionConfigurator;
 use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 final class WgwSchemaMigrator
 {
     /** Number of baseline migrations in {@see migrationsPath()}. */
-    public const CURRENT_SCHEMA_VERSION = 106;
+    public const CURRENT_SCHEMA_VERSION = 109;
 
     public function migrate(): void
     {
@@ -25,6 +27,24 @@ final class WgwSchemaMigrator
         }
 
         $migrator->run([$this->migrationsPath()]);
+
+        $this->retryUniqueEmail();
+    }
+
+    /**
+     * #2508: the unique email index may have been left off (a concurrent write, a
+     * failed ALTER). Every upgrade path calls migrate(), so retry here. Never throws.
+     */
+    private function retryUniqueEmail(): void
+    {
+        try {
+            $enforcer = app(UniqueEmailEnforcer::class);
+            if (Schema::connection('wgw')->hasTable('principals') && ! $enforcer->hasIndex()) {
+                $enforcer->enforce();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Retrying the unique email step failed: '.$e->getMessage());
+        }
     }
 
     public function migratePdo(\PDO $pdo): int

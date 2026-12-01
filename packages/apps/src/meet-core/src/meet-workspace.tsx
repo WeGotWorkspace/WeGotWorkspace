@@ -161,6 +161,10 @@ export function MeetWorkspace({
     },
     [toast],
   );
+  const notifyChatNotice = useCallback(
+    (message: string) => toast.show(message, { severity: "info" }),
+    [toast],
+  );
   const mountedCallLayout = meetInitialCallLayoutForChannel(
     initialChannelId ?? data.channels?.[0]?.id ?? null,
     initialCallLayout ?? (callActive ? "side-by-side" : "collapsed"),
@@ -475,6 +479,10 @@ export function MeetWorkspace({
     onOpenThread: toggleResolvedThread,
     onExpandChatPanel: expandCallChatPanel,
     onSendThreadReply,
+    uploadImage: operations?.uploadImage,
+    requestLinkPreview: operations?.requestLinkPreview,
+    imageDrive: operations?.imageDrive,
+    onNotice: notifyChatNotice,
     onError: notifyChatError,
   });
   const builtStage =

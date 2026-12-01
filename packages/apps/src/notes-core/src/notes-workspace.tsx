@@ -173,6 +173,7 @@ export function NotesWorkspace({
     notebookCollections,
     tags,
     active,
+    activeAccessLost,
     activeId,
     view,
     viewLabel,
@@ -327,7 +328,7 @@ export function NotesWorkspace({
   const offlineUsername = resolveNotesOfflineUsername(session.user.username);
   // Archived: read-only until restored (#1535). Restore and delete stay.
   const noteArchived = !!active && !!archived[active.id];
-  const { noteBodyCollab, accessLost } = useNoteBodyCollab({
+  const { noteBodyCollab, accessLost: roomAccessLost } = useNoteBodyCollab({
     active,
     archived: noteArchived,
     username: session.user.username,
@@ -341,7 +342,11 @@ export function NotesWorkspace({
         : null),
     false,
   );
-  const shareReadOnly = !noteEditable || accessLost;
+  // The open note left the list with its notebook: an open live room reports
+  // the loss itself (its next poll is refused), and leaves the session; without
+  // a room there is nothing to wait for.
+  const accessLost = roomAccessLost || (activeAccessLost && !noteBodyCollab);
+  const shareReadOnly = !noteEditable || accessLost || activeAccessLost;
   const noteReadOnly = shareReadOnly || noteArchived;
   const noteCanArchive = active ? noteAllowsStructureManage(active) : true;
   const activeShowsTags = active ? noteShowsTags(active) : true;

@@ -35,6 +35,7 @@ function readSlashQuery(editor: Editor): string | null {
 export function TextEditorSlashMenu({
   editor,
   onInsertImage,
+  onAttachImage,
   pageBreak,
 }: TextEditorSlashMenuProps) {
   const idPrefix = useId();
@@ -80,7 +81,10 @@ export function TextEditorSlashMenu({
 
   // Sections in display order: the arrow keys walk this flat order.
   const groups = groupSlashCommands(
-    slashCommandsForEditor(slashCommands({ onInsertImage, pageBreak }), editor).filter(
+    slashCommandsForEditor(
+      slashCommands({ onInsertImage, onAttachImage, pageBreak }),
+      editor,
+    ).filter(
       (c) =>
         (c.title + " " + c.keywords).toLowerCase().includes(query.toLowerCase()) &&
         (!editor || !c.isAvailable || c.isAvailable(editor)),

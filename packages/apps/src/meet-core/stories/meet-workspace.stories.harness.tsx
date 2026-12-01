@@ -3,6 +3,8 @@ import { CALENDAR_MEET_LINK_KEY } from "@/lib/meetings/calendar-meet-link";
 import { createMeetAppBootstrap } from "@/lib/api/mock/meet-bootstrap";
 import { createCalendarAppBootstrap } from "@/lib/api/mock/calendar-bootstrap";
 import { createMeetChatOperations } from "@/lib/api/mock/meet-chat-operations";
+import { loadMockChatImage } from "@/lib/api/mock/meet-chat-images";
+import { ChatImageLoaderProvider } from "@/chat-ui/src/chat-message-images";
 import type { JmapCalendarEvent } from "@/lib/jmap-client";
 import type { MeetCallStageLayout } from "@/meet-core/src/meet-call-stage-layout";
 import type { MeetCallStageRoomProps } from "@/meet-core/src/meet-call-stage";
@@ -228,58 +230,60 @@ export function MeetWorkspaceStoryHarness({
   );
 
   return (
-    <MeetWorkspace
-      data={bootstrap.data}
-      session={bootstrap.session}
-      operations={operations}
-      onLogout={() => {}}
-      initialChannelId={initialChannelId}
-      initialCallLayout={initialCallLayout}
-      liveCallChannelId={liveCallChannelId}
-      routeChannelId={routeChannelId}
-      initialThreadId={initialThreadId}
-      unmatchedAdHocRoom={unmatchedAdHocRoom}
-      callStageRoom={callStageRoom}
-      typingByChannel={typingByChannel}
-      callParticipantsByChannel={{
-        "channel-general": ["ada.lovelace", "grace.hopper", "alan.turing"],
-      }}
-      upcomingMeetings={upcomingMeetings}
-      onJoinUpcomingMeeting={onJoinUpcomingMeeting}
-      calendar={{
-        calendars: calendarBootstrap.data.calendars,
-        events: STORY_CALENDAR_EVENTS,
-        createEvent: async (draft) => ({
-          "@type": "Event",
-          id: "story-created",
-          uid: "urn:uuid:story-created",
-          calendarIds: { [draft.calendarId]: true },
-          title: draft.title,
-          start: draft.start,
-          duration: draft.duration,
-          links: draft.links,
-        }),
-        patchEvent: async (id, patch) => ({
-          "@type": "Event",
-          id,
-          uid: `urn:uuid:${id}`,
-          calendarIds: { default: true },
-          title: typeof patch.title === "string" ? patch.title : "Meeting",
-          start: typeof patch.start === "string" ? patch.start : "2033-01-12T14:00:00",
-          duration: typeof patch.duration === "string" ? patch.duration : "PT30M",
-          links: patch.links ?? undefined,
-        }),
-        deleteEvent: async () => {},
-        meetOperations: {
-          roomStatus: async () => ({ reserved: true, active: false }),
-          reserveRoom: async () => ({ reserved: true, active: false }),
-          patchRoomExpiresAt: async () => ({ reserved: true, active: false }),
-        },
-        sessionUsername: bootstrap.session.user.username,
-        sessionDisplayName: bootstrap.session.user.displayName,
-        sessionEmail: bootstrap.session.user.email,
-        workspaceOrigin: typeof window !== "undefined" ? window.location.origin : "",
-      }}
-    />
+    <ChatImageLoaderProvider value={loadMockChatImage}>
+      <MeetWorkspace
+        data={bootstrap.data}
+        session={bootstrap.session}
+        operations={operations}
+        onLogout={() => {}}
+        initialChannelId={initialChannelId}
+        initialCallLayout={initialCallLayout}
+        liveCallChannelId={liveCallChannelId}
+        routeChannelId={routeChannelId}
+        initialThreadId={initialThreadId}
+        unmatchedAdHocRoom={unmatchedAdHocRoom}
+        callStageRoom={callStageRoom}
+        typingByChannel={typingByChannel}
+        callParticipantsByChannel={{
+          "channel-general": ["ada.lovelace", "grace.hopper", "alan.turing"],
+        }}
+        upcomingMeetings={upcomingMeetings}
+        onJoinUpcomingMeeting={onJoinUpcomingMeeting}
+        calendar={{
+          calendars: calendarBootstrap.data.calendars,
+          events: STORY_CALENDAR_EVENTS,
+          createEvent: async (draft) => ({
+            "@type": "Event",
+            id: "story-created",
+            uid: "urn:uuid:story-created",
+            calendarIds: { [draft.calendarId]: true },
+            title: draft.title,
+            start: draft.start,
+            duration: draft.duration,
+            links: draft.links,
+          }),
+          patchEvent: async (id, patch) => ({
+            "@type": "Event",
+            id,
+            uid: `urn:uuid:${id}`,
+            calendarIds: { default: true },
+            title: typeof patch.title === "string" ? patch.title : "Meeting",
+            start: typeof patch.start === "string" ? patch.start : "2033-01-12T14:00:00",
+            duration: typeof patch.duration === "string" ? patch.duration : "PT30M",
+            links: patch.links ?? undefined,
+          }),
+          deleteEvent: async () => {},
+          meetOperations: {
+            roomStatus: async () => ({ reserved: true, active: false }),
+            reserveRoom: async () => ({ reserved: true, active: false }),
+            patchRoomExpiresAt: async () => ({ reserved: true, active: false }),
+          },
+          sessionUsername: bootstrap.session.user.username,
+          sessionDisplayName: bootstrap.session.user.displayName,
+          sessionEmail: bootstrap.session.user.email,
+          workspaceOrigin: typeof window !== "undefined" ? window.location.origin : "",
+        }}
+      />
+    </ChatImageLoaderProvider>
   );
 }

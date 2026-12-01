@@ -7,12 +7,15 @@ export type ChatPaths = {
   [K in keyof paths as K extends `/chat/${string}` ? K : never]: paths[K];
 };
 
+export type ChatAttachment = components["schemas"]["ChatAttachment"];
+export type ChatAttachmentRef = components["schemas"]["ChatAttachmentRef"];
 export type ChatChannel = components["schemas"]["ChatChannel"];
 export type ChatChannelChangesResponse = components["schemas"]["ChatChannelChangesResponse"];
 export type ChatChannelCreate = components["schemas"]["ChatChannelCreate"];
 export type ChatChannelListResponse = components["schemas"]["ChatChannelListResponse"];
 export type ChatChannelPatch = components["schemas"]["ChatChannelPatch"];
 export type ChatDmOpen = components["schemas"]["ChatDmOpen"];
+export type ChatImageCreate = components["schemas"]["ChatImageCreate"];
 export type ChatMention = components["schemas"]["ChatMention"];
 export type ChatMessage = components["schemas"]["ChatMessage"];
 export type ChatMessageChangesResponse = components["schemas"]["ChatMessageChangesResponse"];
@@ -22,6 +25,10 @@ export type ChatMessagePatch = components["schemas"]["ChatMessagePatch"];
 export type ChatReaction = components["schemas"]["ChatReaction"];
 export type ChatReactionToggleRequest = components["schemas"]["ChatReactionToggleRequest"];
 export type ChatReadMarkerPut = components["schemas"]["ChatReadMarkerPut"];
+export type LinkPreview = components["schemas"]["LinkPreview"];
+export type LinkPreviewCreate = components["schemas"]["LinkPreviewCreate"];
+export type LinkPreviewIcon = components["schemas"]["LinkPreviewIcon"];
+export type LinkPreviewImage = components["schemas"]["LinkPreviewImage"];
 export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

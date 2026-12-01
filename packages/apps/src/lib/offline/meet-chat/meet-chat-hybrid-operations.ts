@@ -1,4 +1,6 @@
 import type {
+  ChatAttachment,
+  ChatLinkPreview,
   ChatMention,
   ChatMessage,
   MeetAppBootstrap,
@@ -8,6 +10,7 @@ import type {
   MeetChatOperations,
 } from "@/lib/models/meet-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
+import { requestLinkPreview } from "@/lib/api/wgw/link-previews";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
@@ -24,8 +27,10 @@ import {
   putChatReadMarker,
   sendChatMessage,
   toggleChatReaction,
+  uploadChatImage,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
@@ -122,6 +127,8 @@ function buildOptimisticMessage(
   parentId: string | null,
   id: string,
   mentions: ChatMention[],
+  attachments: ChatAttachment[],
+  previews: ChatLinkPreview[],
 ): ChatMessage {
   return {
     id,
@@ -132,7 +139,8 @@ function buildOptimisticMessage(
     createdAt: Date.now(),
     reactions: [],
     mentions,
-    previews: [],
+    previews,
+    ...(attachments.length ? { attachments } : {}),
     parentId,
     threadId: parentId,
     replyCount: 0,
@@ -206,13 +214,25 @@ export function createHybridMeetChatOperations(
     parentId: string | null,
     messageId?: string,
     mentions: ChatMention[] = [],
+    attachments: ChatAttachment[] = [],
+    previews: ChatLinkPreview[] = [],
   ): Promise<ChatMessage> => {
     // A caller that already echoed its id keeps it; anything that is not a
     // ULID would be rejected by the create call, so mint a fresh one.
     const id = messageId && isChatMessageUlid(messageId) ? messageId : createChatMessageUlid();
     // The optimistic message keeps the UI channel id (virtual `dm:{peer}` for
     // DM sends) so the workspace applies it to the open conversation.
-    const optimistic = buildOptimisticMessage(author, channelId, body, parentId, id, mentions);
+    const optimistic = buildOptimisticMessage(
+      author,
+      channelId,
+      body,
+      parentId,
+      id,
+      mentions,
+      attachments,
+      previews,
+    );
+    const previewIds = previews.flatMap((preview) => (preview.id ? [preview.id] : []));
     const queueSend = async (): Promise<ChatMessage> => {
       await upsertChatMessageInCache(username, optimistic, true);
       await bumpParentReplyCount(username, parentId);
@@ -222,6 +242,8 @@ export function createHybridMeetChatOperations(
         body: optimistic.body,
         parentId,
         ...(mentions.length ? { mentions } : {}),
+        ...(attachments.length ? { attachments } : {}),
+        ...(previewIds.length ? { previewIds } : {}),
       });
       notifyMeetChatCacheChanged(username);
       return { ...optimistic, syncState: "pending", sendQueued: true };
@@ -238,6 +260,10 @@ export function createHybridMeetChatOperations(
             body: optimistic.body,
             ...(parentId ? { parentId } : {}),
             ...(mentions.length ? { mentions } : {}),
+            ...(attachments.length
+              ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
+              : {}),
+            ...(previewIds.length ? { previewIds } : {}),
           }),
         ),
       );
@@ -314,7 +340,18 @@ export function createHybridMeetChatOperations(
         opts?.parentId ?? null,
         opts?.messageId,
         opts?.mentions ?? [],
+        opts?.attachments ?? [],
+        opts?.previews ?? [],
       ),
+    // Offline there is no card: the message goes without one (#2492).
+    requestLinkPreview: async (url, signal) =>
+      readBrowserOnline() ? requestLinkPreview(url, signal) : null,
+    uploadImage: async (channelId, file, opts) => {
+      // DM images go into the real dm- collection: find-or-create it first.
+      const restChannelId = await resolveRestChannelId(username, channelId);
+      return uploadChatImage(restChannelId, file, opts);
+    },
+    imageDrive: createWgwDriveOperations("/"),
     reply: async (parentId, body, opts) => {
       const parent = await getCachedChatMessage(username, parentId);
       if (!parent) throw new Error(`Unknown message ${parentId}`);

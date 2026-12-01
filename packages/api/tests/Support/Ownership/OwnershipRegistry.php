@@ -145,6 +145,7 @@ final class OwnershipRegistry
             'POST /auth/mfa-challenges/{challenge}/verification' => 'Second sign-in step: proves identity; the challenge id is a single-use secret bound to one user and client (MfaLoginTest::test_challenge_client_is_enforced).',
             'POST /auth/mfa-challenges/{challenge}/replacement' => 'Second sign-in step after a recovery code: proves identity (MfaLoginTest::test_replacement_stores_the_new_secret_and_ends_every_session).',
             self::jmapKey('Core/echo') => 'Echoes its own arguments.',
+            'GET /link-previews/images/{imageId}' => 'Outside link preview images are public web content shared instance-wide by design (#2492): any signed-in user reads one by the SHA-256 of its bytes; the id is looked up in the table before any path is built (LinkPreviewsApiTest).',
         ];
         foreach ($noObject as $operation => $why) {
             $exempt[$operation] = ['reason' => ExemptionReason::NoObject, 'why' => $why];
@@ -173,6 +174,7 @@ final class OwnershipRegistry
             'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'POST /calendars/reply-mailbox/test' => "Tests only the caller's own stored mailbox (CalendarReplyMailboxApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest).",
+            'POST /link-previews' => 'Issues a preview to the caller only, under a cache key with their username; a message embeds only ids issued to its sender (LinkPreviewServiceTest, ChatMessagePreviewsTest).',
         ];
         foreach ($selfOnly as $operation => $why) {
             $exempt[$operation] = ['reason' => ExemptionReason::SelfOnly, 'why' => $why];

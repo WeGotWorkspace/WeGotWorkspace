@@ -30,6 +30,62 @@
       }
     }
   },
+  "ChatAttachment": {
+    "type": "object",
+    "required": ["nodeId", "name", "type", "size"],
+    "additionalProperties": false,
+    "description": "An image stored in the channel's hidden attachment folder (ATTACH on the VJOURNAL). Every reader of the channel can read it through GET /files/content?id={nodeId}.",
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId",
+        "description": "FileNode id (fn-…) of the stored image."
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255
+      },
+      "type": {
+        "type": "string",
+        "enum": ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        "description": "Media type sniffed by the server."
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "ChatAttachmentRef": {
+    "type": "object",
+    "required": ["nodeId"],
+    "additionalProperties": false,
+    "properties": {
+      "nodeId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "Display file name, usually the name returned by POST /chat/channels/{channelId}/images; sanitized server-side. Defaults to image.{ext}."
+      }
+    }
+  },
+  "ChatImageCreate": {
+    "type": "object",
+    "required": ["blobId"],
+    "additionalProperties": false,
+    "description": "Store a blob the caller uploaded to their own account (POST /jmap/upload/{accountId}) as an image of this channel.",
+    "properties": {
+      "blobId": {
+        "$ref": "#/components/schemas/JmapId"
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 255,
+        "description": "Original file name; sanitized server-side."
+      }
+    }
+  },
   "ChatMessage": {
     "type": "object",
     "required": [
@@ -40,7 +96,9 @@
       "body",
       "createdAt",
       "reactions",
-      "mentions"
+      "mentions",
+      "attachments",
+      "previews"
     ],
     "additionalProperties": false,
     "properties": {
@@ -106,6 +164,21 @@
         "items": {
           "$ref": "#/components/schemas/ChatMention"
         }
+      },
+      "attachments": {
+        "type": "array",
+        "description": "Images on this message; the body is their caption. Empty on tombstones.",
+        "items": {
+          "$ref": "#/components/schemas/ChatAttachment"
+        }
+      },
+      "previews": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty.",
+        "items": {
+          "$ref": "#/components/schemas/LinkPreview"
+        }
       }
     }
   },
@@ -137,7 +210,7 @@
       },
       "body": {
         "type": "string",
-        "minLength": 1
+        "description": "Message text; the caption when attachments are present. May be empty only when attachments has at least one item."
       },
       "parentId": {
         "type": ["string", "null"],
@@ -148,6 +221,23 @@
         "description": "Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored).",
         "items": {
           "$ref": "#/components/schemas/ChatMention"
+        }
+      },
+      "attachments": {
+        "type": "array",
+        "maxItems": 10,
+        "description": "Images created with POST /chat/channels/{channelId}/images in this same channel.",
+        "items": {
+          "$ref": "#/components/schemas/ChatAttachmentRef"
+        }
+      },
+      "previewIds": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read.",
+        "items": {
+          "type": "string",
+          "maxLength": 26
         }
       }
     }

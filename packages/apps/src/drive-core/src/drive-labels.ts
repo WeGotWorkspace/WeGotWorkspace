@@ -45,6 +45,7 @@ export const driveLabels = {
   listColumnKind: "Kind",
   listColumnSize: "Size",
   listColumnActions: "Actions",
+  uploadsColumnStatus: "Status",
   listColumnOffline: "Offline",
   emptyFolder: "This folder is empty",
   allFilesEmpty: "No files yet",
@@ -133,8 +134,8 @@ export const driveLabels = {
   /** Accessible text of the Uploads sidebar badge. */
   uploadsBadge: (count: number, failed: number) =>
     failed > 0 ? `${fileCount(count)}, ${failed} failed` : fileCount(count),
-  uploadsSummary: (count: number, failed: number) =>
-    failed > 0 ? `${fileCount(count)} · ${failed} failed` : fileCount(count),
+  uploadsCount: (count: number) => fileCount(count),
+  uploadsFailedCount: (failed: number) => `${failed} failed`,
   uploadsAllDone: "All uploads are done",
   uploadsTargetFolder: (folder: string) => `Uploading to ${folder}`,
   uploadsNoMatch: "No uploads match your search",

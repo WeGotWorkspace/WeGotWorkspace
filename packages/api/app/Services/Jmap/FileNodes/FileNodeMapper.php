@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\FileNodes;
 
 use App\Models\JmapFileNode;
+use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveShareIndicators;
@@ -292,6 +293,11 @@ final class FileNodeMapper
         $sealed = $isGrantRoot
             || preg_match('#^(users|groups)/[^/]+$#', trim($key, '/')) === 1
             || ($mayStructure && $this->projectFolders->isProjectFolderKey($key));
+
+        // Chat image folders are server-written and follow their messages (#2495).
+        if (ChatAttachmentPaths::parseStorageKey($key) !== null) {
+            $mayAddChildren = $mayStructure = $mayEdit = $mayShare = false;
+        }
 
         return [
             'mayRead' => $mayView,

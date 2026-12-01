@@ -1,4 +1,4 @@
-import { MoreHorizontal } from "lucide-react";
+import { EllipsisVertical } from "lucide-react";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import { IconButton } from "@/button/src/button";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
@@ -30,7 +30,12 @@ export function DriveDetailActionBar({ actions }: DriveDetailActionBarProps) {
         }))}
         contentClassName="min-w-[11rem] p-1.5"
         trigger={
-          <IconButton label="More actions" icon={<MoreHorizontal />} size="md" variant="outline" />
+          <IconButton
+            label="More actions"
+            icon={<EllipsisVertical />}
+            size="md"
+            variant="outline"
+          />
         }
       />
     </div>

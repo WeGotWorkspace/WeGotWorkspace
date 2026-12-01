@@ -1,5 +1,5 @@
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
-import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { wgwFetch, wgwInviteesRead, wgwReadJson } from "@/lib/api/wgw/http";
 import type { CalendarInvitee, CalendarParticipationStatus } from "@/lib/models/calendar-attendees";
 
 export type CalendarSchedulingNotification = {
@@ -45,10 +45,16 @@ export type CalendarInviteesResponse = {
   canSubmitEmail: boolean;
 };
 
-export async function fetchCalendarSchedulingInvitees(): Promise<CalendarInviteesResponse> {
-  const response = await wgwFetch("/calendars/scheduling/invitees");
-  if (!response.ok) throw new WgwRequestError("Could not load invitees", response.status);
-  const body = (await wgwReadJson(response)) as {
+/**
+ * The invitee directory, one read per browser for a few seconds (every app that
+ * opens shows it). `fresh` asks the server again: a picker the user is typing in.
+ */
+export async function fetchCalendarSchedulingInvitees(opts?: {
+  fresh?: boolean;
+}): Promise<CalendarInviteesResponse> {
+  const read = await (opts?.fresh ? wgwInviteesRead.readFresh() : wgwInviteesRead.read());
+  if (!read.ok) throw new WgwRequestError("Could not load invitees", read.status);
+  const body = read.json as {
     list?: CalendarInvitee[];
     canSubmitEmail?: boolean;
   };

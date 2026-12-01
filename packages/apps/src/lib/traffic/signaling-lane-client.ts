@@ -7,8 +7,8 @@ import { WGW_SIGNALING_LANE_MESSAGE, type LaneSignal } from "@/lib/traffic/reque
  * read skip the background queue for that short while.
  * A message costs no request; without a controlling worker it is a no-op.
  *
- * Repeats are throttled here: the worker's window is 30 s, so one signal every
- * few seconds keeps it open while a peer is being dialled.
+ * Repeats are throttled here: the worker's window is 5 s, so one signal every
+ * 2 s keeps it open while a dial is fresh, and it closes soon after.
  */
 const MIN_GAP_MS: Record<LaneSignal, number> = {
   join: 0,
