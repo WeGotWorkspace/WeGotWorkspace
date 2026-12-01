@@ -8,6 +8,7 @@ use App\Dav\Auth\RequestAppPasswordScope;
 use App\Services\Admin\AdminConstants;
 use App\Services\Auth\AppPasswordScope;
 use App\Services\Teams\TeamColleagues;
+use Sabre\CardDAV\AddressBook;
 use Sabre\CardDAV\AddressBookHome;
 use Sabre\CardDAV\Backend\BackendInterface;
 use Sabre\DAV;
@@ -91,7 +92,7 @@ final class AppAddressBookHome extends AddressBookHome
         throw new DAV\Exception\NotFound('Addressbook with name \''.$name.'\' could not be found');
     }
 
-    private function visible(DAV\INode $book): DAV\INode
+    private function visible(AddressBook $book): AddressBook
     {
         if (! $this->inScope($book)) {
             throw new DAV\Exception\NotFound('Addressbook with name \''.$book->getName().'\' could not be found');

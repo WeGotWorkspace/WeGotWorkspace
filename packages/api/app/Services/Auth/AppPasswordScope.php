@@ -136,7 +136,11 @@ final readonly class AppPasswordScope
         return $kinds;
     }
 
-    /** Valid app ids only. */
+    /**
+     * Valid app ids only, and at least one.
+     *
+     * @param  array<mixed>  $apps
+     */
     public static function knowsApps(array $apps): bool
     {
         foreach ($apps as $app) {
