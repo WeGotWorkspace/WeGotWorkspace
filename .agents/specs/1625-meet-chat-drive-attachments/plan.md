@@ -75,7 +75,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Done when:**
   - Team grants (`groupSlug`) and per-person grants both work, and the check answers `team` in Team channels.
   - The `X-WGW-KIND=ref` storage, the read-time `ChatFileRef` states, the access check endpoint, grants-on-create in one transaction, and the notification snippet are built.
-  - Feature tests cover: all-open, missing access with grants, a Team grant, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse, notice after commit.
+  - Feature tests cover: all-open, missing access with grants, a Team grant, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse (expiring share not reused, active `edit` kept, revoked `edit` not restored), notice after commit, no Drive notice for a Team grant, notices only to new grantees.
   - OpenAPI is updated and the contract tests pass.
 - **Verify with:** `cd packages/api && composer test -- --filter 'Chat|DriveShare'`, then `php scripts/done-gate.php`
 - **Parallel with:** B
