@@ -24,6 +24,8 @@ Draws from the auth and Admin budget in `packages/api`: a medium change in two c
 - Validation errors are `InvalidArgumentException` mapped to HTTP 400 `bad_request`. `path: packages/api/app/Http/Controllers/Api/V1/Admin/UsersController.php:31`
 - Usernames are already restricted to lowercase letters, digits, `_` and `-`, so they never contain `@`. `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:230`
 - The installer defaults an empty email to `<username>@localhost`. `path: packages/api/app/Services/Installer/InstallerSeeder.php:31`
+- Team admins are rows in a table with `username`. `path: packages/api/database/migrations/wgw/2026_11_19_000960_wgw_create_team_admins.php:23`
+- The upgrade path applies pending wgw migrations through one command. `path: packages/api/routes/console.php:49`
 - Calendar delivery already matches principals by `lower(email)`. `path: packages/api/app/Services/Calendars/CalendarPrincipalAddresses.php:62`
 
 ## Considered
@@ -37,7 +39,7 @@ Considered: adding an `email` column on `users` and a second login table — rej
 1. Chunk A (unique email) before chunk B (sign in with email). B relies on a single-valued email lookup.
 
 ## Open decisions
-None — every choice is made. Duplicate emails, if any exist, are resolved by role: org admin over team admin over member, the others get an empty email; ties go to the oldest account (decided by the product lead, 2026-12-01).
+None — every choice is made. Duplicate emails, if any exist, are resolved by role: org admin over team admin over member, the others get an empty email; ties go to the lowest `users.id` (decided by the product lead, 2026-12-01).
 
 ## Invariants
 - Signing in with a username keeps working on every path. A wrong change breaks DAV, web, JMAP, Meet and MCP sign-in for everyone. Proof: `path: packages/api/tests/Feature/Auth/LoginBehaviorTest.php`
@@ -52,7 +54,7 @@ None — every choice is made. Duplicate emails, if any exist, are resolved by r
 ### Chunk A: Unique email
 - **Skill:** api, security
 - **Inputs:** email has no uniqueness today — `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:123`; no unique index — `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`
-- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration normalizes every row (`lower(trim)`, `''` to `NULL`), then tries to add `uniq_principals_email`; duplicate emails are resolved by role as the spec describes (org admin over team admin over member, ties to the oldest account, cleared emails logged); a failed index creation never throws and leaves the index off with a log line; `wgw:email:enforce-unique` re-runs the resolution and index creation; OpenAPI describes the 400 response; a short hint on the email field (UI in `packages/apps`) says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default, role precedence (org admin, team admin, member), ties and a failed index creation
+- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration normalizes every row (`lower(trim)`, `''` to `NULL`), then tries to add `uniq_principals_email`; duplicate emails are resolved by role as the spec describes, from tables only (no models), ties to the lowest `users.id`, cleared emails logged and printed by `wgw:email:enforce-unique`; a failed index creation never throws, leaves the index off with a log line and is retried on every `wgw:schema-migrate` run and by the command; OpenAPI describes the 400 response; a short hint on the email field (UI in `packages/apps`) says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default, role precedence (org admin, team admin, member), ties and a failed index creation
 - **Verify with:** `cd packages/api && composer done-gate` (or CI shards) and `gh issue view 2508` AC via verify-issue
 - **Parallel with:** none
 
