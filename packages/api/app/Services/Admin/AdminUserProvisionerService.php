@@ -14,6 +14,8 @@ use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\Mfa\UserMfaService;
 use App\Services\Auth\UserSessionRevoker;
 use App\Services\Drive\DriveShareRevoker;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Installer\InstallerSeeder;
 use App\Services\Settings\GroupDirectoryService;
 use App\Services\Teams\TeamMembershipReader;
@@ -35,6 +37,7 @@ final class AdminUserProvisionerService
         private AdminRoleWriter $roles,
         private AppPasswordService $appPasswords,
         private UserMfaService $mfa,
+        private PrincipalEmailGuard $emails,
     ) {}
 
     /**
@@ -56,6 +59,8 @@ final class AdminUserProvisionerService
         if (User::query()->where('username', $username)->exists()) {
             throw new \InvalidArgumentException('That username is already taken.');
         }
+        $email = EmailAddress::normalize($email);
+        $this->emails->assertAvailable($email);
 
         $cfg = WgwSettings::normalized();
         $enableCalendars = (bool) ($cfg[WgwSettings::CALENDAR_ENABLED] ?? true);
@@ -83,6 +88,11 @@ final class AdminUserProvisionerService
         $this->assertUsername($username);
         if (! User::query()->where('username', $username)->exists()) {
             throw new \InvalidArgumentException('User not found.');
+        }
+
+        // Before any write, so a refused address leaves the rest of the user untouched.
+        if (array_key_exists('email', $input)) {
+            $this->emails->assertAvailable(EmailAddress::normalize($input['email']), $username);
         }
 
         // First, so a refused role change leaves the rest of the user untouched.
@@ -121,8 +131,9 @@ final class AdminUserProvisionerService
                 $principal->displayname = $displayName !== '' ? $displayName : null;
             }
             if (array_key_exists('email', $input)) {
-                $email = trim((string) ($input['email']));
-                $principal->email = $email !== '' ? $email : null;
+                $email = EmailAddress::normalize($input['email']);
+                $this->emails->assertAvailable($email, $username);
+                $principal->email = $email;
             }
             $principal->save();
         }

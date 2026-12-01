@@ -9,6 +9,7 @@ use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\WgwSchemaMigrator;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -33,9 +34,21 @@ final class EmailUniqueMigrationTest extends WgwDatabaseTestCase
     {
         // MySQL ends the test transaction at ALTER TABLE, so leave the schema as found.
         if (! $this->hasIndex()) {
-            app(UniqueEmailEnforcer::class)->enforce();
+            (new UniqueEmailEnforcer)->enforce();
         }
         parent::tearDown();
+    }
+
+    /** @var list<string> */
+    private array $warnings = [];
+
+    private function captureWarnings(): void
+    {
+        Log::listen(function (MessageLogged $event): void {
+            if ($event->level === 'warning') {
+                $this->warnings[] = $event->message;
+            }
+        });
     }
 
     private function migration(): Migration
@@ -146,12 +159,12 @@ final class EmailUniqueMigrationTest extends WgwDatabaseTestCase
         $this->seedWith('first', 'shared@example.test');
         $this->seedWith('second', 'shared@example.test');
 
-        Log::spy();
+        $this->captureWarnings();
         $this->migration()->up();
 
-        Log::shouldHaveReceived('warning')
-            ->withArgs(fn (string $message): bool => str_contains($message, 'second') && str_contains($message, 'shared@example.test'))
-            ->once();
+        $this->assertCount(1, $this->warnings);
+        $this->assertStringContainsString('second', $this->warnings[0]);
+        $this->assertStringContainsString('shared@example.test', $this->warnings[0]);
     }
 
     public function test_unrelated_addresses_are_untouched(): void
@@ -179,14 +192,13 @@ final class EmailUniqueMigrationTest extends WgwDatabaseTestCase
             }
         });
 
-        Log::spy();
+        $this->captureWarnings();
         $this->migration()->up();
 
         $this->assertFalse($this->hasIndex());
         // The duplicates were still resolved.
         $this->assertNull($this->email('second'));
-        Log::shouldHaveReceived('warning')
-            ->withArgs(fn (string $message): bool => str_contains($message, self::INDEX));
+        $this->assertNotEmpty(array_filter($this->warnings, fn (string $m): bool => str_contains($m, self::INDEX)));
     }
 
     public function test_schema_migrator_retries_the_index_and_never_throws_on_duplicates(): void

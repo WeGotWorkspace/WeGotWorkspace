@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
 use App\Support\AppPaths;
 
 final class InstallerSeeder
@@ -17,6 +19,7 @@ final class InstallerSeeder
         private AppPaths $paths,
         private UserCalendarCollectionsProvisioner $calendarCollections,
         private AddressBookProvisioner $addressBooks,
+        private PrincipalEmailGuard $emails,
     ) {}
 
     public function seed(
@@ -28,7 +31,12 @@ final class InstallerSeeder
         bool $enableContacts,
         bool $isAdmin = false,
     ): void {
-        $email = $email !== null && $email !== '' ? $email : $username.'@localhost';
+        $email = EmailAddress::normalize($email);
+        if ($email === null) {
+            // The default is skipped when taken, so claiming it cannot block a future account.
+            $default = $username.'@localhost';
+            $email = $this->emails->isTaken($default) ? null : $default;
+        }
         $hash = password_hash($password, PASSWORD_DEFAULT);
 
         User::query()->create([

@@ -7,9 +7,13 @@ namespace App\Services\Settings;
 use App\Exceptions\ApiHttpException;
 use App\Models\Principal;
 use App\Models\User;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
 
 final class UserProfileService
 {
+    public function __construct(private PrincipalEmailGuard $emails) {}
+
     public function updateProfile(string $username, string $displayName, ?string $email): void
     {
         $principal = Principal::forUsername($username);
@@ -17,7 +21,13 @@ final class UserProfileService
             throw new ApiHttpException(400, 'No principal row for this user (contacts/calendars may be disabled).', 'bad_request');
         }
         $principal->displayname = $displayName !== '' ? $displayName : null;
-        $principal->email = $email !== null && $email !== '' ? $email : null;
+        $normalized = EmailAddress::normalize($email);
+        try {
+            $this->emails->assertAvailable($normalized, $username);
+        } catch (\InvalidArgumentException $e) {
+            throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
+        }
+        $principal->email = $normalized;
         $principal->save();
     }
 
