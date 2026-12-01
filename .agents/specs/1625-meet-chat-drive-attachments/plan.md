@@ -61,7 +61,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - Grants and message are written together or not at all, and a failed message write sends no Drive share notice. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (failing message write leaves no share row and no notice).
 - Resending the same message ULID, also two racing sends, creates one message and no extra share row. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (replay and race cases).
 - Attaching the same file again reuses the sender's share, never lowers an active `edit` to `view` (a revoked `edit` does not come back), never reuses a share with an expiry or password, and notifies only new grantees. A Team grant from chat sends no Drive notice. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (one share row after five sends, edit stays edit, expiring share not reused, notice recipients).
-- A caller without share rights cannot grant and gets no `missing` or `team` answer, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
+- A caller without share rights cannot grant, learns only `everyoneCanOpen`, and a hidden or missing node is in `notFound` with no name, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
 - Messages without files are unchanged on the wire apart from `files: []`. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
 - Chat image upload, paste and the hidden-folder access rule are unchanged. Proof: `path: packages/api/tests/Feature/Chat/ChatImagesTest.php`.
 - After chunk A, main still works without chunk B: the new field is optional on create and an empty array on read. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
@@ -75,7 +75,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Done when:**
   - Team grants (`groupSlug`) and per-person grants both work, and the check answers `team` in Team channels.
   - The `X-WGW-KIND=ref` storage, the read-time `ChatFileRef` states, the access check endpoint, grants-on-create in one transaction, and the notification snippet are built.
-  - Feature tests cover: all-open, missing access with grants, a Team grant, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse (expiring share not reused, active `edit` kept, revoked `edit` not restored), notice after commit, no Drive notice for a Team grant, notices only to new grantees.
+  - Feature tests cover: all-open, missing access with grants, a Team grant, view and edit, "same for everyone" as a batch, caller without share rights (`everyoneCanOpen` true and false), hidden node in `notFound`, revoked or expired or trashed or dormant Team grant, a grant on an ancestor folder, a roster member Drive would refuse (skipped), a JMAP `ChatMessage/get` read with per-reader `unavailable`, chat push after commit, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse (expiring share not reused, active `edit` kept, revoked `edit` not restored), notice after commit, no Drive notice for a Team grant, notices only to new grantees.
   - OpenAPI is updated and the contract tests pass.
 - **Verify with:** `cd packages/api && composer test -- --filter 'Chat|DriveShare'`, then `php scripts/done-gate.php`
 - **Parallel with:** B
@@ -88,7 +88,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
   - The access dialog (Team row in Team channels, people list elsewhere), file tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
-  - Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
+  - The composer refuses Send when offline with chips and writes no outbox row. The guest echo leads with the file line and carries the count. Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
   - Vitest is green.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/chat-ui src/meet-core src/drive-core src/lib/api/wgw`
 - **Parallel with:** A
@@ -101,5 +101,5 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
   - Attach a personal file in a Team channel: the dialog shows one Team row, and a member who joins later can open it. In a DM the dialog lists the missing person, view and edit apply, the message sends, and readers open the file.
   - A reader without access sees a neutral card and no name. A file deleted afterwards shows unavailable.
   - A sender with grant-only access is refused for a file someone cannot open.
-  - A guest in an ad hoc call sees only "File".
+  - A guest in an ad hoc call sees only "File". In-call member chat shows the same cards. A second account opens the card right after the dialog grants access. The attach action is disabled while offline.
 - **Verify with:** manual browser run.
