@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { IconButton } from "@/button/src/button";
-import { ChatMarkdownBody } from "@/chat-ui/src/chat-message";
+import { MarkdownBody } from "@/text-editor-core/src/markdown-body";
 import { ComposerSendButton } from "@/button/src/composer-send-button";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type {
@@ -121,7 +121,7 @@ export function DocsCommentsThreadCard({
 
       {firstMessage ? (
         <div className="docs-comments-thread-card__body">
-          <ChatMarkdownBody content={firstMessage.body} mentions={[]} htmlAsText />
+          <MarkdownBody content={firstMessage.body} htmlAsText />
         </div>
       ) : null}
 

@@ -9,8 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { IconButton } from "@/button/src/icon-button";
-import { TextEditorSheet } from "@/text-editor-core/src/text-editor-sheet";
-import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
+import { MarkdownBody, escapeMarkdownHtml } from "@/text-editor-core/src/markdown-body";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { type UserAvatarPresence } from "@/lib/models/user-presence";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
@@ -22,10 +21,7 @@ import {
   omitChatNestedThreadActions,
 } from "@/chat-ui/src/chat-thread-actions";
 import { chatThreadReplyCountLabel } from "@/chat-ui/src/chat-thread-reply-count";
-import {
-  escapeMarkdownHtml,
-  highlightChatMentionsMarkdown,
-} from "@/chat-ui/src/chat-mention-utils";
+import { highlightChatMentionsMarkdown } from "@/chat-ui/src/chat-mention-utils";
 import { formatChatTime, formatChatTimeShort } from "@/chat-ui/src/chat-message-group";
 import type {
   ChatMessage as ChatMessageModel,
@@ -77,17 +73,14 @@ export function ChatMarkdownBody({
   mentions: ChatMessageModel["mentions"];
   htmlAsText?: boolean;
 }) {
-  const editor = useTextEditor({
-    content: highlightChatMentionsMarkdown(
-      htmlAsText ? escapeMarkdownHtml(content) : content,
-      mentions,
-    ),
-    format: "markdown",
-    editable: false,
-    // A URL in a message is a link, and a rendered link opens (new tab).
-    links: { linkify: true, openOnClick: true },
-  });
-  return <TextEditorSheet editor={editor} variant="inline" slashMenu={false} />;
+  return (
+    <MarkdownBody
+      content={highlightChatMentionsMarkdown(
+        htmlAsText ? escapeMarkdownHtml(content) : content,
+        mentions,
+      )}
+    />
+  );
 }
 
 const ACTION_ICONS: Record<ChatMessageActionId, typeof Pencil> = {

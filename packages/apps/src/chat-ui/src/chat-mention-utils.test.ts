@@ -68,7 +68,7 @@ describe("highlightChatMentionsMarkdown", () => {
 
 describe("escapeMarkdownHtml", () => {
   it("escapes tags outside code so they render as text", async () => {
-    const { escapeMarkdownHtml } = await import("@/chat-ui/src/chat-mention-utils");
+    const { escapeMarkdownHtml } = await import("@/text-editor-core/src/markdown-body");
     expect(escapeMarkdownHtml('<img src=x onerror="x()">')).toBe('\\<img src=x onerror="x()">');
     expect(escapeMarkdownHtml("a `<b>` c ```\n<i>\n``` <u>")).toBe("a `<b>` c ```\n<i>\n``` \\<u>");
     expect(escapeMarkdownHtml("already \\<b>")).toBe("already \\<b>");
