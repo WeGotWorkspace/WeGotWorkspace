@@ -165,6 +165,7 @@ const problems: Story = {
     );
     await openMenu("Logo.svg");
     await expect(await screen.findByRole("menuitem", { name: "Retry" })).toBeInTheDocument();
+    await closeMenu();
   },
 };
 

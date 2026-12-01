@@ -86,9 +86,9 @@
   padding-inline-end: calc(var(--drive-uploads-inset) + var(--list-row-padding-x, 1rem) - 0.625rem);
 }
 
-/* The counts sit just left of Retry all, a little dimmed. */
+/* The counts sit just left of Retry all (neutral tags: already quiet). */
 .drive-uploads__counts {
-  @apply flex items-center gap-1.5 opacity-70;
+  @apply flex items-center gap-1.5;
 }
 
 .drive-uploads__folder {
