@@ -223,7 +223,6 @@ final class LinkPreviewImageStore
         $deleted = 0;
         LinkPreviewImage::query()
             ->where('last_used_at', '<', now()->subDays($days))
-            ->orderBy('last_used_at')
             ->chunkById(200, function ($images) use (&$deleted): void {
                 foreach ($images as $image) {
                     $this->evict($image);
