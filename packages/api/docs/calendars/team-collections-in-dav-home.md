@@ -31,3 +31,9 @@ Because a Team collection is served as a share, it is never the `schedule-defaul
 ## Server-side hooks
 
 Hooks that read a DAV path (Meet links, task change notifications, search index, workspace events, vCard prop ids) map the member-home path back to the canonical Team path with `TeamCollectionName::canonicalPath()`. A change made in Apple Calendar is therefore indexed, announced and live-updated exactly like the same change made in the web app.
+
+## Apple Contacts shows one address book per account
+
+Apple Contacts syncs only the first address book of a CardDAV account, so a Team address book listed next to the Personal one is never requested (checked on macOS 26.6.2: the server log shows `REPORT` for `default/` only). A second account with the Team book's URL does not help either: Apple keeps the credentials, not the server path, and starts again at the well-known URL.
+
+The way round it is an app password scoped to one address book (#2511). Signing in with it, the person's address book home lists that book and no other, so Apple Contacts syncs it as the account's only book. Add it in Apple Contacts as its own account, next to the normal one. A scoped password may only read and write the contacts of that book; it cannot reach calendars, files, other books, other people's data or the REST API.

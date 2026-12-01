@@ -164,6 +164,42 @@ export type ContactsUILabels = {
   removeSharedAddressBook: string;
   removeSharedAddressBookConfirmTitle: string;
   removeSharedAddressBookConfirmDescription: string;
+  /** Team address book settings: add it to Apple Contacts with a one-book app password (#2511). */
+  appleContactsTitle: string;
+  appleContactsHint: string;
+  appleContactsButton: string;
+  appleContactsStatusOn: string;
+  appleContactsStatusOff: string;
+  appleContactsDialogTitle: string;
+  appleContactsDialogDescription: (bookName: string) => string;
+  appleContactsPasswordLabel: string;
+  appleContactsPasswordRequired: string;
+  appleContactsWrongPassword: string;
+  appleContactsCodeRequired: string;
+  appleContactsWrongCode: string;
+  appleContactsThrottled: (time: string | null) => string;
+  appleContactsLimitReached: (max: number) => string;
+  appleContactsOffline: string;
+  appleContactsCreateFailed: string;
+  appleContactsCreate: string;
+  appleContactsDoneTitle: string;
+  appleContactsDoneDescription: string;
+  appleContactsServerLabel: string;
+  appleContactsUsernameLabel: string;
+  appleContactsAppPasswordLabel: string;
+  appleContactsCopy: (what: string) => string;
+  appleContactsCopied: (what: string) => string;
+  appleContactsCopyFailed: string;
+  appleContactsMaskedDescription: string;
+  appleContactsRegenerate: string;
+  appleContactsRegenerateLabel: string;
+  appleContactsRegenerateTitle: string;
+  appleContactsRegenerateDescription: string;
+  appleContactsRevokeFailed: string;
+  appleContactsStepsTitle: string;
+  appleContactsStep1: string;
+  appleContactsStep2: string;
+  appleContactsStep3: string;
   toastAddressBookShareRemoved: string;
   toolbarMoveToAddressBook: string;
   moveContactTitle: string;
@@ -329,6 +365,49 @@ export const defaultContactsLabels: ContactsUILabels = {
   removeSharedAddressBook: "Remove address book",
   removeSharedAddressBookConfirmTitle: "Remove this shared address book?",
   removeSharedAddressBookConfirmDescription: "You will no longer see this address book.",
+  appleContactsTitle: "Apple Contacts",
+  appleContactsHint: "Show this Team's contacts in Apple Contacts.",
+  appleContactsButton: "Set up",
+  appleContactsStatusOn: "On",
+  appleContactsStatusOff: "Off",
+  appleContactsDialogTitle: "Add to Apple Contacts",
+  appleContactsDialogDescription: (bookName) =>
+    `Create a password that opens “${bookName}” and nothing else.`,
+  appleContactsPasswordLabel: "Account password",
+  appleContactsPasswordRequired: "Enter your account password",
+  appleContactsWrongPassword: "Account password is incorrect",
+  appleContactsCodeRequired: "Enter the 6-digit code from your authenticator app",
+  appleContactsWrongCode: "That code is not right",
+  appleContactsThrottled: (time) =>
+    time ? `Too many tries. Try again at ${time}.` : "Too many tries. Try again later.",
+  appleContactsLimitReached: (max) =>
+    `You have ${max} app passwords. Revoke one in Settings, then try again.`,
+  appleContactsOffline: "You are offline. Try again when the connection is back.",
+  appleContactsCreateFailed: "Could not create the password",
+  appleContactsCreate: "Create password",
+  appleContactsDoneTitle: "Your Apple Contacts account",
+  appleContactsDoneDescription:
+    "Shown only now: copy these before you close this window. The password is not your account password.",
+  appleContactsServerLabel: "Server",
+  appleContactsUsernameLabel: "Username",
+  appleContactsAppPasswordLabel: "Password",
+  appleContactsCopy: (what) => `Copy ${what.toLowerCase()}`,
+  appleContactsCopied: (what) => `${what} copied`,
+  appleContactsCopyFailed: "Could not copy. Select the text and copy it yourself.",
+  appleContactsMaskedDescription:
+    "The password is shown only when it is made. Regenerate it to get a new one.",
+  appleContactsRegenerate: "Regenerate",
+  appleContactsRegenerateLabel: "Regenerate password",
+  appleContactsRegenerateTitle: "Regenerate password?",
+  appleContactsRegenerateDescription:
+    "The current password stops working. Enter the new one in Apple Contacts.",
+  appleContactsRevokeFailed: "The new password works, but the old one could not be revoked.",
+  appleContactsStepsTitle: "On your Mac",
+  appleContactsStep1:
+    "Open System Settings → Internet Accounts → Add Account → Add Other Account → CardDAV account.",
+  appleContactsStep2: "Choose Manual, then paste the server, username and password from above.",
+  appleContactsStep3:
+    "Add it next to your normal account. The Team contacts appear under the new account in Contacts.",
   toastAddressBookShareRemoved: "Address book removed",
   toolbarMoveToAddressBook: "Change address book",
   moveContactTitle: "Move contact?",

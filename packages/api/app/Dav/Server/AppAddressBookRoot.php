@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use Sabre\CardDAV\AddressBookRoot;
 use Sabre\CardDAV\Backend\BackendInterface;
 use Sabre\DAV;
@@ -20,6 +21,7 @@ final class AppAddressBookRoot extends AddressBookRoot
         BackendInterface $carddavBackend,
         private readonly AuthPlugin $authPlugin,
         string $principalPrefix = 'principals',
+        private readonly ?RequestAppPasswordScope $scope = null,
     ) {
         parent::__construct($principalBackend, $carddavBackend, $principalPrefix);
     }
@@ -27,7 +29,7 @@ final class AppAddressBookRoot extends AddressBookRoot
     /** @param array<string, mixed> $principal */
     public function getChildForPrincipal(array $principal): AppAddressBookHome
     {
-        return new AppAddressBookHome($this->carddavBackend, $principal['uri']);
+        return new AppAddressBookHome($this->carddavBackend, $principal['uri'], $this->scope);
     }
 
     /**

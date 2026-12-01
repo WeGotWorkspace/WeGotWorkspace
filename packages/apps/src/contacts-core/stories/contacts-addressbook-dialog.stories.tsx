@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
 import {
   ContactsAddressBookDialog,
@@ -15,8 +15,11 @@ const PRINCIPALS: CollectionSharePrincipal[] = [
 
 function ContactsAddressBookDialogHarness({
   initial,
+  patch = "ok",
 }: {
   initial: Exclude<ContactsAddressBookDialogState, null>;
+  /** How a share change ends: stored, never (stays Saving), or refused. */
+  patch?: "ok" | "slow" | "fail";
 }) {
   const [dialog, setDialog] = useState<ContactsAddressBookDialogState>(initial);
   const [shareWith, setShareWith] = useState<CollectionShareWith | null>(initial.shareWith);
@@ -33,6 +36,8 @@ function ContactsAddressBookDialogHarness({
               online: true,
               onSearchPrincipals: async () => [...PRINCIPALS],
               onPatchShareWith: async (_id, next) => {
+                if (patch === "slow") return new Promise<void>(() => undefined);
+                if (patch === "fail") throw new Error("Could not save");
                 setShareWith(next);
               },
             }
@@ -89,5 +94,60 @@ export const ShareeHide: Story = {
       screen.getByRole("button", { name: defaultContactsLabels.removeSharedAddressBook }),
     ).toBeInTheDocument();
     await expect(screen.queryByText(defaultContactsLabels.shareAddressBookTitle)).toBeNull();
+  },
+};
+
+const SHARED_WITH_ALICE: Exclude<ContactsAddressBookDialogState, null> = {
+  bookId: "default",
+  name: "Ada",
+  mayShare: true,
+  isSharee: false,
+  shareWith: { alice: { mayRead: true, mayWrite: false, mayShare: false, mayDelete: false } },
+};
+
+async function removeAlice() {
+  await userEvent.click(await screen.findByRole("button", { name: /remove/i }));
+  await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+}
+
+/** Nothing changed yet: the header's save tag is quiet. */
+export const SaveStateIdle: Story = {
+  tags: ["vitest-ci"],
+  args: { initial: SHARED_WITH_ALICE },
+  play: async () => {
+    await expect(screen.getByRole("status").className).toContain("autosave-status--faded");
+  },
+};
+
+/** A share change is on its way: Saving. */
+export const SaveStateSaving: Story = {
+  tags: ["vitest-ci"],
+  args: { initial: SHARED_WITH_ALICE, patch: "slow" },
+  play: async () => {
+    await removeAlice();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saving"));
+  },
+};
+
+/** The colour pick is a local preference: Saved at once. */
+export const SaveStateSaved: Story = {
+  tags: ["vitest-ci"],
+  args: { initial: SHARED_WITH_ALICE },
+  play: async () => {
+    await userEvent.click(
+      screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
+    );
+    await userEvent.click(screen.getAllByRole("radio")[1]!);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+  },
+};
+
+/** A share change that could not be stored: Unsaved. */
+export const SaveStateFailed: Story = {
+  tags: ["vitest-ci"],
+  args: { initial: SHARED_WITH_ALICE, patch: "fail" },
+  play: async () => {
+    await removeAlice();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Unsaved"));
   },
 };

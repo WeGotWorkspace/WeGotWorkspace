@@ -1,15 +1,13 @@
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { Copy } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { formatRelativeDay, parseTimestamp } from "@/lib/datetime/format-list-date";
-import {
-  formatAppPassword,
-  type AppPassword,
-  type AppPasswordOperations,
-} from "@/lib/api/wgw/app-passwords";
+import { formatAppPassword, type AppPasswordOperations } from "@/lib/api/wgw/app-passwords";
+import { projectsStore, useProjects, type ProjectsStore } from "@/lib/projects/projects-store";
+import type { ProjectTeam } from "@/lib/api/wgw/projects";
 import { copyShareText } from "@/share-ui/share-path-utils";
+import { AppPasswordsTable } from "@/settings-core/src/settings-app-passwords-table";
 import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { SettingsTwoFactorSection } from "@/settings-core/src/settings-two-factor-section";
@@ -44,6 +42,7 @@ import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form } from "@/ui/form";
 import { FormTextField } from "@/ui/form-text-field";
 import { Input } from "@/ui/input";
+import { AccessField, ScopeField } from "@/settings-core/src/settings-app-passwords-fields";
 import "./settings-security-pane.css";
 
 /**
@@ -54,14 +53,25 @@ import "./settings-security-pane.css";
 export function SettingsSecurityPane({
   operations,
   twoFactor,
+  projects,
 }: {
   /** Stories and tests; the app uses the live REST resource (mock without an API). */
   operations?: AppPasswordOperations;
   twoFactor?: SettingsTwoFactorOptions;
+  /** The Teams the Team field offers; the shared Projects store when left out. */
+  projects?: ProjectsStore;
 }) {
   const twoFactorController = useSettingsTwoFactor(twoFactor);
   const controller = useSettingsAppPasswords(operations, twoFactorController.state.enabled);
   const ready = controller.phase === "ready";
+  // The person's Teams come from the shared Projects store (as in Teams & Projects); read when
+  // the create dialog opens.
+  const teamStore = projects ?? projectsStore();
+  const { teams } = useProjects(teamStore);
+  const { createOpen } = controller;
+  useEffect(() => {
+    if (createOpen) void teamStore.load();
+  }, [createOpen, teamStore]);
   return (
     <div className="settings-security-pane">
       <SettingsTwoFactorSection
@@ -71,20 +81,15 @@ export function SettingsSecurityPane({
       <SettingsPaneCard
         title={labels.title}
         action={
-          ready && controller.rows.length > 0 ? (
+          ready ? (
             <span className="settings-security-pane__actions">
-              {controller.rows.length > 1 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  severity="danger"
-                  onClick={() => controller.askRemove({ kind: "all" })}
-                >
-                  {labels.removeAllButton}
-                </Button>
-              ) : null}
-              <Button type="button" variant="outline" onClick={controller.openCreate}>
-                {labels.newButton}
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={labels.newButton}
+                onClick={controller.openCreate}
+              >
+                {labels.createShort}
               </Button>
             </span>
           ) : null
@@ -93,7 +98,7 @@ export function SettingsSecurityPane({
         <p className="workspace-page-section__lead">{labels.lead}</p>
         <AppPasswordsBody controller={controller} />
       </SettingsPaneCard>
-      <CreateAppPasswordDialog controller={controller} />
+      <CreateAppPasswordDialog controller={controller} teams={teams} />
       <RemoveAppPasswordDialog controller={controller} />
     </div>
   );
@@ -119,65 +124,23 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
     );
   }
   if (rows.length === 0) {
-    // Nothing to list: the create button takes the place of the empty note.
+    // The header's Create button starts the first one.
     return (
-      <div className="mt-3">
-        <Button type="button" variant="outline" className="-ms-3" onClick={controller.openCreate}>
-          {labels.newButton}
-        </Button>
-      </div>
+      <p className="settings-security-pane__note" role="status">
+        {labels.empty}
+      </p>
     );
   }
-  return (
-    <>
-      {rows.map((row) => (
-        <FieldLabelRow
-          key={row.id}
-          layout="inline"
-          className="settings-security-pane__row"
-          label={row.name}
-          description={appPasswordDescription(row)}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            severity="danger"
-            aria-label={labels.remove(row.name)}
-            onClick={() => controller.askRemove({ kind: "one", row })}
-          >
-            {labels.removeButton}
-          </Button>
-        </FieldLabelRow>
-      ))}
-    </>
-  );
+  return <AppPasswordsTable rows={rows} onRevoke={(row) => controller.askRemove(row)} />;
 }
 
-/** "Created 20 Nov · Last used 2 days ago · Thunderbird/128.4", or "· Not used yet". */
-export function appPasswordDescription(row: AppPassword, now = new Date()): string {
-  const parts = [labels.created(formatDay(row.createdAt, now))];
-  const used = row.lastUsedAt ? parseTimestamp(row.lastUsedAt) : null;
-  if (used === null) parts.push(labels.notUsed);
-  else {
-    parts.push(labels.lastUsed(formatRelativeDay(new Date(used), now, { capitalised: false })));
-    if (row.lastUsedClient) parts.push(row.lastUsedClient);
-  }
-  return parts.join(" · ");
-}
-
-/** Day and month; the year too when it is not this year. */
-function formatDay(raw: string, now: Date): string {
-  const ms = parseTimestamp(raw);
-  if (ms === null) return raw;
-  const date = new Date(ms);
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  }).format(date);
-}
-
-function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswordsController }) {
+function CreateAppPasswordDialog({
+  controller,
+  teams,
+}: {
+  controller: SettingsAppPasswordsController;
+  teams: readonly ProjectTeam[];
+}) {
   const { form, createOpen, closeCreate, submitCreate, created, asksCode } = controller;
   const busy = form.formState.isSubmitting;
   const code = form.watch("code");
@@ -202,6 +165,26 @@ function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
                   placeholder={labels.namePlaceholder}
                   autoComplete="off"
                   autoFocus
+                />
+                <ScopeField
+                  value={form.watch("apps")}
+                  onChange={(apps) =>
+                    form.setValue("apps", apps, { shouldValidate: form.formState.isSubmitted })
+                  }
+                  disabled={busy}
+                  error={form.formState.errors.apps?.message}
+                />
+                <AccessField
+                  value={form.watch("access")}
+                  onChange={(value) => form.setValue("access", value)}
+                  teams={teams}
+                  // Apple Contacts shows one address book: pick a Team or Personal for it.
+                  hint={
+                    (form.watch("apps") === null || form.watch("apps")?.includes("contacts")) &&
+                    form.watch("access") === "all"
+                      ? labels.accessContactsHint
+                      : undefined
+                  }
                 />
                 {asksCode ? (
                   <TwoFactorCodeField
@@ -286,8 +269,7 @@ function CreatedAppPassword({ password, onDone }: { password: string; onDone: ()
 
 function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswordsController }) {
   const { removal, askRemove, confirmRemove, removing } = controller;
-  const all = removal?.kind === "all";
-  const name = removal?.kind === "one" ? removal.row.name : "";
+  const name = removal?.name ?? "";
   return (
     <AlertDialog
       open={removal !== null}
@@ -295,12 +277,8 @@ function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {all ? labels.removeAllTitle : labels.removeTitle(name)}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {all ? labels.removeAllDescription : labels.removeDescription}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{labels.removeTitle(name)}</AlertDialogTitle>
+          <AlertDialogDescription>{labels.removeDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
@@ -317,7 +295,7 @@ function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
                 void confirmRemove();
               }}
             >
-              {all ? labels.removeAllConfirm : labels.removeConfirm}
+              {labels.removeConfirm}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

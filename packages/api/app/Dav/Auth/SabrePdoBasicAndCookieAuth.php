@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Dav\Auth;
 
 use App\Models\User;
+use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\ProtocolCredentials;
 use Sabre\DAV\Auth\Backend\PDOBasicAuth;
@@ -15,11 +16,25 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
 {
     private const VERIFIED_SECONDS = 300;
 
+    private ?RequestAppPasswordScope $scopeHolder = null;
+
+    /**
+     * Where the scope of the sign-in goes once a password is matched (#2511).
+     */
+    public function setScopeHolder(RequestAppPasswordScope $holder): void
+    {
+        $this->scopeHolder = $holder;
+    }
+
     /** @return array<mixed> */
     public function check(RequestInterface $request, ResponseInterface $response)
     {
+        $this->scopeHolder?->reset();
         $fromGate = SabreUiAuthGate::validatedUsername($this->realm);
         if ($fromGate !== null) {
+            // A browser session is the person themself: no limit.
+            $this->scopeHolder?->set(AppPasswordScope::all());
+
             return [true, $this->principalPrefix.$fromGate];
         }
 
@@ -38,18 +53,24 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
             // Throttled: only a valid app password still gets in; the account
             // password is not checked. No hit and no reset on that success.
             $credentials = app(ProtocolCredentials::class);
-            if ($credentials->verifyAppPasswordOnly($user, $password, is_string($userAgent) ? $userAgent : null)) {
+            $scope = null;
+            if ($credentials->verifyAppPasswordOnly($user, $password, is_string($userAgent) ? $userAgent : null, ProtocolCredentials::DAV, $scope)) {
+                $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
+
                 return true;
             }
 
             throw new TooManyAttempts($limiter->protocolRetryAfter($user, $clientIp));
         }
 
+        $scope = null;
         $valid = app(ProtocolCredentials::class)->verify(
             $user,
             $password,
             is_string($userAgent) ? $userAgent : null,
             fn (): bool => $this->passwordMatches($user, $password),
+            ProtocolCredentials::DAV,
+            $scope,
         );
         if (! $valid) {
             $limiter->hitProtocol($user, $clientIp);
@@ -57,6 +78,7 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
             return false;
         }
         $limiter->rememberAddress($user, $clientIp);
+        $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
 
         return true;
     }
