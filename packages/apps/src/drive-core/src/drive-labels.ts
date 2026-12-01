@@ -134,8 +134,6 @@ export const driveLabels = {
   /** Accessible text of the Uploads sidebar badge. */
   uploadsBadge: (count: number, failed: number) =>
     failed > 0 ? `${fileCount(count)}, ${failed} failed` : fileCount(count),
-  uploadsSummary: (count: number, failed: number) =>
-    failed > 0 ? `${fileCount(count)} · ${failed} failed` : fileCount(count),
   uploadsCount: (count: number) => fileCount(count),
   uploadsFailedCount: (failed: number) => `${failed} failed`,
   uploadsAllDone: "All uploads are done",

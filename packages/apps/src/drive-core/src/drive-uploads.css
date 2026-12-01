@@ -105,7 +105,7 @@
   outline-offset: 2px;
 }
 
-/* Status column: always shown, ring then text. */
+/* Status column: always shown, one tag. */
 .drive-workspace .drive-uploads-col-status {
   width: 15rem;
 }
@@ -130,11 +130,6 @@
 
 .drive-uploads__status {
   @apply inline-flex min-w-0 max-w-full;
-}
-
-/* Administrators only: the way to the https notice in Admin. */
-.drive-uploads__admin {
-  @apply self-start px-0;
 }
 
 /* Batch notices float above the listing until the user presses OK. */

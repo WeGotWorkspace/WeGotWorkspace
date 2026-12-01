@@ -23,7 +23,7 @@ function openMenu(row: HTMLElement) {
 
 /** Hover the row's status tag: its explanation shows in a tooltip. */
 async function statusTip(row: HTMLElement, text: RegExp) {
-  fireEvent.focus(within(row).getByRole("status"));
+  fireEvent.focus(row.querySelector(".drive-uploads__status")!);
   expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
 }
 
@@ -80,7 +80,7 @@ describe("DriveUploadsPane", () => {
     const busy = screen.getByText("Launch video.mp4").closest("tr")!;
     expect(within(busy).queryByRole("button", { name: "More actions" })).toBeNull();
     // Uploading: the tag carries the percentage.
-    expect(within(busy).getByRole("status").textContent).toBe("Uploading · 45%");
+    expect(busy.querySelector(".drive-uploads__status")!.textContent).toBe("Uploading · 45%");
     // Failed: only the reason, no "Upload failed" line.
     expect(within(failed).queryByText(/^Upload failed/)).toBeNull();
     expect(within(failed).getByText("Server did not accept it")).toBeTruthy();

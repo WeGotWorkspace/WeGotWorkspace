@@ -137,7 +137,7 @@ const problems: Story = {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Choose another folder" }));
     await expect(args.chooseFolder).toHaveBeenCalledWith(driveUploadStoryItemId("targetMissing"));
     // No access: explained, no sign-in, another folder offered.
-    await userEvent.hover(within(rowOf("Floor plan.pdf")).getByRole("status"));
+    await userEvent.hover(rowOf("Floor plan.pdf").querySelector(".drive-uploads__status")!);
     await expect(
       (await screen.findAllByText(/Ask the owner to share the folder/)).length,
     ).toBeGreaterThan(0);
@@ -147,7 +147,7 @@ const problems: Story = {
     ).toBeInTheDocument();
     await closeMenu();
     // No https: only Remove, and the way to Admin for an administrator.
-    await userEvent.hover(within(rowOf("Backup.tar")).getByRole("status"));
+    await userEvent.hover(rowOf("Backup.tar").querySelector(".drive-uploads__status")!);
     await expect(
       (await screen.findAllByText(/Ask your administrator to set up https/)).length,
     ).toBeGreaterThan(0);
@@ -159,7 +159,7 @@ const problems: Story = {
     ).toBeInTheDocument();
     await closeMenu();
     // Signed out: Retry says it goes through sign-in.
-    await userEvent.hover(within(rowOf("Logo.svg")).getByRole("status"));
+    await userEvent.hover(rowOf("Logo.svg").querySelector(".drive-uploads__status")!);
     await expect((await screen.findAllByText(/Retry takes you to sign in/)).length).toBeGreaterThan(
       0,
     );

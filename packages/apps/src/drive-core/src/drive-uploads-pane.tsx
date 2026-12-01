@@ -75,6 +75,11 @@ const STATUS_RANK: Record<DriveUploadRowState["kind"], number> = {
   waiting: 6,
 };
 
+/** The folder the Location column shows: the last segment of the breadcrumb. */
+function folderName(file: DriveFile): string {
+  return file.location?.split(" / ").pop() ?? "";
+}
+
 function sortUploadFiles(
   files: DriveFile[],
   model: DriveUploadQueueModel,
@@ -86,8 +91,7 @@ function sortUploadFiles(
   return [...files].sort((a, b) => {
     let result = 0;
     if (sort.key === "name") result = sign * compareListText(a.title, b.title);
-    else if (sort.key === "location")
-      result = sign * compareListText(a.location ?? "", b.location ?? "");
+    else if (sort.key === "location") result = sign * compareListText(folderName(a), folderName(b));
     else if (sort.key === "status") result = sign * (rank(a) - rank(b));
     else result = compareListNumber(a.sizeBytes, b.sizeBytes, sort.direction);
     return result || compareListText(a.title, b.title);
@@ -237,20 +241,28 @@ function DriveUploadsRow({
   const itemId = file.upload.id;
   const state = driveUploadRowStateFor(file.upload, model);
   const reasonDetail = state.kind === "failed" ? driveUploadReasonDetail(state.reason) : null;
-  const statusText =
+  const withPercent = (kind: "uploading" | "assembling") =>
+    `${driveLabels.uploadState[kind]} · ${driveLabels.uploadPercent(state.percent ?? 0)}`;
+  const baseText =
     state.kind === "failed"
       ? (state.reasonText ?? driveLabels.uploadState.failed)
-      : state.kind === "uploading" && state.percent !== null
-        ? `${driveLabels.uploadState.uploading} · ${driveLabels.uploadPercent(state.percent)}`
+      : (state.kind === "uploading" || state.kind === "assembling") && state.percent !== null
+        ? withPercent(state.kind)
         : driveLabels.uploadState[state.kind];
-  // The longer explanation sits in the tooltip, not on a second line.
+  // A file only held in this tab says so on the tag: reloading or going offline loses it.
+  const statusText = state.notOnDevice
+    ? `${baseText} · ${driveLabels.uploadNotOnDevice}`
+    : baseText;
+  // The longer explanation sits in the tooltip, not on a second line; each sentence once.
   const detail = [
-    state.statusText !== statusText ? state.statusText : null,
+    state.statusText,
     state.kind === "failed" && state.addAgain ? driveLabels.uploadAddAgain : null,
     state.notOnDevice ? driveLabels.uploadNotOnDeviceDetail : null,
     reasonDetail,
   ]
-    .filter(Boolean)
+    .filter((part): part is string => Boolean(part))
+    .filter((part, index, all) => !all.slice(0, index).some((earlier) => earlier.includes(part)))
+    .filter((part) => part !== statusText)
     .join(" ");
   const menuActions: DriveFileMenuAction[] = [];
   if (state.canRetry && model.retry) {
@@ -287,7 +299,12 @@ function DriveUploadsRow({
     });
   }
   return (
-    <tr className={cn("drive-list-row list-table__row", `drive-uploads__row--${state.kind}`)}>
+    <tr
+      className={cn(
+        "drive-list-row list-table__row drive-uploads__row",
+        `drive-uploads__row--${state.kind}`,
+      )}
+    >
       <td className="drive-list-col-name py-2 min-w-0">
         <div className="drive-list-row__name flex items-center gap-2.5 min-w-0">
           <DriveFileAvatar file={file} size="sm" />
@@ -363,7 +380,11 @@ function DriveUploadStatusTag({
   detail: string;
 }) {
   const tag = (
-    <span className="drive-uploads__status" role="status">
+    <span
+      className="drive-uploads__status"
+      // Focusable so keyboard users can reach the tooltip.
+      tabIndex={detail ? 0 : undefined}
+    >
       <Tag label={label} tone={STATUS_TONE[state.kind]} dot />
     </span>
   );
