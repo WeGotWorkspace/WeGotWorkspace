@@ -11,8 +11,8 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 | id | owner / agent | skill | key paths | verify command |
 |----|---------------|-------|-----------|----------------|
-| `chunk-a-unique-email` | builder | api, security | `packages/api/app/Services/Admin/AdminUserProvisionerService.php`, `packages/api/app/Services/Settings/UserProfileService.php`, `packages/api/app/Services/Installer/InstallerSeeder.php`, `packages/api/database/migrations/wgw/`, `packages/api/openapi/openapi.json` | `cd packages/api && composer done-gate` |
-| `chunk-b-email-sign-in` | builder | api, security, apps-ui | `packages/api/app/Dav/Auth/SabrePdoBasicAndCookieAuth.php`, `packages/api/app/Services/Auth/`, `packages/api/app/Http/Controllers/Api/V1/Auth/TokenController.php`, `packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php`, `packages/apps/src/` sign-in form | `cd packages/api && composer done-gate` and `pnpm --dir packages/apps exec vitest run` |
+| `chunk-a-unique-email` | builder | api, security | `packages/api/app/Services/Admin/AdminUserProvisionerService.php`, `packages/api/app/Services/Settings/UserProfileService.php`, `packages/api/app/Services/Installer/InstallerSeeder.php`, `packages/api/database/migrations/wgw/`, a console command, an admin warning, `packages/api/openapi/openapi.json` | `cd packages/api && composer done-gate` |
+| `chunk-b-email-sign-in` | builder | api, security, apps-ui | `packages/api/app/Dav/Auth/SabrePdoBasicAndCookieAuth.php`, `packages/api/app/Services/Auth/` (resolver, `AuthTokenService`, `PasswordRecoveryService`, `LoginRateLimiter`), `packages/api/app/Services/Meet/MeetRequestAuth.php`, `packages/api/app/Http/Requests/Api/V1/AuthTokenRequest.php`, `packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php`, `packages/apps/src/` sign-in form | `cd packages/api && composer done-gate` and `pnpm --dir packages/apps exec vitest run` |
 
 ## Notes
 
