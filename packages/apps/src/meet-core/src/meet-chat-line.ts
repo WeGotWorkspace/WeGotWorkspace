@@ -1,5 +1,6 @@
 import type { MeetDcChat } from "@/lib/rtc/session/meet-data-channel";
 import {
+  meetRoomChatBody,
   meetRoomChatEchoBody,
   parseMeetChannelChatEcho,
 } from "@/meet-core/src/meet-channel-chat-echo";
@@ -148,7 +149,11 @@ export function mergeMeetRoomChatIntoChannel(
   const merged = [...channelMessages];
   for (const line of roomLines) {
     const echoed = line.channelMessageId ? byId.get(line.channelMessageId) : undefined;
-    if (echoed && line.body.trim() === meetRoomChatEchoBody(echoed.id, echoed.body)) continue;
+    const echoedRoomBody = echoed
+      ? meetRoomChatBody(echoed.body, echoed.attachments?.length ?? 0)
+      : null;
+    if (echoed && line.body.trim() === meetRoomChatEchoBody(echoed.id, echoedRoomBody ?? ""))
+      continue;
     const message = meetChatLineToChannelMessage(line, channelId);
     if (byId.has(message.id)) continue;
     byId.set(message.id, message);

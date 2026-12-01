@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { DriveFile } from "@/lib/files/drive-models";
-import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import { fetchGroupRootsFromDrive, type DocsHomeGroupRoot } from "@/docs-core/src/docs-home-drives";
 import { useAppToast } from "@/hooks/use-app-toast";
 import {
   insertDocsImageFromNodeId,
@@ -18,7 +16,6 @@ import {
 export type UseDocsImageInsertOptions = {
   editor: Editor | null;
   docApiPath: string | null;
-  operations?: DriveAPIOperations;
   enabled: boolean;
   insertErrorMessage: string;
 };
@@ -31,7 +28,6 @@ export type UseDocsImageInsertResult = {
   closePicker: () => void;
   onSelectFile: (file: DriveFile) => void;
   onUploadFiles: (files: File[]) => void;
-  groupRoots: readonly DocsHomeGroupRoot[];
   /** Spread onto the editor: the insert and replace pickers, or nothing when not allowed. */
   editorProps: { onInsertImage?: () => void; onReplaceImage?: (pos: number) => void };
 };
@@ -60,13 +56,11 @@ export function findDocsImageToReplace(editor: Editor, target: ReplaceTarget): n
 export function useDocsImageInsert({
   editor,
   docApiPath,
-  operations,
   enabled,
   insertErrorMessage,
 }: UseDocsImageInsertOptions): UseDocsImageInsertResult {
   const { showError } = useAppToast();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [groupRoots, setGroupRoots] = useState<DocsHomeGroupRoot[]>([]);
 
   // Taken by the pick or upload that starts next, so it is a ref and not state.
   const replaceTargetRef = useRef<ReplaceTarget | null>(null);
@@ -94,15 +88,6 @@ export function useDocsImageInsert({
     setPickerOpen(false);
     setReplaceTarget(null);
   }, [setReplaceTarget]);
-
-  useEffect(() => {
-    if (!pickerOpen || !operations) return;
-    const controller = new AbortController();
-    void fetchGroupRootsFromDrive(operations, { signal: controller.signal }).then((roots) => {
-      if (!controller.signal.aborted) setGroupRoots(roots);
-    });
-    return () => controller.abort();
-  }, [operations, pickerOpen]);
 
   const insertNode = useCallback(
     (nodeId: string, alt: string, target: ReplaceTarget | null) => {
@@ -194,6 +179,5 @@ export function useDocsImageInsert({
     closePicker,
     onSelectFile,
     onUploadFiles,
-    groupRoots,
   };
 }

@@ -96,6 +96,7 @@ function wireMessage(
     createdAt: new Date().toISOString(),
     reactions: [],
     mentions: [],
+    attachments: [],
     ...overrides,
   };
 }
@@ -223,6 +224,49 @@ describe("createHybridMeetChatOperations", () => {
       expect(optimistic.mentions).toEqual(mentions);
       const [row] = await listMeetChatOutbox(username);
       expect((JSON.parse(row!.payload) as MeetChatSendOutboxPayload).mentions).toEqual(mentions);
+    });
+  });
+
+  describe("images", () => {
+    const image = {
+      nodeId: "fn-0000000000000000000000000000000a",
+      name: "a.png",
+      type: "image/png" as const,
+      size: 3,
+    };
+
+    beforeEach(() => {
+      vi.mocked(sendChatMessage).mockImplementation(async (_channelId, body) =>
+        wireMessage({ id: body.id, body: body.body, attachments: [image] }),
+      );
+    });
+
+    it("sends only node ids and keeps the saved attachments", async () => {
+      const operations = createHybridMeetChatOperations(username, author);
+
+      const saved = await operations.sendMessage!("chat-general", "", { attachments: [image] });
+
+      expect(sendChatMessage).toHaveBeenCalledWith(
+        "chat-general",
+        expect.objectContaining({
+          body: "",
+          attachments: [{ nodeId: image.nodeId, name: image.name }],
+        }),
+      );
+      expect(saved.attachments).toEqual([image]);
+    });
+
+    it("keeps the attachments on a send queued offline", async () => {
+      vi.mocked(readBrowserOnline).mockReturnValue(false);
+      const operations = createHybridMeetChatOperations(username, author);
+
+      const optimistic = await operations.sendMessage!("chat-general", "caption", {
+        attachments: [image],
+      });
+
+      expect(optimistic.attachments).toEqual([image]);
+      const [row] = await listMeetChatOutbox(username);
+      expect((JSON.parse(row!.payload) as MeetChatSendOutboxPayload).attachments).toEqual([image]);
     });
   });
 

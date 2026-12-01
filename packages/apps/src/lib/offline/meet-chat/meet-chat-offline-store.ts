@@ -1,5 +1,6 @@
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type {
+  ChatAttachment,
   ChatMention,
   ChatMessage,
   ChatMessageSyncState,
@@ -69,6 +70,8 @@ export type MeetChatSendOutboxPayload = {
   parentId: string | null;
   /** Absent on rows queued before mentions were sent. */
   mentions?: ChatMention[];
+  /** Images already stored on the server (upload needs the network). */
+  attachments?: ChatAttachment[];
 };
 
 export type MeetChatEditOutboxPayload = {

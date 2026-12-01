@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
+use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
 use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
@@ -406,6 +407,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     Route::get('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'index'])
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])
+        ->where('channelId', '[A-Za-z0-9._-]+');
+    // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
+    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
         ->where('channelId', '[A-Za-z0-9._-]+');

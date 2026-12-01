@@ -1,5 +1,10 @@
+import type { DriveAPIOperations } from "@/lib/files/drive-types";
 import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
-import type { ChatAuthorPresenceMap, ChatMessageSyncState } from "@/lib/models/chat-types";
+import type {
+  ChatAttachment,
+  ChatAuthorPresenceMap,
+  ChatMessageSyncState,
+} from "@/lib/models/chat-types";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
@@ -103,6 +108,8 @@ export type ChatMessage = {
   reactions: ChatReaction[];
   mentions: ChatMention[];
   previews: ChatLinkPreview[];
+  /** Images on the message; absent or empty when it has none. */
+  attachments?: ChatAttachment[];
   threadId?: string | null;
   replyCount?: number;
   parentId?: string | null;
@@ -120,7 +127,7 @@ export type ChatMessage = {
   sendQueued?: boolean;
 };
 
-export type { ChatMessageSyncState };
+export type { ChatAttachment, ChatMessageSyncState };
 
 export type MeetDirectoryGroup = TeamOwnerOption;
 
@@ -151,8 +158,28 @@ export type MeetChatOperations = {
   sendMessage?: (
     channelId: string,
     body: string,
-    opts?: { parentId?: string | null; messageId?: string; mentions?: ChatMention[] },
+    opts?: {
+      parentId?: string | null;
+      messageId?: string;
+      mentions?: ChatMention[];
+      attachments?: ChatAttachment[];
+    },
   ) => Promise<ChatMessage>;
+  /**
+   * Stores one image for a message in this channel (needs the network). The
+   * message then attaches the answer with `sendMessage`.
+   */
+  uploadImage?: (
+    channelId: string,
+    file: File,
+    opts?: { signal?: AbortSignal },
+  ) => Promise<ChatAttachment>;
+  /**
+   * The viewer's Drive, for picking an image already there (the chat image dialog).
+   * Absent (mock tier, guests): the composer opens the computer's file chooser.
+   */
+  imageDrive?: DriveAPIOperations;
+
   /**
    * Mints the client ULID the next `sendMessage` will save under. The room
    * echo needs that id before the save starts, so it cannot be minted inside.

@@ -16,6 +16,7 @@ export function meetMeshChatMessageFromApp(message: ChatMessage): MeetMeshChatMe
     body: message.body,
     createdAt: message.createdAt,
     parentId: message.parentId ?? null,
+    ...(message.attachments?.length ? { attachments: message.attachments } : {}),
   };
 }
 
@@ -30,6 +31,7 @@ export function meetMeshChatMessageToApp(message: MeetMeshChatMessage): ChatMess
     reactions: [],
     mentions: [],
     previews: [],
+    ...(message.attachments?.length ? { attachments: message.attachments } : {}),
     parentId: message.parentId ?? null,
     threadId: message.parentId ?? null,
     replyCount: 0,

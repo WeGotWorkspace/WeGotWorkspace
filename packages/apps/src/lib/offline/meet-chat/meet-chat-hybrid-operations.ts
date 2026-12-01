@@ -1,4 +1,5 @@
 import type {
+  ChatAttachment,
   ChatMention,
   ChatMessage,
   MeetAppBootstrap,
@@ -24,8 +25,10 @@ import {
   putChatReadMarker,
   sendChatMessage,
   toggleChatReaction,
+  uploadChatImage,
   type WgwChatMessage,
 } from "@/lib/api/wgw/meet-chat";
+import { createWgwDriveOperations } from "@/lib/api/wgw/drive";
 import { fetchMeetLiveBootstrap } from "@/lib/api/wgw/meet";
 import { fetchMeetChatDirectory, type MeetChatDirectory } from "@/lib/api/wgw/meet-chat-directory";
 import { isFetchNetworkError, readBrowserOnline } from "@/lib/offline/core/browser-online";
@@ -122,6 +125,7 @@ function buildOptimisticMessage(
   parentId: string | null,
   id: string,
   mentions: ChatMention[],
+  attachments: ChatAttachment[],
 ): ChatMessage {
   return {
     id,
@@ -133,6 +137,7 @@ function buildOptimisticMessage(
     reactions: [],
     mentions,
     previews: [],
+    ...(attachments.length ? { attachments } : {}),
     parentId,
     threadId: parentId,
     replyCount: 0,
@@ -206,13 +211,22 @@ export function createHybridMeetChatOperations(
     parentId: string | null,
     messageId?: string,
     mentions: ChatMention[] = [],
+    attachments: ChatAttachment[] = [],
   ): Promise<ChatMessage> => {
     // A caller that already echoed its id keeps it; anything that is not a
     // ULID would be rejected by the create call, so mint a fresh one.
     const id = messageId && isChatMessageUlid(messageId) ? messageId : createChatMessageUlid();
     // The optimistic message keeps the UI channel id (virtual `dm:{peer}` for
     // DM sends) so the workspace applies it to the open conversation.
-    const optimistic = buildOptimisticMessage(author, channelId, body, parentId, id, mentions);
+    const optimistic = buildOptimisticMessage(
+      author,
+      channelId,
+      body,
+      parentId,
+      id,
+      mentions,
+      attachments,
+    );
     const queueSend = async (): Promise<ChatMessage> => {
       await upsertChatMessageInCache(username, optimistic, true);
       await bumpParentReplyCount(username, parentId);
@@ -222,6 +236,7 @@ export function createHybridMeetChatOperations(
         body: optimistic.body,
         parentId,
         ...(mentions.length ? { mentions } : {}),
+        ...(attachments.length ? { attachments } : {}),
       });
       notifyMeetChatCacheChanged(username);
       return { ...optimistic, syncState: "pending", sendQueued: true };
@@ -238,6 +253,9 @@ export function createHybridMeetChatOperations(
             body: optimistic.body,
             ...(parentId ? { parentId } : {}),
             ...(mentions.length ? { mentions } : {}),
+            ...(attachments.length
+              ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
+              : {}),
           }),
         ),
       );
@@ -314,7 +332,14 @@ export function createHybridMeetChatOperations(
         opts?.parentId ?? null,
         opts?.messageId,
         opts?.mentions ?? [],
+        opts?.attachments ?? [],
       ),
+    uploadImage: async (channelId, file, opts) => {
+      // DM images go into the real dm- collection: find-or-create it first.
+      const restChannelId = await resolveRestChannelId(username, channelId);
+      return uploadChatImage(restChannelId, file, opts);
+    },
+    imageDrive: createWgwDriveOperations("/"),
     reply: async (parentId, body, opts) => {
       const parent = await getCachedChatMessage(username, parentId);
       if (!parent) throw new Error(`Unknown message ${parentId}`);

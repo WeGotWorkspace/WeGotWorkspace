@@ -10,8 +10,13 @@ import {
   type MeetCallStageLayout,
 } from "@/meet-core/src/meet-call-stage-layout";
 import { mergeMeetRoomChatIntoChannel } from "@/meet-core/src/meet-chat-line";
+import { meetRoomChatBody } from "@/meet-core/src/meet-channel-chat-echo";
 import type { MeetChatColumnProps } from "@/meet-core/src/meet-chat-column";
-import type { ChatMessage } from "@/lib/models/meet-types";
+import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
+import type { ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
+import { useConnectivity } from "@/hooks/use-connectivity";
+import { chatUiLabels } from "@/chat-ui/src/chat-labels";
+import { renderMeetChatImagePicker } from "@/meet-core/src/meet-chat-image-picker";
 import type { useMeetChatSession } from "@/meet-core/src/use-meet-chat-session";
 
 export type MeetChatColumnWiring = {
@@ -39,6 +44,9 @@ export function useMeetChatColumnProps({
   onOpenThread,
   onExpandChatPanel,
   onSendThreadReply,
+  uploadImage,
+  imageDrive,
+  onNotice,
   onError,
 }: {
   chat: ReturnType<typeof useMeetChatSession>;
@@ -56,8 +64,33 @@ export function useMeetChatColumnProps({
   /** Expanded call: replying has to bring the chat rail back out. */
   onExpandChatPanel: () => void;
   onSendThreadReply?: (parentId: string, payload: ChatSendPayload) => void;
+  /** Stores a chat image for a channel; absent: the composer takes text only. */
+  uploadImage?: MeetChatOperations["uploadImage"];
+  /** The viewer's Drive: the image button opens a picker for it instead of the file chooser. */
+  imageDrive?: MeetChatOperations["imageDrive"];
+  /** Short notices for the person (files that were not images). */
+  onNotice?: (message: string) => void;
   onError: (error: unknown) => void;
 }): MeetChatColumnWiring {
+  const { online } = useConnectivity();
+  const images = useMemo<ChatComposerImagesOptions | undefined>(() => {
+    if (!uploadImage || !selectedId) return undefined;
+    return {
+      upload: (file, opts) => uploadImage(selectedId, file, opts),
+      // Images go to the server straight away; offline there is nowhere to put them.
+      disabledReason: online ? null : chatUiLabels.addImageOffline,
+      onNotice,
+      ...(imageDrive
+        ? {
+            renderPicker: renderMeetChatImagePicker({
+              drive: imageDrive,
+              currentUsername: currentUserId,
+              onNotice,
+            }),
+          }
+        : {}),
+    };
+  }, [currentUserId, imageDrive, onNotice, online, selectedId, uploadImage]);
   const sendThreadReply = useCallback(
     (parentId: string, payload: ChatSendPayload) => {
       if (onSendThreadReply) {
@@ -81,7 +114,10 @@ export function useMeetChatColumnProps({
       const send = chat.sendChannel(payload);
       void send.saved.catch(onError);
       if (callRoom?.controller.inCall) {
-        void callRoom.controller.sendChat(payload.body, send);
+        void callRoom.controller.sendChat(
+          meetRoomChatBody(payload.body, payload.attachments?.length ?? 0),
+          send,
+        );
       }
     },
     [callRoom, chat.sendChannel, onError],
@@ -161,6 +197,7 @@ export function useMeetChatColumnProps({
       onSaveEdit,
       typingNames,
       onComposerTyping: onComposerTypingForSelected,
+      images,
     },
     sendThreadReply,
     onToggleThreadReaction,

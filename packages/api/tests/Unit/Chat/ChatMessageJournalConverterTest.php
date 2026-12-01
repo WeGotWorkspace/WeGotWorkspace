@@ -150,4 +150,33 @@ final class ChatMessageJournalConverterTest extends TestCase
             'parentId' => null,
         ], new DateTimeImmutable('2026-09-04 12:34:56', new DateTimeZone('UTC')));
     }
+
+    public function test_attachments_round_trip_survive_edits_and_drop_on_tombstone(): void
+    {
+        $attachments = [
+            ['nodeId' => 'fn-0123456789abcdef0123456789abcdef', 'name' => 'Zoë; "quoted", path:x.png', 'type' => 'image/png', 'size' => 68],
+            ['nodeId' => 'fn-fedcba9876543210fedcba9876543210', 'name' => 'image.webp', 'type' => 'image/webp', 'size' => 0],
+        ];
+        $ics = $this->converter->toIcs([
+            'id' => self::ULID,
+            'body' => '',
+            'author' => 'alice',
+            'attachments' => $attachments,
+        ], new DateTimeImmutable('2026-11-30 10:00:00', new DateTimeZone('UTC')));
+
+        $this->assertStringContainsString('drive:fn-0123456789abcdef0123456789abcdef', $ics);
+        $this->assertSame($attachments, $this->converter->fromIcs($ics, self::ULID)['attachments']);
+
+        $edited = $this->converter->applyEdit($ics, 'caption', new DateTimeImmutable('2026-11-30 10:01:00', new DateTimeZone('UTC')));
+        $this->assertSame($attachments, $this->converter->fromIcs($edited, self::ULID)['attachments']);
+
+        $tombstoned = $this->converter->applyTombstone($edited, new DateTimeImmutable('2026-11-30 10:02:00', new DateTimeZone('UTC')));
+        $this->assertSame([], $this->converter->fromIcs($tombstoned, self::ULID)['attachments']);
+        $this->assertStringNotContainsString('ATTACH', $tombstoned);
+    }
+
+    public function test_message_without_attachments_reads_an_empty_list(): void
+    {
+        $this->assertSame([], $this->converter->fromIcs($this->toIcs(body: 'plain'), self::ULID)['attachments']);
+    }
 }

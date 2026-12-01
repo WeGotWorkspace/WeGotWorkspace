@@ -48,6 +48,12 @@ export const CORE_ALLOWLIST = Object.freeze([
     to: "drive-core",
     reason: "Spreadsheets are Drive files: rename and share use Drive's dialogs, as in Docs.",
   },
+  {
+    from: "meet-core",
+    to: "drive-core",
+    reason:
+      "Chat images are picked with Drive's image picker, the same dialog Docs uses to insert an image (#2495).",
+  },
   ...[
     "calendar-core",
     "docs-core",

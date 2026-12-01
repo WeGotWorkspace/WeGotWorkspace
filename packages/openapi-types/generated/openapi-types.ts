@@ -11561,6 +11561,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/channels/{channelId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store an uploaded image for a message in this channel
+         * @description Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatImageCreate"];
+                };
+            };
+            responses: {
+                /** @description Stored image */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description The server has no space left for this image. Nothing is stored. */
+                507: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15076,6 +15133,8 @@ export interface components {
             replyCount?: number;
             reactions: components["schemas"]["ChatReaction"][];
             mentions: components["schemas"]["ChatMention"][];
+            /** @description Images on this message; the body is their caption. Empty on tombstones. */
+            attachments: components["schemas"]["ChatAttachment"][];
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
@@ -15085,11 +15144,14 @@ export interface components {
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
             id: string;
+            /** @description Message text; the caption when attachments are present. May be empty only when attachments has at least one item. */
             body: string;
             /** @description Thread parent message id. */
             parentId?: string | null;
             /** @description Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored). */
             mentions?: components["schemas"]["ChatMention"][];
+            /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. */
+            attachments?: components["schemas"]["ChatAttachmentRef"][];
         };
         ChatMessagePatch: {
             /** @description Author-only body edit — bumps SEQUENCE server-side. */
@@ -16153,6 +16215,29 @@ export interface components {
             versionId?: string | null;
             /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
             contentSha256?: string | null;
+        };
+        /** @description An image stored in the channel's hidden attachment folder (ATTACH on the VJOURNAL). Every reader of the channel can read it through GET /files/content?id={nodeId}. */
+        ChatAttachment: {
+            /** @description FileNode id (fn-…) of the stored image. */
+            nodeId: components["schemas"]["JmapId"];
+            name: string;
+            /**
+             * @description Media type sniffed by the server.
+             * @enum {string}
+             */
+            type: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+            size: number;
+        };
+        ChatAttachmentRef: {
+            nodeId: components["schemas"]["JmapId"];
+            /** @description Display file name, usually the name returned by POST /chat/channels/{channelId}/images; sanitized server-side. Defaults to image.{ext}. */
+            name?: string;
+        };
+        /** @description Store a blob the caller uploaded to their own account (POST /jmap/upload/{accountId}) as an image of this channel. */
+        ChatImageCreate: {
+            blobId: components["schemas"]["JmapId"];
+            /** @description Original file name; sanitized server-side. */
+            name?: string;
         };
     };
     responses: {

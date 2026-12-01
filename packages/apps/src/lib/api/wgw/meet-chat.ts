@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api/api-error";
 import type {
+  ChatAttachment as WgwChatAttachment,
   ChatChannel as WgwChatChannel,
   ChatChannelChangesResponse,
   ChatChannelCreate,
@@ -11,7 +12,9 @@ import type {
   ChatMessageListResponse,
   ChatMessagePatch,
 } from "@wgw/openapi-types/chat-types";
+import { driveJmapSession, uploadJmapBlob } from "@/lib/api/wgw/drive-jmap";
 import type {
+  ChatAttachment,
   ChatMessage,
   MeetChannel,
   MeetChannelKind,
@@ -152,10 +155,17 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
       displayName: mention.displayName,
     })),
     previews: [],
+    ...(row.attachments?.length
+      ? { attachments: row.attachments.map(chatAttachmentFromWire) }
+      : {}),
     parentId: row.parentId ?? null,
     threadId: row.parentId ?? null,
     ...(row.replyCount !== undefined ? { replyCount: row.replyCount } : {}),
   };
+}
+
+export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
+  return { nodeId: row.nodeId, name: row.name, type: row.type, size: row.size };
 }
 
 // --- channels ------------------------------------------------------------------------------------
@@ -281,6 +291,32 @@ export async function sendChatMessage(
     body,
     opts,
   )) as WgwChatMessage;
+}
+
+/**
+ * Store one image for a message in this channel: the bytes go up as a blob of
+ * the caller's own account, then the server copies them into the channel's
+ * hidden attachment folder, where every reader of the channel can read them.
+ */
+export async function uploadChatImage(
+  channelId: string,
+  file: File,
+  opts?: MeetChatRequestOpts,
+): Promise<ChatAttachment> {
+  const session = await driveJmapSession();
+  const blobId = await uploadJmapBlob(
+    session,
+    file,
+    file.type || "application/octet-stream",
+    opts?.signal,
+  );
+  const row = (await requestChatJson(
+    `/chat/channels/${encodeURIComponent(channelId)}/images`,
+    "POST",
+    { blobId, ...(file.name ? { name: file.name } : {}) },
+    opts,
+  )) as WgwChatAttachment;
+  return chatAttachmentFromWire(row);
 }
 
 export async function patchChatMessage(
