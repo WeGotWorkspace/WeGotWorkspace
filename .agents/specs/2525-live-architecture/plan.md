@@ -12,7 +12,7 @@ Draws from the Epic #2284 traffic budget (the doorbell is the only free-running 
 
 ## Non-goals
 
-See spec.md Non-goals. In short: no long-lived connection, no ACL change, no Drive engine, no cadence numbers (that is #2523), no mentions design choice.
+See spec.md Non-goals. In short: no long-lived connection, no ACL change, no Drive engine, no cadence numbers (that is the cadence spec #2528, issue #2523), no mentions design choice.
 
 ## What exists
 
