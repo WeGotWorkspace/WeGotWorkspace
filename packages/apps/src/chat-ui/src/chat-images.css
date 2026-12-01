@@ -183,6 +183,11 @@
  * screen so Close and the count sit in its corners, never on the picture. */
 .chat-image-viewer.ui-modal-surface.ui-modal-surface--center {
   @apply p-0;
+  /* The backdrop is near-black in both themes: the outline buttons go light on it. */
+  --button-outline-color: white;
+  --button-outline-hover-color: white;
+  --button-outline-border-color: color-mix(in oklab, white 40%, transparent);
+  --button-hover-background: color-mix(in oklab, white 18%, transparent);
   --modal-inset: 0;
   width: 100svw;
   max-width: 100svw;
@@ -200,23 +205,11 @@
   background-color: color-mix(in oklab, white 18%, transparent);
 }
 
-/* The backdrop is always near-black: a light disc with a white icon stands out on it. */
+/* Close sits in the screen corner, not on the picture. */
 .chat-image-viewer > .dialog-close-button {
-  @apply z-10 size-10 rounded-full;
+  @apply z-10;
   inset-block-start: 1rem;
   inset-inline-end: 1rem;
-  border: 0;
-  color: white;
-  background-color: color-mix(in oklab, white 18%, transparent);
-}
-
-.chat-image-viewer > .dialog-close-button:hover {
-  color: white;
-  background-color: color-mix(in oklab, white 32%, transparent);
-}
-
-.chat-image-viewer > .dialog-close-button svg {
-  @apply size-5;
 }
 
 .chat-image-viewer__stage {
@@ -240,17 +233,9 @@
   background-color: color-mix(in oklab, black 60%, transparent);
 }
 
-/* Prev/next ride on the picture's edges, styled like Close. */
+/* Prev/next ride on the picture's edges. Shape and size stay the canonical IconButton's. */
 .chat-image-viewer__nav {
-  @apply absolute top-1/2 size-10 -translate-y-1/2 rounded-full;
-  border: 0;
-  color: white;
-  background-color: color-mix(in oklab, white 18%, transparent);
-}
-
-.chat-image-viewer__nav:hover {
-  color: white;
-  background-color: color-mix(in oklab, white 32%, transparent);
+  @apply absolute top-1/2 -translate-y-1/2;
 }
 
 .chat-image-viewer__nav--prev {

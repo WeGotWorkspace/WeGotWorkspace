@@ -202,6 +202,30 @@ final class LinkPreviewImageStoreTest extends WgwDatabaseTestCase
         Storage::disk('wgw_data')->assertMissing(LinkPreviewImage::storageKey(hash('sha256', $stale)));
     }
 
+    public function test_prune_removes_every_stale_image_across_more_than_one_chunk(): void
+    {
+        Carbon::setTestNow('2026-07-01 00:00:00');
+        $ids = [];
+        for ($i = 0; $i < 450; $i++) {
+            $id = hash('sha256', 'stale-'.$i);
+            $ids[] = $id;
+            LinkPreviewImage::query()->create([
+                'id' => $id,
+                'bytes' => 10,
+                'mime' => 'image/png',
+                'width' => 64,
+                'height' => 64,
+                // Last-used order deliberately unrelated to id order.
+                'last_used_at' => Carbon::parse('2026-01-01 00:00:00')->addSeconds(($i * 7919) % 450),
+            ]);
+        }
+        $fresh = hash('sha256', 'fresh');
+        LinkPreviewImage::query()->create(['id' => $fresh, 'bytes' => 10, 'mime' => 'image/png', 'width' => 64, 'height' => 64, 'last_used_at' => now()]);
+
+        $this->assertSame(450, $this->store(10_000)->prune(LinkPreviewImageStore::PRUNE_AFTER_DAYS));
+        $this->assertSame([$fresh], LinkPreviewImage::query()->pluck('id')->all());
+    }
+
     private function store(int $cap): LinkPreviewImageStore
     {
         return new LinkPreviewImageStore($this->app->make(WgwStorage::class), $cap);
