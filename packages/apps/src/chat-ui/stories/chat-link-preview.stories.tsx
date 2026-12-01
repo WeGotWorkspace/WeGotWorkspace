@@ -22,7 +22,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Internal cards wrap FilePreview / DocsFilePreview. External cards (#2492) show the site icon and real domain, the title, one line of description and the page image; icon and image come from our own origin. In the composer the card has a remove button.",
+          "Internal cards wrap FilePreview / DocsFilePreview. External cards (#2492) show the real domain (the site icon sits on the inline link, not here), the title, one line of description and the page image; icon and image come from our own origin. In the composer the card has a remove button.",
       },
     },
   },
