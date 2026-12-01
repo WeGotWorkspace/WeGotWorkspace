@@ -41,8 +41,10 @@ use App\Support\PublicAppUrl;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -437,13 +439,13 @@ Artisan::command('wgw:e2e-link-preview {username} {url}', function (DevSeedGuard
     $url = trim((string) $this->argument('url'));
     $host = (string) parse_url($url, PHP_URL_HOST);
     $preview = [
-        'id' => (string) Illuminate\Support\Str::ulid(),
+        'id' => (string) Str::ulid(),
         'url' => $url,
         'title' => 'E2E preview title',
         'description' => 'Seeded without an outside fetch.',
         'siteName' => $host,
     ];
-    Illuminate\Support\Facades\Cache::put(
+    Cache::put(
         LinkPreviewService::issuedKey($username, $preview['id']),
         $preview,
         LinkPreviewService::ISSUED_TTL_SECONDS,
