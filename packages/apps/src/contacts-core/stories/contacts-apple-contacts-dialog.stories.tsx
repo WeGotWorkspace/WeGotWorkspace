@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import {
   ContactsAddressBookDialog,
   contactsAddressBookDialogLabelsFrom,
@@ -59,6 +59,7 @@ function Harness({ twoFactorOn = false, offline = false, existing = "none" }: Ha
       serverUrl: "https://work.example.com",
       readTwoFactorOn: async () => twoFactorOn,
       listAppPasswords: existing === "loading" ? () => new Promise(() => {}) : passwords.list,
+      revokeAppPassword: passwords.revoke,
       createAppPassword: offline
         ? async () => {
             throw new TypeError("Failed to fetch");
@@ -128,6 +129,60 @@ export const RowStatusOffForAllOwners: Story = {
   play: async () => {
     await expect(await screen.findByText(L.appleContactsStatusOff)).toBeTruthy();
     await expect(screen.getByRole("button", { name: L.appleContactsButton })).toBeTruthy();
+  },
+};
+
+async function openFromOn() {
+  await screen.findByText(L.appleContactsStatusOn);
+  await userEvent.click(screen.getByRole("button", { name: L.appleContactsButton }));
+}
+
+/** On: the dialog opens on the account, the password masked, with the Regenerate icon button. */
+export const CredentialsMasked: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "serving" },
+  play: async () => {
+    await openFromOn();
+    await expect(
+      await screen.findByRole("button", { name: L.appleContactsRegenerateLabel }),
+    ).toBeTruthy();
+    await expect(
+      (screen.getByLabelText(L.appleContactsAppPasswordLabel) as HTMLInputElement).value,
+    ).toBe("••••••••••••••••");
+  },
+};
+
+/** Regenerate asks first: the old password stops working. */
+export const RegenerateConfirm: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "serving" },
+  play: async () => {
+    await openFromOn();
+    await userEvent.click(
+      await screen.findByRole("button", { name: L.appleContactsRegenerateLabel }),
+    );
+    await expect(await screen.findByText(L.appleContactsRegenerateTitle)).toBeTruthy();
+    await expect(screen.getByText(L.appleContactsRegenerateDescription)).toBeTruthy();
+  },
+};
+
+/** After confirming and giving the account password: the new password, shown once. */
+export const AfterRegenerate: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "serving" },
+  play: async () => {
+    await openFromOn();
+    await userEvent.click(
+      await screen.findByRole("button", { name: L.appleContactsRegenerateLabel }),
+    );
+    const confirm = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: L.appleContactsRegenerate }));
+    await typePasswordAndCreate(MOCK_ACCOUNT_PASSWORD);
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText(L.appleContactsAppPasswordLabel) as HTMLInputElement).value,
+      ).toMatch(/^[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}$/),
+    );
   },
 };
 

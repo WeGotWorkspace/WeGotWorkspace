@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  appleContactsOwnPasswordIds,
   appPasswordServesBook,
   type ContactsAppleContactsSource,
 } from "@/contacts-core/src/contacts-apple-contacts";
@@ -12,14 +13,17 @@ import {
 export function useAppleContactsStatus(
   bookId: string,
   source: ContactsAppleContactsSource,
-): { on: boolean | null; refresh: () => void } {
+): { on: boolean | null; ownIds: number[]; refresh: () => void } {
   const [on, setOn] = useState<boolean | null>(null);
+  const [ownIds, setOwnIds] = useState<number[]>([]);
   const request = useRef(0);
   const refresh = useCallback(() => {
     const mine = ++request.current;
     source.listAppPasswords().then(
       (rows) => {
-        if (mine === request.current) setOn(rows.some((row) => appPasswordServesBook(row, bookId)));
+        if (mine !== request.current) return;
+        setOn(rows.some((row) => appPasswordServesBook(row, bookId)));
+        setOwnIds(appleContactsOwnPasswordIds(rows, bookId));
       },
       () => {
         if (mine === request.current) setOn(null);
@@ -32,5 +36,5 @@ export function useAppleContactsStatus(
       request.current++;
     };
   }, [refresh]);
-  return { on, refresh };
+  return { on, ownIds, refresh };
 }

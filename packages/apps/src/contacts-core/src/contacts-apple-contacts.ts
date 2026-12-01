@@ -27,6 +27,8 @@ export type ContactsAppleContactsSource = {
   createAppPassword: (input: AppPasswordCreateInput) => Promise<AppPasswordCreated>;
   /** The active app passwords (`GET /settings/app-passwords`): what the status tag reads. */
   listAppPasswords: () => Promise<AppPassword[]>;
+  /** `DELETE /settings/app-passwords/{id}`: a regenerated password replaces the old one. */
+  revokeAppPassword: (id: number) => Promise<void>;
   /** Whether two-factor sign-in is on (`GET /me`): asks for a code instead of the password. */
   readTwoFactorOn: () => Promise<boolean>;
 };
@@ -58,6 +60,25 @@ export function appPasswordServesBook(
     (apps === null || apps.includes("contacts")) &&
     owner === appleContactsOwner(bookId)
   );
+}
+
+/**
+ * The passwords this dialog makes for a book: Contacts alone, for exactly its owner. A
+ * regenerated password replaces these; passwords of other shapes (other apps, other owners,
+ * every owner) are never revoked by it.
+ */
+export function appleContactsOwnPasswordIds(
+  passwords: readonly Pick<AppPassword, "id" | "scope">[],
+  bookId: string,
+): number[] {
+  return passwords
+    .filter(
+      ({ scope }) =>
+        scope.apps?.length === 1 &&
+        scope.apps[0] === "contacts" &&
+        scope.owner === appleContactsOwner(bookId),
+    )
+    .map(({ id }) => id);
 }
 
 /** `Design contacts`, cut to the length the server stores. */

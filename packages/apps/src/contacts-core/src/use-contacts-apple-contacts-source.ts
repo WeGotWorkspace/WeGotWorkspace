@@ -37,6 +37,7 @@ export function useContactsAppleContactsSource(
       serverUrl: window.location.origin,
       createAppPassword: passwords.create,
       listAppPasswords: passwords.list,
+      revokeAppPassword: passwords.revoke,
       readTwoFactorOn: async () => (await twoFactor.state()).enabled,
     };
   }, [username]);

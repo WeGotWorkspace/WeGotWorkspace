@@ -190,6 +190,12 @@ export type ContactsUILabels = {
   appleContactsCopy: (what: string) => string;
   appleContactsCopied: (what: string) => string;
   appleContactsCopyFailed: string;
+  appleContactsMaskedDescription: string;
+  appleContactsRegenerate: string;
+  appleContactsRegenerateLabel: string;
+  appleContactsRegenerateTitle: string;
+  appleContactsRegenerateDescription: string;
+  appleContactsRevokeFailed: string;
   appleContactsStepsTitle: string;
   appleContactsStep1: string;
   appleContactsStep2: string;
@@ -388,6 +394,14 @@ export const defaultContactsLabels: ContactsUILabels = {
   appleContactsCopy: (what) => `Copy ${what.toLowerCase()}`,
   appleContactsCopied: (what) => `${what} copied`,
   appleContactsCopyFailed: "Could not copy. Select the text and copy it yourself.",
+  appleContactsMaskedDescription:
+    "The password is shown only when it is made. Regenerate it to get a new one.",
+  appleContactsRegenerate: "Regenerate",
+  appleContactsRegenerateLabel: "Regenerate password",
+  appleContactsRegenerateTitle: "Regenerate password?",
+  appleContactsRegenerateDescription:
+    "The current password stops working. Enter the new one in Apple Contacts.",
+  appleContactsRevokeFailed: "The new password works, but the old one could not be revoked.",
   appleContactsStepsTitle: "On your Mac",
   appleContactsStep1:
     "Open System Settings → Internet Accounts → Add Account → Add Other Account → CardDAV account.",

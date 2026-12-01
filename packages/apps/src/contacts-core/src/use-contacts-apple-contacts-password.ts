@@ -22,6 +22,8 @@ export type ContactsAppleContactsPassword = {
   busy: boolean;
   /** The plaintext password while step 2 shows it; null before. */
   created: string | null;
+  /** The new password works, but an old one could not be revoked. */
+  revokeFailed: boolean;
   submit: () => Promise<void>;
 };
 
@@ -34,12 +36,15 @@ export function useContactsAppleContactsPassword(
   book: { id: string; name: string },
   source: ContactsAppleContactsSource,
   labels: ContactsAppleContactsPasswordLabels,
+  /** Passwords the new one replaces: revoked after it was made, never before. */
+  replaceIds: readonly number[] = [],
 ): ContactsAppleContactsPassword {
   const [asksCode, setAsksCode] = useState<boolean | null>(null);
   const [secret, setSecretState] = useState("");
   const [failure, setFailure] = useState<AppleContactsFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
+  const [revokeFailed, setRevokeFailed] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -86,6 +91,11 @@ export function useContactsAppleContactsPassword(
       setSecretState("");
       setFailure(null);
       setCreated(result.password);
+      try {
+        for (const id of replaceIds) await source.revokeAppPassword(id);
+      } catch {
+        setRevokeFailed(true);
+      }
     } catch (error) {
       setFailure(appleContactsFailure(error, twoFactorOn, labels));
     } finally {
@@ -93,5 +103,5 @@ export function useContactsAppleContactsPassword(
     }
   };
 
-  return { asksCode, secret, setSecret, failure, busy, created, submit };
+  return { asksCode, secret, setSecret, failure, busy, created, revokeFailed, submit };
 }

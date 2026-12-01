@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ContactsAddressBookDialog,
@@ -18,6 +18,7 @@ function source(overrides: Partial<ContactsAppleContactsSource> = {}): ContactsA
     serverUrl: "https://work.example",
     readTwoFactorOn: vi.fn().mockResolvedValue(false),
     listAppPasswords: vi.fn().mockResolvedValue([]),
+    revokeAppPassword: vi.fn().mockResolvedValue(undefined),
     createAppPassword: vi.fn().mockResolvedValue({
       password: "abcdefghijklmnop",
       appPassword: { id: 1 },
@@ -40,8 +41,8 @@ function renderDialog(bookId: string, appleContacts?: ContactsAppleContactsSourc
 }
 
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-const row = (scope: AppPassword["scope"], available = true): AppPassword => ({
-  id: 1,
+const row = (scope: AppPassword["scope"], available = true, id = 1): AppPassword => ({
+  id,
   name: "Design contacts",
   createdAt: "2026-12-01T00:00:00Z",
   lastUsedAt: null,
@@ -49,6 +50,15 @@ const row = (scope: AppPassword["scope"], available = true): AppPassword => ({
   scope,
   available,
 });
+
+const OWN = {
+  apps: ["contacts"],
+  owner: "group-design",
+  ownerName: "Design",
+} as AppPassword["scope"];
+const serving = (rows: AppPassword[] = [row(OWN, true, 7)]) => vi.fn().mockResolvedValue(rows);
+const regenerateButton = () =>
+  screen.findByRole("button", { name: labels.appleContactsRegenerateLabel });
 
 const button = () => screen.queryByRole("button", { name: labels.appleContactsButton });
 
@@ -126,15 +136,21 @@ describe("Add to Apple Contacts", () => {
     expect(await screen.findByText(labels.appleContactsStatusOff)).toBeTruthy();
     expect(button()).not.toBeNull();
     cleanup();
-    const listAppPasswords = vi
-      .fn()
-      .mockResolvedValue([row({ apps: ["contacts"], owner: "group-design", ownerName: "Design" })]);
-    renderDialog("group-design", source({ listAppPasswords }));
+    renderDialog("group-design", source({ listAppPasswords: serving() }));
     expect(await screen.findByText(labels.appleContactsStatusOn)).toBeTruthy();
     expect(button()).not.toBeNull();
-    // The dialog opens again from On, to make one more password.
-    fireEvent.click(button()!);
-    expect(await screen.findByLabelText(labels.appleContactsPasswordLabel)).toBeTruthy();
+  });
+
+  it("stays Off for passwords that do not name this book's owner", async () => {
+    const rows = [
+      row({ apps: ["contacts"], owner: null, ownerName: null }),
+      row({ apps: null, owner: null, ownerName: null }),
+      row({ apps: ["contacts"], owner: "group-sales", ownerName: "Sales" }),
+      row({ apps: ["calendar"], owner: "group-design", ownerName: "Design" }),
+      row(OWN, false),
+    ];
+    renderDialog("group-design", source({ listAppPasswords: serving(rows) }));
+    expect(await screen.findByText(labels.appleContactsStatusOff)).toBeTruthy();
   });
 
   it("shows an On tag when an active app password serves the book", async () => {
@@ -170,5 +186,120 @@ describe("Add to Apple Contacts", () => {
     expect(await screen.findByText(labels.appleContactsStatusOn)).toBeTruthy();
     expect(button()).not.toBeNull();
     expect(listAppPasswords).toHaveBeenCalledTimes(2);
+  });
+
+  describe("with a password for the book already", () => {
+    async function openOn(src: ContactsAppleContactsSource) {
+      renderDialog("group-design", src);
+      await screen.findByText(labels.appleContactsStatusOn);
+      fireEvent.click(button()!);
+    }
+    const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+    it("opens on the account with the password masked and asks for nothing", async () => {
+      await openOn(source({ listAppPasswords: serving() }));
+      await regenerateButton();
+      expect(field(labels.appleContactsAppPasswordLabel)).toBe("••••••••••••••••");
+      expect(field(labels.appleContactsServerLabel)).toBe("https://work.example");
+      expect(screen.queryByLabelText(labels.appleContactsPasswordLabel)).toBeNull();
+    });
+
+    it("does nothing when the Regenerate confirm is cancelled", async () => {
+      const src = source({ listAppPasswords: serving() });
+      await openOn(src);
+      fireEvent.click(await regenerateButton());
+      expect(await screen.findByText(labels.appleContactsRegenerateTitle)).toBeTruthy();
+      const confirm = screen.getByRole("alertdialog");
+      fireEvent.click(within(confirm).getByRole("button", { name: labels.cancel }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(src.createAppPassword).not.toHaveBeenCalled();
+      expect(src.revokeAppPassword).not.toHaveBeenCalled();
+      expect(await regenerateButton()).toBeTruthy();
+    });
+
+    async function regenerate(src: ContactsAppleContactsSource) {
+      await openOn(src);
+      fireEvent.click(await regenerateButton());
+      const confirm = await screen.findByRole("alertdialog");
+      fireEvent.click(
+        within(confirm).getByRole("button", { name: labels.appleContactsRegenerate }),
+      );
+      // Now the account password is asked for, then a new password is made.
+      fireEvent.change(await screen.findByLabelText(labels.appleContactsPasswordLabel), {
+        target: { value: "hunter2" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: labels.appleContactsCreate }));
+    }
+
+    it("asks for the password, creates the new one, then revokes only this shape", async () => {
+      const calls: string[] = [];
+      const rows = [
+        row(OWN, true, 7),
+        row(OWN, true, 8),
+        // Other shapes stay: every owner, another Team, other apps, more apps.
+        row({ apps: ["contacts"], owner: null, ownerName: null }, true, 9),
+        row({ apps: ["contacts"], owner: "group-sales", ownerName: "Sales" }, true, 10),
+        row({ apps: ["calendar"], owner: "group-design", ownerName: "Design" }, true, 11),
+        row(
+          { apps: ["contacts", "calendar"], owner: "group-design", ownerName: "Design" },
+          true,
+          12,
+        ),
+      ];
+      const src = source({
+        listAppPasswords: serving(rows),
+        createAppPassword: vi.fn().mockImplementation(async () => {
+          calls.push("create");
+          return { password: "abcdefghijklmnop", appPassword: { id: 20 } };
+        }),
+        revokeAppPassword: vi.fn().mockImplementation(async (id: number) => {
+          calls.push(`revoke ${id}`);
+        }),
+      });
+      await regenerate(src);
+      await waitFor(() =>
+        expect(field(labels.appleContactsAppPasswordLabel)).toBe("abcd efgh ijkl mnop"),
+      );
+      expect(calls).toEqual(["create", "revoke 7", "revoke 8"]);
+      expect(src.createAppPassword).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Design contacts",
+          scope: { apps: ["contacts"], owner: "group-design" },
+        }),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("does not revoke anything when making the new password fails", async () => {
+      const src = source({
+        listAppPasswords: serving(),
+        createAppPassword: vi
+          .fn()
+          .mockRejectedValue(new WgwRequestError("no", 403, "current_password_invalid")),
+      });
+      await regenerate(src);
+      expect(await screen.findByText(labels.appleContactsWrongPassword)).toBeTruthy();
+      expect(src.revokeAppPassword).not.toHaveBeenCalled();
+    });
+
+    it("says the new password works when the old one could not be revoked", async () => {
+      const src = source({
+        listAppPasswords: serving(),
+        revokeAppPassword: vi.fn().mockRejectedValue(new Error("down")),
+      });
+      await regenerate(src);
+      expect(await screen.findByText(labels.appleContactsRevokeFailed)).toBeTruthy();
+      expect(field(labels.appleContactsAppPasswordLabel)).toBe("abcd efgh ijkl mnop");
+    });
+
+    it("falls back to the first-time flow while the list is not loaded", async () => {
+      renderDialog(
+        "group-design",
+        source({ listAppPasswords: vi.fn().mockReturnValue(new Promise(() => {})) }),
+      );
+      fireEvent.click(button()!);
+      expect(await screen.findByLabelText(labels.appleContactsPasswordLabel)).toBeTruthy();
+      expect(screen.queryByLabelText(labels.appleContactsRegenerateLabel)).toBeNull();
+    });
   });
 });

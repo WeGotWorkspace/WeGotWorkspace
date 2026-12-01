@@ -13,6 +13,7 @@ function source(overrides: Partial<ContactsAppleContactsSource> = {}): ContactsA
     serverUrl: "https://work.example",
     readTwoFactorOn: vi.fn().mockResolvedValue(false),
     listAppPasswords: vi.fn().mockResolvedValue([]),
+    revokeAppPassword: vi.fn().mockResolvedValue(undefined),
     createAppPassword: vi.fn().mockResolvedValue({
       password: "abcdefghijklmnop",
       appPassword: { id: 1 },

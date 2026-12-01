@@ -1,10 +1,5 @@
-import { useId, useState, type FormEvent } from "react";
-import { Copy } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/button/src/button";
-import { IconButton } from "@/button/src/icon-button";
-import { useAppToast } from "@/hooks/use-app-toast";
-import { formatAppPassword } from "@/lib/api/wgw/app-passwords";
-import { copyShareText } from "@/share-ui/share-path-utils";
 import { Tag } from "@/tag/src/tag";
 import { TwoFactorCodeField } from "@/two-factor-ui/src/two-factor-fields";
 import {
@@ -15,6 +10,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/ui/alert-dialog";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import type { ContactsAppleContactsSource } from "@/contacts-core/src/contacts-apple-contacts";
@@ -23,6 +28,7 @@ import {
   useContactsAppleContactsPassword,
   type ContactsAppleContactsPasswordLabels,
 } from "@/contacts-core/src/use-contacts-apple-contacts-password";
+import { CreatedAccount, MaskedAccount } from "@/contacts-core/src/contacts-apple-contacts-account";
 import { useAppleContactsStatus } from "@/contacts-core/src/use-contacts-apple-contacts-status";
 import "@/contacts-core/src/contacts-apple-contacts.css";
 
@@ -46,6 +52,12 @@ export type ContactsAppleContactsLabels = ContactsAppleContactsPasswordLabels &
     | "appleContactsCopy"
     | "appleContactsCopied"
     | "appleContactsCopyFailed"
+    | "appleContactsMaskedDescription"
+    | "appleContactsRegenerate"
+    | "appleContactsRegenerateLabel"
+    | "appleContactsRegenerateTitle"
+    | "appleContactsRegenerateDescription"
+    | "appleContactsRevokeFailed"
     | "appleContactsStepsTitle"
     | "appleContactsStep1"
     | "appleContactsStep2"
@@ -83,6 +95,12 @@ export function contactsAppleContactsLabelsFrom(
     appleContactsCopy: labels.appleContactsCopy,
     appleContactsCopied: labels.appleContactsCopied,
     appleContactsCopyFailed: labels.appleContactsCopyFailed,
+    appleContactsMaskedDescription: labels.appleContactsMaskedDescription,
+    appleContactsRegenerate: labels.appleContactsRegenerate,
+    appleContactsRegenerateLabel: labels.appleContactsRegenerateLabel,
+    appleContactsRegenerateTitle: labels.appleContactsRegenerateTitle,
+    appleContactsRegenerateDescription: labels.appleContactsRegenerateDescription,
+    appleContactsRevokeFailed: labels.appleContactsRevokeFailed,
     appleContactsStepsTitle: labels.appleContactsStepsTitle,
     appleContactsStep1: labels.appleContactsStep1,
     appleContactsStep2: labels.appleContactsStep2,
@@ -107,7 +125,7 @@ export function ContactsAppleContactsSection({
   contentClassName,
 }: SectionProps) {
   const [open, setOpen] = useState(false);
-  const { on, refresh } = useAppleContactsStatus(book.id, source);
+  const { on, ownIds, refresh } = useAppleContactsStatus(book.id, source);
   // A password may have been made: read the list again when the setup dialog closes.
   const close = () => {
     setOpen(false);
@@ -136,7 +154,15 @@ export function ContactsAppleContactsSection({
       </FieldLabelRow>
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent className={contentClassName}>
-          <AppleContactsBody book={book} source={source} labels={labels} onClose={close} />
+          <AppleContactsBody
+            book={book}
+            source={source}
+            labels={labels}
+            onClose={close}
+            // Opened while a password exists: show the account first; unknown counts as none.
+            startMasked={on === true}
+            ownIds={ownIds}
+          />
         </DialogContent>
       </Dialog>
     </div>
@@ -149,16 +175,67 @@ function AppleContactsBody({
   source,
   labels,
   onClose,
-}: SectionProps & { onClose: () => void }) {
-  const password = useContactsAppleContactsPassword(book, source, labels);
+  startMasked,
+  ownIds,
+}: SectionProps & { onClose: () => void; startMasked: boolean; ownIds: readonly number[] }) {
+  const [masked, setMasked] = useState(startMasked);
+  const [confirming, setConfirming] = useState(false);
+  // Regenerating replaces the passwords this dialog made, once the new one exists.
+  const [replacing, setReplacing] = useState(false);
+  const proceed = useRef(false);
+  const password = useContactsAppleContactsPassword(book, source, labels, replacing ? ownIds : []);
   if (password.created !== null) {
     return (
       <CreatedAccount
         password={password.created}
+        revokeFailed={password.revokeFailed}
         source={source}
         labels={labels}
         onDone={onClose}
       />
+    );
+  }
+  if (masked) {
+    return (
+      <>
+        <MaskedAccount
+          source={source}
+          labels={labels}
+          onDone={onClose}
+          onRegenerate={() => setConfirming(true)}
+        />
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent
+            onCloseAutoFocus={(event) => {
+              // Confirmed: the password form takes over once the confirm has closed, so its
+              // field can take focus.
+              if (!proceed.current) return;
+              proceed.current = false;
+              event.preventDefault();
+              setReplacing(true);
+              setMasked(false);
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{labels.appleContactsRegenerateTitle}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {labels.appleContactsRegenerateDescription}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  proceed.current = true;
+                  setConfirming(false);
+                }}
+              >
+                {labels.appleContactsRegenerate}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </>
     );
   }
   const { failure, busy, secret } = password;
@@ -245,91 +322,6 @@ function PasswordField({
             {error}
           </p>
         ) : null}
-      </div>
-    </FieldLabelRow>
-  );
-}
-
-/** Step 2: the three values for the new account, shown once, and what to do with them. */
-function CreatedAccount({
-  password,
-  source,
-  labels,
-  onDone,
-}: {
-  password: string;
-  source: ContactsAppleContactsSource;
-  labels: ContactsAppleContactsLabels;
-  onDone: () => void;
-}) {
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{labels.appleContactsDoneTitle}</DialogTitle>
-        <DialogDescription>{labels.appleContactsDoneDescription}</DialogDescription>
-      </DialogHeader>
-      <CopyRow
-        label={labels.appleContactsServerLabel}
-        shown={source.serverUrl}
-        copyText={source.serverUrl}
-        labels={labels}
-      />
-      <CopyRow
-        label={labels.appleContactsUsernameLabel}
-        shown={source.username}
-        copyText={source.username}
-        labels={labels}
-      />
-      <CopyRow
-        label={labels.appleContactsAppPasswordLabel}
-        shown={formatAppPassword(password)}
-        copyText={password}
-        labels={labels}
-      />
-      <p className="contacts-apple-contacts__steps-title">{labels.appleContactsStepsTitle}</p>
-      <ol className="contacts-apple-contacts__steps">
-        <li>{labels.appleContactsStep1}</li>
-        <li>{labels.appleContactsStep2}</li>
-        <li>{labels.appleContactsStep3}</li>
-      </ol>
-      <DialogFooter>
-        <Button type="button" variant="primary" onClick={onDone}>
-          {labels.addressBookDialogDone}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-function CopyRow({
-  label,
-  shown,
-  copyText,
-  labels,
-}: {
-  label: string;
-  shown: string;
-  copyText: string;
-  labels: ContactsAppleContactsLabels;
-}) {
-  const id = useId();
-  const { showSuccess, showError } = useAppToast();
-  const copy = async () => {
-    if (await copyShareText(copyText)) showSuccess(labels.appleContactsCopied(label));
-    else showError(labels.appleContactsCopyFailed);
-  };
-  return (
-    <FieldLabelRow layout="inline" fill label={label} htmlFor={id}>
-      <div className="two-factor-secret">
-        <Input id={id} value={shown} readOnly onFocus={(event) => event.currentTarget.select()} />
-        <IconButton
-          type="button"
-          variant="outline"
-          size="md"
-          icon={<Copy aria-hidden />}
-          label={labels.appleContactsCopy(label)}
-          onClick={() => void copy()}
-        />
       </div>
     </FieldLabelRow>
   );
