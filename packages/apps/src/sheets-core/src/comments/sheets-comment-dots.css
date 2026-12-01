@@ -1,0 +1,22 @@
+@import "../../../styles.css" reference;
+
+/* A zero-size host over the paper; the dots and the fade sit absolutely inside it. */
+.sheets-comment-dots {
+  @apply pointer-events-none absolute inset-0 z-10;
+}
+
+/* The sheet fades out toward the right edge when it runs on past it, under the dots. */
+.sheets-comment-dots__fade {
+  @apply pointer-events-none absolute w-14 -translate-x-full;
+  background: linear-gradient(to right, transparent, var(--sheets-surface, var(--sx-bg)));
+}
+
+.sheets-comment-dots .docs-collab-review-markers__dot {
+  @apply pointer-events-auto;
+}
+
+@media print {
+  .sheets-comment-dots {
+    display: none;
+  }
+}

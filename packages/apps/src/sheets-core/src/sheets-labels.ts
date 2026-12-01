@@ -17,6 +17,7 @@ export const sheetsLabels = {
   commentsFilterAria: "Comment status",
   commentOnCell: (cell: string) => `Comment on ${cell}`,
   commentReadOnly: "You can view comments, not add them",
+  openComment: "Open comment",
   sheetsSection: "Sheets",
   spreadsheetSection: "Definitions",
   addSheet: "Add sheet",
@@ -214,6 +215,7 @@ export const sheetsLabels = {
   // Footer
   rowsTag: (count: number) => `${count.toLocaleString()} rows`,
   columnsTag: (count: number) => `${count} columns`,
+  sizeMenu: (current: string) => `${current}, choose what to count`,
   aggregateName: {
     sum: "Sum",
     average: "Average",

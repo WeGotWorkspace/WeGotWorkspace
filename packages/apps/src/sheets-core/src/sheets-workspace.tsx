@@ -39,6 +39,7 @@ import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
+import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
 import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -85,6 +86,8 @@ import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
 import { anchorAt, cellLabel } from "@/sheets-core/src/comments/cell-comments";
+import { useSheetsCommentActivation } from "@/sheets-core/src/comments/use-sheets-comment-activation";
+import { SheetsCommentDots } from "@/sheets-core/src/comments/sheets-comment-dots";
 import { SheetsCommentsPanel } from "@/sheets-core/src/comments/sheets-comments-panel";
 import {
   cellKey,
@@ -259,18 +262,12 @@ export function SheetsWorkspace({
   }, [openShortcuts]);
 
   const commentCells = useSheetsCommentCells(doc, book, version, comments);
-  const draftId = commentCells.draft?.id ?? null;
-  // A new comment's card is the active one.
-  useEffect(() => {
-    if (draftId) setActiveThreadId(draftId);
-  }, [draftId]);
-  // Stepping onto a commented cell lights its card.
-  const activeCellThread = commentCells.openAt.get(
+  const { activeCellThread, openThread } = useSheetsCommentActivation(
+    commentCells,
     cellKey(activeId, selection.active.r, selection.active.c),
+    setActiveThreadId,
+    () => setCommentsOpen(true),
   );
-  useEffect(() => {
-    if (activeCellThread) setActiveThreadId(activeCellThread);
-  }, [activeCellThread]);
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setPage("sheet");
@@ -698,6 +695,15 @@ export function SheetsWorkspace({
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
                     />
+                    {comments ? (
+                      <SheetsCommentDots
+                        cells={commentCells}
+                        sheetId={activeId}
+                        activeThreadId={activeThreadId}
+                        openLabel={labels.openComment}
+                        onOpen={openThread}
+                      />
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -713,8 +719,7 @@ export function SheetsWorkspace({
                 }
                 tags={
                   <>
-                    <Tag label={labels.rowsTag(rowCount)} />
-                    <Tag label={labels.columnsTag(view.columns.length)} />
+                    <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
                     <SheetsAggregateTag
                       status={status}
                       format={(value) => number.format(value)}
