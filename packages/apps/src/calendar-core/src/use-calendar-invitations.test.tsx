@@ -8,7 +8,7 @@ import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap
 import type { CalendarAPIOperations } from "@/lib/models/calendar-types";
 import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import type { CalendarSchedulingNotification } from "@/lib/api/wgw/calendar-scheduling";
-import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { readBrowserOnline, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readCalendarSchedulingInbox,
   writeCalendarSchedulingInbox,
@@ -22,6 +22,7 @@ vi.mock("@/lib/api/wgw/use-jmap-state-change", () => ({
 
 vi.mock("@/lib/offline/core/browser-online", () => ({
   readBrowserOnline: vi.fn(() => true),
+  subscribeBrowserOnline: vi.fn(() => () => undefined),
 }));
 
 vi.mock("@/lib/offline/calendars/calendars-scheduling-offline-store", () => ({
@@ -89,6 +90,69 @@ describe("useCalendarInvitations", () => {
 
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
     expect(listInvitees).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the invitee directory once the browser comes online after an offline start", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    let notifyOnline = () => undefined as void;
+    vi.mocked(subscribeBrowserOnline).mockImplementation((cb) => {
+      notifyOnline = cb;
+      return () => undefined;
+    });
+    const listInvitees = vi.fn().mockResolvedValue({ list: [], canSubmitEmail: false });
+    const ops: CalendarAPIOperations = {
+      ...operationsWithList(vi.fn().mockResolvedValue([])),
+      listInvitees,
+    };
+    renderHook(() => useCalendarInvitations(ops, { username: "ann" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).not.toHaveBeenCalled();
+
+    vi.mocked(readBrowserOnline).mockReturnValue(true);
+    await act(async () => {
+      notifyOnline();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).toHaveBeenCalledTimes(1);
+
+    // A success is final for this mount.
+    await act(async () => {
+      notifyOnline();
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the invitee directory again on visibility after a failed read", async () => {
+    const listInvitees = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("503"))
+      .mockResolvedValue({ list: [], canSubmitEmail: true });
+    const ops: CalendarAPIOperations = {
+      ...operationsWithList(vi.fn().mockResolvedValue([])),
+      listInvitees,
+    };
+    const { result } = renderHook(() => useCalendarInvitations(ops, { username: "ann" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).toHaveBeenCalledTimes(2);
+    expect(result.current.canSubmitEmail).toBe(true);
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listInvitees).toHaveBeenCalledTimes(2);
   });
 
   it("polls on the slow interval while push is connected (#2287)", async () => {

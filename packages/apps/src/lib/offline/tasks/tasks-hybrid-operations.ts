@@ -553,11 +553,14 @@ export async function fetchTasksHybridBootstrap(): Promise<
   // so another tab (or this one a moment ago) already holds every list and task.
   // Only the account part (shared reads, no request) is taken fresh.
   if (knownUsername && changesState !== null && changesState === expectedStored) {
-    const cached = await readTasksBootstrapFromCache(knownUsername);
-    if (cached) {
+    const before = await readTasksBootstrapFromCache(knownUsername);
+    if (before) {
       const account = await fetchTasksAccountPart();
       if (account.session.user.username === knownUsername) {
+        // The flush moves queued creates from their local id to the server's, so the
+        // cache is read after it.
         if (readBrowserOnline()) await runnerFor(knownUsername).flush();
+        const cached = (await readTasksBootstrapFromCache(knownUsername)) ?? before;
         return {
           session: account.session,
           data: { ...cached.data, groups: account.groups ?? cached.data.groups },

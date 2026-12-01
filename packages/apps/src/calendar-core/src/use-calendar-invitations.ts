@@ -12,7 +12,7 @@ import {
   type CalendarSchedulingRespondOptions,
   type CalendarSchedulingRespondStatus,
 } from "@/lib/api/wgw/calendar-scheduling";
-import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { readBrowserOnline, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readCalendarInviteesDirectory,
   readCalendarSchedulingInbox,
@@ -45,40 +45,72 @@ function useInviteesDirectory(
   listInviteesRef.current = operations?.listInvitees;
   const canListInvitees = Boolean(operations?.listInvitees);
 
+  // Whether this mount holds a server read; until then online and visible signals ask again.
+  const loadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+
   useEffect(() => {
-    const listInvitees = listInviteesRef.current;
-    if (!canListInvitees || !listInvitees) {
-      if (!username) {
-        setInvitees([]);
-        setCanSubmitEmail(false);
-        return;
-      }
-      void readCalendarInviteesDirectory(username).then((cached) => {
-        setInvitees(cached?.list ?? []);
-        setCanSubmitEmail(cached?.canSubmitEmail ?? false);
-      });
-      return;
-    }
-    if (!readBrowserOnline()) {
+    loadedRef.current = false;
+    let cancelled = false;
+    const paintCached = () => {
       if (!username) return;
       void readCalendarInviteesDirectory(username).then((cached) => {
+        if (cancelled || loadedRef.current) return;
         setInvitees(cached?.list ?? []);
         setCanSubmitEmail(cached?.canSubmitEmail ?? false);
       });
-      return;
+    };
+    const load = () => {
+      const listInvitees = listInviteesRef.current;
+      if (!canListInvitees || !listInvitees) {
+        if (!username) {
+          setInvitees([]);
+          setCanSubmitEmail(false);
+          return;
+        }
+        paintCached();
+        return;
+      }
+      if (loadedRef.current || inFlightRef.current) return;
+      if (!readBrowserOnline()) {
+        paintCached();
+        return;
+      }
+      inFlightRef.current = true;
+      void listInvitees()
+        .then(async (next) => {
+          loadedRef.current = true;
+          if (cancelled) return;
+          setInvitees(next.list);
+          setCanSubmitEmail(next.canSubmitEmail);
+          if (username) await writeCalendarInviteesDirectory(username, next);
+        })
+        .catch(() => {
+          if (!cancelled) paintCached();
+        })
+        .finally(() => {
+          inFlightRef.current = false;
+        });
+    };
+    load();
+    if (!canListInvitees) {
+      return () => {
+        cancelled = true;
+      };
     }
-    void listInvitees()
-      .then(async (next) => {
-        setInvitees(next.list);
-        setCanSubmitEmail(next.canSubmitEmail);
-        if (username) await writeCalendarInviteesDirectory(username, next);
-      })
-      .catch(async () => {
-        if (!username) return;
-        const cached = await readCalendarInviteesDirectory(username);
-        setInvitees(cached?.list ?? []);
-        setCanSubmitEmail(cached?.canSubmitEmail ?? false);
-      });
+    // Offline start or a failed read: the next online or visible signal asks again.
+    const onVisibilityChange = () => {
+      if (!document.hidden) load();
+    };
+    const unsubscribeOnline = subscribeBrowserOnline(() => {
+      if (readBrowserOnline()) load();
+    });
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      cancelled = true;
+      unsubscribeOnline();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [canListInvitees, username]);
 
   return { invitees, canSubmitEmail };

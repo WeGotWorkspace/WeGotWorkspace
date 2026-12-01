@@ -288,10 +288,10 @@ export type AccountReads = {
   resetForTests: () => void;
 };
 
-/** The account-level reads every app needs (settings, me, Projects), each shared per browser. */
 /** Long enough for apps opened together to share one read; short enough that a new colleague shows up at once. */
 export const INVITEES_READ_MAX_AGE_MS = 10_000;
 
+/** The account-level reads every app needs (settings, me, Projects, invitees), each shared per browser. */
 export function createAccountReads(deps: {
   fetch: (path: string) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;

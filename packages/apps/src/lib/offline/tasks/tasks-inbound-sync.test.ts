@@ -154,6 +154,9 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
         groups: [],
       },
     })),
+    createTask: vi.fn(async () => {
+      throw new TypeError("network down");
+    }),
     // Writes from this tab only happen offline in these tests.
     patchTask: vi.fn(async () => {
       throw new TypeError("network down");
@@ -166,6 +169,7 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
 
 import {
   fetchTasksAccountPart,
+  createTask,
   fetchTasksLiveBootstrap,
   listTaskListChanges,
   listTasks,
@@ -410,6 +414,29 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
     expect(bootstrap.data.tasks.map((entry) => entry.id).sort()).toEqual(
       ["t-delete", "t-keep", "t-rename", "t-work"].sort(),
     );
+  });
+
+  it("a page load that flushes a queued create returns the task under the server id", async () => {
+    const operations = createHybridTasksOperations(username);
+    const queued = await offline(() =>
+      operations.createTask({ taskListIds: { inbox: true }, title: "Queued task" }),
+    );
+    // The create never reached the server, so the stored state is still the server's.
+    vi.mocked(createTask).mockImplementationOnce(async () => ({
+      ...task("srv-1", "Queued task"),
+      etag: '"srv-etag"',
+    }));
+    vi.mocked(fetchTasksLiveBootstrap).mockClear();
+    vi.mocked(listTasks).mockClear();
+
+    const bootstrap = await fetchTasksHybridBootstrap();
+
+    const ids = bootstrap.data.tasks.map((entry) => entry.id);
+    expect(queued.id).not.toBe("srv-1");
+    expect(ids).toContain("srv-1");
+    expect(ids).not.toContain(queued.id);
+    expect(fetchTasksLiveBootstrap).not.toHaveBeenCalled();
+    expect(listTasks).not.toHaveBeenCalled();
   });
 
   it("a page load after a change elsewhere reads everything again", async () => {
