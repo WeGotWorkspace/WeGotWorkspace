@@ -184,7 +184,7 @@ Technical translation of Epic #2173. Written against `origin/main` at `db6a4f161
   - The state is a hash over `max(thread_index.modseq)` per **readable scope**, over every registered subject type's `readableScopes` for the user. For tasks that is every list in `CalendarCollectionAccess::accessibleInstances`. A comment in an owner's private list therefore changes nothing for a sharee of another list in the same pool: no timing leak and no extra refetch.
   - `thread_index.modseq` is bumped on every insert, edit, reaction and tombstone of an entry. Deleting a list's entries needs no state change, because the list is gone.
   - Computing the state is one indexed query over `thread_index` (`subject_type`, `subject_scope`, `modseq`).
-  - Nothing is added to the idle request load: the client asks for the type only while a thread panel is open.
+  - The type rings for every list the user can read, not only while a thread panel is open (product lead, 2026-12-01, #2520: a future dashboard shows mentions from several apps). The web hub already asks for every type, so the state is computed in every push request; the cost and the lighter mentions option are in `.agents/specs/2520-availability-bell/spec.md` (sections 1b and 1c).
 
 ### Notifications (chunk D)
 

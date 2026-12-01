@@ -36,7 +36,7 @@ Conversations attached to something: a chat channel, a document, a task. Every t
    - Tasks are the first domain to write them (#2173). The same format can later record Docs actions (resolve, rename) or Chat channel events.
 7. **Live updates come from push, not polling.**
    - Chat has the `ChatMessage` push type today.
-   - Task threads get `ThreadEntry` (#2173 chunk C), which a client asks for only while a thread is open.
+   - Task threads get `ThreadEntry` (#2173 chunk C), which rings for every list the user can read, not only while a thread is open (product lead, 2026-12-01, so a future dashboard can show mentions).
    - Docs threads still poll every 4 s today. Moving them onto `ThreadEntry` is a follow-up.
 8. **Notifications are grouped per thread.** One inbox row per person per thread is updated in place (`supersede`). A mentioned person gets the domain's "mentioned" action instead of the general one. The actor never gets a notice, and nobody outside the subject's audience gets one.
 
