@@ -32,7 +32,7 @@ describe("useContactsAppleContactsPassword", () => {
     act(() => result.current.setSecret("hunter2"));
     await act(() => result.current.submit());
     expect(src.createAppPassword).toHaveBeenCalledWith({
-      name: "Apple Contacts: Design",
+      name: "Design contacts",
       currentPassword: "hunter2",
       scope: { service: "carddav", collection: "group-design" },
     });

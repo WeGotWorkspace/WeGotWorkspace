@@ -11,16 +11,15 @@ import {
   type AppPassword,
 } from "@/lib/api/wgw/app-passwords";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
+import { createMockProjectOperations } from "@/lib/api/mock/projects";
+import { createProjectsStore } from "@/lib/projects/projects-store";
 import { MOCK_SIGN_IN } from "@/lib/api/mock/sign-in";
 import { createMockTwoFactorOperations } from "@/lib/api/mock/two-factor-settings";
 import { twoFactorLabels } from "@/two-factor-ui/src/two-factor-labels";
 import { twoFactorSettingsLabels } from "@/settings-core/src/settings-two-factor-labels";
 import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsSecurityPane } from "@/settings-core/src/settings-security-pane";
-import {
-  appPasswordDay,
-  appPasswordLastUsed,
-} from "@/settings-core/src/settings-app-passwords-table";
+import { appPasswordLastUsed } from "@/settings-core/src/settings-app-passwords-table";
 import {
   appPasswordCreateFieldError,
   appPasswordFormSchema,
@@ -42,11 +41,11 @@ function renderPane(rows: AppPassword[] = MOCK_APP_PASSWORDS, options = {}, twoF
   const operations = createMockAppPasswordOperations(rows, options);
   vi.spyOn(operations, "create");
   vi.spyOn(operations, "revoke");
-  vi.spyOn(operations, "revokeAll");
   render(
     <TooltipProvider>
       <SettingsSecurityPane
         operations={operations}
+        projects={createProjectsStore(createMockProjectOperations(), () => "ada")}
         twoFactor={{
           operations: createMockTwoFactorOperations({
             enabled: twoFactorOn,
@@ -79,6 +78,15 @@ async function revokeRow(name: string): Promise<void> {
   fireEvent.click(await screen.findByRole("menuitem", { name: labels.removeButton }));
 }
 
+const teamSelect = () => screen.getByRole("combobox", { name: labels.teamLabel });
+
+async function chooseTeam(option: string): Promise<void> {
+  fireEvent.keyDown(teamSelect(), { key: "ArrowDown" });
+  const item = await screen.findByRole("option", { name: option });
+  fireEvent.pointerUp(item);
+  fireEvent.click(item);
+}
+
 function type(label: string, value: string): void {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -103,7 +111,7 @@ afterEach(() => {
 });
 
 describe("appPasswordFormSchema scope", () => {
-  const base = { name: "Phone", currentPassword: "x", code: "" };
+  const base = { name: "Phone", team: "all", currentPassword: "x", code: "" };
 
   it("takes the three choices the dialog offers", () => {
     for (const scope of ["all", "carddav", "caldav"]) {
@@ -118,7 +126,7 @@ describe("appPasswordFormSchema scope", () => {
   });
 });
 
-describe("appPasswordLastUsed and appPasswordDay", () => {
+describe("appPasswordLastUsed", () => {
   const now = new Date(2026, 10, 20, 12, 0);
   const row: AppPassword = {
     id: 1,
@@ -137,11 +145,6 @@ describe("appPasswordLastUsed and appPasswordDay", () => {
   it("says how long ago it was used", () => {
     const used = { ...row, lastUsedAt: new Date(2026, 10, 18, 9, 0).toISOString() };
     expect(appPasswordLastUsed(used, now)).toBe("2 days ago");
-  });
-
-  it("names the day it was made, with the year for an older one", () => {
-    expect(appPasswordDay(row.createdAt, now)).toMatch(/^(20 Nov|Nov 20)$/);
-    expect(appPasswordDay(new Date(2025, 5, 3).toISOString(), now)).toMatch(/2025/);
   });
 });
 
@@ -195,26 +198,23 @@ describe("SettingsSecurityPane", () => {
       labels.columnLastUsed,
     ]);
     expect(screen.getAllByRole("row")).toHaveLength(MOCK_APP_PASSWORDS.length + 1);
-    expect(screen.getByText(labels.count(MOCK_APP_PASSWORDS.length))).toBeTruthy();
+    expect(screen.queryByText(/app passwords$/)).toBeNull();
     // The app that signed in last is in the cell's tooltip, not in the cell.
     expect(screen.getAllByTitle("Mac OS X/26.1 AddressBook/2250").length).toBeGreaterThan(0);
   });
 
   it("shows what each password reaches: app, then the book or that it is gone", async () => {
     renderPane();
-    await screen.findByText("Apple Contacts: Design");
+    await screen.findByText("Design contacts");
     const access = (name: string) =>
       within(screen.getByText(name).closest("tr")!).getAllByRole("cell")[1]!.textContent;
-    expect(access("Thunderbird on the laptop")).toBe(labels.scopeAll);
-    expect(access("Android contacts")).toBe(labels.scopeContacts);
-    expect(access("iPhone calendar")).toBe(labels.scopeCalendars);
-    expect(access("Apple Contacts: Design")).toBe(
-      `${labels.scopeContacts}${labels.accessIn("Design")}`,
-    );
-    expect(access("Mac Contacts")).toBe(`${labels.scopeContacts}${labels.accessIn("Personal")}`);
-    expect(access("Apple Contacts: Old project")).toBe(
-      `${labels.scopeContacts}${labels.scopeUnavailable}`,
-    );
+    // Never "All apps": every app the password reaches, by the suite's names, in its order.
+    expect(access("Thunderbird on the laptop")).toBe("Contacts,Calendar,Tasks,Notes,Drive,Meet");
+    expect(access("Android contacts")).toBe("Contacts");
+    expect(access("iPhone calendar")).toBe("Calendar,Tasks,Notes");
+    expect(access("Design contacts")).toBe(`Contacts${labels.accessIn("Design")}`);
+    expect(access("Mac Contacts")).toBe(`Contacts${labels.accessIn("Personal")}`);
+    expect(access("Old project contacts")).toBe(`Contacts${labels.scopeUnavailable}`);
   });
 
   it("says Never for an app password that was never used", async () => {
@@ -222,25 +222,16 @@ describe("SettingsSecurityPane", () => {
     expect((await screen.findAllByText(labels.never)).length).toBeGreaterThan(0);
   });
 
-  it("opens a row menu with the day it was made and Revoke", async () => {
+  it("opens a row menu with Revoke only", async () => {
     renderPane();
     await openRowMenu("Mac Contacts");
-    expect(await screen.findByText(/^Created (24 Nov|Nov 24)$/)).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: labels.removeButton })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: /rename/i })).toBeNull();
-  });
-
-  it("offers Revoke all only from two app passwords", async () => {
-    renderPane(MOCK_APP_PASSWORDS.slice(0, 1));
-    expect(await screen.findByText(MOCK_APP_PASSWORDS[0]!.name)).toBeTruthy();
-    expect(screen.getByText(labels.count(1))).toBeTruthy();
-    expect(screen.queryByRole("button", { name: labels.removeAllButton })).toBeNull();
+    expect(await screen.findByRole("menuitem", { name: labels.removeButton })).toBeTruthy();
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
   it("shows the empty state without a Revoke all button", async () => {
     renderPane([]);
     expect(await screen.findByRole("button", { name: labels.newButton })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: labels.removeAllButton })).toBeNull();
   });
 
   it("shows a retry when the list cannot load", async () => {
@@ -273,7 +264,7 @@ describe("SettingsSecurityPane", () => {
     expect((screen.getByLabelText(labels.nameLabel) as HTMLInputElement).value).toBe("");
   });
 
-  it("offers All apps, Contacts and Calendars & tasks, with All apps first", async () => {
+  it("offers All apps, Contacts and Calendars, Tasks & Notes, with All apps first", async () => {
     renderPane([]);
     await openCreate();
     const trigger = screen.getByRole("combobox", { name: labels.scopeLabel });
@@ -305,6 +296,64 @@ describe("SettingsSecurityPane", () => {
     expect(screen.getByRole("combobox", { name: labels.scopeLabel }).textContent).toBe(
       labels.scopeAll,
     );
+  });
+
+  it("limits a Contacts password to a Team, Personal or all, with the ids the web app uses", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    // Not for All apps: disabled, showing All.
+    expect(teamSelect().hasAttribute("disabled")).toBe(true);
+    expect(teamSelect().textContent).toBe(labels.teamAll);
+    await chooseScope(labels.scopeContacts);
+    expect(teamSelect().hasAttribute("disabled")).toBe(false);
+    fireEvent.keyDown(teamSelect(), { key: "ArrowDown" });
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual([labels.teamAll, labels.teamPersonal, "Design", "Sales"]);
+    const design = screen.getByRole("option", { name: "Design" });
+    fireEvent.pointerUp(design);
+    fireEvent.click(design);
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+      scope: { service: "carddav", collection: "group-design" },
+    });
+  });
+
+  it("sends Personal as the default address book", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    await chooseScope(labels.scopeContacts);
+    await chooseTeam(labels.teamPersonal);
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: { service: "carddav", collection: "default" } }),
+    );
+  });
+
+  it("puts the Team back to All when Access moves away from Contacts", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    await chooseScope(labels.scopeContacts);
+    await chooseTeam("Sales");
+    await chooseScope(labels.scopeCalendars);
+    expect(teamSelect().hasAttribute("disabled")).toBe(true);
+    expect(teamSelect().textContent).toBe(labels.teamAll);
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+      scope: { service: "caldav", collection: null },
+    });
   });
 
   it("sends no scope when it stays at All apps", async () => {
@@ -430,16 +479,6 @@ describe("SettingsSecurityPane", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(operations.revoke).not.toHaveBeenCalled();
     expect(screen.getByText("Android contacts")).toBeTruthy();
-  });
-
-  it("revokes all after a confirm", async () => {
-    const operations = renderPane();
-    fireEvent.click(await screen.findByRole("button", { name: labels.removeAllButton }));
-    const confirm = await screen.findByRole("alertdialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: labels.removeAllConfirm }));
-    expect(await screen.findByRole("button", { name: labels.newButton })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: labels.removeAllButton })).toBeNull();
-    expect(operations.revokeAll).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the rows and says so when removing fails", async () => {

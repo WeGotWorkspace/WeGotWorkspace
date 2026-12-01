@@ -28,16 +28,16 @@ export type ContactsAppleContactsSource = {
   readTwoFactorOn: () => Promise<boolean>;
 };
 
-const NAME_PREFIX = "Apple Contacts: ";
+const NAME_SUFFIX = " contacts";
 
 /** Server ids of a Team's address book are `group-{slug}`. */
 export function isTeamAddressBookId(bookId: string): boolean {
   return bookId.startsWith("group-") && bookId.length > "group-".length;
 }
 
-/** `Apple Contacts: Design`, cut to the length the server stores. */
+/** `Design contacts`, cut to the length the server stores. */
 export function appleContactsPasswordName(bookName: string): string {
-  const full = `${NAME_PREFIX}${bookName.trim()}`;
+  const full = `${bookName.trim()}${NAME_SUFFIX}`;
   if (full.length <= APP_PASSWORD_NAME_MAX) return full;
   return `${full.slice(0, APP_PASSWORD_NAME_MAX - 1).trimEnd()}…`;
 }

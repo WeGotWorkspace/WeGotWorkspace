@@ -42,10 +42,22 @@ export function defaultAppPasswordOperations(): AppPasswordOperations {
 /** What the create dialog offers; Files and Meet passwords are not made here. */
 export const APP_PASSWORD_SCOPE_CHOICES = ["all", "carddav", "caldav"] as const;
 
+/** The Team field's "All": no address book. */
+export const APP_PASSWORD_TEAM_ALL = "all";
+
+/** The scope a create sends, or nothing for All apps. Only Contacts can name an address book. */
+export function appPasswordCreateScope(scope: AppPasswordScopeChoice, team: string) {
+  if (scope === "all") return {};
+  const collection = scope === "carddav" && team !== APP_PASSWORD_TEAM_ALL ? team : null;
+  return { scope: { service: scope, collection } };
+}
+
 export type AppPasswordScopeChoice = (typeof APP_PASSWORD_SCOPE_CHOICES)[number];
 
 export const appPasswordFormSchema = z.object({
   scope: z.enum(APP_PASSWORD_SCOPE_CHOICES),
+  /** "all", or the address book id the web app uses: "default" (Personal) or "group-{slug}". */
+  team: z.string(),
   name: z
     .string()
     .trim()
@@ -64,9 +76,6 @@ export const appPasswordCodeFormSchema = appPasswordFormSchema.extend({
 });
 
 export type AppPasswordFormValues = z.infer<typeof appPasswordFormSchema>;
-
-/** What the remove confirm is about: one row, or every row. */
-export type AppPasswordRemoval = { kind: "one"; row: AppPassword } | { kind: "all" };
 
 /** The inline message under the account password for a failed create; null when it is not one. */
 export function appPasswordCreateFieldError(error: unknown, now = Date.now()): string | null {
@@ -98,8 +107,9 @@ export type SettingsAppPasswordsController = {
   wrongCode: boolean;
   /** The new plaintext while the dialog shows it; null otherwise. */
   created: string | null;
-  removal: AppPasswordRemoval | null;
-  askRemove: (removal: AppPasswordRemoval | null) => void;
+  /** The row the revoke confirm is about. */
+  removal: AppPassword | null;
+  askRemove: (row: AppPassword | null) => void;
   confirmRemove: () => Promise<void>;
   removing: boolean;
 };
@@ -107,6 +117,7 @@ export type SettingsAppPasswordsController = {
 const EMPTY_FORM: AppPasswordFormValues = {
   name: "",
   scope: "all",
+  team: APP_PASSWORD_TEAM_ALL,
   currentPassword: "",
   code: "",
 };
@@ -142,7 +153,7 @@ export function useSettingsAppPasswords(
   const [createOpen, setCreateOpen] = useState(false);
   const [wrongCode, setWrongCode] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
-  const [removal, setRemoval] = useState<AppPasswordRemoval | null>(null);
+  const [removal, setRemoval] = useState<AppPassword | null>(null);
   const [removing, setRemoving] = useState(false);
 
   const load = useCallback(
@@ -184,9 +195,7 @@ export function useSettingsAppPasswords(
   const submitCreate = form.handleSubmit(async (values) => {
     const name = values.name.trim();
     try {
-      // No scope means the password reaches every app; a collection comes from a Team address book.
-      const scope =
-        values.scope === "all" ? {} : { scope: { service: values.scope, collection: null } };
+      const scope = appPasswordCreateScope(values.scope, values.team);
       const result = await ops.create(
         twoFactorOn
           ? { name, code: normalizeTotpCode(values.code), ...scope }
@@ -227,15 +236,9 @@ export function useSettingsAppPasswords(
     if (!removal) return;
     setRemoving(true);
     try {
-      if (removal.kind === "all") {
-        await ops.revokeAll();
-        setRows([]);
-        showSuccess(labels.removedAll);
-      } else {
-        await ops.revoke(removal.row.id);
-        setRows((current) => current.filter((row) => row.id !== removal.row.id));
-        showSuccess(labels.removed);
-      }
+      await ops.revoke(removal.id);
+      setRows((current) => current.filter((row) => row.id !== removal.id));
+      showSuccess(labels.removed);
       setRemoval(null);
     } catch (error) {
       showError(isFetchNetworkError(error) ? labels.offlineAction : labels.removeFailed);

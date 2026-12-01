@@ -1,3 +1,5 @@
+import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
+
 /** Copy for Settings → Security → App passwords (#2272). */
 export const appPasswordLabels = {
   panel: "Security",
@@ -19,12 +21,6 @@ export const appPasswordLabels = {
   accessIn: (name: string) => `in ${name}`,
   never: "Never",
   moreOptions: (name: string) => `More options: ${name}`,
-  count: (count: number) => (count === 1 ? "1 app password" : `${count} app passwords`),
-  removeAllButton: "Revoke all",
-  /** A row's description: when it was made, when and by which app it was last used. */
-  created: (day: string) => `Created ${day}`,
-  notUsed: "Not used yet",
-  lastUsed: (when: string) => `Last used ${when}`,
   /** The row's button; its accessible name is `remove(name)`. */
   removeButton: "Revoke",
   remove: (name: string) => `Revoke ${name}`,
@@ -34,11 +30,15 @@ export const appPasswordLabels = {
   namePlaceholder: "iPhone calendar",
   nameRequired: "Give it a name",
   nameTooLong: (max: number) => `At most ${max} characters`,
-  scopeLabel: "Scope",
-  scopeDescription: "An app password with a scope only works for that kind of app.",
+  scopeLabel: "Access",
+  scopeDescription: "Which apps can use this password.",
+  teamLabel: "Team",
+  teamDescription: "Limit it to one Team's contacts.",
+  teamAll: "All",
+  teamPersonal: "Personal",
   scopeAll: "All apps",
   scopeContacts: "Contacts",
-  scopeCalendars: "Calendars & tasks",
+  scopeCalendars: "Calendars, Tasks & Notes",
   scopeFiles: "Files",
   scopeMeet: "Meet",
   /** The chip of a password for an address book that is gone or not reachable any more. */
@@ -64,15 +64,23 @@ export const appPasswordLabels = {
   done: "Done",
   removeTitle: (name: string) => `Revoke ${name}?`,
   removeDescription: "Apps that use this password are signed out on their next sync.",
-  removeAllTitle: "Revoke all app passwords?",
-  removeAllDescription:
-    "Every calendar and contacts app that uses an app password is signed out on its next sync.",
   removeConfirm: "Revoke",
-  removeAllConfirm: "Revoke all",
   removed: "App password revoked",
-  removedAll: "All app passwords revoked",
   removeFailed: "Could not revoke the app password",
 } as const;
+
+/**
+ * The apps a password of a service reaches. Keep this the same as what the server really lets
+ * the service reach: CalDAV covers calendars, task lists and notebooks (Notes are VJOURNAL),
+ * Files is the Drive app (Docs and Sheets are files in it). Order is the one shown in the table.
+ */
+export const APP_PASSWORD_SERVICE_APPS: Readonly<Record<string, readonly WorkspaceAppId[]>> = {
+  carddav: ["contacts"],
+  caldav: ["calendar", "tasks", "notes"],
+  files: ["drive"],
+  meet: ["meet"],
+  all: ["contacts", "calendar", "tasks", "notes", "drive", "meet"],
+};
 
 /** The chip text for an app password's service. */
 export function appPasswordScopeLabel(service: string): string {

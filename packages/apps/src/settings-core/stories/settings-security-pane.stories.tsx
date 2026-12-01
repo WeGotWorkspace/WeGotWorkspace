@@ -7,6 +7,8 @@ import {
   MOCK_APP_PASSWORDS,
 } from "@/lib/api/mock/app-passwords";
 import { createMockTwoFactorOperations } from "@/lib/api/mock/two-factor-settings";
+import { createMockProjectOperations } from "@/lib/api/mock/projects";
+import { createProjectsStore } from "@/lib/projects/projects-store";
 import type { AppPasswordOperations } from "@/lib/api/wgw/app-passwords";
 import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsSecurityPane } from "@/settings-core/src/settings-security-pane";
@@ -28,6 +30,9 @@ type Story = StoryObj<typeof SettingsSecurityPane>;
 function story(operations: () => AppPasswordOperations, twoFactorOn = false): Story["render"] {
   return function SecurityStory() {
     const [ops] = useState(operations);
+    const [projects] = useState(() =>
+      createProjectsStore(createMockProjectOperations(), () => "ada"),
+    );
     const [twoFactor] = useState(() =>
       twoFactorOn
         ? {
@@ -40,7 +45,7 @@ function story(operations: () => AppPasswordOperations, twoFactorOn = false): St
     );
     return (
       <SettingsStoryScope>
-        <SettingsSecurityPane operations={ops} twoFactor={twoFactor} />
+        <SettingsSecurityPane operations={ops} twoFactor={twoFactor} projects={projects} />
       </SettingsStoryScope>
     );
   };
@@ -99,6 +104,40 @@ export const CreateWithScope: Story = {
   },
 };
 
+async function chooseOption(page: ReturnType<typeof within>, field: string, option: string) {
+  await userEvent.click(page.getByRole("combobox", { name: field }));
+  await userEvent.click(await page.findByRole("option", { name: option }));
+}
+
+/** Contacts can be limited to one Team: the Team field offers All, Personal, then the Teams. */
+export const CreateContactsInTeam: Story = {
+  name: "Create Contacts in a Team",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await chooseOption(page, labels.scopeLabel, labels.scopeContacts);
+    await chooseOption(page, labels.teamLabel, "Design");
+    await expect(page.getByRole("combobox", { name: labels.teamLabel })).toHaveTextContent(
+      "Design",
+    );
+  },
+};
+
+/** Calendars, Tasks & Notes cannot be limited to a Team: the field is disabled and shows All. */
+export const CreateCalendarsTeamDisabled: Story = {
+  name: "Create Calendars, Tasks & Notes: Team disabled",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await chooseOption(page, labels.scopeLabel, labels.scopeCalendars);
+    const team = page.getByRole("combobox", { name: labels.teamLabel });
+    await expect(team).toBeDisabled();
+    await expect(team).toHaveTextContent(labels.teamAll);
+  },
+};
+
 export const WrongAccountPassword: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {
@@ -140,12 +179,15 @@ export const CreateWithTwoFactorOn: Story = {
   },
 };
 
-export const ConfirmRevokeAll: Story = {
+export const ConfirmRevoke: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await page.findByRole("button", { name: labels.removeAllButton }));
-    await expect(await page.findByText(labels.removeAllTitle)).toBeInTheDocument();
+    await userEvent.click(
+      await page.findByRole("button", { name: labels.moreOptions("Android contacts") }),
+    );
+    await userEvent.click(await page.findByRole("menuitem", { name: labels.removeButton }));
+    await expect(await page.findByText(labels.removeTitle("Android contacts"))).toBeInTheDocument();
   },
 };
 
@@ -160,13 +202,13 @@ export const AccessColumn: Story = {
     await expect(await page.findByText(labels.accessIn("Design"))).toBeInTheDocument();
     await expect(page.getByText(labels.accessIn("Personal"))).toBeInTheDocument();
     await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
-    await expect(page.getByText(labels.scopeCalendars)).toBeInTheDocument();
-    await expect(page.getByText(labels.scopeAll)).toBeInTheDocument();
-    await expect(page.getByText(labels.count(MOCK_APP_PASSWORDS.length))).toBeInTheDocument();
+    // Never "All apps": the apps themselves, by the suite's names.
+    await expect(page.queryByText(labels.scopeAll)).toBeNull();
+    await expect(page.getAllByText("Notes,").length).toBeGreaterThan(0);
   },
 };
 
-/** The row menu: the day it was made, then Revoke. */
+/** The row menu: Revoke. */
 export const RowMenu: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {

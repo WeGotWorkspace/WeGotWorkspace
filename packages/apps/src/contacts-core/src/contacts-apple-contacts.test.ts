@@ -21,7 +21,7 @@ describe("isTeamAddressBookId", () => {
 
 describe("appleContactsPasswordName", () => {
   it("names the password after the address book", () => {
-    expect(appleContactsPasswordName(" Design ")).toBe("Apple Contacts: Design");
+    expect(appleContactsPasswordName(" Design ")).toBe("Design contacts");
   });
 
   it("cuts a long name to what the server stores", () => {
@@ -43,7 +43,7 @@ describe("appleContactsCreateInput", () => {
 
   it("sends the account password when two-factor is off", () => {
     expect(appleContactsCreateInput(book, "pw", false)).toEqual({
-      name: "Apple Contacts: Design",
+      name: "Design contacts",
       currentPassword: "pw",
       scope: { service: "carddav", collection: "group-design" },
     });
@@ -51,7 +51,7 @@ describe("appleContactsCreateInput", () => {
 
   it("sends a code without spaces when two-factor is on", () => {
     expect(appleContactsCreateInput(book, "123 456", true)).toEqual({
-      name: "Apple Contacts: Design",
+      name: "Design contacts",
       code: "123456",
       scope: { service: "carddav", collection: "group-design" },
     });

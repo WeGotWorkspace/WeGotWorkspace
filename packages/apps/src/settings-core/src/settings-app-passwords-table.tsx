@@ -1,30 +1,32 @@
 import { EllipsisVertical } from "lucide-react";
 import { IconButton } from "@/button/src/icon-button";
-import { Button } from "@/button/src/button";
 import { DataTable, type DataTableColumn } from "@/data-table/src/data-table";
 import { formatRelativeDay, parseTimestamp } from "@/lib/datetime/format-list-date";
 import type { AppPassword } from "@/lib/api/wgw/app-passwords";
 import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
-import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
+import { workspaceAppLabel } from "@/lib/workspace-app-icons";
 import {
+  APP_PASSWORD_SERVICE_APPS,
   appPasswordLabels as labels,
-  appPasswordScopeLabel,
 } from "@/settings-core/src/settings-app-passwords-labels";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 
-/** The suite icon of the kind of app: Calendar stands for Calendars & tasks, Drive for Files. */
-const SCOPE_APP_ICON: Partial<Record<string, WorkspaceAppId>> = {
-  carddav: "contacts",
-  caldav: "calendar",
-  files: "drive",
-  meet: "meet",
-};
+/** The suite icon(s) of a service for the Access option; All apps gets the suite mark. */
+export function AppPasswordScopeIcons({ service }: { service: string }) {
+  if (service === "all") return <WorkspaceHomeIcon />;
+  return (
+    <>
+      {(APP_PASSWORD_SERVICE_APPS[service] ?? []).map((appId) => (
+        <WorkspaceAppIcon key={appId} appId={appId} />
+      ))}
+    </>
+  );
+}
 
 /** "2 days ago", or "Never" for a password no app has used yet. */
 export function appPasswordLastUsed(row: AppPassword, now = new Date()): string {
@@ -33,22 +35,9 @@ export function appPasswordLastUsed(row: AppPassword, now = new Date()): string 
   return formatRelativeDay(new Date(used), now, { capitalised: true });
 }
 
-/** Day and month; the year too when it is not this year. */
-export function appPasswordDay(raw: string, now = new Date()): string {
-  const ms = parseTimestamp(raw);
-  if (ms === null) return raw;
-  const date = new Date(ms);
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  }).format(date);
-}
-
 /** App icon and name, then (muted) the book it is limited to, or that the book is gone. */
 function AccessCell({ row }: { row: AppPassword }) {
   const { service, collection, collectionName } = row.scope;
-  const appId = SCOPE_APP_ICON[service];
   let limit: string | null = null;
   if (collection !== null) {
     if (!row.available) limit = labels.scopeUnavailable;
@@ -56,8 +45,15 @@ function AccessCell({ row }: { row: AppPassword }) {
   }
   return (
     <span className="settings-app-passwords__access">
-      {appId ? <WorkspaceAppIcon appId={appId} /> : <WorkspaceHomeIcon />}
-      <span>{appPasswordScopeLabel(service)}</span>
+      {(APP_PASSWORD_SERVICE_APPS[service] ?? APP_PASSWORD_SERVICE_APPS.all!).map(
+        (appId, index, apps) => (
+          <span key={appId} className="settings-app-passwords__app">
+            <WorkspaceAppIcon appId={appId} />
+            {workspaceAppLabel(appId)}
+            {index < apps.length - 1 ? "," : null}
+          </span>
+        ),
+      )}
       {limit ? (
         <span
           className={
@@ -76,15 +72,14 @@ function AccessCell({ row }: { row: AppPassword }) {
 type TableProps = {
   rows: AppPassword[];
   onRevoke: (row: AppPassword) => void;
-  onRevokeAll: () => void;
 };
 
 /**
  * The app passwords as a table: name, what each reaches, when it was last used, and a row menu
- * (the day it was made, Revoke). Under it a count, with Revoke all beside it from two on.
+ * (Revoke).
  * Renaming needs a PATCH on the server; the row menu has no Rename until there is one.
  */
-export function AppPasswordsTable({ rows, onRevoke, onRevokeAll }: TableProps) {
+export function AppPasswordsTable({ rows, onRevoke }: TableProps) {
   const columns: DataTableColumn<AppPassword>[] = [
     {
       key: "name",
@@ -124,9 +119,6 @@ export function AppPasswordsTable({ rows, onRevoke, onRevokeAll }: TableProps) {
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel className="settings-app-passwords__created">
-              {labels.created(appPasswordDay(row.createdAt))}
-            </DropdownMenuLabel>
             <DropdownMenuItem
               className="menu-item--severity-danger menu-item--interactive"
               onSelect={() => onRevoke(row)}
@@ -141,14 +133,6 @@ export function AppPasswordsTable({ rows, onRevoke, onRevokeAll }: TableProps) {
   return (
     <>
       <DataTable data={rows} columns={columns} rowKey={(row) => String(row.id)} />
-      <p className="settings-app-passwords__footer">
-        <span>{labels.count(rows.length)}</span>
-        {rows.length > 1 ? (
-          <Button type="button" variant="ghost" size="xs" onClick={onRevokeAll}>
-            {labels.removeAllButton}
-          </Button>
-        ) : null}
-      </p>
     </>
   );
 }

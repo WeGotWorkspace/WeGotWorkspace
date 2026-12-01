@@ -22,7 +22,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
   },
   {
     id: 5,
-    name: "Apple Contacts: Design",
+    name: "Design contacts",
     createdAt: "2026-11-30T09:30:00Z",
     lastUsedAt: "2026-12-01T07:10:00Z",
     lastUsedClient: "Mac OS X/26.1 AddressBook/2250",
@@ -31,7 +31,7 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
   },
   {
     id: 4,
-    name: "Apple Contacts: Old project",
+    name: "Old project contacts",
     createdAt: "2026-11-20T12:00:00Z",
     lastUsedAt: null,
     lastUsedClient: null,
@@ -138,10 +138,6 @@ export function createMockAppPasswordOperations(
     revoke: async (id) => {
       await wait();
       rows = rows.filter((row) => row.id !== id);
-    },
-    revokeAll: async () => {
-      await wait();
-      rows = [];
     },
   };
 }

@@ -89,10 +89,15 @@
 
 /* App passwords table (#2511). The table is the suite's list look; these are its cells. */
 .settings-app-passwords__access {
-  @apply inline-flex items-center gap-2 whitespace-nowrap;
+  @apply inline-flex flex-wrap items-center gap-x-2.5 gap-y-1;
 }
 
-.settings-app-passwords__access > img {
+/* The apps wrap as whole units, an icon never parts from its name. */
+.settings-app-passwords__app {
+  @apply inline-flex items-center gap-1.5 whitespace-nowrap;
+}
+
+.settings-app-passwords__access img {
   @apply size-4 shrink-0 rounded-[0.25rem];
 }
 
@@ -102,15 +107,4 @@
 
 .settings-app-passwords__limit--gone {
   @apply text-destructive;
-}
-
-.settings-app-passwords__footer {
-  @apply m-0 flex items-center gap-2 pt-3 text-xs;
-  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
-}
-
-/* The day it was made: a quiet line over the row menu's actions, not a heading. */
-.settings-app-passwords__created {
-  @apply font-normal;
-  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
 }

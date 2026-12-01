@@ -1,11 +1,16 @@
-import { useId } from "react";
-import { Copy, Plus } from "lucide-react";
+import { useEffect, useId } from "react";
+import { Copy } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { formatAppPassword, type AppPasswordOperations } from "@/lib/api/wgw/app-passwords";
+import { projectsStore, useProjects, type ProjectsStore } from "@/lib/projects/projects-store";
+import type { ProjectTeam } from "@/lib/api/wgw/projects";
 import { copyShareText } from "@/share-ui/share-path-utils";
-import { AppPasswordsTable } from "@/settings-core/src/settings-app-passwords-table";
+import {
+  AppPasswordScopeIcons,
+  AppPasswordsTable,
+} from "@/settings-core/src/settings-app-passwords-table";
 import {
   appPasswordLabels as labels,
   appPasswordScopeLabel,
@@ -18,6 +23,7 @@ import {
 } from "@/settings-core/src/use-settings-two-factor";
 import {
   APP_PASSWORD_SCOPE_CHOICES,
+  APP_PASSWORD_TEAM_ALL,
   useSettingsAppPasswords,
   type AppPasswordScopeChoice,
   type SettingsAppPasswordsController,
@@ -56,14 +62,25 @@ import "./settings-security-pane.css";
 export function SettingsSecurityPane({
   operations,
   twoFactor,
+  projects,
 }: {
   /** Stories and tests; the app uses the live REST resource (mock without an API). */
   operations?: AppPasswordOperations;
   twoFactor?: SettingsTwoFactorOptions;
+  /** The Teams the Team field offers; the shared Projects store when left out. */
+  projects?: ProjectsStore;
 }) {
   const twoFactorController = useSettingsTwoFactor(twoFactor);
   const controller = useSettingsAppPasswords(operations, twoFactorController.state.enabled);
   const ready = controller.phase === "ready";
+  // The person's Teams come from the shared Projects store (as in Teams & Projects); read when
+  // the create dialog opens.
+  const teamStore = projects ?? projectsStore();
+  const { teams } = useProjects(teamStore);
+  const { createOpen } = controller;
+  useEffect(() => {
+    if (createOpen) void teamStore.load();
+  }, [createOpen, teamStore]);
   return (
     <div className="settings-security-pane">
       <SettingsTwoFactorSection
@@ -81,7 +98,6 @@ export function SettingsSecurityPane({
                 aria-label={labels.newButton}
                 onClick={controller.openCreate}
               >
-                <Plus aria-hidden />
                 {labels.createShort}
               </Button>
             </span>
@@ -91,7 +107,7 @@ export function SettingsSecurityPane({
         <p className="workspace-page-section__lead">{labels.lead}</p>
         <AppPasswordsBody controller={controller} />
       </SettingsPaneCard>
-      <CreateAppPasswordDialog controller={controller} />
+      <CreateAppPasswordDialog controller={controller} teams={teams} />
       <RemoveAppPasswordDialog controller={controller} />
     </div>
   );
@@ -126,16 +142,16 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
       </div>
     );
   }
-  return (
-    <AppPasswordsTable
-      rows={rows}
-      onRevoke={(row) => controller.askRemove({ kind: "one", row })}
-      onRevokeAll={() => controller.askRemove({ kind: "all" })}
-    />
-  );
+  return <AppPasswordsTable rows={rows} onRevoke={(row) => controller.askRemove(row)} />;
 }
 
-function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswordsController }) {
+function CreateAppPasswordDialog({
+  controller,
+  teams,
+}: {
+  controller: SettingsAppPasswordsController;
+  teams: readonly ProjectTeam[];
+}) {
   const { form, createOpen, closeCreate, submitCreate, created, asksCode } = controller;
   const busy = form.formState.isSubmitting;
   const code = form.watch("code");
@@ -163,8 +179,18 @@ function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
                 />
                 <ScopeField
                   value={form.watch("scope")}
-                  onChange={(value) => form.setValue("scope", value)}
+                  onChange={(value) => {
+                    form.setValue("scope", value);
+                    // Only Contacts can be limited to a Team.
+                    if (value !== "carddav") form.setValue("team", APP_PASSWORD_TEAM_ALL);
+                  }}
                   disabled={busy}
+                />
+                <TeamField
+                  value={form.watch("team")}
+                  onChange={(value) => form.setValue("team", value)}
+                  disabled={busy || form.watch("scope") !== "carddav"}
+                  teams={teams}
                 />
                 {asksCode ? (
                   <TwoFactorCodeField
@@ -205,6 +231,49 @@ function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
   );
 }
 
+function TeamField({
+  value,
+  onChange,
+  disabled,
+  teams,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  teams: readonly ProjectTeam[];
+}) {
+  const id = useId();
+  return (
+    <FieldLabelRow
+      layout="inline"
+      fill
+      label={labels.teamLabel}
+      description={labels.teamDescription}
+      htmlFor={id}
+    >
+      <Select
+        value={disabled ? APP_PASSWORD_TEAM_ALL : value}
+        disabled={disabled}
+        onValueChange={onChange}
+      >
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={APP_PASSWORD_TEAM_ALL}>{labels.teamAll}</SelectItem>
+          <SelectItem value="default">{labels.teamPersonal}</SelectItem>
+          {/* Team address book ids are `group-{slug}`, as the web app and the API name them. */}
+          {teams.map((team) => (
+            <SelectItem key={team.slug} value={`group-${team.slug}`}>
+              {team.displayName}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldLabelRow>
+  );
+}
+
 function ScopeField({
   value,
   onChange,
@@ -237,7 +306,10 @@ function ScopeField({
         <SelectContent>
           {APP_PASSWORD_SCOPE_CHOICES.map((choice) => (
             <SelectItem key={choice} value={choice}>
-              {appPasswordScopeLabel(choice)}
+              <span className="settings-app-passwords__access">
+                <AppPasswordScopeIcons service={choice} />
+                {appPasswordScopeLabel(choice)}
+              </span>
             </SelectItem>
           ))}
         </SelectContent>
@@ -290,8 +362,7 @@ function CreatedAppPassword({ password, onDone }: { password: string; onDone: ()
 
 function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswordsController }) {
   const { removal, askRemove, confirmRemove, removing } = controller;
-  const all = removal?.kind === "all";
-  const name = removal?.kind === "one" ? removal.row.name : "";
+  const name = removal?.name ?? "";
   return (
     <AlertDialog
       open={removal !== null}
@@ -299,12 +370,8 @@ function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            {all ? labels.removeAllTitle : labels.removeTitle(name)}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {all ? labels.removeAllDescription : labels.removeDescription}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{labels.removeTitle(name)}</AlertDialogTitle>
+          <AlertDialogDescription>{labels.removeDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
@@ -321,7 +388,7 @@ function RemoveAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
                 void confirmRemove();
               }}
             >
-              {all ? labels.removeAllConfirm : labels.removeConfirm}
+              {labels.removeConfirm}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>
