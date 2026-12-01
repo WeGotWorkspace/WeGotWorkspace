@@ -95,6 +95,42 @@ describe("downscaleImage", () => {
     expect(decode.drawn.width).toBe(0);
   });
 
+  it("leaves an animated WebP alone", async () => {
+    const decode = stubBrowser(400, 400);
+    const bytes = new Uint8Array(40);
+    bytes.set([...Buffer.from("RIFF")], 0);
+    bytes.set([...Buffer.from("WEBP")], 8);
+    bytes.set([...Buffer.from("VP8X")], 12);
+    bytes[20] = 0x12;
+    const webp = new File([bytes], "sticker.webp", { type: "image/webp" });
+
+    expect(await downscaleImage(webp)).toBe(webp);
+    expect(decode.drawn.width).toBe(0);
+  });
+
+  it("leaves an APNG alone", async () => {
+    const decode = stubBrowser(400, 400);
+    const chunk = (name: string, size: number) => {
+      const out = new Uint8Array(12 + size);
+      out[3] = size;
+      out.set([...Buffer.from(name)], 4);
+      return out;
+    };
+    const apng = new File(
+      [
+        new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+        chunk("IHDR", 13),
+        chunk("acTL", 8),
+        chunk("IDAT", 4),
+      ],
+      "anim.png",
+      { type: "image/png" },
+    );
+
+    expect(await downscaleImage(apng)).toBe(apng);
+    expect(decode.drawn.width).toBe(0);
+  });
+
   it("answers the original when the browser cannot read or draw it", async () => {
     stubBrowser(10, 10, { decodeFails: true });
     const broken = image("broken.jpg", "image/jpeg");
