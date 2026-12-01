@@ -11,6 +11,7 @@ use App\Services\Drive\DriveGroupResolver;
 use App\Services\Drive\DriveShareGrantResolver;
 use App\Services\Jmap\Guest\GuestJmapAccounts;
 use App\Services\Jmap\JmapRequestContext;
+use App\Services\Versions\WriteKind;
 use App\Storage\StorageKeyClass;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
@@ -192,7 +193,7 @@ final class FileNodeAccountSupport
         $guest = $this->guests->find($username);
         if ($guest !== null) {
             if ($this->index->liveByKey($guest->rootKey) === null) {
-                $this->index->recordCreate($guest->rootKey);
+                $this->index->recordCreate($guest->rootKey, null, null, WriteKind::Discovered);
             }
 
             return $roots;
@@ -202,7 +203,7 @@ final class FileNodeAccountSupport
         foreach (array_diff($roots, $accountRoots) as $key) {
             if ($this->index->liveByKey($key) === null) {
                 // recordCreate keeps the owner's parent; do not mint a root here.
-                $this->index->recordCreate($key);
+                $this->index->recordCreate($key, null, null, WriteKind::Discovered);
             }
         }
 

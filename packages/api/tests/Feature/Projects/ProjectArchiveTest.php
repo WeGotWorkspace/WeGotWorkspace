@@ -19,6 +19,7 @@ use App\Services\Projects\ProjectKind;
 use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectService;
 use App\Services\Projects\ProjectSlugs;
+use App\Services\Versions\WriteKind;
 use App\Storage\StorageKeyClass;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
@@ -79,7 +80,7 @@ final class ProjectArchiveTest extends WgwDatabaseTestCase
         $project = $this->createProject('bob', 't1', 'Launch');
         $folderId = (string) $project['resources']['driveFolderId'];
         $this->files()->put('groups/t1/Launch/plan.md', '# Plan');
-        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md');
+        $file = app(FileNodeIndexService::class)->recordCreate('groups/t1/Launch/plan.md', null, null, WriteKind::Discovered);
         $this->assertNotNull($file);
 
         $this->archive('bob', $project['id'])->assertOk();

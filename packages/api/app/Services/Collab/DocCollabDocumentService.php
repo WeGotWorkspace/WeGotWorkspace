@@ -8,6 +8,11 @@ use App\Events\EventDispatch;
 use App\Exceptions\RealtimeApiException;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\CollabVersionSave;
+use App\Services\Versions\VersionHeaders;
+use App\Services\Versions\VersionStore;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
@@ -43,7 +48,7 @@ final class DocCollabDocumentService
     /** Files the Sheets app saves through this endpoint (shape `ycsv`). */
     private const SHEET_EXTENSIONS = ['ycsv', 'csv'];
 
-    private const DOCUMENT_LOCK_TTL_SECONDS = 120;
+    public const DOCUMENT_LOCK_TTL_SECONDS = 120;
 
     private const DOCUMENT_LOCK_WAIT_SECONDS = 10;
 
@@ -55,8 +60,18 @@ final class DocCollabDocumentService
         private DriveShareAuthorizer $authorizer,
         private FileNodeIndexService $fileNodes,
         private DocYjsStateStore $states,
+        private VersionStore $versions,
+        private CollabVersionSave $versionSave,
         private EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
+
+    /**
+     * One auth pass per request and room. Keyed by the Request object itself,
+     * so a freed request's id can never hand its answer to the next caller.
+     *
+     * @var \WeakMap<Request, array<string, array{path: string, mayEditContent: bool}>>|null
+     */
+    private ?\WeakMap $readable = null;
 
     public function getMarkdown(Request $request, mixed $room): string
     {
@@ -107,6 +122,35 @@ final class DocCollabDocumentService
     }
 
     /**
+     * Epic #2399: the document's current version (the open head, or the newest
+     * sealed one) and the sha256 of the stored text this read returned; for a
+     * `?format=yjs` read, of the text the sidecar was saved against. Empty for
+     * a file without history yet. A read never seals.
+     *
+     * @return array<string, string>
+     */
+    public function versionHeaders(Request $request, mixed $room, ?string $text, ?string $sidecar = null): array
+    {
+        $key = $this->paths->virtualToStorageKey($this->resolveReadablePath($request, $room));
+        try {
+            $node = $this->fileNodes->liveByKey($key);
+            $current = $node === null ? null : $this->versions->current((string) $node->node_id);
+            if ($current === null) {
+                return [];
+            }
+
+            return [
+                VersionHeaders::VERSION_ID => $current->version_id,
+                VersionHeaders::CONTENT_SHA256 => $text !== null ? hash('sha256', $text) : $this->states->savedContentHash($key, (string) $sidecar),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('file_version_read_failed', ['error' => $e->getMessage(), 'key' => $key]);
+
+            return [];
+        }
+    }
+
+    /**
      * Contract C7: the sidecar entity tag is the sha1 of the stored bytes.
      */
     public static function sidecarEtag(string $sidecarBytes): string
@@ -116,7 +160,8 @@ final class DocCollabDocumentService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{ok: true, etag: string|null}
+     *                                      `versionId` / `contentSha256` (Epic #2399) come with a save that wrote the text.
+     * @return array{ok: true, etag: string|null, versionId?: string, contentSha256?: string}
      */
     public function put(Request $request, array $body): array
     {
@@ -158,17 +203,22 @@ final class DocCollabDocumentService
         // `If-None-Match: *`. The sidecar lands first; a failed markdown write
         // puts the previous sidecar back.
         $lock = $this->acquireDocumentLock($sidecarKey);
+        $version = [];
         try {
             $this->assertOpenedFileIsStillHere($openedNodeId, $documentKey);
             $this->assertSidecarPrecondition($request, $sidecarKey, $yjsBytes !== null);
             $previousSidecar = $this->readSidecarBytes($sidecarKey);
             $this->assertNoUnseenExternalWrite($request, $documentKey, $previousSidecar);
+            $versionOptions = $markdown !== null ? $this->versionSave->options($request, $documentKey) : CollabVersionSave::NONE;
             $wroteSidecar = false;
             if ($yjsBytes !== null) {
                 $disk->put($sidecarKey, $yjsBytes);
                 $wroteSidecar = true;
             }
             if ($markdown !== null) {
+                $actor = WriteActor::fromUsername($username);
+                // Version pre-write hook, inside the document lock; never the outside-write marker.
+                $this->versionSave->before($documentKey, $actor, $versionOptions);
                 try {
                     $disk->put($documentKey, $markdown);
                 } catch (\Throwable $e) {
@@ -179,7 +229,14 @@ final class DocCollabDocumentService
                 }
                 $this->recordSidecarLink($documentKey, $markdown, $yjsBytes);
                 try {
-                    $this->fileNodes->recordContentWrite($documentKey, hash('sha256', $markdown));
+                    $node = $this->fileNodes->recordContentWrite($documentKey, hash('sha256', $markdown), $actor, WriteKind::Collab, $markdown);
+                    if ($node !== null) {
+                        $this->versionSave->after($node, hash('sha256', $markdown), $versionOptions);
+                    }
+                    $current = $node === null ? null : $this->versions->current((string) $node->node_id);
+                    if ($current !== null) {
+                        $version = ['versionId' => $current->version_id, 'contentSha256' => hash('sha256', $markdown)];
+                    }
                 } catch (\Throwable $e) {
                     Log::error('file_node_index_sync_failed', ['error' => $e->getMessage(), 'key' => $documentKey]);
                 }
@@ -196,7 +253,7 @@ final class DocCollabDocumentService
             $lock->release();
         }
 
-        return ['ok' => true, 'etag' => $this->storedSidecarEtag($sidecarKey)];
+        return ['ok' => true, 'etag' => $this->storedSidecarEtag($sidecarKey), ...$version];
     }
 
     private function isSheetPath(string $virtual): bool
@@ -457,6 +514,18 @@ final class DocCollabDocumentService
      * @return array{path: string, mayEditContent: bool}
      */
     private function readableDocument(Request $request, mixed $room): array
+    {
+        $this->readable ??= new \WeakMap;
+        $byRoom = $this->readable[$request] ?? [];
+        $memo = is_scalar($room) ? (string) $room : '';
+        $byRoom[$memo] ??= $this->authorizeReadable($request, $room);
+        $this->readable[$request] = $byRoom;
+
+        return $byRoom[$memo];
+    }
+
+    /** @return array{path: string, mayEditContent: bool} */
+    private function authorizeReadable(Request $request, mixed $room): array
     {
         $this->assertFilesEnabled();
         $principal = $this->actors->requirePrincipal($request);

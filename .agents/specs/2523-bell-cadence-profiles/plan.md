@@ -53,7 +53,8 @@ Considered: one profile per number (separate env for governor and bell profiles)
 1. Chunk A (server announces, no behaviour change on `shared`) and chunk B (client applies) are independent; either can land first because old and new parties ignore each other.
 2. Chunk D (derived route limits) after A.
 3. Chunk C (backpressure) after A and B, default off.
-4. Chunk E (measure, tune, docs, ratchet) last; it sets the real `standard`, `own` and soft-limit numbers and turns backpressure on per profile.
+4. Chunk F (slow class by audience) after B and E and after the wake-gap tasks (Team grants, task comments, sharee writes, own devices; separate issues, see spec section 8).
+5. Chunk E (measure, tune, docs, ratchet) last; it sets the real `standard`, `own` and soft-limit numbers and turns backpressure on per profile.
 
 ## Open decisions
 
@@ -117,6 +118,15 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **Done when:** a permanent harness scenario measures doorbell requests a minute (active, idle, hidden), the delay until a change is seen (with and without mesh `check-now`) and the profile budget check, per profile; the k6 push scenario runs at each profile's interval with 16 and 32 browsers against PHP-FPM with five children and records busy children, which sets the real soft limits; `own` is measured on a real own-server stack (or dropped to `standard` values); a parity test checks that the client's built-in numbers equal the `shared` profile; the docs tables (profiles, settings per install channel, interval by mesh state in `docs/architecture/jmap-push.md`, `docs/install-docker.md` env table, ratchet comment, cross-reference in `.agents/specs/2284-traffic-budget`) are updated; backpressure is turned on per profile with the measured soft limits.
 - **Verify with:** `WGW_TRAFFIC_MINUTES=3 pnpm --dir packages/apps exec playwright test --config playwright.traffic.config.mjs -g "bell cadence"` (own ports, one stack at a time); `pnpm run check:agent-docs`; `node --test tools/`
 - **Parallel with:** none (last)
+
+### Chunk F: slow class by audience (medium; after the wake gaps close)
+
+- **id:** `bell-slow-class`
+- **Skill:** workspace, api
+- **Inputs:** spec.md section 8; `path: packages/apps/src/presence-core/src/presence-store.ts:204`; `path: packages/apps/src/lib/offline/core/collection-check-now.ts:23`; `path: packages/api/app/Events/NotifyListener.php:30`
+- **Done when:** the presence store reports "complete for every Team room" (all other users' peers linked, room under 32, held 30 s) through the existing mesh port; the transport uses the announced `mesh` value only while complete and only while every open source is covered or has a tolerance at least as long; the profile's `mesh` values move to the proposed slow class only after the wake gaps (Team grants, task comments, a sharee's writes, own devices) are closed by their own tasks; measured numbers for linked and unlinked per profile are in `docs/realtime-capacity.md`.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/jmap-client src/presence-core`; the traffic harness scenario with two users, per profile
+- **Parallel with:** none (after B and E, and after the wake-gap tasks)
 
 - **Chunk V: Cross-chunk verify** — read-only verifier subagent; prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md); `done-when`: verifier `PASS` or `PASS_WITH_NITS` and parent ran [done-checklist](../../skills/developer/done-checklist.md).
 

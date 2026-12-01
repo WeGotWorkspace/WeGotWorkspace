@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Projects\DefaultProjectProvisioner;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Tests\Feature\Projects\ProjectsWorld;
@@ -120,7 +121,7 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
         $files->put('groups/t1/loose.md', '# Loose');
         $files->put('users/bob/own.md', '# Own');
         foreach (['groups/t1/Launch/plan.md', 'groups/t1/loose.md', 'users/bob/own.md'] as $key) {
-            app(FileNodeIndexService::class)->recordCreate($key);
+            app(FileNodeIndexService::class)->recordCreate($key, null, null, WriteKind::Discovered);
             $this->asUser('bob')->postJson('/api/v1/files/shares', [
                 'path' => '/'.$key,
                 'kind' => 'member',

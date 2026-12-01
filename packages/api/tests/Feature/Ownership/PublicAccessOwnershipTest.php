@@ -14,6 +14,7 @@ use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\MailDeliveryTransportResolver;
 use App\Services\MailDelivery\OutboundMessageMail;
 use App\Services\Settings\SettingKeys;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\File;
@@ -575,7 +576,7 @@ final class PublicAccessOwnershipTest extends WgwDatabaseTestCase implements Own
     {
         $index = app(FileNodeIndexService::class);
         $key = ltrim($virtualPath, '/');
-        $node = $index->liveByKey($key) ?? $index->recordCreate($key);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
 
         return (string) $node->node_id;

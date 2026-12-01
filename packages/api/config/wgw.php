@@ -17,6 +17,15 @@ return [
     'update_channel' => env('WGW_UPDATE_CHANNEL', UpdateFeedDefaults::CHANNEL_STABLE),
 
     /**
+     * Version history of text files (Epic #2399). `record` off stops new
+     * versions (a kill switch for an incident, and the benchmark baseline);
+     * history already stored stays readable.
+     */
+    'versions' => [
+        'record' => filter_var(env('WGW_VERSIONS_RECORD', true), FILTER_VALIDATE_BOOL),
+    ],
+
+    /**
      * JMAP envelope blob store (RFC 8620 §6). maxSizeUpload is advertised on
      * the Session resource and enforced on POST /jmap/upload; PHP-level
      * limits (post_max_size) still apply upstream.

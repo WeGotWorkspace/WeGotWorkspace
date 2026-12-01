@@ -42,7 +42,7 @@ if (str_starts_with($scriptName, '/api/')) {
     $_SERVER['SCRIPT_NAME'] = '/index.php';
 }
 
-// A JSON-typed upload part must not be decoded into memory by Request::capture().
+// A JSON-typed upload part or checkpoint batch must not be decoded by Request::capture().
 $_SERVER = JmapUploadContentType::mask($_SERVER);
 
 // Bootstrap Laravel and handle the request...
