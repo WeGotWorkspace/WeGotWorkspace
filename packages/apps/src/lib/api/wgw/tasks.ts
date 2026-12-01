@@ -1,3 +1,4 @@
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { mapSettingsGroupsToTeamOptions } from "@/lib/sharing/team-owner-options";
 import { WgwAppDisabledError } from "@/lib/api/wgw/app-disabled-error";
 import { ApiError } from "@/lib/api/api-error";
@@ -340,7 +341,15 @@ export function mapTaskProjectGroups(
   return mapSettingsGroupsToTeamOptions(groups);
 }
 
-export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
+/**
+ * The account part of the Tasks bootstrap: who is signed in and the Teams, from the
+ * once-per-browser account reads, so it costs no request of its own. Throws when
+ * an admin turned Tasks off for this account.
+ */
+export async function fetchTasksAccountPart(): Promise<{
+  session: WorkspaceSession;
+  groups: TaskProjectGroupOption[] | undefined;
+}> {
   const session = await wgwFetchPrincipal();
 
   const settingsRead = await wgwSettingsStateRead.read();
@@ -358,6 +367,11 @@ export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
       groups = mapTaskProjectGroups(settings.groups);
     }
   }
+  return { session, groups };
+}
+
+export async function fetchTasksLiveBootstrap(): Promise<TasksAppBootstrap> {
+  const { session, groups } = await fetchTasksAccountPart();
 
   const taskLists = await listTaskLists();
   const taskListsResults = await Promise.all(

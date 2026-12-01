@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSharedAccountRead, type AccountRead } from "@/lib/api/wgw/shared-account-read";
+import {
+  createAccountReads,
+  createSharedAccountRead,
+  INVITEES_READ_MAX_AGE_MS,
+  type AccountRead,
+} from "@/lib/api/wgw/shared-account-read";
 import { resetCrossTabLockForTests } from "@/lib/cross-tab/cross-tab-lock";
 
 const ok = (json: Record<string, unknown>): AccountRead => ({ ok: true, status: 200, json });
@@ -248,5 +253,53 @@ describe("createSharedAccountRead", () => {
       expect((await shared.readForState("S1")).ok).toBe(false);
       expect((await shared.readForState("S1")).ok).toBe(true);
     });
+  });
+});
+
+describe("createAccountReads invitees", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    resetCrossTabLockForTests();
+  });
+
+  const json = async (res: Response) => res.json();
+  const respond = () =>
+    new Response(JSON.stringify({ list: [{ username: "bob" }], canSubmitEmail: true }), {
+      status: 200,
+    });
+
+  it("reads the directory once for apps that open together, and again when asked fresh", async () => {
+    const fetch = vi.fn(async () => respond());
+    const reads = createAccountReads({ fetch, readJson: json, identity: () => "alice" });
+    await Promise.all([reads.invitees.read(), reads.invitees.read(), reads.invitees.read()]);
+    await reads.invitees.read();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith("/calendars/scheduling/invitees");
+    await reads.invitees.readFresh();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never serves one account's directory to another, nor an old one", async () => {
+    const fetch = vi.fn(async () => respond());
+    let user: string | null = "alice";
+    const reads = createAccountReads({ fetch, readJson: json, identity: () => user });
+    await reads.invitees.read();
+    user = "carol";
+    await reads.invitees.read();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(INVITEES_READ_MAX_AGE_MS).toBeLessThanOrEqual(15_000);
+    reads.invalidateAll();
+    await reads.invitees.read();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps no failure", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("no", { status: 503 }))
+      .mockResolvedValueOnce(respond());
+    const reads = createAccountReads({ fetch, readJson: json, identity: () => "alice" });
+    expect((await reads.invitees.read()).ok).toBe(false);
+    expect((await reads.invitees.read()).ok).toBe(true);
   });
 });
