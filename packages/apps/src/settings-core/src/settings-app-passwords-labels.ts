@@ -9,6 +9,17 @@ export const appPasswordLabels = {
   loadFailed: "Could not load your app passwords.",
   retry: "Try again",
   newButton: "Create app password",
+  /** The visible text of the header button; its accessible name stays `newButton`. */
+  createShort: "Create",
+  columnName: "Name",
+  columnAccess: "Access",
+  columnLastUsed: "Last used",
+  columnActions: "Actions",
+  /** After the app: the address book or Team the password is limited to. */
+  accessIn: (name: string) => `in ${name}`,
+  never: "Never",
+  moreOptions: (name: string) => `More options: ${name}`,
+  count: (count: number) => (count === 1 ? "1 app password" : `${count} app passwords`),
   removeAllButton: "Revoke all",
   /** A row's description: when it was made, when and by which app it was last used. */
   created: (day: string) => `Created ${day}`,

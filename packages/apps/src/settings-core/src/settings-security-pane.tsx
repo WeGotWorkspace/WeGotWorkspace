@@ -1,16 +1,11 @@
 import { useId } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Plus } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { formatRelativeDay, parseTimestamp } from "@/lib/datetime/format-list-date";
-import {
-  formatAppPassword,
-  type AppPassword,
-  type AppPasswordOperations,
-} from "@/lib/api/wgw/app-passwords";
+import { formatAppPassword, type AppPasswordOperations } from "@/lib/api/wgw/app-passwords";
 import { copyShareText } from "@/share-ui/share-path-utils";
-import { AppPasswordChips } from "@/settings-core/src/settings-app-password-chips";
+import { AppPasswordsTable } from "@/settings-core/src/settings-app-passwords-table";
 import {
   appPasswordLabels as labels,
   appPasswordScopeLabel,
@@ -80,18 +75,14 @@ export function SettingsSecurityPane({
         action={
           ready && controller.rows.length > 0 ? (
             <span className="settings-security-pane__actions">
-              {controller.rows.length > 1 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  severity="danger"
-                  onClick={() => controller.askRemove({ kind: "all" })}
-                >
-                  {labels.removeAllButton}
-                </Button>
-              ) : null}
-              <Button type="button" variant="outline" onClick={controller.openCreate}>
-                {labels.newButton}
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={labels.newButton}
+                onClick={controller.openCreate}
+              >
+                <Plus aria-hidden />
+                {labels.createShort}
               </Button>
             </span>
           ) : null
@@ -136,53 +127,12 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
     );
   }
   return (
-    <>
-      {rows.map((row) => (
-        <FieldLabelRow
-          key={row.id}
-          layout="inline"
-          className="settings-security-pane__row"
-          label={row.name}
-          description={appPasswordDescription(row)}
-          below={<AppPasswordChips row={row} />}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            severity="danger"
-            aria-label={labels.remove(row.name)}
-            onClick={() => controller.askRemove({ kind: "one", row })}
-          >
-            {labels.removeButton}
-          </Button>
-        </FieldLabelRow>
-      ))}
-    </>
+    <AppPasswordsTable
+      rows={rows}
+      onRevoke={(row) => controller.askRemove({ kind: "one", row })}
+      onRevokeAll={() => controller.askRemove({ kind: "all" })}
+    />
   );
-}
-
-/** "Created 20 Nov · Last used 2 days ago · Thunderbird/128.4", or "· Not used yet". */
-export function appPasswordDescription(row: AppPassword, now = new Date()): string {
-  const parts = [labels.created(formatDay(row.createdAt, now))];
-  const used = row.lastUsedAt ? parseTimestamp(row.lastUsedAt) : null;
-  if (used === null) parts.push(labels.notUsed);
-  else {
-    parts.push(labels.lastUsed(formatRelativeDay(new Date(used), now, { capitalised: false })));
-    if (row.lastUsedClient) parts.push(row.lastUsedClient);
-  }
-  return parts.join(" · ");
-}
-
-/** Day and month; the year too when it is not this year. */
-function formatDay(raw: string, now: Date): string {
-  const ms = parseTimestamp(raw);
-  if (ms === null) return raw;
-  const date = new Date(ms);
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-  }).format(date);
 }
 
 function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswordsController }) {

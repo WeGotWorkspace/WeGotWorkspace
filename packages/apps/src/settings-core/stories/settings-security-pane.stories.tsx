@@ -150,17 +150,32 @@ export const ConfirmRevokeAll: Story = {
 };
 
 /**
- * The scope chips of every kind: app icon plus label for the kind of app; a Team's avatar lying
- * beside its name for an address book; the same shape, muted, when the book is gone.
+ * The table with every kind of access: the app icon and name, then muted "in Design" or
+ * "in Personal" for one address book, or "No longer available" when the book is gone.
  */
-export const ScopeChips: Story = {
+export const AccessColumn: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await expect(await page.findByText("Design")).toBeInTheDocument();
+    await expect(await page.findByText(labels.accessIn("Design"))).toBeInTheDocument();
+    await expect(page.getByText(labels.accessIn("Personal"))).toBeInTheDocument();
     await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
     await expect(page.getByText(labels.scopeCalendars)).toBeInTheDocument();
-    await expect(page.getAllByText(labels.scopeContacts).length).toBeGreaterThan(1);
     await expect(page.getByText(labels.scopeAll)).toBeInTheDocument();
+    await expect(page.getByText(labels.count(MOCK_APP_PASSWORDS.length))).toBeInTheDocument();
+  },
+};
+
+/** The row menu: the day it was made, then Revoke. */
+export const RowMenu: Story = {
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      await page.findByRole("button", { name: labels.moreOptions("Mac Contacts") }),
+    );
+    await expect(
+      await page.findByRole("menuitem", { name: labels.removeButton }),
+    ).toBeInTheDocument();
   },
 };

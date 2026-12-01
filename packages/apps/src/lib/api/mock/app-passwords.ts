@@ -12,6 +12,15 @@ export const MOCK_ACCOUNT_PASSWORD = "storybook-dev";
 
 export const MOCK_APP_PASSWORDS: AppPassword[] = [
   {
+    id: 6,
+    name: "Mac Contacts",
+    createdAt: "2026-11-24T10:00:00Z",
+    lastUsedAt: "2026-12-01T08:00:00Z",
+    lastUsedClient: "Mac OS X/26.1 AddressBook/2250",
+    scope: { service: "carddav", collection: "default", collectionName: "Personal" },
+    available: true,
+  },
+  {
     id: 5,
     name: "Apple Contacts: Design",
     createdAt: "2026-11-30T09:30:00Z",

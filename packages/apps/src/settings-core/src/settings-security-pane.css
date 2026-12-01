@@ -38,18 +38,6 @@
   @apply pt-4;
 }
 
-/* A row has only its Remove button on the label line, so the description may run wide. */
-.settings-security-pane__row .field-label-row__description {
-  max-width: none;
-}
-
-/* Scope chips under a row's description; they wrap on a narrow row. */
-.settings-security-pane__chips {
-  /* App icons read at 16px in a chip; the chip itself comes from the Tag primitive. */
-  --tag-icon-size: 1rem;
-  @apply m-0 flex list-none flex-row flex-wrap gap-1.5 p-0;
-}
-
 .settings-security-pane__actions {
   @apply ms-auto flex items-center gap-2;
 }
@@ -97,4 +85,32 @@
 
 .settings-two-factor__qr {
   @apply flex justify-center py-3;
+}
+
+/* App passwords table (#2511). The table is the suite's list look; these are its cells. */
+.settings-app-passwords__access {
+  @apply inline-flex items-center gap-2 whitespace-nowrap;
+}
+
+.settings-app-passwords__access > img {
+  @apply size-4 shrink-0 rounded-[0.25rem];
+}
+
+.settings-app-passwords__limit {
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+}
+
+.settings-app-passwords__limit--gone {
+  @apply text-destructive;
+}
+
+.settings-app-passwords__footer {
+  @apply m-0 flex items-center gap-2 pt-3 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+}
+
+/* The day it was made: a quiet line over the row menu's actions, not a heading. */
+.settings-app-passwords__created {
+  @apply font-normal;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
 }
