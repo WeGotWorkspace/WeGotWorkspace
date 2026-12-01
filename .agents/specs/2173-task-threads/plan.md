@@ -179,7 +179,7 @@ See spec.md, Non-goals.
 - **Inputs:** the push types (`JmapPushStateResolver.php:36`).
 - **Done when:**
   - `ThreadEntry` state is a hash of `max(thread_index.modseq)` per readable scope, over every registered subject type's `readableScopes`. For tasks it changes on any entry write in a readable list, and never for another list in the same pool that the user cannot read.
-  - The client subscribes only while a thread panel is open.
+  - The client subscribes to the type whenever a task view is loaded, not only while a thread panel is open (product lead, 2026-12-01, #2520); pulls are coalesced.
   - Tests cover both.
 - **Verify with:** `pnpm test:api-done-gate`, `pnpm test:apps-done-gate`
 - **Parallel with:** D, E
