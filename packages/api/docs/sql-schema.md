@@ -74,6 +74,7 @@ Larastan only reads `Schema::create` and `Schema::table`. Tables created through
 | `jmap_blob_claims` | `App\Models\JmapBlobClaim` | Parts an open assembly claimed (`Wgw-Assembly-Id`); the GC and part cleanup keep them |
 | `jmap_attach_staging` | `App\Models\JmapAttachStaging` | Attach copies split across `FileNode/set` calls (`target_hash` = sha256 of the target key for the unique index; `copied_bytes`) |
 | `jmap_download_tickets` | `App\Models\JmapDownloadTicket` | Download tickets: `secret_hash` (sha256), bound `username` + `blob_id` + `session_family`, sliding `last_seen_at`, `absolute_expires_at` |
+| `link_preview_images` | `App\Models\LinkPreviewImage` | Outside link preview images and site icons (#2492). `id` is the hex SHA-256 of the bytes and names the file `link-preview-images/{id[0..2]}/{id}` on the data disk. Every write reads `SUM(bytes)` and evicts the oldest `last_used_at` rows until the new image fits under 1 GB. `last_used_at` is set on store and bumped when a sent message embeds the image; `wgw:link-previews:prune` deletes rows unused for 180 days. |
 
 Sabre-owned tables (`locks`, `propertystorage`, `calendarchanges`, …) have no app models yet; access them through Sabre backends or add models when a domain needs direct queries.
 

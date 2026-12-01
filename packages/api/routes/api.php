@@ -55,6 +55,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
+use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
@@ -420,6 +421,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('messageId', '[^/]+');
     Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])
         ->where('messageId', '[^/]+');
+    // Outside link previews (#2492): fetched once on paste, images served from our own origin.
+    Route::post('link-previews', [LinkPreviewsController::class, 'store']);
+    Route::get('link-previews/images/{imageId}', [LinkPreviewsController::class, 'image'])
+        ->where('imageId', '[0-9a-f]{64}');
 
     Route::middleware('wgw.contacts')->group(function (): void {
         Route::post('contacts/cards/import', ContactCardImportController::class);
