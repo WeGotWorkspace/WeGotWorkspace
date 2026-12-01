@@ -1,4 +1,4 @@
-import { ChatMarkdownBody } from "@/chat-ui/src/chat-message";
+import { DocsCommentBody } from "@/docs-core/src/collab/docs-comments/docs-comment-body";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import type { DocsCommentMessage } from "@/text-editor-core/docs-collab/docs-comments-types";
 import { formatRelativeTimestamp } from "@/text-editor-core/docs-collab/docs-comments/docs-comments-utils";
@@ -26,7 +26,7 @@ export function DocsCollabMessageReply({ message }: DocsCollabMessageReplyProps)
           </time>
         </div>
         <div className="docs-collab-message-reply__body">
-          <ChatMarkdownBody content={message.body} mentions={[]} previews={[]} htmlAsText />
+          <DocsCommentBody content={message.body} />
         </div>
       </div>
     </div>
