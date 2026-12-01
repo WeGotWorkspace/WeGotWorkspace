@@ -27,17 +27,17 @@ Draws from the auth and Admin budget in `packages/api`: a medium change in two c
 - Calendar delivery already matches principals by `lower(email)`. `path: packages/api/app/Services/Calendars/CalendarPrincipalAddresses.php:62`
 
 ## Considered
-Considered: adding an `email` column on `users` and a second login table — rejected, `principals.email` already holds the address and a second copy would drift. Considered: accepting the first match on duplicates, as password recovery does today — rejected, it signs the wrong person in; the new resolver replaces the recovery lookup. Considered: a migration that halts the upgrade on duplicate emails — rejected, self-hosted upgrades must not stop on data an admin has to fix; the index waits instead. Considered: making email the primary identifier — rejected, federation and renames need a stable username. Chosen: resolve email → username at each edge, keep username as identity.
+Considered: adding an `email` column on `users` and a second login table — rejected, `principals.email` already holds the address and a second copy would drift. Considered: accepting the first match on duplicates, as password recovery does today — rejected, it signs the wrong person in; the new resolver replaces the recovery lookup. Considered: a migration that halts the upgrade on duplicate emails, or one that only warns an admin — rejected, self-hosted upgrades must not stop on data an admin has to fix, and a role rule resolves it without anyone acting. Considered: making email the primary identifier — rejected, federation and renames need a stable username. Chosen: resolve email → username at each edge, keep username as identity.
 
 ## Affected packages
 - packages/api
-- packages/apps (sign-in label, duplicate-email message, email field hint, admin duplicate-email warning)
+- packages/apps (sign-in label, duplicate-email message, email field hint)
 
 ## Dependencies
 1. Chunk A (unique email) before chunk B (sign in with email). B relies on a single-valued email lookup.
 
 ## Open decisions
-- [ ] Chunk A: what an admin sees and does when duplicate emails (or a failed index creation) leave the unique index off. Proposed: an admin warning lists the duplicates; email sign-in works for unique addresses only (an ambiguous match fails closed); `wgw:email:enforce-unique` (in `routes/console.php`) re-checks and adds the index; the app learns the index is missing by schema introspection (`Schema::hasIndex`), the same source for the warning and the command. Product decision, not yet confirmed by the product lead. Chunk A does not start until this box is ticked.
+None — every choice is made. Duplicate emails, if any exist, are resolved by role: org admin over team admin over member, the others get an empty email; ties go to the oldest account (decided by the product lead, 2026-12-01).
 
 ## Invariants
 - Signing in with a username keeps working on every path. A wrong change breaks DAV, web, JMAP, Meet and MCP sign-in for everyone. Proof: `path: packages/api/tests/Feature/Auth/LoginBehaviorTest.php`
@@ -52,7 +52,7 @@ Considered: adding an `email` column on `users` and a second login table — rej
 ### Chunk A: Unique email
 - **Skill:** api, security
 - **Inputs:** email has no uniqueness today — `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:123`; no unique index — `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`
-- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration normalizes every row (`lower(trim)`, `''` to `NULL`), then tries to add `uniq_principals_email`; duplicates or a failed index creation never throw and leave the index off with a log line; the open decision above defines the admin warning and the command; OpenAPI describes the 400 response; a short hint on the email field (UI in `packages/apps`) says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default and both migration outcomes
+- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration normalizes every row (`lower(trim)`, `''` to `NULL`), then tries to add `uniq_principals_email`; duplicate emails are resolved by role as the spec describes (org admin over team admin over member, ties to the oldest account, cleared emails logged); a failed index creation never throws and leaves the index off with a log line; `wgw:email:enforce-unique` re-runs the resolution and index creation; OpenAPI describes the 400 response; a short hint on the email field (UI in `packages/apps`) says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default and both migration outcomes
 - **Verify with:** `cd packages/api && composer done-gate` (or CI shards) and `gh issue view 2508` AC via verify-issue
 - **Parallel with:** none
 

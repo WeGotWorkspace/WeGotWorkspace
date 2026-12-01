@@ -1,4 +1,4 @@
-Source: #2508 (body-hash: c2d74531)
+Source: #2508 (body-hash: 1df3e7fa)
 Goal: WeGotWorkspace/Product#166
 
 # Sign in with email address or username
@@ -12,12 +12,12 @@ Every password sign-in path accepts either the account username or the account's
 - Cross-workspace or federated sign-in. Email is never the identity and never links accounts across workspaces.
 - Passwordless email links or codes.
 - Changing how usernames are created or what they look like.
-- Any visible UI change beyond four small pieces: the sign-in field label, the duplicate-email message, a hint at the email field, and the admin warning about duplicate emails.
+- Any visible UI change beyond three small pieces: the sign-in field label, the duplicate-email message, and a hint at the email field.
 
 ## Affected packages
 
 - packages/api
-- packages/apps (sign-in field label, duplicate-email message, email field hint, admin duplicate-email warning)
+- packages/apps (sign-in field label, duplicate-email message, email field hint)
 
 ## Technical constraints
 
@@ -38,7 +38,7 @@ Every password sign-in path accepts either the account username or the account's
 ## Edge cases
 
 - An email equal to another user's username cannot happen: usernames only allow `[a-z0-9_-]`, so they never contain `@`. A typed identifier containing `@` is looked up as email, otherwise as username.
-- Existing duplicate emails must never halt an upgrade. The migration first normalizes every row (`lower(trim)`, `''` to `NULL`; a transaction around this step is fine), then tries to add the unique index `uniq_principals_email`. Duplicates, or a failure creating the index (a concurrent write can slip a duplicate in between the check and the index, and MySQL ends a transaction at `ALTER TABLE`), end the same way: no exception, no index, a log line. What the admin sees and does then is an open decision in `plan.md`. The migration never merges or clears emails on its own.
+- Existing duplicate emails never halt an upgrade and are resolved by role (decided by the product lead, 2026-12-01; no duplicates are known to exist today). The migration first normalizes every row (`lower(trim)`, `''` to `NULL`). For each set of principals sharing an email, the highest role keeps it: an org admin (`users.is_admin`) over a team admin (`App\Models\TeamAdmin`) over a member. Every other principal in the set gets `NULL`. Equal roles are broken by the oldest account (lowest `principals.id`). Each cleared email is logged with the username and the address, and the person can still sign in by username. A cleared person's password can be reset by an admin, because the winner of a set is always at least as senior as the loser. Then the migration adds the unique index `uniq_principals_email`. If creating the index still fails (a concurrent write can slip a duplicate in, and MySQL ends a transaction at `ALTER TABLE`), the migration does not throw: it logs and leaves the index off, and the same resolution can be re-run with `wgw:email:enforce-unique` (in `routes/console.php`). While the index is off, an ambiguous email match fails closed.
 - Because every stored email is normalized, the resolver query is correct with or without the index; without it, it is a scan.
 - The unique index covers every row of `principals`, group and container principals included. They all have `NULL`, which does not collide.
 - Clearing an email (empty) stays allowed and does not count as a duplicate.
