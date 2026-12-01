@@ -150,7 +150,9 @@ export function DocsCollabReviewPopover({
             event.preventDefault();
           }
         }}
-        // The editor keeps the caret; the card focuses its own reply field.
+        // Radix would focus the first button (Reject), whose tooltip then pops open at once.
+        // The card focuses its own reply field; with none, focus stays where it was.
+        onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         data-kind={suggestion ? "suggestion" : "comment"}
         data-draft={isDraft ? "true" : "false"}
