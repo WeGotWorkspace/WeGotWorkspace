@@ -1,4 +1,4 @@
-Source: #2492 (body-hash: 70925230)
+Source: #2492 (body-hash: 6aa2b330)
 
 # Rich previews for outside links in Meet chat
 
@@ -34,7 +34,7 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
   - **404:** the admin turned outside previews off.
   - **429:** the per-user limit was hit.
 - `GET /link-previews/images/{imageId}` returns the stored bytes to any signed-in user.
-  - `imageId` is the hex SHA-256 of the bytes.
+  - `imageId` is the hex SHA-256 of the bytes. The route only accepts `^[0-9a-f]{64}$`, and the id is looked up in `link_preview_images` before any disk path is built, so a raw route parameter never reaches `Storage`.
   - Headers: `Content-Type` (the type found by checking the bytes), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=31536000, immutable`.
   - **404** when the image was pruned.
 - Message create takes optional `previewIds: string[]` (max 3). Unknown, expired or foreign ids are dropped silently. The message is still created.
@@ -53,7 +53,8 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
 - **Images:** stored on the `wgw_data` disk as `link-preview-images/{sha256[0..2]}/{sha256}`. A row in a small `link_preview_images` table (`id` = sha256, `bytes`, `mime`, `width`, `height`, `last_used_at`) drives pruning.
 - **Pruning:** `last_used_at` is set when the image is stored and bumped when a sent message embeds it. So an image fetched on paste but never sent ages out like any other.
   - A daily `wgw:link-previews:prune` command deletes images unused for 180 days.
-  - When the store is over 1 GB, it deletes the oldest `last_used_at` first until it is under the cap.
+  - **The 1 GB cap is enforced on every write.** Before `LinkPreviewImageStore` writes, it reads `SUM(bytes)` from `link_preview_images` (the table, never memory). When the new image would go over 1 GB, it evicts the oldest `last_used_at` rows and files right then until the image fits. A daily cap alone would let one member write many GB a day, using a page that serves a different `og:image` each time, and fill the disk that also holds Drive and Notes files.
+  - When eviction cannot make room (a single image larger than the cap, or the write fails), the image is skipped and the preview keeps its text.
   - A message whose image was pruned keeps its text card.
 
 ### Fetch rules
@@ -61,11 +62,11 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
 These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttpFetcher` under `App\Support\Net`.
 
 - Only `http` and `https`, only ports 80 and 443, and no URL user info.
-- **Never our own instance.** Refuse the host of `SettingKeys::BASE_URI`, the `APP_URL` host and the current request host. Compare hosts with the same normalization as the body match: lowercase, default port dropped, trailing dot removed, IDN converted to punycode. So `Example.com:443` and `example.com.` are caught. Check this on the first hop and on every redirect. There is deliberately no IP-overlap rule. On shared hosting or behind a CDN, our IPs also serve unrelated sites, and blocking those IPs would drop cards for real outside links. A foreign domain pointed at our IP reaches only what any outside visitor could reach. `PublicIp::isPublic` alone lets our own host through on a public-IP deployment, so a pasted Drive or Docs share link would otherwise be fetched and its title stored in chat.
+- **Never our own instance.** Refuse the host of `SettingKeys::BASE_URI`, the `APP_URL` host and the current request host. Compare hosts with the same normalization as the body match: lowercase, default port dropped, trailing dot removed, IDN converted to punycode. So `Example.com:443` and `example.com.` are caught. Check this on the first hop and on every redirect. An IP literal of our own public address (`https://203.0.113.5/...`) passes this check and `PublicIp::isPublic`. That was considered and accepted: like any foreign domain pointed at our IP, it reaches only what an outside visitor could reach. There is deliberately no IP-overlap rule. On shared hosting or behind a CDN, our IPs also serve unrelated sites, and blocking those IPs would drop cards for real outside links. A foreign domain pointed at our IP reaches only what any outside visitor could reach. `PublicIp::isPublic` alone lets our own host through on a public-IP deployment, so a pasted Drive or Docs share link would otherwise be fetched and its title stored in chat.
 - Every resolved IP must pass `PublicIp::isPublic`. Connect through `CURLOPT_RESOLVE` to an IP that was checked.
 - At most 3 redirects; every hop is checked again.
 - No proxy, no cookies, no `Authorization` header.
-- User agent `WeGotWorkspace-LinkPreview/1` with `Accept: text/html,application/xhtml+xml`.
+- User agent `WeGotWorkspace-LinkPreview/1`. The page fetch sends `Accept: text/html,application/xhtml+xml`. The image and icon fetches send `Accept: image/png,image/jpeg,image/webp,image/gif,image/x-icon;q=0.9`.
 - Connect timeout 3 s, total timeout 6 s.
 - HTML stops after 512 KB through a `CappedSinkStream`. Images stop after 2 MB.
 - **Token-like query keys:** a URL is not fetched when any query key, compared case-insensitively, either:
@@ -73,6 +74,7 @@ These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttp
   - equals `code`, `otp`, `state`, `reset`, `invite` or `magic`. These are exact matches because they are short words that appear inside harmless keys.
   - Common harmless keys are exempt and still fetched: `author`, `authors`, `design`, `designer`, `keyword`, `keywords`, `signup`.
   - Other over-matching is accepted: a rare harmless key loses its card, never its safety.
+  - The same rule applies to the `og:image` and icon URLs. An image URL with a token-like key is not fetched; the preview keeps its text.
 - **Known limit:** one-time links that carry the token in the path can still be spent by the fetch on paste. Examples are some magic-login, password-reset and invite links. The fetch is a single `GET` with no cookies, which most such flows need in order to complete, but some do not.
 
 ### Parsing

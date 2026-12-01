@@ -11,7 +11,7 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 **Draws from:**
 
 - The traffic budget: at most one extra API request per paste, rate-limited to 10 a minute per user.
-- The `wgw_data` disk: up to 1 GB of cached images.
+- The `wgw_data` disk: at most 1 GB of cached images, enforced on every write.
 
 **Displaces:** nothing. The composer does no extra work when nobody pastes a link.
 
@@ -103,14 +103,15 @@ None — every choice for this work is made. The user chose to download images (
   - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, compared after URL normalization (lowercase, default port, trailing dot, punycode), with no IP-overlap rule.
   - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
   - The service also fetches the site icon (link rel icon, else `/favicon.ico`) with the icon rules in the spec.
-  - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table.
+  - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table. Before each write it reads `SUM(bytes)` from the table and evicts the oldest `last_used_at` images until the new one fits under 1 GB.
+  - The image route only accepts a 64-character lowercase hex id and looks it up in the table before building a path.
   - The image endpoint sends the spec headers.
   - `consumeLinkPreview()` in `WgwApiRateLimiters` allows 10 a minute, called from the service like search.
   - The URL cache keeps previews and permanent misses for 6 hours and temporary failures (timeout, connection error, 429, 5xx) for 5 minutes; other 4xx answers are permanent misses.
   - The parser detects the charset (header, then meta, then UTF-8) and converts before `DOMDocument`.
   - `SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` exists and the endpoint answers 404 when it is off.
-  - `wgw:link-previews:prune` handles the 180-day rule and the 1 GB cap, oldest first, and is scheduled daily.
-  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, the exempt keys `author` and `design` that are still fetched, our own host written as `Example.com:443` and `example.com.`, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, and the 5-minute TTL after a 503 and a 429, and the 6-hour TTL after a 404.
+  - `wgw:link-previews:prune` handles the 180-day rule and is scheduled daily.
+  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, the exempt keys `author` and `design` that are still fetched, our own host written as `Example.com:443` and `example.com.`, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, the 5-minute TTL after a 503 and a 429, the 6-hour TTL after a 404, an image that would push the store over the cap evicts the oldest image first, an image larger than the whole cap is not written and the preview keeps its text, a non-hex image id answers 404 without touching the disk, and an `og:image` URL with a token-like key is not fetched.
   - The #701 spec non-goal line is replaced with a pointer to this spec.
 - **Verify with:** `cmd: pnpm test:api-done-gate` (locally `php packages/api/scripts/done-gate.php` when the 900 s timeout hits)
 - **Parallel with:** none
@@ -170,6 +171,7 @@ None — every choice for this work is made. The user chose to download images (
     - the reader tab's network log has no request to the outside host;
     - a link to a private IP gives no card;
     - with the admin switch off, no request is made.
+  - A committed live Playwright spec covers the paste, send and second-reader flow, because B and C change the offline store and what a second user sees.
 - **Verify with:** the [done-checklist](../../skills/developer/done-checklist.md)
 - **Parallel with:** none
 
