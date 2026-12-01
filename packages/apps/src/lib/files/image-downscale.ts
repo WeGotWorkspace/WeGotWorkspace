@@ -57,7 +57,7 @@ function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
 
 /**
  * The image made fit to send: at most `maxEdge` on its longest side, upright
- * (camera rotation applied) and and a JPEG without its metadata, so a photo's
+ * (camera rotation applied) and, for a JPEG, without its metadata, so a photo's
  * location does not travel with it.
  *
  * - JPEG is always written again, which is what drops the metadata.
