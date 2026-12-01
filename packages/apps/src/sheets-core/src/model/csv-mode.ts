@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { csvDialectOf } from "./file";
+import { detectHeader } from "../ycsv/header";
+import { csvDialectOf, sheetToFile } from "./file";
 import { BOOK, LOCAL, SHEETS, SHEET_ORDER } from "./workbook";
 
 /**
@@ -8,13 +9,23 @@ import { BOOK, LOCAL, SHEETS, SHEET_ORDER } from "./workbook";
  * sheet, freeze, …) makes the editor ask first: save as `.ycsv`, or keep CSV (and the
  * feature is not applied).
  */
-export type YcsvOnlyFeature = "formula" | "format" | "sheet" | "setting";
+export type YcsvOnlyFeature = "formula" | "format" | "sheet" | "setting" | "header";
 
 /** Column keys plain CSV keeps: the header text (`name`, `ref`) and the grid width. */
 const CSV_COLUMN_KEYS = new Set(["ref", "name", "width"]);
 
 export function isCsvMode(doc: Y.Doc): boolean {
   return csvDialectOf(doc) !== null;
+}
+
+/**
+ * Plain CSV cannot store `header` (§2.4): a reader detects it (§4.1). A choice that detection
+ * would not make again on the CSV as written is lost on reopen, so it needs a `.ycsv`.
+ */
+export function headerSurvivesCsv(doc: Y.Doc, sheetId: string): boolean {
+  const { file } = sheetToFile(doc, sheetId);
+  const rows = file.hasHeader === false ? file.rows : [file.header, ...file.rows];
+  return detectHeader(rows) === (file.hasHeader !== false);
 }
 
 function rootName(doc: Y.Doc, type: Y.AbstractType<unknown>): string | null {
@@ -52,6 +63,9 @@ export function ycsvOnlyChange(tr: Y.Transaction, doc: Y.Doc): YcsvOnlyFeature |
     const grand = (type._item?.parent as Y.AbstractType<unknown> | undefined)?._item?.parentSub;
     if (parentKey === "meta") {
       for (const key of keys) if (key !== "header") found = "setting";
+      const sheetId = (type._item?.parent as Y.AbstractType<unknown> | undefined)?._item?.parentSub;
+      if (!found && keys.has("header") && sheetId && !headerSurvivesCsv(doc, sheetId))
+        found = "header";
       return;
     }
     if (grand === "colData") {

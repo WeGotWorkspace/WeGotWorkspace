@@ -62,8 +62,18 @@ the Docs-like shell of the first pass.
 
 ## Model choices
 
-- **No header toggle**: the spec has no `header:` key (P29); the column names
-  row is always there. Freeze = none / first row / up to row N (data rows).
+- **Header switch (#2491)**: the spec's per-sheet `header: true|false` (§4.1) is
+  "First row is column names" in Sheet settings, plus "Use row 1 as column names"
+  (row 1's menu) and "Use column names as row 1" (column menu). The grid always
+  draws a names row; with `header: false` it shows the letters. Switching moves
+  the row between the names and the data in one undo step, and formulas keep
+  their results (they name rows by id; a ref to the promoted row becomes a
+  header ref, row 0, and row 1 with a formula is refused). Off goes back to
+  letters, not the former names (Wouter, 2026-11-30; ycsv-spec §4.1). Opening
+  a CSV, importing and a paste into an empty sheet say what was guessed, as a notice
+  only; Sheet settings change it. In a `.csv`, a choice detection
+  would not make again asks to save as `.ycsv` (CSV cannot store `header`).
+  Freeze = none / first row / up to row N (data rows).
 - **Number formats are per column** (YCSV keeps the type on `columns`), via the
   spec's Intl options (`minimumFractionDigits`, `currency`, `dateStyle`…).
   Bold / italic / align go to the column `style` when whole columns are

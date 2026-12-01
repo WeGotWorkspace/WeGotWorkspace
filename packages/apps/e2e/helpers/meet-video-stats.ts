@@ -148,6 +148,8 @@ export type LinkStats = {
   state: RTCPeerConnectionState;
   out: OutboundVideo | null;
   in: InboundVideo | null;
+  /** Audio bytes received over this link. */
+  audioBytesIn: number;
   params: SendParams | null;
 };
 
@@ -166,6 +168,7 @@ export async function linkStats(page: Page): Promise<LinkStats[]> {
         state: pc.connectionState,
         out: null,
         in: null,
+        audioBytesIn: 0,
         params: null,
       };
       const report = await pc.getStats();
@@ -180,6 +183,9 @@ export async function linkStats(page: Page): Promise<LinkStats[]> {
             keyFrames: Number(r.keyFramesEncoded ?? 0),
             keyFrameRequests: Number(r.pliCount ?? 0) + Number(r.firCount ?? 0),
           };
+        }
+        if (r.type === "inbound-rtp" && r.kind === "audio") {
+          entry.audioBytesIn += Number(r.bytesReceived ?? 0);
         }
         if (r.type === "inbound-rtp" && r.kind === "video") {
           entry.in = {

@@ -1,11 +1,12 @@
 import { memo, type ReactNode } from "react";
-import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
 import type {
   ChatAuthorPresenceMap,
+  ChatLinkPreviewRequest,
   ChatMentionPrincipal,
   ChatSendPayload,
 } from "@/lib/models/chat-types";
@@ -33,6 +34,10 @@ export type MeetChatColumnProps = {
   /** Composer activity for typing broadcasts: `true` = content present, `false` = stop. */
   onComposerTyping?: (typing: boolean) => void;
   onCaughtUpChange?: (caughtUp: boolean) => void;
+  /** Images in the conversation composer; absent when this channel cannot take them. */
+  images?: ChatComposerImagesOptions;
+  /** Previews for pasted outside links (#2492); absent: no card on paste. */
+  requestLinkPreview?: ChatLinkPreviewRequest;
   /** The open thread, shown under its message instead of in the side panel. */
   inlineThread?: { messageId: string; node: ReactNode } | null;
   className?: string;
@@ -55,6 +60,8 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   typingNames = [],
   onComposerTyping,
   onCaughtUpChange,
+  images,
+  requestLinkPreview,
   inlineThread,
   className,
 }: MeetChatColumnProps) {
@@ -74,8 +81,8 @@ export const MeetChatColumn = memo(function MeetChatColumn({
             if (meetMessage) onReply(meetMessage);
           }}
           authorPresence={authorPresence}
-          editingMessageId={editingMessageId}
           inlineThread={inlineThread}
+          editingMessageId={editingMessageId}
           editComposer={(message) => (
             <ChatComposer
               allow={CHAT_COMPOSER_RICH}
@@ -122,6 +129,8 @@ export const MeetChatColumn = memo(function MeetChatColumn({
             placeholder={placeholder}
             onSend={onSend}
             onTypingChange={onComposerTyping}
+            images={images}
+            requestLinkPreview={requestLinkPreview}
           />
         </div>
       </div>

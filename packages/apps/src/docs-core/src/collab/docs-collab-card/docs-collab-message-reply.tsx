@@ -26,7 +26,7 @@ export function DocsCollabMessageReply({ message }: DocsCollabMessageReplyProps)
           </time>
         </div>
         <div className="docs-collab-message-reply__body">
-          <ChatMarkdownBody content={message.body} mentions={[]} htmlAsText />
+          <ChatMarkdownBody content={message.body} mentions={[]} previews={[]} htmlAsText />
         </div>
       </div>
     </div>

@@ -60,6 +60,8 @@ import {
 } from "@/meet-core/src/meet-call-stage-layout";
 import { meetThreadRailShowsBack } from "@/meet-core/src/meet-thread-placement";
 import { MeetChatColumn } from "@/meet-core/src/meet-chat-column";
+import { MeetInlineThread } from "@/meet-core/src/meet-inline-thread";
+import { useMeetThreadDisplay } from "@/lib/meet-thread-display";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import {
   findMeetDirectMessagePerson,
@@ -157,6 +159,10 @@ export function MeetWorkspace({
           : meetLabels.chatActionFailed;
       toast.showError(message);
     },
+    [toast],
+  );
+  const notifyChatNotice = useCallback(
+    (message: string) => toast.show(message, { severity: "info" }),
     [toast],
   );
   const mountedCallLayout = meetInitialCallLayoutForChannel(
@@ -473,6 +479,10 @@ export function MeetWorkspace({
     onOpenThread: toggleResolvedThread,
     onExpandChatPanel: expandCallChatPanel,
     onSendThreadReply,
+    uploadImage: operations?.uploadImage,
+    requestLinkPreview: operations?.requestLinkPreview,
+    imageDrive: operations?.imageDrive,
+    onNotice: notifyChatNotice,
     onError: notifyChatError,
   });
   const builtStage =
@@ -505,12 +515,34 @@ export function MeetWorkspace({
     onCancelEdit: chatWiring.onCancelEdit,
     onCaughtUpChange: setThreadCaughtUp,
   });
-  const threadVisible = Boolean(resolvedOpen && threadContent);
+  const threadOpenInRail = Boolean(resolvedOpen && threadContent);
+  const threadDisplay = useMeetThreadDisplay();
   const callToggle = onToggleCall ?? call.toggleCall;
   const visitCallToggle = visitOwnsLayout ? leaveVisitCall : callToggle;
   const showExpandedStage = Boolean(
     resolvedStage && resolvedCallActive && meetCallStageShowsStage(resolvedStageLayout),
   );
+  // Inline threads are for the main chat window only: in an expanded call the chat
+  // lives in the rail, and the thread stays there.
+  const threadInline = threadDisplay === "inline" && !showExpandedStage && !threadPanel;
+  const threadVisible = threadOpenInRail && !threadInline;
+  const inlineThread =
+    threadInline && resolvedOpen && resolvedParent
+      ? {
+          messageId: resolvedParent.id,
+          node: (
+            <MeetInlineThread
+              parentId={resolvedParent.id}
+              replies={resolvedReplies}
+              currentUserId={currentUserId}
+              mentionPrincipals={mentionPrincipals}
+              authorPresence={data.authorPresence}
+              onSendReply={chatWiring.sendThreadReply}
+              onToggleReaction={chatWiring.onToggleThreadReaction}
+            />
+          ),
+        }
+      : null;
   const channelCallActive = meetSelectedConversationLive(selected, selectedId, callActiveByChannel);
   const meetingLive = meetChannelMeetingLive({
     channelCallActive: channelCallActive || scheduledWindowLive,
@@ -549,6 +581,7 @@ export function MeetWorkspace({
     <MeetChatColumn
       key={selectedId}
       {...chatWiring.chatColumnProps}
+      inlineThread={inlineThread}
       onCaughtUpChange={showExpandedStage ? undefined : setChannelCaughtUp}
     />
   );

@@ -12,7 +12,8 @@ import {
   type CalendarSchedulingRespondOptions,
   type CalendarSchedulingRespondStatus,
 } from "@/lib/api/wgw/calendar-scheduling";
-import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { useIdleGatedInterval } from "@/lib/activity/use-idle-gated-interval";
+import { readBrowserOnline, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readCalendarInviteesDirectory,
   readCalendarSchedulingInbox,
@@ -39,42 +40,78 @@ function useInviteesDirectory(
 ) {
   const [invitees, setInvitees] = useState<CalendarInvitee[]>([]);
   const [canSubmitEmail, setCanSubmitEmail] = useState(false);
+  // Rebuilt whenever the bootstrap data changes; the directory is the account's, so
+  // only whether it can be read (and for whom) decides a reload, never the object.
+  const listInviteesRef = useRef(operations?.listInvitees);
+  listInviteesRef.current = operations?.listInvitees;
+  const canListInvitees = Boolean(operations?.listInvitees);
 
   useEffect(() => {
-    if (!operations?.listInvitees) {
-      if (!username) {
-        setInvitees([]);
-        setCanSubmitEmail(false);
-        return;
-      }
-      void readCalendarInviteesDirectory(username).then((cached) => {
-        setInvitees(cached?.list ?? []);
-        setCanSubmitEmail(cached?.canSubmitEmail ?? false);
-      });
-      return;
-    }
-    if (!readBrowserOnline()) {
+    // Per run: a cancelled run must not mark the next one loaded or block its read. Until this
+    // run holds a server read, online and visible signals ask again.
+    let loaded = false;
+    let inFlight = false;
+    let cancelled = false;
+    const paintCached = () => {
       if (!username) return;
       void readCalendarInviteesDirectory(username).then((cached) => {
+        if (cancelled || loaded) return;
         setInvitees(cached?.list ?? []);
         setCanSubmitEmail(cached?.canSubmitEmail ?? false);
       });
-      return;
+    };
+    const load = () => {
+      const listInvitees = listInviteesRef.current;
+      if (!canListInvitees || !listInvitees) {
+        if (!username) {
+          setInvitees([]);
+          setCanSubmitEmail(false);
+          return;
+        }
+        paintCached();
+        return;
+      }
+      if (loaded || inFlight) return;
+      if (!readBrowserOnline()) {
+        paintCached();
+        return;
+      }
+      inFlight = true;
+      void listInvitees()
+        .then(async (next) => {
+          if (cancelled) return;
+          loaded = true;
+          setInvitees(next.list);
+          setCanSubmitEmail(next.canSubmitEmail);
+          if (username) await writeCalendarInviteesDirectory(username, next);
+        })
+        .catch(() => {
+          if (!cancelled) paintCached();
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    load();
+    if (!canListInvitees) {
+      return () => {
+        cancelled = true;
+      };
     }
-    void operations
-      .listInvitees()
-      .then(async (next) => {
-        setInvitees(next.list);
-        setCanSubmitEmail(next.canSubmitEmail);
-        if (username) await writeCalendarInviteesDirectory(username, next);
-      })
-      .catch(async () => {
-        if (!username) return;
-        const cached = await readCalendarInviteesDirectory(username);
-        setInvitees(cached?.list ?? []);
-        setCanSubmitEmail(cached?.canSubmitEmail ?? false);
-      });
-  }, [operations, username]);
+    // Offline start or a failed read: the next online or visible signal asks again.
+    const onVisibilityChange = () => {
+      if (!document.hidden) load();
+    };
+    const unsubscribeOnline = subscribeBrowserOnline(() => {
+      if (readBrowserOnline()) load();
+    });
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      cancelled = true;
+      unsubscribeOnline();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [canListInvitees, username]);
 
   return { invitees, canSubmitEmail };
 }
@@ -86,13 +123,19 @@ export function useCalendarInvitations(
   const [notifications, setNotifications] = useState<CalendarSchedulingNotification[]>([]);
   const [busy, setBusy] = useState(false);
   const refreshInFlightRef = useRef(false);
+  // The operations object is rebuilt on every bootstrap patch; reading it through a ref keeps
+  // `refresh` stable, so the list is not asked for again each time the data changes.
+  const operationsRef = useRef(operations);
+  operationsRef.current = operations;
+  const canListNotifications = Boolean(operations?.listSchedulingNotifications);
   const pushConnected = useJmapPushConnected();
   const username = cacheUsername(options?.username);
   const { invitees, canSubmitEmail } = useInviteesDirectory(operations, username);
 
   /** Resolves false only when the server list failed (the cache is shown instead). */
   const refresh = useCallback(async (): Promise<boolean> => {
-    if (!operations?.listSchedulingNotifications) {
+    const listSchedulingNotifications = operationsRef.current?.listSchedulingNotifications;
+    if (!canListNotifications || !listSchedulingNotifications) {
       if (username) {
         const cached = await readCalendarSchedulingInbox(username);
         setNotifications(cached);
@@ -110,7 +153,7 @@ export function useCalendarInvitations(
         return true;
       }
       try {
-        const next = await operations.listSchedulingNotifications();
+        const next = await listSchedulingNotifications();
         setNotifications(next);
         if (username) await writeCalendarSchedulingInbox(username, next);
         return true;
@@ -123,7 +166,7 @@ export function useCalendarInvitations(
     } finally {
       refreshInFlightRef.current = false;
     }
-  }, [operations, username]);
+  }, [canListNotifications, username]);
 
   /** Resolves false when a fetch already in flight (sent earlier) was skipped. */
   const refreshIfIdle = useCallback(async (): Promise<boolean> => {
@@ -136,7 +179,7 @@ export function useCalendarInvitations(
   }, [refresh]);
 
   useEffect(() => {
-    if (!operations?.listSchedulingNotifications) return;
+    if (!canListNotifications) return;
     if (typeof window === "undefined") return;
 
     let cancelled = false;
@@ -147,13 +190,6 @@ export function useCalendarInvitations(
       void refreshIfIdle().catch(() => undefined);
     };
 
-    // Invitations keep their own interval, slower while push is connected (#2287);
-    // a pushed `CalendarEvent` state refreshes them (below), as delivering an
-    // invitation writes the invitee's event copy.
-    const intervalId = window.setInterval(
-      runSilentRefresh,
-      pushConnected ? CALENDAR_PUSH_POLL_MS : CALENDAR_BACKGROUND_POLL_MS,
-    );
     const onVisibilityChange = () => {
       if (!document.hidden) runSilentRefresh();
     };
@@ -161,13 +197,26 @@ export function useCalendarInvitations(
 
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [busy, operations?.listSchedulingNotifications, pushConnected, refreshIfIdle]);
+  }, [busy, canListNotifications, refreshIfIdle]);
+
+  // Invitations keep their own interval, slower while push is connected (#2287).
+  // A pushed `CalendarEvent` state refreshes them (below), as delivering an
+  // invitation writes the invitee's event copy, so while push is connected an
+  // idle browser rests the safety poll; the first input refreshes at once (#2284).
+  useIdleGatedInterval(
+    () => {
+      if (busy || (typeof document !== "undefined" && document.hidden)) return;
+      void refreshIfIdle().catch(() => undefined);
+    },
+    pushConnected ? CALENDAR_PUSH_POLL_MS : CALENDAR_BACKGROUND_POLL_MS,
+    pushConnected,
+    canListNotifications,
+  );
 
   useJmapStateChange(["CalendarEvent"], () => {
-    if (!operations?.listSchedulingNotifications || busy) return;
+    if (!canListNotifications || busy) return;
     if (typeof document !== "undefined" && document.hidden) return;
     // Hidden, busy and missing-list exits stay void: the visibility handler and
     // `respond` refresh later, and `false` would pin `CalendarEvent` unconfirmed.

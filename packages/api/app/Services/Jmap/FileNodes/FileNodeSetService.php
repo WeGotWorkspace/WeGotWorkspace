@@ -6,11 +6,14 @@ namespace App\Services\Jmap\FileNodes;
 
 use App\Events\EventDispatch;
 use App\Models\JmapFileNode;
+use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DocAttachmentPaths;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveStarService;
 use App\Services\Jmap\Blobs\JmapBlobService;
 use App\Services\Jmap\Blobs\StorageFullException;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 
 /**
@@ -267,6 +270,7 @@ final class FileNodeSetService
         }
 
         $name = $this->validName($payload['name'] ?? null);
+        $this->assertNotChatAttachmentKey($parent->storage_key.'/'.$name);
         $note = $this->notes->patch($payload);
         $blobId = $payload['blobId'] ?? null;
         $hasBlob = is_string($blobId) && $blobId !== '';
@@ -294,10 +298,10 @@ final class FileNodeSetService
                 $pending();
             }
             $disk->makeDirectory($key);
-            $node = $this->index->recordCreate($key);
+            $node = $this->index->recordCreate($key, null, WriteActor::fromPrincipal($principal), WriteKind::Create);
         } else {
             $sha256 = $this->writeContent($username, $key, $name, $note, $hasBlob ? (string) $blobId : null, $payload['size'] ?? null, $pending);
-            $node = $this->index->recordContentWrite($key, $sha256);
+            $node = $this->index->recordContentWrite($key, $sha256, WriteActor::fromPrincipal($principal), WriteKind::Create);
         }
 
         if ($node === null) {
@@ -411,6 +415,7 @@ final class FileNodeSetService
 
             $fromKey = (string) $node->storage_key;
             $toKey = $newParent->storage_key.'/'.$newName;
+            $this->assertNotChatAttachmentKey($toKey);
             if ($toKey !== $fromKey) {
                 $relocate = function () use (&$node, $toKey): void {
                     $node = $this->relocator->move($node, $toKey);
@@ -466,7 +471,7 @@ final class FileNodeSetService
                 }
                 throw $e;
             }
-            $node = $this->index->recordContentWrite($targetKey, $sha256) ?? $node;
+            $node = $this->index->recordContentWrite($targetKey, $sha256, WriteActor::fromPrincipal($principal), WriteKind::Outside) ?? $node;
             $this->eventDispatch->fireMutation('system', 'drive', 'written', 'files/'.(string) $node->storage_key);
             $shape = $this->mapper->toFileNode($node, $principal);
             $serverSet['size'] = $shape['size'];
@@ -510,11 +515,11 @@ final class FileNodeSetService
                 // new bytes are in place (the rename replaces it), so a
                 // placement that fails leaves it as it was.
                 $placed = null;
-                $place = function () use ($beforePlace, $key, &$placed): void {
+                $place = function () use ($beforePlace, $key, $username, &$placed): void {
                     if ($beforePlace !== null) {
                         $placed = $beforePlace(true);
                     }
-                    $this->index->recordBeforeContentWrite($key);
+                    $this->index->recordBeforeContentWrite($key, WriteActor::fromUsername($username));
                 };
                 $sha256 = $this->attacher->attach($username, $blobId, $key, $remaining <= 0, $expectedSize, $place)['sha256'];
                 if ($placed instanceof \Closure) {
@@ -539,7 +544,7 @@ final class FileNodeSetService
                 $beforePlace();
             }
             $contents = $this->notes->contentsForWrite($key, $name, $note, $blobContents);
-            $this->index->recordBeforeContentWrite($key);
+            $this->index->recordBeforeContentWrite($key, WriteActor::fromUsername($username));
             $this->storage->files()->put($key, $contents);
 
             return hash('sha256', $contents);
@@ -569,6 +574,14 @@ final class FileNodeSetService
         }
 
         return $counts;
+    }
+
+    /** Only POST /chat/channels/{channelId}/images writes chat image folders (#2495). */
+    private function assertNotChatAttachmentKey(string $key): void
+    {
+        if (ChatAttachmentPaths::parseStorageKey($key) !== null) {
+            throw new FileNodeSetError(['type' => 'forbidden', 'description' => 'Chat image folders are written by the server only.']);
+        }
     }
 
     private function finalizeAttachmentFileName(JmapFileNode $node, JmapFileNode $parent): JmapFileNode
@@ -678,14 +691,15 @@ final class FileNodeSetService
         if ($sameFile && $deferUnlink && $this->authorizer->memberGrantOwner('/'.$newKey, $principal) === null) {
             $this->guardDestroy($existing, $principal, $onDestroyRemoveChildren);
 
-            return function () use ($existing, $newKey): void {
-                $this->index->replaceKeepingDocsState($newKey, fn () => $this->relocator->afterHardDelete($newKey));
+            return function () use ($existing, $newKey, $principal): void {
+                // The pre-write hook already sealed the old bytes, which are gone now.
+                $this->index->replaceKeepingDocsState($newKey, fn () => $this->relocator->afterHardDelete($newKey), WriteActor::fromPrincipal($principal), sealFirst: false);
                 $this->destroyed[] = (string) $existing->node_id;
             };
         }
         $destroy = fn () => $this->destroyNode($existing, $principal, $onDestroyRemoveChildren);
         if ($sameFile) {
-            $this->index->replaceKeepingDocsState($newKey, $destroy);
+            $this->index->replaceKeepingDocsState($newKey, $destroy, WriteActor::fromPrincipal($principal), sealFirst: true);
         } else {
             $destroy();
         }

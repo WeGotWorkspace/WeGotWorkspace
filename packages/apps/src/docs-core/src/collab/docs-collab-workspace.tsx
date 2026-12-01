@@ -314,7 +314,6 @@ function DocsCollabWorkspaceInner({
   const imageInsert = useDocsImageInsert({
     editor,
     docApiPath: resolvedDocApiPath,
-    operations: driveOperations,
     enabled: imageInsertEnabled,
     insertErrorMessage: labels.insertImageError,
   });
@@ -755,7 +754,6 @@ function DocsCollabWorkspaceInner({
           open={imageInsert.pickerOpen}
           operations={driveOperations}
           currentUsername={pickerUsername}
-          groupRoots={imageInsert.groupRoots}
           onClose={imageInsert.closePicker}
           onSelectFile={imageInsert.onSelectFile}
           onUploadFiles={imageInsert.onUploadFiles}

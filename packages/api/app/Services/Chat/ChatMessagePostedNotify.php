@@ -8,6 +8,7 @@ use App\Models\ChatChannelMeta;
 
 /**
  * Structured facts + copy for chat.message_posted: who/where title, message snippet.
+ * A message with images and no text reads "sent a photo" / "sent {n} photos" (#2495).
  */
 final class ChatMessagePostedNotify
 {
@@ -34,10 +35,11 @@ final class ChatMessagePostedNotify
         string $authorDisplayName,
         string $body,
         string $messageUid,
+        int $attachmentCount = 0,
     ): array {
         $preview = mb_substr(trim($body), 0, self::PREVIEW_MAX);
         if ($preview === '') {
-            $preview = 'New message';
+            $preview = self::emptyBodySnippet($attachmentCount);
         }
         $authorLabel = trim($authorDisplayName) !== '' ? trim($authorDisplayName) : $authorUsername;
         $isDm = self::isDirectMessage($channelUri, $kind);
@@ -85,6 +87,15 @@ final class ChatMessagePostedNotify
                 : $actor.' sent a message in '.$where,
             'body' => $snippet,
         ];
+    }
+
+    public static function emptyBodySnippet(int $attachmentCount): string
+    {
+        return match (true) {
+            $attachmentCount === 1 => 'sent a photo',
+            $attachmentCount > 1 => 'sent '.$attachmentCount.' photos',
+            default => 'New message',
+        };
     }
 
     public static function navigate(string $channelUri, string $kind, string $authorUsername): string

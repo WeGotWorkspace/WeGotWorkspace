@@ -53,6 +53,7 @@ final class ChatChannelRepository
         private readonly WgwCalendarBackendFactory $backends,
         private readonly CalDavCollections $collections,
         private readonly TeamColleagues $colleagues,
+        private readonly ChatAttachmentFolders $attachmentFolders,
         private readonly ChatChannelIdAllocator $channelIds = new ChatChannelIdAllocator,
     ) {}
 
@@ -110,11 +111,9 @@ final class ChatChannelRepository
             ? (trim($payload['groupSlug']) ?: null)
             : null;
 
-        if ($groupSlug !== null) {
-            $principalUri = $this->teamPrincipalUri($username, $groupSlug, $kind);
-        } else {
-            $principalUri = $this->collections->principalUri($username);
-        }
+        $principalUri = $groupSlug !== null
+            ? $this->teamPrincipalUri($username, $groupSlug, $kind)
+            : $this->collections->principalUri($username);
 
         // Meetings are identified by the ad-hoc room code, never a name slug.
         // Channels keep the slug of the initial name (ChatChannelIdAllocator).
@@ -317,7 +316,8 @@ final class ChatChannelRepository
         }
         $this->collectionAccess->assertGroupOwnedDeleteAllowed($username, $instance, $this->isMeeting($instance));
 
-        // Channel delete removes messages; chat_channel_meta cascades with it.
+        // Channel delete removes messages and images; chat_channel_meta cascades with it.
+        $this->attachmentFolders->destroyForChannelBestEffort($instance);
         $this->backends->calBackend()->deleteCalendar($this->collections->backendId($instance));
 
         return ['ok' => true];
@@ -516,19 +516,19 @@ final class ChatChannelRepository
             return;
         }
         $this->collectionAccess->assertGroupOwnedTransferAllowed($username, $instance, $this->isMeeting($instance));
-        if ($newGroupSlug === null) {
-            $principalUri = $this->collections->principalUri($username);
-        } else {
-            $principalUri = $this->teamPrincipalUri($username, $newGroupSlug, $this->isMeeting($instance) ? ChatChannelMeta::KIND_MEETING : ChatChannelMeta::KIND_CHANNEL);
-        }
+        $principalUri = $newGroupSlug === null
+            ? $this->collections->principalUri($username)
+            : $this->teamPrincipalUri($username, $newGroupSlug, $this->isMeeting($instance) ? ChatChannelMeta::KIND_MEETING : ChatChannelMeta::KIND_CHANNEL);
 
         $existing = $this->findChannelInstance($principalUri, (string) $instance->uri);
         if ($existing !== null && (int) $existing->id !== (int) $instance->id) {
             throw new ApiHttpException(409, 'Channel id already exists.', 'alreadyExists');
         }
 
+        $fromPrincipalUri = (string) $instance->principaluri;
         $instance->principaluri = $principalUri;
         $instance->save();
+        $this->attachmentFolders->relocateBestEffort((string) $instance->uri, $fromPrincipalUri, $principalUri);
     }
 
     private function meetingChannelUri(string $roomCode): string

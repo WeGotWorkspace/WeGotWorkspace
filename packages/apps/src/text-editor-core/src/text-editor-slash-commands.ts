@@ -165,26 +165,37 @@ const PAGE_BREAK_COMMAND: SlashCommand = {
 };
 
 export type SlashCommandOptions = {
-  /** Image: opens the Docs Drive picker. */
+  /** Image: opens the Docs Drive picker; the picture lands in the text. */
   onInsertImage?: () => void;
+  /**
+   * Image for an editor whose pictures sit beside the text (Chat attaches them to the
+   * message): no image node needed in the schema.
+   */
+  onAttachImage?: () => void;
   /** Docs only: Page break (#1616). */
   pageBreak?: boolean;
 };
 
 /** Base blocks plus the items only some hosts want (Docs: Image, Page break). */
-export function slashCommands({ onInsertImage, pageBreak }: SlashCommandOptions = {}) {
+export function slashCommands({
+  onInsertImage,
+  onAttachImage,
+  pageBreak,
+}: SlashCommandOptions = {}) {
   const commands = [...BASE_SLASH_COMMANDS];
   if (pageBreak) commands.push(PAGE_BREAK_COMMAND);
-  if (onInsertImage) {
+  const openImage = onInsertImage ?? onAttachImage;
+  if (openImage) {
     commands.push({
       title: "Image",
-      requires: "image",
+      // Only a picture placed in the text needs the schema's image node.
+      ...(onInsertImage ? { requires: "image" } : {}),
       group: "advanced",
       icon: ImageIcon,
       keywords: "image photo picture media",
       run: (e) => {
         e.chain().focus().deleteRange(getSlashRange(e)).run();
-        onInsertImage();
+        openImage();
       },
     });
   }

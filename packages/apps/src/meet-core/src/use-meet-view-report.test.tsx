@@ -1,0 +1,93 @@
+import { cleanup, render } from "@testing-library/react";
+import { useRef } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useMeetViewReport } from "@/meet-core/src/use-meet-view-report";
+import { viewRegistryHarness } from "@/meet-core/src/test-utils/view-registry-harness";
+
+type Callback = (entries: Array<{ target: Element; isIntersecting: boolean }>) => void;
+
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = [];
+  readonly observed: Element[] = [];
+  disconnected = false;
+
+  constructor(readonly callback: Callback) {
+    FakeIntersectionObserver.instances.push(this);
+  }
+
+  observe(element: Element) {
+    this.observed.push(element);
+  }
+
+  disconnect() {
+    this.disconnected = true;
+  }
+
+  fire(isIntersecting: boolean) {
+    this.callback(this.observed.map((target) => ({ target, isIntersecting })));
+  }
+}
+
+function Tile({
+  registry,
+  featured = false,
+  trackInView,
+}: {
+  registry: ReturnType<typeof viewRegistryHarness>["registry"];
+  featured?: boolean;
+  trackInView?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useMeetViewReport("ada", ref, { featured, trackInView }, registry);
+  return <div ref={ref} />;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  FakeIntersectionObserver.instances = [];
+});
+
+describe("useMeetViewReport", () => {
+  it("reports a tile scrolled out of view as not shown, and back when it returns", () => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const { registry, sent, advance } = viewRegistryHarness();
+    const view = render(<Tile registry={registry} />);
+    advance(150);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+
+    const [observer] = FakeIntersectionObserver.instances;
+    expect(observer?.observed).toHaveLength(1);
+    observer!.fire(false);
+    advance(2_000);
+    expect(sent.at(-1)?.frame).toEqual({ t: "view", v: 1, on: false });
+
+    advance(1_000);
+    observer!.fire(true);
+    advance(150);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+
+    view.unmount();
+    expect(observer!.disconnected).toBe(true);
+  });
+
+  it("counts the tile as in view where IntersectionObserver is missing", () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const { registry, sent, advance } = viewRegistryHarness();
+    render(<Tile registry={registry} />);
+    advance(5_000);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+  });
+
+  it.each([
+    ["a featured tile", { featured: true }],
+    ["the mini player card", { trackInView: false }],
+  ])("does not watch scrolling for %s", (_label, props) => {
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    const { registry, sent, advance } = viewRegistryHarness();
+    render(<Tile registry={registry} {...props} />);
+    advance(5_000);
+    expect(FakeIntersectionObserver.instances).toHaveLength(0);
+    expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+  });
+});

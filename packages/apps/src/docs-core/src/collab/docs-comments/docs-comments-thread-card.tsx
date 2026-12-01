@@ -121,7 +121,7 @@ export function DocsCommentsThreadCard({
 
       {firstMessage ? (
         <div className="docs-comments-thread-card__body">
-          <ChatMarkdownBody content={firstMessage.body} mentions={[]} htmlAsText />
+          <ChatMarkdownBody content={firstMessage.body} mentions={[]} previews={[]} htmlAsText />
         </div>
       ) : null}
 

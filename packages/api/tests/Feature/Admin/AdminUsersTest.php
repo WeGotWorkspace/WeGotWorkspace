@@ -254,4 +254,28 @@ final class AdminUsersTest extends WgwDatabaseTestCase
         $this->assertIsArray($alice);
         $this->assertTrue($alice['enabled']);
     }
+
+    public function test_refused_self_disable_leaves_email_and_display_name_unchanged(): void
+    {
+        $before = collect(
+            $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
+        )->firstWhere('username', 'alice');
+        $this->assertIsArray($before);
+
+        $this->withBearer($this->adminBearerToken())
+            ->patchJson('/api/v1/admin/users/alice', [
+                'email' => 'alice-new@example.test',
+                'displayName' => 'Alice Renamed',
+                'enabled' => false,
+            ])
+            ->assertBadRequest()
+            ->assertJsonPath('error', 'You cannot disable your own account.');
+
+        $after = collect(
+            $this->withBearer($this->adminBearerToken())->getJson('/api/v1/admin/state')->json('users'),
+        )->firstWhere('username', 'alice');
+        $this->assertIsArray($after);
+        $this->assertSame($before['email'] ?? null, $after['email'] ?? null);
+        $this->assertSame($before['displayName'] ?? null, $after['displayName'] ?? null);
+    }
 }

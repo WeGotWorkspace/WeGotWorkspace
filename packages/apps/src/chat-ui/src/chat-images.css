@@ -1,0 +1,247 @@
+@import "../../styles.css" reference;
+
+/* --- composer tray ---------------------------------------------------------------------------- */
+
+/* Thumbnails above the text, inside the frosted card. */
+.chat-composer-images {
+  @apply flex flex-wrap gap-2 px-3 pt-3;
+}
+
+.chat-composer-images__item {
+  @apply relative size-16 shrink-0 overflow-hidden;
+  border-radius: var(--list-row-radius, 0.625rem);
+  background-color: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.chat-composer-images__thumb {
+  @apply size-full object-cover;
+}
+
+.chat-composer-images__item[data-status="uploading"] .chat-composer-images__thumb,
+.chat-composer-images__item[data-status="failed"] .chat-composer-images__thumb {
+  opacity: 0.45;
+}
+
+.chat-composer-images__state {
+  @apply absolute inset-0 flex items-center justify-center;
+  color: var(--workspace-foreground);
+}
+
+.chat-composer-images__spinner {
+  @apply size-5 animate-spin;
+}
+
+.chat-composer-images__item[data-status="failed"] {
+  background-color: color-mix(in oklab, var(--destructive) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--destructive) 55%, transparent);
+}
+
+.chat-composer-images__retry .chat-composer-images__failed-icon {
+  @apply size-6;
+  color: var(--destructive);
+}
+
+.chat-composer-images__retry .chat-composer-images__retry-icon {
+  @apply hidden size-5;
+}
+
+.chat-composer-images__retry:hover .chat-composer-images__failed-icon,
+.chat-composer-images__retry:focus-visible .chat-composer-images__failed-icon {
+  @apply hidden;
+}
+
+.chat-composer-images__retry:hover .chat-composer-images__retry-icon,
+.chat-composer-images__retry:focus-visible .chat-composer-images__retry-icon {
+  @apply block;
+}
+
+.chat-composer-images__remove {
+  @apply absolute end-1 top-1 flex size-5 items-center justify-center rounded-full;
+  color: var(--workspace-background);
+  background-color: color-mix(in oklab, var(--workspace-foreground) 70%, transparent);
+}
+
+.chat-composer-images__remove svg {
+  @apply size-3.5;
+}
+
+/* --- message grid ---------------------------------------------------------------------------- */
+
+/* One image shows at its own shape (height capped); two to four share a square grid. */
+.chat-message-images {
+  @apply mt-1.5 mb-2.5 grid gap-1;
+  max-width: min(100%, 26rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chat-message-images[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chat-message-images__tile {
+  @apply relative block overflow-hidden p-0;
+  aspect-ratio: 1;
+  border-radius: var(--list-row-radius, 0.625rem);
+  background-color: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.chat-message-images[data-count="1"] .chat-message-images__tile {
+  aspect-ratio: auto;
+  min-height: 6rem;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.chat-message-images[data-count="3"] .chat-message-images__tile:first-child {
+  grid-column: span 2;
+  aspect-ratio: 2;
+}
+
+.chat-message-images__tile:not(:disabled) {
+  cursor: zoom-in;
+}
+
+/* Hover says "click to enlarge": the picture dims a little, grows a touch, and a zoom badge shows. */
+.chat-message-images__img {
+  transition:
+    transform 160ms ease,
+    filter 160ms ease;
+}
+
+.chat-message-images__tile:not(:disabled):hover .chat-message-images__img,
+.chat-message-images__tile:focus-visible .chat-message-images__img {
+  transform: scale(1.03);
+  filter: brightness(0.82);
+}
+
+.chat-message-images__zoom {
+  @apply pointer-events-none absolute end-2 top-2 flex size-7 items-center justify-center rounded-full opacity-0;
+  color: white;
+  background-color: color-mix(in oklab, black 55%, transparent);
+  transition: opacity 160ms ease;
+}
+
+.chat-message-images__zoom svg {
+  @apply size-4;
+}
+
+.chat-message-images__tile:hover .chat-message-images__zoom,
+.chat-message-images__tile:focus-visible .chat-message-images__zoom {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-message-images__img {
+    transition: none;
+  }
+  .chat-message-images__tile:not(:disabled):hover .chat-message-images__img {
+    transform: none;
+  }
+}
+
+.chat-message-images__tile[data-loading="true"] {
+  @apply animate-pulse;
+}
+
+.chat-message-images__tile:focus-visible {
+  outline: 2px solid var(--chat-accent, var(--workspace-accent));
+  outline-offset: 2px;
+}
+
+.chat-message-images__img {
+  @apply block size-full object-cover;
+}
+
+.chat-message-images[data-count="1"] .chat-message-images__img {
+  @apply h-auto w-auto object-contain;
+  max-height: 20rem;
+  max-width: 100%;
+}
+
+.chat-message-images__more {
+  @apply absolute inset-0 flex items-center justify-center text-xl font-semibold;
+  color: white;
+  background-color: color-mix(in oklab, black 45%, transparent);
+}
+
+.chat-message-images__unavailable {
+  @apply flex flex-col items-center justify-center gap-1 p-2 text-center text-xs;
+  color: var(--chat-muted, var(--workspace-label-color));
+}
+
+.chat-message-images[data-count="1"] .chat-message-images__unavailable {
+  @apply w-48;
+}
+
+.chat-message-images__unavailable svg {
+  @apply size-5;
+}
+
+/* --- viewer ---------------------------------------------------------------------------------- */
+
+/* A lightbox, not a paper dialog: the picture over the dimmed page. The surface spans the
+ * screen so Close and the count sit in its corners, never on the picture. */
+.chat-image-viewer.ui-modal-surface.ui-modal-surface--center {
+  @apply p-0;
+  /* The backdrop is near-black in both themes: the outline buttons go light on it. */
+  --button-outline-color: white;
+  --button-outline-hover-color: white;
+  --button-outline-border-color: color-mix(in oklab, white 40%, transparent);
+  --button-hover-background: color-mix(in oklab, white 18%, transparent);
+  --modal-inset: 0;
+  width: 100svw;
+  max-width: 100svw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-image-viewer__count {
+  @apply absolute start-1/2 top-4 z-10 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-medium tabular-nums;
+  color: white;
+  background-color: color-mix(in oklab, white 18%, transparent);
+}
+
+/* Close sits in the screen corner, not on the picture. */
+.chat-image-viewer > .dialog-close-button {
+  @apply z-10;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+}
+
+.chat-image-viewer__stage {
+  @apply relative flex size-full items-center justify-center px-16 py-16;
+}
+
+.chat-image-viewer__img {
+  @apply block rounded-md object-contain;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.chat-image-viewer__loading {
+  @apply size-40 animate-pulse rounded-lg;
+  background-color: color-mix(in oklab, white 12%, transparent);
+}
+
+.chat-image-viewer__unavailable {
+  @apply rounded-md px-4 py-3 text-sm;
+  color: white;
+  background-color: color-mix(in oklab, black 60%, transparent);
+}
+
+/* Prev/next ride on the picture's edges. Shape and size stay the canonical IconButton's. */
+.chat-image-viewer__nav {
+  @apply absolute top-1/2 -translate-y-1/2;
+}
+
+.chat-image-viewer__nav--prev {
+  @apply start-4;
+}
+
+.chat-image-viewer__nav--next {
+  @apply end-4;
+}

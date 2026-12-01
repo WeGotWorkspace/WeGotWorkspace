@@ -121,3 +121,8 @@
   color: inherit;
   white-space: nowrap;
 }
+
+/* Outside-link cards for pasted links (#2492): above the text, like queued images. */
+.chat-composer__link-previews {
+  @apply flex flex-col gap-2 px-3 pt-3;
+}

@@ -1,5 +1,6 @@
 import type { Node } from "./ast";
 import {
+  HEADER_ROW,
   columnsBetween,
   evalNode,
   isCellError,
@@ -180,6 +181,8 @@ export function rangeIndex(
   rowIndex: ReadonlyMap<string, number>,
   first: boolean,
 ): number | undefined {
+  // The names row is no data row and no edit changes it: it comes before the first one.
+  if (end === HEADER_ROW) return -1;
   if (end === "*") return rowOrder.length === 0 ? undefined : first ? 0 : rowOrder.length - 1;
   return rowIndex.get(end === "@" ? currentRow : end);
 }

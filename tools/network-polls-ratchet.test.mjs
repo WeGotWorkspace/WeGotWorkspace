@@ -49,10 +49,8 @@ const ALLOWED = {
     "Calendar event poll while push is down",
   "calendar-core/src/calendar-refresh.ts::CALENDAR_PUSH_POLL_MS":
     "Calendar invitations safety poll while push is connected",
-  "calendar-core/src/use-calendar-invitations.ts::setInterval":
-    "silent invitation refresh at the Calendar background cadence",
-  "calendar-core/src/use-team-availability.ts::setInterval":
-    "team availability refresh while the panel is open",
+  "lib/activity/use-idle-gated-interval.ts::setInterval":
+    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by Calendar invitations (rests only while push is connected) and team availability (#2284)",
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
     "Contacts /changes backup poll while push is down",
   "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":

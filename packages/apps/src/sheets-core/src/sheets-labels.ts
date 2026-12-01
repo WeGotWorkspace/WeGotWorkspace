@@ -123,6 +123,15 @@ export const sheetsLabels = {
   sheetName: "Name",
   sheetRef: "Reference",
   sheetRefDescription: "Used in formulas.",
+  headerRow: "First row is column names",
+  headerRowDescription: "Off: the column names become row 1. Formulas keep their results.",
+  headerRowOn: "Row 1 is now the column names",
+  headerRowOff: "Column names are now row 1",
+  headerRowFormula:
+    "Row 1 has a formula. Replace it with its value to use the row as column names.",
+  headerDetected: (on: boolean) =>
+    on ? "First row used as column names" : "First row used as data",
+  headerPasted: "The first pasted row looks like column names",
   columnName: "Name",
   columnRef: "Reference",
   columnRefDescription: "Used in formulas. Renaming updates them.",
@@ -236,15 +245,17 @@ export const sheetsLabels = {
   // Plain CSV (YCSV §2.4)
   csvTag: "CSV",
   csvGuardTitle: "Save as a spreadsheet?",
-  csvGuardDescription: (feature: "formula" | "format" | "sheet" | "setting") =>
-    `${
-      {
-        formula: "A formula",
-        format: "A column format",
-        sheet: "A second sheet",
-        setting: "This setting",
-      }[feature]
-    } can't be stored in a CSV file. Save a copy as a spreadsheet (.ycsv) to keep it, or keep the CSV without it.`,
+  csvGuardDescription: (feature: "formula" | "format" | "sheet" | "setting" | "header") =>
+    feature === "header"
+      ? "A CSV file can't say whether its first row holds column names, so it would be read the other way next time. Save a copy as a spreadsheet (.ycsv) to keep your choice, or keep the CSV as it was."
+      : `${
+          {
+            formula: "A formula",
+            format: "A column format",
+            sheet: "A second sheet",
+            setting: "This setting",
+          }[feature]
+        } can't be stored in a CSV file. Save a copy as a spreadsheet (.ycsv) to keep it, or keep the CSV without it.`,
   csvGuardKeep: "Keep CSV",
   csvGuardSave: "Save as spreadsheet",
   // Collab

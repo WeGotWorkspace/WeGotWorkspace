@@ -102,6 +102,56 @@ final class DavUnauthenticatedChallengeTest extends WgwDatabaseTestCase
         $this->assertStringStartsWith('Basic', (string) $response->headers->get('WWW-Authenticate'));
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function pathsOutsideDavTree(): iterable
+    {
+        yield 'favicon' => ['GET', '/favicon.ico'];
+        yield 'apple touch icon' => ['GET', '/apple-touch-icon.png'];
+        yield 'robots' => ['GET', '/robots.txt'];
+        yield 'unknown nested path' => ['GET', '/nope/deeper/file.png'];
+        yield 'unknown propfind' => ['PROPFIND', '/nope/'];
+    }
+
+    /** Browsers fetch these on their own; a Basic challenge there pops the native sign-in dialog over the web UI. */
+    #[DataProvider('pathsOutsideDavTree')]
+    public function test_path_outside_dav_tree_is_not_found_without_challenge(string $method, string $path): void
+    {
+        $response = $this->dav($method, $path);
+
+        $response->assertStatus(404);
+        $this->assertFalse($response->headers->has('WWW-Authenticate'));
+    }
+
+    /** A path outside the tree answers the same with or without credentials, so it is no password oracle. */
+    public function test_path_outside_dav_tree_ignores_credentials(): void
+    {
+        $this->dav('GET', '/favicon.ico', username: 'alice')->assertStatus(404);
+        $wrong = $this->dav('GET', '/favicon.ico', username: 'alice', password: 'wrong');
+        $wrong->assertStatus(404);
+        $this->assertFalse($wrong->headers->has('WWW-Authenticate'));
+    }
+
+    /** The walk CalDAV/CardDAV clients make: discovery, challenge on the root, principal, homes. */
+    public function test_client_discovery_walk_still_challenges_and_signs_in(): void
+    {
+        $this->call('PROPFIND', '/.well-known/caldav')->assertStatus(301);
+        $this->call('PROPFIND', '/.well-known/carddav')->assertStatus(301);
+
+        $anonymous = $this->dav('PROPFIND', '/');
+        $anonymous->assertStatus(401);
+        $this->assertStringStartsWith('Basic', (string) $anonymous->headers->get('WWW-Authenticate'));
+
+        $this->dav('PROPFIND', '/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/principals/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/calendars/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/addressbooks/alice/', username: 'alice')->assertStatus(207);
+        $this->dav('PROPFIND', '/files/users/alice/', username: 'alice')->assertStatus(207);
+
+        $this->dav('PROPFIND', '/', username: 'alice', password: 'wrong')->assertStatus(401);
+    }
+
     public function test_other_user_still_cannot_read_address_book_home(): void
     {
         $status = $this->dav('PROPFIND', '/addressbooks/alice/', username: 'bob')->getStatusCode();

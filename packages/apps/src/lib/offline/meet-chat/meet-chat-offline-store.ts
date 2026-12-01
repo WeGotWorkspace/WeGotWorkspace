@@ -1,5 +1,6 @@
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import type {
+  ChatAttachment,
   ChatMention,
   ChatMessage,
   ChatMessageSyncState,
@@ -69,6 +70,13 @@ export type MeetChatSendOutboxPayload = {
   parentId: string | null;
   /** Absent on rows queued before mentions were sent. */
   mentions?: ChatMention[];
+  /** Images already stored on the server (upload needs the network). */
+  attachments?: ChatAttachment[];
+  /**
+   * Server-issued outside-link preview ids (#2492). They expire an hour after
+   * the paste; a send that flushes later lands without its card.
+   */
+  previewIds?: string[];
 };
 
 export type MeetChatEditOutboxPayload = {

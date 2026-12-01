@@ -45,6 +45,7 @@ export const driveLabels = {
   listColumnKind: "Kind",
   listColumnSize: "Size",
   listColumnActions: "Actions",
+  uploadsColumnStatus: "Status",
   listColumnOffline: "Offline",
   emptyFolder: "This folder is empty",
   allFilesEmpty: "No files yet",
@@ -133,8 +134,8 @@ export const driveLabels = {
   /** Accessible text of the Uploads sidebar badge. */
   uploadsBadge: (count: number, failed: number) =>
     failed > 0 ? `${fileCount(count)}, ${failed} failed` : fileCount(count),
-  uploadsSummary: (count: number, failed: number) =>
-    failed > 0 ? `${fileCount(count)} · ${failed} failed` : fileCount(count),
+  uploadsCount: (count: number) => fileCount(count),
+  uploadsFailedCount: (failed: number) => `${failed} failed`,
   uploadsAllDone: "All uploads are done",
   uploadsTargetFolder: (folder: string) => `Uploading to ${folder}`,
   uploadsNoMatch: "No uploads match your search",
@@ -189,6 +190,9 @@ export const driveLabels = {
   detailTags: "Tags",
   /** Row "+n" button: opens the list of every tag on the item. */
   tagsShowAll: (count: number) => `Show all ${count} tags`,
+  /** The Tags cell as a button: names its tags, so a screen reader hears them too. */
+  tagsEditRow: (tags: readonly string[]) =>
+    tags.length > 0 ? `Edit tags: ${tags.join(", ")}` : "Edit tags",
   /** Details panel metadata row: where the item lives (drive or folder). */
   detailLocation: "Location",
   /** Tags dialog (Docs, from the row menu): what it is for, and its close button. */

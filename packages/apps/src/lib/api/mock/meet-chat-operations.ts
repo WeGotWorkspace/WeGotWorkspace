@@ -1,4 +1,5 @@
 import { mapChatPreviews } from "@/lib/meetings/meet-chat-urls";
+import { storeMockChatImage } from "@/lib/api/mock/meet-chat-images";
 import { applyMeetChannelPatch, buildMeetChannel } from "@/lib/meetings/meet-channel-write";
 import type {
   ChatMessage,
@@ -63,7 +64,12 @@ export function createMeetChatOperations(seed: {
   const buildMessage = (
     channelId: string,
     body: string,
-    opts?: { parentId?: string | null; messageId?: string; mentions?: ChatMessage["mentions"] },
+    opts?: {
+      parentId?: string | null;
+      messageId?: string;
+      mentions?: ChatMessage["mentions"];
+      attachments?: ChatMessage["attachments"];
+    },
   ): ChatMessage => {
     const parentId = opts?.parentId ?? null;
     const parent = parentId ? state.messages.find((row) => row.id === parentId) : undefined;
@@ -81,6 +87,7 @@ export function createMeetChatOperations(seed: {
       reactions: [],
       mentions: opts?.mentions ?? [],
       previews: mapChatPreviews(body, unfurl),
+      ...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
       parentId,
       threadId: parent?.threadId ?? parent?.id ?? null,
       replyCount: 0,
@@ -92,6 +99,7 @@ export function createMeetChatOperations(seed: {
     newMessageId: () => nextId("msg"),
     sendMessage: async (channelId, body, opts) =>
       upsertMessage(buildMessage(channelId, body, opts)),
+    uploadImage: async (_channelId, file) => storeMockChatImage(file),
     editMessage: async (messageId, body) => {
       const current = state.messages.find((row) => row.id === messageId);
       if (!current) throw new Error(`Unknown message ${messageId}`);

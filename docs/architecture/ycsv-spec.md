@@ -516,10 +516,12 @@ changes how the file numbers its rows:
 - **Off:** the header becomes data row 1 and the other rows move down by one.
 
 Editors that keep formulas by row identity rewrite only the row numbers when
-they write the file; what each formula points at does not change. When the
-header is switched off, the writer keeps the refs in `columns` (with the
-former header text as `name`), so formulas such as `prijs3` keep working and
-do not fall back to letters.
+they write the file; what each formula points at does not change. A ref to
+the former data row 1 becomes a header ref (row 0) when the header is
+switched on. When the header is switched off, the columns fall back to
+letters (§4.2) and formulas are rewritten to them: `prijs3` becomes `B4`. A
+plain CSV then needs no `columns` to keep its formulas, and the grid does not
+show the former header text twice.
 
 ### 4.2 Letter fallback
 

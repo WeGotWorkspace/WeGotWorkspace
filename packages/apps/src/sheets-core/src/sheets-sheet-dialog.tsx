@@ -3,14 +3,16 @@ import { Button } from "@/button/src/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { SheetsDeleteSheetDialog } from "@/sheets-core/src/sheets-delete-sheet-dialog";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { SettingsTextRow } from "./sheets-settings-fields";
+import { SettingsSwitchRow, SettingsTextRow } from "./sheets-settings-fields";
 
 export type SheetSettings = {
   id: string;
   name: string;
   ref: string;
+  /** Row 1 holds the column names (YCSV `header`, #2491). */
+  header: boolean;
 };
-export type SheetSettingsPatch = { name?: string; ref?: string };
+export type SheetSettingsPatch = { name?: string; ref?: string; header?: boolean };
 
 export type SheetsSheetDialogProps = {
   /** The sheet being edited; undefined keeps the dialog closed. */
@@ -56,6 +58,12 @@ export function SheetsSheetDialog({
                 description={labels.sheetRefDescription}
                 value={sheet.ref}
                 onCommit={(ref) => ref.trim() && onChange(sheet.id, { ref: ref.trim() })}
+              />
+              <SettingsSwitchRow
+                label={labels.headerRow}
+                description={labels.headerRowDescription}
+                checked={sheet.header}
+                onChange={(header) => onChange(sheet.id, { header })}
               />
               <DialogFooter
                 start={

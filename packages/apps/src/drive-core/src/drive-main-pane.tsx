@@ -1,3 +1,4 @@
+import type { RowTagEditor } from "@/drive-core/src/drive-row-tags";
 import { useMemo, useRef, type ReactNode } from "react";
 import { Cloud, CloudAlert, CloudOff, Download, FolderX } from "lucide-react";
 import { Button } from "@/button/src/button";
@@ -40,6 +41,8 @@ export type DriveMainPaneProps = {
   onMakeOfflineAvailable?: (file: DriveFile) => void;
   pinLoadingId?: string | null;
   extraFileActions?: (file: DriveFile) => ActionBarAction[];
+  /** Edit tags in a list row's Tags cell. */
+  rowTagEditor?: RowTagEditor;
   shareEnabled?: boolean;
   onOpenShare?: (apiPath: string, title: string) => void;
   activeMayShare?: boolean;
@@ -60,6 +63,7 @@ export function DriveMainPane({
   onMakeOfflineAvailable,
   pinLoadingId,
   extraFileActions,
+  rowTagEditor,
   shareEnabled = false,
   onOpenShare,
   activeMayShare,
@@ -310,7 +314,11 @@ export function DriveMainPane({
           ) : viewMode === "grid" ? (
             <DriveGridView {...gridBrowserProps} activeId={activeId} />
           ) : (
-            <DriveListView {...sharedBrowserProps} activeId={activeId} />
+            <DriveListView
+              {...sharedBrowserProps}
+              activeId={activeId}
+              rowTagEditor={rowTagEditor}
+            />
           )}
         </div>
       </div>

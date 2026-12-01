@@ -11,6 +11,7 @@ use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\Push\JmapPushEventId;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
@@ -78,7 +79,7 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $this->names('bob');
         $state = $this->state('bob');
         $this->seedGroupFile('later.md');
-        app(FileNodeIndexService::class)->recordCreate('groups/team/later.md');
+        app(FileNodeIndexService::class)->recordCreate('groups/team/later.md', null, null, WriteKind::Discovered);
 
         $delta = $this->changes('bob', $state);
         $this->assertSame([(string) $this->nodeAt('groups/team/later.md')->node_id], $delta['created']);
@@ -121,8 +122,8 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk->put('users/alice/Plans/a.md', 'a');
         $disk->put('users/alice/Plans/Q3/b.md', 'b');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('users/alice/Plans/Q3/b.md');
-        $index->recordCreate('users/alice/Plans/a.md');
+        $index->recordCreate('users/alice/Plans/Q3/b.md', null, null, WriteKind::Discovered);
+        $index->recordCreate('users/alice/Plans/a.md', null, null, WriteKind::Discovered);
         $folderId = (string) $this->nodeAt('users/alice/Plans')->node_id;
         $expected = [
             $folderId,
@@ -168,8 +169,8 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk->put('users/alice/.notes/Plans/a.md', 'a');
         $disk->put('users/alice/.notes/Plans/Q3/b.md', 'b');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('users/alice/.notes/Plans/Q3/b.md');
-        $index->recordCreate('users/alice/.notes/Plans/a.md');
+        $index->recordCreate('users/alice/.notes/Plans/Q3/b.md', null, null, WriteKind::Discovered);
+        $index->recordCreate('users/alice/.notes/Plans/a.md', null, null, WriteKind::Discovered);
         $folderId = (string) $this->nodeAt('users/alice/.notes/Plans')->node_id;
         $expected = [
             $folderId,
@@ -210,7 +211,7 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk = app(WgwStorage::class)->files();
         $disk->put('groups/team/.notes/Plans/a.md', 'a');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('groups/team/.notes/Plans/a.md');
+        $index->recordCreate('groups/team/.notes/Plans/a.md', null, null, WriteKind::Discovered);
         $folderId = (string) $this->nodeAt('groups/team/.notes/Plans')->node_id;
         $childId = (string) $this->nodeAt('groups/team/.notes/Plans/a.md')->node_id;
         $this->names('bob');
@@ -234,7 +235,7 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk = app(WgwStorage::class)->files();
         $disk->put('users/alice/.Trash/Plans/a.md', 'a');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('users/alice/.Trash/Plans/a.md');
+        $index->recordCreate('users/alice/.Trash/Plans/a.md', null, null, WriteKind::Discovered);
         $childId = (string) $this->nodeAt('users/alice/.Trash/Plans/a.md')->node_id;
         $folderId = (string) $this->nodeAt('users/alice/.Trash/Plans')->node_id;
         $this->names('bob');
@@ -255,7 +256,7 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk = app(WgwStorage::class)->files();
         $disk->put('groups/team/Plans/a.md', 'a');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('groups/team/Plans/a.md');
+        $index->recordCreate('groups/team/Plans/a.md', null, null, WriteKind::Discovered);
         $folderId = (string) $this->nodeAt('groups/team/Plans')->node_id;
         $this->names('bob');
         $bobState = $this->state('bob');
@@ -276,7 +277,7 @@ final class JmapFileNodeTeamStateTest extends WgwDatabaseTestCase
         $disk = app(WgwStorage::class)->files();
         $disk->put('users/alice/Plans/a.md', 'a');
         $index = app(FileNodeIndexService::class);
-        $index->recordCreate('users/alice/Plans/a.md');
+        $index->recordCreate('users/alice/Plans/a.md', null, null, WriteKind::Discovered);
         $childId = (string) $this->nodeAt('users/alice/Plans/a.md')->node_id;
         $this->names('bob');
         $bobState = $this->state('bob');

@@ -133,7 +133,8 @@ export async function generateOpenApiDomainTypes() {
   });
   buildDomainTypesModule({
     domainName: "Chat",
-    domainPrefix: "Chat",
+    // Link previews (#2492) belong to chat messages; /link-previews stays unprefixed for other threads.
+    domainPrefix: ["Chat", "LinkPreview"],
     pathPrefix: "chat",
     outputPath: chatTypesPath,
   });

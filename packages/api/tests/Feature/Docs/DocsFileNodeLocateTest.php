@@ -7,6 +7,7 @@ namespace Tests\Feature\Docs;
 use App\Models\JmapFileNode;
 use App\Services\Drive\DriveService;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -209,7 +210,7 @@ final class DocsFileNodeLocateTest extends WgwDatabaseTestCase
     private function indexKey(string $key): string
     {
         $node = app(FileNodeIndexService::class)->liveByKey($key)
-            ?? app(FileNodeIndexService::class)->recordCreate($key);
+            ?? app(FileNodeIndexService::class)->recordCreate($key, null, null, WriteKind::Discovered);
         $this->assertInstanceOf(JmapFileNode::class, $node);
 
         return (string) $node->node_id;
