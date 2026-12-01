@@ -1,4 +1,4 @@
-Source: #2508 (body-hash: 39477eb7)
+Source: #2508 (body-hash: c2d74531)
 Goal: WeGotWorkspace/Product#166
 
 # Sign in with email address or username
