@@ -2,6 +2,7 @@ import { MOCK_SIGN_IN } from "@/lib/api/mock/sign-in";
 import {
   AppPasswordThrottledError,
   type AppPassword,
+  type AppPasswordCreateScope,
   type AppPasswordOperations,
 } from "@/lib/api/wgw/app-passwords";
 import { WgwRequestError } from "@/lib/api/wgw/request-error";
@@ -11,12 +12,30 @@ export const MOCK_ACCOUNT_PASSWORD = "storybook-dev";
 
 export const MOCK_APP_PASSWORDS: AppPassword[] = [
   {
+    id: 5,
+    name: "Apple Contacts: Design",
+    createdAt: "2026-11-30T09:30:00Z",
+    lastUsedAt: "2026-12-01T07:10:00Z",
+    lastUsedClient: "Mac OS X/26.1 AddressBook/2250",
+    scope: { service: "carddav", collection: "group-design", collectionName: "Design" },
+    available: true,
+  },
+  {
+    id: 4,
+    name: "Apple Contacts: Old project",
+    createdAt: "2026-11-20T12:00:00Z",
+    lastUsedAt: null,
+    lastUsedClient: null,
+    scope: { service: "carddav", collection: "group-old-project", collectionName: null },
+    available: false,
+  },
+  {
     id: 3,
     name: "iPhone calendar",
     createdAt: "2026-11-12T08:14:00Z",
     lastUsedAt: "2026-11-19T07:52:00Z",
     lastUsedClient: "iOS/18.1 (22B83) dataaccessd/1.0",
-    scope: { service: "all", collection: null },
+    scope: { service: "caldav", collection: null, collectionName: null },
     available: true,
   },
   {
@@ -25,16 +44,16 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     createdAt: "2026-10-30T16:02:00Z",
     lastUsedAt: "2026-11-18T21:40:00Z",
     lastUsedClient: "Thunderbird/128.4",
-    scope: { service: "all", collection: null },
+    scope: { service: "all", collection: null, collectionName: null },
     available: true,
   },
   {
     id: 1,
-    name: "Old Android",
+    name: "Android contacts",
     createdAt: "2026-06-03T10:00:00Z",
     lastUsedAt: null,
     lastUsedClient: null,
-    scope: { service: "all", collection: null },
+    scope: { service: "carddav", collection: null, collectionName: null },
     available: true,
   },
 ];
@@ -59,14 +78,18 @@ export function createMockAppPasswordOperations(
   let nextId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1;
   const wait = () =>
     options.latencyMs ? new Promise((resolve) => setTimeout(resolve, options.latencyMs)) : null;
-  const add = (name: string, scope?: AppPassword["scope"]) => {
+  const add = (name: string, scope?: AppPasswordCreateScope) => {
     const appPassword: AppPassword = {
       id: nextId++,
       name: name.trim(),
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
       lastUsedClient: null,
-      scope: scope ?? { service: "all", collection: null },
+      scope: {
+        service: scope?.service ?? "all",
+        collection: scope?.collection ?? null,
+        collectionName: null,
+      },
       available: true,
     };
     rows = [appPassword, ...rows];

@@ -20,7 +20,10 @@ import {
   appPasswordDescription,
   SettingsSecurityPane,
 } from "@/settings-core/src/settings-security-pane";
-import { appPasswordCreateFieldError } from "@/settings-core/src/use-settings-app-passwords";
+import {
+  appPasswordCreateFieldError,
+  appPasswordFormSchema,
+} from "@/settings-core/src/use-settings-app-passwords";
 import { TooltipProvider } from "@/ui/tooltip";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -55,6 +58,15 @@ function renderPane(rows: AppPassword[] = MOCK_APP_PASSWORDS, options = {}, twoF
   return operations;
 }
 
+/** Radix Select in jsdom: open with the keyboard, pick with pointer events. */
+async function chooseScope(option: string): Promise<void> {
+  const trigger = screen.getByRole("combobox", { name: labels.scopeLabel });
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  const item = await screen.findByRole("option", { name: option });
+  fireEvent.pointerUp(item);
+  fireEvent.click(item);
+}
+
 function type(label: string, value: string): void {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -65,6 +77,10 @@ async function openCreate(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+  // Radix Select asks for these; jsdom has neither.
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => undefined;
+  Element.prototype.scrollIntoView ??= () => undefined;
   setOnline(true);
   toast.success.mockClear();
   toast.error.mockClear();
@@ -72,6 +88,22 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("appPasswordFormSchema scope", () => {
+  const base = { name: "Phone", currentPassword: "x", code: "" };
+
+  it("takes the three choices the dialog offers", () => {
+    for (const scope of ["all", "carddav", "caldav"]) {
+      expect(appPasswordFormSchema.safeParse({ ...base, scope }).success).toBe(true);
+    }
+  });
+
+  it("refuses Files, Meet and anything else", () => {
+    for (const scope of ["files", "meet", ""]) {
+      expect(appPasswordFormSchema.safeParse({ ...base, scope }).success).toBe(false);
+    }
+  });
 });
 
 describe("appPasswordDescription", () => {
@@ -82,7 +114,7 @@ describe("appPasswordDescription", () => {
     createdAt: new Date(2026, 10, 20, 9, 0).toISOString(),
     lastUsedAt: null,
     lastUsedClient: null,
-    scope: { service: "all", collection: null },
+    scope: { service: "all", collection: null, collectionName: null },
     available: true,
   };
 
@@ -158,9 +190,27 @@ describe("SettingsSecurityPane", () => {
     expect(screen.getByRole("button", { name: labels.removeAllButton })).toBeTruthy();
   });
 
+  it("shows what each password reaches as chips", async () => {
+    renderPane();
+    await screen.findByText("Apple Contacts: Design");
+    const chips = (name: string) =>
+      within(screen.getByRole("button", { name: labels.remove(name) }).closest(".field-label-row")!)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(chips("Thunderbird on the laptop")).toEqual([labels.scopeAll]);
+    expect(chips("Android contacts")).toEqual([labels.scopeContacts]);
+    expect(chips("iPhone calendar")).toEqual([labels.scopeCalendars]);
+    expect(chips("Apple Contacts: Design")).toEqual([labels.scopeContacts, "Design"]);
+    // A book that is gone says so instead of a name.
+    expect(chips("Apple Contacts: Old project")).toEqual([
+      labels.scopeContacts,
+      labels.scopeUnavailable,
+    ]);
+  });
+
   it("says Not used yet for an app password that was never used", async () => {
     renderPane();
-    expect(await screen.findByText(/^Created .* · Not used yet$/)).toBeTruthy();
+    expect((await screen.findAllByText(/^Created .* · Not used yet$/)).length).toBeGreaterThan(0);
   });
 
   it("offers Revoke all only from two app passwords", async () => {
@@ -205,6 +255,53 @@ describe("SettingsSecurityPane", () => {
     const again = await openCreate();
     expect(within(again).queryByLabelText(labels.createdLabel)).toBeNull();
     expect((screen.getByLabelText(labels.nameLabel) as HTMLInputElement).value).toBe("");
+  });
+
+  it("offers All apps, Contacts and Calendars & tasks, with All apps first", async () => {
+    renderPane([]);
+    await openCreate();
+    const trigger = screen.getByRole("combobox", { name: labels.scopeLabel });
+    expect(trigger.textContent).toBe(labels.scopeAll);
+    expect(screen.getByText(labels.scopeDescription)).toBeTruthy();
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual([labels.scopeAll, labels.scopeContacts, labels.scopeCalendars]);
+  });
+
+  it("sends a scope for Contacts and none for All apps, and starts at All apps again", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    await chooseScope(labels.scopeContacts);
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+      scope: { service: "carddav", collection: null },
+    });
+    fireEvent.click(screen.getByRole("button", { name: labels.done }));
+
+    // The new row carries the chip, and the dialog opens at All apps again.
+    expect(await screen.findByText(labels.scopeContacts)).toBeTruthy();
+    await openCreate();
+    expect(screen.getByRole("combobox", { name: labels.scopeLabel }).textContent).toBe(
+      labels.scopeAll,
+    );
+  });
+
+  it("sends no scope when it stays at All apps", async () => {
+    const operations = renderPane([]);
+    const dialog = await openCreate();
+    type(labels.nameLabel, "Phone");
+    type(labels.currentPasswordLabel, MOCK_ACCOUNT_PASSWORD);
+    fireEvent.click(within(dialog).getByRole("button", { name: labels.create }));
+    await screen.findByLabelText(labels.createdLabel);
+    expect(operations.create).toHaveBeenCalledWith({
+      name: "Phone",
+      currentPassword: MOCK_ACCOUNT_PASSWORD,
+    });
   });
 
   it("copies the password without spaces", async () => {
@@ -300,23 +397,23 @@ describe("SettingsSecurityPane", () => {
 
   it("revokes one app password after a confirm", async () => {
     const operations = renderPane();
-    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Old Android") }));
+    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Android contacts") }));
     const confirm = await screen.findByRole("alertdialog");
-    expect(within(confirm).getByText(labels.removeTitle("Old Android"))).toBeTruthy();
+    expect(within(confirm).getByText(labels.removeTitle("Android contacts"))).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: labels.removeConfirm }));
-    await waitFor(() => expect(screen.queryByText("Old Android")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Android contacts")).toBeNull());
     expect(operations.revoke).toHaveBeenCalledWith(1);
     expect(toast.success).toHaveBeenCalledWith(labels.removed);
   });
 
   it("keeps the row when Cancel is chosen", async () => {
     const operations = renderPane();
-    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Old Android") }));
+    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Android contacts") }));
     const confirm = await screen.findByRole("alertdialog");
     fireEvent.click(within(confirm).getByRole("button", { name: labels.cancel }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(operations.revoke).not.toHaveBeenCalled();
-    expect(screen.getByText("Old Android")).toBeTruthy();
+    expect(screen.getByText("Android contacts")).toBeTruthy();
   });
 
   it("revokes all after a confirm", async () => {
@@ -332,10 +429,10 @@ describe("SettingsSecurityPane", () => {
   it("keeps the rows and says so when removing fails", async () => {
     const operations = renderPane();
     vi.mocked(operations.revoke).mockRejectedValueOnce(new WgwRequestError("x", 500));
-    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Old Android") }));
+    fireEvent.click(await screen.findByRole("button", { name: labels.remove("Android contacts") }));
     const confirm = await screen.findByRole("alertdialog");
     fireEvent.click(within(confirm).getByRole("button", { name: labels.removeConfirm }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(labels.removeFailed));
-    expect(screen.getByText("Old Android")).toBeTruthy();
+    expect(screen.getByText("Android contacts")).toBeTruthy();
   });
 });

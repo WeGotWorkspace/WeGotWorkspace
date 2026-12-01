@@ -10,7 +10,10 @@ import {
   type AppPasswordOperations,
 } from "@/lib/api/wgw/app-passwords";
 import { copyShareText } from "@/share-ui/share-path-utils";
-import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
+import {
+  appPasswordLabels as labels,
+  appPasswordScopeLabel,
+} from "@/settings-core/src/settings-app-passwords-labels";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { SettingsTwoFactorSection } from "@/settings-core/src/settings-two-factor-section";
 import {
@@ -18,7 +21,9 @@ import {
   type SettingsTwoFactorOptions,
 } from "@/settings-core/src/use-settings-two-factor";
 import {
+  APP_PASSWORD_SCOPE_CHOICES,
   useSettingsAppPasswords,
+  type AppPasswordScopeChoice,
   type SettingsAppPasswordsController,
 } from "@/settings-core/src/use-settings-app-passwords";
 import {
@@ -43,7 +48,9 @@ import { TwoFactorCodeField } from "@/two-factor-ui/src/two-factor-fields";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form } from "@/ui/form";
 import { FormTextField } from "@/ui/form-text-field";
+import { Badge } from "@/ui/badge";
 import { Input } from "@/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import "./settings-security-pane.css";
 
 /**
@@ -137,6 +144,7 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
           className="settings-security-pane__row"
           label={row.name}
           description={appPasswordDescription(row)}
+          below={<AppPasswordChips row={row} />}
         >
           <Button
             type="button"
@@ -150,6 +158,29 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
         </FieldLabelRow>
       ))}
     </>
+  );
+}
+
+/** What the password reaches: the kind of app, and the address book when it is for one. */
+function AppPasswordChips({ row }: { row: AppPassword }) {
+  const { service, collection, collectionName } = row.scope;
+  return (
+    <ul className="settings-security-pane__chips" aria-label={labels.scopeLabel}>
+      <li>
+        <Badge variant="secondary">{appPasswordScopeLabel(service)}</Badge>
+      </li>
+      {collection !== null ? (
+        <li>
+          {row.available ? (
+            <Badge variant="outline">{collectionName ?? collection}</Badge>
+          ) : (
+            <Badge variant="outline" className="settings-security-pane__chip--unavailable">
+              {labels.scopeUnavailable}
+            </Badge>
+          )}
+        </li>
+      ) : null}
+    </ul>
   );
 }
 
@@ -203,6 +234,11 @@ function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
                   autoComplete="off"
                   autoFocus
                 />
+                <ScopeField
+                  value={form.watch("scope")}
+                  onChange={(value) => form.setValue("scope", value)}
+                  disabled={busy}
+                />
                 {asksCode ? (
                   <TwoFactorCodeField
                     layout="inline"
@@ -239,6 +275,47 @@ function CreateAppPasswordDialog({ controller }: { controller: SettingsAppPasswo
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ScopeField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: AppPasswordScopeChoice;
+  onChange: (value: AppPasswordScopeChoice) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  return (
+    <FieldLabelRow
+      layout="inline"
+      fill
+      label={labels.scopeLabel}
+      description={labels.scopeDescription}
+      htmlFor={id}
+    >
+      <Select
+        value={value}
+        disabled={disabled}
+        onValueChange={(next) => {
+          const choice = APP_PASSWORD_SCOPE_CHOICES.find((option) => option === next);
+          if (choice) onChange(choice);
+        }}
+      >
+        <SelectTrigger id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {APP_PASSWORD_SCOPE_CHOICES.map((choice) => (
+            <SelectItem key={choice} value={choice}>
+              {appPasswordScopeLabel(choice)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldLabelRow>
   );
 }
 

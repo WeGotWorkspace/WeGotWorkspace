@@ -39,7 +39,13 @@ export function defaultAppPasswordOperations(): AppPasswordOperations {
   });
 }
 
+/** What the create dialog offers; Files and Meet passwords are not made here. */
+export const APP_PASSWORD_SCOPE_CHOICES = ["all", "carddav", "caldav"] as const;
+
+export type AppPasswordScopeChoice = (typeof APP_PASSWORD_SCOPE_CHOICES)[number];
+
 export const appPasswordFormSchema = z.object({
+  scope: z.enum(APP_PASSWORD_SCOPE_CHOICES),
   name: z
     .string()
     .trim()
@@ -98,7 +104,12 @@ export type SettingsAppPasswordsController = {
   removing: boolean;
 };
 
-const EMPTY_FORM: AppPasswordFormValues = { name: "", currentPassword: "", code: "" };
+const EMPTY_FORM: AppPasswordFormValues = {
+  name: "",
+  scope: "all",
+  currentPassword: "",
+  code: "",
+};
 
 /**
  * Settings → Security → App passwords: the list, read fresh when the pane opens and when the
@@ -173,10 +184,13 @@ export function useSettingsAppPasswords(
   const submitCreate = form.handleSubmit(async (values) => {
     const name = values.name.trim();
     try {
+      // No scope means the password reaches every app; a collection comes from a Team address book.
+      const scope =
+        values.scope === "all" ? {} : { scope: { service: values.scope, collection: null } };
       const result = await ops.create(
         twoFactorOn
-          ? { name, code: normalizeTotpCode(values.code) }
-          : { name, currentPassword: values.currentPassword },
+          ? { name, code: normalizeTotpCode(values.code), ...scope }
+          : { name, currentPassword: values.currentPassword, ...scope },
       );
       setRows((current) => [
         result.appPassword,

@@ -3,13 +3,13 @@ import {
   APP_PASSWORD_LIMIT,
   APP_PASSWORD_NAME_MAX,
   AppPasswordThrottledError,
+  type AppPasswordCreateScope,
   type AppPasswordCreated,
   type AppPasswordCreateInput,
 } from "@/lib/api/wgw/app-passwords";
 import { normalizeTotpCode } from "@/lib/api/wgw/auth-sign-in";
 import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
-import type { SettingsAppPasswordScope } from "@wgw/openapi-types/settings-types";
 
 /**
  * "Add to Apple Contacts" for a Team address book (#2511). Apple Contacts shows one address
@@ -42,7 +42,7 @@ export function appleContactsPasswordName(bookName: string): string {
   return `${full.slice(0, APP_PASSWORD_NAME_MAX - 1).trimEnd()}…`;
 }
 
-export function appleContactsScope(bookId: string): SettingsAppPasswordScope {
+export function appleContactsScope(bookId: string): AppPasswordCreateScope {
   return { service: "carddav", collection: bookId };
 }
 

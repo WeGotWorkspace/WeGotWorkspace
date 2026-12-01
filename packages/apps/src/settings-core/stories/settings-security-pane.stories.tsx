@@ -83,6 +83,22 @@ export const JustCreated: Story = {
   },
 };
 
+/** The Scope field: a Contacts password shows its chip in the list once it is made. */
+export const CreateWithScope: Story = {
+  name: "Create with a scope",
+  render: story(() => createMockAppPasswordOperations()),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await userEvent.click(page.getByRole("combobox", { name: labels.scopeLabel }));
+    await userEvent.click(await page.findByRole("option", { name: labels.scopeContacts }));
+    await userEvent.click(page.getByRole("button", { name: labels.create }));
+    await page.findByLabelText(labels.createdLabel);
+    await userEvent.click(page.getByRole("button", { name: labels.done }));
+    await expect(await page.findByText(labels.scopeContacts)).toBeInTheDocument();
+  },
+};
+
 export const WrongAccountPassword: Story = {
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
   play: async ({ canvasElement }) => {

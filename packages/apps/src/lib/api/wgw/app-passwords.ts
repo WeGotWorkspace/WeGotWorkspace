@@ -24,6 +24,9 @@ const PATH = "/settings/app-passwords";
 
 export type AppPassword = SettingsAppPassword;
 
+/** The scope a create sends; the response adds `collectionName`. */
+export type AppPasswordCreateScope = Omit<SettingsAppPasswordScope, "collectionName">;
+
 export type AppPasswordCreated = SettingsAppPasswordCreated;
 
 /**
@@ -31,8 +34,8 @@ export type AppPasswordCreated = SettingsAppPasswordCreated;
  * 403 `mfa_code_invalid`, like replacing recovery codes.
  */
 export type AppPasswordCreateInput =
-  | SettingsAppPasswordCreateRequest
-  | { name: string; code: string; scope?: SettingsAppPasswordScope };
+  | (Omit<SettingsAppPasswordCreateRequest, "scope"> & { scope?: AppPasswordCreateScope })
+  | { name: string; code: string; scope?: AppPasswordCreateScope };
 
 export type AppPasswordOperations = {
   list: () => Promise<AppPassword[]>;

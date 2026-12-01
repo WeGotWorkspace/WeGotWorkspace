@@ -23,6 +23,15 @@ export const appPasswordLabels = {
   namePlaceholder: "iPhone calendar",
   nameRequired: "Give it a name",
   nameTooLong: (max: number) => `At most ${max} characters`,
+  scopeLabel: "Scope",
+  scopeDescription: "An app password with a scope only works for that kind of app.",
+  scopeAll: "All apps",
+  scopeContacts: "Contacts",
+  scopeCalendars: "Calendars & tasks",
+  scopeFiles: "Files",
+  scopeMeet: "Meet",
+  /** The chip of a password for an address book that is gone or not reachable any more. */
+  scopeUnavailable: "No longer available",
   currentPasswordLabel: "Account password",
   currentPasswordRequired: "Enter your account password",
   wrongPassword: "Account password is incorrect",
@@ -53,3 +62,19 @@ export const appPasswordLabels = {
   removedAll: "All app passwords revoked",
   removeFailed: "Could not revoke the app password",
 } as const;
+
+/** The chip text for an app password's service. */
+export function appPasswordScopeLabel(service: string): string {
+  switch (service) {
+    case "carddav":
+      return appPasswordLabels.scopeContacts;
+    case "caldav":
+      return appPasswordLabels.scopeCalendars;
+    case "files":
+      return appPasswordLabels.scopeFiles;
+    case "meet":
+      return appPasswordLabels.scopeMeet;
+    default:
+      return appPasswordLabels.scopeAll;
+  }
+}
