@@ -32,6 +32,8 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 - The data disk exists. `path: packages/api/config/filesystems.php:19`
 - Docker images do not install GD. `path: docker/apache/Dockerfile:16`
 - Admin settings keys live in one class. `path: packages/api/app/Services/Settings/SettingKeys.php:9`
+- A shared tooltip and a dialog close button exist. `path: packages/apps/src/ui/tooltip.tsx:42` and `path: packages/apps/src/ui/dialog-close-button.tsx:13`
+- The message body goes through a markdown pass that already highlights mentions; the inline link hooks in there. `path: packages/apps/src/chat-ui/src/chat-message.tsx:80`
 - Named API rate limiters live in one class. A named `throttle:` middleware for a second budget fails at runtime, so search calls `RateLimiter::hit()` from its service. `path: packages/api/app/Http/RateLimiting/WgwApiRateLimiters.php:22`
 - Chat collections answer 404 on DAV, so `X-WGW-PREVIEWS` can only be written through the REST API. `path: packages/api/app/Dav/Server/WgwCalendarBackend.php:40`
 - The instance base URI is a stored setting. `path: packages/api/app/Services/Settings/SettingKeys.php:11`
@@ -42,6 +44,9 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 - **Fetch in the sender's browser through a proxy.** Rejected: it needs the same server fetch anyway, and the client could forge a card.
 - **Fetch when the message is sent instead of on paste.** Rejected: the sender could not see or remove the card first.
 - **Hotlink `og:image`.** Rejected: it works as a tracking pixel. The user decided on 2026-11-30 to download images.
+- **Hotlink favicons.** Rejected for the same reason: icons go through the same image store.
+- **Inline link only, no card under the message.** Rejected: on 2026-12-01 the user chose the inline link plus the card under the message.
+- **Inline link with the title only, with the domain shown only in a tooltip.** Rejected: touch devices have no hover, and the outside site chooses the title, so a phishing title would hide where the link goes. The domain stays visible.
 - **Re-encode images with GD.** Rejected for v1: GD is missing in Docker and on many shared hosts. Checking magic bytes, serving with `nosniff` and a sandboxing CSP, and never accepting SVG covers the parser-confusion risk.
 - **A separate table for previews per message.** Rejected: `X-WGW-PREVIEWS` next to `X-WGW-MENTIONS` keeps one source of truth, and JMAP `ChatMessage/get` reads it for free. Chat is not on DAV and JMAP has no `set`, so the REST create path is the only writer.
 - **Match the preview URL to the body by substring.** Rejected after review: `https://a.com` would match `https://a.com/other`. Chosen: the URL as pasted, compared normalized against URLs extracted with the client's rules.
@@ -96,6 +101,7 @@ None — every choice for this work is made. The user chose to download images (
   - `SsrfSafeHttpFetcher` is extracted, and the ICS fetcher uses it.
   - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, compared after URL normalization (lowercase, default port, trailing dot, punycode), with no IP-overlap rule.
   - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
+  - The service also fetches the site icon (link rel icon, else `/favicon.ico`) with the icon rules in the spec.
   - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table.
   - The image endpoint sends the spec headers.
   - `consumeLinkPreview()` in `WgwApiRateLimiters` allows 10 a minute, called from the service like search.
@@ -140,9 +146,11 @@ None — every choice for this work is made. The user chose to download images (
   - The composer paste hook in `chat-ui` asks for the first outside URL, shows up to 3 removable cards, and sends `previewIds`.
   - When offline, on an error, on a 404, or while the preview is still loading at Send, the message sends without it.
   - The client URL tokenizer reads the same test fixture as the server's.
-  - The external card shows the image from `/link-previews/images/{id}` with width and height set, and falls back to text only on an image error.
+  - The external `ChatLinkPreview` layout has icon and domain, title, a one-line description, the thumbnail on the right, and `DialogCloseButton` in the composer.
+  - The card shows the image from `/link-previews/images/{id}` with width and height set, and falls back to text only on an image error.
+  - In sent messages, a previewed link renders inline as icon, title and muted domain, through the markdown pass next to mentions, with a `Tooltip` showing the full URL on hover and focus. The card renders under the message body.
   - The offline store keeps `previews` on pending messages.
-  - Mock-tier stories exist for the composer card and for an external card with and without an image.
+  - Mock-tier stories exist for: the composer card; a sent message with the inline link and card; the card without an image; no icon; a phishing-style title next to its real domain; and a long title cut off with an ellipsis.
   - Vitest covers the paste hook, the offline skip and failure skip, and the mapper.
 - **Verify with:** `cmd: pnpm test:apps-done-gate`. Wouter reviews the UI before merge.
 - **Parallel with:** `chunk-b-message-previews`

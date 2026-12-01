@@ -1,4 +1,4 @@
-Source: #2492 (body-hash: c991892d)
+Source: #2492 (body-hash: d93a69b9)
 
 # Rich previews for outside links in Meet chat
 
@@ -29,7 +29,7 @@ When a sender pastes an outside `http`/`https` link into the Meet chat composer,
 ### Contract
 
 - `POST /link-previews` takes `{ url: string }`.
-  - **200:** `{ id, url, title, description?, siteName?, image?: { id, width, height } }`. `id` is an opaque ULID, valid for one hour for this user only.
+  - **200:** `{ id, url, title, description?, siteName?, image?: { id, width, height }, icon?: { id } }`. `id` is an opaque ULID, valid for one hour for this user only.
   - **422 `no_preview`:** the page is unsafe, unreachable, not HTML, token-like, or has no title.
   - **404:** the admin turned outside previews off.
   - **429:** the per-user limit was hit.
@@ -93,6 +93,13 @@ These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttp
 - SVG is never accepted, and neither is anything else.
 - An image that fails a check drops only the image. The preview keeps its text.
 
+### Icon rules
+
+- **Source:** `<link rel="icon">`, `shortcut icon` or `apple-touch-icon`, taking the first that passes the checks. Otherwise `/favicon.ico` on the final host. That is one extra outside request per uncached URL, through the same guarded fetcher.
+- **Accepted:** ICO, PNG, WebP, JPEG or GIF by magic bytes, with `getimagesizefromstring` agreeing. Max 100 KB, 16–256 px per side, never SVG.
+- **Storage:** the same content-addressed store and table as preview images, with the same pruning, served by the same `GET /link-previews/images/{imageId}`.
+- **No icon:** the UI shows a neutral link glyph.
+
 ### Client
 
 - A paste handler in the shared chat composer (`packages/apps/src/chat-ui`) finds the first pasted `http`/`https` URL that is not an internal link and calls the endpoint.
@@ -100,6 +107,21 @@ These reuse `SsrfSafeIcsFetcher`'s guards, extracted into a shared `SsrfSafeHttp
 - The composer sends `previewIds` with the message.
 - When offline, on an error or on a 404, it sends without a preview and shows no error.
 - When a preview is still loading at Send, the message goes without it. Send never waits for a preview.
+
+### UI
+
+The direction comes from Wouter's mockups (2026-12-01). It is built only from existing components.
+
+- **Composer card:** the existing `ChatLinkPreview` gets an external layout:
+  - icon and domain on the first line, then the title, then a one-line description with an ellipsis;
+  - the thumbnail on the right;
+  - a remove button using `DialogCloseButton`.
+- **Inline link in a sent message:** a link that has a preview renders inline as icon, underlined title, then the domain in muted text (`The Linear Method · linear.app`).
+  - The domain is always visible, because the outside site chooses the title. A site titled "PayPal – log in" still shows its own domain.
+  - It is rendered in the message markdown renderer, at the same place mentions are highlighted.
+  - The shared `Tooltip` shows the full URL with ↗, on hover and on keyboard focus.
+- **Card under the message:** the same card as in the composer, without the remove button, below the message body. The image comes from our own origin.
+- **Fallback:** a link without a preview, or after its preview was dropped, stays a plain URL. A pruned image or icon falls back to text, or to the link glyph.
 
 ### Admin setting
 
