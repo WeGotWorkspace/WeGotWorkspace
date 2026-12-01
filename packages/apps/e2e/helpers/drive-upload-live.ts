@@ -1,4 +1,4 @@
-import { expect, type Page } from "./live-test";
+import { expect, type Locator, type Page } from "./live-test";
 import { E2E_USERNAME, expectOfflineIndicator } from "./notes-live";
 
 export const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -175,6 +175,22 @@ export async function openUploads(page: Page): Promise<void> {
 
 export function uploadRow(page: Page, name: string) {
   return page.locator(".drive-uploads__row", { hasText: name });
+}
+
+/** A row's action lives in its "More actions" menu (Retry, Choose another folder, Remove). */
+export async function chooseUploadRowAction(
+  page: Page,
+  row: Locator,
+  action: string,
+): Promise<void> {
+  await row.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+/** The longer explanation of a row's status sits in the tooltip of its status tag. */
+export async function expectUploadRowTip(page: Page, row: Locator, text: string): Promise<void> {
+  await row.locator(".drive-uploads__status").hover();
+  await expect(page.getByRole("tooltip").filter({ hasText: text }).first()).toBeVisible();
 }
 
 /** Tab 1 makes folder `folder`, opens it, goes offline and queues `file` there. */
