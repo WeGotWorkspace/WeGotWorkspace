@@ -12,6 +12,7 @@ import {
 import { expect, userEvent, within } from "storybook/test";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { FormatBarAlignMenu, type FormatBarAlign } from "@/format-bar/src/format-bar-align-menu";
 import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { TooltipProvider } from "@/ui/tooltip";
 
@@ -113,3 +114,44 @@ export const Default: Story = {
 
 /** Medium controls for tighter chrome. */
 export const Medium: Story = { args: { size: "md" } };
+
+function AlignMenuHarness({ auto }: { auto: boolean }) {
+  const [value, setValue] = useState<FormatBarAlign | undefined>(auto ? undefined : "center");
+  return (
+    <TooltipProvider>
+      <div className="flex justify-center p-8">
+        <FormatBar label="Formatting" size="lg">
+          <FormatBarAlignMenu
+            size="lg"
+            value={value}
+            onChange={setValue}
+            auto={auto}
+            justify={!auto}
+            labels={{
+              menu: "Alignment",
+              auto: "Automatic",
+              left: "Left",
+              center: "Center",
+              right: "Right",
+              justify: "Justify",
+            }}
+          />
+        </FormatBar>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/** Alignment as a dropdown: the trigger shows what is in force; Docs paragraphs, with Justify. */
+export const AlignMenu: Story = {
+  render: () => <AlignMenuHarness auto={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Alignment" })).toBeInTheDocument();
+  },
+};
+
+/** The Sheets flavour: an Automatic row that clears the choice, no Justify. */
+export const AlignMenuAutomatic: Story = {
+  render: () => <AlignMenuHarness auto />,
+};
