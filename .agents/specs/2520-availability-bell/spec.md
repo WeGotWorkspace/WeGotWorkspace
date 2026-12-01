@@ -1,0 +1,134 @@
+Source: #2520 (body-hash: d10e2fd6)
+
+# Team availability push doorbell
+
+Technical translation of #2520 (Epic #2284, milestone "Traffic budget"). Written against `origin/main` at `d61c1bfa6` (2026-12-01). The numbers marked **measured** come from a local PHP harness (below); everything marked **guess** was not measured. Design only: no feature code is part of the PR that adds these files.
+
+## Goal
+
+Calendar shows colleagues' availability (Epic #1907: computed on request, Free/Busy next to RSVP). Nothing pushes a colleague's change today, so the client re-reads on a 60-second timer (`use-team-availability.ts`, `TEAM_AVAILABILITY_TICK_MS`), and PR #2519 (open, draft) rests that timer after 2 idle minutes, which leaves an untouched tab stale until the next input. This task adds the suite's push doorbell rule to availability: a new push type, `TeamAvailability`, whose state is one opaque value per user. When it changes, Calendar pulls availability once (members list, visible weeks, prefetch window). The timer stays only as the backup poll while push is unhealthy. The push carries no content: no person, calendar, week or appointment.
+
+## Non-goals
+
+- Content in the push, one push per appointment, one value per calendar or per person.
+- Changing who may see whose availability, or what a colleague sees of an appointment (Epic #1907 rules stay).
+- A `TeamAvailability/get` or `/changes` method. The state is a doorbell only, like `Project` and `MeetCall`; the client never compares it itself, the push hub does.
+- A busy-time digest (a state that moves only when busy time moves): see plan.md, Considered.
+- Making `TeamMember/get` cheaper (it costs 208 queries at 50 colleagues, measured; separate follow-up, not needed for the bell).
+- Changing the push hub's `*` subscription (every browser asks for every type today); noted as a lever in plan.md.
+
+## Affected packages
+
+- `packages/api` — a push state source, the resolver, a session capability flag.
+- `packages/apps` — `calendar-core/src/use-team-availability.ts`, a small shared coalescer in `src/lib/live`, ratchet entry.
+- `docs` — `docs/architecture/jmap-push.md` (type row), `.agents/specs/2284-traffic-budget` cross-reference.
+
+## Technical constraints
+
+### 1. What feeds the state (answer to "which collections")
+
+For a viewer V, the contributors are the people `AvailabilityAudience::visibleTo(V)` returns: V's real Team mates (admin role gives nothing extra, `sharesTeamIgnoringAdminRole`), with the Team availability switch on and an enabled account, plus V while V's own switch is on. This is checked on every push request; nothing is cached across requests.
+
+For each contributor P the state reads, in the same way `AvailabilityCalculator` builds P's busy time (`CalendarCollectionAccess::availabilitySourceInstances`, `AvailabilityWeekCache::fingerprint`):
+
+- P's own personal event calendars (`access = owner`, kind `EventCalendar`), minus calendar subscriptions;
+- the event calendars owned by every Team P is in (not only Teams shared with V: they feed P's busy time), minus team subscriptions;
+- minus calendars of archived Projects (`ProjectRegistry`);
+- minus calendars P excluded (`calendar_availability_prefs.include = false`);
+- each remaining calendar's `calendars.synctoken` (Sabre bumps it on every write path: DAV, REST, JMAP, MCP, raw PDO).
+
+Plus the inputs of `TeamMember/get` (`AvailabilityTeamMembers`): P's display name, P's switch and pref stamps (`updated_at`), and the Teams P shares with V (only those, never P's other Teams).
+
+Per contributor one line `username | name | owner-stamp | pref-stamps | shared Teams | calendarId:token…` (calendar ids sorted); lines sorted by username; the state is the first 16 hex characters of the SHA-256 over the lines, or `0` when nobody is visible (V's switch off and no colleague sharing). The pushed `state` is that opaque string; the event-id hash is `JmapPushEventId::hash('TeamAvailability', state)` like every type. No raw token, calendar id or username is ever sent.
+
+**Do the existing `CalendarEvent` / `Calendar` types already cover these collections? No.** Their state is `CalendarCollectionAccess::accessibleInstancesByKind(V, [EventCalendar])`: V's own calendars, calendars shared to V, and the Team calendars of V's Teams. That misses (a) every colleague's personal calendars, which are the main source of busy time and which V cannot read at all, (b) Team calendars of Teams V is not in but P is, and (c) changes of switch, include/detail, rename and Team membership that change who is listed. So a new type is needed. V's own writes ring both `CalendarEvent` (events) and `TeamAvailability` (own row): one extra availability pull per own edit, bounded by the coalescer below.
+
+What else moves busy time? Nothing outside those rows: RSVP and Free/Busy live in the calendar objects (token moves); recurrence expansion is computed from the objects; the 5-minute week cache is keyed on the same tokens. No clock-driven input exists, so no timer-derived component in the state.
+
+### 2. How the state is computed (cost)
+
+A new service `TeamAvailabilityPushState` (next to `MeetCallPushState`) with a fixed number of queries whatever the number of colleagues. Plan of reads, each a `whereIn` on a key or an existing index (`calendar_availability_owners` PK `principal_uri`; `calendar_availability_prefs` PK `(principal_uri, calendarid)`; `calendarinstances` by `principaluri`; `groupmembers`; `principals.uri`). The harness ran on SQLite, so the build confirms the plans with `EXPLAIN` on MariaDB (**not yet checked**):
+
+1. Team mates of V — the memoised `TeamColleagues` read the Calendar, Chat and Project sources already trigger in the same request (shared, not added).
+2. `calendar_availability_owners` for the candidates (`enabled = 1`, with `updated_at`).
+3. `users` enabled among them.
+4. `groupmembers` ⋈ `principals` for the visible people's Teams.
+5. `calendarinstances` ⋈ `calendars` for the principal URIs of visible people and their Teams (`access = owner`, kind event via `calendar_collection_meta`).
+6. `calendar_subscriptions` for those principals.
+7. `ProjectRegistry::archivedCalendarIds()` — memoised per request, shared.
+8. `calendar_availability_prefs` for visible people.
+9. `principals` display names.
+
+Never one query per colleague (`availabilitySourceInstances` and `AvailabilityTeamMembers::visibleTo` called per person were measured as the naive version below).
+
+**Measured** (PHP 8.5, in-memory SQLite, 15 runs per case, a fresh request graph each run, median; harness `AvailabilityBellBenchTest` kept in the session notes, not committed; seeding: 1 viewer in 3 Teams, 50 colleagues each with 3 personal event calendars, each in one of the viewer's Teams and every third in an outside Team, 5 Team calendars, 10 outsiders; 181 calendar collections):
+
+| Case | Median | Queries |
+|---|---|---|
+| Push request, all 16 current types, viewer (today) | 4.4 ms | 27 |
+| Calendar types only (today) | 1.8 ms | 7 |
+| `TeamMember/get` state (today, for comparison) | 12 ms | 208 |
+| Bell, naive per-colleague reuse of existing services | 41.6 ms | 483 |
+| Bell, batched prototype (the design) | 3.6 ms | 10 |
+| Same case with 200 colleagues: today / naive / batched | 4.8 / 144.7 / 11.4 ms | 27 / 1883 / 10 |
+
+Behaviour checks in the same run: a write to a visible colleague's default or second calendar moves the batched state; a write to an outsider's calendar does not.
+
+So today plus the bell is about 8 ms at 50 colleagues and about 16 ms at 200 colleagues on this laptop: inside the 25 ms budget (Epic #2284). **Guess, not measured:** MySQL adds a round trip per query (the push doc's existing numbers are laptop numbers with a near-empty set too), so the 10 added queries may add a few milliseconds; shared-host MySQL is still unmeasured, as in `jmap-push.md`. The build task re-measures with 50 x 3 and 200 x 3 and fails its own gate above 25 ms. The prototype hydrates Eloquent models; the build uses plain query-builder rows, which should cut the 200-colleague figure (**guess**).
+
+Gating the cost: the web push hub subscribes to `*` (`api/wgw/jmap-push.ts`), so every browser pays every type, also a Drive-only tab. The type is therefore served only while the availability capability is on (`SOURCE_URN` entry), and a viewer with nobody sharing costs the owners read and little else (state `0`; **guess**, the harness did not measure that case).
+
+### 3. Over-triggering and bundling
+
+The state moves on any write to a counted calendar, also edits that do not change busy time (a title, a description, an attendee note) and edits to events in weeks nobody looks at. Also any write by any member to a Team calendar that counts for any visible person, ticked or not. This is accepted for the combined-number design and bounded on the client:
+
+- **One pull per ring**, never per colleague: `tick()` as today (`TeamMember/get`, then `TeamMember/getAvailability` for ticked people over visible weeks and the prefetch window). The server week cache (5 minutes, keyed on the same tokens) makes unchanged colleagues cheap to recompute.
+- **Coalescing**: leading + trailing with a minimum gap between pulls. The hub already merges pushes that arrive while a listener runs into one next call, so rings in a burst are one pull. With the gap, pulls per minute are at most `60 / gap`. Proposed defaults (see Open questions): gap 60 s while the user is active, which makes the bell never more expensive than today's 60 s timer and never staler than it; the first ring after a quiet period pulls at once (leading).
+- **Hidden tab / idle**: a ring only marks the availability dirty; the pull runs on becoming visible (and on the first input when the idle rule defers). This follows the budget numbers (≤ 4/min hidden, ≤ 10/min idle: the idle push stream alone is ~10/min).
+- **Busy-office arithmetic** (a guess from the shape of the design, not measured): 50 colleagues each writing about 2 times an hour is about 1.7 rings a minute; with a 60 s gap that is at most 1 pull a minute (2 to 3 requests, as today's timer), where an un-coalesced bell would pull 1.7 times a minute. With few colleagues ticked, most rings are irrelevant to the pull; refinement B in plan.md (scope the state to the people ticked on this device) removes that noise and bounds the cost at 32 people.
+
+### 4. Privacy
+
+- Only people the viewer can already read free/busy of contribute: the same `AvailabilityAudience::visibleTo` rule as `TeamMember/get` (shared Team, switch on, account enabled, no admin override), evaluated per request. A person who switches off, is disabled or leaves the last shared Team disappears from the state on the next request.
+- A person's calendars that the viewer cannot read (personal calendars, Team calendars of other Teams) feed the state **as a hash input only**. The viewer learns that something changed, never what, where, when in the calendar, or for whom: one combined value, so a ring does not say which colleague.
+- Residual signal, stated plainly: the viewer learns the timing of writes to a visible colleague's counted calendars, including writes that do not change busy time and writes by other members of that colleague's other Teams. They can already read the result of such writes (the busy periods) by polling, so what is new is write timing of non-busy edits. Accepted for this design; the busy-digest alternative that removes it is rejected on cost (plan.md, Considered).
+- The shared Teams listed in each line are the intersection with the viewer's Teams, so a colleague joining an unrelated outside Team is not announced by Team name (their calendars joining their busy time is, because busy time really changes).
+- The state is a hash: the raw `synctoken` values (write counters) never leave the server, unlike the `Calendar` state which exposes tokens of the viewer's own calendars.
+- Test: a user who is not a visible colleague, a colleague with the switch off, and an excluded calendar never move the state (feature tests, both directions).
+
+### 5. Client
+
+Reuse, do not copy (Wouter: shared by default):
+
+- `useJmapStateChange(["TeamAvailability"], onChange)` subscribes (`lib/api/wgw/use-jmap-state-change.ts`), only while at least one colleague is ticked on this device. `onChange` marks dirty and asks the coalescer; it returns `true` at once so the hub confirms the hash (the dirty flag lives in the tab; a closed tab re-pulls on its next open anyway).
+- The 60-second `tick` becomes the backup poll: `usePushBackupPoll(useIntervalPollTarget(tick), TEAM_AVAILABILITY_TICK_MS)` (`lib/live/use-push-backup-poll.ts`), which runs only while push is unhealthy and spreads hidden tabs. `usePushPulledList` is not used: it is a list + `/changes` helper and availability has no `/changes`; its `pullChangesPages` and `PushPulledChangesPage` do not fit. The pieces it composes (`useJmapStateChange`, `usePushBackupPoll`) are what this uses.
+- **Replaces #2519**: the idle-gated interval on `tick` (`useIdleGatedInterval`) and the poll-ratchet entry `calendar-core/src/use-team-availability.ts::setInterval` go; `tools/network-polls-ratchet.test.mjs` instead lists the backup poll through the shared helper (no `setInterval` left in the hook). If #2519 merges first, the build removes its availability use of the gate; the gate stays for invitations. If this lands first, #2519 drops its availability hunk.
+- First load: the Dexie cache paints; when push is healthy the first delivery of the type (the hub offers the current state of every requested type on the first event) triggers the first pull instead of a separate mount pull; with push down the backup poll's first tick pulls at once, as today.
+- Ticked set or visible range changes keep their existing key-based fetch (`fetchedKeyRef`); they are not time-driven and not part of the bell.
+
+### 6. Rollout and old clients
+
+- A client that does not know `TeamAvailability` never requests or receives it: the hub's session URL says `*`, the server drops unknown types silently on the request side and `JmapPushEventId::parse` keeps unknown names in a `Last-Event-ID`. RFC 8620 §7 tells clients to ignore unknown types (the same path `MeetCall` and `RtcRoom` took).
+- **New client, old server** (a rollback, or a client cached ahead of the API): the type is never pushed, push still looks healthy, so no timer would run and availability would never refresh. The session therefore advertises the type in the availability account capability (`pushType: "TeamAvailability"`, additive next to `maxIdsPerCall`), and the client keeps the plain timer when it is missing. Tested both ways.
+- No migration, no new table, no config. The type follows the availability capability switch.
+
+### 7. Tests and before/after
+
+- API: `JmapPushTeamAvailabilityStateTest` (both directions of every privacy case in section 4, switch/include/Team join/leave/rename, state `0`, a state that does not contain raw tokens); `done-gate`; OpenAPI note for the capability flag.
+- Apps: Vitest for the coalescer (leading, trailing, gap, hidden/idle defer), for the hook (no interval while push is connected; one pull per ring; timer returns when push is down; timer kept when the capability flag is missing), and for ticked-set subscription.
+- Own browser e2e: two accounts in a Team; account B adds an appointment; account A's open Calendar shows the block within a few seconds, in an untouched tab too.
+- Before/after request counts with `playwright.traffic.config.mjs` for three Calendar states: active, idle, hidden, each with 3 ticked colleagues and with nobody writing, plus one run with a scripted colleague writing once a minute. Before numbers (**read from the code, not yet measured**): the timer is `TeamMember/get` + one `getAvailability` per contiguous week run and per batch of 50 people (the visible run and the prefetch run, so 2 to 3 requests a minute). The build task replaces these with measured numbers before the PR is ready.
+
+## Edge cases
+
+- Viewer has no colleague with the switch on: state `0`; first colleague switching on rings once.
+- A colleague's calendar deleted, or its Project archived: the calendar id leaves the line, the state moves.
+- Many Teams: the colleague's Team calendars are deduplicated per line by calendar id.
+- Push request with `types=TeamAvailability` only (an external client): works; no other type is computed.
+- Event written while the push request runs: the next request sees it; no lost ring (same as every type).
+- The viewer's tab has no ticked colleague: no subscription, no timer, no pull.
+- #2519 not yet merged when the build starts: see section 5.
+
+## Open questions for Wouter (not decided here)
+
+See plan.md, "Open decisions" (Q1 to Q4). Nothing in this spec depends on an answer except the proposed defaults named there.
