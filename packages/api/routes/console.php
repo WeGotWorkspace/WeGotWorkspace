@@ -26,6 +26,7 @@ use App\Services\Installer\WgwConfigMigrator;
 use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Jmap\Blobs\JmapBlobMaintenance;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
+use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
@@ -508,6 +509,13 @@ Artisan::command('wgw:auth:prune-challenges', function (AuthChallengeService $ch
 
     return Command::SUCCESS;
 })->purpose('Delete two-factor sign-in challenges that expired more than an hour ago');
+
+Artisan::command('wgw:link-previews:prune', function (LinkPreviewImageStore $images): int {
+    $deleted = $images->prune(LinkPreviewImageStore::PRUNE_AFTER_DAYS);
+    $this->info(sprintf('Deleted %d link preview image(s) unused for %d days.', $deleted, LinkPreviewImageStore::PRUNE_AFTER_DAYS));
+
+    return Command::SUCCESS;
+})->purpose('Delete outside link preview images and icons that no message used for 180 days');
 
 Artisan::command('wgw:availability:prune-cache', function (AvailabilityCachePruner $pruner): int {
     $result = $pruner->prune();

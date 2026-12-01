@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Models\AppSetting;
 use App\Services\Calendars\CalendarImipService;
 use App\Services\Installer\DataDirCandidateResolver;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\MailDelivery\MailDeliveryService;
 use App\Services\Mcp\McpPublicOrigin;
 use App\Services\Projects\ProjectTeamTeardown;
@@ -137,7 +138,7 @@ final class AdminStateService
      * set. Leftover static credentials from an older install no longer relay
      * anything, so they are reported as a warning instead.
      *
-     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool}
+     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, linkPreviewsExternalEnabled: bool}
      */
     private function rtcSettings(): array
     {
@@ -171,6 +172,8 @@ final class AdminStateService
             'debugLogging' => $this->rtcSettings->storedFlag(SettingKeys::RTC_DEBUG_LOGGING),
             // The stored switch, not the served one: admin edits what it set.
             'forceRelay' => $this->rtcSettings->storedFlag(SettingKeys::RTC_FORCE_RELAY),
+            // Meet chat, listed with the other Meet options (#2492).
+            'linkPreviewsExternalEnabled' => LinkPreviewService::enabled(),
         ];
     }
 

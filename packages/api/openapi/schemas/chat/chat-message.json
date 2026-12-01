@@ -97,7 +97,8 @@
       "createdAt",
       "reactions",
       "mentions",
-      "attachments"
+      "attachments",
+      "previews"
     ],
     "additionalProperties": false,
     "properties": {
@@ -170,6 +171,14 @@
         "items": {
           "$ref": "#/components/schemas/ChatAttachment"
         }
+      },
+      "previews": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty.",
+        "items": {
+          "$ref": "#/components/schemas/LinkPreview"
+        }
       }
     }
   },
@@ -220,6 +229,15 @@
         "description": "Images created with POST /chat/channels/{channelId}/images in this same channel.",
         "items": {
           "$ref": "#/components/schemas/ChatAttachmentRef"
+        }
+      },
+      "previewIds": {
+        "type": "array",
+        "maxItems": 3,
+        "description": "Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read.",
+        "items": {
+          "type": "string",
+          "maxLength": 26
         }
       }
     }
