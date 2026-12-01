@@ -30,6 +30,8 @@ Draws from the Pioneer programme (native clients). Displaces nothing: the Team c
 
 Considered: a DAV-only user per Team, a `.mobileconfig`, a custom principal path per Team book, and a scoped app password per person. A DAV-only user per Team shares one password, puts every change under one name and needs rotating when someone leaves. A `.mobileconfig` and a custom principal path cannot pick a book, because Apple discards the path and rediscovers from the well-known URL on every sync (spike). A scoped app password per person keeps the member as the acting user, ends with their Team access, and is chosen.
 
+Nextcloud has the same one-address-book limit on macOS and, as far as a search of its forum and admin manual shows, no app password limited to one service or one address book: its app password is a per-device password for the whole account, which is what this server already had. A search is not proof that Nextcloud lacks it. This scope is therefore our own design, which is why the enforcement is a hard restriction and not only a filtered listing.
+
 ## Affected packages
 
 - packages/api | packages/apps | docs
