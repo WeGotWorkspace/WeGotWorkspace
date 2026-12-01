@@ -10,6 +10,7 @@ use App\Services\Calendars\Imip\ImipMailboxPoller;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
 use App\Services\Contacts\AddressBookProvisioner;
 use App\Services\Contacts\GroupMemberUriBackfill;
+use App\Services\Identity\UniqueEmailEnforcer;
 use App\Services\Installer\DevCalendarEventCatalog;
 use App\Services\Installer\DevCalendarEventSeeder;
 use App\Services\Installer\DevContactCatalog;
@@ -65,6 +66,24 @@ Artisan::command('wgw:schema-migrate', function (WgwSchemaMigrator $migrator): i
 
     return Command::SUCCESS;
 })->purpose('Apply pending database/migrations/wgw migrations on the wgw connection');
+
+Artisan::command('wgw:email:enforce-unique', function (UniqueEmailEnforcer $enforcer): int {
+    $result = $enforcer->enforce();
+
+    foreach ($result['cleared'] as $row) {
+        $this->warn("Cleared {$row['email']} of {$row['username']}.");
+    }
+    if ($result['cleared'] === []) {
+        $this->info('No addresses had to be cleared.');
+    }
+    if ($result['indexed']) {
+        $this->info('Emails are unique (uniq_principals_email is in place).');
+    } else {
+        $this->warn('The unique index could not be added; see the log. Run this command again.');
+    }
+
+    return Command::SUCCESS;
+})->purpose('Resolve duplicate emails by role and add the unique index on principals.email');
 
 Artisan::command('wgw:ensure-app-key', function (): int {
     // Docker entrypoints run this on every start. Generate APP_KEY only when

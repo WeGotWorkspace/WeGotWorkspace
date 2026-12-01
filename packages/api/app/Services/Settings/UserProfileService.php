@@ -7,9 +7,14 @@ namespace App\Services\Settings;
 use App\Exceptions\ApiHttpException;
 use App\Models\Principal;
 use App\Models\User;
+use App\Services\Identity\EmailAddress;
+use App\Services\Identity\PrincipalEmailGuard;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 final class UserProfileService
 {
+    public function __construct(private PrincipalEmailGuard $emails) {}
+
     public function updateProfile(string $username, string $displayName, ?string $email): void
     {
         $principal = Principal::forUsername($username);
@@ -17,8 +22,18 @@ final class UserProfileService
             throw new ApiHttpException(400, 'No principal row for this user (contacts/calendars may be disabled).', 'bad_request');
         }
         $principal->displayname = $displayName !== '' ? $displayName : null;
-        $principal->email = $email !== null && $email !== '' ? $email : null;
-        $principal->save();
+        $normalized = EmailAddress::normalize($email);
+        try {
+            $this->emails->assertAvailable($normalized, $username);
+        } catch (\InvalidArgumentException $e) {
+            throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
+        }
+        $principal->email = $normalized;
+        try {
+            $principal->save();
+        } catch (UniqueConstraintViolationException) {
+            throw new ApiHttpException(400, PrincipalEmailGuard::IN_USE_MESSAGE, 'bad_request');
+        }
     }
 
     public function updatePassword(string $username, string $password): void
