@@ -12,6 +12,7 @@ import {
   type CalendarSchedulingRespondOptions,
   type CalendarSchedulingRespondStatus,
 } from "@/lib/api/wgw/calendar-scheduling";
+import { useIdleGatedInterval } from "@/lib/activity/use-idle-gated-interval";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readCalendarInviteesDirectory,
@@ -147,13 +148,6 @@ export function useCalendarInvitations(
       void refreshIfIdle().catch(() => undefined);
     };
 
-    // Invitations keep their own interval, slower while push is connected (#2287);
-    // a pushed `CalendarEvent` state refreshes them (below), as delivering an
-    // invitation writes the invitee's event copy.
-    const intervalId = window.setInterval(
-      runSilentRefresh,
-      pushConnected ? CALENDAR_PUSH_POLL_MS : CALENDAR_BACKGROUND_POLL_MS,
-    );
     const onVisibilityChange = () => {
       if (!document.hidden) runSilentRefresh();
     };
@@ -161,10 +155,23 @@ export function useCalendarInvitations(
 
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [busy, operations?.listSchedulingNotifications, pushConnected, refreshIfIdle]);
+  }, [busy, operations?.listSchedulingNotifications, refreshIfIdle]);
+
+  // Invitations keep their own interval, slower while push is connected (#2287).
+  // A pushed `CalendarEvent` state refreshes them (below), as delivering an
+  // invitation writes the invitee's event copy, so while push is connected an
+  // idle browser rests the safety poll; the first input refreshes at once (#2284).
+  useIdleGatedInterval(
+    () => {
+      if (busy || (typeof document !== "undefined" && document.hidden)) return;
+      void refreshIfIdle().catch(() => undefined);
+    },
+    pushConnected ? CALENDAR_PUSH_POLL_MS : CALENDAR_BACKGROUND_POLL_MS,
+    pushConnected,
+    Boolean(operations?.listSchedulingNotifications),
+  );
 
   useJmapStateChange(["CalendarEvent"], () => {
     if (!operations?.listSchedulingNotifications || busy) return;
