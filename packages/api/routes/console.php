@@ -27,6 +27,7 @@ use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Jmap\Blobs\JmapBlobMaintenance;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
+use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\Meet\MeetReservationService;
 use App\Services\Notes\EventCalendarJournalStripper;
 use App\Services\Notes\NotesFileMigrator;
@@ -422,6 +423,35 @@ Artisan::command('wgw:e2e-reset-api-budget {usernames*}', function (DevSeedGuard
 
     return Command::SUCCESS;
 })->purpose('Local e2e only: print and clear the wgw-api request budget of the named accounts (refused outside a local checkout)');
+
+Artisan::command('wgw:e2e-link-preview {username} {url}', function (DevSeedGuard $guard): int {
+    try {
+        $guard->assertAllowed('a link preview seed');
+    } catch (RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return Command::FAILURE;
+    }
+
+    $username = strtolower(trim((string) $this->argument('username')));
+    $url = trim((string) $this->argument('url'));
+    $host = (string) parse_url($url, PHP_URL_HOST);
+    $preview = [
+        'id' => (string) Illuminate\Support\Str::ulid(),
+        'url' => $url,
+        'title' => 'E2E preview title',
+        'description' => 'Seeded without an outside fetch.',
+        'siteName' => $host,
+    ];
+    Illuminate\Support\Facades\Cache::put(
+        LinkPreviewService::issuedKey($username, $preview['id']),
+        $preview,
+        LinkPreviewService::ISSUED_TTL_SECONDS,
+    );
+    $this->line((string) json_encode($preview));
+
+    return Command::SUCCESS;
+})->purpose('Local e2e only: issue one link preview to the named account without an outside fetch (refused outside a local checkout)');
 
 Artisan::command('wgw:seed-dev {apps?*} {--force} {--username=} {--profile=}', function (DevSeedRunner $runner): int {
     $rawName = $this->option('username');

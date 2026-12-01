@@ -8,9 +8,11 @@ type Target = { url: string; left: number; top: number; width: number; height: n
 
 const SELECTOR = `[${CHAT_INLINE_LINK_ATTR}]`;
 
-function linkElement(target: EventTarget | null): Element | null {
+function linkElement(target: EventTarget | null, descend: boolean): Element | null {
   if (!(target instanceof Element)) return null;
-  return target.closest(SELECTOR) ?? target.querySelector(SELECTOR);
+  const link = target.closest(SELECTOR);
+  // A focused <a> wraps the decoration span; a hovered <p> or editor root is not a link.
+  return link ?? (descend ? target.querySelector(SELECTOR) : null);
 }
 
 /**
@@ -21,8 +23,8 @@ export function ChatInlineLinkTooltip({ children }: { children: ReactNode }) {
   const scopeRef = useRef<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
 
-  const show = (eventTarget: EventTarget | null) => {
-    const element = linkElement(eventTarget);
+  const show = (eventTarget: EventTarget | null, descend: boolean) => {
+    const element = linkElement(eventTarget, descend);
     const scope = scopeRef.current;
     const url = element?.getAttribute(CHAT_INLINE_LINK_ATTR);
     if (!element || !scope || !url) {
@@ -45,9 +47,9 @@ export function ChatInlineLinkTooltip({ children }: { children: ReactNode }) {
     <div
       ref={scopeRef}
       className="chat-inline-link-scope"
-      onPointerOver={(event) => show(event.target)}
+      onPointerOver={(event) => show(event.target, false)}
       onPointerLeave={hide}
-      onFocus={(event) => show(event.target)}
+      onFocus={(event) => show(event.target, true)}
       onBlur={hide}
     >
       {children}
