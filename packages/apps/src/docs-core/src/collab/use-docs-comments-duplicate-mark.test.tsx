@@ -93,3 +93,21 @@ describe("the same comment marked on the same words twice", () => {
     editor.destroy();
   });
 });
+
+describe("a selection that reaches over a comment", () => {
+  it("is kept when the thread opens (double-click on a paragraph that holds a comment)", async () => {
+    const editor = new Editor({
+      extensions: [StarterKit.configure({ undoRedo: false }), CommentMark],
+      content: '<p>Sed <span data-comment-id="c-1">consectetur</span> est at lobortis.</p>',
+    });
+    const { selectionExceedsComment, activateCommentThreadInEditor } =
+      await import("./docs-comments/docs-comments-editor-actions");
+    editor.commands.setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 });
+    expect(selectionExceedsComment(editor, "c-1")).toBe(true);
+
+    activateCommentThreadInEditor(editor, "c-1", null);
+    expect(editor.state.selection.empty).toBe(false);
+    expect(editor.state.selection.from).toBe(1);
+    editor.destroy();
+  });
+});
