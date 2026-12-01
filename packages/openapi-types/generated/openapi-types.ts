@@ -579,6 +579,13 @@ export interface paths {
                         "application/json": components["schemas"]["SettingsStateResponse"];
                     };
                 };
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
@@ -2150,7 +2157,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2238,7 +2245,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Invalid request */
+                /** @description Invalid request, or the email address is already in use by another account (`bad_request`). */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11561,6 +11568,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/channels/{channelId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store an uploaded image for a message in this channel
+         * @description Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatImageCreate"];
+                };
+            };
+            responses: {
+                /** @description Stored image */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                /** @description The server has no space left for this image. Nothing is stored. */
+                507: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an outside link pasted into Meet chat
+         * @description The server fetches the page once through the SSRF-safe fetcher (http and https on ports 80 and 443, public addresses only, no URL user info, at most 3 redirects with every hop checked again, never this instance's own hosts, connect 3 s and total 6 s, the first 512 KB of HTML). It keeps plain text and downloads og:image and the site icon to this server, so readers never contact the outside site. A URL with a token-like query key (token, sig, key, auth, password, secret or session in the key; or a key equal to code, otp, state, reset, invite or magic) is never fetched. Results are cached per normalized URL: 6 hours for a preview or a permanent miss, 5 minutes after a timeout, connection error, 429 or 5xx. Every request counts against a budget of 10 a minute per user, cached URLs included. Embed the returned id in a message with previewIds within one hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LinkPreviewCreate"];
+                };
+            };
+            responses: {
+                /** @description The issued preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LinkPreview"];
+                    };
+                };
+                /** @description url is missing, not a string, or longer than 2048 characters. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        /** @description Seconds until the link preview budget allows another request. */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link-previews/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a stored link preview image or site icon
+         * @description Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404. */
+                    imageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+                200: {
+                    headers: {
+                        "X-Content-Type-Options"?: "nosniff";
+                        "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                        "Cache-Control"?: "private, max-age=31536000, immutable";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": string;
+                        "image/jpeg": string;
+                        "image/gif": string;
+                        "image/webp": string;
+                        "image/x-icon": string;
+                    };
+                };
+                /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11859,6 +12062,8 @@ export interface components {
             debugLogging: boolean;
             /** @description Stored switch. Served to clients only while a TURN relay is configured. */
             forceRelay: boolean;
+            /** @description Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true. */
+            linkPreviewsExternalEnabled?: boolean;
         };
         AdminAppsSettings: {
             calendars: boolean;
@@ -15076,6 +15281,10 @@ export interface components {
             replyCount?: number;
             reactions: components["schemas"]["ChatReaction"][];
             mentions: components["schemas"]["ChatMention"][];
+            /** @description Images on this message; the body is their caption. Empty on tombstones. */
+            attachments: components["schemas"]["ChatAttachment"][];
+            /** @description Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty. */
+            previews: components["schemas"]["LinkPreview"][];
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
@@ -15085,11 +15294,16 @@ export interface components {
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
             id: string;
+            /** @description Message text; the caption when attachments are present. May be empty only when attachments has at least one item. */
             body: string;
             /** @description Thread parent message id. */
             parentId?: string | null;
             /** @description Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored). */
             mentions?: components["schemas"]["ChatMention"][];
+            /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. */
+            attachments?: components["schemas"]["ChatAttachmentRef"][];
+            /** @description Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read. */
+            previewIds?: string[];
         };
         ChatMessagePatch: {
             /** @description Author-only body edit — bumps SEQUENCE server-side. */
@@ -16153,6 +16367,58 @@ export interface components {
             versionId?: string | null;
             /** @description sha256 of the stored text (the markdown) this save wrote or kept. Sent with `versionId`. */
             contentSha256?: string | null;
+        };
+        /** @description An image stored in the channel's hidden attachment folder (ATTACH on the VJOURNAL). Every reader of the channel can read it through GET /files/content?id={nodeId}. */
+        ChatAttachment: {
+            /** @description FileNode id (fn-…) of the stored image. */
+            nodeId: components["schemas"]["JmapId"];
+            name: string;
+            /**
+             * @description Media type sniffed by the server.
+             * @enum {string}
+             */
+            type: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+            size: number;
+        };
+        ChatAttachmentRef: {
+            nodeId: components["schemas"]["JmapId"];
+            /** @description Display file name, usually the name returned by POST /chat/channels/{channelId}/images; sanitized server-side. Defaults to image.{ext}. */
+            name?: string;
+        };
+        /** @description Store a blob the caller uploaded to their own account (POST /jmap/upload/{accountId}) as an image of this channel. */
+        ChatImageCreate: {
+            blobId: components["schemas"]["JmapId"];
+            /** @description Original file name; sanitized server-side. */
+            name?: string;
+        };
+        LinkPreviewCreate: {
+            /** @description An outside http or https URL, as pasted. */
+            url: string;
+        };
+        /** @description A copy of the page's og:image on this server. Read it with GET /link-previews/images/{id}; a 404 there means it was pruned: show the card without it. */
+        LinkPreviewImage: {
+            /** @description Hex SHA-256 of the image bytes. */
+            id: string;
+            width: number;
+            height: number;
+        };
+        /** @description A copy of the site icon on this server, served like LinkPreviewImage. Missing: show a neutral link glyph. */
+        LinkPreviewIcon: {
+            /** @description Hex SHA-256 of the icon bytes. */
+            id: string;
+        };
+        /** @description A server-issued snapshot of an outside page (#2492). Plain text only; the outside site chooses title, description and siteName, so show the real domain of url next to them. */
+        LinkPreview: {
+            /** @description Opaque ULID. Valid for one hour, for the user it was issued to only. */
+            id: string;
+            /** @description The URL as pasted, never the final URL after redirects. */
+            url: string;
+            title: string;
+            description?: string;
+            /** @description og:site_name, else the host of the page. */
+            siteName?: string;
+            image?: components["schemas"]["LinkPreviewImage"];
+            icon?: components["schemas"]["LinkPreviewIcon"];
         };
     };
     responses: {

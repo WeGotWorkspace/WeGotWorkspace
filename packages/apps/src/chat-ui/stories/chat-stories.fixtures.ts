@@ -6,6 +6,10 @@ import type {
   ChatUnfurlMap,
 } from "@/lib/models/chat-types";
 import { mapChatPreviews } from "@/lib/meetings/meet-chat-urls";
+import {
+  LINK_PREVIEW_FIXTURE_ICON,
+  LINK_PREVIEW_FIXTURE_IMAGE,
+} from "@/lib/api/mock/link-preview-fixture-images";
 
 export const CHAT_STORY_CURRENT_USER_ID = "demo.user";
 
@@ -148,3 +152,95 @@ export const CHAT_STORY_MESSAGES: ChatMessage[] = [
 export function attachChatStoryPreviews(body: string): ChatLinkPreview[] {
   return mapChatPreviews(body, CHAT_STORY_UNFURL);
 }
+
+// --- outside-link previews (#2492) -----------------------------------------------------------
+export const CHAT_STORY_PREVIEW_METHOD: ChatLinkPreview = {
+  url: "https://studio.example.org/method",
+  kind: "external",
+  id: "lp-method",
+  title: "The Studio Method",
+  description:
+    "Practices for building software with focus, momentum and quality, one cycle at a time.",
+  siteName: "Studio",
+  iconSrc: LINK_PREVIEW_FIXTURE_ICON,
+  image: { src: LINK_PREVIEW_FIXTURE_IMAGE, width: 1200, height: 630 },
+};
+
+export const CHAT_STORY_PREVIEW_NO_IMAGE: ChatLinkPreview = {
+  url: "https://notes.example.net/2026/async-standups",
+  kind: "external",
+  id: "lp-no-image",
+  title: "Async stand-ups that people actually read",
+  description: "Three questions, one thread, no meeting.",
+  iconSrc: LINK_PREVIEW_FIXTURE_ICON,
+};
+
+export const CHAT_STORY_PREVIEW_NO_ICON: ChatLinkPreview = {
+  url: "https://www.example.com/handbook",
+  kind: "external",
+  id: "lp-no-icon",
+  title: "Team handbook",
+  description: "How we work, plan and ship.",
+  image: { src: LINK_PREVIEW_FIXTURE_IMAGE, width: 1200, height: 630 },
+};
+
+/** The outside site picks the title: the card and the inline link still show the real domain. */
+export const CHAT_STORY_PREVIEW_PHISHING: ChatLinkPreview = {
+  url: "https://secure-login.example.net/verify",
+  kind: "external",
+  id: "lp-phishing",
+  title: "Your Bank – sign in to your account",
+  description: "Confirm your details to keep your account active.",
+  siteName: "Your Bank",
+  iconSrc: LINK_PREVIEW_FIXTURE_ICON,
+};
+
+export const CHAT_STORY_PREVIEW_LONG: ChatLinkPreview = {
+  url: "https://blog.example.org/posts/a-very-long-article-slug-about-distributed-teams",
+  kind: "external",
+  id: "lp-long",
+  title:
+    "A very long article title about distributed teams, time zones, async writing and the quiet cost of meetings that could have been a document",
+  description:
+    "An equally long description that keeps going well past one line so the card has to cut it off with an ellipsis instead of growing taller.",
+  iconSrc: LINK_PREVIEW_FIXTURE_ICON,
+  image: { src: LINK_PREVIEW_FIXTURE_IMAGE, width: 1200, height: 630 },
+};
+
+/** The stored icon and image were pruned: the card falls back to text and the link glyph. */
+export const CHAT_STORY_PREVIEW_BROKEN: ChatLinkPreview = {
+  url: "https://studio.example.org/changelog",
+  kind: "external",
+  id: "lp-broken",
+  title: "Changelog",
+  description: "What shipped this week.",
+  iconSrc: "/link-previews/images/pruned-icon",
+  image: { src: "/link-previews/images/pruned-image", width: 1200, height: 630 },
+};
+
+export const CHAT_STORY_MESSAGE_OUTSIDE_LINK = message({
+  id: "msg-outside-link",
+  authorId: "demo.user",
+  authorName: "Demo User",
+  body: "Lees eerst https://studio.example.org/method, daarna kijken we samen naar de planning.",
+  createdAt: START + 85 * 60_000,
+  previews: [CHAT_STORY_PREVIEW_METHOD],
+});
+
+export const CHAT_STORY_MESSAGE_PHISHING_LINK = message({
+  id: "msg-phishing-link",
+  authorId: "grace.hopper",
+  authorName: "Grace Hopper",
+  body: "Can you check this? https://secure-login.example.net/verify",
+  createdAt: START + 86 * 60_000,
+  previews: [CHAT_STORY_PREVIEW_PHISHING],
+});
+
+export const CHAT_STORY_MESSAGE_TWO_LINKS = message({
+  id: "msg-two-links",
+  authorId: "ada.lovelace",
+  authorName: "Ada Lovelace",
+  body: "Background: https://notes.example.net/2026/async-standups and https://www.example.com/handbook — and `https://studio.example.org/method` stays code.",
+  createdAt: START + 87 * 60_000,
+  previews: [CHAT_STORY_PREVIEW_NO_IMAGE, CHAT_STORY_PREVIEW_NO_ICON, CHAT_STORY_PREVIEW_METHOD],
+});

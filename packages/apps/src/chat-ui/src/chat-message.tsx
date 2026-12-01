@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   CircleAlert,
   Clock,
@@ -14,6 +14,11 @@ import { useTextEditor } from "@/text-editor-core/src/use-text-editor";
 import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { type UserAvatarPresence } from "@/lib/models/user-presence";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
+import { createChatLinkPreviewInline } from "@/chat-ui/src/chat-link-preview-inline";
+import { chatPreviewLinkMarkdown } from "@/chat-ui/src/chat-link-preview-url";
+import { useChatLinkPreviewSources } from "@/chat-ui/src/use-chat-link-preview-sources";
+import { ChatInlineLinkTooltip } from "@/chat-ui/src/chat-inline-link-tooltip";
+import { ChatMessageImages } from "@/chat-ui/src/chat-message-images";
 import { ChatReactionBar } from "@/chat-ui/src/chat-reaction-bar";
 import { ReactionPicker } from "@/reaction-picker/src/reaction-picker";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
@@ -64,29 +69,43 @@ export type ChatMessageProps = {
   presence?: UserAvatarPresence;
   /** In-place editor (typically `ChatComposer`) while `editing` is true. */
   editComposer?: ReactNode;
+  /**
+   * Outside-link previews (#2492): the inline icon + title link always shows; false
+   * leaves out the cards under the message (comment threads keep it compact).
+   */
+  linkPreviewCards?: boolean;
   className?: string;
 };
 
 function ChatMarkdownBody({
   content,
   mentions,
+  previews,
   htmlAsText = false,
 }: {
   content: string;
   mentions: ChatMessageModel["mentions"];
+  previews: Readonly<ChatMessageModel["previews"]>;
   htmlAsText?: boolean;
 }) {
+  // The editor takes its extensions at mount; the caller remounts on new previews.
+  const inline = useMemo(() => [createChatLinkPreviewInline(previews)], [previews]);
   const editor = useTextEditor({
-    content: highlightChatMentionsMarkdown(
-      htmlAsText ? escapeMarkdownHtml(content) : content,
-      mentions,
+    content: chatPreviewLinkMarkdown(
+      highlightChatMentionsMarkdown(htmlAsText ? escapeMarkdownHtml(content) : content, mentions),
+      previews,
     ),
     format: "markdown",
     editable: false,
+    extraExtensions: inline,
     // A URL in a message is a link, and a rendered link opens (new tab).
     links: { linkify: true, openOnClick: true },
   });
-  return <TextEditorSheet editor={editor} variant="inline" slashMenu={false} />;
+  return (
+    <ChatInlineLinkTooltip>
+      <TextEditorSheet editor={editor} variant="inline" slashMenu={false} />
+    </ChatInlineLinkTooltip>
+  );
 }
 
 const ACTION_ICONS: Record<ChatMessageActionId, typeof Pencil> = {
@@ -117,10 +136,13 @@ export function ChatMessage({
   allowThread = true,
   presence,
   editComposer,
+  linkPreviewCards = true,
   className,
 }: ChatMessageProps) {
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   const deleted = Boolean(message.deletedAt);
+  const attachments = deleted ? [] : (message.attachments ?? []);
+  const previews = useChatLinkPreviewSources(message.previews);
   const showHeader = !continuation;
   const showReactions =
     !deleted && message.reactions.length > 0 && (Boolean(onToggleReaction) || reactionsReadOnly);
@@ -217,21 +239,29 @@ export function ChatMessage({
         ) : editing && editComposer ? (
           editComposer
         ) : (
-          <div className="chat-message__body">
-            <ChatMarkdownBody
-              // The read-only editor takes its content at mount: a new body (an edit,
-              // here or from someone else) mounts a fresh one.
-              key={message.body}
-              content={message.body}
-              mentions={message.mentions}
-              htmlAsText={htmlAsText}
-            />
-          </div>
+          <>
+            {attachments.length > 0 ? <ChatMessageImages attachments={attachments} /> : null}
+            {message.body.trim() !== "" || attachments.length === 0 ? (
+              <div className="chat-message__body">
+                <ChatMarkdownBody
+                  // The read-only editor takes its content at mount: a new body (an edit,
+                  // here or from someone else) mounts a fresh one.
+                  // New previews (or their icons, once read) remount it too: the inline
+                  // links are drawn at mount.
+                  key={`${message.body}\n${previews.map((preview) => `${preview.url} ${preview.iconSrc ?? ""}`).join(" ")}`}
+                  content={message.body}
+                  mentions={message.mentions}
+                  previews={previews}
+                  htmlAsText={htmlAsText}
+                />
+              </div>
+            ) : null}
+          </>
         )}
         {message.syncState && !editing ? <ChatMessageSync state={message.syncState} /> : null}
-        {!deleted && !editing && message.previews.length > 0 ? (
+        {linkPreviewCards && !deleted && !editing && previews.length > 0 ? (
           <div className="chat-message__previews">
-            {message.previews.map((preview) => (
+            {previews.map((preview) => (
               <ChatLinkPreview key={preview.url} preview={preview} />
             ))}
           </div>

@@ -1,15 +1,6 @@
-import { wgwFetch } from "@/lib/api/wgw/http";
+import { fetchFileContentByNodeId } from "@/lib/api/wgw/file-content";
 
 export type DocsImageContentFetcher = (nodeId: string, signal?: AbortSignal) => Promise<Blob>;
 
 /** Authenticated content-by-id read (Chunk A). Session bearer, not cookies. */
-export async function fetchDocsImageContentByNodeId(
-  nodeId: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const res = await wgwFetch(`/files/content?id=${encodeURIComponent(nodeId)}`, { signal });
-  if (!res.ok) {
-    throw new Error(`GET /files/content failed (${res.status})`);
-  }
-  return res.blob();
-}
+export const fetchDocsImageContentByNodeId: DocsImageContentFetcher = fetchFileContentByNodeId;

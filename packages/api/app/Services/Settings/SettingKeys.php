@@ -59,6 +59,12 @@ final class SettingKeys
     /** Admin switch: every peer connection uses the TURN relay only. */
     public const RTC_FORCE_RELAY = 'rtc_force_relay';
 
+    /**
+     * When false, Meet chat stops fetching previews of outside links (#2492).
+     * Previews already on messages, and their images, keep showing. Default true.
+     */
+    public const LINK_PREVIEWS_EXTERNAL_ENABLED = 'link_previews_external_enabled';
+
     public const MAIL_SMTP_HOST = 'mail_smtp_host';
 
     public const MAIL_SMTP_PORT = 'mail_smtp_port';
@@ -114,6 +120,7 @@ final class SettingKeys
             self::MEET_MAX_VIDEO_PROFILE_RELAY,
             self::RTC_DEBUG_LOGGING,
             self::RTC_FORCE_RELAY,
+            self::LINK_PREVIEWS_EXTERNAL_ENABLED,
             self::MAIL_SMTP_HOST,
             self::MAIL_SMTP_PORT,
             self::MAIL_SMTP_SECURITY,

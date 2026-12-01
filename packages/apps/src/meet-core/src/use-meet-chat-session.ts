@@ -103,6 +103,8 @@ export function useMeetChatSession({
           ? await operations.sendMessage(selectedChannelId, payload.body, {
               messageId,
               mentions: payload.mentions,
+              ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+              ...(payload.previews?.length ? { previews: payload.previews } : {}),
             })
           : {
               id: messageId,
@@ -114,6 +116,7 @@ export function useMeetChatSession({
               reactions: [],
               mentions: payload.mentions,
               previews: [],
+              ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
             };
         applyMessage(row);
         return row;

@@ -3964,7 +3964,7 @@
             "description": "User created"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
           },
           "403": {
             "description": "Forbidden"
@@ -4056,7 +4056,7 @@
             "description": "User updated"
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
           },
           "403": {
             "description": "Forbidden"
@@ -8625,6 +8625,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid request, or the email address is already in use by another account (`bad_request`)."
           }
         },
         "x-wgw-access": "user"
@@ -11358,6 +11361,72 @@
         }
       }
     },
+    "/chat/channels/{channelId}/images": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Store an uploaded image for a message in this channel",
+        "description": "Copies the caller's own uploaded blob (POST /jmap/upload/{accountId}) into the channel's hidden attachment folder. The bytes must sniff as PNG, JPEG, GIF or WebP; SVG is refused. Requires write access to the channel; a channel the caller cannot see is 404. Attach the returned nodeId with POST /chat/channels/{channelId}/messages.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatImageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          },
+          "507": {
+            "description": "The server has no space left for this image. Nothing is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/chat/channels/{channelId}/read-marker": {
       "put": {
         "tags": [
@@ -11624,6 +11693,192 @@
           },
           "422": {
             "description": "A new reaction is not an emoji (invalid_emoji), or the entry already holds 20 different emoji (too_many_reactions)"
+          }
+        }
+      }
+    },
+    "/link-previews": {
+      "post": {
+        "tags": [
+          "Link previews"
+        ],
+        "summary": "Preview an outside link pasted into Meet chat",
+        "description": "The server fetches the page once through the SSRF-safe fetcher (http and https on ports 80 and 443, public addresses only, no URL user info, at most 3 redirects with every hop checked again, never this instance's own hosts, connect 3 s and total 6 s, the first 512 KB of HTML). It keeps plain text and downloads og:image and the site icon to this server, so readers never contact the outside site. A URL with a token-like query key (token, sig, key, auth, password, secret or session in the key; or a key equal to code, otp, state, reset, invite or magic) is never fetched. Results are cached per normalized URL: 6 hours for a preview or a permanent miss, 5 minutes after a timeout, connection error, 429 or 5xx. Every request counts against a budget of 10 a minute per user, cached URLs included. Embed the returned id in a message with previewIds within one hour.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPreviewCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The issued preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "url is missing, not a string, or longer than 2048 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the link preview budget allows another request.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/link-previews/images/{imageId}": {
+      "get": {
+        "tags": [
+          "Link previews"
+        ],
+        "summary": "Read a stored link preview image or site icon",
+        "description": "Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "parameters": [
+          {
+            "name": "imageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "description": "Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image bytes. The type comes from checking the bytes, never from the outside server.",
+            "headers": {
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "default-src 'none'; sandbox"
+                  ]
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=31536000, immutable"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/x-icon": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No stored image with this id: never stored, or pruned. Show the card without it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

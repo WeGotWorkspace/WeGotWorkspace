@@ -79,6 +79,8 @@ function wireMessage(id: string, body: string, channelId = "chat-general"): WgwC
     createdAt: new Date().toISOString(),
     reactions: [],
     mentions: [],
+    attachments: [],
+    previews: [],
   };
 }
 

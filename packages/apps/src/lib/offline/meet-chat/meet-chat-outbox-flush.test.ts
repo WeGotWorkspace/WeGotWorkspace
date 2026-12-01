@@ -58,6 +58,8 @@ function wireMessage(id: string, body: string): WgwChatMessage {
     createdAt: new Date().toISOString(),
     reactions: [],
     mentions: [],
+    attachments: [],
+    previews: [],
   };
 }
 

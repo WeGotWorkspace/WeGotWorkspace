@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
+use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
 use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
@@ -54,6 +55,7 @@ use App\Http\Controllers\Api\V1\Jmap\JmapDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapEventSourceController;
 use App\Http\Controllers\Api\V1\Jmap\JmapFolderDownloadTicketController;
 use App\Http\Controllers\Api\V1\Jmap\JmapSessionController;
+use App\Http\Controllers\Api\V1\LinkPreviews\LinkPreviewsController;
 use App\Http\Controllers\Api\V1\Meetings\MeetingsController;
 use App\Http\Controllers\Api\V1\Notes\NotebooksController;
 use App\Http\Controllers\Api\V1\Notes\NotesController;
@@ -407,6 +409,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::post('chat/channels/{channelId}/messages', [ChatMessagesController::class, 'store'])
         ->where('channelId', '[A-Za-z0-9._-]+');
+    // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
+    Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
+        ->where('channelId', '[A-Za-z0-9._-]+');
     Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes']);
@@ -416,6 +421,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('messageId', '[^/]+');
     Route::post('chat/messages/{messageId}/reactions', [ChatMessagesController::class, 'toggleReaction'])
         ->where('messageId', '[^/]+');
+    // Outside link previews (#2492): fetched once on paste, images served from our own origin.
+    Route::post('link-previews', [LinkPreviewsController::class, 'store']);
+    Route::get('link-previews/images/{imageId}', [LinkPreviewsController::class, 'image'])
+        ->where('imageId', '[0-9a-f]{64}');
 
     Route::middleware('wgw.contacts')->group(function (): void {
         Route::post('contacts/cards/import', ContactCardImportController::class);
