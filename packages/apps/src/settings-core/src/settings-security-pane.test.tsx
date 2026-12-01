@@ -274,9 +274,13 @@ describe("SettingsSecurityPane", () => {
     expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 
-  it("shows the empty state without a Revoke all button", async () => {
+  it("shows the empty state with the header Create button as the only way to start", async () => {
     renderPane([]);
-    expect(await screen.findByRole("button", { name: labels.newButton })).toBeTruthy();
+    expect(await screen.findByText(labels.empty)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: labels.newButton })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: labels.newButton }).textContent).toBe(
+      labels.createShort,
+    );
   });
 
   it("shows a retry when the list cannot load", async () => {
@@ -319,6 +323,29 @@ describe("SettingsSecurityPane", () => {
     await openScope();
     const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
     expect(rows).toEqual([labels.scopeAllApps, "Contacts", "Calendar", "Tasks", "Notes", "Drive"]);
+  });
+
+  it("hints that Apple Contacts shows one address book while Contacts is in scope and Access is All", async () => {
+    renderPane([]);
+    await openCreate();
+    const hint = () => screen.queryByText(labels.accessContactsHint);
+    // All Apps includes Contacts.
+    expect(hint()).toBeTruthy();
+    await chooseAccess("Design");
+    expect(hint()).toBeNull();
+    await chooseAccess(labels.accessAll);
+    expect(hint()).toBeTruthy();
+    // Contacts no longer part of the scope: no hint.
+    await openScope();
+    tick("Calendar");
+    closeMenu();
+    expect(hint()).toBeNull();
+    await openScope();
+    tick("Contacts");
+    closeMenu();
+    expect(hint()).toBeTruthy();
+    await chooseAccess(labels.accessPersonal);
+    expect(hint()).toBeNull();
   });
 
   it("sends no scope when it stays at All Apps", async () => {

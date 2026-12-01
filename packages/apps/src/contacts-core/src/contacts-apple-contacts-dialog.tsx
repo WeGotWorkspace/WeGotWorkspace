@@ -5,6 +5,7 @@ import { IconButton } from "@/button/src/icon-button";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { formatAppPassword } from "@/lib/api/wgw/app-passwords";
 import { copyShareText } from "@/share-ui/share-path-utils";
+import { Tag } from "@/tag/src/tag";
 import { TwoFactorCodeField } from "@/two-factor-ui/src/two-factor-fields";
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
   useContactsAppleContactsPassword,
   type ContactsAppleContactsPasswordLabels,
 } from "@/contacts-core/src/use-contacts-apple-contacts-password";
+import { useAppleContactsStatus } from "@/contacts-core/src/use-contacts-apple-contacts-status";
 import "@/contacts-core/src/contacts-apple-contacts.css";
 
 export type ContactsAppleContactsLabels = ContactsAppleContactsPasswordLabels &
@@ -30,6 +32,8 @@ export type ContactsAppleContactsLabels = ContactsAppleContactsPasswordLabels &
     | "appleContactsTitle"
     | "appleContactsHint"
     | "appleContactsButton"
+    | "appleContactsStatusOn"
+    | "appleContactsStatusOff"
     | "appleContactsDialogTitle"
     | "appleContactsDialogDescription"
     | "appleContactsPasswordLabel"
@@ -57,6 +61,8 @@ export function contactsAppleContactsLabelsFrom(
     appleContactsTitle: labels.appleContactsTitle,
     appleContactsHint: labels.appleContactsHint,
     appleContactsButton: labels.appleContactsButton,
+    appleContactsStatusOn: labels.appleContactsStatusOn,
+    appleContactsStatusOff: labels.appleContactsStatusOff,
     appleContactsDialogTitle: labels.appleContactsDialogTitle,
     appleContactsDialogDescription: labels.appleContactsDialogDescription,
     appleContactsPasswordLabel: labels.appleContactsPasswordLabel,
@@ -93,7 +99,7 @@ type SectionProps = {
   contentClassName?: string;
 };
 
-/** The Team address book settings row: a short explanation and the button that opens the dialog. */
+/** The Team address book settings row: a status tag (On when a password made for this book exists), a short line and the Set up button. */
 export function ContactsAppleContactsSection({
   book,
   source,
@@ -101,26 +107,36 @@ export function ContactsAppleContactsSection({
   contentClassName,
 }: SectionProps) {
   const [open, setOpen] = useState(false);
+  const { on, refresh } = useAppleContactsStatus(book.id, source);
+  // A password may have been made: read the list again when the setup dialog closes.
+  const close = () => {
+    setOpen(false);
+    refresh();
+  };
   return (
     <div className="contacts-apple-contacts__section">
       <FieldLabelRow
         layout="inline"
-        fill
         label={labels.appleContactsTitle}
         description={labels.appleContactsHint}
+        // The status tag reads like the authenticator's in Settings → Security.
+        labelAccessory={
+          on === null ? undefined : (
+            <Tag
+              label={on ? labels.appleContactsStatusOn : labels.appleContactsStatusOff}
+              tone={on ? "success" : "danger"}
+              dot={on}
+            />
+          )
+        }
       >
         <Button type="button" variant="outline" onClick={() => setOpen(true)}>
           {labels.appleContactsButton}
         </Button>
       </FieldLabelRow>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent className={contentClassName}>
-          <AppleContactsBody
-            book={book}
-            source={source}
-            labels={labels}
-            onClose={() => setOpen(false)}
-          />
+          <AppleContactsBody book={book} source={source} labels={labels} onClose={close} />
         </DialogContent>
       </Dialog>
     </div>

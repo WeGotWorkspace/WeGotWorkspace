@@ -4,6 +4,7 @@ import {
   APP_PASSWORD_NAME_MAX,
   AppPasswordThrottledError,
   type AppPasswordCreateScope,
+  type AppPassword,
   type AppPasswordCreated,
   type AppPasswordCreateInput,
 } from "@/lib/api/wgw/app-passwords";
@@ -24,6 +25,8 @@ export type ContactsAppleContactsSource = {
   /** The web app's origin, no path: the CardDAV server for the new account. */
   serverUrl: string;
   createAppPassword: (input: AppPasswordCreateInput) => Promise<AppPasswordCreated>;
+  /** The active app passwords (`GET /settings/app-passwords`): what the status tag reads. */
+  listAppPasswords: () => Promise<AppPassword[]>;
   /** Whether two-factor sign-in is on (`GET /me`): asks for a code instead of the password. */
   readTwoFactorOn: () => Promise<boolean>;
 };
@@ -35,6 +38,28 @@ export function isTeamAddressBookId(bookId: string): boolean {
   return bookId.startsWith("group-") && bookId.length > "group-".length;
 }
 
+/** The owner the API names for an address book of the web app: `personal` or `group-{slug}`. */
+export function appleContactsOwner(bookId: string): string {
+  return bookId === "default" ? "personal" : bookId;
+}
+
+/**
+ * Whether an app password serves this address book: it reaches Contacts (every app, or Contacts
+ * among them), is for exactly this book's owner, and its book is still reachable. A password
+ * for every owner (owner null), another owner or no Contacts does not count.
+ */
+export function appPasswordServesBook(
+  password: Pick<AppPassword, "scope" | "available">,
+  bookId: string,
+): boolean {
+  const { apps, owner } = password.scope;
+  return (
+    password.available &&
+    (apps === null || apps.includes("contacts")) &&
+    owner === appleContactsOwner(bookId)
+  );
+}
+
 /** `Design contacts`, cut to the length the server stores. */
 export function appleContactsPasswordName(bookName: string): string {
   const full = `${bookName.trim()}${NAME_SUFFIX}`;
@@ -43,8 +68,7 @@ export function appleContactsPasswordName(bookName: string): string {
 }
 
 export function appleContactsScope(bookId: string): AppPasswordCreateScope {
-  // The web app names the personal book "default"; the API names that owner "personal".
-  return { apps: ["contacts"], owner: bookId === "default" ? "personal" : bookId };
+  return { apps: ["contacts"], owner: appleContactsOwner(bookId) };
 }
 
 /** The create body: the account password, or with two-factor on a current code. */

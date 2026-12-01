@@ -3,7 +3,9 @@ import {
   appleContactsCreateInput,
   appleContactsFailure,
   appleContactsPasswordName,
+  appleContactsOwner,
   appleContactsScope,
+  appPasswordServesBook,
   isTeamAddressBookId,
 } from "@/contacts-core/src/contacts-apple-contacts";
 import { defaultContactsLabels as labels } from "@/contacts-core/src/contacts-labels";
@@ -112,5 +114,45 @@ describe("appleContactsFailure", () => {
       field: "form",
       message: labels.appleContactsCreateFailed,
     });
+  });
+});
+
+describe("appPasswordServesBook", () => {
+  const scope = (apps: string[] | null, owner: string | null) =>
+    ({
+      scope: { apps, owner, ownerName: null },
+      available: true,
+    }) as Parameters<typeof appPasswordServesBook>[0];
+
+  it("maps the web app's books to the API's owners", () => {
+    expect(appleContactsOwner("default")).toBe("personal");
+    expect(appleContactsOwner("group-design")).toBe("group-design");
+  });
+
+  it("serves a Team book for every app or Contacts, for exactly its owner", () => {
+    expect(appPasswordServesBook(scope(null, "group-design"), "group-design")).toBe(true);
+    expect(appPasswordServesBook(scope(["contacts"], "group-design"), "group-design")).toBe(true);
+    expect(
+      appPasswordServesBook(scope(["calendar", "contacts"], "group-design"), "group-design"),
+    ).toBe(true);
+  });
+
+  it("does not count a password for every owner, another owner, no Contacts, or an unavailable book", () => {
+    expect(appPasswordServesBook(scope(null, null), "group-design")).toBe(false);
+    expect(appPasswordServesBook(scope(["contacts"], null), "group-design")).toBe(false);
+    expect(appPasswordServesBook(scope(["contacts"], "group-sales"), "group-design")).toBe(false);
+    expect(appPasswordServesBook(scope(["contacts"], "personal"), "group-design")).toBe(false);
+    expect(appPasswordServesBook(scope(["calendar"], "group-design"), "group-design")).toBe(false);
+    expect(
+      appPasswordServesBook(
+        { ...scope(["contacts"], "group-design"), available: false },
+        "group-design",
+      ),
+    ).toBe(false);
+  });
+
+  it("serves the Personal book for the personal owner", () => {
+    expect(appPasswordServesBook(scope(["contacts"], "personal"), "default")).toBe(true);
+    expect(appPasswordServesBook(scope(["contacts"], "group-design"), "default")).toBe(false);
   });
 });

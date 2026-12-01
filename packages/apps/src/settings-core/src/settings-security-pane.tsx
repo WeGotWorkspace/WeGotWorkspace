@@ -81,7 +81,7 @@ export function SettingsSecurityPane({
       <SettingsPaneCard
         title={labels.title}
         action={
-          ready && controller.rows.length > 0 ? (
+          ready ? (
             <span className="settings-security-pane__actions">
               <Button
                 type="button"
@@ -124,13 +124,11 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
     );
   }
   if (rows.length === 0) {
-    // Nothing to list: the create button takes the place of the empty note.
+    // The header's Create button starts the first one.
     return (
-      <div className="mt-3">
-        <Button type="button" variant="outline" className="-ms-3" onClick={controller.openCreate}>
-          {labels.newButton}
-        </Button>
-      </div>
+      <p className="settings-security-pane__note" role="status">
+        {labels.empty}
+      </p>
     );
   }
   return <AppPasswordsTable rows={rows} onRevoke={(row) => controller.askRemove(row)} />;
@@ -180,6 +178,13 @@ function CreateAppPasswordDialog({
                   value={form.watch("access")}
                   onChange={(value) => form.setValue("access", value)}
                   teams={teams}
+                  // Apple Contacts shows one address book: pick a Team or Personal for it.
+                  hint={
+                    (form.watch("apps") === null || form.watch("apps")?.includes("contacts")) &&
+                    form.watch("access") === "all"
+                      ? labels.accessContactsHint
+                      : undefined
+                  }
                 />
                 {asksCode ? (
                   <TwoFactorCodeField

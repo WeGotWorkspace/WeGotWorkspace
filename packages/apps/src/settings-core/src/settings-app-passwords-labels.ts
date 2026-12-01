@@ -7,6 +7,7 @@ export const appPasswordLabels = {
   title: "App passwords",
   lead: "For apps that can't ask for a two-factor code.",
   loading: "Loading app passwords…",
+  empty: "No app passwords yet.",
   offline: "You are offline. App passwords show when the connection is back.",
   loadFailed: "Could not load your app passwords.",
   retry: "Try again",
@@ -36,6 +37,7 @@ export const appPasswordLabels = {
   scopeNoneChosen: "Choose at least one app",
   accessLabel: "Access",
   accessDescription: "Limit it to your own things or one Team's.",
+  accessContactsHint: "Apple Contacts shows only one address book. Pick a Team or Personal for it.",
   accessAll: "All",
   accessPersonal: "Personal",
   /** The chip text of a password for an address book that is gone or not reachable any more. */

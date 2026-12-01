@@ -120,3 +120,9 @@
 .settings-app-passwords__menu-icon {
   @apply size-4 shrink-0 rounded-[0.25rem];
 }
+
+/* A quiet line under the Access field. */
+.settings-app-passwords__hint {
+  @apply m-0 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+}

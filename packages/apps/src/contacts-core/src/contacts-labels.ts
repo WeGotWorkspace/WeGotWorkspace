@@ -168,6 +168,8 @@ export type ContactsUILabels = {
   appleContactsTitle: string;
   appleContactsHint: string;
   appleContactsButton: string;
+  appleContactsStatusOn: string;
+  appleContactsStatusOff: string;
   appleContactsDialogTitle: string;
   appleContactsDialogDescription: (bookName: string) => string;
   appleContactsPasswordLabel: string;
@@ -358,9 +360,10 @@ export const defaultContactsLabels: ContactsUILabels = {
   removeSharedAddressBookConfirmTitle: "Remove this shared address book?",
   removeSharedAddressBookConfirmDescription: "You will no longer see this address book.",
   appleContactsTitle: "Apple Contacts",
-  appleContactsHint:
-    "Apple Contacts shows one address book per account. Add this Team's contacts as a separate account with a password that opens only this address book.",
-  appleContactsButton: "Add to Apple Contacts…",
+  appleContactsHint: "Show this Team's contacts in Apple Contacts.",
+  appleContactsButton: "Set up",
+  appleContactsStatusOn: "On",
+  appleContactsStatusOff: "Off",
   appleContactsDialogTitle: "Add to Apple Contacts",
   appleContactsDialogDescription: (bookName) =>
     `Create a password that opens “${bookName}” and nothing else.`,

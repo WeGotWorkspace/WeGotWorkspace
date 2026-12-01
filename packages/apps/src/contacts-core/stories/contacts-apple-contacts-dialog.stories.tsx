@@ -23,20 +23,42 @@ const TEAM_BOOK: Exclude<ContactsAddressBookDialogState, null> = {
   shareWith: null,
 };
 
+/** What the status tag finds: no password, one that serves the book, or a list that never loads. */
+type Existing = "none" | "serving" | "otherOwner" | "loading";
+
 type HarnessProps = {
+  existing?: Existing;
   twoFactorOn?: boolean;
   /** The create call fails like a request that never reached the server. */
   offline?: boolean;
 };
 
-function Harness({ twoFactorOn = false, offline = false }: HarnessProps) {
+function Harness({ twoFactorOn = false, offline = false, existing = "none" }: HarnessProps) {
   const [dialog, setDialog] = useState<ContactsAddressBookDialogState>(TEAM_BOOK);
   const [source] = useState<ContactsAppleContactsSource>(() => {
-    const passwords = createMockAppPasswordOperations();
+    const passwords = createMockAppPasswordOperations(
+      existing === "serving" || existing === "otherOwner"
+        ? [
+            {
+              id: 1,
+              name: "Design contacts",
+              createdAt: "2026-12-01T08:00:00Z",
+              lastUsedAt: null,
+              lastUsedClient: null,
+              scope:
+                existing === "serving"
+                  ? { apps: ["contacts"], owner: "group-design", ownerName: "Design" }
+                  : { apps: ["contacts"], owner: null, ownerName: null },
+              available: true,
+            },
+          ]
+        : [],
+    );
     return {
       username: "ada",
       serverUrl: "https://work.example.com",
       readTwoFactorOn: async () => twoFactorOn,
+      listAppPasswords: existing === "loading" ? () => new Promise(() => {}) : passwords.list,
       createAppPassword: offline
         ? async () => {
             throw new TypeError("Failed to fetch");
@@ -60,6 +82,7 @@ const meta: Meta<typeof Harness> = {
   argTypes: {
     twoFactorOn: { control: "boolean" },
     offline: { control: "boolean" },
+    existing: { control: "inline-radio", options: ["none", "serving", "otherOwner", "loading"] },
   },
 };
 
@@ -77,6 +100,47 @@ async function typePasswordAndCreate(password: string) {
   await waitFor(() => expect(field).toHaveValue(password));
   await userEvent.click(screen.getByRole("button", { name: L.appleContactsCreate }));
 }
+
+/** The row with no password for the book yet: a red Off tag. */
+export const RowStatusOff: Story = {
+  tags: ["vitest-ci"],
+  play: async () => {
+    await expect(await screen.findByText(L.appleContactsStatusOff)).toBeTruthy();
+    await expect(screen.getByRole("button", { name: L.appleContactsButton })).toBeTruthy();
+  },
+};
+
+/** An active password made for this book: a green On tag. */
+export const RowStatusOn: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "serving" },
+  play: async () => {
+    await expect(await screen.findByText(L.appleContactsStatusOn)).toBeTruthy();
+    // Set up stays: it opens the dialog again, for one more password.
+    await expect(screen.getByRole("button", { name: L.appleContactsButton })).toBeTruthy();
+  },
+};
+
+/** A password for every owner (Access All) does not count: the tag stays red Off. */
+export const RowStatusOffForAllOwners: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "otherOwner" },
+  play: async () => {
+    await expect(await screen.findByText(L.appleContactsStatusOff)).toBeTruthy();
+    await expect(screen.getByRole("button", { name: L.appleContactsButton })).toBeTruthy();
+  },
+};
+
+/** While the list loads there is no tag. */
+export const RowStatusLoading: Story = {
+  tags: ["vitest-ci"],
+  args: { existing: "loading" },
+  play: async () => {
+    await expect(await screen.findByText(L.appleContactsTitle)).toBeTruthy();
+    await expect(screen.queryByText(L.appleContactsStatusOff)).toBeNull();
+    await expect(screen.queryByText(L.appleContactsStatusOn)).toBeNull();
+  },
+};
 
 /** Step 1 with two-factor off: the account password. */
 export const AskPassword: Story = {

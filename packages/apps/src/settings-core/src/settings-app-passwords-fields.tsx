@@ -123,10 +123,12 @@ type AccessFieldProps = {
   value: string;
   onChange: (value: string) => void;
   teams: readonly ProjectTeam[];
+  /** A quiet line under the field (why a pick matters). */
+  hint?: string;
 };
 
 /** Whose things the password reaches, for any apps: All, Personal or one Team's. */
-export function AccessField({ value, onChange, teams }: AccessFieldProps) {
+export function AccessField({ value, onChange, teams, hint }: AccessFieldProps) {
   const id = useId();
   return (
     <FieldLabelRow
@@ -135,6 +137,7 @@ export function AccessField({ value, onChange, teams }: AccessFieldProps) {
       label={labels.accessLabel}
       description={labels.accessDescription}
       htmlFor={id}
+      below={hint ? <p className="settings-app-passwords__hint">{hint}</p> : undefined}
     >
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger id={id}>

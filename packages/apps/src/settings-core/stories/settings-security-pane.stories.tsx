@@ -146,6 +146,20 @@ async function pickScopeApps(page: ReturnType<typeof within>, ...apps: string[])
 }
 
 /** Contacts alone can be limited to one address book: Access offers All, Personal, then the Teams. */
+/** With Contacts in scope and Access at All, a hint says Apple Contacts shows one address book. */
+export const AccessHintForContacts: Story = {
+  name: "Access hint for Contacts",
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await fillCreateDialog(canvasElement, MOCK_ACCOUNT_PASSWORD);
+    await expect(page.getByText(labels.accessContactsHint)).toBeInTheDocument();
+    await userEvent.click(page.getByRole("combobox", { name: labels.accessLabel }));
+    await userEvent.click(await page.findByRole("option", { name: "Design" }));
+    await expect(page.queryByText(labels.accessContactsHint)).toBeNull();
+  },
+};
+
 export const AccessEnabledForContacts: Story = {
   name: "Contacts only: Access enabled",
   render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),

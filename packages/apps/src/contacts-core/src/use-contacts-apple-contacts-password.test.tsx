@@ -12,6 +12,7 @@ function source(overrides: Partial<ContactsAppleContactsSource> = {}): ContactsA
     username: "ada",
     serverUrl: "https://work.example",
     readTwoFactorOn: vi.fn().mockResolvedValue(false),
+    listAppPasswords: vi.fn().mockResolvedValue([]),
     createAppPassword: vi.fn().mockResolvedValue({
       password: "abcdefghijklmnop",
       appPassword: { id: 1 },
