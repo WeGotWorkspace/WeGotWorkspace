@@ -268,7 +268,9 @@ test.describe("Drive upload queue (live app)", () => {
     const row = other.locator(".drive-uploads__row", { hasText: name });
     await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: "Uploading to Personal" })).toBeVisible();
-    await expect(row.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+    await row.getByRole("button", { name: "More actions" }).click();
+    await expect(other.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+    await other.keyboard.press("Escape");
 
     await goOnlineAgain(page);
     await markOffline(other, false);

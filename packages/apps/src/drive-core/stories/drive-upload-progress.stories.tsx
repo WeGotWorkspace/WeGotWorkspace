@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import type { ViewKey } from "@/lib/files/drive-models";
 import { useDriveSidebarModel } from "@/drive-core/src/use-drive-sidebar-model";
@@ -315,7 +315,9 @@ export const UploadsViewDark: Story = {
   render: () => <UploadsViewHarness />,
   play: async ({ canvasElement }) => {
     // One status tag per file.
-    await expect(await within(canvasElement).findAllByRole("status")).toHaveLength(8);
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll(".drive-uploads__status")).toHaveLength(8),
+    );
   },
 };
 

@@ -240,13 +240,10 @@ function DriveUploadsRow({
   const statusText =
     state.kind === "failed"
       ? (state.reasonText ?? driveLabels.uploadState.failed)
-      : state.kind === "uploading" && state.percent !== null
-        ? `${driveLabels.uploadState.uploading} · ${driveLabels.uploadPercent(state.percent)}`
-        : driveLabels.uploadState[state.kind];
+      : state.statusText;
   // The longer explanation sits in the tooltip, not on a second line.
   const detail = [
     state.statusText !== statusText ? state.statusText : null,
-    state.kind === "failed" && state.addAgain ? driveLabels.uploadAddAgain : null,
     state.notOnDevice ? driveLabels.uploadNotOnDeviceDetail : null,
     reasonDetail,
   ]
@@ -287,7 +284,12 @@ function DriveUploadsRow({
     });
   }
   return (
-    <tr className={cn("drive-list-row list-table__row", `drive-uploads__row--${state.kind}`)}>
+    <tr
+      className={cn(
+        "drive-list-row list-table__row drive-uploads__row",
+        `drive-uploads__row--${state.kind}`,
+      )}
+    >
       <td className="drive-list-col-name py-2 min-w-0">
         <div className="drive-list-row__name flex items-center gap-2.5 min-w-0">
           <DriveFileAvatar file={file} size="sm" />
@@ -363,7 +365,7 @@ function DriveUploadStatusTag({
   detail: string;
 }) {
   const tag = (
-    <span className="drive-uploads__status" role="status">
+    <span className="drive-uploads__status" tabIndex={detail ? 0 : undefined}>
       <Tag label={label} tone={STATUS_TONE[state.kind]} dot />
     </span>
   );

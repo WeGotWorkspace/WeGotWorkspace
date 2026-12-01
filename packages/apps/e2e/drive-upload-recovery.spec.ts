@@ -68,11 +68,13 @@ test.describe("Drive upload recovery (live app)", () => {
     await trashFolderOnServer(page, gone);
     await goOnlineAgain(page);
     await expect(uploadRow(page, file)).toContainText(GONE, { timeout: 60_000 });
-    await expect(uploadRow(page, file)).toContainText(
-      "Choose another folder for it, or remove it.",
-    );
+    await uploadRow(page, file).locator(".drive-uploads__status").hover();
+    await expect(
+      page.getByRole("tooltip").getByText(/Choose another folder for it, or remove it\./),
+    ).toBeVisible();
 
-    await page.getByRole("button", { name: `Choose another folder: ${file}` }).click();
+    await uploadRow(page, file).getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Choose another folder" }).click();
     const picker = page.getByRole("dialog", { name: `Choose a folder for ${file}` });
     await expect(picker).toBeVisible();
     await picker.getByText(dest, { exact: true }).first().click();
@@ -256,12 +258,12 @@ test.describe("Drive upload recovery (live app)", () => {
     await expect(uploadRow(page, file)).toContainText("Sign in again to upload", {
       timeout: 60_000,
     });
-    await expect(uploadRow(page, file)).toContainText("Retry takes you to sign in");
+    await uploadRow(page, file).locator(".drive-uploads__status").hover();
+    await expect(page.getByRole("tooltip").getByText(/Retry takes you to sign in/)).toBeVisible();
 
     await page.context().unrouteAll({ behavior: "ignoreErrors" });
-    await uploadRow(page, file)
-      .getByRole("button", { name: `Retry ${file}` })
-      .click();
+    await uploadRow(page, file).getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Retry" }).click();
     await expect(page).toHaveURL(/\/login\?return=%2Fdrive%3Fview%3Duploads/, {
       timeout: 30_000,
     });
