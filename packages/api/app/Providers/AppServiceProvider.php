@@ -9,7 +9,9 @@ use App\Database\WgwSqliteConnector;
 use App\Dav\Server\SubscriptionCalendars;
 use App\Events\EventDispatch;
 use App\Events\NotifyListener;
+use App\Http\Middleware\VersionCheckpointBodyLimit;
 use App\Http\RateLimiting\RtcRoomRateLimiters;
+use App\Http\RateLimiting\VersionRateLimiters;
 use App\Models\OauthClient;
 use App\Services\Mcp\ConsentIntent;
 use App\Services\Mcp\McpOAuthSubscriber;
@@ -76,6 +78,8 @@ class AppServiceProvider extends ServiceProvider
         JsonResource::withoutWrapping();
 
         RtcRoomRateLimiters::register();
+        VersionRateLimiters::register();
+        VersionCheckpointBodyLimit::register();
 
         Passport::useClientModel(OauthClient::class);
         Passport::$deviceCodeGrantEnabled = false;
