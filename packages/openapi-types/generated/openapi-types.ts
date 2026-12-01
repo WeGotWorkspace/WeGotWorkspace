@@ -15896,7 +15896,7 @@ export interface components {
             /** @description The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit. */
             currentPassword?: string;
             /** @description Left out: the password reaches everything. A `collection` must be an address book the caller reaches in their own home (their books and their Teams' books) and needs service `carddav`. */
-            scope?: components["schemas"]["SettingsAppPasswordScope"];
+            scope?: components["schemas"]["SettingsAppPasswordScopeRequest"];
             /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
             code?: string;
         };
@@ -16255,6 +16255,13 @@ export interface components {
             collection: string | null;
             /** @description The name of that address book (a Team address book carries the Team's name), for showing it. Null without a collection or when the book is gone. */
             collectionName: string | null;
+        };
+        /** @description What the new app password may reach. The response gives it back as `SettingsAppPasswordScope`, with the stored address book id and its name. */
+        SettingsAppPasswordScopeRequest: {
+            /** @enum {string} */
+            service: "all" | "carddav" | "caldav" | "files" | "meet";
+            /** @description One address book, only with service `carddav`: the id the web app uses (`default`, `group-{slug}`, `shared-{n}`). */
+            collection?: string | null;
         };
     };
     responses: {

@@ -13,6 +13,7 @@ export type SettingsAppPasswordCreated = components["schemas"]["SettingsAppPassw
 export type SettingsAppPasswordCreateRequest = components["schemas"]["SettingsAppPasswordCreateRequest"];
 export type SettingsAppPasswordList = components["schemas"]["SettingsAppPasswordList"];
 export type SettingsAppPasswordScope = components["schemas"]["SettingsAppPasswordScope"];
+export type SettingsAppPasswordScopeRequest = components["schemas"]["SettingsAppPasswordScopeRequest"];
 export type SettingsMcpGrant = components["schemas"]["SettingsMcpGrant"];
 export type SettingsMcpGrantList = components["schemas"]["SettingsMcpGrantList"];
 export type SettingsMcpShareCall = components["schemas"]["SettingsMcpShareCall"];
