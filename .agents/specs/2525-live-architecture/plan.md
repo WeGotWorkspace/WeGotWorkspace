@@ -36,7 +36,7 @@ See spec.md Non-goals. In short: no long-lived connection, no ACL change, no Dri
 | Chat on push, no mesh, written by an API client       | 0.3 to 9.5 s (governor queue at the high end)                                                                                                                                                                                                                                             | R, from a spec comment, not re-run | `e2e/meet-chat-push.spec.ts` header                                          |
 | Server push read, all 16 types                        | median 4.4 ms (200 colleagues x 3 calendars: 4.78 ms), 27 queries                                                                                                                                                                                                                         | R                                  | #2521 harness note                                                           |
 | Registry prototype resolve()                          | 2.284 ms vs 2.279 ms median, byte-identical state ids over 21 dumps                                                                                                                                                                                                                       | M (sync spike)                     | spike note, scratch branch                                                   |
-| Not measured here                                     | hosted numbers on a real shared host; a Notes Yjs edit between two users; cold start (the sync spike and #2518 measured 116 to 140 requests in minute 1); the bell cost at other retry values (sibling task #2523)                                                                        | -                                  | -                                                                            |
+| Not measured here                                     | hosted numbers on a real shared host; a Notes Yjs edit between two users; cold start (the sync spike measured 116 to 140 and the merged #2518 reports 116 to 126 requests in minute 1; not re-run here); the bell cost at other retry values (sibling task #2523)                         | -                                  | -                                                                            |
 
 ### The shipped latency spec is stale (M)
 
@@ -52,7 +52,7 @@ Full tables with file:line are in the investigation note; these are the load-bea
 | 0    | Principal mesh: presence, `check-now`, Meet channel previews, collab reuse | wake and previews | `presence-core`, `lib/jmap-client/push/mesh-check-now.ts`, `meet-core/src/meet-mesh-sot.ts` |
 | 0    | Meet media and in-call data channel                                        | media, chat copy  | `meet-core/src/meet-rtc-session.ts`, `api: Services/Meet/MeetSignalingService.php`          |
 | 0/1  | Room doorbell (`RtcPushHeartbeat`, `RtcRoom` state)                        | wake for rooms    | `api: Services/Rtc/Signaling/`                                                              |
-| 1    | Resolver, 12 sources, 16 types, 4 state formats                            | state             | `JmapPushStateResolver.php`                                                                 |
+| 1    | Resolver, 11 sources, 16 types, 4 state formats                            | state             | `JmapPushStateResolver.php`                                                                 |
 | 1    | Hub, leader tab, `useJmapStateChange`                                      | ring              | `lib/jmap-client/push/*`, `lib/api/wgw/use-jmap-state-change.ts`                            |
 | 2    | `usePushBackupPoll`, `JmapInboundAdapter`, `usePushPulledList`, own copies | pull              | `lib/live`, `lib/jmap-client/adapter`                                                       |
 
@@ -77,7 +77,7 @@ Full tables with file:line are in the investigation note; these are the load-bea
 
 ### Divergence (R), the short list
 
-Healthy vs Connected are one hook with two names; four variants of "poll while down"; 8 `NO_TYPES` copies and per-app type lists with no client registry; five cursor-storage schemes; four "wait for the other tab" constants and seven seat/leader/lock mechanisms; three different notify-other-tabs functions; app key strings that differ between client and server (`calendar`, `calendars`, `meet-chat`, `chat`); "adapter missing" returns false in three apps and true in three; ratchet blind spots; doc drift (OpenAPI list lacks `Project`, comment says 12 types). Three RTC channels differ in room naming, peer id format, auth, re-check on use (Meet does not), peer timeout and cap.
+Healthy vs Connected are one hook with two names; four variants of "poll while down"; 7 `NO_TYPES` copies and per-app type lists with no client registry; five cursor-storage schemes; four "wait for the other tab" constants and seven seat/leader/lock mechanisms; three different notify-other-tabs functions; app key strings that differ between client and server (`calendar`, `calendars`, `meet-chat`, `chat`); "adapter missing" returns false in three apps and true in three; ratchet blind spots; doc drift (OpenAPI list lacks `Project`, comment says 12 types). Three RTC channels differ in room naming, peer id format, auth, re-check on use (Meet does not), peer timeout and cap.
 
 ## Considered
 
@@ -96,6 +96,8 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 
 ## Dependencies
 
+Related specs, linked and not repeated: #2528 (`2523-bell-cadence-profiles`, approved: profiles, cadence announcement, backpressure) and its stacked draft #2529 (slow doorbell class by audience, wake coverage per source, own devices in the mesh). The contract's `cadence`, `toleranceSec` and `tier0.coverage` fields are the inputs #2529's slow-class rule reads; #2521 (availability and task-comment bell) and #2519 (calendar idle) are open and read only. #2518 is merged (cold start 116 to 126 requests in minute 1).
+
 1. Chunk 0 first (no dependencies).
 2. Chunks 1 and 3 are independent of each other and of 4 to 6. Chunk 2 needs the thread bell: `DocThread` exists for Docs; the task-comment bell is #2521 / #2173 chunk C.
 3. Chunk 4 (server registry, golden test first) before 6's server conformance.
@@ -106,7 +108,7 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 
 ## Open decisions
 
-- [ ] Questions 1 to 12 in spec.md section 8 (product). Chunk 8 needs question 3 and 4; chunk 10 needs 2; chunk 11 needs 1; chunk 3 needs 5; chunk 4 needs 12 for the FileNode state basis.
+- [ ] Questions 1 to 13 in spec.md section 8 (product). Chunk 8 needs question 3 and 4; chunk 10 needs 2; chunk 11 needs 1; chunk 3 needs 5; question 12 is not a dependency of chunk 4 (the state bytes stay).
 
 ## Invariants
 
@@ -121,8 +123,8 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 
 - **id:** `live-quick-wins`
 - **Skill:** apps-ui, workspace
-- **Inputs:** stale selector — `path: packages/apps/e2e/mesh-check-now.spec.ts:96`; two names — `path: packages/apps/src/lib/api/wgw/use-jmap-state-change.ts:59`; 8 `NO_TYPES` copies (spec investigation); mislabelled entry — `path: tools/network-polls-ratchet.test.mjs` (`use-meet-room-state.ts::setInterval`); comment says 12 types — `path: packages/api/app/Services/Jmap/Push/JmapPushEventId.php`; OpenAPI list lacks `Project` — `path: packages/openapi-types/generated/openapi-types.ts:5162`.
-- **Done when:** `mesh-check-now.spec.ts` passes on a fresh stack; one exported name; one shared `NO_TYPES`; ratchet entries correct; OpenAPI list and comment correct.
+- **Inputs:** stale selector — `path: packages/apps/e2e/mesh-check-now.spec.ts:96` and `path: packages/apps/e2e/push-mesh-interval.spec.ts:109` (also :119); two names — `path: packages/apps/src/lib/api/wgw/use-jmap-state-change.ts:59`; 7 `NO_TYPES` copies (`investigation.md`); mislabelled entry — `path: tools/network-polls-ratchet.test.mjs` (`use-meet-room-state.ts::setInterval`); comment says 12 types — `path: packages/api/app/Services/Jmap/Push/JmapPushEventId.php`; OpenAPI list lacks `Project` — `path: packages/openapi-types/generated/openapi-types.ts:5162`.
+- **Done when:** `mesh-check-now.spec.ts` and `push-mesh-interval.spec.ts` pass on a fresh stack; one exported name; one shared `NO_TYPES`; ratchet entries correct; OpenAPI list and comment correct.
 - **Verify with:** `pnpm run ci:quality:apps`, `pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/mesh-check-now.spec.ts`
 - **Parallel with:** all
 
@@ -133,7 +135,7 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 - **Inputs:** `path: packages/apps/src/lib/live/use-push-pulled-list.ts:233`, `meet-core/src/use-meet-channel-call-activity.ts:184`, `notifications-core/src/notifications-provider.tsx:289`
 - **Done when:** the three consumers arm their backup through `usePushBackupPoll`; hidden tabs jitter.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/live src/meet-core src/notifications-core`
-- **Parallel with:** 0, 3, 4, 8
+- **Parallel with:** 0, 2, 3, 4, 5, 8
 
 ### Chunk 2: threads behind the doorbell
 
@@ -142,7 +144,7 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 - **Inputs:** `path: packages/apps/src/thread-ui/src/use-thread.ts:19,206`; #2521 spec for the task-comment bell; `DocThread` source
 - **Done when:** the thread UI stops its 15 s poll while push is healthy; arms the shared backup when push is down; ratchet entry changes to `push-down`.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/thread-ui`, `e2e/docs-comments-push.spec.ts`, traffic scenario with one open thread
-- **Parallel with:** 0, 1, 4 (after #2521's source lands)
+- **Parallel with:** 0, 1, 3, 4, 5, 8 (after the thread source of #2521 lands)
 
 ### Chunk 3: safety polls
 
@@ -151,16 +153,16 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 - **Inputs:** `calendar-core/src/calendar-refresh.ts:8`, `use-calendar-invitations.ts:153`, `notifications-provider.tsx:70`, `use-team-availability.ts:46`; PRs #2519 and #2521 (read only, coordinate)
 - **Done when:** the three 60 s timers are gone or armed only while push is down.
 - **Verify with:** `e2e/calendar-invitations-push.spec.ts`, notifications tests, traffic scenario "five apps idle"
-- **Parallel with:** 0, 1, 4
+- **Parallel with:** 0, 1, 2, 4, 5, 8
 
 ### Chunk 4: server source registry
 
 - **id:** `live-server-registry`
 - **Skill:** api
-- **Inputs:** `JmapPushStateResolver.php:60-264`; spike prototype (`PushStateSource`, `PushStateContext`, 12 sources, byte-identical)
-- **Done when:** golden test of the 21 dumps committed first and passing before and after; one class per source; resolver loops the registry; OpenAPI and docs types table generated; FileNode state without the global sequence if question 12 is yes.
+- **Inputs:** `JmapPushStateResolver.php:60-264`; spike prototype (`PushStateSource`, `PushStateContext`, 11 sources, byte-identical; the branch is local and unpushed, so the chunk rebuilds it)
+- **Done when:** golden test of the 21 dumps committed first and passing before and after; one class per source; resolver loops the registry; OpenAPI and docs types table generated. The FileNode state keeps its `<seq>.<scopeHash>` bytes (the sequence is the `FileNode/changes` cursor).
 - **Verify with:** `php scripts/done-gate.php`, `JmapEventSource*` tests, golden test
-- **Parallel with:** 0, 1, 3, 8
+- **Parallel with:** 0, 1, 2, 3, 5, 8
 
 ### Chunk 5: client declaration and hook
 
@@ -169,7 +171,7 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 - **Inputs:** the three-call spine in `use-notes-live-inbound.ts:179-183`, calendar, contacts, meet-chat equivalents
 - **Done when:** `LIVE_SOURCES` + `useLiveSource` exist; the four adapter apps use them; cursor keys unchanged.
 - **Verify with:** per-app `use-*-live-inbound` tests, `pnpm run ci:quality:apps`
-- **Parallel with:** 4
+- **Parallel with:** 0, 1, 2, 3, 4, 8
 
 ### Chunk 6: conformance and ratchet v2
 
@@ -196,7 +198,7 @@ Healthy vs Connected are one hook with two names; four variants of "poll while d
 - **Inputs:** spec section 5.3 file:line list
 - **Done when:** previews flagged unconfirmed and reconciled by `/changes`; author/channel checks; `call-active` sender check; Meet re-check per question 4; new unit tests per gap.
 - **Verify with:** `meet-chat-sync-matrix`, `mesh-check-now` e2e, new vitest and PHP tests
-- **Parallel with:** 0, 1, 3, 4
+- **Parallel with:** 0, 1, 2, 3, 4, 5
 
 ### Chunk 9: latency scenario and tier counters
 
