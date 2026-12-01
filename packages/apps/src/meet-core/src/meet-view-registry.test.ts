@@ -360,6 +360,56 @@ describe("MeetViewRegistry", () => {
       expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
     });
 
+    it("reports a tile scrolled out of view as not shown, after the hold", () => {
+      const { registry, sent, advance } = harness();
+      const ada = registry.register("ada", { featured: false });
+      ada.update({ w: 640, h: 360 });
+      advance(150);
+      expect(sent).toHaveLength(1);
+
+      // A quick scroll past costs nothing.
+      ada.setInView(false);
+      advance(1_000);
+      ada.setInView(true);
+      advance(5_000);
+      expect(sent).toHaveLength(1);
+
+      ada.setInView(false);
+      advance(VIEW_HINT_TUNING.downHoldMs - 1);
+      expect(sent).toHaveLength(1);
+      advance(1);
+      expect(sent.at(-1)).toEqual({ remoteId: "ada", frame: off, at: 8_150 });
+      advance(1_000);
+
+      // Scrolled back: shown again through the up path, at its own size.
+      ada.setInView(true);
+      advance(VIEW_HINT_TUNING.upDebounceMs - 1);
+      expect(sent).toHaveLength(2);
+      advance(1);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 640, h: 360 });
+    });
+
+    it("keeps a remote shown while another of its tiles is in view or in picture-in-picture", () => {
+      const { registry, sent, advance } = harness();
+      const grid = registry.register("ada", { featured: false });
+      const strip = registry.register("ada", { featured: false });
+      grid.update({ w: 640, h: 360 });
+      strip.update({ w: 160, h: 90 });
+      advance(150);
+      // The large tile scrolls away: the small one in view sets the size.
+      grid.setInView(false);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true, w: 160, h: 90 });
+
+      strip.setInView(false);
+      strip.setPictureInPicture(true);
+      advance(5_000);
+      expect(sent.at(-1)?.frame).toMatchObject({ on: true });
+      strip.setPictureInPicture(false);
+      advance(2_000);
+      expect(sent.at(-1)?.frame).toEqual(off);
+    });
+
     it("a remote video in picture-in-picture counts as one small shown tile while the document is hidden", () => {
       const { registry, sent, advance, state } = harness(2);
       const ada = registry.register("ada", { featured: false });

@@ -116,9 +116,10 @@ function MeetCallMiniPlayerCard({ store }: { store: MeetCallStore }) {
   }, [previewId, visible]);
   // The card's preview is the one shown tile while the call is parked (#2464):
   // its subject gets a small picture, everyone else audio only. It registers
-  // while the card shows the avatar too, so a paused link can resume.
+  // while the card shows the avatar too, so a paused link can resume. The card
+  // never scrolls, so it always counts as in view.
   const previewRemoteId = preview && preview.id !== selfId ? preview.id : null;
-  useMeetViewReport(previewRemoteId, previewRef, { featured: false });
+  useMeetViewReport(previewRemoteId, previewRef, { featured: false, trackInView: false });
   const showVideo = preview?.showVideo === true;
   const previewStream = showVideo ? (preview?.stream ?? null) : null;
   const remoteAudioPeers = visible
