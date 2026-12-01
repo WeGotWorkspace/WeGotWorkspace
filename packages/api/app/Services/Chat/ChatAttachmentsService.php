@@ -11,6 +11,8 @@ use App\Services\Jmap\Blobs\JmapBlobService;
 use App\Services\Jmap\FileNodes\FileNodeBlobAttacher;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeSetError;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Str;
 
@@ -77,7 +79,7 @@ final class ChatAttachmentsService
         } catch (FileNodeSetError $e) {
             throw $this->attachError($e);
         }
-        $node = $this->index->recordContentWrite($tmpKey, $written['sha256']);
+        $node = $this->index->recordContentWrite($tmpKey, $written['sha256'], WriteActor::fromUsername($username), WriteKind::Binary);
         if ($node === null) {
             $this->storage->files()->delete($tmpKey);
             throw new ApiHttpException(500, 'Could not index the chat image.', 'server_error');
