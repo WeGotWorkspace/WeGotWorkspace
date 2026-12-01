@@ -138,6 +138,8 @@ export const docsLabels = {
   outlineEmpty: "None",
   statsWords: (count: number) => `${count.toLocaleString()} words`,
   statsCharacters: (count: number) => `${count.toLocaleString()} characters`,
+  statsPages: (count: number) => (count === 1 ? "1 page" : `${count.toLocaleString()} pages`),
+  statsMenu: (current: string) => `${current}, choose what to count`,
   /** Clarification for the detail-footer last-edited chip (tooltip + aria-label; chip shows time only). */
   editedLabel: "Last edited",
   reviewSidebarTitle: "Review",

@@ -17,6 +17,7 @@ import { formatDocLastEdited } from "@/docs-core/src/docs-last-edited";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { DocsStatsTags } from "@/docs-core/src/docs-stats-tags";
+import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
 import { useAppToast } from "@/hooks/use-app-toast";
@@ -304,6 +305,7 @@ function DocsCollabWorkspaceInner({
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
   const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const pageSetup = useDocsPageSetup(resolvedDocApiPath);
+  const pageCount = useDocsPageCount(editor, pageSetup.pageSetup.format !== "none");
   const download = useDocsDownload(
     editor,
     resolvedDocumentTitle,
@@ -752,6 +754,9 @@ function DocsCollabWorkspaceInner({
                       characterCount={characterCount}
                       statsWordsLabel={labels.statsWords}
                       statsCharactersLabel={labels.statsCharacters}
+                      pageCount={pageCount}
+                      statsPagesLabel={labels.statsPages}
+                      statsMenuLabel={labels.statsMenu}
                     />
                     {detailFooterLastEditedTag({
                       lastEdited: formatDocLastEdited(lastSavedAt),
