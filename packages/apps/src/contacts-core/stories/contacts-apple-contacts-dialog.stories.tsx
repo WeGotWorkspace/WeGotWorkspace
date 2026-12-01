@@ -71,7 +71,10 @@ async function openDialog() {
 }
 
 async function typePasswordAndCreate(password: string) {
-  await userEvent.type(await screen.findByLabelText(L.appleContactsPasswordLabel), password);
+  const field = await screen.findByLabelText(L.appleContactsPasswordLabel);
+  await waitFor(() => expect(field).toHaveFocus());
+  await userEvent.type(field, password);
+  await waitFor(() => expect(field).toHaveValue(password));
   await userEvent.click(screen.getByRole("button", { name: L.appleContactsCreate }));
 }
 

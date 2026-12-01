@@ -23,6 +23,12 @@ export type TagTone = "success" | "warning" | "danger" | "pending";
 export type TagProps = {
   label: string;
   icon?: ReactNode;
+  /**
+   * A person or Team mark at the start of the chip, flush to the pill edge (a compact
+   * `UserAvatar`). The chip reads as an avatar with its name, lying down. Decorative: the
+   * label already names it.
+   */
+  avatar?: ReactNode;
   removable?: boolean;
   onRemove?: () => void;
   removeAriaLabel?: string;
@@ -57,6 +63,7 @@ export function normalizeTagItems(tags: ReadonlyArray<string | TagItem>): TagIte
 export function Tag({
   label,
   icon,
+  avatar,
   removable = false,
   onRemove,
   removeAriaLabel,
@@ -81,12 +88,18 @@ export function Tag({
       className={cn(
         "tag group",
         size === "lg" && "tag--size-lg",
+        avatar && "tag--has-avatar",
         tone && `tag--tone-${tone}`,
         className,
       )}
       style={tagStyle}
     >
       {dot ? <span className="tag__dot" aria-hidden /> : null}
+      {avatar ? (
+        <span className="tag__avatar" aria-hidden>
+          {avatar}
+        </span>
+      ) : null}
       {icon ? <span className="tag__icon">{icon}</span> : null}
       <span className="tag__label truncate">{label}</span>
       {end}

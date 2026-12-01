@@ -45,11 +45,9 @@
 
 /* Scope chips under a row's description; they wrap on a narrow row. */
 .settings-security-pane__chips {
+  /* App icons read at 16px in a chip; the chip itself comes from the Tag primitive. */
+  --tag-icon-size: 1rem;
   @apply m-0 flex list-none flex-row flex-wrap gap-1.5 p-0;
-}
-
-.settings-security-pane__chip--unavailable {
-  @apply border-destructive/40 text-destructive;
 }
 
 .settings-security-pane__actions {

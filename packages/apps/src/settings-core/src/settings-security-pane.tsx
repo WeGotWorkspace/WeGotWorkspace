@@ -10,6 +10,7 @@ import {
   type AppPasswordOperations,
 } from "@/lib/api/wgw/app-passwords";
 import { copyShareText } from "@/share-ui/share-path-utils";
+import { AppPasswordChips } from "@/settings-core/src/settings-app-password-chips";
 import {
   appPasswordLabels as labels,
   appPasswordScopeLabel,
@@ -48,7 +49,6 @@ import { TwoFactorCodeField } from "@/two-factor-ui/src/two-factor-fields";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form } from "@/ui/form";
 import { FormTextField } from "@/ui/form-text-field";
-import { Badge } from "@/ui/badge";
 import { Input } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/select";
 import "./settings-security-pane.css";
@@ -158,29 +158,6 @@ function AppPasswordsBody({ controller }: { controller: SettingsAppPasswordsCont
         </FieldLabelRow>
       ))}
     </>
-  );
-}
-
-/** What the password reaches: the kind of app, and the address book when it is for one. */
-function AppPasswordChips({ row }: { row: AppPassword }) {
-  const { service, collection, collectionName } = row.scope;
-  return (
-    <ul className="settings-security-pane__chips" aria-label={labels.scopeLabel}>
-      <li>
-        <Badge variant="secondary">{appPasswordScopeLabel(service)}</Badge>
-      </li>
-      {collection !== null ? (
-        <li>
-          {row.available ? (
-            <Badge variant="outline">{collectionName ?? collection}</Badge>
-          ) : (
-            <Badge variant="outline" className="settings-security-pane__chip--unavailable">
-              {labels.scopeUnavailable}
-            </Badge>
-          )}
-        </li>
-      ) : null}
-    </ul>
   );
 }
 

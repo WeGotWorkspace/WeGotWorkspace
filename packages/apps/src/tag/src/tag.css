@@ -105,6 +105,30 @@
   height: var(--tag-icon-size, 0.75rem);
 }
 
+/* App artwork in the icon slot (an `<img>` tile) keeps its colours and takes the icon size. */
+.tag__icon:has(> img) {
+  @apply opacity-100;
+}
+
+.tag__icon > img {
+  width: var(--tag-icon-size, 0.75rem);
+  height: var(--tag-icon-size, 0.75rem);
+  border-radius: calc(var(--tag-icon-size, 0.75rem) * 0.25);
+}
+
+/* A mark at the pill's start: the avatar (control size xs) sits flush, the pill's own curve
+ * wraps it, the label follows with the usual gap. */
+.tag--has-avatar {
+  padding-inline-start: max(
+    0px,
+    calc((var(--tag-height, 1.5rem) - var(--control-height-xs, 1.75rem)) / 2)
+  );
+}
+
+.tag__avatar {
+  @apply inline-flex shrink-0;
+}
+
 .tag__remove {
   /* UA `button { color: buttontext }` ignores inherited chip ink. */
   @apply relative z-10 inline-flex shrink-0 cursor-pointer items-center justify-center;

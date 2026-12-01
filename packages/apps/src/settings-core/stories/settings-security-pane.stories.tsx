@@ -148,3 +148,19 @@ export const ConfirmRevokeAll: Story = {
     await expect(await page.findByText(labels.removeAllTitle)).toBeInTheDocument();
   },
 };
+
+/**
+ * The scope chips of every kind: app icon plus label for the kind of app; a Team's avatar lying
+ * beside its name for an address book; the same shape, muted, when the book is gone.
+ */
+export const ScopeChips: Story = {
+  render: story(() => createMockAppPasswordOperations(MOCK_APP_PASSWORDS)),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(await page.findByText("Design")).toBeInTheDocument();
+    await expect(page.getByText(labels.scopeUnavailable)).toBeInTheDocument();
+    await expect(page.getByText(labels.scopeCalendars)).toBeInTheDocument();
+    await expect(page.getAllByText(labels.scopeContacts).length).toBeGreaterThan(1);
+    await expect(page.getByText(labels.scopeAll)).toBeInTheDocument();
+  },
+};

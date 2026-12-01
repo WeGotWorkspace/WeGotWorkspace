@@ -196,7 +196,7 @@ describe("SettingsSecurityPane", () => {
     const chips = (name: string) =>
       within(screen.getByRole("button", { name: labels.remove(name) }).closest(".field-label-row")!)
         .getAllByRole("listitem")
-        .map((item) => item.textContent);
+        .map((item) => item.querySelector(".tag__label")?.textContent);
     expect(chips("Thunderbird on the laptop")).toEqual([labels.scopeAll]);
     expect(chips("Android contacts")).toEqual([labels.scopeContacts]);
     expect(chips("iPhone calendar")).toEqual([labels.scopeCalendars]);
