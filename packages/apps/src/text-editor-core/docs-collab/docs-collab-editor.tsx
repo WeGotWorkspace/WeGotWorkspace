@@ -132,7 +132,8 @@ export function DocsCollabEditor({
     () => ({
       // Recomputed on `editable` changes: TipTap's useEditor pushes the new editorProps via
       // setOptions, which replaces the root attributes (role/name) on the live view.
-      attributes: textEditorRootAttributes({ editable, ariaLabel }),
+      // No spell checker in Docs until there is a setting for it.
+      attributes: textEditorRootAttributes({ editable, ariaLabel, spellcheck: false }),
       handleClick: (_view: unknown, pos: number, event: MouseEvent) => {
         const commentId = getCommentMarkIdFromTarget(event.target);
         if (commentId) {

@@ -27,8 +27,8 @@
   --text-editor-highlight: oklch(0.95 0.15 95);
   --text-editor-comment: oklch(0.9 0.12 80);
   --text-editor-suggestion: oklch(0.85 0.15 145);
-  --text-editor-track-insertion: oklch(0.88 0.12 145);
-  --text-editor-track-deletion: oklch(0.88 0.12 25);
+  --text-editor-track-insertion: oklch(0.85 0.17 148);
+  --text-editor-track-deletion: oklch(0.84 0.15 22);
   --text-editor-track-format: oklch(0.88 0.1 250);
   --text-editor-shadow-sheet:
     0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 4.5%, transparent),
@@ -691,22 +691,24 @@
   color: HighlightText;
 }
 
+/* A commented passage: a soft amber wash with an amber line under it, one look across lines. */
 .text-editor-prose .comment-mark {
-  @apply cursor-pointer transition-[background-color] duration-150;
-  background-color: color-mix(in oklab, var(--highlight-amber) 32%, transparent);
+  /* Rounded on top only: a rounded bottom would bend the underline at the ends. */
+  @apply cursor-pointer rounded-t-[0.25em] transition-[background-color] duration-150;
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 12%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in oklab, var(--highlight-amber-active) 65%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .text-editor-prose .comment-mark:hover {
-  background-color: color-mix(in oklab, var(--highlight-amber) 48%, transparent);
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 20%, transparent);
 }
 
-.text-editor-prose .comment-mark--active {
-  background-color: var(--highlight-amber-active);
-}
-
+.text-editor-prose .comment-mark--active,
 .text-editor-prose .comment-mark--active:hover,
 .text-editor-prose .comment-mark--active:focus-visible {
-  background-color: var(--highlight-amber-active);
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 28%, transparent);
 }
 
 /* Active comment thread: mark highlight only — suppress native ::selection overlay. */
@@ -729,9 +731,22 @@
   @apply transition-[background-color,color,border-color] duration-150;
 }
 
+/* A suggestion is clickable like a comment: pointer, and a stronger wash on hover. */
+.text-editor-prose :is(ins, del)[data-change-id] {
+  @apply cursor-pointer;
+}
+
+.text-editor-prose ins[data-change-id]:hover {
+  background: color-mix(in oklab, var(--text-editor-track-insertion) 45%, transparent);
+}
+
+.text-editor-prose del[data-change-id]:hover {
+  background: color-mix(in oklab, var(--text-editor-track-deletion) 38%, transparent);
+}
+
 .text-editor-prose ins[data-change-id] {
   @apply border-b-2 border-solid no-underline;
-  background: color-mix(in oklab, var(--text-editor-track-insertion) 55%, transparent);
+  background: color-mix(in oklab, var(--text-editor-track-insertion) 30%, transparent);
   border-bottom-color: color-mix(
     in oklab,
     var(--author-color, var(--text-editor-track-insertion)) 80%,
@@ -741,7 +756,7 @@
 
 .text-editor-prose del[data-change-id] {
   @apply line-through;
-  background: color-mix(in oklab, var(--text-editor-track-deletion) 45%, transparent);
+  background: color-mix(in oklab, var(--text-editor-track-deletion) 24%, transparent);
   color: color-mix(in oklab, var(--foreground) 55%, transparent);
   text-decoration-color: color-mix(
     in oklab,
@@ -1443,7 +1458,7 @@
   border-radius: 0.25rem;
   padding-inline: 0.125rem;
   background: var(--track-ins-bg);
-  box-shadow: inset 0 0 0 1px var(--track-ins-edge);
+  box-shadow: none;
   color: var(--track-ins-fg);
 }
 
@@ -1455,11 +1470,19 @@
   text-decoration-color: var(--track-del-fg);
 }
 
+:root[data-theme="dark"] .text-editor-prose ins[data-change-id]:hover {
+  background: oklch(0.74 0.22 150 / 0.2);
+}
+
+:root[data-theme="dark"] .text-editor-prose del[data-change-id]:hover {
+  background: oklch(0.66 0.24 22 / 0.18);
+}
+
 :root[data-theme="dark"] .text-editor-prose span.track-change-mark--active ins[data-change-id] {
-  background: oklch(0.72 0.19 150 / 0.24);
-  box-shadow: inset 0 0 0 1px oklch(0.72 0.19 150 / 0.85);
+  background: oklch(0.74 0.22 150 / 0.24);
+  box-shadow: none;
 }
 
 :root[data-theme="dark"] .text-editor-prose span.track-change-mark--active del[data-change-id] {
-  background: oklch(0.65 0.2 20 / 0.22);
+  background: oklch(0.66 0.24 22 / 0.22);
 }
