@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Services\Auth\AppPasswordScope;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class AppPasswordCreateRequest extends FormRequest
 {
@@ -32,6 +34,10 @@ final class AppPasswordCreateRequest extends FormRequest
             // caller has two-factor on, `currentPassword` otherwise.
             'currentPassword' => ['sometimes', 'nullable', 'string', 'max:4096'],
             'code' => ['sometimes', 'nullable', 'string', 'max:32'],
+            // What the password may reach (#2511). Left out: everything, as before.
+            'scope' => ['sometimes', 'nullable', 'array'],
+            'scope.service' => ['required_with:scope', 'string', Rule::in(AppPasswordScope::SERVICES)],
+            'scope.collection' => ['sometimes', 'nullable', 'string', 'max:64'],
         ];
     }
 }

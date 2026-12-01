@@ -9527,7 +9527,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create a named app password for DAV and Meet Basic sign-in
+         * Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope
          * @description Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.
          */
         post: {
@@ -9552,7 +9552,7 @@ export interface paths {
                         "application/json": components["schemas"]["SettingsAppPasswordCreated"];
                     };
                 };
-                /** @description Name missing, blank or longer than 60 characters, or `currentPassword` missing when two-factor is off */
+                /** @description Name missing, blank or longer than 60 characters, a malformed scope, or `currentPassword` missing when two-factor is off */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9570,7 +9570,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then) */
+                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown service, a collection without service `carddav`, or an address book the caller does not reach (`app_password_scope_invalid`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -15876,6 +15876,9 @@ export interface components {
             lastUsedAt: string | null;
             /** @description User-Agent of that sign-in, cut to 120 characters. */
             lastUsedClient: string | null;
+            scope: components["schemas"]["SettingsAppPasswordScope"];
+            /** @description False when the password is scoped to an address book the person no longer reaches (they left the Team, or the book is gone). It then signs in but sees an empty home. Always true without a collection. */
+            available: boolean;
         };
         SettingsAppPasswordList: {
             /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
@@ -15892,6 +15895,8 @@ export interface components {
             name: string;
             /** @description The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit. */
             currentPassword?: string;
+            /** @description Left out: the password reaches everything. A `collection` must be an address book the caller reaches in their own home (their books and their Teams' books) and needs service `carddav`. */
+            scope?: components["schemas"]["SettingsAppPasswordScope"];
             /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
             code?: string;
         };
@@ -16238,6 +16243,16 @@ export interface components {
             blobId: components["schemas"]["JmapId"];
             /** @description Original file name; sanitized server-side. */
             name?: string;
+        };
+        /** @description What an app password may reach. `all` with no collection is the default and the same as before scopes existed. */
+        SettingsAppPasswordScope: {
+            /**
+             * @description DAV takes every service but `meet`; Meet Basic takes `all` and `meet`.
+             * @enum {string}
+             */
+            service: "all" | "carddav" | "caldav" | "files" | "meet";
+            /** @description The id of one address book, only with service `carddav`. The person then sees that book and no other in their address book home, and may only read and write its contacts. */
+            collection: string | null;
         };
     };
     responses: {

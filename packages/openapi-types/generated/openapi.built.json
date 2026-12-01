@@ -12989,7 +12989,9 @@
                     "name",
                     "createdAt",
                     "lastUsedAt",
-                    "lastUsedClient"
+                    "lastUsedClient",
+                    "scope",
+                    "available"
                 ],
                 "properties": {
                     "id": {
@@ -13018,6 +13020,13 @@
                         ],
                         "maxLength": 120,
                         "description": "User-Agent of that sign-in, cut to 120 characters."
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/SettingsAppPasswordScope"
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "False when the password is scoped to an address book the person no longer reaches (they left the Team, or the book is gone). It then signs in but sees an empty home. Always true without a collection."
                     }
                 }
             },
@@ -13052,6 +13061,10 @@
                         "type": "string",
                         "maxLength": 4096,
                         "description": "The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit."
+                    },
+                    "scope": {
+                        "$ref": "#/components/schemas/SettingsAppPasswordScope",
+                        "description": "Left out: the password reaches everything. A `collection` must be an address book the caller reaches in their own home (their books and their Teams' books) and needs service `carddav`."
                     },
                     "code": {
                         "type": "string",
@@ -14214,6 +14227,35 @@
                         "type": "string",
                         "maxLength": 255,
                         "description": "Original file name; sanitized server-side."
+                    }
+                }
+            },
+            "SettingsAppPasswordScope": {
+                "type": "object",
+                "description": "What an app password may reach. `all` with no collection is the default and the same as before scopes existed.",
+                "required": [
+                    "service",
+                    "collection"
+                ],
+                "properties": {
+                    "service": {
+                        "type": "string",
+                        "enum": [
+                            "all",
+                            "carddav",
+                            "caldav",
+                            "files",
+                            "meet"
+                        ],
+                        "description": "DAV takes every service but `meet`; Meet Basic takes `all` and `meet`."
+                    },
+                    "collection": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64,
+                        "description": "The id of one address book, only with service `carddav`. The person then sees that book and no other in their address book home, and may only read and write its contacts."
                     }
                 }
             }
@@ -24887,7 +24929,7 @@
                 "tags": [
                     "Settings"
                 ],
-                "summary": "Create a named app password for DAV and Meet Basic sign-in",
+                "summary": "Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope",
                 "description": "Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.",
                 "security": [
                     {
@@ -24916,7 +24958,7 @@
                         }
                     },
                     "400": {
-                        "description": "Name missing, blank or longer than 60 characters, or `currentPassword` missing when two-factor is off",
+                        "description": "Name missing, blank or longer than 60 characters, a malformed scope, or `currentPassword` missing when two-factor is off",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -24936,7 +24978,7 @@
                         }
                     },
                     "422": {
-                        "description": "The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then)",
+                        "description": "The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown service, a collection without service `carddav`, or an address book the caller does not reach (`app_password_scope_invalid`)",
                         "content": {
                             "application/json": {
                                 "schema": {

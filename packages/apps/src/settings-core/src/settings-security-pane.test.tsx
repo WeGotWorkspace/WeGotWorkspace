@@ -82,6 +82,8 @@ describe("appPasswordDescription", () => {
     createdAt: new Date(2026, 10, 20, 9, 0).toISOString(),
     lastUsedAt: null,
     lastUsedClient: null,
+    scope: { service: "all", collection: null },
+    available: true,
   };
 
   it("says when it was made and that it was not used yet", () => {

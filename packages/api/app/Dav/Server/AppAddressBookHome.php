@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use App\Services\Admin\AdminConstants;
+use App\Services\Auth\AppPasswordScope;
 use App\Services\Teams\TeamColleagues;
 use Sabre\CardDAV\AddressBookHome;
 use Sabre\CardDAV\Backend\BackendInterface;
@@ -21,8 +23,11 @@ final class AppAddressBookHome extends AddressBookHome
      * Sabre types the inherited $principalUri as an array, but it holds the
      * principal URI, so keep a typed copy.
      */
-    public function __construct(BackendInterface $carddavBackend, private readonly string $ownerUri)
-    {
+    public function __construct(
+        BackendInterface $carddavBackend,
+        private readonly string $ownerUri,
+        private readonly ?RequestAppPasswordScope $scope = null,
+    ) {
         parent::__construct($carddavBackend, $ownerUri);
     }
 
@@ -46,7 +51,22 @@ final class AppAddressBookHome extends AddressBookHome
             }
         }
 
-        return $children;
+        return array_values(array_filter($children, $this->inScope(...)));
+    }
+
+    /**
+     * An app password scoped to one address book (#2511) sees that book and no other.
+     * The scope is not read here when nobody is signed in or the password is unscoped.
+     */
+    private function inScope(DAV\INode $book): bool
+    {
+        $scope = $this->scope?->get();
+        if ($scope === null || $scope->service !== AppPasswordScope::CARDDAV || $scope->collection === null) {
+            return true;
+        }
+
+        return ($book instanceof AppAddressBook || $book instanceof TeamAddressBook)
+            && $book->addressBookId() === $scope->collection;
     }
 
     public function getChild($name): DAV\INode
@@ -55,18 +75,27 @@ final class AppAddressBookHome extends AddressBookHome
         if ($parsed !== null) {
             foreach ($this->teamBooks($parsed['slug']) as $book) {
                 if ($book['uri'] === $parsed['uri']) {
-                    return TeamAddressBook::forMember($this->carddavBackend, $parsed['slug'], $book);
+                    return $this->visible(TeamAddressBook::forMember($this->carddavBackend, $parsed['slug'], $book));
                 }
             }
         } else {
             foreach ($this->carddavBackend->getAddressBooksForUser($this->ownerUri) as $book) {
                 if ($book['uri'] === $name) {
-                    return new AppAddressBook($this->carddavBackend, $book);
+                    return $this->visible(new AppAddressBook($this->carddavBackend, $book));
                 }
             }
         }
 
         throw new DAV\Exception\NotFound('Addressbook with name \''.$name.'\' could not be found');
+    }
+
+    private function visible(DAV\INode $book): DAV\INode
+    {
+        if (! $this->inScope($book)) {
+            throw new DAV\Exception\NotFound('Addressbook with name \''.$book->getName().'\' could not be found');
+        }
+
+        return $book;
     }
 
     /**

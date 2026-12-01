@@ -31,6 +31,8 @@ final class AppPasswordService
 
     private const int CLIENT_MAX = 120;
 
+    public function __construct(private ReachableAddressBooks $addressBooks) {}
+
     /**
      * The only place an app password is hashed. Whitespace is stripped first, so
      * `abcd efgh ijkl mnop` and `abcdefghijklmnop` hash the same.
@@ -54,7 +56,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}>
+     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}>
      */
     public function listFor(string $username): array
     {
@@ -64,15 +66,20 @@ final class AppPasswordService
             ->orderByDesc('id')
             ->get();
 
-        return array_values(array_map(fn (AppPassword $row): array => $this->summary($row), $rows->all()));
+        return array_values(array_map(
+            fn (AppPassword $row): array => $this->summary($row, $this->isAvailable($row)),
+            $rows->all(),
+        ));
     }
 
     /**
-     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}, password: string}
+     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}, password: string}
      */
-    public function create(string $username, string $name): array
+    public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
         $username = $this->user($username);
+        $scope ??= AppPasswordScope::all();
+        $this->assertScope($username, $scope);
         $active = AppPassword::query()->where('username', $username)->whereNull('revoked_at')->count();
         if ($active >= self::MAX_ACTIVE) {
             throw new ApiHttpException(422, 'Revoke an app password before you create another one.', 'app_password_limit');
@@ -84,9 +91,11 @@ final class AppPasswordService
             'name' => $name,
             'token_hash' => self::hashNormalized($plain),
             'created_at' => Carbon::now(),
+            'service' => $scope->service,
+            'collection' => $scope->collection,
         ]);
 
-        return ['appPassword' => $this->summary($row), 'password' => $plain];
+        return ['appPassword' => $this->summary($row, true), 'password' => $plain];
     }
 
     public function revoke(string $username, int $id): void
@@ -119,13 +128,21 @@ final class AppPasswordService
     }
 
     /**
-     * True for an active app password of this user. Records the client at most
-     * once per {@see TOUCH_INTERVAL_SECONDS}.
+     * True for an active app password of this user.
      */
     public function matches(string $username, string $password, ?string $client): bool
     {
+        return $this->match($username, $password, $client) !== null;
+    }
+
+    /**
+     * The active app password of this user that the string belongs to, or null.
+     * Records the client at most once per {@see TOUCH_INTERVAL_SECONDS}.
+     */
+    public function match(string $username, string $password, ?string $client): ?AppPassword
+    {
         if (! self::isShaped($password)) {
-            return false;
+            return null;
         }
 
         $hash = self::hashNormalized($password);
@@ -133,9 +150,9 @@ final class AppPasswordService
             ->where('username', $this->user($username))
             ->where('token_hash', $hash)
             ->whereNull('revoked_at')
-            ->first(['id', 'token_hash']);
+            ->first(['id', 'token_hash', 'service', 'collection']);
         if ($row === null || ! hash_equals((string) $row->token_hash, $hash)) {
-            return false;
+            return null;
         }
 
         $now = Carbon::now();
@@ -147,7 +164,27 @@ final class AppPasswordService
             })
             ->update(['last_used_at' => $now, 'last_used_client' => $this->clientLabel($client)]);
 
-        return true;
+        return $row;
+    }
+
+    /**
+     * A collection only goes with service `carddav` and is an address book the
+     * user reaches through their own home (their books and their Teams' books).
+     */
+    private function assertScope(string $username, AppPasswordScope $scope): void
+    {
+        if (! in_array($scope->service, AppPasswordScope::SERVICES, true)) {
+            throw new ApiHttpException(422, 'Unknown scope service.', 'app_password_scope_invalid', ['scope']);
+        }
+        if ($scope->collection === null) {
+            return;
+        }
+        if ($scope->service !== AppPasswordScope::CARDDAV) {
+            throw new ApiHttpException(422, 'A collection is only allowed with the CardDAV service.', 'app_password_scope_invalid', ['scope']);
+        }
+        if (! $this->addressBooks->reaches($username, $scope->collection)) {
+            throw new ApiHttpException(422, 'That address book is not one you can reach.', 'app_password_scope_invalid', ['scope']);
+        }
     }
 
     private function generate(): string
@@ -174,9 +211,18 @@ final class AppPasswordService
     }
 
     /**
-     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}
+     * False once the person no longer reaches the address book the password is scoped to
+     * (they left the Team, or the book is gone). The password then sees an empty home.
      */
-    private function summary(AppPassword $row): array
+    private function isAvailable(AppPassword $row): bool
+    {
+        return $row->collection === null || $this->addressBooks->reaches((string) $row->username, (string) $row->collection);
+    }
+
+    /**
+     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}
+     */
+    private function summary(AppPassword $row, bool $available): array
     {
         return [
             'id' => (int) $row->id,
@@ -184,6 +230,8 @@ final class AppPasswordService
             'createdAt' => $row->created_at?->toIso8601String() ?? '',
             'lastUsedAt' => $row->last_used_at?->toIso8601String(),
             'lastUsedClient' => $row->last_used_client,
+            'scope' => ['service' => (string) $row->service, 'collection' => $row->collection],
+            'available' => $available,
         ];
     }
 }

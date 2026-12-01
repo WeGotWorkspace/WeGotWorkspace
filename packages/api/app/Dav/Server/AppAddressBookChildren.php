@@ -11,6 +11,12 @@ use Sabre\DAV\Exception\NotFound;
  */
 trait AppAddressBookChildren
 {
+    /** The address book's id, the value an app password scope stores (#2511). */
+    public function addressBookId(): string
+    {
+        return (string) $this->addressBookInfo['id'];
+    }
+
     public function getChild($name): AppCard
     {
         $obj = $this->carddavBackend->getCard($this->addressBookInfo['id'], $name);

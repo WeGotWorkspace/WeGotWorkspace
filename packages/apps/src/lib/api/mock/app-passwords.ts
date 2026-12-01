@@ -16,6 +16,8 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     createdAt: "2026-11-12T08:14:00Z",
     lastUsedAt: "2026-11-19T07:52:00Z",
     lastUsedClient: "iOS/18.1 (22B83) dataaccessd/1.0",
+    scope: { service: "all", collection: null },
+    available: true,
   },
   {
     id: 2,
@@ -23,6 +25,8 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     createdAt: "2026-10-30T16:02:00Z",
     lastUsedAt: "2026-11-18T21:40:00Z",
     lastUsedClient: "Thunderbird/128.4",
+    scope: { service: "all", collection: null },
+    available: true,
   },
   {
     id: 1,
@@ -30,6 +34,8 @@ export const MOCK_APP_PASSWORDS: AppPassword[] = [
     createdAt: "2026-06-03T10:00:00Z",
     lastUsedAt: null,
     lastUsedClient: null,
+    scope: { service: "all", collection: null },
+    available: true,
   },
 ];
 
@@ -60,6 +66,8 @@ export function createMockAppPasswordOperations(
       createdAt: new Date().toISOString(),
       lastUsedAt: null,
       lastUsedClient: null,
+      scope: { service: "all", collection: null },
+      available: true,
     };
     rows = [appPassword, ...rows];
     return { password: mockPlaintext(), appPassword };
