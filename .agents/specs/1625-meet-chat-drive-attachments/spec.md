@@ -5,7 +5,7 @@ Goal: WeGotWorkspace/Product#98
 
 ## Goal
 
-A Meet chat message can reference up to ten Drive files the sender may read. A reference points at the file's FileNode id and is never a copy. When some conversation members cannot open a file yet, the composer asks which access they get: view or edit for the whole Team in a Team channel, per person elsewhere, and the server applies those grants and posts the message in one request. Each reader sees the attachment as open, no access, or unavailable, computed live at read time.
+A Meet chat message can reference up to ten Drive files the sender may read. A reference points at the file's FileNode id and is never a copy. When some conversation members cannot open a file yet, the composer asks which access they get: view or edit for the whole Team in a Team channel, per person elsewhere, and the server applies those grants and posts the message in one request. Each reader sees the attachment as open or unavailable, computed live at read time.
 
 ## Non-goals
 
@@ -53,7 +53,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - Requires a writable channel (`requireChannel`, `assertCollectionWritable`).
 - Per node the caller must have `mayView`. A node the caller cannot see is reported with a 404-equivalent error indistinguishable from a missing one.
 - Response per node: `{ nodeId, name, type, size, canGrant, missing?: [{ username, displayName, grantable }], team?: { groupSlug, name, missing: boolean } }`.
-  - In a Team-owned channel (`groupSlug` set), the answer is `team` instead of `missing`. `team.missing` is true when at least one Team member cannot read the node. It is one flag, so the cost is one Team-wide check per node and the response stays small for any Team size.
+  - In a Team-owned channel (`groupSlug` set), the answer is `team` instead of `missing`. `team.missing` is false when the path lies under `groups/{slug}` of that Team, or when an active, unexpired Team grant for that slug already covers the path. Otherwise it is true. It is a cheap path and grant check, not a check per member. A few members with separate personal grants still count as missing, which is fine because the Team grant is what the dialog offers. The response stays small for any Team size.
   - In a DM or personal channel, `missing` lists roster members (without the caller) who cannot read the node.
   - Both are omitted when `canGrant` is false, so a sender who may not share the file does not learn who else lacks access.
   - The roster is `ChatChannelRepository::rosterUsernames` with `visibleGrantsOnly`. That filter can drop channel members who still read the message. Those people are never asked about, because Drive could not grant them access either. They see `unavailable`.
@@ -63,14 +63,19 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 
 ### Grants on create
 
-- `POST /chat/channels/{channelId}/messages` with `files[].grants` runs in this order: 0. Replay check first. If the message ULID already exists in the channel, return that message with `created: false` and write nothing. A resent request therefore never creates a share row or a notice.
+- `POST /chat/channels/{channelId}/messages` with `files[].grants` does a replay check first, then runs the numbered steps.
+- Replay check: if the message ULID already exists in the channel, return that message with `created: false` and write nothing. A resent request therefore never creates a share row or a notice.
+- Steps:
   1. Validate every node: caller `mayView`, live, not a directory. Otherwise `400 invalidProperties ["files"]`.
-  2. Validate every grant: a `username` grant names someone on the roster, a `groupSlug` grant names the channel's own Team and only that Team (Drive also requires the caller to belong to it, `DriveShareGrantWriter`), the caller reaches the path, and `access` is `view` or `edit`. A violation is `403 forbidden` "Cannot share this path." (the code Drive already uses, so OpenAPI gains no new error code). Nothing is written.
-  3. Open one transaction on the `wgw` connection (messages and shares use the same connection). Apply the grants through the share writer: reuse the caller's existing active `member` share on that path and add the new grantees to it (`DriveShareGrantWriter::mergeShareWith`). Create a new share (`DriveShareService::createShare`) only when none exists, so attaching the same file five times leaves one share.
+  2. Validate every grant. A `username` grant names someone on the roster. A `groupSlug` grant names the channel's own Team and only that Team (Drive also requires the caller to belong to it, `DriveShareGrantWriter`). `access` is `view` or `edit`. In a Team-owned channel `username` grants are refused, because the Team grant covers everyone and per-person rows would bypass the dialog's rule. An invalid `access` value, an unknown grantee or a refused `username` grant is `400 invalidProperties ["files"]`. A caller who may not share the path gets `403 forbidden` "Cannot share this path." (the code Drive already uses, so OpenAPI gains no new error code). Nothing is written.
+  3. Open one transaction on the `wgw` connection (messages and shares use the same connection). Apply the grants through the share writer.
+     - Reuse the caller's existing `member` share on that path only when it is active, has no expiry date and has no password. Otherwise create a new share (`DriveShareService::createShare`). Attaching the same file five times therefore leaves one share, and new grants never inherit an expiry.
+     - Merging never lowers access. `mergeShareWith` overwrites `access` today (`DriveShareGrantWriter.php:121`), so the chat path keeps the higher of the old and new level (`edit` over `view`) for an existing grantee.
   4. Write the message inside a nested transaction (a savepoint). If the insert loses a race on the unique `(calendarid, uid)` key, roll back to the savepoint, look up the winning message, abort the outer transaction so the grants are undone, and return the winner. The savepoint keeps the lookup valid on databases that abort the whole transaction after a failed insert (Postgres). MariaDB and SQLite do not need it.
   5. After commit only, send the Drive share notices. `DriveShareService::createShare` currently calls `DriveShareNotifier::notifySharees` inside its transaction, so the notice moves behind `DB::afterCommit` (or the notifier call is deferred to the caller). A failed message write sends no notice.
+     - On a reused share, only people added by this request are notified (`notifySharees` with `$onlyUsernames`), not everyone already on the share.
+     - A Team grant made from chat sends no Drive notice. `shareeUsernames` expands a Team grant to every member, so a notice would ping the whole Team on top of the chat message they already receive. A per-person grant keeps the normal Drive notice besides the chat message.
 - If any step fails, no grant, no message and no notice are stored.
-- The grantee gets the normal Drive notice besides the chat message. This is accepted for version 1.
 - Without grants in the request, the server still checks that the caller may view each node. It never reads roster access on create. A file attached with missing access and no grants is allowed and shows `unavailable` to those readers. The composer prevents that case, but the API stays lenient.
 
 ### Notifications
@@ -91,6 +96,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 ## Edge cases
 
 - Access changes later: removing someone from a Team makes their card `unavailable` at once, because the state is computed on read.
+- Two simultaneous sends of different messages with the same file, when no share exists yet, can each create a share. This is accepted: the second send finds the first share on the next attach, and the extra row is harmless.
 - A person joins a Team channel later: they get access through the Team grant. A person joins a DM or personal channel later: they see `unavailable` until someone shares the file again.
 - A member leaves the Team: they lose the file through the Team grant, as with any Team share.
 - A Team grant reaches every Team member, also those who never read the channel. This is accepted: the sender chose to share with the Team.
