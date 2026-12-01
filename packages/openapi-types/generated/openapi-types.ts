@@ -11618,6 +11618,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/link-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an outside link pasted into Meet chat
+         * @description The server fetches the page once through the SSRF-safe fetcher (http and https on ports 80 and 443, public addresses only, no URL user info, at most 3 redirects with every hop checked again, never this instance's own hosts, connect 3 s and total 6 s, the first 512 KB of HTML). It keeps plain text and downloads og:image and the site icon to this server, so readers never contact the outside site. A URL with a token-like query key (token, sig, key, auth, password, secret or session in the key; or a key equal to code, otp, state, reset, invite or magic) is never fetched. Results are cached per normalized URL: 6 hours for a preview or a permanent miss, 5 minutes after a timeout, connection error, 429 or 5xx. Every request counts against a budget of 10 a minute per user, cached URLs included. Embed the returned id in a message with previewIds within one hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LinkPreviewCreate"];
+                };
+            };
+            responses: {
+                /** @description The issued preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LinkPreview"];
+                    };
+                };
+                /** @description url is missing, not a string, or longer than 2048 characters. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The admin turned outside link previews off (setting link_previews_external_enabled). Send without a preview. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `no_preview`: the page is unsafe, unreachable, not HTML, token-like, this instance, or has no title. Send without a preview. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description `rate_limited`: more than 10 preview requests in a minute. Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        /** @description Seconds until the link preview budget allows another request. */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/link-previews/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a stored link preview image or site icon
+         * @description Any signed-in user may read any stored image by id. The id is looked up in the image table before any storage path is built. Images stay readable while outside previews are switched off, so previews already on messages keep showing.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Hex SHA-256 of the bytes (LinkPreviewImage.id or LinkPreviewIcon.id). Any other spelling is 404. */
+                    imageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The image bytes. The type comes from checking the bytes, never from the outside server. */
+                200: {
+                    headers: {
+                        "X-Content-Type-Options"?: "nosniff";
+                        "Content-Security-Policy"?: "default-src 'none'; sandbox";
+                        "Cache-Control"?: "private, max-age=31536000, immutable";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/png": string;
+                        "image/jpeg": string;
+                        "image/gif": string;
+                        "image/webp": string;
+                        "image/x-icon": string;
+                    };
+                };
+                /** @description No stored image with this id: never stored, or pruned. Show the card without it. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11916,6 +12055,8 @@ export interface components {
             debugLogging: boolean;
             /** @description Stored switch. Served to clients only while a TURN relay is configured. */
             forceRelay: boolean;
+            /** @description Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true. */
+            linkPreviewsExternalEnabled?: boolean;
         };
         AdminAppsSettings: {
             calendars: boolean;
@@ -15135,6 +15276,8 @@ export interface components {
             mentions: components["schemas"]["ChatMention"][];
             /** @description Images on this message; the body is their caption. Empty on tombstones. */
             attachments: components["schemas"]["ChatAttachment"][];
+            /** @description Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty. */
+            previews: components["schemas"]["LinkPreview"][];
         };
         ChatMessageListResponse: {
             list: components["schemas"]["ChatMessage"][];
@@ -15152,6 +15295,8 @@ export interface components {
             mentions?: components["schemas"]["ChatMention"][];
             /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. */
             attachments?: components["schemas"]["ChatAttachmentRef"][];
+            /** @description Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read. */
+            previewIds?: string[];
         };
         ChatMessagePatch: {
             /** @description Author-only body edit — bumps SEQUENCE server-side. */
@@ -16238,6 +16383,35 @@ export interface components {
             blobId: components["schemas"]["JmapId"];
             /** @description Original file name; sanitized server-side. */
             name?: string;
+        };
+        LinkPreviewCreate: {
+            /** @description An outside http or https URL, as pasted. */
+            url: string;
+        };
+        /** @description A copy of the page's og:image on this server. Read it with GET /link-previews/images/{id}; a 404 there means it was pruned: show the card without it. */
+        LinkPreviewImage: {
+            /** @description Hex SHA-256 of the image bytes. */
+            id: string;
+            width: number;
+            height: number;
+        };
+        /** @description A copy of the site icon on this server, served like LinkPreviewImage. Missing: show a neutral link glyph. */
+        LinkPreviewIcon: {
+            /** @description Hex SHA-256 of the icon bytes. */
+            id: string;
+        };
+        /** @description A server-issued snapshot of an outside page (#2492). Plain text only; the outside site chooses title, description and siteName, so show the real domain of url next to them. */
+        LinkPreview: {
+            /** @description Opaque ULID. Valid for one hour, for the user it was issued to only. */
+            id: string;
+            /** @description The URL as pasted, never the final URL after redirects. */
+            url: string;
+            title: string;
+            description?: string;
+            /** @description og:site_name, else the host of the page. */
+            siteName?: string;
+            image?: components["schemas"]["LinkPreviewImage"];
+            icon?: components["schemas"]["LinkPreviewIcon"];
         };
     };
     responses: {
