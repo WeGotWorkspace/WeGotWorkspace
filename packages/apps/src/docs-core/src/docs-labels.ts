@@ -156,7 +156,6 @@ export const docsLabels = {
   reviewMarkerSuggestion: "Open suggestion",
   reviewToggleShow: "Show review",
   reviewToggleHide: "Hide review",
-  /** Suggest-mode header toggle (Tasks “Show completed” state-button pattern). */
   /** The editing-mode menu: what the person is doing, and what each choice means. */
   editingModeChoice: "Editing",
   editingModeChoiceDescription: "Changes go straight into the document",

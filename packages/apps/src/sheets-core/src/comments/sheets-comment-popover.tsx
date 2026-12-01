@@ -37,20 +37,21 @@ export function SheetsCommentPopover({
   );
   const at = cells.placed.get(threadId);
 
+  const cellSelector = at ? `.sheets-workspace__paper [id$="-cell-${at.r}-${at.c}"]` : null;
   // Measured on demand, so a scroll or a re-rendered grid never leaves a stale rect.
   const anchorRef = useMemo(
     () => ({
       current: {
         getBoundingClientRect: () =>
-          document
-            .querySelector(`.sheets-workspace__paper [id$="-cell-${at?.r}-${at?.c}"]`)
-            ?.getBoundingClientRect() ?? new DOMRect(),
+          (cellSelector ? document.querySelector(cellSelector) : null)?.getBoundingClientRect() ??
+          new DOMRect(),
       },
     }),
-    [at?.r, at?.c],
+    [cellSelector],
   );
 
-  if (!thread) return null;
+  // No placed cell, or its row is scrolled out of the grid: an empty rect is not a position.
+  if (!thread || !cellSelector || !document.querySelector(cellSelector)) return null;
   const isDraft = thread.messages.length === 0;
 
   return (

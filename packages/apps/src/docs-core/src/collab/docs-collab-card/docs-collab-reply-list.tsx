@@ -22,6 +22,7 @@ export function DocsCollabReplyList({
   showEarlierLabel,
 }: DocsCollabReplyListProps) {
   const [expanded, setExpanded] = useState(false);
+  const firstId = messages[0]?.id;
   const listRef = useRef<HTMLUListElement>(null);
   const hiddenCount = expanded ? 0 : Math.max(messages.length - DOCS_COLLAB_REPLIES_SHOWN, 0);
   const visible = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
@@ -29,6 +30,13 @@ export function DocsCollabReplyList({
 
   // A reply that arrives while the thread is open scrolls into view; opening does not.
   const seenLatestRef = useRef(latestId);
+  // One list serves successive threads in a popover: a new thread starts folded and unscrolled.
+  const seenFirstRef = useRef(firstId);
+  if (seenFirstRef.current !== firstId) {
+    seenFirstRef.current = firstId;
+    seenLatestRef.current = latestId;
+    if (expanded) setExpanded(false);
+  }
   useEffect(() => {
     if (seenLatestRef.current === latestId) return;
     seenLatestRef.current = latestId;

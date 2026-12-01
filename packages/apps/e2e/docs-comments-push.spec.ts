@@ -6,7 +6,12 @@
 import { createChatMessageUlid as ulid } from "../src/lib/offline/meet-chat/chat-ulid";
 import { DOCS_THREADS_POLL_MS } from "../src/docs-core/src/collab/use-docs-threads-source";
 import { expect, test } from "./helpers/live-test";
-import { docsUrlForFile, E2E_USERNAME, seedDocAtPath } from "./helpers/docs-live";
+import {
+  docsUrlForFile,
+  E2E_USERNAME,
+  expectCommentInPopover,
+  seedDocAtPath,
+} from "./helpers/docs-live";
 import { pushConnected } from "./helpers/mesh-spy";
 import { API, tokenFor } from "./helpers/notifications-live";
 
@@ -49,7 +54,7 @@ test("comments reach an open document by push, and by the poll when push is down
 
   // A comment from another session arrives without a reload.
   await addComment(token, apiPath, `By push ${run}`);
-  await expect(page.getByText(`By push ${run}`)).toBeVisible({ timeout: 15_000 });
+  await expectCommentInPopover(page, `By push ${run}`, 15_000);
 
   // Push down: new event-stream requests fail, so the hub reports disconnected
   // after its failures and the poll starts. Wait for the first poll request.
@@ -60,5 +65,5 @@ test("comments reach an open document by push, and by the poll when push is down
     .toBeGreaterThan(afterPush);
 
   await addComment(token, apiPath, `By poll ${run}`);
-  await expect(page.getByText(`By poll ${run}`)).toBeVisible({ timeout: 15_000 });
+  await expectCommentInPopover(page, `By poll ${run}`, 15_000);
 });

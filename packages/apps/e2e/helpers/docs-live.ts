@@ -311,3 +311,32 @@ export async function docTokenOnServer(
     { path: apiPath, expected: token },
   );
 }
+
+/**
+ * Opens the comment popover that shows `text`: the margin dots share a passage, so each
+ * is tried until the popover carries the text. Retries while the comment is still arriving.
+ */
+export async function expectCommentInPopover(
+  page: Page,
+  text: string,
+  timeout = 30_000,
+): Promise<void> {
+  const dots = page.getByRole("button", { name: "Open comment" });
+  await expect(async () => {
+    const count = await dots.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i += 1) {
+      await dots.nth(i).click();
+      if (await page.getByText(text).isVisible()) return;
+    }
+    throw new Error(`no comment popover shows ${text}`);
+  }).toPass({ timeout });
+}
+
+/** Switches the editor to Suggesting through the header's editing-mode menu. */
+export async function chooseSuggestingMode(page: Page): Promise<void> {
+  const trigger = page.locator(".docs-collab-suggest-controls");
+  await trigger.click();
+  await page.getByRole("menuitem", { name: "Suggesting" }).click();
+  await expect(trigger).toHaveAttribute("data-mode", "suggest");
+}
