@@ -11,5 +11,10 @@ import { useDocsFormatBarPlacement } from "@/lib/docs-format-bar-placement";
 export function useDocsFormatBarConfig(hidden: boolean): TextEditorFormatBarConfig | false {
   const placement = useDocsFormatBarPlacement();
   if (hidden) return false;
-  return { groups: TEXT_EDITOR_FORMAT_BAR_FULL, showPrint: false, size: "lg", placement };
+  return {
+    groups: [...TEXT_EDITOR_FORMAT_BAR_FULL, "align"],
+    showPrint: false,
+    size: "lg",
+    placement,
+  };
 }

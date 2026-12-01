@@ -25,6 +25,7 @@ import {
 import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import { Button, IconButton } from "@/button/src/button";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
+import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import {
   DropdownMenu,
@@ -126,8 +127,10 @@ export function TextEditorFormatBar({
   const showBlocksExtra = enabled.has("blocksExtra");
   const showBlocks = showBlocksBasic || showBlocksExtra;
   const showLink = enabled.has("link");
+  const showAlign = enabled.has("align");
   const showComment = Boolean(commentControl);
-  const hasContentBeforeComment = showLink || showHistory || showHeading || showMarks || showBlocks;
+  const hasContentBeforeComment =
+    showLink || showAlign || showHistory || showHeading || showMarks || showBlocks;
   const headingActive = state.headingLevel > 0;
   // Shown on the trigger; the accessible name leads with it (WCAG 2.5.3).
   const headingTriggerLabel = headingActive ? `H${state.headingLevel}` : "Text";
@@ -138,6 +141,7 @@ export function TextEditorFormatBar({
     !showMarks &&
     !showBlocks &&
     !showLink &&
+    !showAlign &&
     !showComment &&
     !showPrint &&
     !trailing &&
@@ -295,7 +299,23 @@ export function TextEditorFormatBar({
             />
           </>
         ) : null}
-        {showMarks && showBlocks ? <FormatBarSeparator /> : null}
+        {showMarks && (showBlocks || showAlign) ? <FormatBarSeparator /> : null}
+        {showAlign ? (
+          <>
+            <FormatBarAlignMenu
+              size={size}
+              value={state.textAlign}
+              justify
+              disabled={formattingDisabled}
+              onChange={(align) =>
+                chain()
+                  .setTextAlign(align ?? "left")
+                  .run()
+              }
+            />
+            {showBlocks ? <FormatBarSeparator /> : null}
+          </>
+        ) : null}
         {showBlocksBasic ? (
           <>
             <FormatBarIconButton
