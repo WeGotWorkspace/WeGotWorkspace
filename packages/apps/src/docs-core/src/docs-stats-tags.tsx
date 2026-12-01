@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { Tag } from "@/tag/src/tag";
+import { DetailFooterMenuTag } from "@/workspace-shell/src/detail-footer-menu-tag";
+import { FOOTER_TAG_COLORS } from "@/workspace-shell/src/detail-footer-tag-colors";
 
 export const DOCS_STATS = ["words", "characters"] as const;
 export type DocsStat = (typeof DOCS_STATS)[number];
@@ -38,11 +39,6 @@ export type DocsStatsTagsProps = {
   statsMenuLabel?: (current: string) => string;
 };
 
-const TAG_COLORS = {
-  backgroundColor: "var(--docs-stat-tag-bg)",
-  color: "var(--docs-stat-tag-color)",
-};
-
 /**
  * Footer meta tags for the shared `WorkspaceDetailFooter` `tags` slot: the page count
  * (with paper only) and one count, words unless the person picked characters, with a
@@ -77,27 +73,15 @@ export function DocsStatsTags({
     <>
       {pageCount != null && statsPagesLabel ? (
         <span className="docs-workspace__stats-footer-tag--pages">
-          <Tag label={statsPagesLabel(pageCount)} colors={TAG_COLORS} />
+          <Tag label={statsPagesLabel(pageCount)} colors={FOOTER_TAG_COLORS} />
         </span>
       ) : null}
       <span className="docs-workspace__stats-footer-tag--stat">
-        <DropdownMenu
-          align="end"
+        <DetailFooterMenuTag
+          label={text[chosen]}
+          ariaLabel={statsMenuLabel(text[chosen])}
           items={items}
-          trigger={
-            <button
-              type="button"
-              className="docs-stats-tag"
-              data-testid="docs-stat"
-              aria-label={statsMenuLabel(text[chosen])}
-            >
-              <Tag
-                label={text[chosen]}
-                colors={TAG_COLORS}
-                end={<ChevronDown aria-hidden className="size-3" />}
-              />
-            </button>
-          }
+          testId="docs-stat"
         />
       </span>
     </>

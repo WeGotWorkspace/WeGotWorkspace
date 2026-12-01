@@ -226,21 +226,6 @@
   display: none;
 }
 
-/* The count tag is a menu trigger: no button chrome of its own, like the Sheets aggregate. */
-.docs-stats-tag {
-  display: inline-flex;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.docs-stats-tag:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 /* No room for the counts next to the page setup and Source on a phone. */
 @media (max-width: 767px) {
   .docs-workspace__stats-footer-tag--stat,
