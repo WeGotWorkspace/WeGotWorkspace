@@ -82,19 +82,9 @@ export type ChatMention = {
   displayName: string;
 };
 
-export type ChatLinkPreviewKind = "internal-file" | "internal-docs" | "external";
-
-export type ChatLinkPreview = {
-  url: string;
-  kind: ChatLinkPreviewKind;
-  title?: string;
-  description?: string;
-  siteName?: string;
-  fileId?: string;
-  docsId?: string;
-  /** Optional fixture body for compact Docs previews (no network). */
-  content?: string;
-};
+// One preview shape for every chat surface (chat-ui owns it).
+export type { ChatLinkPreview, ChatLinkPreviewKind } from "@/lib/models/chat-types";
+import type { ChatLinkPreview, ChatLinkPreviewRequest } from "@/lib/models/chat-types";
 
 export type ChatMessage = {
   id: string;
@@ -163,8 +153,15 @@ export type MeetChatOperations = {
       messageId?: string;
       mentions?: ChatMention[];
       attachments?: ChatAttachment[];
+      /** Outside-link previews the sender kept; their ids go up as `previewIds` (#2492). */
+      previews?: ChatLinkPreview[];
     },
   ) => Promise<ChatMessage>;
+  /**
+   * Asks the server for a preview of a pasted outside link (#2492). Absent (mock
+   * tier, guests): pasting a link shows no card.
+   */
+  requestLinkPreview?: ChatLinkPreviewRequest;
   /**
    * Stores one image for a message in this channel (needs the network). The
    * message then attaches the answer with `sendMessage`.

@@ -45,6 +45,7 @@ export function useMeetChatColumnProps({
   onExpandChatPanel,
   onSendThreadReply,
   uploadImage,
+  requestLinkPreview,
   imageDrive,
   onNotice,
   onError,
@@ -66,6 +67,8 @@ export function useMeetChatColumnProps({
   onSendThreadReply?: (parentId: string, payload: ChatSendPayload) => void;
   /** Stores a chat image for a channel; absent: the composer takes text only. */
   uploadImage?: MeetChatOperations["uploadImage"];
+  /** Previews for pasted outside links; absent: pasting a link shows no card. */
+  requestLinkPreview?: MeetChatOperations["requestLinkPreview"];
   /** The viewer's Drive: the image button opens a picker for it instead of the file chooser. */
   imageDrive?: MeetChatOperations["imageDrive"];
   /** Short notices for the person (files that were not images). */
@@ -198,6 +201,7 @@ export function useMeetChatColumnProps({
       typingNames,
       onComposerTyping: onComposerTypingForSelected,
       images,
+      requestLinkPreview,
     },
     sendThreadReply,
     onToggleThreadReaction,

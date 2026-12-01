@@ -1,5 +1,6 @@
 import type {
   ChatAttachment,
+  ChatLinkPreview,
   ChatMention,
   ChatMessage,
   MeetAppBootstrap,
@@ -9,6 +10,7 @@ import type {
   MeetChatOperations,
 } from "@/lib/models/meet-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
+import { requestLinkPreview } from "@/lib/api/wgw/link-previews";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
@@ -126,6 +128,7 @@ function buildOptimisticMessage(
   id: string,
   mentions: ChatMention[],
   attachments: ChatAttachment[],
+  previews: ChatLinkPreview[],
 ): ChatMessage {
   return {
     id,
@@ -136,7 +139,7 @@ function buildOptimisticMessage(
     createdAt: Date.now(),
     reactions: [],
     mentions,
-    previews: [],
+    previews,
     ...(attachments.length ? { attachments } : {}),
     parentId,
     threadId: parentId,
@@ -212,6 +215,7 @@ export function createHybridMeetChatOperations(
     messageId?: string,
     mentions: ChatMention[] = [],
     attachments: ChatAttachment[] = [],
+    previews: ChatLinkPreview[] = [],
   ): Promise<ChatMessage> => {
     // A caller that already echoed its id keeps it; anything that is not a
     // ULID would be rejected by the create call, so mint a fresh one.
@@ -226,7 +230,9 @@ export function createHybridMeetChatOperations(
       id,
       mentions,
       attachments,
+      previews,
     );
+    const previewIds = previews.flatMap((preview) => (preview.id ? [preview.id] : []));
     const queueSend = async (): Promise<ChatMessage> => {
       await upsertChatMessageInCache(username, optimistic, true);
       await bumpParentReplyCount(username, parentId);
@@ -237,6 +243,7 @@ export function createHybridMeetChatOperations(
         parentId,
         ...(mentions.length ? { mentions } : {}),
         ...(attachments.length ? { attachments } : {}),
+        ...(previewIds.length ? { previewIds } : {}),
       });
       notifyMeetChatCacheChanged(username);
       return { ...optimistic, syncState: "pending", sendQueued: true };
@@ -256,6 +263,7 @@ export function createHybridMeetChatOperations(
             ...(attachments.length
               ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
               : {}),
+            ...(previewIds.length ? { previewIds } : {}),
           }),
         ),
       );
@@ -333,7 +341,11 @@ export function createHybridMeetChatOperations(
         opts?.messageId,
         opts?.mentions ?? [],
         opts?.attachments ?? [],
+        opts?.previews ?? [],
       ),
+    // Offline there is no card: the message goes without one (#2492).
+    requestLinkPreview: async (url, signal) =>
+      readBrowserOnline() ? requestLinkPreview(url, signal) : null,
     uploadImage: async (channelId, file, opts) => {
       // DM images go into the real dm- collection: find-or-create it first.
       const restChannelId = await resolveRestChannelId(username, channelId);
