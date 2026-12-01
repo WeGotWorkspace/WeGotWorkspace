@@ -47,6 +47,7 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 - **Hotlink favicons.** Rejected for the same reason: icons go through the same image store.
 - **Inline link only, no card under the message.** Rejected: on 2026-12-01 the user chose the inline link plus the card under the message.
 - **Inline link with icon, title and a visible domain.** Built first, then dropped on 2026-12-01 at Wouter's call: inline is icon and title only. The domain stays in the card under the message (which every previewed link has) and in the URL tooltip.
+- **The site icon in the card's domain line as well.** Built, then dropped on 2026-12-01 at Wouter's call: the icon already sits on the inline link, so the card shows the domain as text only.
 - **A remove button laid over the thumbnail, like the composer's image tray.** Rejected after review in Storybook: on a card it reads as a stain. `DialogCloseButton` has its own column instead.
 - **Re-encode images with GD.** Rejected for v1: GD is missing in Docker and on many shared hosts. Checking magic bytes, serving with `nosniff` and a sandboxing CSP, and never accepting SVG covers the parser-confusion risk.
 - **A separate table for previews per message.** Rejected: `X-WGW-PREVIEWS` next to `X-WGW-MENTIONS` keeps one source of truth, and JMAP `ChatMessage/get` reads it for free. Chat is not on DAV and JMAP has no `set`, so the REST create path is the only writer.
@@ -103,7 +104,7 @@ None — every choice for this work is made. The user chose to download images (
   - The link-preview fetch refuses our own instance's hosts (`BASE_URI`, `APP_URL`, request host) on every hop, compared after URL normalization (lowercase, default port, trailing dot, punycode), with no IP-overlap rule.
   - `LinkPreviewService` covers fetch, parse, token skip, URL cache and issued cache.
   - The service also fetches the site icon (link rel icon, else `/favicon.ico`) with the icon rules in the spec.
-  - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table. Before each write it reads `SUM(bytes)` from the table and evicts the oldest `last_used_at` images until the new one fits under 1 GB.
+  - `LinkPreviewImageStore` checks magic bytes and size and writes to the data disk and the `link_preview_images` table. Before each write, under a cache lock, it reads `SUM(bytes)` from the table and evicts images no message embeds first, then the oldest `last_used_at`, until the new one fits under 1 GB.
   - The image route only accepts a 64-character lowercase hex id and looks it up in the table before building a path.
   - The image endpoint sends the spec headers.
   - `consumeLinkPreview()` in `WgwApiRateLimiters` allows 10 a minute, called from the service like search.
@@ -111,7 +112,7 @@ None — every choice for this work is made. The user chose to download images (
   - The parser detects the charset (header, then meta, then UTF-8) and converts before `DOMDocument`.
   - `SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED` exists and the endpoint answers 404 when it is off.
   - `wgw:link-previews:prune` handles the 180-day rule and is scheduled daily.
-  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, the exempt keys `author` and `design` that are still fetched, our own host written as `Example.com:443` and `example.com.`, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, the 5-minute TTL after a 503 and a 429, the 6-hour TTL after a 404, an image that would push the store over the cap evicts the oldest image first, an image larger than the whole cap is not written and the preview keeps its text, a non-hex image id answers 404 without touching the disk, and an `og:image` URL with a token-like key is not fetched.
+  - Unit tests cover: private, loopback, link-local, metadata, IPv4-mapped IPv6, port 8080, user info, a redirect to a private IP, more than 3 redirects, non-HTML, more than 512 KB, token query keys, SVG and fake-PNG bytes, an image that is too large or too small, stripping control and bidi characters, our own host, a redirect to our own host, an outside host on the same CDN-style IP as us that still gets a card, token keys `access_token` / `id_token` / `api_key` / `apikey` / `X-Amz-Signature` / `state`, a harmless key like `page` that is still fetched, the exempt keys `author` and `design` that are still fetched, our own host written as `Example.com:443` and `example.com.`, a UTF-8 page that declares its charset only in the header, an ISO-8859-1 page with a meta charset, the 5-minute TTL after a 503 and a 429, the 6-hour TTL after a 404, an image that would push the store over the cap evicts the oldest image first, an image larger than the whole cap is not written and the preview keeps its text, a non-hex image id answers 404 without touching the disk, an `og:image` URL with a token-like key is not fetched, a redirect to a token-like URL is refused before that hop, the 10 s budget skips image and icon but keeps the text, each IPv6 form that embeds IPv4 is refused, and unembedded images are evicted before embedded ones.
   - The #701 spec non-goal line is replaced with a pointer to this spec.
 - **Verify with:** `cmd: pnpm test:api-done-gate` (locally `php packages/api/scripts/done-gate.php` when the 900 s timeout hits)
 - **Parallel with:** none
@@ -148,7 +149,7 @@ None — every choice for this work is made. The user chose to download images (
   - The composer paste hook in `chat-ui` asks for the first outside URL, shows up to 3 removable cards, and sends `previewIds`.
   - When offline, on an error, on a 404, or while the preview is still loading at Send, the message sends without it.
   - The client URL tokenizer reads the same test fixture as the server's.
-  - The external `ChatLinkPreview` layout has icon and domain, title, a one-line description, the thumbnail on the right, and `DialogCloseButton` in the composer.
+  - The external `ChatLinkPreview` layout has the domain (no icon), title, a one-line description, the thumbnail on the right, and `DialogCloseButton` in the composer.
   - The card shows the image from `/link-previews/images/{id}` with width and height set, and falls back to text only on an image error.
   - In sent messages, a previewed link renders inline as icon and title, through the markdown pass next to mentions, with a `Tooltip` showing the full URL on hover and focus. The card renders under the message body.
   - The offline store keeps `previews` on pending messages.
@@ -171,7 +172,7 @@ None — every choice for this work is made. The user chose to download images (
     - the reader tab's network log has no request to the outside host;
     - a link to a private IP gives no card;
     - with the admin switch off, no request is made.
-  - A committed live Playwright spec covers the paste, send and second-reader flow, because B and C change the offline store and what a second user sees.
+  - A committed live Playwright spec covers the paste, send and second-reader flow, and the offline case (paste, wait for the card, go offline, send, go back online, the message shows with its card), because B and C change the offline store and what a second user sees.
 - **Verify with:** the [done-checklist](../../skills/developer/done-checklist.md)
 - **Parallel with:** none
 
