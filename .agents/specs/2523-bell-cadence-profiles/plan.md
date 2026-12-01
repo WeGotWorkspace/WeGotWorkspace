@@ -98,7 +98,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **id:** `bell-backpressure`
 - **Skill:** api, security
 - **Inputs:** spec.md section 4; `path: packages/api/app/Http/Controllers/Api/V1/Jmap/JmapEventSourceController.php:117`
-- **Done when:** an install-wide per-minute counter, the factor rule with hysteresis, the factor applied to every announced number and to `retry:`, `load=` in the header, the factor stored for Admin Health, default off (`soft = 0`); measured cost of the counter writes per request on file, database and (when loaded) APCu stores, with sampling 1 in N as the fallback if the write is a visible cost; the per-account cap and the "a 429 is not counted" rule.
+- **Done when:** an install-wide per-minute counter, the factor rule with hysteresis, the factor applied to every announced number and to `retry:`, `load=` in the header, the factor stored for Admin Health, default off (`soft = 0`); measured cost of the counter writes per request on file, database and (when loaded) APCu stores, with sampling 1 in N as the fallback if the write is a visible cost; the per-account cap tests run against the APCu counter (on the file and database stores sampling replaces the cap, spec section 4), and the "a 429 is not counted" rule runs against every store.
 - **Verify with:** `php scripts/done-gate.php`; `vendor/bin/phpunit --filter 'BellBackpressure|JmapEventSource'`
 - **Parallel with:** D (after A and B)
 
