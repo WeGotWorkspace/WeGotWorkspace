@@ -188,4 +188,4 @@ Reuse, do not copy (Wouter: shared by default):
 
 ## Open questions for Wouter (not decided here)
 
-See plan.md, "Open decisions" (Q1 to Q5). Nothing in this spec depends on an answer except the proposed defaults named there.
+See plan.md, "Open decisions" (Q1 to Q5; Q5 is decided, the follow-up choice between the two mentions designs is open). Nothing in this spec depends on an answer except the proposed defaults named there.
