@@ -16247,7 +16247,7 @@ export interface components {
         /** @description What an app password may reach. `all` with no collection is the default and the same as before scopes existed. */
         SettingsAppPasswordScope: {
             /**
-             * @description DAV takes every service but `meet`; Meet Basic takes `all` and `meet`.
+             * @description DAV takes every service but `meet`; Meet Basic takes `all` and `meet`. `caldav` reaches calendars, task lists and notebooks (Notes are VJOURNAL in CalDAV). `all` reaches Contacts, Calendar, Tasks, Notes, Drive and Meet.
              * @enum {string}
              */
             service: "all" | "carddav" | "caldav" | "files" | "meet";

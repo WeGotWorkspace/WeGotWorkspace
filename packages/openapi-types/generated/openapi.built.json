@@ -14248,7 +14248,7 @@
                             "files",
                             "meet"
                         ],
-                        "description": "DAV takes every service but `meet`; Meet Basic takes `all` and `meet`."
+                        "description": "DAV takes every service but `meet`; Meet Basic takes `all` and `meet`. `caldav` reaches calendars, task lists and notebooks (Notes are VJOURNAL in CalDAV). `all` reaches Contacts, Calendar, Tasks, Notes, Drive and Meet."
                     },
                     "collection": {
                         "type": [
