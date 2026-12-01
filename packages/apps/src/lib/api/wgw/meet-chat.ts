@@ -22,6 +22,7 @@ import type {
 } from "@/lib/models/meet-types";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
+import { chatLinkPreviewFromWire, type WgwLinkPreview } from "@/lib/api/wgw/link-previews";
 
 export type { WgwChatChannel, WgwChatMessage };
 
@@ -132,7 +133,8 @@ function epochMsFromUtc(value: string): number {
 }
 
 /**
- * Wire → app message. `previews` stay client-side (internal links resolve locally);
+ * Wire → app message. `previews` holds the outside-link snapshots the server
+ * embedded (#2492); an old server sends none. Internal links resolve locally.
  * `threadId` equals the thread-root `parentId` — the server model is single-level
  * (`RELATED-TO` always points at the thread root).
  */
@@ -154,7 +156,9 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
       id: mention.id,
       displayName: mention.displayName,
     })),
-    previews: [],
+    previews: ((row as { previews?: WgwLinkPreview[] }).previews ?? []).map(
+      chatLinkPreviewFromWire,
+    ),
     ...(row.attachments?.length
       ? { attachments: row.attachments.map(chatAttachmentFromWire) }
       : {}),

@@ -1,10 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
 import { ChatStoryScope } from "@/chat-ui/stories/chat-story-scope";
+import { fn } from "storybook/test";
 import {
+  CHAT_STORY_PREVIEW_BROKEN,
   CHAT_STORY_PREVIEW_DOCS,
   CHAT_STORY_PREVIEW_EXTERNAL,
   CHAT_STORY_PREVIEW_FILE,
+  CHAT_STORY_PREVIEW_LONG,
+  CHAT_STORY_PREVIEW_METHOD,
+  CHAT_STORY_PREVIEW_NO_ICON,
+  CHAT_STORY_PREVIEW_NO_IMAGE,
+  CHAT_STORY_PREVIEW_PHISHING,
 } from "@/chat-ui/stories/chat-stories.fixtures";
 
 const meta = {
@@ -15,7 +22,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Internal cards wrap FilePreview / DocsFilePreview. External cards use fixture OG title, description, and site. Missing is the empty unfurl state.",
+          "Internal cards wrap FilePreview / DocsFilePreview. External cards (#2492) show the site icon and real domain, the title, one line of description and the page image; icon and image come from our own origin. In the composer the card has a remove button.",
       },
     },
   },
@@ -52,9 +59,38 @@ export const External: Story = {
   },
 };
 
-export const Missing: Story = {
-  name: "Missing preview",
-  args: {
-    preview: null,
-  },
+export const ExternalWithImage: Story = {
+  name: "External: icon, domain and image",
+  args: { preview: CHAT_STORY_PREVIEW_METHOD },
+};
+
+export const ExternalInComposer: Story = {
+  name: "External: in the composer (removable)",
+  args: { preview: CHAT_STORY_PREVIEW_METHOD, onRemove: fn() },
+};
+
+export const ExternalNoImage: Story = {
+  name: "External: no image",
+  args: { preview: CHAT_STORY_PREVIEW_NO_IMAGE },
+};
+
+export const ExternalNoIcon: Story = {
+  name: "External: no icon (link glyph)",
+  args: { preview: CHAT_STORY_PREVIEW_NO_ICON },
+};
+
+export const ExternalPruned: Story = {
+  name: "External: icon and image pruned",
+  args: { preview: CHAT_STORY_PREVIEW_BROKEN },
+};
+
+/** The site's own title says "Your Bank"; the domain line shows where the link really goes. */
+export const ExternalPhishingTitle: Story = {
+  name: "External: misleading title, real domain",
+  args: { preview: CHAT_STORY_PREVIEW_PHISHING },
+};
+
+export const ExternalLongText: Story = {
+  name: "External: long title and description",
+  args: { preview: CHAT_STORY_PREVIEW_LONG },
 };
