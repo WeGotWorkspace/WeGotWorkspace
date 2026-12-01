@@ -29,7 +29,8 @@ import { profileForPeerCount } from "@/meet-core/src/meet-video-sender";
  * Shown is a layout fact, never a media fact: a tile registers while it is
  * mounted with playback, whether or not frames arrive. A remote with no
  * registered element, and every remote while the document is hidden, is not
- * shown: its sender pauses video to this viewer (#2464). A remote video in
+ * shown: its sender pauses video to this viewer (#2464). So is an element
+ * scrolled out of view in the stage grid or the filmstrip. A remote video in
  * picture-in-picture counts as one small shown tile, also while hidden.
  *
  * A featured view is kept within the viewer's total: today's bitrate for
@@ -62,10 +63,12 @@ export type MeetViewEntry = {
   update: (size: { w: number; h: number }) => void;
   /** The element holds the document's picture-in-picture video. */
   setPictureInPicture: (on: boolean) => void;
+  /** Whether any of the element is in view; false once it is scrolled away. */
+  setInView: (on: boolean) => void;
   unregister: () => void;
 };
 
-type ElementView = { w: number; h: number; featured: boolean; pip: boolean };
+type ElementView = { w: number; h: number; featured: boolean; pip: boolean; inView: boolean };
 
 type Pending = { kind: "up" | "down" | "forced"; timer: unknown };
 
@@ -153,7 +156,13 @@ export class MeetViewRegistry {
   register(remoteId: string, options: { featured: boolean }): MeetViewEntry {
     const id = this.nextElementId++;
     const state = this.state(remoteId);
-    state.elements.set(id, { w: 0, h: 0, featured: options.featured, pip: false });
+    state.elements.set(id, {
+      w: 0,
+      h: 0,
+      featured: options.featured,
+      pip: false,
+      inView: true,
+    });
     this.changed(remoteId);
     return {
       update: (size) => {
@@ -167,6 +176,12 @@ export class MeetViewRegistry {
         const element = state.elements.get(id);
         if (!element || element.pip === on) return;
         element.pip = on;
+        this.changed(remoteId);
+      },
+      setInView: (on) => {
+        const element = state.elements.get(id);
+        if (!element || element.inView === on) return;
+        element.inView = on;
         this.changed(remoteId);
       },
       unregister: () => {
@@ -246,8 +261,9 @@ export class MeetViewRegistry {
   /**
    * What this viewer shows of the remote: the largest registered element,
    * featured if any is. An element that measures 0 adds no size: the last size
-   * sent stands, or 1 × 1. While the document is hidden only a
-   * picture-in-picture video counts, as one small tile.
+   * sent stands, or 1 × 1. An element scrolled out of view does not count.
+   * While the document is hidden only a picture-in-picture video counts, as
+   * one small tile.
    */
   private shownView(state: RemoteState): MeetDcView {
     const hidden = this.deps.documentHidden?.() === true;
@@ -264,7 +280,7 @@ export class MeetViewRegistry {
         consider(VIEW_HINT_TUNING.pictureInPictureTile);
         continue;
       }
-      if (hidden) continue;
+      if (hidden || !element.inView) continue;
       shown = true;
       featured ||= element.featured;
       consider(element);
