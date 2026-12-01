@@ -185,7 +185,7 @@ All browsers idle: 10 each at 6 s today (10 browsers: 100), 6 each at 10 s propo
 - Peers without a link: a colleague whose WebRTC is blocked, a Team above the 32-peer cap, guests, and a link younger than 30 s.
 - The user's own other devices (see below).
 
-**A source the wake does not cover must not be slower than its own staleness tolerance.** Each live source declares its tolerance (in #2526's contract: `tier0` and `backup`; here only the number matters) and whether a wake reaches this user for it. The bell is one poll for every source, so the rule is on the shared interval:
+**A source the wake does not cover must not be slower than its own staleness tolerance.** Each live source declares its tolerance and wake coverage in the live source contract of `2525-live-architecture` (merged): `toleranceSec`, a cadence class (`interactive`, `ambient`, `lazy`) and `tier0.wake` (`all-ui-writes`, `partial` or `none`); here only the number and the coverage matter, and `partial` or `none` means "not covered". The bell is one poll for every source, so the rule is on the shared interval:
 
 - `interval(slow class) ≤ min(tolerance of every source that is open in this browser and not covered by a wake)`.
 - Until a source is covered, the browser keeps the normal class while that source is open. Proposed tolerances, to be confirmed: DAV and server-originated changes 30 s (worst case is one slow interval, 10 s on `shared`); Drive metadata 15 s; task comments 15 s (today's thread poll); inbox and alerts 30 s.
