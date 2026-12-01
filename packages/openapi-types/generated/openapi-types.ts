@@ -16427,7 +16427,7 @@ export interface components {
         };
         /** @description What an app password may reach: some apps, and whose things. No limit on either is the default and the same as before scopes existed. */
         SettingsAppPasswordScope: {
-            /** @description The apps the password may reach, in suite order. Null means every app, including ones added later. Only a password with null apps signs in to Meet Basic. Calendar, Tasks and Notes are CalDAV collections told apart by their kind; Drive is the files tree. */
+            /** @description The apps the password may reach, in suite order. Null means every app, including ones added later. Only a password with null apps and a null owner signs in to Meet Basic. Calendar, Tasks and Notes are CalDAV collections told apart by their kind; Drive is the files tree. */
             apps: components["schemas"]["SettingsAppPasswordApp"][] | null;
             /** @description Whose things the apps reach: null for everyone's, `personal` for the person's own, or `group-{slug}` for one Team's (the Team collections in the person's home, and the Team's Drive folder). */
             owner: string | null;

@@ -542,7 +542,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->davHttp('bob', $scoped, '/addressbooks/bob/default/')->assertStatus(403);
     }
 
-    public function test_meet_basic_takes_only_a_password_with_no_limit_on_its_apps(): void
+    public function test_meet_basic_takes_only_a_password_with_no_limit_on_apps_or_owner(): void
     {
         $scoped = $this->scopedPassword('bob', 't1');
         $someApps = app(AppPasswordService::class)->create('bob', 'Some', new AppPasswordScope([AppPasswordScope::CONTACTS, AppPasswordScope::DRIVE]))['password'];
@@ -552,7 +552,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertNull($this->meet('bob', $scoped));
         $this->assertNull($this->meet('bob', $someApps));
         $this->assertSame('bob', $this->meet('bob', $everything));
-        $this->assertSame('bob', $this->meet('bob', $teamEverything));
+        $this->assertNull($this->meet('bob', $teamEverything));
     }
 
     public function test_a_scoped_password_does_not_sign_in_to_the_rest_api(): void
