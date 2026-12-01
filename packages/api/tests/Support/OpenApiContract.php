@@ -209,6 +209,7 @@ final class OpenApiContract
             '{versionId}' => '01J6Y6M0R2V9GKJ4W1T8Q3ZBEY',
             '{appPasswordId}' => '1',
             '{challenge}' => str_repeat('0', 64),
+            '{imageId}' => str_repeat('0', 64),
         ];
 
         $path = $openApiPath;

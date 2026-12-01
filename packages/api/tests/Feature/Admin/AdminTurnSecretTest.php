@@ -51,6 +51,7 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
                 'maxVideoProfileRelay',
                 'debugLogging',
                 'forceRelay',
+                'linkPreviewsExternalEnabled',
             ],
             array_keys((array) $response->json('rtc')),
         );
