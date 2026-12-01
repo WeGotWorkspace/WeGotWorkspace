@@ -1755,6 +1755,12 @@
   );
 }
 
+/* Dark mode keeps the high-contrast unread count. */
+:where(:root[data-theme="dark"]) .meet-workspace__unread {
+  background-color: var(--workspace-accent-strong);
+  color: var(--workspace-accent-foreground);
+}
+
 /* A thread under its message in the main chat, indented past the avatar column. */
 .meet-inline-thread {
   @apply flex flex-col gap-1 pb-2;
