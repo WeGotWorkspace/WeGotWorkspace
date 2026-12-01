@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { downscaleImage } from "@/lib/files/image-downscale";
 import type { ChatAttachment, ChatImageUploader } from "@/lib/models/chat-types";
 
 /** The server keeps these; anything else (SVG included) is refused there too. */
@@ -44,8 +45,9 @@ export function chatImageFilesFromTransfer(transfer: DataTransfer | null): File[
 let nextKey = 0;
 
 /**
- * The images waiting in a composer. Each one uploads as soon as it is added,
- * so a send only carries ids; removing one aborts its upload.
+ * The images waiting in a composer. Each one is made fit to send
+ * ({@link downscaleImage}) and uploads as soon as it is added, so a send only
+ * carries ids; removing one aborts its upload.
  */
 export function useChatComposerImages(upload?: ChatImageUploader): ChatComposerImagesState {
   const [images, setImages] = useState<ChatComposerImage[]>([]);
@@ -68,7 +70,12 @@ export function useChatComposerImages(upload?: ChatImageUploader): ChatComposerI
       }
       const controller = new AbortController();
       controllersRef.current.set(key, controller);
-      run(file, { signal: controller.signal })
+      // Sent at screen size, upright and without camera metadata (location included).
+      downscaleImage(file)
+        .then((prepared) => {
+          controller.signal.throwIfAborted();
+          return run(prepared, { signal: controller.signal });
+        })
         .then(
           (attachment) => {
             if (controller.signal.aborted) return;
