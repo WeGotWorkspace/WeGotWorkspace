@@ -7,12 +7,11 @@ namespace Tests\Feature\Chat;
 use App\Models\JmapFileNode;
 use App\Models\Notification;
 use App\Services\Jmap\JmapCapabilities;
-use App\Storage\WgwStorage;
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithChatImages;
 use Tests\Support\InteractsWithFileNodeJmap;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -26,16 +25,11 @@ use Tests\Support\WgwDatabaseTestCase;
 final class ChatImagesTest extends WgwDatabaseTestCase
 {
     use DriveTestFixtures;
+    use InteractsWithChatImages;
     use InteractsWithFileNodeJmap;
-
-    /** 1x1 transparent PNG. */
-    private const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
     /** 1x1 GIF. */
     private const GIF_BASE64 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-
-    /** @var array<string, string> */
-    private array $tokens = [];
 
     protected function setUp(): void
     {
@@ -55,12 +49,12 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayWriteAll' => true]]);
 
-        $image = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'holiday/../beach.png')
+        $image = $this->uploadImage('carol', $channelId, self::pngBytes(), 'holiday/../beach.png')
             ->assertCreated()->json();
 
         $this->assertSame('holiday..beach.png', $image['name']);
         $this->assertSame('image/png', $image['type']);
-        $this->assertSame(strlen(base64_decode(self::PNG_BASE64)), $image['size']);
+        $this->assertSame(strlen(self::pngBytes()), $image['size']);
         $this->assertSame(['nodeId', 'name', 'type', 'size'], array_keys($image));
         $key = 'users/bob/.attachments/'.$channelId.'/'.$image['nodeId'].'.png';
         $this->assertTrue($this->files()->fileExists($key));
@@ -91,7 +85,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
             ->assertStatus(400)->assertJsonPath('code', 'invalidProperties');
 
         // A blob from another account is unknown, even with a valid id.
-        $bobsBlob = $this->uploadBlob('bob', base64_decode(self::PNG_BASE64));
+        $bobsBlob = $this->uploadBlob('bob', self::pngBytes());
         $this->asUser('carol')->postJson($this->imagesPath($channelId), ['blobId' => $bobsBlob])
             ->assertStatus(400)->assertJsonPath('code', 'invalidProperties');
         $this->asUser('bob')->postJson($this->imagesPath($channelId), ['blobId' => 'jb-unknown'])
@@ -105,15 +99,15 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayReadItems' => true]]);
 
-        $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->assertStatus(403);
-        $this->uploadImage('dave', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->assertStatus(404);
-        $this->uploadImage('dave', 'chat-does-not-exist', base64_decode(self::PNG_BASE64), 'a.png')->assertStatus(404);
+        $this->uploadImage('carol', $channelId, self::pngBytes(), 'a.png')->assertStatus(403);
+        $this->uploadImage('dave', $channelId, self::pngBytes(), 'a.png')->assertStatus(404);
+        $this->uploadImage('dave', 'chat-does-not-exist', self::pngBytes(), 'a.png')->assertStatus(404);
     }
 
     public function test_message_with_images_and_empty_body_round_trips_on_rest_and_jmap(): void
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayWriteAll' => true]]);
-        $first = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'one.png')->json();
+        $first = $this->uploadImage('carol', $channelId, self::pngBytes(), 'one.png')->json();
         $second = $this->uploadImage('carol', $channelId, base64_decode(self::GIF_BASE64), 'two.gif')->json();
 
         $id = (string) Str::ulid();
@@ -155,7 +149,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     {
         $channelId = $this->personalChannel('bob');
         $other = $this->personalChannel('bob', [], 'Other');
-        $foreign = $this->uploadImage('bob', $other, base64_decode(self::PNG_BASE64), 'x.png')->json('nodeId');
+        $foreign = $this->uploadImage('bob', $other, self::pngBytes(), 'x.png')->json('nodeId');
 
         $this->asUser('bob')->postJson($this->messagesPath($channelId), ['id' => (string) Str::ulid(), 'body' => ''])
             ->assertStatus(400);
@@ -166,7 +160,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         ])->assertStatus(400)->assertJsonPath('code', 'invalidProperties');
 
         // A regular Drive file is never a chat image, not even the caller's own.
-        $docId = $this->createFileNode('bob', 'notes.png', base64_decode(self::PNG_BASE64));
+        $docId = $this->createFileNode('bob', 'notes.png', self::pngBytes());
         $this->asUser('bob')->postJson($this->messagesPath($channelId), [
             'id' => (string) Str::ulid(), 'body' => 'x', 'attachments' => [['nodeId' => $docId]],
         ])->assertStatus(400)->assertJsonPath('code', 'invalidProperties');
@@ -180,7 +174,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     public function test_readers_of_the_channel_can_fetch_images_and_nobody_else(): void
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayReadItems' => true]]);
-        $nodeId = $this->uploadImage('bob', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->json('nodeId');
+        $nodeId = $this->uploadImage('bob', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
 
         $this->content('bob', $nodeId)->assertOk();
         $this->content('carol', $nodeId)->assertOk();
@@ -197,7 +191,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $dmId = (string) $this->asUser('bob')->postJson('/api/v1/chat/dms', ['principal' => 'carol'])
             ->assertSuccessful()->json('id');
 
-        $image = $this->uploadImage('carol', $dmId, base64_decode(self::PNG_BASE64), 'a.png')->assertCreated()->json();
+        $image = $this->uploadImage('carol', $dmId, self::pngBytes(), 'a.png')->assertCreated()->json();
 
         $this->assertNotNull($this->node($image['nodeId']));
         $this->assertStringStartsWith('users/bob/.attachments/'.$dmId.'/', (string) $this->node($image['nodeId'])->storage_key);
@@ -213,7 +207,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
             'name' => 'Team room', 'kind' => 'channel', 'groupSlug' => 'team',
         ])->assertCreated()->json('id');
 
-        $nodeId = $this->uploadImage('alice', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->assertCreated()->json('nodeId');
+        $nodeId = $this->uploadImage('alice', $channelId, self::pngBytes(), 'a.png')->assertCreated()->json('nodeId');
 
         $this->assertStringStartsWith('groups/team/.attachments/'.$channelId.'/', (string) $this->node($nodeId)?->storage_key);
         $this->content('alice', $nodeId)->assertOk();
@@ -226,7 +220,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         // dave's own folder named after bob's channel: carol can read bob's
         // channel, but not dave's Drive.
         $this->files()->makeDirectory('users/dave/.attachments/'.$channelId);
-        $this->files()->put('users/dave/.attachments/'.$channelId.'/x.png', base64_decode(self::PNG_BASE64));
+        $this->files()->put('users/dave/.attachments/'.$channelId.'/x.png', self::pngBytes());
 
         $this->asUser('carol')->getJson('/api/v1/files/content?path='.rawurlencode('/users/dave/.attachments/'.$channelId.'/x.png'))
             ->assertStatus(404);
@@ -235,10 +229,10 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     public function test_file_node_set_cannot_write_into_chat_image_folders(): void
     {
         $channelId = $this->personalChannel('bob');
-        $nodeId = $this->uploadImage('bob', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->json('nodeId');
+        $nodeId = $this->uploadImage('bob', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
         $folder = JmapFileNode::query()->where('storage_key', 'users/bob/.attachments/'.$channelId)->whereNull('deleted_at')->firstOrFail();
         $root = JmapFileNode::query()->where('storage_key', 'users/bob/.attachments')->whereNull('deleted_at')->firstOrFail();
-        $blobId = $this->uploadBlob('bob', base64_decode(self::PNG_BASE64));
+        $blobId = $this->uploadBlob('bob', self::pngBytes());
 
         $response = $this->fileNodeJmap([
             ['FileNode/set', ['accountId' => 'bob', 'create' => [
@@ -259,8 +253,8 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     public function test_message_delete_removes_its_images(): void
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayWriteAll' => true]]);
-        $kept = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'kept.png')->json('nodeId');
-        $gone = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'gone.png')->json('nodeId');
+        $kept = $this->uploadImage('carol', $channelId, self::pngBytes(), 'kept.png')->json('nodeId');
+        $gone = $this->uploadImage('carol', $channelId, self::pngBytes(), 'gone.png')->json('nodeId');
         $this->postWithImages('carol', $channelId, [$kept]);
         $id = $this->postWithImages('carol', $channelId, [$gone]);
         $goneKey = (string) $this->node($gone)?->storage_key;
@@ -272,7 +266,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
         $this->assertNotNull($this->node($kept));
 
         // An image another live message still shows stays.
-        $shared = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'shared.png')->json('nodeId');
+        $shared = $this->uploadImage('carol', $channelId, self::pngBytes(), 'shared.png')->json('nodeId');
         $this->postWithImages('carol', $channelId, [$shared]);
         $second = $this->postWithImages('carol', $channelId, [$shared]);
         $this->asUser('carol')->deleteJson('/api/v1/chat/messages/'.$second)->assertOk();
@@ -286,7 +280,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     public function test_channel_delete_removes_the_folder_and_a_sharee_dismissal_keeps_it(): void
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayWriteAll' => true]]);
-        $nodeId = $this->uploadImage('carol', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->json('nodeId');
+        $nodeId = $this->uploadImage('carol', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
         $folderKey = 'users/bob/.attachments/'.$channelId;
 
         $this->asUser('carol')->deleteJson('/api/v1/chat/channels/'.$channelId)->assertOk();
@@ -302,7 +296,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     {
         $this->appointTeamAdmin('team', 'bob');
         $channelId = $this->personalChannel('bob');
-        $nodeId = $this->uploadImage('bob', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->json('nodeId');
+        $nodeId = $this->uploadImage('bob', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
 
         $this->asUser('bob')->patchJson('/api/v1/chat/channels/'.$channelId, ['groupSlug' => 'team'])->assertOk();
 
@@ -316,7 +310,7 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     public function test_notification_snippet_counts_photos_when_the_body_is_empty(): void
     {
         $channelId = $this->personalChannel('bob', ['carol' => ['mayWriteAll' => true]]);
-        $one = $this->uploadImage('bob', $channelId, base64_decode(self::PNG_BASE64), 'a.png')->json('nodeId');
+        $one = $this->uploadImage('bob', $channelId, self::pngBytes(), 'a.png')->json('nodeId');
         $two = $this->uploadImage('bob', $channelId, base64_decode(self::GIF_BASE64), 'b.gif')->json('nodeId');
 
         $this->postWithImages('bob', $channelId, [$one]);
@@ -328,55 +322,6 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     }
 
     // ---- helpers ------------------------------------------------------------
-
-    /**
-     * @param  array<string, array<string, bool>|null>  $shareWith
-     */
-    private function personalChannel(string $owner, array $shareWith = [], string $name = 'General'): string
-    {
-        $channelId = (string) $this->asUser($owner)->postJson('/api/v1/chat/channels', [
-            'name' => $name, 'kind' => 'channel',
-        ])->assertCreated()->json('id');
-        if ($shareWith !== []) {
-            $this->asUser($owner)->patchJson('/api/v1/chat/channels/'.$channelId, ['shareWith' => $shareWith])->assertOk();
-        }
-
-        return $channelId;
-    }
-
-    /** @return TestResponse<Response> */
-    private function uploadImage(string $username, string $channelId, string $bytes, ?string $name, string $type = 'application/octet-stream'): TestResponse
-    {
-        $payload = ['blobId' => $this->uploadBlob($username, $bytes, $type)];
-        if ($name !== null) {
-            $payload['name'] = $name;
-        }
-
-        return $this->asUser($username)->postJson($this->imagesPath($channelId), $payload);
-    }
-
-    private function uploadBlob(string $username, string $bytes, string $type = 'application/octet-stream'): string
-    {
-        $blobId = $this->uploadFileNodeBlob($bytes, $username, $this->token($username), $type);
-        $this->assertNotSame('', $blobId);
-
-        return $blobId;
-    }
-
-    /**
-     * @param  list<string>  $nodeIds
-     */
-    private function postWithImages(string $username, string $channelId, array $nodeIds): string
-    {
-        $id = (string) Str::ulid();
-        $this->asUser($username)->postJson($this->messagesPath($channelId), [
-            'id' => $id,
-            'body' => '',
-            'attachments' => array_map(static fn (string $nodeId): array => ['nodeId' => $nodeId], $nodeIds),
-        ])->assertCreated();
-
-        return $id;
-    }
 
     private function createFileNode(string $username, string $name, string $bytes): string
     {
@@ -398,35 +343,5 @@ final class ChatImagesTest extends WgwDatabaseTestCase
     private function content(string $username, string $nodeId): TestResponse
     {
         return $this->asUser($username)->get('/api/v1/files/content?id='.rawurlencode($nodeId));
-    }
-
-    private function node(string $nodeId): ?JmapFileNode
-    {
-        return JmapFileNode::query()->where('node_id', $nodeId)->whereNull('deleted_at')->first();
-    }
-
-    private function files(): Filesystem
-    {
-        return app(WgwStorage::class)->files();
-    }
-
-    private function imagesPath(string $channelId): string
-    {
-        return '/api/v1/chat/channels/'.$channelId.'/images';
-    }
-
-    private function messagesPath(string $channelId): string
-    {
-        return '/api/v1/chat/channels/'.$channelId.'/messages';
-    }
-
-    private function token(string $username): string
-    {
-        return $this->tokens[$username] ??= $this->issueBearerTokenFor($username);
-    }
-
-    private function asUser(string $username): static
-    {
-        return $this->withBearer($this->token($username));
     }
 }
