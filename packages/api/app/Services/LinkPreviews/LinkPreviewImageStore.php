@@ -6,6 +6,8 @@ namespace App\Services\LinkPreviews;
 
 use App\Models\LinkPreviewImage;
 use App\Storage\WgwStorage;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -17,9 +19,13 @@ use Illuminate\Support\Facades\Log;
  * `nosniff` and a sandboxing CSP.
  *
  * The 1 GB cap holds on every write: the total comes from the table, never
- * from memory, and the oldest `last_used_at` images are evicted until the new
- * one fits. A single image larger than the cap, or a failed write, is skipped;
- * the preview keeps its text.
+ * from memory, and images are evicted until the new one fits. Images no sent
+ * message embeds go first (oldest `last_used_at` first), so fetching many
+ * previews never flushes the images in other people's messages while
+ * unembedded ones are left. Sum, eviction and write run under one cache
+ * lock, so concurrent writes cannot overshoot the cap. A single image larger
+ * than the cap, a busy lock or a failed write skips the image; the preview
+ * keeps its text.
  */
 final class LinkPreviewImageStore
 {
@@ -35,6 +41,12 @@ final class LinkPreviewImageStore
 
     /** `wgw:link-previews:prune` deletes images no message used for this long. */
     public const PRUNE_AFTER_DAYS = 180;
+
+    public const WRITE_LOCK = 'link-preview-images:write';
+
+    private const WRITE_LOCK_TTL_SECONDS = 30;
+
+    private const WRITE_LOCK_WAIT_SECONDS = 3;
 
     /** @var array<string, array{min: int, max: int, bytes: int}> */
     private const LIMITS = [
@@ -104,10 +116,46 @@ final class LinkPreviewImageStore
         $existing?->delete();
 
         $size = strlen($bytes);
-        if ($size > $this->capBytes || ! $this->makeRoom($size)) {
+        if ($size > $this->capBytes) {
             Log::warning('link_preview_image_skipped', ['reason' => 'cap', 'bytes' => $size]);
 
             return null;
+        }
+
+        $lock = Cache::lock(self::WRITE_LOCK, self::WRITE_LOCK_TTL_SECONDS);
+        try {
+            $lock->block(self::WRITE_LOCK_WAIT_SECONDS);
+        } catch (LockTimeoutException) {
+            Log::warning('link_preview_image_skipped', ['reason' => 'lock', 'bytes' => $size]);
+
+            return null;
+        }
+        try {
+            if (! $this->write($id, $bytes, $meta)) {
+                return null;
+            }
+        } finally {
+            $lock->release();
+        }
+
+        return ['id' => $id, 'width' => $meta['width'], 'height' => $meta['height']];
+    }
+
+    /**
+     * Runs under the write lock.
+     *
+     * @param  array{mime: string, width: int, height: int}  $meta
+     */
+    private function write(string $id, string $bytes, array $meta): bool
+    {
+        if (LinkPreviewImage::query()->whereKey($id)->exists()) {
+            return true; // another request stored the same bytes while this one waited
+        }
+        $size = strlen($bytes);
+        if (! $this->makeRoom($size)) {
+            Log::warning('link_preview_image_skipped', ['reason' => 'cap', 'bytes' => $size]);
+
+            return false;
         }
 
         try {
@@ -125,10 +173,10 @@ final class LinkPreviewImageStore
             Log::warning('link_preview_image_skipped', ['reason' => 'write', 'error' => $exception->getMessage()]);
             $this->deleteFileQuietly($id);
 
-            return null;
+            return false;
         }
 
-        return ['id' => $id, 'width' => $meta['width'], 'height' => $meta['height']];
+        return true;
     }
 
     public function find(string $id): ?LinkPreviewImage
@@ -151,7 +199,8 @@ final class LinkPreviewImageStore
     }
 
     /**
-     * A sent message embeds these images: they count as used now.
+     * A sent message embeds these images: they count as used now, and as
+     * embedded from now on.
      *
      * @param  list<string>  $ids
      */
@@ -161,7 +210,9 @@ final class LinkPreviewImageStore
         if ($ids === []) {
             return;
         }
-        LinkPreviewImage::query()->whereIn('id', $ids)->update(['last_used_at' => now()]);
+        $now = now();
+        LinkPreviewImage::query()->whereIn('id', $ids)->update(['last_used_at' => $now]);
+        LinkPreviewImage::query()->whereIn('id', $ids)->whereNull('embedded_at')->update(['embedded_at' => $now]);
     }
 
     /**
@@ -184,14 +235,19 @@ final class LinkPreviewImageStore
     }
 
     /**
-     * Evicts the least recently used images until `$size` more bytes fit
-     * under the cap. False when even an empty store could not take them.
+     * Evicts images until `$size` more bytes fit under the cap: never
+     * embedded ones first, then embedded ones, oldest `last_used_at` first
+     * within each. False when even an empty store could not take them.
      */
     private function makeRoom(int $size): bool
     {
         $total = (int) LinkPreviewImage::query()->sum('bytes');
         while ($total + $size > $this->capBytes) {
-            $oldest = LinkPreviewImage::query()->orderBy('last_used_at')->orderBy('id')->first();
+            $oldest = LinkPreviewImage::query()
+                ->orderByRaw('CASE WHEN embedded_at IS NULL THEN 0 ELSE 1 END')
+                ->orderBy('last_used_at')
+                ->orderBy('id')
+                ->first();
             if ($oldest === null) {
                 return false;
             }

@@ -8,6 +8,7 @@ use App\Models\LinkPreviewImage;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\LinkPreviewTestImages;
 use Tests\Support\WgwDatabaseTestCase;
@@ -81,6 +82,80 @@ final class LinkPreviewImageStoreTest extends WgwDatabaseTestCase
         Storage::disk('wgw_data')->assertMissing(LinkPreviewImage::storageKey(hash('sha256', $old)));
         $this->assertNotNull(LinkPreviewImage::query()->find(hash('sha256', $newer)));
         $this->assertLessThanOrEqual($cap, (int) LinkPreviewImage::query()->sum('bytes'));
+    }
+
+    public function test_images_no_message_embeds_are_evicted_before_embedded_ones(): void
+    {
+        $embedded = LinkPreviewTestImages::png(64, 64, 300);
+        $loose = LinkPreviewTestImages::png(65, 65, 300);
+        $incoming = LinkPreviewTestImages::png(66, 66, 300);
+        $store = $this->store(strlen($embedded) + strlen($loose) + 10);
+
+        Carbon::setTestNow('2026-12-01 10:00:00');
+        $store->store($embedded, LinkPreviewImageStore::KIND_IMAGE);
+        $store->touch([hash('sha256', $embedded)]);
+        Carbon::setTestNow('2026-12-01 11:00:00');
+        $store->store($loose, LinkPreviewImageStore::KIND_IMAGE);
+        Carbon::setTestNow('2026-12-01 12:00:00');
+
+        $this->assertNotNull($store->store($incoming, LinkPreviewImageStore::KIND_IMAGE));
+        $this->assertNotNull(LinkPreviewImage::query()->find(hash('sha256', $embedded)), 'the older but embedded image stays');
+        $this->assertNull(LinkPreviewImage::query()->find(hash('sha256', $loose)));
+    }
+
+    public function test_embedded_images_are_evicted_oldest_first_once_no_loose_ones_are_left(): void
+    {
+        $older = LinkPreviewTestImages::png(64, 64, 300);
+        $newer = LinkPreviewTestImages::png(65, 65, 300);
+        $incoming = LinkPreviewTestImages::png(66, 66, 300);
+        $store = $this->store(strlen($older) + strlen($newer) + 10);
+
+        Carbon::setTestNow('2026-12-01 10:00:00');
+        $store->store($older, LinkPreviewImageStore::KIND_IMAGE);
+        Carbon::setTestNow('2026-12-01 11:00:00');
+        $store->store($newer, LinkPreviewImageStore::KIND_IMAGE);
+        $store->touch([hash('sha256', $older)]);
+        $store->touch([hash('sha256', $newer)]);
+        Carbon::setTestNow('2026-12-01 10:30:00');
+        $store->touch([hash('sha256', $older)]);
+        Carbon::setTestNow('2026-12-01 12:00:00');
+
+        $this->assertNotNull($store->store($incoming, LinkPreviewImageStore::KIND_IMAGE));
+        $this->assertNull(LinkPreviewImage::query()->find(hash('sha256', $older)));
+        $this->assertNotNull(LinkPreviewImage::query()->find(hash('sha256', $newer)));
+    }
+
+    public function test_touch_sets_embedded_at_once_and_bumps_last_used_each_time(): void
+    {
+        $png = LinkPreviewTestImages::png(64, 64);
+        $id = hash('sha256', $png);
+        $store = $this->store(10_000);
+        Carbon::setTestNow('2026-12-01 10:00:00');
+        $store->store($png, LinkPreviewImageStore::KIND_IMAGE);
+        $this->assertNull(LinkPreviewImage::query()->findOrFail($id)->embedded_at);
+
+        Carbon::setTestNow('2026-12-01 11:00:00');
+        $store->touch([$id]);
+        Carbon::setTestNow('2026-12-01 12:00:00');
+        $store->touch([$id]);
+
+        $image = LinkPreviewImage::query()->findOrFail($id);
+        $this->assertSame('2026-12-01 11:00:00', $image->embedded_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-01 12:00:00', $image->last_used_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_a_write_waits_for_the_lock_and_skips_the_image_when_it_stays_taken(): void
+    {
+        $png = LinkPreviewTestImages::png(64, 64);
+        $held = Cache::lock(LinkPreviewImageStore::WRITE_LOCK, 30);
+        $this->assertTrue($held->get());
+
+        $this->assertNull($this->store(10_000)->store($png, LinkPreviewImageStore::KIND_IMAGE));
+        $this->assertSame(0, LinkPreviewImage::query()->count());
+        Storage::disk('wgw_data')->assertMissing(LinkPreviewImage::storageKey(hash('sha256', $png)));
+
+        $held->release();
+        $this->assertNotNull($this->store(10_000)->store($png, LinkPreviewImageStore::KIND_IMAGE));
     }
 
     public function test_the_cap_is_read_from_the_table_on_every_write(): void

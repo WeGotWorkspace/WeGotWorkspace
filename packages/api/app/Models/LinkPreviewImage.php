@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $width
  * @property int $height
  * @property Carbon $last_used_at
+ * @property Carbon|null $embedded_at set once a sent message embeds it
  */
 final class LinkPreviewImage extends Model
 {
@@ -39,6 +40,7 @@ final class LinkPreviewImage extends Model
         'width',
         'height',
         'last_used_at',
+        'embedded_at',
     ];
 
     /** @var array<string, string> */
@@ -47,6 +49,7 @@ final class LinkPreviewImage extends Model
         'width' => 'integer',
         'height' => 'integer',
         'last_used_at' => 'datetime',
+        'embedded_at' => 'datetime',
     ];
 
     public static function storageKey(string $id): string
