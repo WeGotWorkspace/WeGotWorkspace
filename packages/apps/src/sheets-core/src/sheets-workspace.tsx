@@ -671,7 +671,7 @@ export function SheetsWorkspace({
                       undo={undo}
                       readOnly={readOnly}
                       onAction={showAction}
-                      onPasteHeader={() => headerOffer.onPasteHeader(activeId)}
+                      onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
