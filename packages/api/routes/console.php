@@ -435,8 +435,10 @@ Artisan::command('wgw:e2e-link-preview {username} {url}', function (DevSeedGuard
         return Command::FAILURE;
     }
 
-    $username = strtolower(trim((string) $this->argument('username')));
-    $url = trim((string) $this->argument('url'));
+    $username = $this->argument('username');
+    $username = strtolower(trim(is_string($username) ? $username : ''));
+    $url = $this->argument('url');
+    $url = trim(is_string($url) ? $url : '');
     $host = (string) parse_url($url, PHP_URL_HOST);
     $preview = [
         'id' => (string) Str::ulid(),
