@@ -25,6 +25,10 @@ export type ChatMessagePatch = components["schemas"]["ChatMessagePatch"];
 export type ChatReaction = components["schemas"]["ChatReaction"];
 export type ChatReactionToggleRequest = components["schemas"]["ChatReactionToggleRequest"];
 export type ChatReadMarkerPut = components["schemas"]["ChatReadMarkerPut"];
+export type LinkPreview = components["schemas"]["LinkPreview"];
+export type LinkPreviewCreate = components["schemas"]["LinkPreviewCreate"];
+export type LinkPreviewIcon = components["schemas"]["LinkPreviewIcon"];
+export type LinkPreviewImage = components["schemas"]["LinkPreviewImage"];
 export type OkResponse = components["schemas"]["OkResponse"];
 
 export type { components, paths };

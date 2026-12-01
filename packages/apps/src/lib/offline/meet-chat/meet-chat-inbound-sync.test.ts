@@ -80,6 +80,7 @@ function wireMessage(id: string, body: string, channelId = "chat-general"): WgwC
     reactions: [],
     mentions: [],
     attachments: [],
+    previews: [],
   };
 }
 

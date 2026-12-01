@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Chat\Conversion;
 
 use App\Models\CalendarObject;
+use App\Services\LinkPreviews\LinkPreviewSnapshot;
 use App\Services\Threads\ThreadEntryJournal;
 use DateTimeImmutable;
 use Sabre\VObject\Component\VJournal;
@@ -31,6 +32,10 @@ use Sabre\VObject\Component\VJournal;
  * - ATTACH;FMTTYPE=…;X-WGW-FILENAME=…;X-WGW-SIZE=…:drive:{nodeId}
  *                   = images in the channel's hidden folder (#2495); chat
  *                   only, never edited, dropped on tombstones
+ * - X-WGW-PREVIEWS  = JSON array of server-issued outside link previews
+ *                   (#2492, contract LinkPreview); written on create, pruned
+ *                   by edits to the URLs still in the body, dropped on
+ *                   tombstones
  *
  * All of these live in the shared ThreadEntryJournal (#2173 chunk A); this
  * class keeps Chat's property order, error wording and read shape.
@@ -42,6 +47,8 @@ final class ChatMessageJournalConverter
     private const LABEL = 'Message';
 
     private const DRIVE_URI = 'drive:';
+
+    private const PREVIEWS = 'X-WGW-PREVIEWS';
 
     private readonly ThreadEntryJournal $journal;
 
@@ -56,7 +63,7 @@ final class ChatMessageJournalConverter
     }
 
     /**
-     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name: string, type: string, size: int}>}  $message
+     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name: string, type: string, size: int}>, previews?: list<array<string, mixed>>}  $message
      */
     public function toIcs(array $message, DateTimeImmutable $createdAt): string
     {
@@ -75,6 +82,7 @@ final class ChatMessageJournalConverter
                 'X-WGW-SIZE' => (string) $attachment['size'],
             ]);
         }
+        $this->setPreviews($journal, $message['previews'] ?? []);
         $journal->SEQUENCE = 0;
 
         return $calendar->serialize();
@@ -89,6 +97,20 @@ final class ChatMessageJournalConverter
     }
 
     /**
+     * Rewrite the embedded link previews; an empty list removes the property.
+     * Never touches SEQUENCE.
+     *
+     * @param  list<array<string, mixed>>  $previews
+     */
+    public function applyPreviews(string $ics, array $previews): string
+    {
+        [$calendar, $journal] = $this->journal->read($ics);
+        $this->setPreviews($journal, $previews);
+
+        return $calendar->serialize();
+    }
+
+    /**
      * Idempotent delete tombstone: body cleared, STATUS:CANCELLED, deletedAt
      * set once. Keeps thread integrity and stays visible in the changes feed.
      * Not an author body edit — SEQUENCE untouched.
@@ -97,10 +119,10 @@ final class ChatMessageJournalConverter
     {
         $tombstoned = $this->journal->applyTombstone($ics, $deletedAt);
         [$calendar, $journal] = $this->journal->read($tombstoned);
-        if (! isset($journal->ATTACH)) {
+        if (! isset($journal->ATTACH) && ! isset($journal->{self::PREVIEWS})) {
             return $tombstoned;
         }
-        unset($journal->ATTACH);
+        unset($journal->ATTACH, $journal->{self::PREVIEWS});
 
         return $calendar->serialize();
     }
@@ -152,6 +174,7 @@ final class ChatMessageJournalConverter
             'reactions' => $this->journal->reactionsOf($journal),
             'mentions' => $this->journal->mentionsOf($journal),
             'attachments' => $tombstoned ? [] : $this->attachmentsOf($journal),
+            'previews' => $tombstoned ? [] : $this->previewsOf($journal),
             'sequence' => $sequence,
         ];
     }
@@ -176,6 +199,30 @@ final class ChatMessageJournalConverter
         }
 
         return $attachments;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $previews
+     */
+    private function setPreviews(VJournal $journal, array $previews): void
+    {
+        unset($journal->{self::PREVIEWS});
+        $previews = LinkPreviewSnapshot::sanitizeList($previews);
+        if ($previews !== []) {
+            $journal->add(self::PREVIEWS, json_encode($previews, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function previewsOf(VJournal $journal): array
+    {
+        if (! isset($journal->{self::PREVIEWS})) {
+            return [];
+        }
+
+        return LinkPreviewSnapshot::sanitizeList(json_decode((string) $journal->{self::PREVIEWS}, true));
     }
 
     public function assertBodySize(string $body): void
