@@ -9,6 +9,7 @@ use App\Http\RateLimiting\WgwApiRateLimiters;
 use App\Models\AppSetting;
 use App\Models\LinkPreviewImage;
 use App\Services\Settings\SettingKeys;
+use App\Support\Net\FetchDeadline;
 use App\Support\Net\HostNormalizer;
 use App\Support\Net\SafeFetchException;
 use App\Support\Net\SafeFetchOptions;
@@ -24,6 +25,11 @@ use Illuminate\Support\Str;
  * plain text plus a local copy of the image and site icon, and issues a
  * preview id that only this user can embed in a message for one hour.
  * Readers never contact the outside site.
+ *
+ * One create spends at most {@see BUDGET_SECONDS} on the outside site, page,
+ * redirects, image and icon together. DNS has no timeout of its own, so the
+ * fetcher checks the budget before every hop. When it runs out after the
+ * page, the preview keeps its text and goes without image or icon.
  *
  * Cache keys:
  * - `link-preview:url:{sha256(normalized url)}`: the fetch result, 6 h for a
@@ -45,6 +51,9 @@ final class LinkPreviewService
     private const PAGE_MAX_BYTES = 512 * 1024;
 
     private const MAX_REDIRECTS = 3;
+
+    /** Shared by the page, its redirects, the image and the icon. */
+    public const BUDGET_SECONDS = 10;
 
     private const TIMEOUT_SECONDS = 6;
 
@@ -95,7 +104,7 @@ final class LinkPreviewService
             throw self::noPreview();
         }
 
-        $snapshot = $this->snapshot($normalized, $ownHosts);
+        $snapshot = $this->snapshot($normalized, $ownHosts, FetchDeadline::in(self::BUDGET_SECONDS));
         if ($snapshot === null) {
             throw self::noPreview();
         }
@@ -163,7 +172,7 @@ final class LinkPreviewService
      * @param  list<string>  $ownHosts
      * @return array<string, mixed>|null
      */
-    private function snapshot(string $normalized, array $ownHosts): ?array
+    private function snapshot(string $normalized, array $ownHosts, FetchDeadline $deadline): ?array
     {
         $key = self::urlKey($normalized);
         $cached = Cache::get($key);
@@ -173,7 +182,7 @@ final class LinkPreviewService
             return is_array($preview) ? $this->withoutPrunedImages($preview) : null;
         }
 
-        [$preview, $ttl] = $this->fetchSnapshot($normalized, $ownHosts);
+        [$preview, $ttl] = $this->fetchSnapshot($normalized, $ownHosts, $deadline);
         Cache::put($key, $preview !== null ? ['preview' => $preview] : ['miss' => true], $ttl);
 
         return $preview;
@@ -183,14 +192,14 @@ final class LinkPreviewService
      * @param  list<string>  $ownHosts
      * @return array{0: array<string, mixed>|null, 1: int} the snapshot (or a miss) and how long to cache it
      */
-    private function fetchSnapshot(string $url, array $ownHosts): array
+    private function fetchSnapshot(string $url, array $ownHosts, FetchDeadline $deadline): array
     {
         try {
-            $response = $this->fetcher->fetch($url, $this->options($ownHosts, self::PAGE_ACCEPT, self::PAGE_MAX_BYTES, true));
+            $response = $this->fetcher->fetch($url, $this->options($ownHosts, self::PAGE_ACCEPT, self::PAGE_MAX_BYTES, true, $deadline));
         } catch (SafeFetchException $exception) {
-            return [null, $exception->reason === SafeFetchException::TRANSPORT
-                ? self::TEMPORARY_MISS_TTL_SECONDS
-                : self::RESULT_TTL_SECONDS];
+            $temporary = in_array($exception->reason, [SafeFetchException::TRANSPORT, SafeFetchException::DEADLINE], true);
+
+            return [null, $temporary ? self::TEMPORARY_MISS_TTL_SECONDS : self::RESULT_TTL_SECONDS];
         }
 
         if ($response->status === 429 || $response->status >= 500) {
@@ -211,12 +220,12 @@ final class LinkPreviewService
         }
         $snapshot['siteName'] = $parsed['siteName'] ?? self::hostOf($response->url);
         $image = $parsed['imageUrl'] !== null
-            ? $this->storeRemoteImage($parsed['imageUrl'], LinkPreviewImageStore::KIND_IMAGE, $ownHosts)
+            ? $this->storeRemoteImage($parsed['imageUrl'], LinkPreviewImageStore::KIND_IMAGE, $ownHosts, $deadline)
             : null;
         if ($image !== null) {
             $snapshot['image'] = $image;
         }
-        $icon = $this->icon($parsed['iconUrls'], $ownHosts);
+        $icon = $this->icon($parsed['iconUrls'], $ownHosts, $deadline);
         if ($icon !== null) {
             $snapshot['icon'] = ['id' => $icon['id']];
         }
@@ -231,11 +240,11 @@ final class LinkPreviewService
      * @param  list<string>  $ownHosts
      * @return array{id: string, width: int, height: int}|null
      */
-    private function icon(array $candidates, array $ownHosts): ?array
+    private function icon(array $candidates, array $ownHosts, FetchDeadline $deadline): ?array
     {
         foreach ($candidates as $candidate) {
             if (LinkPreviewUrls::normalize($candidate) !== null && ! LinkPreviewUrls::hasTokenLikeQueryKey($candidate)) {
-                return $this->storeRemoteImage($candidate, LinkPreviewImageStore::KIND_ICON, $ownHosts);
+                return $this->storeRemoteImage($candidate, LinkPreviewImageStore::KIND_ICON, $ownHosts, $deadline);
             }
         }
 
@@ -246,16 +255,16 @@ final class LinkPreviewService
      * @param  list<string>  $ownHosts
      * @return array{id: string, width: int, height: int}|null
      */
-    private function storeRemoteImage(string $url, string $kind, array $ownHosts): ?array
+    private function storeRemoteImage(string $url, string $kind, array $ownHosts, FetchDeadline $deadline): ?array
     {
-        if (LinkPreviewUrls::hasTokenLikeQueryKey($url)) {
+        if (LinkPreviewUrls::hasTokenLikeQueryKey($url) || ! $deadline->allows(SsrfSafeHttpFetcher::MIN_HOP_SECONDS)) {
             return null;
         }
         $maxBytes = $kind === LinkPreviewImageStore::KIND_ICON
             ? LinkPreviewImageStore::ICON_MAX_BYTES
             : LinkPreviewImageStore::IMAGE_MAX_BYTES;
         try {
-            $response = $this->fetcher->fetch($url, $this->options($ownHosts, self::IMAGE_ACCEPT, $maxBytes, false));
+            $response = $this->fetcher->fetch($url, $this->options($ownHosts, self::IMAGE_ACCEPT, $maxBytes, false, $deadline));
         } catch (SafeFetchException) {
             return null;
         }
@@ -287,7 +296,7 @@ final class LinkPreviewService
     /**
      * @param  list<string>  $ownHosts
      */
-    private function options(array $ownHosts, string $accept, int $maxBytes, bool $truncate): SafeFetchOptions
+    private function options(array $ownHosts, string $accept, int $maxBytes, bool $truncate, FetchDeadline $deadline): SafeFetchOptions
     {
         return new SafeFetchOptions(
             maxBytes: $maxBytes,
@@ -299,6 +308,9 @@ final class LinkPreviewService
             rejectUserInfo: true,
             truncateAtCap: $truncate,
             refuseHost: static fn (string $host): bool => in_array($host, $ownHosts, true),
+            // A redirect can land on a one-time link; that hop is never requested.
+            refuseUrl: static fn (string $url): bool => LinkPreviewUrls::hasTokenLikeQueryKey($url),
+            deadline: $deadline,
         );
     }
 

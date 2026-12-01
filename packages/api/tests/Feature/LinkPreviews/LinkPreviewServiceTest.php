@@ -178,6 +178,113 @@ final class LinkPreviewServiceTest extends WgwDatabaseTestCase
         Http::assertSentCount(4);
     }
 
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function tokenRedirects(): iterable
+    {
+        yield 'token' => ['https://site.test/login?token=abc'];
+        yield 'code' => ['https://site.test/cb?code=abc'];
+        yield 'relative with signature' => ['/f.pdf?X-Amz-Signature=abc'];
+    }
+
+    #[DataProvider('tokenRedirects')]
+    public function test_a_redirect_to_a_token_like_url_is_a_permanent_miss_without_requesting_it(string $location): void
+    {
+        Http::fake([
+            'https://short.test/*' => Http::response('', 302, ['Location' => $location]),
+            '*' => Http::response(self::PAGE, 200, ['Content-Type' => 'text/html']),
+        ]);
+        $key = LinkPreviewService::urlKey((string) LinkPreviewUrls::normalize('https://short.test/a'));
+
+        $this->assertNoPreview(fn () => $this->service()->create('alice', 'https://short.test/a', null));
+
+        Http::assertSentCount(1);
+        $this->travel(5 * 60 + 59)->minutes();
+        $this->assertTrue(Cache::has($key));
+    }
+
+    public function test_a_slow_page_leaves_no_budget_for_image_or_icon_but_keeps_its_text(): void
+    {
+        Http::fake([
+            'https://site.test/a' => function () {
+                $this->travel(LinkPreviewService::BUDGET_SECONDS - 0.5)->seconds();
+
+                return Http::response(
+                    '<head><title>Slow page</title><meta property="og:image" content="https://cdn.test/cover.png"></head>',
+                    200,
+                    ['Content-Type' => 'text/html'],
+                );
+            },
+            '*' => Http::response(LinkPreviewTestImages::png(600, 315), 200),
+        ]);
+
+        $preview = $this->service()->create('alice', 'https://site.test/a', null);
+
+        $this->assertSame('Slow page', $preview['title']);
+        $this->assertArrayNotHasKey('image', $preview);
+        $this->assertArrayNotHasKey('icon', $preview);
+        Http::assertSentCount(1);
+    }
+
+    public function test_later_fetches_get_only_the_time_that_is_left(): void
+    {
+        $timeouts = [];
+        Http::fake(function (Request $request, array $options) use (&$timeouts) {
+            $timeouts[$request->url()] = [$options['timeout'], $options['connect_timeout']];
+            if ($request->url() === 'https://site.test/a') {
+                $this->travel(8)->seconds();
+
+                return Http::response(
+                    '<head><title>T</title><meta property="og:image" content="https://cdn.test/cover.png"></head>',
+                    200,
+                    ['Content-Type' => 'text/html'],
+                );
+            }
+
+            return Http::response(LinkPreviewTestImages::png(600, 315), 200);
+        });
+
+        $preview = $this->service()->create('alice', 'https://site.test/a', null);
+
+        $this->assertArrayHasKey('image', $preview);
+        $this->assertEqualsWithDelta(6.0, $timeouts['https://site.test/a'][0], 0.01);
+        $this->assertEqualsWithDelta(3.0, $timeouts['https://site.test/a'][1], 0.01);
+        $this->assertEqualsWithDelta(2.0, $timeouts['https://cdn.test/cover.png'][0], 0.01);
+        $this->assertEqualsWithDelta(2.0, $timeouts['https://cdn.test/cover.png'][1], 0.01);
+        $this->assertEqualsWithDelta(2.0, $timeouts['https://site.test/favicon.ico'][0], 0.01);
+    }
+
+    public function test_slow_dns_on_a_redirect_chain_stops_at_the_budget(): void
+    {
+        $this->app->instance(HostIpResolver::class, new class(fn (int $seconds) => $this->travel($seconds)->seconds()) extends HostIpResolver
+        {
+            /** @param  \Closure(int): mixed  $burn */
+            public function __construct(private readonly \Closure $burn) {}
+
+            public function resolve(string $host): array
+            {
+                ($this->burn)(4);
+
+                return ['93.184.216.34'];
+            }
+        });
+        Http::fake([
+            'https://short.test/a' => Http::response('', 302, ['Location' => 'https://site.test/1']),
+            'https://site.test/1' => Http::response('', 302, ['Location' => 'https://site.test/2']),
+            '*' => Http::response(self::PAGE, 200, ['Content-Type' => 'text/html']),
+        ]);
+        $key = LinkPreviewService::urlKey((string) LinkPreviewUrls::normalize('https://short.test/a'));
+
+        $this->assertNoPreview(fn () => $this->service()->create('alice', 'https://short.test/a', null));
+
+        // Two lookups leave 2 s; the third spends them, so its request never starts.
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn (Request $request): bool => $request->url() === 'https://site.test/2');
+        $this->travel(6)->minutes();
+        $this->assertFalse(Cache::has($key), 'a spent budget is a temporary miss');
+    }
+
     public function test_more_than_three_redirects_is_refused(): void
     {
         Http::fake([

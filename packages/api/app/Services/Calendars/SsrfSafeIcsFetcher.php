@@ -113,6 +113,7 @@ final class SsrfSafeIcsFetcher
             SafeFetchException::UNRESOLVABLE => new ApiHttpException(400, 'Could not resolve the calendar feed host.', 'bad_request'),
             SafeFetchException::NOT_PUBLIC,
             SafeFetchException::REFUSED_HOST,
+            SafeFetchException::REFUSED_URL,
             SafeFetchException::PORT,
             SafeFetchException::USER_INFO => new ApiHttpException(400, 'This URL is not allowed.', 'bad_request'),
             SafeFetchException::REDIRECT_WITHOUT_LOCATION => new ApiHttpException(400, 'The calendar feed redirected without a Location header.', 'bad_request'),
@@ -122,7 +123,8 @@ final class SsrfSafeIcsFetcher
                 'iCalendar payload exceeds the maximum allowed size of '.VObjectPayloadGuard::MAX_ICS_BYTES.' bytes.',
                 'payload_too_large',
             ),
-            SafeFetchException::TRANSPORT => new ApiHttpException(400, 'Could not fetch the calendar feed.', 'bad_request'),
+            SafeFetchException::TRANSPORT,
+            SafeFetchException::DEADLINE => new ApiHttpException(400, 'Could not fetch the calendar feed.', 'bad_request'),
             default => new ApiHttpException(400, 'url is not a valid calendar feed URL.', 'bad_request'),
         };
     }

@@ -27,6 +27,11 @@ final class SafeFetchException extends RuntimeException
 
     public const REFUSED_HOST = 'refused_host';
 
+    public const REFUSED_URL = 'refused_url';
+
+    /** The caller's shared time budget ran out before the next hop. */
+    public const DEADLINE = 'deadline';
+
     public const REDIRECT_WITHOUT_LOCATION = 'redirect_without_location';
 
     public const TOO_MANY_REDIRECTS = 'too_many_redirects';
@@ -51,6 +56,7 @@ final class SafeFetchException extends RuntimeException
             self::USER_INFO,
             self::NOT_PUBLIC,
             self::REFUSED_HOST,
+            self::REFUSED_URL,
         ], true);
     }
 }

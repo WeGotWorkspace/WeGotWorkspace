@@ -24,6 +24,9 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class SsrfSafeHttpFetcher
 {
+    /** A hop never starts with less of the caller's deadline left than this. */
+    public const MIN_HOP_SECONDS = 1.0;
+
     public function __construct(private readonly HostIpResolver $resolver) {}
 
     /**
@@ -34,9 +37,11 @@ final class SsrfSafeHttpFetcher
      */
     public function fetch(string $url, SafeFetchOptions $options): SafeFetchResponse
     {
+        $this->assertTimeLeft($options);
         $safe = $this->assertSafeUrl($url, $options);
 
         for ($hop = 0; $hop <= $options->maxRedirects; $hop++) {
+            $this->assertTimeLeft($options);
             $response = $this->request($safe['url'], $safe['ips'], $options);
             if ($response->status < 300 || $response->status >= 400 || $response->status === 304) {
                 return $response;
@@ -49,6 +54,7 @@ final class SsrfSafeHttpFetcher
             if ($options->rewriteLocation !== null) {
                 $location = ($options->rewriteLocation)($location);
             }
+            $this->assertTimeLeft($options);
             $safe = $this->assertSafeUrl($this->absoluteUrl($safe['url'], $location), $options);
         }
 
@@ -98,6 +104,9 @@ final class SsrfSafeHttpFetcher
             if ($options->refuseHost !== null && ($options->refuseHost)($normalized)) {
                 throw new SafeFetchException(SafeFetchException::REFUSED_HOST);
             }
+            if ($options->refuseUrl !== null && ($options->refuseUrl)($url)) {
+                throw new SafeFetchException(SafeFetchException::REFUSED_URL);
+            }
         }
 
         $ips = $this->resolver->resolve($host);
@@ -124,11 +133,19 @@ final class SsrfSafeHttpFetcher
      */
     public function requestOptions(string $host, int $port, string $connectIp, SafeFetchOptions $options): array
     {
+        $timeout = (float) $options->timeoutSeconds;
+        $connectTimeout = (float) $options->connectTimeoutSeconds;
+        if ($options->deadline !== null) {
+            $left = $options->deadline->remaining();
+            $timeout = min($timeout, $left);
+            $connectTimeout = min($connectTimeout, $left);
+        }
+
         return [
             'allow_redirects' => false,
             'cookies' => false,
-            'timeout' => $options->timeoutSeconds,
-            'connect_timeout' => $options->connectTimeoutSeconds,
+            'timeout' => $timeout,
+            'connect_timeout' => $connectTimeout,
             'proxy' => '',
             'sink' => new CappedSinkStream(
                 Utils::streamFor(Utils::tryFopen('php://temp', 'w+')),
@@ -140,6 +157,16 @@ final class SsrfSafeHttpFetcher
                 CURLOPT_NOPROXY => '*',
             ],
         ];
+    }
+
+    /**
+     * @throws SafeFetchException
+     */
+    private function assertTimeLeft(SafeFetchOptions $options): void
+    {
+        if ($options->deadline !== null && ! $options->deadline->allows(self::MIN_HOP_SECONDS)) {
+            throw new SafeFetchException(SafeFetchException::DEADLINE);
+        }
     }
 
     /**
