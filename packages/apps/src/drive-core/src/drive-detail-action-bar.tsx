@@ -30,7 +30,12 @@ export function DriveDetailActionBar({ actions }: DriveDetailActionBarProps) {
         }))}
         contentClassName="min-w-[11rem] p-1.5"
         trigger={
-          <IconButton label="More actions" icon={<EllipsisVertical />} size="md" variant="outline" />
+          <IconButton
+            label="More actions"
+            icon={<EllipsisVertical />}
+            size="md"
+            variant="outline"
+          />
         }
       />
     </div>
