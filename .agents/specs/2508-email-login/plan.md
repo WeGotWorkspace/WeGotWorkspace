@@ -31,19 +31,19 @@ Considered: adding an `email` column on `users` and a second login table — rej
 
 ## Affected packages
 - packages/api
-- packages/apps (sign-in label, duplicate-email message)
+- packages/apps (sign-in label, duplicate-email message, email field hint, admin duplicate-email warning)
 
 ## Dependencies
 1. Chunk A (unique email) before chunk B (sign in with email). B relies on a single-valued email lookup.
 
 ## Open decisions
-- [ ] Chunk A: what an admin sees and does when duplicate emails block the unique index (admin warning listing them, email sign-in works for unique addresses only, a console command re-checks and adds the index). Product decision — confirm before chunk A starts.
+- [ ] Chunk A: what an admin sees and does when duplicate emails (or a failed index creation) leave the unique index off. Proposed: an admin warning lists the duplicates; email sign-in works for unique addresses only (an ambiguous match fails closed); `wgw:email:enforce-unique` (in `routes/console.php`) re-checks and adds the index; the app learns the index is missing by schema introspection (`Schema::hasIndex`), the same source for the warning and the command. Product decision, not yet confirmed by the product lead. Chunk A does not start until this box is ticked.
 
 ## Invariants
 - Signing in with a username keeps working on every path. A wrong change breaks DAV, web, JMAP, Meet and MCP sign-in for everyone. Proof: `path: packages/api/tests/Feature/Auth/LoginBehaviorTest.php`
 - Rate limiting still stops repeated wrong tries when the typed identifier alternates between username and email. A wrong change lets an attacker double their tries. Proof: `path: packages/api/tests/Feature/Auth/EmailLoginRateLimitTest.php` assertion `alternating_identifiers_share_one_limit`
 - A duplicate or ambiguous email never signs anyone in. A wrong change signs in the wrong account. Proof: `path: packages/api/tests/Feature/Auth/EmailLoginTest.php` assertion `ambiguous_email_is_rejected`
-- Upgrading an instance with duplicate emails does not halt. A wrong change stops the ZIP updater or Docker start on existing data. Proof: `path: packages/api/tests/Feature/Auth/EmailUniqueMigrationTest.php` assertion `duplicates_leave_index_off_and_do_not_throw`. The merge-blocking upgrade e2e job in CI covers the real upgrade.
+- Upgrading an instance with duplicate emails does not halt. A wrong change stops the ZIP updater or Docker start on existing data. Proof: `path: packages/api/tests/Feature/Auth/EmailUniqueMigrationTest.php` assertion `duplicates_and_index_failure_leave_index_off_and_do_not_throw`. The merge-blocking upgrade e2e job in CI covers the real upgrade.
 - After chunk A, main still works without chunk B: sign-in by username only, email just unique. Proof: `cmd: cd packages/api && php artisan test tests/Feature/Auth tests/Feature/Admin tests/Feature/Settings`
 - DAV clients that sign in with an email still get the `principals/<username>` principal. A wrong change gives them an unknown principal URL. Proof: `path: packages/api/tests/Feature/Dav/EmailLoginDavTest.php` assertion `principal_is_username`
 
@@ -52,14 +52,14 @@ Considered: adding an `email` column on `users` and a second login table — rej
 ### Chunk A: Unique email
 - **Skill:** api, security
 - **Inputs:** email has no uniqueness today — `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:123`; no unique index — `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`
-- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration checks `lower(trim(email))` for duplicates before writing, then normalizes and adds the unique index in one transaction, or, when duplicates exist, writes nothing, never throws, logs them, and an admin warning lists them; a console command re-checks and adds the index; OpenAPI describes the 400 response; a short hint on the email field says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default and both migration outcomes
+- **Done when:** one normalizer (trim, lowercase, empty to `NULL`) is used by admin update, self-service profile and the installer seeder; admin create, admin update and profile reject an address in use with 400 `bad_request` and a clear message; the installer default `<username>@localhost` is skipped when taken; the migration normalizes every row (`lower(trim)`, `''` to `NULL`), then tries to add `uniq_principals_email`; duplicates or a failed index creation never throw and leave the index off with a log line; the open decision above defines the admin warning and the command; OpenAPI describes the 400 response; a short hint on the email field (UI in `packages/apps`) says sign-in by email follows the new address; feature tests cover create, update, profile, case variants, empty email, the `@localhost` default and both migration outcomes
 - **Verify with:** `cd packages/api && composer done-gate` (or CI shards) and `gh issue view 2508` AC via verify-issue
 - **Parallel with:** none
 
 ### Chunk B: Sign in with email
 - **Skill:** api, security, apps-ui
 - **Inputs:** every path takes a typed username and limits before checking — `path: packages/api/app/Dav/Auth/SabrePdoBasicAndCookieAuth.php:37`, `path: packages/api/app/Services/Auth/AuthTokenService.php:47`, `path: packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php:54`, `path: packages/api/app/Services/Meet/MeetRequestAuth.php:72`, `path: packages/api/app/Services/Auth/PasswordRecoveryService.php:116`
-- **Done when:** one resolver turns username or email into a username (miss, disabled and ambiguous all behave like a wrong password) and replaces the lookup in `PasswordRecoveryService`; DAV basic auth, token sign-in, MCP OAuth sign-in, Meet request auth and password recovery all use it, and on the four sign-in paths it runs before the rate limiter; the limiter keys on the resolved username, or on `id:<identifier>` plus IP when nothing resolves; app passwords and two-factor key on the resolved username; DAV principal is `principals/<username>`; the `username` request field accepts an email, max 254, and the OpenAPI description says so; the sign-in field says "Username or email"; tests cover each path, alternating identifiers, an unknown email, disabled users, ambiguous matches and recovery
+- **Done when:** one resolver turns username or email into a username (miss, disabled and ambiguous all behave like a wrong password) and replaces the lookup in `PasswordRecoveryService` (recovery keeps its deferred, unlimited lookup; see spec edge cases); it queries with `limit 2` so an ambiguous match is seen; DAV basic auth, token sign-in, MCP OAuth sign-in, Meet request auth and password recovery all use it, and on the four sign-in paths it runs before the rate limiter; the limiter keys on the resolved username, or on `id:<identifier>` plus IP when nothing resolves; app passwords and two-factor key on the resolved username; DAV principal is `principals/<username>`; the `username` request field accepts an email, max 254, and the OpenAPI description says so; the sign-in field says "Username or email"; tests cover each path, alternating identifiers, an unknown email, disabled users, ambiguous matches and recovery
 - **Verify with:** `cd packages/api && composer done-gate`; apps: `pnpm --dir packages/apps exec vitest run` for the sign-in form; own browser e2e of web sign-in; DAV sign-in check with a real client
 - **Parallel with:** none (needs chunk A)
 
