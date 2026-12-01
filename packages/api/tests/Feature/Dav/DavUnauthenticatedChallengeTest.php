@@ -143,8 +143,7 @@ final class DavUnauthenticatedChallengeTest extends WgwDatabaseTestCase
         $anonymous->assertStatus(401);
         $this->assertStringStartsWith('Basic', (string) $anonymous->headers->get('WWW-Authenticate'));
 
-        $root = $this->dav('PROPFIND', '/', username: 'alice');
-        $root->assertStatus(207);
+        $this->dav('PROPFIND', '/', username: 'alice')->assertStatus(207);
         $this->dav('PROPFIND', '/principals/alice/', username: 'alice')->assertStatus(207);
         $this->dav('PROPFIND', '/calendars/alice/', username: 'alice')->assertStatus(207);
         $this->dav('PROPFIND', '/addressbooks/alice/', username: 'alice')->assertStatus(207);
