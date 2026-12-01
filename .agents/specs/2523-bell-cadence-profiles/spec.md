@@ -103,7 +103,7 @@ One profile name picks both the governor numbers and the bell numbers: `WGW_TRAF
 Where the values come from:
 
 - `shared` is today's behaviour, measured above (20 / 10 / 2, median 1.5 s, worst 2.9 s active; 3.1 s and 5.1 s idle). A zip install changes nothing.
-- `standard` active 2000 is the measured 2 s row: 29.5 a minute, median 1.17 s, worst 1.73 s, which uses a quarter of the governor's 120. Idle 4 s, hidden 20 s and mesh 3.5 s keep today's ratios (idle ×2 of active, hidden ×10, mesh ×5/3 rounded to 0.5 s); their rates are arithmetic, not measured.
+- `standard` active 2000 is the measured 2 s row: 29.5 a minute, median 1.17 s, worst 1.73 s, which uses a quarter of the governor's 120. Idle 4 s, hidden 20 s and mesh 3.5 s keep today's ratios (idle ×2 of active, hidden ×10, mesh ×5/3 rounded up to the next 0.5 s); their rates are arithmetic, not measured.
 - `own` is a guess extrapolated from those rows (1 s: 60 a minute). The code allows it (floor 500 ms). It is **provisional until measured** in chunk E on a real own-server stack and may be dropped to `standard` values.
 - `off` announces nothing: a client keeps its built-in numbers (the `shared` row) and the route limits stay at today's constants. It is the "no cadence control" setting, not "no bell". Governor numbers are `off` as today.
 - Route limits are derived, not typed: `browser = 60 000 / active + 60 000 / wake + 10` (regular reconnects, plus the most early reconnects the wake gap allows, plus margin; for `shared` that is 20 + 30 + 10 = 60, today's number); `account = 5 × browser` (about five busy browsers, as today).
@@ -127,7 +127,7 @@ Rules every profile obeys (server checks them when it builds the cadence, and cl
 
 - A new module `lib/jmap-client/push/bell-cadence.ts` parses and clamps the header; the transport calls it on every good push answer and updates its timing (`retryMs`, idle, hidden, mesh, wake gap) from it. Apps and the hub need no change: they only see the interval of the leader tab's transport.
 - The mesh factor (`meshLinkedFactor`) becomes the announced absolute `mesh` number; `MeshRetryInterval` keeps its 30 s hold and its "lose the link at once" rule.
-- **Clamp (client, does not trust the server):** each number into `[1000, 600 000]`, then `active ≤ idle ≤ hidden`, `mesh ≥ active`, `wake ≥ 1000`. Header trusted only from a `200 text/event-stream` answer to this origin's push request; never from an error, a cached answer (`Cache-Control: no-store` stays) or another origin. A forged or broken low number therefore costs at most 60 requests a minute from one browser, which is today's route limit for `shared`; a high number only makes updates slower.
+- **Clamp (client, does not trust the server):** each number into `[1000, 600 000]`, then `active ≤ idle ≤ hidden`, `mesh ≥ active`, `wake ≥ 1000`. Header trusted only from a `200 text/event-stream` answer to this origin's push request; never from an error, a cached answer (`Cache-Control: no-store` stays) or another origin. The client clamp alone allows up to 120 doorbell requests a minute from one browser (60 regular at the 1000 ms floor plus 60 early reconnects at the 1000 ms wake floor). The hard stop is the server's route limit for the install's profile (60 a minute on `shared`, 70 on `standard`, 130 on `own`): past it the browser gets a 429 and backs off. A forged or broken low number therefore costs at most that limit before the 429; an honoured cadence never reaches it; a high number only makes updates slower.
 - First visit: built-in numbers until the first answer (one round). Nothing is persisted between visits.
 
 ### 4. Backpressure
@@ -155,7 +155,7 @@ Requests that still run while push is healthy: thread refresh 15 s while visible
 ## Security
 
 - The cadence header carries only configuration numbers; no user data, no secrets.
-- A hostile page cannot lower the cadence: it cannot change a server answer. The risk is a forged or misconfigured answer (broken proxy, a bad env value). Both ends clamp: the server floors at 1000 ms and applies the governor-share rule; the client floors again at 1000 ms and trusts only a same-origin `200 text/event-stream` answer. The worst case is the route limit of the `shared` profile.
+- A hostile page cannot lower the cadence: it cannot change a server answer. The risk is a forged or misconfigured answer (broken proxy, a bad env value). Both ends clamp: the server floors at 1000 ms and applies the governor-share rule; the client floors again at 1000 ms and trusts only a same-origin `200 text/event-stream` answer. The server's route limit for the profile, not the client clamp, is the hard stop (the client clamp alone allows 120 a minute).
 - A caller can mint browser ids; the per-account cap (5 × browser) still bounds the total, as today. The `none` bucket for a missing id stays.
 - Backpressure counter keys hold no user or browser identifier (one integer per minute).
 - The route limit stays the enforcement; the announced cadence is a courtesy that keeps honest browsers under it.
@@ -165,11 +165,11 @@ Requests that still run while push is healthy: thread refresh 15 s while visible
 - Old client, new server: follows `retry:` (including backpressure), keeps its idle/hidden/mesh numbers. Tested.
 - New client, old server: built-in numbers. Tested.
 - Mixed fleet behind backpressure: only the new clients scale idle and hidden; old ones scale active only. The factor estimate uses the observed rate, so it still converges.
-- A browser whose leader tab changes keeps the last announced numbers (module state of the new leader starts from built-ins and is corrected by its first answer).
+- A browser whose leader tab changes starts from the built-in numbers and is corrected by its first answer (module state is per tab; nothing is shared between tabs).
 - Failure back-off still doubles from `retry` (the announced active value, so it grows with backpressure), capped at 60 s.
 - A header that arrives with `active` above `idle` or an unknown `v`: clamped or ignored as described; the transport never throws on it.
 - `own` with `retry` below 1000 set by an old env value: clamped to 1000 (a change from the old 500 floor; documented).
-- `WGW_JMAP_PUSH_RETRY_MS=5000` on a `shared` install: active 5000, idle stays 6000, hidden 30 000, mesh derived (8500, active × 5/3 rounded to 0.5 s) unless overridden; the governor-share rule passes (12 ≤ 20).
+- `WGW_JMAP_PUSH_RETRY_MS=5000` on a `shared` install: active 5000, idle stays 6000, hidden 30 000, mesh derived (8500, active × 5/3 rounded up to the next 0.5 s) unless overridden; the governor-share rule passes (12 ≤ 20).
 
 ## Product questions (not decided here; for Wouter)
 

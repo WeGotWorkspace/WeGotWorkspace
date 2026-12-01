@@ -8,7 +8,7 @@ The server announces the whole doorbell cadence (active, idle, hidden, mesh, wak
 
 ## Budget
 
-Draws from the per-browser request budget of Epic #2284 and the governor's background bucket: the bell is 20 of `shared`'s 30 background tokens, and the spec keeps at least a third of the bucket free for other background reads. Displaces nothing on `shared`; on `standard` and `own` it spends more requests (30 and 60 a minute active) in exchange for live updates about a third and two thirds sooner (median 1.2 s at 2 s, against 1.5 s today; `own` is a guess). Server cost per request stays one cheap push read (about 20 ms with every type, `docs/realtime-capacity.md`); the backpressure counter adds one cache write per request, measured in chunk C.
+Draws from the per-browser request budget of Epic #2284 and the governor's background bucket: the bell is 20 of `shared`'s 30 background tokens, and the spec keeps at least a third of the bucket free for other background reads. Displaces nothing on `shared`; on `standard` and `own` it spends more requests (30 and 60 a minute active) in exchange for live updates about a quarter sooner on `standard` (measured median 1.17 s at 2 s, against 1.53 s today) and a guess for `own`. Server cost per request stays one cheap push read (about 20 ms with every type, `docs/realtime-capacity.md`); the backpressure counter adds one cache write per request, measured in chunk C.
 
 ## Non-goals
 
@@ -62,7 +62,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 ## Invariants
 
 - A `shared` install behaves exactly as today after every chunk: 20 / 10 / 2 requests a minute, 60 / 300 route limits. A wrong change makes zip installs poll faster and trips the host's per-IP firewall. Proof: `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("shared profile equals today's numbers") and `cmd: pnpm --dir packages/apps exec vitest run src/lib/jmap-client/push`.
-- A server `retry:` or header can never make one browser exceed 60 doorbell requests a minute, whatever the profile or override. A wrong change lets a bad env value flood the host. Proof: `path: packages/apps/src/lib/jmap-client/push/bell-cadence.test.ts` ("clamps to the floor") and `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("clamps an override below the floor").
+- An honoured cadence never exceeds the profile's browser route limit, and the client clamp never lets a regular or wake interval go below 1000 ms. A wrong change lets a bad env value or a forged answer flood the host before the route limit answers 429. Proof: `path: packages/apps/src/lib/jmap-client/push/bell-cadence.test.ts` ("clamps to the floor") and `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("clamps an override below the floor", "route limit covers the honoured rate plus wake headroom").
 - The bell's steady active rate stays under two thirds of the governor's background budget and its idle rate under one third, when the budget is not 0. A wrong change starves other background reads behind the bell. Proof: `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("keeps a third of the bucket free").
 - An old client against a new server and a new client against an old server both work. A wrong change breaks upgrades in either order. Proof: `path: packages/apps/src/lib/jmap-client/push/event-source-transport.test.ts` ("no cadence header keeps the built-in numbers") and `path: packages/api/tests/Feature/Jmap/JmapEventSourceCadenceTest.php` ("retry: still carries the active value").
 - Backpressure never answers 429 and never leaves push "healthy" false. A wrong change wakes every app backup poll under load. Proof: `path: packages/apps/src/lib/jmap-client/push/event-source-transport.test.ts` ("a raised retry keeps push connected") and the feature test in chunk C.
@@ -78,7 +78,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **id:** `bell-cadence-announce`
 - **Skill:** api, security
 - **Inputs:** profile table and rules — spec.md sections 1 and 2; `path: packages/api/app/Support/TrafficBudget.php:17`; `path: packages/api/config/wgw.php:61`
-- **Done when:** `BellCadence` (profile + overrides + clamp + governor-share rule, `own` added to `TrafficBudget` profiles) builds the cadence; the push controller sets `retry:` and `X-WGW-Bell-Cadence`; `WGW_JMAP_PUSH_RETRY_MS` still wins for `active`; `shared` output equals today's numbers; OpenAPI documents the header; env vars are in `config/wgw.php`.
+- **Done when:** `BellCadence` (profile + overrides + clamp + governor-share rule, `own` added to `TrafficBudget` profiles) builds the cadence; the push controller sets `retry:` and `X-WGW-Bell-Cadence`; `WGW_JMAP_PUSH_RETRY_MS` still wins for `active` (so `jmap_push.retry_ms` in `config/wgw.php` defaults to null, not 3000, to tell unset from set); `shared` output equals today's numbers; OpenAPI documents the header; env vars are in `config/wgw.php`.
 - **Verify with:** `php scripts/done-gate.php`; `vendor/bin/phpunit --filter 'BellCadence|JmapEventSource'`
 - **Parallel with:** B
 
