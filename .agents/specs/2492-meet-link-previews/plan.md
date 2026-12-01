@@ -46,7 +46,8 @@ When someone pastes an outside link in Meet chat, the server fetches the page on
 - **Hotlink `og:image`.** Rejected: it works as a tracking pixel. The user decided on 2026-11-30 to download images.
 - **Hotlink favicons.** Rejected for the same reason: icons go through the same image store.
 - **Inline link only, no card under the message.** Rejected: on 2026-12-01 the user chose the inline link plus the card under the message.
-- **Inline link with the title only, with the domain shown only in a tooltip.** Rejected: touch devices have no hover, and the outside site chooses the title, so a phishing title would hide where the link goes. The domain stays visible.
+- **Inline link with icon, title and a visible domain.** Built first, then dropped on 2026-12-01 at Wouter's call: inline is icon and title only. The domain stays in the card under the message (which every previewed link has) and in the URL tooltip.
+- **A remove button laid over the thumbnail, like the composer's image tray.** Rejected after review in Storybook: on a card it reads as a stain. `DialogCloseButton` has its own column instead.
 - **Re-encode images with GD.** Rejected for v1: GD is missing in Docker and on many shared hosts. Checking magic bytes, serving with `nosniff` and a sandboxing CSP, and never accepting SVG covers the parser-confusion risk.
 - **A separate table for previews per message.** Rejected: `X-WGW-PREVIEWS` next to `X-WGW-MENTIONS` keeps one source of truth, and JMAP `ChatMessage/get` reads it for free. Chat is not on DAV and JMAP has no `set`, so the REST create path is the only writer.
 - **Match the preview URL to the body by substring.** Rejected after review: `https://a.com` would match `https://a.com/other`. Chosen: the URL as pasted, compared normalized against URLs extracted with the client's rules.
@@ -148,7 +149,7 @@ None — every choice for this work is made. The user chose to download images (
   - The client URL tokenizer reads the same test fixture as the server's.
   - The external `ChatLinkPreview` layout has icon and domain, title, a one-line description, the thumbnail on the right, and `DialogCloseButton` in the composer.
   - The card shows the image from `/link-previews/images/{id}` with width and height set, and falls back to text only on an image error.
-  - In sent messages, a previewed link renders inline as icon, title and muted domain, through the markdown pass next to mentions, with a `Tooltip` showing the full URL on hover and focus. The card renders under the message body.
+  - In sent messages, a previewed link renders inline as icon and title, through the markdown pass next to mentions, with a `Tooltip` showing the full URL on hover and focus. The card renders under the message body.
   - The offline store keeps `previews` on pending messages.
   - Mock-tier stories exist for: the composer card; a sent message with the inline link and card; the card without an image; no icon; a phishing-style title next to its real domain; and a long title cut off with an ellipsis.
   - Vitest covers the paste hook, the offline skip and failure skip, and the mapper.
