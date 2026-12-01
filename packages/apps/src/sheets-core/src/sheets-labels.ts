@@ -131,8 +131,6 @@ export const sheetsLabels = {
   headerDetected: (on: boolean) =>
     on ? "First row used as column names" : "First row used as data",
   headerPasted: "The first pasted row looks like column names",
-  headerUseAsNames: "Use as column names",
-  headerUseAsRow: "Use as row 1",
   columnName: "Name",
   columnRef: "Reference",
   columnRefDescription: "Used in formulas. Renaming updates them.",

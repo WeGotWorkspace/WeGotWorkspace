@@ -29,6 +29,10 @@
       "forceRelay": {
         "type": "boolean",
         "description": "Stored switch. Served to clients only while a TURN relay is configured."
+      },
+      "linkPreviewsExternalEnabled": {
+        "type": "boolean",
+        "description": "Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true."
       }
     },
     "required": [

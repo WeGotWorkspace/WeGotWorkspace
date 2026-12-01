@@ -310,7 +310,7 @@ export async function searchCalendarSharePrincipalsLive(
   excludeUsername?: string | null,
 ): Promise<CalendarSharePrincipal[]> {
   const [invitees, groups] = await Promise.all([
-    fetchCalendarSchedulingInvitees(),
+    fetchCalendarSchedulingInvitees({ fresh: true }),
     loadCalendarDirectoryGroups(),
   ]);
   return filterCalendarSharePrincipals(

@@ -8,6 +8,10 @@ import type {
   MeetUnfurlMap,
 } from "@/lib/models/meet-types";
 import type { CollectionSharePrincipal } from "@/lib/sharing/collection-share";
+import {
+  LINK_PREVIEW_FIXTURE_ICON,
+  LINK_PREVIEW_FIXTURE_IMAGE,
+} from "@/lib/api/mock/link-preview-fixture-images";
 
 const GENERAL = "channel-general";
 
@@ -85,6 +89,17 @@ export const MEET_CHAT_UNFURL: MeetUnfurlMap = {
     title: "Example blog",
     description: "A fixture OG card",
     siteName: "example.com",
+  },
+  "https://studio.example.org/method": {
+    url: "https://studio.example.org/method",
+    kind: "external",
+    id: "lp-method",
+    title: "The Studio Method",
+    description:
+      "Practices for building software with focus, momentum and quality, one cycle at a time.",
+    siteName: "Studio",
+    iconSrc: LINK_PREVIEW_FIXTURE_ICON,
+    image: { src: LINK_PREVIEW_FIXTURE_IMAGE, width: 1200, height: 630 },
   },
 };
 
@@ -225,6 +240,18 @@ export const MEET_CHAT_MESSAGES: ChatMessage[] = [
     "2026-09-01T07:32:00.000Z",
   ),
   message("msg-g22", ada, "Nice.", "2026-09-01T07:34:00.000Z"),
+  message(
+    "msg-g22b",
+    katherine,
+    "Read https://studio.example.org/method first, then we go over the plan together after standup.",
+    "2026-09-01T07:41:00.000Z",
+  ),
+  message(
+    "msg-g22c",
+    margaret,
+    "Good one. The cycle section is the part to steal.",
+    "2026-09-01T07:44:00.000Z",
+  ),
   message(
     "msg-g23",
     demo,

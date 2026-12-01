@@ -21,12 +21,26 @@ export type ChatMentionPrincipal = {
 
 export type ChatLinkPreviewKind = "internal-file" | "internal-docs" | "external";
 
+/**
+ * An image the server downloaded and serves from our own origin (never the outside site).
+ * Live previews carry the server `id` (read with auth); stories and resolved previews carry `src`.
+ */
+export type ChatLinkPreviewImage = { id?: string; src?: string; width: number; height: number };
+
 export type ChatLinkPreview = {
   url: string;
   kind: ChatLinkPreviewKind;
+  /** Server-issued preview id (external previews), sent back as `previewIds`. */
+  id?: string;
   title?: string;
   description?: string;
   siteName?: string;
+  /** External only: the page image, from our own origin. */
+  image?: ChatLinkPreviewImage;
+  /** External only: the server id of the site icon, read like `image.id`. */
+  iconId?: string;
+  /** External only: the site icon, from our own origin. */
+  iconSrc?: string;
   fileId?: string;
   docsId?: string;
   /** Optional fixture body for compact Docs previews (no network). */
@@ -85,4 +99,15 @@ export type ChatSendPayload = {
   mentions: ChatMention[];
   /** Uploaded images; the body is their caption and may then be empty. */
   attachments?: ChatAttachment[];
+  /** Outside-link previews the sender kept (server-issued, sent back as `previewIds`). */
+  previews?: ChatLinkPreview[];
 };
+
+/** Asks the server for an outside-link preview; null when there is none to show. */
+export type ChatLinkPreviewRequest = (
+  url: string,
+  signal: AbortSignal,
+) => Promise<ChatLinkPreview | null>;
+
+/** Reads a stored link-preview image or icon by its server id (authenticated). */
+export type ChatLinkPreviewImageLoader = (id: string, signal?: AbortSignal) => Promise<Blob>;

@@ -57,6 +57,7 @@ final class AdminSettingsService
                 $key === SettingKeys::RTC_DEBUG_LOGGING
                 || $key === SettingKeys::RTC_FORCE_RELAY
                 || $key === SettingKeys::IMIP_EXTERNAL_ENABLED
+                || $key === SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED
             ) {
                 $value = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
             }

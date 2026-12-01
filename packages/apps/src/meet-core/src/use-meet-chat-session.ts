@@ -104,6 +104,7 @@ export function useMeetChatSession({
               messageId,
               mentions: payload.mentions,
               ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+              ...(payload.previews?.length ? { previews: payload.previews } : {}),
             })
           : {
               id: messageId,

@@ -97,6 +97,7 @@ function wireMessage(
     reactions: [],
     mentions: [],
     attachments: [],
+    previews: [],
     ...overrides,
   };
 }

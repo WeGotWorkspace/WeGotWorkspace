@@ -1,0 +1,42 @@
+{
+  "description": "Meet chat URL rules (#2492), shared by the client tokenizer (packages/apps/src/lib/meetings/meet-chat-urls.ts extractChatUrls) and the server body match (App\\Services\\LinkPreviews\\LinkPreviewUrls). `extraction`: the URLs a body yields, in order, deduplicated, spelled as the tokenizer returns them (not normalized). `matches`: whether a preview url belongs to a body after both sides are normalized (lower-case scheme and host, default port dropped, trailing host dot dropped, fragment dropped); exact match only, never a prefix.",
+  "extraction": [
+    { "name": "plain https", "body": "see https://example.com/a for info", "urls": ["https://example.com/a"] },
+    { "name": "plain http", "body": "http://example.org/x", "urls": ["http://example.org/x"] },
+    { "name": "www prefix gets https", "body": "go to www.example.com today", "urls": ["https://www.example.com"] },
+    { "name": "trailing period", "body": "Look: https://example.com/page.", "urls": ["https://example.com/page"] },
+    { "name": "trailing question and exclamation", "body": "Seen https://a.example/x?!", "urls": ["https://a.example/x"] },
+    { "name": "trailing comma before the next url", "body": "https://a.example/x, https://b.example", "urls": ["https://a.example/x", "https://b.example"] },
+    { "name": "trailing semicolon", "body": "https://a.example/x;", "urls": ["https://a.example/x"] },
+    { "name": "wrapped in parentheses", "body": "(see https://example.com/a)", "urls": ["https://example.com/a"] },
+    { "name": "closing parentheses at the end are all stripped", "body": "(https://en.wikipedia.org/wiki/Foo_(bar))", "urls": ["https://en.wikipedia.org/wiki/Foo_(bar"] },
+    { "name": "parenthesis inside the path stays", "body": "https://en.wikipedia.org/wiki/Foo_(bar)_baz", "urls": ["https://en.wikipedia.org/wiki/Foo_(bar)_baz"] },
+    { "name": "two urls", "body": "https://a.example and http://b.example/x", "urls": ["https://a.example", "http://b.example/x"] },
+    { "name": "duplicate url once", "body": "https://a.example/x and again https://a.example/x.", "urls": ["https://a.example/x"] },
+    { "name": "www and https spelling are one url", "body": "www.a.example and https://www.a.example", "urls": ["https://www.a.example"] },
+    { "name": "upper-case scheme kept as typed", "body": "HTTPS://Example.com/A", "urls": ["HTTPS://Example.com/A"] },
+    { "name": "upper-case www prefix", "body": "WWW.Example.com", "urls": ["https://WWW.Example.com"] },
+    { "name": "query and fragment kept", "body": "https://a.example/p?q=1#top", "urls": ["https://a.example/p?q=1#top"] },
+    { "name": "split by newline", "body": "first\nhttps://a.example/1\nhttps://b.example/2", "urls": ["https://a.example/1", "https://b.example/2"] },
+    { "name": "glued to a word before it", "body": "texthttps://a.example", "urls": ["https://a.example"] },
+    { "name": "ftp is not a link", "body": "ftp://a.example/file", "urls": [] },
+    { "name": "no url", "body": "hello world", "urls": [] },
+    { "name": "empty body", "body": "", "urls": [] }
+  ],
+  "matches": [
+    { "name": "exact", "previewUrl": "https://a.example/x", "body": "https://a.example/x", "match": true },
+    { "name": "prefix only is no match", "previewUrl": "https://a.example", "body": "only https://a.example/other here", "match": false },
+    { "name": "longer preview url is no match", "previewUrl": "https://a.example/other", "body": "https://a.example", "match": false },
+    { "name": "host case, default port and fragment ignored", "previewUrl": "https://Example.com:443/x#frag", "body": "see https://example.com/x", "match": true },
+    { "name": "http default port ignored", "previewUrl": "http://example.com:80/x", "body": "http://example.com/x", "match": true },
+    { "name": "other port matters", "previewUrl": "https://example.com:8443/x", "body": "https://example.com/x", "match": false },
+    { "name": "trailing host dot ignored", "previewUrl": "https://example.com./x", "body": "https://example.com/x", "match": true },
+    { "name": "www body matches https preview", "previewUrl": "https://www.example.com", "body": "www.example.com", "match": true },
+    { "name": "trailing punctuation in body", "previewUrl": "https://example.com/page", "body": "Read https://example.com/page.", "match": true },
+    { "name": "scheme matters", "previewUrl": "http://a.example/x", "body": "https://a.example/x", "match": false },
+    { "name": "path case matters", "previewUrl": "https://a.example/X", "body": "https://a.example/x", "match": false },
+    { "name": "query matters", "previewUrl": "https://a.example/x?a=1", "body": "https://a.example/x?a=2", "match": false },
+    { "name": "second url in body", "previewUrl": "https://b.example/2", "body": "https://a.example/1 and https://b.example/2", "match": true },
+    { "name": "url removed from body", "previewUrl": "https://a.example/x", "body": "no link anymore", "match": false }
+  ]
+}

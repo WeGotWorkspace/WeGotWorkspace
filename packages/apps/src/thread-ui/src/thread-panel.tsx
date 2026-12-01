@@ -90,6 +90,8 @@ export function ThreadPanel({ client, adapter, presence, className }: ThreadPane
     <li key={entry.id} className="thread-panel__entry" data-kind={entry.kind}>
       <ChatMessage
         message={threadEntryToChatMessage(entry)}
+        // Comments show a previewed link inline (icon + title), never the card under it.
+        linkPreviewCards={false}
         continuation={run.continuation}
         className={run.beforeContinuation ? "chat-message--before-continuation" : undefined}
         currentUserId={me}
