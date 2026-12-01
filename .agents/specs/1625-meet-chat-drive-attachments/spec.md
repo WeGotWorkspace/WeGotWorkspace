@@ -1,4 +1,4 @@
-Source: #1625 (body-hash: ad5b2090)
+Source: #1625 (body-hash: 05e91717)
 Goal: WeGotWorkspace/Product#98
 
 # Attach Drive files to a Meet chat message
@@ -28,7 +28,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 
 - A reference, never a copy. A copy would give the content to people the file's access rules exclude.
 - The picker shows the caller's own Drive and the Team drives they belong to. It opens on the Team drive in a Team channel and on the personal Drive in a DM or personal channel.
-- Missing access is asked at send time. In a Team channel it is one choice for the Team (view or edit), which also covers people who join later. In a DM or personal channel it is per person (view or edit), with a "same for everyone" option. Cancel sends nothing and changes nothing.
+- Missing access is asked at send time. In a Team channel it is one choice for the Team (view or edit), which also covers people who join later. In a DM or personal channel it is per person (view or edit). Cancel sends nothing and changes nothing.
 - A file the sender may not share cannot be attached when someone in the conversation could not open it.
 - Everyone in a conversation is a colleague from a shared Team. The only outsiders are room guests.
 
@@ -105,7 +105,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
   - `canGrant` false and `everyoneCanOpen` false: the file is refused with a clear message and the chip is not added.
   - `canGrant` false, in a Team channel and `team.missing` true: the file is refused with a clear message too, because personal grants to today's members do not let later members open it. The chip is not added.
   - `canGrant` false, `everyoneCanOpen` true, and (not a Team channel or `team.missing` false): the chip joins the tray without a question.
-  - The dialog: In a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select and a "same for everyone" control. The rule that a file the sender may not share cannot be attached when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
+  - The dialog: In a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select. The rule that a file the sender may not share cannot be attached when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
 - The chosen grants are held in composer state. Send posts them in `files[].grants`.
 - The offline outbox does not carry files. The attach action is disabled offline with an explanation, like images. If the client goes offline after the chips are added, Send is refused with the same explanation, the chips stay in the composer, and no outbox row is written, so a queued message never drops its files.
 - Rendering: `chat-message-files.tsx` shows a file card per `ChatFileRef` (type icon, name, size). Click opens the file through the Drive route resolved by node id (`GET files/node`, and `/docs?id=` for Docs formats). `unavailable` renders a neutral "Not available" card with no name.
