@@ -214,7 +214,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         }
     }
 
-    public function test_a_password_for_every_collection_of_the_service_reaches_carddav_only(): void
+    public function test_a_contacts_only_password_reaches_carddav_only(): void
     {
         $scoped = $this->scopedPassword('bob', null);
 
@@ -225,7 +225,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertSame(403, $this->dav('bob', $scoped, 'PROPFIND', '/files/', $this->propBody('<d:resourcetype/>'), ['Depth' => '0'])['status']);
     }
 
-    public function test_a_calendar_service_password_reaches_calendars_only(): void
+    public function test_a_calendar_only_password_reaches_calendars_only(): void
     {
         $password = app(AppPasswordService::class)->create('bob', 'Calendar only', new AppPasswordScope([AppPasswordScope::CALENDAR, AppPasswordScope::TASKS, AppPasswordScope::NOTES]))['password'];
 
@@ -356,6 +356,24 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/addressbooks/bob/team~t1~default/', $propfind, ['Depth' => '0'])['status']);
     }
 
+    public function test_all_apps_limited_to_an_owner_is_held_to_that_owner(): void
+    {
+        $team = app(AppPasswordService::class)->create('bob', 'Team', new AppPasswordScope(null, 'group-t1'))['password'];
+        $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope(null, AppPasswordScope::PERSONAL))['password'];
+        $propfind = $this->propBody('<d:resourcetype/>');
+        $depth0 = ['Depth' => '0'];
+
+        $this->assertSame(['team~t1~default'], $this->homeChildren('bob', $team));
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/calendars/bob/default/', $propfind, $depth0)['status']);
+        $this->assertSame(403, $this->dav('bob', $team, 'PROPFIND', '/files/users/bob', $propfind, $depth0)['status']);
+        $this->assertSame(207, $this->dav('bob', $team, 'PROPFIND', '/calendars/bob/team~t1~t1/', $propfind, $depth0)['status']);
+
+        $this->assertSame(['default'], $this->homeChildren('bob', $own));
+        $this->assertSame(207, $this->dav('bob', $own, 'PROPFIND', '/calendars/bob/default/', $propfind, $depth0)['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/calendars/bob/team~t1~t1/', $propfind, $depth0)['status']);
+        $this->assertSame(403, $this->dav('bob', $own, 'PROPFIND', '/files/groups/t1/', $propfind, $depth0)['status']);
+    }
+
     public function test_an_item_cannot_move_between_owners(): void
     {
         $own = app(AppPasswordService::class)->create('bob', 'Own', new AppPasswordScope([AppPasswordScope::CALENDAR], AppPasswordScope::PERSONAL))['password'];
@@ -408,7 +426,7 @@ final class ScopedAppPasswordTest extends WgwDatabaseTestCase
         $this->assertSame(403, $this->dav('bob', $scoped, 'GET', '/addressbooks/bob/default/')['status']);
     }
 
-    public function test_the_scope_names_the_book_by_id_so_a_renamed_team_book_still_works(): void
+    public function test_a_renamed_team_book_still_works_for_a_team_scope(): void
     {
         $scoped = $this->scopedPassword('bob', 't1');
         $id = $this->bookId('principals/groups/t1');

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/button/src/button";
 import { Tag } from "@/tag/src/tag";
 import { TwoFactorCodeField } from "@/two-factor-ui/src/two-factor-fields";
@@ -125,6 +125,8 @@ export function ContactsAppleContactsSection({
   contentClassName,
 }: SectionProps) {
   const [open, setOpen] = useState(false);
+  // The body reports a request in flight: closing then would drop the one-time password.
+  const [busy, setBusy] = useState(false);
   const { on, ownIds, refresh } = useAppleContactsStatus(book.id, source);
   // A password may have been made: read the list again when the setup dialog closes.
   const close = () => {
@@ -152,13 +154,14 @@ export function ContactsAppleContactsSection({
           {labels.appleContactsButton}
         </Button>
       </FieldLabelRow>
-      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : !busy && close())}>
         <DialogContent className={contentClassName}>
           <AppleContactsBody
             book={book}
             source={source}
             labels={labels}
             onClose={close}
+            onBusyChange={setBusy}
             // Opened while a password exists: show the account first; unknown counts as none.
             startMasked={on === true}
             ownIds={ownIds}
@@ -175,15 +178,26 @@ function AppleContactsBody({
   source,
   labels,
   onClose,
+  onBusyChange,
   startMasked,
   ownIds,
-}: SectionProps & { onClose: () => void; startMasked: boolean; ownIds: readonly number[] }) {
+}: SectionProps & {
+  onClose: () => void;
+  onBusyChange: (busy: boolean) => void;
+  startMasked: boolean;
+  ownIds: readonly number[];
+}) {
   const [masked, setMasked] = useState(startMasked);
   const [confirming, setConfirming] = useState(false);
   // Regenerating replaces the passwords this dialog made, once the new one exists.
   const [replacing, setReplacing] = useState(false);
   const proceed = useRef(false);
   const password = useContactsAppleContactsPassword(book, source, labels, replacing ? ownIds : []);
+  const { busy: requestBusy } = password;
+  useEffect(() => {
+    onBusyChange(requestBusy);
+    return () => onBusyChange(false);
+  }, [requestBusy, onBusyChange]);
   if (password.created !== null) {
     return (
       <CreatedAccount

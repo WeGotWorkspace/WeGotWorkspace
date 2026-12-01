@@ -16029,7 +16029,7 @@ export interface components {
             /** @description User-Agent of that sign-in, cut to 120 characters. */
             lastUsedClient: string | null;
             scope: components["schemas"]["SettingsAppPasswordScope"];
-            /** @description False when the password is scoped to an address book the person no longer reaches (they left the Team, or the book is gone). It then signs in but sees an empty home. Always true without a collection. */
+            /** @description False when the password is limited to an owner the person no longer reaches (they left the Team). It then signs in but sees an empty home. Always true when `owner` is null. */
             available: boolean;
         };
         SettingsAppPasswordList: {
@@ -16047,7 +16047,7 @@ export interface components {
             name: string;
             /** @description The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit. */
             currentPassword?: string;
-            /** @description Left out: the password reaches everything. A `collection` must be an address book the caller reaches in their own home (their books and their Teams' books) and needs service `carddav`. */
+            /** @description Left out: the password reaches everything. `apps` limits the apps (null for all) and `owner` limits whose things (null for everyone's, `personal`, or `group-{slug}` of a Team the caller is in). */
             scope?: components["schemas"]["SettingsAppPasswordScopeRequest"];
             /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
             code?: string;

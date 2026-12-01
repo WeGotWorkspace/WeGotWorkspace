@@ -75,7 +75,7 @@ final readonly class AppPasswordScope
 
     public function isAll(): bool
     {
-        return $this->apps === null;
+        return $this->apps === null && $this->owner === null;
     }
 
     public function has(string $app): bool
@@ -83,10 +83,10 @@ final readonly class AppPasswordScope
         return $this->apps === null || in_array($app, $this->apps, true);
     }
 
-    /** Meet Basic takes only a password with no limit on its apps. */
+    /** Meet Basic takes only a password with no limit on its apps or owner. */
     public function allowsMeet(): bool
     {
-        return $this->apps === null;
+        return $this->isAll();
     }
 
     /** DAV takes a password with at least one app. */

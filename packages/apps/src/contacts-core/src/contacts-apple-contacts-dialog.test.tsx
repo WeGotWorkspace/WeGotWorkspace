@@ -109,6 +109,33 @@ describe("Add to Apple Contacts", () => {
     expect(screen.getByRole("button", { name: "Copy password" })).toBeTruthy();
   });
 
+  it("stays open while the create request is out, and shows the password once it is back", async () => {
+    let finish: (value: { password: string; appPassword: { id: number } }) => void = () => {};
+    const src = source({
+      createAppPassword: vi.fn().mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      ),
+    });
+    renderDialog("group-design", src);
+    fireEvent.click(button()!);
+    fireEvent.change(await screen.findByLabelText(labels.appleContactsPasswordLabel), {
+      target: { value: "hunter2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: labels.appleContactsCreate }));
+    await waitFor(() => expect(src.createAppPassword).toHaveBeenCalled());
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(src.revokeAppPassword).not.toHaveBeenCalled();
+
+    finish({ password: "abcdefghijklmnop", appPassword: { id: 2 } });
+    await waitFor(() =>
+      expect(field(labels.appleContactsAppPasswordLabel)).toBe("abcd efgh ijkl mnop"),
+    );
+  });
+
   it("keeps step 1 and says so under the field for a wrong password", async () => {
     const src = source({
       createAppPassword: vi

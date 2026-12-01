@@ -102,7 +102,7 @@ final class ProtocolCredentials
 
     /**
      * An app password signs in only where its service allows (#2511): Meet Basic
-     * takes `all` and `meet`, DAV everything but `meet`. The scope goes out to
+     * takes only a password with no limit on apps or owner, DAV one with at least one app. The scope goes out to
      * the caller; a refused password is refused, it never falls back to the
      * account-password check.
      */

@@ -91,6 +91,8 @@ export function useContactsAppleContactsPassword(
       setSecretState("");
       setFailure(null);
       setCreated(result.password);
+      // Only revoke once the new password is on screen; a closed dialog never showed it.
+      if (!mounted.current) return;
       try {
         for (const id of replaceIds) await source.revokeAppPassword(id);
       } catch {
