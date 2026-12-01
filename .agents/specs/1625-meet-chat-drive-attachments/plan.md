@@ -16,6 +16,9 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 
 ## What exists
 
+- A Docs or Sheets link names the file by its FileNode id, and `isFileNodeId` checks the id. `path: packages/apps/src/lib/files/docs-route-search.ts:1`
+- Outside links already show an icon and a title inline, drawn by a ProseMirror plugin keyed on the link's URL. `path: packages/apps/src/chat-ui/src/chat-link-preview-inline.ts:1`
+
 - Chat images are stored as `ATTACH;...:drive:{nodeId}` lines inside the channel's hidden folder, and only those are resolved on create. `path: packages/api/app/Services/Chat/ChatAttachmentFolders.php:86`
 - The message read shape already has `attachments` and `previews`, and tombstones empty them. `path: packages/api/app/Services/Chat/Conversion/ChatMessageJournalConverter.php:164`
 - The create request has `attachments[]` and no field for a Drive file reference. `path: packages/api/app/Http/Requests/Api/V1/ChatMessageCreateRequest.php:23`
@@ -30,6 +33,9 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - The source issue is the open Task #1625 under Goal Product#98. [WeGotWorkspace/WeGotWorkspace#1625](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1625)
 
 ## Considered
+
+- **Resolve a pasted file link on the server, like an outside link preview:** rejected. The server never fetches its own host (`LinkPreviewOwnHosts`), and the node id in the link already goes through the access check.
+- **Read Drive path links as well:** deferred. A path has no stable file id without another lookup, and Drive links open folders. Version 1 reads id links only.
 
 - **Copy the file into the channel folder (the #2495 approach for images):** rejected for Drive files. A copy bypasses the file's access rules and duplicates storage (product lead, 2026-12-01).
 - **Only link, no access dialog:** rejected. Readers outside the file's access would see a dead card in most Team-to-personal cases.
@@ -88,6 +94,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
   - The access dialog (Team row in Team channels, people list elsewhere), file tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
+  - A pasted file link (`/docs?id=fn-…` or `/sheets?id=fn-…` on this instance) becomes a file chip through the access check, shows the file icon and name inline with an underline once sent, and falls back to plain link text when the reader has no access. Drive path links and links to other hosts stay plain.
   - The composer refuses Send when offline with chips and writes no outbox row. The guest echo leads with the file line and carries the count. Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
   - Vitest is green.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/chat-ui src/meet-core src/drive-core src/lib/api/wgw`
@@ -101,5 +108,6 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
   - Attach a personal file in a Team channel: the dialog shows one Team row, and a member who joins later can open it. In a DM the dialog lists the missing person, view and edit apply, the message sends, and readers open the file.
   - A reader without access sees a neutral card and no name. A file deleted afterwards shows unavailable.
   - A sender with grant-only access is refused for a file someone cannot open.
+  - Pasting a Docs link to a file attaches it like a picked file, and the sent message shows the inline link and the card. A reader without access sees a plain link and a neutral card.
   - A guest in an ad hoc call sees only "File". In-call member chat shows the same cards. A second account opens the card right after the dialog grants access. The attach action is disabled while offline.
 - **Verify with:** manual browser run.

@@ -1,4 +1,4 @@
-Source: #1625 (body-hash: 05e91717)
+Source: #1625 (body-hash: 22e8d2fb)
 Goal: WeGotWorkspace/Product#98
 
 # Attach Drive files to a Meet chat message
@@ -108,6 +108,12 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
   - The dialog: In a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select. The rule that a file the sender may not share cannot be attached when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
 - The chosen grants are held in composer state. Send posts them in `files[].grants`.
 - The offline outbox does not carry files. The attach action is disabled offline with an explanation, like images. If the client goes offline after the chips are added, Send is refused with the same explanation, the chips stay in the composer, and no outbox row is written, so a queued message never drops its files.
+- Pasted file links: a link to a file on this instance is another way to attach it.
+  - Which links: the link's origin is this instance, and the path is `/docs` or `/sheets` with an `?id=` that `isFileNodeId` accepts (`docs-route-search.ts`). Version 1 reads only these id links. A Drive path link (`/drive?path=`), the older `?file=` form and links to other hosts stay plain links, and outside links keep going through the link-preview flow. No server fetch happens: the node id goes through the same access check as a picked file.
+  - Composer: pasting such a link calls the access check with that node id. A node in `nodes` joins the tray as a file chip and runs the same dialog rules (Team row, per-person rows, refusal). A node in `notFound` leaves the link as plain text with no card.
+  - Message: the link stays in the body. The sent message carries the file in `files`, the same reference as a picked file, never a second kind. The inline link shows the file icon and the file name, underlined like an outside link (`chat-link-preview-inline.ts` draws the icon and title for outside previews). The card sits under the text.
+  - Reader without access, or a file that is gone: the card is the neutral `unavailable` one, and the inline link is plain link text with no name or icon, so the name does not leak through the link.
+  - A link whose id does not match any `files` entry of the message is a plain link. The client never trusts a link to show a name.
 - Rendering: `chat-message-files.tsx` shows a file card per `ChatFileRef` (type icon, name, size). Click opens the file through the Drive route resolved by node id (`GET files/node`, and `/docs?id=` for Docs formats). `unavailable` renders a neutral "Not available" card with no name.
 - Guest echo: `meetRoomChatBody` in `meet-channel-chat-echo.ts` leads with a localized "File" / "{n} files" line, placed first the way it leads with "Photo", so a file-only message has a non-empty echo body (`parseMeetChannelChatEcho` rejects an empty one). When a message has both, both lines show. No name, no node id, no link. `use-meet-chat-column-props.ts` passes the file count next to `payload.attachments`.
 
