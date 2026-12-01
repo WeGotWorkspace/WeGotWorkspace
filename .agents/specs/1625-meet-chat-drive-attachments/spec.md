@@ -41,10 +41,9 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - Storage: one `ATTACH;X-WGW-KIND=ref;FMTTYPE={type};X-WGW-FILENAME={name};X-WGW-SIZE={size}:drive:{nodeId}` line per reference. `type`, `name` and `size` are a snapshot used only for notification snippets and logs.
   - `ChatMessageJournalConverter` splits `ATTACH` lines by `X-WGW-KIND`. A line without the parameter is an uploaded image, as today. `ChatAttachmentFolders::resolve` only sees those.
 - Read: `ChatMessage.files: ChatFileRef[]`, always present, `[]` on tombstones.
-  - `ChatFileRef` is `{ nodeId, state: "open" | "noAccess" | "unavailable", name?, type?, size? }`.
+  - `ChatFileRef` is `{ nodeId, state: "open" | "unavailable", name?, type?, size? }`.
   - `name`, `type` and `size` are present only when `state` is `open` and are read live from the node, so a rename shows up.
-  - `noAccess` carries no name, type or size.
-  - `unavailable` means the node is gone or in the trash.
+  - `unavailable` carries no name, type or size. It covers a deleted or trashed node and a reader without access alike, so the API never tells a reader who lacks access whether the file still exists.
   - State is computed per reader on every read. Nodes are resolved in one batch per page and cached per request.
 - `ChatMessagePatch` ignores files. Edits keep the stored lines.
 
@@ -53,26 +52,28 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - `POST /chat/channels/{channelId}/file-access` with `{ nodeIds: [] }`, at most 10.
 - Requires a writable channel (`requireChannel`, `assertCollectionWritable`).
 - Per node the caller must have `mayView`. A node the caller cannot see is reported with a 404-equivalent error indistinguishable from a missing one.
-- Response per node: `{ nodeId, name, type, size, canGrant, missing: [{ username, displayName, grantable }] }`.
-  - `missing` lists roster members (without the caller) who cannot read the node. The roster is `ChatChannelRepository::rosterUsernames` with `visibleGrantsOnly`.
+- Response per node: `{ nodeId, name, type, size, canGrant, missing?: [{ username, displayName, grantable }] }`.
+  - `missing` lists roster members (without the caller) who cannot read the node. It is omitted when `canGrant` is false, so a sender who may not share the file does not learn who else lacks access.
+  - The roster is `ChatChannelRepository::rosterUsernames` with `visibleGrantsOnly`. That filter can drop channel members who still read the message. Those people are never asked about, because Drive could not grant them access either. They see `unavailable`.
   - `canGrant` is true when the caller reaches the path as owner or Team member (`DriveShareOwnerReach::principalReachesPath`). A caller whose access comes from a grant has `mayShare=false` and cannot grant.
   - `grantable` is false when Drive would refuse the grant, for example no shared Team. A non-grantable person never blocks sending. They see the neutral state.
 - No writes.
 
 ### Grants on create
 
-- `POST /chat/channels/{channelId}/messages` with `files[].grants` runs in one transaction, in this order:
+- `POST /chat/channels/{channelId}/messages` with `files[].grants` runs in this order: 0. Replay check first. If the message ULID already exists in the channel, return that message with `created: false` and write nothing. A resent request therefore never creates a share row or a notice.
   1. Validate every node: caller `mayView`, live, not a directory. Otherwise `400 invalidProperties ["files"]`.
-  2. Validate every grant: the person is on the roster, the caller reaches the path, `access` is `view` or `edit`. A violation is `403 cannot_share` and nothing is written.
-  3. Apply the grants through the existing share writer, as a `member` share owned by the caller (`DriveShareService::create` with `shareWith`, `DriveShareGrantWriter::mergeShareWith`). Drive's own rules still apply, including the Team-sharing requirement for user grants.
-  4. Write the message.
-- If any step fails, no grant and no message are stored.
-- Drive's share notifier (`DriveShareNotifier::notifySharees`) runs as for any share. The grantee gets the normal Drive notice besides the chat message. This is accepted for version 1.
-- Without grants in the request, the server still checks that the caller may view each node. It never reads roster access on create. A file attached with missing access and no grants is allowed. It shows `noAccess` to those readers. The composer prevents that case, but the API stays lenient.
+  2. Validate every grant: the person is on the roster, the caller reaches the path, `access` is `view` or `edit`. A violation is `403 forbidden` "Cannot share this path." (the code Drive already uses, so OpenAPI gains no new error code). Nothing is written.
+  3. Open one transaction on the `wgw` connection (messages and shares use the same connection). Apply the grants through the share writer: reuse the caller's existing active `member` share on that path and add the new grantees to it (`DriveShareGrantWriter::mergeShareWith`). Create a new share (`DriveShareService::createShare`) only when none exists, so attaching the same file five times leaves one share.
+  4. Write the message inside a nested transaction (a savepoint). If the insert loses a race on the unique `(calendarid, uid)` key, roll back to the savepoint, look up the winning message, abort the outer transaction so the grants are undone, and return the winner. The savepoint keeps the lookup valid on databases that abort the whole transaction after a failed insert (Postgres). MariaDB and SQLite do not need it.
+  5. After commit only, send the Drive share notices. `DriveShareService::createShare` currently calls `DriveShareNotifier::notifySharees` inside its transaction, so the notice moves behind `DB::afterCommit` (or the notifier call is deferred to the caller). A failed message write sends no notice.
+- If any step fails, no grant, no message and no notice are stored.
+- The grantee gets the normal Drive notice besides the chat message. This is accepted for version 1.
+- Without grants in the request, the server still checks that the caller may view each node. It never reads roster access on create. A file attached with missing access and no grants is allowed and shows `unavailable` to those readers. The composer prevents that case, but the API stays lenient.
 
 ### Notifications
 
-- `ChatMessagePostedNotify` builds the snippet from the body. When the body is empty and there are only files, the snippet is "shared a file" or "shared {n} files". With images and files it uses the existing photo wording plus the file count.
+- `ChatMessagePostedNotify` builds the snippet from the body. When the body is empty and there are only files, the snippet is "shared a file" or "shared {n} files". With images and files the snippet is "sent {i} photo(s) and {n} file(s)", for example "sent a photo and 2 files". The photo-only text stays "sent a photo" or "sent {n} photos".
 
 ### Client
 
@@ -82,16 +83,17 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - After the picker, the client calls the access check. If every node has an empty `missing` list, the file chip joins the composer tray. Otherwise a dialog lists the people per file with a view/edit select and a "same for everyone" control. A node with `canGrant=false` and a non-empty `missing` is refused with a message, and the chip is not added.
 - The chosen grants are held in composer state. Send posts them in `files[].grants`.
 - The offline outbox does not carry files. The attach action is disabled offline with an explanation, like images.
-- Rendering: `chat-message-files.tsx` shows a file card per `ChatFileRef` (type icon, name, size). Click opens the file through the Drive route resolved by node id (`GET files/node`, and `/docs?id=` for Docs formats). `noAccess` and `unavailable` render a neutral "Not available" card with no name.
+- Rendering: `chat-message-files.tsx` shows a file card per `ChatFileRef` (type icon, name, size). Click opens the file through the Drive route resolved by node id (`GET files/node`, and `/docs?id=` for Docs formats). `unavailable` renders a neutral "Not available" card with no name.
 - Guest echo: `meet-channel-chat-echo.ts` appends a localized "File" / "{n} files" line when files are present. No name, no link.
 
 ## Edge cases
 
-- Access changes later: removing someone from a Team makes their card `noAccess` at once, because the state is computed on read.
-- A person joins the channel later: they see `noAccess` until someone shares the file again.
-- Another user already shared the same file: the sender's new share is a separate row. Several shares per path already exist in Drive (`DriveShareService::create` always inserts a row).
+- Access changes later: removing someone from a Team makes their card `unavailable` at once, because the state is computed on read.
+- A person joins the channel later: they see `unavailable` until someone shares the file again.
+- Another user already shared the same file: that share belongs to them. The sender reuses or creates their own member share on the path, and several shares per path already exist in Drive (`DriveShareService::createShare` inserts a row per call).
 - The file moves or is renamed: the reference uses the node id and keeps working.
-- The file moves to a place the readers cannot reach: it shows `noAccess` for them.
+- The file moves to a place the readers cannot reach: it shows `unavailable` for them.
 - Many files in one message: the access check and the dialog handle up to 10 in one round trip.
 - Deleting a message does not revoke the grants. The Drive share dialog does.
+- The sender leaves the Team or loses the path: a share stops working when its owner can no longer reach the path (`DriveShareOwnerReach`), so everyone who got access through the chat loses it and sees `unavailable`. This is accepted and matches every Drive share.
 - A sender with edit rights only through a grant cannot attach a file that someone in the channel cannot open. A file everyone can already open still attaches.

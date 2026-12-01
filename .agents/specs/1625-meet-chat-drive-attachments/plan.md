@@ -20,7 +20,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - The message read shape already has `attachments` and `previews`, and tombstones empty them. `path: packages/api/app/Services/Chat/Conversion/ChatMessageJournalConverter.php:164`
 - The create request has `attachments[]` and no field for a Drive file reference. `path: packages/api/app/Http/Requests/Api/V1/ChatMessageCreateRequest.php:23`
 - Channel roster with `visibleGrantsOnly`. `path: packages/api/app/Services/Chat/ChatChannelRepository.php:661`
-- Drive grants are rows on a path-keyed share, written by `mergeShareWith`. `path: packages/api/app/Services/Drive/DriveShareService.php:144`
+- Drive grants are rows on a path-keyed share, written by `mergeShareWith`. The share notice is sent inside the create transaction. `path: packages/api/app/Services/Drive/DriveShareService.php:170`
 - Only owners and Team members reach a path and can share it. Grant-only access has `mayShare=false`. `path: packages/api/app/Services/Drive/DriveShareOwnerReach.php:40`, `path: packages/api/app/Services/Drive/DriveShareAuthorizer.php:290`
 - A user grant requires a shared Team. `path: packages/api/app/Services/Drive/DriveShareGrantWriter.php:102`
 - Team drives are listed by `fetchDriveGroupRoots`. `path: packages/apps/src/drive-core/src/drive-group-roots.ts:118`
@@ -35,6 +35,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Only link, no access dialog:** rejected. Readers outside the file's access would see a dead card in most Team-to-personal cases.
 - **Scope the picker to the channel's own Team drive and drop the dialog:** considered and rejected the same day. People attach files from their personal Drive in Team channels, and the dialog covers that.
 - **Grant through the Drive share dialog before sending (client-side, two requests):** rejected. A failed send would leave grants behind and the client would need rights logic that only the server has.
+- **A new share row per send:** rejected. The sender's existing member share on the path is reused, so one file does not collect a share per message.
 - **Add the references to `attachments`:** rejected. `attachments` entries must live inside the channel folder (`ChatAttachmentFolders::resolve`), and mixing kinds would loosen that check.
 - **Show Drive images inline as references:** deferred. Version 1 shows a card; device uploads and paste keep the inline grid.
 
@@ -55,9 +56,11 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 
 ## Invariants
 
-- A `noAccess` file ref carries no name, type or size. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (reader without access, assertion on the exact response keys).
-- Grants and message are written together or not at all. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (failing grant leaves no message and no share row).
-- A caller without share rights cannot grant, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
+- An `unavailable` file ref carries no name, type or size, and looks the same for a deleted file and a reader without access. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (both cases, assertion on the exact response keys).
+- Grants and message are written together or not at all, and a failed message write sends no Drive share notice. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (failing message write leaves no share row and no notice).
+- Resending the same message ULID, also two racing sends, creates one message and no extra share row. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (replay and race cases).
+- Attaching the same file again reuses the sender's share. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php` (one share row after five sends).
+- A caller without share rights cannot grant and gets no `missing` list, and a hidden node looks like a missing one. Proof: `path: packages/api/tests/Feature/Chat/ChatFilesTest.php`.
 - Messages without files are unchanged on the wire apart from `files: []`. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
 - Chat image upload, paste and the hidden-folder access rule are unchanged. Proof: `path: packages/api/tests/Feature/Chat/ChatImagesTest.php`.
 - After chunk A, main still works without chunk B: the new field is optional on create and an empty array on read. Proof: `cmd: cd packages/api && vendor/bin/phpunit tests/Feature/Chat`
@@ -70,7 +73,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Inputs:** spec.md §Message model, §Access check endpoint, §Grants on create, §Notifications
 - **Done when:**
   - The `X-WGW-KIND=ref` storage, the read-time `ChatFileRef` states, the access check endpoint, grants-on-create in one transaction, and the notification snippet are built.
-  - Feature tests cover: all-open, missing access with grants, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, guest-unrelated REST shape.
+  - Feature tests cover: all-open, missing access with grants, view and edit, "same for everyone" as a batch, caller without share rights, hidden node, deleted node, non-grantable person, tombstone, replay and race, share reuse, notice after commit.
   - OpenAPI is updated and the contract tests pass.
 - **Verify with:** `cd packages/api && composer test -- --filter 'Chat|DriveShare'`, then `php scripts/done-gate.php`
 - **Parallel with:** B
@@ -83,7 +86,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
   - The access dialog, file tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
-  - Mock operations and one story per state (open, noAccess, unavailable, composer tray, access dialog) exist.
+  - Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
   - Vitest is green.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/chat-ui src/meet-core src/drive-core src/lib/api/wgw`
 - **Parallel with:** A
