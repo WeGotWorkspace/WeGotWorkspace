@@ -167,8 +167,12 @@ final class VersionHistory
                 $disk->put($key, $text);
                 $written = $this->fileNodes->recordContentWrite($key, $sha256, $actor, WriteKind::Outside, $text) ?? $node;
                 // The text is on disk now: a recording failure (logged, `after_gap` next) does not undo it.
-                $restored = $this->recorder->sealCurrent($written, FileVersion::LABEL_RESTORED_FROM)
-                    ?? $this->store->current((string) $node->node_id);
+                $restored = $this->recorder->sealCurrent($written, FileVersion::LABEL_RESTORED_FROM);
+                if ($restored === null) {
+                    $current = $this->store->current((string) $node->node_id);
+                    // Only a version that holds the restored text may stand in for it.
+                    $restored = $current !== null && $current->content_sha256 === $sha256 ? $current : null;
+                }
                 if ($restored === null) {
                     // No version at all for a file that was just written: a server error, never "nothing written".
                     throw new \RuntimeException('The text was restored, but no version could be recorded.');

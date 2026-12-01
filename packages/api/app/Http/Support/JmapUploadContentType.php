@@ -27,7 +27,7 @@ final class JmapUploadContentType
         $uri = (string) ($server['REQUEST_URI'] ?? '');
         $path = (string) parse_url($uri, PHP_URL_PATH);
         if (($server['REQUEST_METHOD'] ?? '') !== 'POST'
-            || preg_match('#/(jmap/upload/[^/]+|files/versions/checkpoints)/?$#', $path) !== 1) {
+            || preg_match('#/api/v1/(jmap/upload/[^/]+|files/versions/checkpoints)/?$#', $path) !== 1) {
             return $server;
         }
         $type = (string) ($server['CONTENT_TYPE'] ?? $server['HTTP_CONTENT_TYPE'] ?? '');
