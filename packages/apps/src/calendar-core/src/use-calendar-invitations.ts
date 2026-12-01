@@ -39,9 +39,15 @@ function useInviteesDirectory(
 ) {
   const [invitees, setInvitees] = useState<CalendarInvitee[]>([]);
   const [canSubmitEmail, setCanSubmitEmail] = useState(false);
+  // Rebuilt whenever the bootstrap data changes; the directory is the account's, so
+  // only whether it can be read (and for whom) decides a reload, never the object.
+  const listInviteesRef = useRef(operations?.listInvitees);
+  listInviteesRef.current = operations?.listInvitees;
+  const canListInvitees = Boolean(operations?.listInvitees);
 
   useEffect(() => {
-    if (!operations?.listInvitees) {
+    const listInvitees = listInviteesRef.current;
+    if (!canListInvitees || !listInvitees) {
       if (!username) {
         setInvitees([]);
         setCanSubmitEmail(false);
@@ -61,8 +67,7 @@ function useInviteesDirectory(
       });
       return;
     }
-    void operations
-      .listInvitees()
+    void listInvitees()
       .then(async (next) => {
         setInvitees(next.list);
         setCanSubmitEmail(next.canSubmitEmail);
@@ -74,7 +79,7 @@ function useInviteesDirectory(
         setInvitees(cached?.list ?? []);
         setCanSubmitEmail(cached?.canSubmitEmail ?? false);
       });
-  }, [operations, username]);
+  }, [canListInvitees, username]);
 
   return { invitees, canSubmitEmail };
 }
@@ -86,13 +91,19 @@ export function useCalendarInvitations(
   const [notifications, setNotifications] = useState<CalendarSchedulingNotification[]>([]);
   const [busy, setBusy] = useState(false);
   const refreshInFlightRef = useRef(false);
+  // The operations object is rebuilt on every bootstrap patch; reading it through a ref keeps
+  // `refresh` stable, so the list is not asked for again each time the data changes.
+  const operationsRef = useRef(operations);
+  operationsRef.current = operations;
+  const canListNotifications = Boolean(operations?.listSchedulingNotifications);
   const pushConnected = useJmapPushConnected();
   const username = cacheUsername(options?.username);
   const { invitees, canSubmitEmail } = useInviteesDirectory(operations, username);
 
   /** Resolves false only when the server list failed (the cache is shown instead). */
   const refresh = useCallback(async (): Promise<boolean> => {
-    if (!operations?.listSchedulingNotifications) {
+    const listSchedulingNotifications = operationsRef.current?.listSchedulingNotifications;
+    if (!canListNotifications || !listSchedulingNotifications) {
       if (username) {
         const cached = await readCalendarSchedulingInbox(username);
         setNotifications(cached);
@@ -110,7 +121,7 @@ export function useCalendarInvitations(
         return true;
       }
       try {
-        const next = await operations.listSchedulingNotifications();
+        const next = await listSchedulingNotifications();
         setNotifications(next);
         if (username) await writeCalendarSchedulingInbox(username, next);
         return true;
@@ -123,7 +134,7 @@ export function useCalendarInvitations(
     } finally {
       refreshInFlightRef.current = false;
     }
-  }, [operations, username]);
+  }, [canListNotifications, username]);
 
   /** Resolves false when a fetch already in flight (sent earlier) was skipped. */
   const refreshIfIdle = useCallback(async (): Promise<boolean> => {
@@ -136,7 +147,7 @@ export function useCalendarInvitations(
   }, [refresh]);
 
   useEffect(() => {
-    if (!operations?.listSchedulingNotifications) return;
+    if (!canListNotifications) return;
     if (typeof window === "undefined") return;
 
     let cancelled = false;
@@ -164,10 +175,10 @@ export function useCalendarInvitations(
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [busy, operations?.listSchedulingNotifications, pushConnected, refreshIfIdle]);
+  }, [busy, canListNotifications, pushConnected, refreshIfIdle]);
 
   useJmapStateChange(["CalendarEvent"], () => {
-    if (!operations?.listSchedulingNotifications || busy) return;
+    if (!canListNotifications || busy) return;
     if (typeof document !== "undefined" && document.hidden) return;
     // Hidden, busy and missing-list exits stay void: the visibility handler and
     // `respond` refresh later, and `false` would pin `CalendarEvent` unconfirmed.

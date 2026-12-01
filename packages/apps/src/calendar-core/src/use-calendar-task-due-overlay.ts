@@ -82,6 +82,9 @@ export function useCalendarTaskDueOverlay({
     preset != null ? null : readOfflineTasksUsername(),
   );
   const presetMode = preset != null;
+  // The live sync waits for the first read of the cache (and, with none, the one full
+  // load): started earlier it found no stored state and loaded every list a second time.
+  const [initialSettled, setInitialSettled] = useState(false);
   const { online } = useConnectivity();
 
   const rereadCache = useCallback(async () => {
@@ -97,10 +100,14 @@ export function useCalendarTaskDueOverlay({
       if (cancelled) return;
       if (cached) {
         setLiveData(cached);
+        setInitialSettled(true);
         return;
       }
       // No cache yet: one full load fills it; the live sync takes over from there.
-      if (!readBrowserOnline()) return;
+      if (!readBrowserOnline()) {
+        setInitialSettled(true);
+        return;
+      }
       try {
         const bootstrap = await loadTasksBootstrapHybrid();
         if (cancelled) return;
@@ -109,6 +116,7 @@ export function useCalendarTaskDueOverlay({
       } catch {
         // Overlay stays empty; Calendar itself is unchanged.
       }
+      if (!cancelled) setInitialSettled(true);
     })();
     return () => {
       cancelled = true;
@@ -125,7 +133,7 @@ export function useCalendarTaskDueOverlay({
 
   useTasksLiveInbound({
     username: presetMode ? null : username,
-    enabled: !presetMode && online && wgwLiveApiEnabled(),
+    enabled: !presetMode && online && wgwLiveApiEnabled() && initialSettled,
     patchFromCache: rereadCache,
   });
 

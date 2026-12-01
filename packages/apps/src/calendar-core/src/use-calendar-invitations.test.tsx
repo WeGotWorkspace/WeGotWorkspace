@@ -68,6 +68,29 @@ describe("useCalendarInvitations", () => {
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(2);
   });
 
+  it("does not ask again when the operations object is rebuilt (#2284)", async () => {
+    const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
+    const listInvitees = vi.fn().mockResolvedValue({ list: [], canSubmitEmail: false });
+    const build = (): CalendarAPIOperations => ({
+      ...operationsWithList(listSchedulingNotifications),
+      listInvitees,
+    });
+    const { rerender } = renderHook(({ ops }) => useCalendarInvitations(ops, { username: "ann" }), {
+      initialProps: { ops: build() },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // The bootstrap data changes three times at start-up and rebuilds the operations each time.
+    for (let i = 0; i < 3; i += 1) rerender({ ops: build() });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
+    expect(listInvitees).toHaveBeenCalledTimes(1);
+  });
+
   it("polls on the slow interval while push is connected (#2287)", async () => {
     vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);

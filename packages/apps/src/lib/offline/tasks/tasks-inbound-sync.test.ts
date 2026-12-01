@@ -140,6 +140,7 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api/wgw/tasks")>();
   return {
     ...real,
+    fetchTasksAccountPart: vi.fn(async () => ({ session: bootstrapSession, groups: undefined })),
     listTaskListChanges: vi.fn(async (since?: string | null) => server.changes(since)),
     listTaskLists: vi.fn(async () => [...server.lists.values()]),
     listTasks: vi.fn(async ({ taskListId }: { taskListId: string }) =>
@@ -164,6 +165,7 @@ vi.mock("@/lib/api/wgw/tasks", async (importOriginal) => {
 });
 
 import {
+  fetchTasksAccountPart,
   fetchTasksLiveBootstrap,
   listTaskListChanges,
   listTasks,
@@ -396,10 +398,35 @@ describe("syncTasksInbound (tab A follows server changes without a reload)", () 
     expect((await cachedTitles())["t-rename"]).toBe("Buy oat milk");
   });
 
+  it("a page load whose stored state is still the server's state asks for no list and no task (#2284)", async () => {
+    vi.mocked(fetchTasksLiveBootstrap).mockClear();
+    vi.mocked(listTasks).mockClear();
+
+    const bootstrap = await fetchTasksHybridBootstrap();
+
+    expect(fetchTasksLiveBootstrap).not.toHaveBeenCalled();
+    expect(listTasks).not.toHaveBeenCalled();
+    expect(fetchTasksAccountPart).toHaveBeenCalled();
+    expect(bootstrap.data.tasks.map((entry) => entry.id).sort()).toEqual(
+      ["t-delete", "t-keep", "t-rename", "t-work"].sort(),
+    );
+  });
+
+  it("a page load after a change elsewhere reads everything again", async () => {
+    server.renameTask("t-rename", "Buy oat milk");
+    vi.mocked(fetchTasksLiveBootstrap).mockClear();
+
+    await fetchTasksHybridBootstrap();
+
+    expect(fetchTasksLiveBootstrap).toHaveBeenCalledTimes(1);
+  });
+
   it("a lock timeout writes neither the snapshot nor the state", async () => {
     server.renameTask("t-rename", "Buy oat milk");
     await syncTasksInbound(username);
     const stored = await readTasksChangesState(username);
+    // Another change since: the server's state is no longer the stored one.
+    server.renameTask("t-keep", "Water the plants");
     vi.mocked(fetchTasksLiveBootstrap).mockResolvedValueOnce({
       session: bootstrapSession,
       data: {

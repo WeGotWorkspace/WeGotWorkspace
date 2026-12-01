@@ -278,12 +278,20 @@ export type AccountReads = {
   me: SharedAccountRead;
   /** `GET /projects`: the active Projects of the caller's Teams (`{ list }`). */
   projects: SharedAccountRead;
+  /**
+   * `GET /calendars/scheduling/invitees`: the people the caller can invite or share with.
+   * Kept for seconds only (`INVITEES_READ_MAX_AGE_MS`): apps that open together read it once.
+   */
+  invitees: SharedAccountRead;
   /** Every read asks the server again (sign-out, or a change the client cannot see). */
   invalidateAll: () => void;
   resetForTests: () => void;
 };
 
 /** The account-level reads every app needs (settings, me, Projects), each shared per browser. */
+/** Long enough for apps opened together to share one read; short enough that a new colleague shows up at once. */
+export const INVITEES_READ_MAX_AGE_MS = 10_000;
+
 export function createAccountReads(deps: {
   fetch: (path: string) => Promise<Response>;
   readJson: (res: Response) => Promise<unknown>;
@@ -311,19 +319,28 @@ export function createAccountReads(deps: {
     identity: deps.identity,
     stateOf: (json) => (typeof json.state === "string" ? json.state : null),
   });
+  const invitees = createSharedAccountRead({
+    name: "scheduling-invitees",
+    load: load("/calendars/scheduling/invitees"),
+    identity: deps.identity,
+    maxAgeMs: INVITEES_READ_MAX_AGE_MS,
+  });
   return {
     settings,
     me,
     projects,
+    invitees,
     invalidateAll: () => {
       settings.invalidate();
       me.invalidate();
       projects.invalidate();
+      invitees.invalidate();
     },
     resetForTests: () => {
       settings.resetForTests();
       me.resetForTests();
       projects.resetForTests();
+      invitees.resetForTests();
     },
   };
 }

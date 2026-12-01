@@ -14,6 +14,7 @@ import {
   createTaskList,
   deleteTask,
   deleteTaskList,
+  fetchTasksAccountPart,
   fetchTasksLiveBootstrap,
   getTask,
   importTasksLive,
@@ -548,6 +549,22 @@ export async function fetchTasksHybridBootstrap(): Promise<
     (delta) => delta.newState,
     () => null,
   );
+  // The server's list state is what the cache was last reconciled to: nothing changed,
+  // so another tab (or this one a moment ago) already holds every list and task.
+  // Only the account part (shared reads, no request) is taken fresh.
+  if (knownUsername && changesState !== null && changesState === expectedStored) {
+    const cached = await readTasksBootstrapFromCache(knownUsername);
+    if (cached) {
+      const account = await fetchTasksAccountPart();
+      if (account.session.user.username === knownUsername) {
+        if (readBrowserOnline()) await runnerFor(knownUsername).flush();
+        return {
+          session: account.session,
+          data: { ...cached.data, groups: account.groups ?? cached.data.groups },
+        };
+      }
+    }
+  }
   const bootstrap = await fetchTasksLiveBootstrap();
   const username = bootstrap.session.user.username;
   if (!username) {
