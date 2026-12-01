@@ -45,17 +45,16 @@ function useInviteesDirectory(
   listInviteesRef.current = operations?.listInvitees;
   const canListInvitees = Boolean(operations?.listInvitees);
 
-  // Whether this mount holds a server read; until then online and visible signals ask again.
-  const loadedRef = useRef(false);
-  const inFlightRef = useRef(false);
-
   useEffect(() => {
-    loadedRef.current = false;
+    // Per run: a cancelled run must not mark the next one loaded or block its read. Until this
+    // run holds a server read, online and visible signals ask again.
+    let loaded = false;
+    let inFlight = false;
     let cancelled = false;
     const paintCached = () => {
       if (!username) return;
       void readCalendarInviteesDirectory(username).then((cached) => {
-        if (cancelled || loadedRef.current) return;
+        if (cancelled || loaded) return;
         setInvitees(cached?.list ?? []);
         setCanSubmitEmail(cached?.canSubmitEmail ?? false);
       });
@@ -71,16 +70,16 @@ function useInviteesDirectory(
         paintCached();
         return;
       }
-      if (loadedRef.current || inFlightRef.current) return;
+      if (loaded || inFlight) return;
       if (!readBrowserOnline()) {
         paintCached();
         return;
       }
-      inFlightRef.current = true;
+      inFlight = true;
       void listInvitees()
         .then(async (next) => {
-          loadedRef.current = true;
           if (cancelled) return;
+          loaded = true;
           setInvitees(next.list);
           setCanSubmitEmail(next.canSubmitEmail);
           if (username) await writeCalendarInviteesDirectory(username, next);
@@ -89,7 +88,7 @@ function useInviteesDirectory(
           if (!cancelled) paintCached();
         })
         .finally(() => {
-          inFlightRef.current = false;
+          inFlight = false;
         });
     };
     load();

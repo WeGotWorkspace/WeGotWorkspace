@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -124,6 +125,21 @@ describe("useCalendarInvitations", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(listInvitees).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the invitee directory under StrictMode's double effect run", async () => {
+    const listInvitees = vi.fn().mockResolvedValue({ list: [], canSubmitEmail: true });
+    const ops: CalendarAPIOperations = {
+      ...operationsWithList(vi.fn().mockResolvedValue([])),
+      listInvitees,
+    };
+    const { result } = renderHook(() => useCalendarInvitations(ops, { username: "ann" }), {
+      wrapper: StrictMode,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.canSubmitEmail).toBe(true);
   });
 
   it("asks for the invitee directory again on visibility after a failed read", async () => {
