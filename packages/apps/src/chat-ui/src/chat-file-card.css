@@ -1,0 +1,44 @@
+@import "../../styles.css" reference;
+
+/* The tile itself is the Drive grid tile (`drive-browser.css`); this only sizes it in a message. */
+.chat-ui .chat-file-card {
+  @apply no-underline;
+  width: min(100%, 20rem);
+  color: inherit;
+}
+
+.chat-ui .chat-file-card--unavailable {
+  @apply cursor-default;
+  color: color-mix(in oklab, var(--workspace-foreground) 62%, transparent);
+}
+
+.chat-ui .chat-file-card--unavailable .drive-file-tile__title {
+  @apply font-normal;
+}
+
+.chat-ui .chat-file-card:is(a):focus-visible {
+  @apply outline-none ring-2 ring-ring;
+}
+
+/* Composer: the close button sits in the tile's top right corner, at a touch-sized target (36px). */
+.chat-ui .chat-file-card--removable {
+  /* Room for the button, so a long name ends before it. */
+  padding-right: 2.75rem;
+}
+
+.chat-ui .chat-file-card--removable .chat-file-card__remove {
+  @apply absolute z-10;
+  top: 0.125rem;
+  right: 0.125rem;
+  left: auto;
+  bottom: auto;
+  pointer-events: auto;
+}
+
+.chat-composer__files {
+  @apply flex flex-wrap gap-2 px-3 pt-3;
+}
+
+.chat-composer__files > li {
+  width: min(100%, 22rem);
+}

@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Editor } from "@tiptap/react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Paperclip, X } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import { ComposerSendButton } from "@/button/src/composer-send-button";
@@ -31,6 +31,8 @@ import type {
   ChatSendPayload,
 } from "@/lib/models/chat-types";
 import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
+import { ChatComposerFileTray } from "@/chat-ui/src/chat-composer-file-tray";
+import type { ChatFileRef } from "@/lib/models/chat-types";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
 import {
   CHAT_IMAGE_TYPES,
@@ -60,6 +62,16 @@ export type ChatComposerImagesOptions = {
    * and `/image` open the computer's file chooser.
    */
   renderPicker?: (picker: ChatComposerImagePicker) => ReactNode;
+};
+
+export type ChatComposerFilesOptions = {
+  /** Files already attached (after the access question, if there was one). */
+  files: readonly ChatFileRef[];
+  /** Opens the Drive file picker. */
+  onAttach: () => void;
+  onRemove: (nodeId: string) => void;
+  /** Why files cannot be attached right now (offline); the button is then disabled. */
+  disabledReason?: string | null;
 };
 
 export type ChatComposerImagePicker = {
@@ -97,6 +109,8 @@ export type ChatComposerProps = {
    * and may then be empty. Absent: text only.
    */
   images?: ChatComposerImagesOptions;
+  /** Lets the person attach Drive files (button, tray). Absent: no file button. */
+  files?: ChatComposerFilesOptions;
   /**
    * Asks for a preview of a pasted outside link (#2492). The card shows above the text
    * until sent and has a remove button; a removed card is not sent. Absent: no cards.
@@ -121,6 +135,7 @@ export function ChatComposer({
   leading,
   allow = CHAT_COMPOSER_BASIC,
   images,
+  files: fileOptions,
   requestLinkPreview,
   linkPreviews: initialLinkPreviews,
   onRemoveLinkPreview,
@@ -314,6 +329,9 @@ export function ChatComposer({
               onRemove={imageState.remove}
               onRetry={imageState.retry}
             />
+            {fileOptions ? (
+              <ChatComposerFileTray files={fileOptions.files} onRemove={fileOptions.onRemove} />
+            ) : null}
             {shownLinkPreviews.length > 0 ? (
               <ul className="chat-composer__link-previews">
                 {shownLinkPreviews.map((preview) => (
@@ -361,6 +379,16 @@ export function ChatComposer({
                     disabled={!imagesEnabled}
                   />
                 </>
+              ) : null}
+              {fileOptions ? (
+                <IconButton
+                  label={fileOptions.disabledReason ?? chatUiLabels.attachFile}
+                  icon={<Paperclip />}
+                  size="md"
+                  variant="ghost"
+                  onClick={fileOptions.onAttach}
+                  disabled={disabled || Boolean(fileOptions.disabledReason)}
+                />
               ) : null}
               {onCancel ? (
                 <IconButton

@@ -65,6 +65,11 @@ export type ChatImageUploader = (
 /** Reads an image's bytes by node id (authenticated). */
 export type ChatImageLoader = (nodeId: string, signal?: AbortSignal) => Promise<Blob>;
 
+/** A Drive file referenced by a message. `unavailable` carries no details: gone and no access look the same. */
+export type ChatFileRef =
+  | { nodeId: string; state: "open"; name: string; size: number; href?: string }
+  | { nodeId: string; state: "unavailable" };
+
 export type ChatMessage = {
   id: string;
   authorId: string;
@@ -78,6 +83,8 @@ export type ChatMessage = {
   previews: ChatLinkPreview[];
   /** Images on the message; absent or empty when it has none. */
   attachments?: ChatAttachment[];
+  /** Drive files the message points at; absent or empty when it has none. */
+  files?: ChatFileRef[];
   channelId?: string;
   threadId?: string | null;
   replyCount?: number;
