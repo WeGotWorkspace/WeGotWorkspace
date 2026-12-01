@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Support\JmapUploadContentType;
 use App\Services\Versions\VersionLimits;
 use Closure;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * `Request::capture()` decodes any `application/json` body, so `index.php`
  * hides the JSON type for this route first
- * ({@see \App\Http\Support\JmapUploadContentType::mask()}). TrimStrings and
+ * ({@see JmapUploadContentType::mask()}). TrimStrings and
  * ConvertEmptyStringsToNull are global, so {@see register()} makes them skip
  * this route. As for `CspReportBodyLimit`, the SAPI still buffers up to
  * `post_max_size` first.
