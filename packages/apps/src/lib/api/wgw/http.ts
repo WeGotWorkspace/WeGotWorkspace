@@ -832,14 +832,14 @@ export function wgwSignedInUsername(): string | null {
   return typeof sub === "string" && sub.trim() ? sub : null;
 }
 
-/** `GET /settings/state`, `GET /me` and `GET /projects`, once per browser; see `shared-account-read.ts`. */
+/** `GET /settings/state`, `GET /me`, `GET /projects` and the scheduling invitees, once per browser; see `shared-account-read.ts`. */
 const accountReads = createAccountReads({
   fetch: wgwFetch,
   readJson: wgwReadJson,
   identity: wgwSignedInUsername,
 });
 export const wgwSettingsStateRead = accountReads.settings;
-export const { me: wgwMeRead, projects: wgwProjectsRead } = accountReads;
+export const { me: wgwMeRead, projects: wgwProjectsRead, invitees: wgwInviteesRead } = accountReads;
 export const wgwInvalidateAccountReads = accountReads.invalidateAll;
 
 export async function wgwFetchPrincipal(): Promise<WorkspaceSession> {
