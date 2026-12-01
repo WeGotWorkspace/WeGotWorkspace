@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link2 } from "lucide-react";
 import { DialogCloseButton } from "@/ui/dialog-close-button";
 import { FilePreview } from "@/file-preview/src/file-preview";
 import { DocsFilePreview } from "@/docs-core/src/docs-file-preview";
@@ -53,23 +52,6 @@ function PreviewThumb({ preview }: { preview: ChatLinkPreviewModel }) {
   return null;
 }
 
-/** The site icon from our own origin; the neutral link glyph when there is none or it breaks. */
-export function ChatLinkPreviewIcon({ src, className }: { src?: string; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (!src || broken) {
-    return <Link2 className={cn("chat-link-preview__icon", className)} aria-hidden />;
-  }
-  return (
-    <img
-      className={cn("chat-link-preview__icon", className)}
-      src={src}
-      alt=""
-      decoding="async"
-      onError={() => setBroken(true)}
-    />
-  );
-}
-
 function ExternalPreview({ preview, onRemove, className }: ChatLinkPreviewProps) {
   const [imageBroken, setImageBroken] = useState(false);
   const host = chatPreviewHost(preview.url);
@@ -86,7 +68,6 @@ function ExternalPreview({ preview, onRemove, className }: ChatLinkPreviewProps)
       <div className="chat-link-preview__body">
         {/* The real domain, never og:site_name: the outside site cannot rename itself here. */}
         <p className="chat-link-preview__domain">
-          <ChatLinkPreviewIcon src={preview.iconSrc} />
           <span className="chat-link-preview__domain-text">{host}</span>
         </p>
         <a

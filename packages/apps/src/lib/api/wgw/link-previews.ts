@@ -1,5 +1,6 @@
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import type { ChatLinkPreview } from "@/lib/models/chat-types";
+import type { LinkPreview as WgwLinkPreview } from "@wgw/openapi-types/chat-types";
 
 /**
  * Outside-link previews (#2492). The server fetches the page once, safely, keeps
@@ -8,15 +9,7 @@ import type { ChatLinkPreview } from "@/lib/models/chat-types";
  */
 
 /** A preview as the API sends it, on `POST /link-previews` and on `ChatMessage.previews`. */
-export type WgwLinkPreview = {
-  id?: string;
-  url: string;
-  title: string;
-  description?: string | null;
-  siteName?: string | null;
-  image?: { id: string; width: number; height: number } | null;
-  icon?: { id: string } | null;
-};
+export type { WgwLinkPreview };
 
 export function chatLinkPreviewFromWire(row: WgwLinkPreview): ChatLinkPreview {
   return {

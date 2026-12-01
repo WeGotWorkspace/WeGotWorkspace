@@ -52,7 +52,7 @@
 
 /* --- external page (#2492) ------------------------------------------------------------------- */
 
-/* Icon + domain, title, one line of description; the page image on the right. */
+/* Domain, title, one line of description; the page image on the right. The site icon is on the inline link. */
 .chat-link-preview--external {
   @apply relative items-stretch gap-3 p-3;
   max-width: min(100%, 32rem);
@@ -100,14 +100,6 @@
   @apply truncate;
 }
 
-.chat-link-preview__icon {
-  /* The same light tile as the inline link icon: a light or dark favicon still reads on either theme. */
-  background-color: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
-  @apply size-5 shrink-0 object-contain;
-  padding: 0.15rem;
-  border-radius: 0.3rem;
-}
-
 .chat-link-preview--external .chat-link-preview__title {
   @apply truncate text-sm font-semibold;
   color: inherit;
@@ -130,11 +122,4 @@
 .chat-link-preview--external[data-removable="true"] {
   --modal-inset: 0.375rem;
   padding-inline-end: 2.5rem;
-}
-
-/* The lucide glyph fallback is an icon, not an image: no tile. */
-svg.chat-link-preview__icon {
-  @apply size-4;
-  padding: 0;
-  background-color: transparent;
 }

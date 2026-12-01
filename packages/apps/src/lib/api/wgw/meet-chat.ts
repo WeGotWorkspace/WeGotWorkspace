@@ -22,7 +22,7 @@ import type {
 } from "@/lib/models/meet-types";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
-import { chatLinkPreviewFromWire, type WgwLinkPreview } from "@/lib/api/wgw/link-previews";
+import { chatLinkPreviewFromWire } from "@/lib/api/wgw/link-previews";
 
 export type { WgwChatChannel, WgwChatMessage };
 
@@ -156,9 +156,8 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
       id: mention.id,
       displayName: mention.displayName,
     })),
-    previews: ((row as { previews?: WgwLinkPreview[] }).previews ?? []).map(
-      chatLinkPreviewFromWire,
-    ),
+    // An old server sends no `previews`.
+    previews: (row.previews ?? []).map(chatLinkPreviewFromWire),
     ...(row.attachments?.length
       ? { attachments: row.attachments.map(chatAttachmentFromWire) }
       : {}),

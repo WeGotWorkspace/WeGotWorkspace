@@ -51,23 +51,27 @@ export function ChatInlineLinkTooltip({ children }: { children: ReactNode }) {
       onBlur={hide}
     >
       {children}
-      <Tooltip open={target !== null}>
-        <TooltipTrigger asChild>
-          <span
-            aria-hidden
-            className="chat-inline-link-anchor"
-            style={
-              target
-                ? { left: target.left, top: target.top, width: target.width, height: target.height }
-                : undefined
-            }
-          />
-        </TooltipTrigger>
-        <TooltipContent side="top" className="chat-inline-link-tooltip">
-          {target ? chatPreviewDisplayUrl(target.url) : null}
-          <ArrowUpRight aria-hidden />
-        </TooltipContent>
-      </Tooltip>
+      {/* Mounted only while a link is hovered or focused: no tooltip per message at rest. */}
+      {target ? (
+        <Tooltip open>
+          <TooltipTrigger asChild>
+            <span
+              aria-hidden
+              className="chat-inline-link-anchor"
+              style={{
+                left: target.left,
+                top: target.top,
+                width: target.width,
+                height: target.height,
+              }}
+            />
+          </TooltipTrigger>
+          <TooltipContent side="top" className="chat-inline-link-tooltip">
+            {chatPreviewDisplayUrl(target.url)}
+            <ArrowUpRight aria-hidden />
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
     </div>
   );
 }
