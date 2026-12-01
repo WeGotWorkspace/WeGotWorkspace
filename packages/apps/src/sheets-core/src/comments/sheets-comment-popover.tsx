@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DocsCommentsThreadCard } from "@/docs-core/src/collab/docs-comments/docs-comments-thread-card";
 import { ReviewPopoverFrame } from "@/docs-core/src/collab/docs-collab-review/review-popover-frame";
 import { mergeDraftThreadWithOpenThreads } from "@/text-editor-core/docs-collab/docs-comments/docs-comments-utils";
@@ -38,20 +38,41 @@ export function SheetsCommentPopover({
   const at = cells.placed.get(threadId);
 
   const cellSelector = at ? `.sheets-workspace__paper [id$="-cell-${at.r}-${at.c}"]` : null;
-  // Measured on demand, so a scroll or a re-rendered grid never leaves a stale rect.
+  // The last real rect: held only until the hide state below commits, never an empty one.
+  const lastRect = useRef<DOMRect | null>(null);
   const anchorRef = useMemo(
     () => ({
       current: {
-        getBoundingClientRect: () =>
-          (cellSelector ? document.querySelector(cellSelector) : null)?.getBoundingClientRect() ??
-          new DOMRect(),
+        getBoundingClientRect: () => {
+          const element = cellSelector ? document.querySelector(cellSelector) : null;
+          if (element) lastRect.current = element.getBoundingClientRect();
+          return lastRect.current ?? new DOMRect();
+        },
       },
     }),
     [cellSelector],
   );
 
+  // The grid unmounts rows on scroll without rendering this component, so watch the DOM.
+  const [attached, setAttached] = useState(true);
+  useEffect(() => {
+    if (!cellSelector) return;
+    const check = () => setAttached(Boolean(document.querySelector(cellSelector)));
+    check();
+    const paper = document.querySelector(".sheets-workspace__paper");
+    const scroller = paper?.querySelector<HTMLElement>(".sx-scroller");
+    scroller?.addEventListener("scroll", check, { passive: true });
+    const observer =
+      paper && typeof MutationObserver !== "undefined" ? new MutationObserver(check) : null;
+    if (paper) observer?.observe(paper, { childList: true, subtree: true });
+    return () => {
+      scroller?.removeEventListener("scroll", check);
+      observer?.disconnect();
+    };
+  }, [cellSelector]);
+
   // No placed cell, or its row is scrolled out of the grid: an empty rect is not a position.
-  if (!thread || !cellSelector || !document.querySelector(cellSelector)) return null;
+  if (!thread || !cellSelector || !attached || !document.querySelector(cellSelector)) return null;
   const isDraft = thread.messages.length === 0;
 
   return (
