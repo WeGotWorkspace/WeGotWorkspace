@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import type { Editor } from "@tiptap/react";
-import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import { escapeCommentIdForSelector } from "@/text-editor-core/src/text-editor-comment-commands";
 import { escapeTrackChangeIdForSelector } from "@/text-editor-core/src/text-editor-track-changes";
@@ -9,7 +8,7 @@ import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/do
 import { mergeDraftThreadWithOpenThreads } from "@/text-editor-core/docs-collab/docs-comments/docs-comments-utils";
 import { DocsCommentsThreadCard } from "../docs-comments/docs-comments-thread-card";
 import { DocsSuggestionCard } from "../docs-suggestions/docs-suggestion-card";
-import "./docs-collab-review-popover.css";
+import { ReviewPopoverFrame } from "./review-popover-frame";
 
 export type DocsCollabReviewPopoverProps = {
   editor: Editor | null;
@@ -126,66 +125,43 @@ export function DocsCollabReviewPopover({
   const canReview = canReviewSuggestions && !suggestion?.archived;
 
   return (
-    <Popover
-      open
-      onOpenChange={(open) => {
-        if (!open) onDismiss();
-      }}
+    <ReviewPopoverFrame
+      anchorRef={anchorRef}
+      ariaLabel={suggestion ? labels.reviewSidebarTitle : labels.commentsSidebarTitle}
+      onDismiss={onDismiss}
+      // Pressing another mark retargets the popover; the mark's click does the switch.
+      retargets={(target) => Boolean(target.closest("[data-comment-id], [data-change-id]"))}
+      kind={suggestion ? "suggestion" : "comment"}
+      draft={isDraft}
     >
-      <PopoverAnchor virtualRef={anchorRef} />
-      <PopoverContent
-        className="docs-collab-review-popover"
-        side="bottom"
-        align="start"
-        sideOffset={10}
-        collisionPadding={16}
-        updatePositionStrategy="always"
-        hideWhenDetached
-        aria-label={suggestion ? labels.reviewSidebarTitle : labels.commentsSidebarTitle}
-        // Pressing another mark retargets the popover; the mark's click does the switch,
-        // so a dismiss here would close it just before.
-        onInteractOutside={(event) => {
-          const target = event.target;
-          if (target instanceof Element && target.closest("[data-comment-id], [data-change-id]")) {
-            event.preventDefault();
-          }
-        }}
-        // Radix would focus the first button (Reject), whose tooltip then pops open at once.
-        // The card focuses its own reply field; with none, focus stays where it was.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        data-kind={suggestion ? "suggestion" : "comment"}
-        data-draft={isDraft ? "true" : "false"}
-      >
-        {suggestion ? (
-          <DocsSuggestionCard
-            suggestion={suggestion}
-            labels={labels}
-            currentUserId={currentUserId}
-            active
-            canMutate={canMutateSuggestion}
-            canReview={canReview}
-            onSelect={() => onSelectSuggestion(suggestion.changeId)}
-            onAccept={() => canReview && onAcceptSuggestion(suggestion.changeId)}
-            onReject={() => canReview && onRejectSuggestion(suggestion.changeId)}
-            onAddReply={(body) => onAddSuggestionReply(suggestion.changeId, body)}
-            onToggleReaction={(emoji) => onToggleSuggestionReaction(suggestion.changeId, emoji)}
-          />
-        ) : thread ? (
-          <DocsCommentsThreadCard
-            thread={thread}
-            labels={labels}
-            currentUserId={currentUserId}
-            active
-            canMutate={canMutateThread}
-            onSelect={() => onSelectThread(thread.id)}
-            onAddReply={(body) => onAddReply(thread.id, body)}
-            onToggleReaction={(emoji) => onToggleReaction(thread.id, emoji)}
-            onResolve={() => onResolveThread(thread.id)}
-            onCancelDraft={isDraft ? onCancelDraft : undefined}
-          />
-        ) : null}
-      </PopoverContent>
-    </Popover>
+      {suggestion ? (
+        <DocsSuggestionCard
+          suggestion={suggestion}
+          labels={labels}
+          currentUserId={currentUserId}
+          active
+          canMutate={canMutateSuggestion}
+          canReview={canReview}
+          onSelect={() => onSelectSuggestion(suggestion.changeId)}
+          onAccept={() => canReview && onAcceptSuggestion(suggestion.changeId)}
+          onReject={() => canReview && onRejectSuggestion(suggestion.changeId)}
+          onAddReply={(body) => onAddSuggestionReply(suggestion.changeId, body)}
+          onToggleReaction={(emoji) => onToggleSuggestionReaction(suggestion.changeId, emoji)}
+        />
+      ) : thread ? (
+        <DocsCommentsThreadCard
+          thread={thread}
+          labels={labels}
+          currentUserId={currentUserId}
+          active
+          canMutate={canMutateThread}
+          onSelect={() => onSelectThread(thread.id)}
+          onAddReply={(body) => onAddReply(thread.id, body)}
+          onToggleReaction={(emoji) => onToggleReaction(thread.id, emoji)}
+          onResolve={() => onResolveThread(thread.id)}
+          onCancelDraft={isDraft ? onCancelDraft : undefined}
+        />
+      ) : null}
+    </ReviewPopoverFrame>
   );
 }

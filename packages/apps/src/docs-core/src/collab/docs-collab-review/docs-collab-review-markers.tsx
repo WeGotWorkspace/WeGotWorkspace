@@ -5,6 +5,7 @@ import { escapeCommentIdForSelector } from "@/text-editor-core/src/text-editor-c
 import { escapeTrackChangeIdForSelector } from "@/text-editor-core/src/text-editor-track-changes";
 import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/docs-suggestions-types";
+import { ReviewMarkerDot } from "@/ui/review-marker-dot";
 import "./docs-collab-review-markers.css";
 
 type Marker = {
@@ -137,18 +138,15 @@ export function DocsCollabReviewMarkers({
   return (
     <div ref={hostRef} className="docs-collab-review-markers" aria-hidden={markers.length === 0}>
       {markers.map((marker) => (
-        <button
+        <ReviewMarkerDot
           key={marker.key}
-          type="button"
-          className="docs-collab-review-markers__dot"
-          data-kind={marker.kind}
-          data-active={marker.active ? "true" : "false"}
-          style={{ top: marker.top, left: marker.left }}
-          aria-label={
+          kind={marker.kind}
+          active={marker.active}
+          label={
             marker.kind === "comment" ? labels.reviewMarkerComment : labels.reviewMarkerSuggestion
           }
-          // The editor keeps its caret; the click only opens the popover.
-          onMouseDown={(event) => event.preventDefault()}
+          top={marker.top}
+          left={marker.left}
           onClick={() => {
             if (marker.kind !== "comment") {
               onOpenSuggestion(marker.id);

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SheetsCommentCells } from "@/sheets-core/src/comments/use-sheets-comment-cells";
-import "@/docs-core/src/collab/docs-collab-review/docs-collab-review-markers.css";
+import { ReviewMarkerDot } from "@/ui/review-marker-dot";
 import "./sheets-comment-dots.css";
 
 type Dot = { id: string; top: number; left: number };
 
 /** Space between the sheet's last column and its dots, and the nearest a dot gets to the edge. */
 const GAP_PX = 28;
-const EDGE_PX = 14;
+const EDGE_PX = 28;
 /** Dots this close in a row (px) are the same row's: each one steps out. */
 const SAME_ROW_PX = 10;
 const STEP_PX = 18;
@@ -15,8 +15,8 @@ const STEP_PX = 18;
 export type SheetsCommentDotsProps = {
   cells: SheetsCommentCells;
   sheetId: string;
+  /** The comment whose card is open; its dot is the active one. */
   activeThreadId: string | null;
-  /** The comment's cell is on screen only while it is rendered; the dots follow the grid's scroll. */
   openLabel: string;
   onOpen: (threadId: string) => void;
 };
@@ -116,14 +116,13 @@ export function SheetsCommentDots({
         />
       ) : null}
       {dots.map((dot) => (
-        <button
+        <ReviewMarkerDot
           key={dot.id}
-          type="button"
-          className="docs-collab-review-markers__dot"
-          data-kind="comment"
-          data-active={dot.id === activeThreadId ? "true" : "false"}
-          style={{ top: dot.top, left: dot.left }}
-          aria-label={openLabel}
+          kind="comment"
+          active={dot.id === activeThreadId}
+          label={openLabel}
+          top={dot.top}
+          left={dot.left}
           onClick={() => onOpen(dot.id)}
         />
       ))}

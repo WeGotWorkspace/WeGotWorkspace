@@ -673,7 +673,12 @@ export function SheetGrid(props: Props) {
                 ? "Column actions"
                 : "Cell actions"
           }
-          items={menuItems(menu.kind)}
+          items={[
+            ...menuItems(menu.kind),
+            ...(menu.kind === "cell" && props.cellMenuExtras?.length
+              ? (["sep", ...props.cellMenuExtras] as const)
+              : []),
+          ]}
           onClose={(refocus) => {
             setMenu(null);
             if (refocus) focusGrid();

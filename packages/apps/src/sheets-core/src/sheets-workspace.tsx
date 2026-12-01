@@ -15,7 +15,6 @@ import {
   FileDown,
   FileSpreadsheet,
   Keyboard,
-  MessageSquare,
   MessageSquarePlus,
   Pencil,
   SlidersHorizontal,
@@ -88,7 +87,7 @@ import { SourceSwitch } from "@/ui/source-switch";
 import { anchorAt, cellLabel } from "@/sheets-core/src/comments/cell-comments";
 import { useSheetsCommentActivation } from "@/sheets-core/src/comments/use-sheets-comment-activation";
 import { SheetsCommentDots } from "@/sheets-core/src/comments/sheets-comment-dots";
-import { SheetsCommentsPanel } from "@/sheets-core/src/comments/sheets-comments-panel";
+import { SheetsCommentPopover } from "@/sheets-core/src/comments/sheets-comment-popover";
 import {
   cellKey,
   commentMarkerCss,
@@ -214,22 +213,9 @@ export function SheetsWorkspace({
   const [settingsOpenState, setSettingsOpenState] = useState(defaultSettingsOpen);
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
-  // One right panel at a time: column settings or comments.
-  const [commentsOpen, setCommentsOpenState] = useState(false);
-  const setSettingsOpen = useCallback((next: boolean | ((open: boolean) => boolean)) => {
-    setSettingsOpenState((open) => {
-      const value = typeof next === "function" ? next(open) : next;
-      if (value) setCommentsOpenState(false);
-      return value;
-    });
-  }, []);
-  const setCommentsOpen = useCallback((value: boolean) => {
-    setCommentsOpenState(value);
-    if (value) setSettingsOpenState(false);
-  }, []);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  /** Bumped to move the grid to a cell on the sheet it already shows (a comment card click). */
-  const [jump, setJump] = useState(0);
+  const setSettingsOpen = setSettingsOpenState;
+  /** The thread whose card is open, as a popover on its cell. */
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
   const [page, setPage] = useState<"sheet" | "names">("sheet");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -262,12 +248,11 @@ export function SheetsWorkspace({
   }, [openShortcuts]);
 
   const commentCells = useSheetsCommentCells(doc, book, version, comments);
-  const { activeCellThread, openThread } = useSheetsCommentActivation(
-    commentCells,
+  useSheetsCommentActivation(commentCells, setOpenThreadId);
+  const activeCellThread = commentCells.openAt.get(
     cellKey(activeId, selection.active.r, selection.active.c),
-    setActiveThreadId,
-    () => setCommentsOpen(true),
   );
+  const activeCellThreadInfo = commentCells.threads.find((item) => item.id === activeCellThread);
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setPage("sheet");
@@ -322,9 +307,8 @@ export function SheetsWorkspace({
     const anchor = anchorAt(book, activeId, selection.active.r, selection.active.c);
     if (!anchor) return;
     // One comment per cell: a cell that has one opens its card.
-    if (activeCellThread) setActiveThreadId(activeCellThread);
+    if (activeCellThread) setOpenThreadId(activeCellThread);
     else comments.startDraft(anchor, activeCellLabel);
-    setCommentsOpen(true);
   };
   // Spec §2 / decision 11: v1 saves the whole state, so big books warn before they stop saving.
   const cells = useMemo(
@@ -391,15 +375,7 @@ export function SheetsWorkspace({
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
-    ...(isMobile
-      ? sheetsPhoneMenuItems({
-          labels,
-          onShare,
-          comments: Boolean(comments),
-          commentsOpen,
-          setCommentsOpen,
-        })
-      : []),
+    ...(isMobile ? sheetsPhoneMenuItems({ labels, onShare }) : []),
     {
       id: "download-xlsx",
       label: labels.downloadXlsx,
@@ -432,14 +408,6 @@ export function SheetsWorkspace({
         ]
       : []),
   ];
-  const selectThread = (threadId: string) => {
-    setActiveThreadId(threadId);
-    const cell = commentCells.placed.get(threadId);
-    if (!cell) return;
-    selectSheet(cell.sheetId, single({ r: cell.r, c: cell.c }));
-    setJump((count) => count + 1);
-  };
-
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
     // ⌘⌥M / Ctrl+Alt+M: comment on the active cell (as Docs and other spreadsheets).
@@ -513,23 +481,6 @@ export function SheetsWorkspace({
         }
         panel={
           <>
-            {comments ? (
-              <div
-                className="workspace-app-layout__panel docs-workspace__review-panel sheets-workspace__comments"
-                data-open={commentsOpen ? "true" : "false"}
-                inert={!commentsOpen}
-              >
-                <SheetsCommentsPanel
-                  comments={comments}
-                  threads={commentCells.threads}
-                  draft={commentCells.draft}
-                  activeThreadId={activeThreadId}
-                  onSelectThread={selectThread}
-                  onClose={() => setCommentsOpen(false)}
-                  labels={labels}
-                />
-              </div>
-            ) : null}
             <div
               className="workspace-app-layout__panel sheets-workspace__settings"
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
@@ -594,19 +545,6 @@ export function SheetsWorkspace({
                   }
                   items={moreItems}
                 />
-                {/* Last, at the far right, next to the panel it opens (as in Docs). */}
-                {comments && !isMobile ? (
-                  <IconButton
-                    label={commentsOpen ? labels.commentsToggleHide : labels.commentsToggleShow}
-                    icon={<MessageSquare aria-hidden />}
-                    variant="outline"
-                    active={commentsOpen}
-                    aria-pressed={commentsOpen}
-                    className="sheets-workspace__comments-toggle docs-workspace__review-toggle"
-                    data-count={commentCells.openCount > 0 ? commentCells.openCount : undefined}
-                    onClick={() => setCommentsOpen(!commentsOpen)}
-                  />
-                ) : null}
               </>
             }
           />
@@ -677,7 +615,7 @@ export function SheetsWorkspace({
                   <div className="sheets-workspace__paper">
                     {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}
                     <SheetGrid
-                      key={`${activeId}:${jump}`}
+                      key={activeId}
                       book={book}
                       sheetId={activeId}
                       values={values}
@@ -694,15 +632,37 @@ export function SheetsWorkspace({
                       focusModel={focusModel}
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
+                      cellMenuExtras={
+                        activeCellThreadInfo
+                          ? [
+                              {
+                                id: "show-comments",
+                                label: labels.showComments(activeCellThreadInfo.messages.length),
+                                onSelect: () => setOpenThreadId(activeCellThreadInfo.id),
+                              },
+                            ]
+                          : undefined
+                      }
                     />
                     {comments ? (
-                      <SheetsCommentDots
-                        cells={commentCells}
-                        sheetId={activeId}
-                        activeThreadId={activeThreadId}
-                        openLabel={labels.openComment}
-                        onOpen={openThread}
-                      />
+                      <>
+                        <SheetsCommentDots
+                          cells={commentCells}
+                          sheetId={activeId}
+                          activeThreadId={openThreadId}
+                          openLabel={labels.openComment}
+                          onOpen={(id) => setOpenThreadId((now) => (now === id ? null : id))}
+                        />
+                        {openThreadId ? (
+                          <SheetsCommentPopover
+                            threadId={openThreadId}
+                            comments={comments}
+                            cells={commentCells}
+                            labels={labels}
+                            onClose={() => setOpenThreadId(null)}
+                          />
+                        ) : null}
+                      </>
                     ) : null}
                   </div>
                 </div>

@@ -7,8 +7,6 @@ export const sheetsLabels = {
   share: "Share",
   // Comments on cells (the Docs comment panel)
   commentsTitle: "Comments",
-  commentsToggleShow: "Show comments",
-  commentsToggleHide: "Hide comments",
   commentsClose: "Close comments",
   commentsEmpty: "No comments yet. Select a cell and click Comment.",
   commentsEmptyResolved: "No resolved comments yet.",
@@ -18,6 +16,8 @@ export const sheetsLabels = {
   commentOnCell: (cell: string) => `Comment on ${cell}`,
   commentReadOnly: "You can view comments, not add them",
   openComment: "Open comment",
+  /** The cell menu's row for the cell's own comment, with its number of messages. */
+  showComments: (messages: number) => `Show comments (${messages})`,
   sheetsSection: "Sheets",
   spreadsheetSection: "Definitions",
   addSheet: "Add sheet",

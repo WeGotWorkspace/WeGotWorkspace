@@ -83,8 +83,9 @@ export function commentMarkerCss(cells: SheetsCommentCells, sheetId: string): st
   const draft = cells.draft ? cells.placed.get(cells.draft.id) : undefined;
   if (draft && draft.sheetId === sheetId)
     selectors.push(`.sheets-workspace__paper [id$="-cell-${draft.r}-${draft.c}"]`);
-  // The amber of a commented passage in a Doc, as a flag in the top-right corner.
+  // The amber of a commented passage in a Doc, as a flag in the top-right corner. Drawn once:
+  // repeated, the gradient's next tile showed as a line along the cell's bottom edge.
   return selectors.length > 0
-    ? `${selectors.join(",\n")} { background-image: linear-gradient(225deg, oklch(0.8 0.17 70) 0 0.4rem, transparent 0.4rem); }`
+    ? `${selectors.join(",\n")} { background-image: linear-gradient(225deg, oklch(0.8 0.17 70) 0 0.4rem, transparent 0.4rem); background-repeat: no-repeat; }`
     : "";
 }
