@@ -48,6 +48,16 @@ final class ReachableAddressBooks
     }
 
     /**
+     * The address book's own name (a Team book carries the Team's name), or null when it is gone.
+     */
+    public function displayName(string $addressBookId): ?string
+    {
+        $name = DB::connection('wgw')->table('addressbooks')->where('id', (int) $addressBookId)->value('displayname');
+
+        return is_string($name) && $name !== '' ? $name : null;
+    }
+
+    /**
      * The name the book has in that person's home, or null when they no longer reach it.
      */
     public function homeName(string $username, string $addressBookId): ?string

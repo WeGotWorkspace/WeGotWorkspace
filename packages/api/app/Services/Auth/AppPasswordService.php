@@ -56,7 +56,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}>
+     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}>
      */
     public function listFor(string $username): array
     {
@@ -73,7 +73,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}, password: string}
+     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}, password: string}
      */
     public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
@@ -223,7 +223,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null}, available: bool}
+     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{service: string, collection: string|null, collectionName: string|null}, available: bool}
      */
     private function summary(AppPassword $row, bool $available): array
     {
@@ -233,7 +233,11 @@ final class AppPasswordService
             'createdAt' => $row->created_at?->toIso8601String() ?? '',
             'lastUsedAt' => $row->last_used_at?->toIso8601String(),
             'lastUsedClient' => $row->last_used_client,
-            'scope' => ['service' => (string) $row->service, 'collection' => $row->collection],
+            'scope' => [
+                'service' => (string) $row->service,
+                'collection' => $row->collection,
+                'collectionName' => $row->collection === null ? null : $this->addressBooks->displayName((string) $row->collection),
+            ],
             'available' => $available,
         ];
     }

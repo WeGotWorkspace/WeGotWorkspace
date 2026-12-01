@@ -16253,6 +16253,8 @@ export interface components {
             service: "all" | "carddav" | "caldav" | "files" | "meet";
             /** @description One address book, only with service `carddav`. Send the id the web app uses (`default`, `group-{slug}`, `shared-{n}`); the response carries the stored database id. The person then sees that book and no other in their address book home, and may only read and write its contacts. */
             collection: string | null;
+            /** @description The name of that address book (a Team address book carries the Team's name), for showing it. Null without a collection or when the book is gone. */
+            collectionName: string | null;
         };
     };
     responses: {
