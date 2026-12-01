@@ -11,6 +11,8 @@ use App\Services\Auth\AdminRoleResolver;
 use App\Services\Collab\CollabSidecarPaths;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeRelocator;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
@@ -168,7 +170,7 @@ final class DriveService
             }
             $disk->put($key, '');
         }
-        $this->syncFileNodeIndex(fn () => $this->fileNodes->recordCreate($key, $type === 'dir' ? null : hash('sha256', '')));
+        $this->syncFileNodeIndex(fn () => $this->fileNodes->recordCreate($key, $type === 'dir' ? null : hash('sha256', ''), WriteActor::fromUsername($username), WriteKind::Create));
         $this->eventDispatch->fireMutation($username, 'drive', 'created', 'files/'.$key);
 
         return 'Created';
@@ -228,7 +230,7 @@ final class DriveService
             $this->authorizer->assertMayManageStructure($path, $principal);
             $this->authorizer->assertNotGrantScopeRoot($path, $principal);
             $key = $this->paths->virtualToStorageKey($path);
-            $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key);
+            $node = $this->fileNodes->liveByKey($key) ?? $this->fileNodes->recordCreate($key, null, null, WriteKind::Discovered);
             if ($node !== null && $this->relocator->trashIfGrantee($node, $principal)) {
                 continue;
             }
@@ -351,8 +353,9 @@ final class DriveService
             }
         }
 
+        $this->syncFileNodeIndex(fn () => $this->fileNodes->recordBeforeVersionedWrite($key, WriteActor::fromPrincipal($principal), WriteKind::Outside));
         $disk->put($key, $text);
-        $this->syncFileNodeIndex(fn () => $this->fileNodes->recordContentWrite($key, hash('sha256', $text)));
+        $this->syncFileNodeIndex(fn () => $this->fileNodes->recordContentWrite($key, hash('sha256', $text), WriteActor::fromPrincipal($principal), WriteKind::Outside));
 
         return [
             'ok' => true,

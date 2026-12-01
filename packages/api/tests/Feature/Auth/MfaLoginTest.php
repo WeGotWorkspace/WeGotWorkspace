@@ -644,6 +644,34 @@ final class MfaLoginTest extends WgwDatabaseTestCase
         $this->assertSame('bob', $this->meet('bob', $plain));
     }
 
+    /**
+     * Paths outside the DAV tree answer 404 before auth (no Basic dialog in browsers).
+     * The DAV root a client starts from must still refuse the account password.
+     */
+    public function test_dav_root_refuses_the_account_password_with_two_factor_on(): void
+    {
+        $this->turnOnMfa('bob');
+        $plain = app(AppPasswordService::class)->create('bob', 'Phone')['password'];
+
+        $refused = $this->call('PROPFIND', '/', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('bob:secret'),
+            'HTTP_DEPTH' => '0',
+        ]);
+        $refused->assertStatus(401);
+        $this->assertStringStartsWith('Basic', (string) $refused->headers->get('WWW-Authenticate'));
+
+        $this->call('PROPFIND', '/', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('bob:'.$plain),
+            'HTTP_DEPTH' => '0',
+        ])->assertStatus(207);
+
+        $outside = $this->call('GET', '/favicon.ico', [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Basic '.base64_encode('bob:secret'),
+        ]);
+        $outside->assertStatus(404);
+        $this->assertFalse($outside->headers->has('WWW-Authenticate'));
+    }
+
     public function test_dav_account_password_warmed_memory_refused_right_after_two_factor_on(): void
     {
         $this->rememberIn(Cache::store('array'));

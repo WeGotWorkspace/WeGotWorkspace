@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Methods;
 
 use App\Services\Jmap\FileNodes\FileNodeAccountSupport;
-use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Jmap\FileNodes\FileNodeChangeFeed;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\JmapCapabilities;
 use App\Services\Jmap\JmapMethodException;
@@ -23,7 +23,7 @@ final class FileNodeChangesMethod implements JmapMethodInterface
     use ValidatesChangesArguments;
 
     public function __construct(
-        private readonly FileNodeIndexService $index,
+        private readonly FileNodeChangeFeed $changes,
         private readonly FileNodeAccountSupport $accounts,
         private readonly FileNodeSyncState $syncState,
     ) {}
@@ -54,7 +54,7 @@ final class FileNodeChangesMethod implements JmapMethodInterface
         $sinceSeq = $this->syncState->sinceSeq($username, $sinceState);
 
         $roots = $this->accounts->rootsFor($username);
-        $delta = $this->index->changesSince($sinceSeq, $roots);
+        $delta = $this->changes->changesSince($sinceSeq, $roots);
         if ($delta === null) {
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }

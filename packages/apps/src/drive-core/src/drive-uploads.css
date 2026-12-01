@@ -72,61 +72,33 @@
 /* ----- Uploads view ----- */
 
 .drive-uploads {
-  @apply flex flex-col gap-3 px-4 pb-6 pt-2 md:px-6;
+  /* Same side inset as the list below (drive-browser.css). */
+  --drive-uploads-inset: 1rem;
+  @apply flex flex-col gap-3 pb-6 pt-2;
 }
 
-.drive-uploads__header {
-  @apply flex flex-wrap items-center justify-between gap-2;
-}
-
-.drive-uploads__summary {
-  @apply text-sm font-medium;
-  color: var(--drive-upload-muted-fg);
-}
-
-.drive-uploads__list {
-  @apply flex flex-col;
-  border-top: 1px solid var(--border);
-}
-
-.drive-uploads__row {
-  @apply grid items-center gap-x-3 gap-y-1 py-2.5;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "kind text ring"
-    "kind actions actions";
-  border-bottom: 1px solid var(--border);
-}
-
-@media (min-width: 640px) {
-  .drive-uploads__row {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "kind text ring actions";
+@media (min-width: 48rem) {
+  .drive-uploads {
+    --drive-uploads-inset: 1.5rem;
   }
 }
 
-.drive-uploads__kind {
-  grid-area: kind;
-  @apply flex size-8 items-center justify-center self-start [&>svg]:size-4;
-  color: var(--workspace-accent);
+/* Lines up with the list rows below: same inset as the first and last cell. */
+.drive-uploads__header {
+  @apply flex flex-wrap items-center justify-end gap-3;
+  /* The list's own side inset, then the button's padding backed out so its label ends
+     where the Actions heading ends. */
+  padding-inline: var(--drive-uploads-inset);
+  padding-inline-end: calc(var(--drive-uploads-inset) + var(--list-row-padding-x, 1rem) - 0.625rem);
 }
 
-.drive-uploads__text {
-  grid-area: text;
-  @apply flex min-w-0 flex-col gap-0.5;
-}
-
-.drive-uploads__name {
-  @apply truncate text-sm font-medium;
-}
-
-.drive-uploads__meta {
-  @apply flex min-w-0 items-center gap-2 text-xs;
-  color: var(--drive-upload-muted-fg);
+/* The counts sit just left of Retry all (neutral tags: already quiet). */
+.drive-uploads__counts {
+  @apply flex items-center gap-1.5;
 }
 
 .drive-uploads__folder {
-  @apply min-w-0 truncate rounded-sm underline underline-offset-2;
+  @apply block w-full min-w-0 rounded-sm text-left;
   color: inherit;
 }
 
@@ -139,50 +111,31 @@
   outline-offset: 2px;
 }
 
-.drive-uploads__size {
-  @apply shrink-0 tabular-nums;
+/* Status column: always shown, one tag. */
+.drive-workspace .drive-uploads-col-status {
+  width: 15rem;
 }
 
-.drive-uploads .drive-upload-status {
-  @apply whitespace-normal;
-}
+/* Location and Size are the point of this list: show them as soon as there is room. */
+@container drive-list (min-width: 40rem) {
+  .drive-workspace .drive-uploads .drive-list-col-location,
+  .drive-workspace .drive-uploads .drive-list-col-size {
+    display: table-cell;
+  }
 
-.drive-uploads__note {
-  @apply text-xs;
-  color: var(--drive-upload-muted-fg);
-}
-
-.drive-uploads__progress {
-  grid-area: ring;
-  @apply flex items-center justify-end gap-1;
-}
-
-.drive-uploads__percent {
-  @apply text-xs tabular-nums;
-  color: var(--drive-upload-muted-fg);
-}
-
-/* A long reason wraps instead of squeezing the file name. */
-.drive-uploads__reason {
-  @apply text-right text-xs;
-  max-width: 9rem;
-  color: var(--drive-upload-error-fg);
-}
-
-@media (min-width: 640px) {
-  .drive-uploads__reason {
-    max-width: 16rem;
+  .drive-workspace .drive-uploads .drive-list-col-location {
+    width: 13rem;
   }
 }
 
-.drive-uploads__actions {
-  grid-area: actions;
-  @apply flex flex-wrap items-center justify-end gap-1.5;
+@media (max-width: 639px) {
+  .drive-workspace .drive-uploads-col-status {
+    width: 9rem;
+  }
 }
 
-/* Administrators only: the way to the https notice in Admin. */
-.drive-uploads__admin {
-  @apply self-start px-0;
+.drive-uploads__status {
+  @apply inline-flex min-w-0 max-w-full;
 }
 
 /* Batch notices float above the listing until the user presses OK. */
@@ -205,4 +158,8 @@
 
 .drive-upload-notices__list {
   @apply m-0 flex list-none flex-col gap-1 p-0;
+}
+
+.drive-uploads__paused {
+  margin-inline: var(--drive-uploads-inset, 1rem);
 }
