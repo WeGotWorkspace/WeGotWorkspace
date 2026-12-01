@@ -1,4 +1,4 @@
-Source: #2511 (body-hash: c11c16aa)
+Source: #2511 (body-hash: d9e551da)
 Goal: WeGotWorkspace/Product#139
 
 # Scoped app passwords (Team address books in Apple Contacts)
@@ -19,9 +19,23 @@ An app password carries a **scope**: a service and an optional collection. The f
 
 1. The scope is **per address book**, not one contacts password per user: Apple shows one book per account, so one password per Team book per person.
 2. The password is created **on request**, from a button on the Team address book, not automatically for everyone. Only the hash of an app password is stored, so an automatically created one could never be shown.
-3. A scope has two parts: a **service** (`all`, `carddav`, `caldav`, `files`, `meet`) and an optional **collection**. Existing and new unscoped passwords stay `all` with no collection.
-4. Enforcement is **hard**: a scoped password cannot reach anything outside its scope, not only a filtered listing.
+3. A scope has two parts: a **service** (`all`, `carddav`, `caldav`, `files`, `meet`) and an optional **collection**. Existing and new unscoped passwords stay `all` with no collection. In this version a collection is accepted only with `carddav`, and then it is an address book; what a collection means for another service is decided by the spec that adds it.
+4. Enforcement is **hard**: a scoped password cannot reach anything outside its scope, not only a filtered listing. The rules are under "Enforcement rules".
+6. The collection is stored as the address book's **id**, not its home name (`team~{slug}~{uri}`), so a rename of the Team or the book does not silently kill the password. The home name is looked up on each request.
 5. The interface offers only CardDAV with a Team address book. Calendar and tasks are not offered (nothing is wrong there); the model and the enforcement still support them.
+
+## Enforcement rules
+
+A password with service `carddav` and an address book collection may do exactly this, and everything else answers 403:
+
+- `PROPFIND` on `/`, on the member's own principal, on the member's address book home (listing only the scoped book) and on the scoped book and its cards. The well-known redirect stays.
+- `REPORT` only on the scoped book: `sync-collection`, `addressbook-query`, `addressbook-multiget`. No `REPORT` on `/principals/` or on the member's principal (`expand-property`, `principal-property-search`, `principal-match`, `principal-search-property-set`), and no listing of the principal collection, so no colleague or Team data leaks through discovery.
+- `GET`, `PUT` and `DELETE` on cards inside the scoped book.
+- `MOVE` and `COPY` only when the source **and** the `Destination` header are both inside the scoped book. Moving a card to another book, the member's own or a Team's, is refused.
+- On the book itself: read only. No `DELETE` of the book, no `PROPPATCH` (name, colour, settings), no sharing changes, and no `MKCOL` of a new address book in the home. Apple needs to read and write contacts, not manage the book, so a leaked password cannot wipe or reshape the Team book.
+- The canonical Team path (`addressbooks/groups/{slug}/...`) is refused.
+
+A `carddav` password with no collection reaches CardDAV only. `all` is unchanged.
 
 ## Non-goals
 
@@ -41,19 +55,22 @@ An app password carries a **scope**: a service and an optional collection. The f
 
 - Creating an app password already needs the current password or an authenticator code with two-factor on (`AppPasswordsController::store`). A scoped one keeps that rule.
 - `ProtocolCredentials::verify` and `verifyAppPasswordOnly` return a bool today. Both must also say which app password matched, so the scope can reach the DAV layer; they are shared with Meet Basic, so a scoped password whose service is not `meet` or `all` is refused there.
-- The scope is request state. It is read by one DAV plugin; nothing else in the server knows about it.
+- The scope is request state: a field on the DAV auth backend, set where the password is matched (`validateUserPass`), read by one DAV plugin. It is not a static and not a singleton, so it cannot leak between requests. Nothing else in the server knows about it.
 - A scoped password never works with the cookie/UI gate (`SabreUiAuthGate`) and never with the account-password path.
-- An address book scope names the book as the member sees it in the home (`team~{slug}~{uri}` per `TeamCollectionName`, or the member's own book URI). If the member no longer reaches that book, the home is empty for that password and the password is effectively dead; it does not fall back to another book.
+- An address book scope stores the book's id. Each request resolves it to the book the member sees in the home (`team~{slug}~{uri}` per `TeamCollectionName`, or the member's own book URI). If the member no longer reaches that book, the home is empty for that password and the password is effectively dead; it does not fall back to another book.
 - Rate limiting and the throttled `verifyAppPasswordOnly` path keep working for scoped passwords.
 - The scope never widens access: it is an intersection with what the member may already do.
+- The REST and JMAP APIs authenticate with a bearer token and do not accept Basic. A test pins that a scoped password gets 401 or 403 there, so it keeps failing if that ever changes.
 - OpenAPI changes first: `POST /settings/app-passwords` takes an optional `scope`, and the list returns it.
 
 ## Edge cases
 
-- A person leaves the Team: the scoped password stops listing the book at once, because the home is computed per request. The row stays until revoked; the list shows it as no longer available.
-- A Team address book is renamed or deleted: same result, an empty home.
+- A person leaves the Team: the scoped password stops listing the book at once, because the home is computed per request. The password still signs in, gets an empty home and still updates its last-used time. That is intended: the settings list shows it as "no longer available" so it does not look like a bug. The row stays until revoked.
+- A Team or its address book is renamed: nothing changes, because the scope stores the id. The book is deleted: the home is empty.
 - A scoped password used against `/calendars/`, `/files/`, the JMAP or REST API, or another member's collection answers 403.
 - Discovery must keep working for a scoped password: `/.well-known/carddav`, `/`, `/principals/{user}/` and `/addressbooks/{user}/` stay reachable, with the home showing only the scoped book.
-- Apple's own `PUT`, `DELETE` and `REPORT` on the scoped book work as for the member.
+- Apple's own `PUT`, `DELETE` of a card and `REPORT` on the scoped book work as for the member.
+- Apple may try to write a property on the home or the book (for example the Me card). Those writes are refused under the read-only rule; the real Apple run in chunk V checks that Contacts still syncs and shows no error.
+- The scoped account is added next to the member's normal account for the same username on the same server. macOS may reject or merge a second account like that; the real Apple run checks it explicitly.
 - `revokeAll` revokes scoped passwords too.
 - An app password created before this change reads as scope `all`, no collection.
