@@ -22,6 +22,7 @@ use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
 use App\Support\AppPaths;
 use App\Support\WgwSettings;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Sabre\CalDAV\Backend\PDO as CalPDO;
@@ -95,10 +96,32 @@ final class AdminUserProvisionerService
             $this->emails->assertAvailable(EmailAddress::normalize($input['email']), $username);
         }
 
-        // First, so a refused role change leaves the rest of the user untouched.
-        if (array_key_exists('isAdmin', $input)) {
-            $this->roles->set($username, (bool) $input['isAdmin'], $actingAdmin);
-        }
+        // One transaction: a role change is refused before the principal is saved, and an email
+        // rejected by the unique index rolls the role change back.
+        DB::connection('wgw')->transaction(function () use ($username, $input, $actingAdmin): void {
+            if (array_key_exists('isAdmin', $input)) {
+                $this->roles->set($username, (bool) $input['isAdmin'], $actingAdmin);
+            }
+
+            if (array_key_exists('displayName', $input) || array_key_exists('email', $input)) {
+                $principal = Principal::forUsername($username);
+                if ($principal === null) {
+                    throw new \InvalidArgumentException('No principal row for this user (contacts/calendars may be disabled).');
+                }
+                if (array_key_exists('displayName', $input)) {
+                    $displayName = trim((string) $input['displayName']);
+                    $principal->displayname = $displayName !== '' ? $displayName : null;
+                }
+                if (array_key_exists('email', $input)) {
+                    $principal->email = EmailAddress::normalize($input['email']);
+                }
+                try {
+                    $principal->save();
+                } catch (UniqueConstraintViolationException $e) {
+                    throw new \InvalidArgumentException(PrincipalEmailGuard::IN_USE_MESSAGE, 0, $e);
+                }
+            }
+        });
 
         if (array_key_exists('enabled', $input)) {
             $enabled = (bool) $input['enabled'];
@@ -119,23 +142,6 @@ final class AdminUserProvisionerService
             $hash = password_hash($password, PASSWORD_DEFAULT);
             User::query()->where('username', $username)->update(['digest' => $hash]);
             $this->sessions->revokeAll($username);
-        }
-
-        if (array_key_exists('displayName', $input) || array_key_exists('email', $input)) {
-            $principal = Principal::forUsername($username);
-            if ($principal === null) {
-                throw new \InvalidArgumentException('No principal row for this user (contacts/calendars may be disabled).');
-            }
-            if (array_key_exists('displayName', $input)) {
-                $displayName = trim((string) $input['displayName']);
-                $principal->displayname = $displayName !== '' ? $displayName : null;
-            }
-            if (array_key_exists('email', $input)) {
-                $email = EmailAddress::normalize($input['email']);
-                $this->emails->assertAvailable($email, $username);
-                $principal->email = $email;
-            }
-            $principal->save();
         }
 
         if (array_key_exists('groups', $input)) {

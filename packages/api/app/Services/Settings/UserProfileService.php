@@ -9,6 +9,7 @@ use App\Models\Principal;
 use App\Models\User;
 use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 final class UserProfileService
 {
@@ -28,7 +29,11 @@ final class UserProfileService
             throw new ApiHttpException(400, $e->getMessage(), 'bad_request');
         }
         $principal->email = $normalized;
-        $principal->save();
+        try {
+            $principal->save();
+        } catch (UniqueConstraintViolationException) {
+            throw new ApiHttpException(400, PrincipalEmailGuard::IN_USE_MESSAGE, 'bad_request');
+        }
     }
 
     public function updatePassword(string $username, string $password): void
