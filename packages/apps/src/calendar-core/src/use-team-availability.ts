@@ -1,3 +1,4 @@
+import { useIdleGatedInterval } from "@/lib/activity/use-idle-gated-interval";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
@@ -341,9 +342,9 @@ export function useTeamAvailability({
   useEffect(() => {
     if (!live || !online) return;
     void tick();
-    const timer = window.setInterval(() => void tick(), tickMs);
-    return () => window.clearInterval(timer);
-  }, [live, online, tick, tickMs]);
+  }, [live, online, tick]);
+  // An idle browser rests the refresh; the first input runs it at once (#2284).
+  useIdleGatedInterval(() => void tick(), tickMs, true, live && online);
 
   const membersKnown = members !== null;
   useEffect(() => {
