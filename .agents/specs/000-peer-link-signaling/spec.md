@@ -185,10 +185,13 @@ Decision for chunk C: pairs that signal over PHP (guests, other Teams, fallback)
 
 Default 6 today (`RtcSettingsService.php:23`, range 2 to 15). Proposed default after A, A2 and C are on main: **12**. In the spike, A + A2 at 12 people joining 3 s apart kept the worst browser at 48 requests in the join minute, and at 15 at 54, both under the 60 limit. The default is 12 and not 15 because guests stay on PHP: each guest who joins costs every member about what a newcomer costs today. The maximum stays 15, for "conditions are good" (Product#77). Chunk E repeats the 12-person measurement on main before it changes the default.
 
+The cap of 12 is justified for joining and audio only. With many cameras on, the limit is a different one: a sender that many people watch uploads one encode per viewer, so its upload and CPU run out first. This work does not change that; see Later / out of scope.
+
 ## Later / out of scope
 
 - Variant S (forwarding through a linked peer, for guests, other Teams and the presence bootstrap) and variant M (media on the presence connection): see [plan.md](./plan.md#considered).
 - Start a call from a document (Docs/Sheets), reusing the doc's collab links. Only an idea; not designed here.
+- Many cameras on: a relay-tree (cascade) spike runs separately (`spike-meet-cascade`); a "max cameras on" limit and sender CPU back-off are other options. Sender limits on real phones come from #2466. None of these is designed here.
 
 ## Edge cases
 
