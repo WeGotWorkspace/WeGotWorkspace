@@ -19,6 +19,9 @@ import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
+import { mediaStateOnDcEnabled } from "@/lib/rtc/session/meet-peer-signal-envelope";
+import { parseMeetDcMessage } from "@/lib/rtc/session/meet-data-channel";
+import { parseMeetControlMessage } from "@/meet-core/src/meet-control-messages";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 
 export type UseMeetCallSessionArgs = {
@@ -145,9 +148,34 @@ export function useMeetCallSession({
       room.setError(message);
     },
     onPeerConnected: () => {
+      // SPIKE (A2): each new peer gets our media state on the call data channel instead.
+      if (mediaStateOnDcEnabled()) return;
       void announceMediaPresenceRef.current(room.micOnRef.current, room.videoOnRef.current);
     },
+    mediaStateText: () =>
+      room.statusRef.current === "in-call"
+        ? buildMeetControlMessage({
+            kind: "media",
+            mic: room.micOnRef.current,
+            camera: room.videoOnRef.current,
+            screen: room.screenOnRef.current,
+          })
+        : null,
     onMeetData: (remoteId, raw) => {
+      if (mediaStateOnDcEnabled()) {
+        // Self-disclosure only, from the connection it arrived on. Never mute/end/admit.
+        const text = parseMeetDcMessage(raw)?.text.trim();
+        const control = text ? parseMeetControlMessage(text) : null;
+        if (control?.kind === "media" && remoteId !== room.selfIdRef.current) {
+          room.peerDisclosedMediaRef.current.set(remoteId, {
+            mic: control.mic,
+            camera: control.camera,
+            screen: control.screen,
+          });
+          room.refreshPeersRef.current();
+          return;
+        }
+      }
       handleMeetDataFrame({
         raw,
         gate: pokeGateRef.current,

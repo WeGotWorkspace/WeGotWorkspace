@@ -28,6 +28,8 @@ export type UseMeetRtcOptions = {
   /** Guest path: read room ICE settings once the join returns a session key. */
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   onRtcSettings?: (settings: RtcSettings) => void;
+  /** SPIKE (A2): media control text for the call data channel. */
+  mediaStateText?: () => string | null;
   /**
    * Suite-level session holder (from `MeetCallStore`). When provided, the RTC
    * session survives route unmounts instead of living in a per-mount ref.
@@ -55,6 +57,7 @@ function createSession(options: UseMeetRtcOptions): MeetRtcSession {
     onMeetData: options.onMeetData,
     refreshRtcSettings: options.refreshRtcSettings,
     onRtcSettings: options.onRtcSettings,
+    mediaStateText: options.mediaStateText,
   });
 }
 

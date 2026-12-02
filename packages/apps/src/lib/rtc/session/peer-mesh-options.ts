@@ -74,6 +74,8 @@ export type RtcPeerMeshOptions = {
   onMeetData?: (remoteId: string, data: string, pc: RTCPeerConnection) => void;
   /** The Meet data channel to this peer opened (first connect or a reconnect). */
   onMeetDataOpen?: (remoteId: string) => void;
+  /** SPIKE (meet-peer-signal): carry offer/answer/ICE over a peer link instead of HTTP. */
+  peerSignal?: MeshPeerSignalPort;
   /**
    * Called once a join has produced a session key, before relay prep and the
    * first dial. Guest Meet uses it to read the room configuration an anonymous
@@ -83,4 +85,14 @@ export type RtcPeerMeshOptions = {
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   /** The settings actually in force after a refresh changed them. */
   onRtcSettings?: (settings: RtcSettings) => void;
+};
+
+/** SPIKE (meet-peer-signal): the mesh asks this port before each offer/answer/ICE send. */
+export type MeshPeerSignalPort = {
+  /** True when the signal left on a peer link; the HTTP send is skipped. */
+  trySend: (to: string, type: "offer" | "answer" | "ice", payload: unknown) => boolean;
+  /** An offer for `from` came over HTTP: answer and trickle over HTTP from now on. */
+  noteHttpOffer: (from: string) => void;
+  /** Signaling with this peer runs on a peer link right now (poll cadence need not hurry). */
+  carries: (remoteId: string) => boolean;
 };

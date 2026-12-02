@@ -49,6 +49,7 @@ export type CreateRtcSessionOptions = {
   onSendFailed?: RtcPeerMeshOptions["onSendFailed"];
   onMeetData?: RtcPeerMeshOptions["onMeetData"];
   onMeetDataOpen?: RtcPeerMeshOptions["onMeetDataOpen"];
+  peerSignal?: RtcPeerMeshOptions["peerSignal"];
 };
 
 const CHANNEL_INITIATOR: Partial<Record<SignalingChannel, InitiatorRule>> = {
@@ -99,5 +100,6 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
     onSendFailed: options.onSendFailed,
     onMeetData: options.onMeetData,
     onMeetDataOpen: options.onMeetDataOpen,
+    peerSignal: options.peerSignal,
   });
 }

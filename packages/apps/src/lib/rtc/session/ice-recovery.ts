@@ -7,6 +7,16 @@ export const DISCONNECT_RESTART_MS = 2_000;
 /** Offer/answer or an ICE restart that is still not `connected` asks for a relay. */
 export const RELAY_ASK_MS = 2_000;
 
+/** SPIKE (meet-peer-signal): `wgw.spike.relayAskMs` overrides RELAY_ASK_MS for the harness. */
+function relayAskMs(): number {
+  try {
+    const raw = Number(globalThis.localStorage?.getItem("wgw.spike.relayAskMs"));
+    return Number.isFinite(raw) && raw > 0 ? raw : RELAY_ASK_MS;
+  } catch {
+    return RELAY_ASK_MS;
+  }
+}
+
 /** A relay apply that is still not `connected` re-dials relay-only. */
 export const RECOVERY_TIMEOUT_MS = 8_000;
 
@@ -98,7 +108,7 @@ export class IceRecovery {
       this.schedule(() => {
         this.giveUpTimers.delete(remoteId);
         this.requestIfNeeded(remoteId, "timeout");
-      }, RELAY_ASK_MS),
+      }, relayAskMs()),
     );
   }
 

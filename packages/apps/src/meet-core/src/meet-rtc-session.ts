@@ -33,6 +33,13 @@ import {
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+import { meetDcChatFrame } from "@/lib/rtc/session/meet-data-channel";
+import {
+  mediaStateOnDcEnabled,
+  peerSignalEnabled,
+} from "@/lib/rtc/session/meet-peer-signal-envelope";
+import { getPrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
+import { MeetPeerSignal } from "@/meet-core/src/meet-peer-signal";
 
 /** How often a published share is checked for a capture size change. */
 const SCREEN_WATCH_MS = 1000;
@@ -64,10 +71,14 @@ export type MeetRtcSessionOptions = {
   onRtcSettings?: (settings: RtcSettings) => void;
   /** Where this page's tiles report what they show (#2463). Tests inject their own. */
   viewRegistry?: MeetViewRegistry;
+  /** SPIKE (A2): this tab's media control text, sent to each peer whose call channel opens. */
+  mediaStateText?: () => string | null;
 };
 
 export class MeetRtcSession {
   private mesh: RtcPeerMesh | null = null;
+
+  private peerSignal: MeetPeerSignal | null = null;
 
   private limits: VideoLimits | null = null;
 
@@ -103,6 +114,17 @@ export class MeetRtcSession {
   }
 
   private createMesh(room: string): RtcPeerMesh {
+    this.peerSignal?.stop();
+    this.peerSignal = peerSignalEnabled()
+      ? new MeetPeerSignal({
+          room,
+          mesh: () => this.mesh,
+          registry: getPrincipalLinkRegistry(),
+          shouldHandleRtcSignals: this.options.shouldHandleRtcSignals,
+        })
+      : null;
+    this.peerSignal?.start();
+    const peerSignal = this.peerSignal;
     const binding = createMediaBinding({
       getLocalStream: this.options.getLocalStream,
       onRemoteStream: () => this.options.onLinkChange?.(),
@@ -123,7 +145,14 @@ export class MeetRtcSession {
       shouldConnectToPeer: this.options.shouldConnectToPeer,
       shouldHandleRtcSignals: this.options.shouldHandleRtcSignals,
       shouldAcceptOffer: this.options.shouldAcceptOffer,
-      onPollData: this.options.onPollData,
+      peerSignal: peerSignal ?? undefined,
+      onPollData: peerSignal
+        ? async (data) => {
+            await this.options.onPollData?.(data);
+            // The mesh stores the roster right after this callback.
+            setTimeout(() => peerSignal.onRoster(), 0);
+          }
+        : this.options.onPollData,
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
         this.viewRegistry.peerLeft(remoteId);
@@ -138,12 +167,24 @@ export class MeetRtcSession {
       },
       onRelayOutcome: this.options.onRelayOutcome,
       onMeetData: (remoteId, data, pc) => this.handleMeetData(remoteId, data, pc),
-      onMeetDataOpen: (remoteId) => this.viewRegistry.channelOpened(remoteId),
+      onMeetDataOpen: (remoteId) => {
+        this.viewRegistry.channelOpened(remoteId);
+        this.sendMediaStateTo(remoteId);
+      },
       onLinkChange: () => {
         if (this.iceSettled()) this.scheduleEncodingRefresh();
         this.options.onLinkChange?.();
       },
     });
+  }
+
+  /** SPIKE (A2): media state to one peer over the call data channel instead of an HTTP post. */
+  private sendMediaStateTo(remoteId: string): void {
+    if (!mediaStateOnDcEnabled()) return;
+    const text = this.options.mediaStateText?.();
+    if (!text) return;
+    const id = `ms${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    this.mesh?.sendJsonTo(remoteId, meetDcChatFrame({ id, text, ts: Date.now() }));
   }
 
   /** True when a selected pair can be read. Re-checked after every ICE restart. */
@@ -413,6 +454,8 @@ export class MeetRtcSession {
       await this.mesh.sendByeToAll();
     }
     await this.mesh.leave();
+    this.peerSignal?.stop();
+    this.peerSignal = null;
     this.mesh = null;
   }
 }

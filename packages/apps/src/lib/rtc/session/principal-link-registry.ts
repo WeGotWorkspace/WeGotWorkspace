@@ -1,4 +1,8 @@
 import type { CollabReuseEnvelope } from "@/lib/rtc/session/collab-reuse-envelope";
+import type {
+  MeetPeerSignalEnvelope,
+  MeetPeerSignalListener,
+} from "@/lib/rtc/session/meet-peer-signal-envelope";
 
 export type PrincipalLinkSend = (payload: unknown, bytes?: Uint8Array) => void;
 
@@ -122,6 +126,26 @@ export class PrincipalLinkRegistry {
     }
     if (pending.length === 0) return;
     return Promise.all(pending).then(() => undefined);
+  }
+
+  private readonly meetSignalListeners = new Set<MeetPeerSignalListener>();
+
+  /** SPIKE: Meet signal from a presence link. The username is server-derived (principal roster). */
+  receiveMeetSignal(
+    fromUsername: string,
+    fromPrincipalPeerId: string,
+    envelope: MeetPeerSignalEnvelope,
+  ): void {
+    for (const listener of this.meetSignalListeners) {
+      listener(fromUsername, fromPrincipalPeerId, envelope);
+    }
+  }
+
+  subscribeMeetSignal(listener: MeetPeerSignalListener): () => void {
+    this.meetSignalListeners.add(listener);
+    return () => {
+      this.meetSignalListeners.delete(listener);
+    };
   }
 
   subscribe(listener: PrincipalCollabReuseListener): () => void {

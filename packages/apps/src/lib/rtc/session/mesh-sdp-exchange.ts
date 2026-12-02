@@ -1,5 +1,6 @@
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import { icePayloadCandidates } from "@/lib/rtc/session/ice-batch";
+import { peerSignalStats } from "@/lib/rtc/session/meet-peer-signal-envelope";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 import { flushPendingIce, safeSetRemoteDescription } from "@/lib/rtc/session/sdp";
 
@@ -22,6 +23,8 @@ export type MeshSdpExchange = {
   /** Close listeners and drop the map slot. Used when the pc is already `closed`. */
   dropPeer: (remoteId: string) => void;
   log: (event: string, details?: unknown) => void;
+  /** SPIKE (meet-peer-signal): an offer can arrive twice (peer link, then HTTP fallback). */
+  dedupOffers?: boolean;
 };
 
 function replaceIfClosed(exchange: MeshSdpExchange, remoteId: string): void {
@@ -75,6 +78,18 @@ export async function acceptMeshOffer(
     }
   }
   const entry = exchange.getPeer(from) ?? exchange.createEntry(from, peerName, false);
+  if (
+    exchange.dedupOffers &&
+    entry.pc.signalingState === "stable" &&
+    entry.pc.remoteDescription?.sdp === sdp.sdp &&
+    entry.pc.localDescription?.type === "answer"
+  ) {
+    // Same offer again: send the answer we already have, do not renegotiate.
+    exchange.log("offer-duplicate", { from });
+    peerSignalStats().dedupedOffers += 1;
+    await exchange.sendSignal(from, "answer", entry.pc.localDescription);
+    return;
+  }
   await rollBackIfUnstable(entry.pc);
   await applyRemoteDescription(exchange, from, entry.pc, sdp);
   await flushPendingIce(entry.pc, entry.pendingIce);
