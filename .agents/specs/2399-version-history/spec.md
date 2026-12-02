@@ -233,7 +233,7 @@ Table `wgw_file_version_swaps`: `path_key`, `document_id`, `created_at`. This is
 
 ### Locking
 
-- One lock per document identity: `versions:<documentId>`. Every write path acquires it through the recorder, never directly.
+- One lock per document identity: `versions:<documentId>`. Every path takes it through the shared scoped `VersionLocks::with()` (`packages/api/app/Services/Versions/VersionLocks.php`), never through `Cache::lock` directly. Besides the recorder, the services under `packages/api/app/Services/Versions/` that touch versions outside a content write take it there themselves: `CollabVersionSave`, `VersionCheckpoints`, `VersionHistory`, `VersionMaintenance`, `VersionMoves` (decided 2026-12-02; routing them through the recorder adds nothing). The rules below (reentrancy, lock order, synchronous work only) apply to all of them.
 - **Reentrant within one lock scope.** `Cache::lock` is not reentrant, so the recorder keeps a set of held ids that belongs to the lock scope (`VersionLocks::with($documentIds, fn)`), not to the request.
   - Taking an id the current scope already holds is a no-op.
   - When the outermost `with` returns, it releases the cache locks and removes its ids in a `finally`, so the set is empty again.
