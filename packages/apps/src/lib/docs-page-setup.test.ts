@@ -4,11 +4,14 @@ import {
   DOCS_PAGE_SETUP_MAX_OVERRIDES,
   DOCS_PAGE_SETUP_OVERRIDES_KEY,
   DOCS_PAGE_SETUP_STORAGE_KEY,
+  docsPageSetupDocKey,
   moveDocsPageSetupOverride,
   parseDocsPageSetupOverrides,
   readDocsPageSetupOverrides,
+  resolveDocFontsOverride,
   resolveDocPageSetup,
   startDocWithDefaultPageSetup,
+  writeDocsFontsOverride,
   writeDocsPageSetupOverride,
   parseDocsPageSetupPrefs,
   readDocsPageSetupPrefs,
@@ -297,5 +300,26 @@ describe("per-document page setup", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: DOCS_PAGE_SETUP_OVERRIDES_KEY }));
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+});
+
+describe("per-document fonts", () => {
+  it("keeps page setup when fonts are written, and fonts when page setup is", () => {
+    writeDocsPageSetupOverride("/a.md", { format: "a4", orientation: "landscape" }, 1);
+    writeDocsFontsOverride("/a.md", { body: "we-got-serif" }, 2);
+    expect(resolveDocFontsOverride("/a.md", readDocsPageSetupOverrides())).toEqual({
+      body: "we-got-serif",
+    });
+    writeDocsPageSetupOverride("/a.md", { format: "letter", orientation: "portrait" }, 3);
+    const entry = readDocsPageSetupOverrides()[docsPageSetupDocKey("/a.md")];
+    expect(entry?.fonts).toEqual({ body: "we-got-serif" });
+    expect(entry?.format).toBe("letter");
+  });
+
+  it("drops an entry that has neither fonts nor a page setup", () => {
+    writeDocsFontsOverride("/b.md", { headings: "we-got-sans" }, 1);
+    expect(readDocsPageSetupOverrides()[docsPageSetupDocKey("/b.md")]).toBeDefined();
+    writeDocsFontsOverride("/b.md", null, 2);
+    expect(readDocsPageSetupOverrides()[docsPageSetupDocKey("/b.md")]).toBeUndefined();
   });
 });

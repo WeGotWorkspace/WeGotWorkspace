@@ -49,7 +49,7 @@ export function useDocsScrollMemory(editor: Editor | null, docPath: string | nul
         return;
       }
       if (Date.now() - started > RESTORE_GIVE_UP_MS) {
-        // Shorter than it was: go as far as it goes, and keep the saved spot meanwhile.
+        // Shorter than it was: stop trying, and keep the saved spot for the next visit.
         restoring = false;
         lastTop = target;
         return;
