@@ -235,22 +235,14 @@ export function SheetsFormatBar({
 
   if (readOnly) {
     return comment ? (
-      <FormatBar
-        label={labels.formatBar}
-        size={SIZE}
-        className="sheets-format-bar format-bar--band format-bar--flat"
-      >
+      <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
         {comment}
       </FormatBar>
     ) : null;
   }
 
   return (
-    <FormatBar
-      label={labels.formatBar}
-      size={SIZE}
-      className="sheets-format-bar format-bar--band format-bar--flat"
-    >
+    <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
       <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
       {formatItems ? (
         <DropdownMenu

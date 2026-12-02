@@ -28,6 +28,7 @@
   --workspace-panel-width: 24rem;
   --sheets-chrome-padding-x: 1rem;
   --sheets-chip-bg: color-mix(in oklch, var(--workspace-foreground) 7%, var(--sheets-surface));
+  --format-bar-chip-bg: var(--sheets-chip-bg);
   --workspace-chrome-footer-padding-x: var(--sheets-chrome-padding-x);
   --workspace-chrome-footer-padding-y: 0.5rem;
   --workspace-chrome-footer-border: var(--border);
@@ -76,20 +77,14 @@
 
 /* The format bar: the full-width band at every width, in flow above the grid. */
 .sheets-workspace__chrome {
-  @apply flex flex-col items-stretch;
-}
-
-.sheets-workspace__chrome .format-bar--band {
-  padding-inline: var(--sheets-chrome-padding-x);
+  @apply flex flex-col items-center;
+  /* Docs' pill sits 1.5rem under the header; a gap below keeps the formula bar off it. */
+  padding-block: 1.5rem 0.5rem;
 }
 
 /* The visual sheet: format bar and grid together (the source sits beside it). */
 .sheets-workspace__visual {
   @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
-}
-
-.sheets-workspace .sheets-format-bar {
-  --button-hover-background: var(--sheets-chip-bg);
 }
 
 /* Same size as the Docs pill's heading dropdown (0.875rem), not the lg button's 1rem. */

@@ -61,3 +61,32 @@
     max-width: 100%;
   }
 }
+
+/*
+ * `format-bar--top`: the bar on top of the page, the same pill Docs lays over its canvas
+ * (the `format-bar-top` utility), centred in flow.
+ */
+.format-bar.format-bar--top {
+  @apply format-bar-top;
+}
+
+/* Hover and open wash of the bar's chips; the app sets `--format-bar-chip-bg` to its surface. */
+.format-bar,
+.text-editor-format-bar {
+  --button-hover-background: var(--format-bar-chip-bg);
+}
+
+/* A dropdown set to something other than its default has no wash at rest (the accent glyph
+   says it); hover and open keep the chip wash. */
+.format-bar-menu-button {
+  --button-outline-active-background: transparent;
+  --button-outline-active-hover-background: var(--format-bar-chip-bg);
+}
+
+.format-bar-menu-button[data-state="open"] {
+  background-color: var(--format-bar-chip-bg);
+}
+
+[data-size="lg"] .format-bar-menu-button {
+  font-size: 0.875rem;
+}
