@@ -7,6 +7,7 @@ namespace App\Services\Meet;
 use App\Dav\Auth\SabreUiAuthGate;
 use App\Exceptions\ApiHttpException;
 use App\Services\Auth\BearerAuthenticationService;
+use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\ProtocolCredentials;
 use App\Services\Auth\SabreCredentialValidator;
@@ -27,6 +28,7 @@ final class MeetRequestAuth
         private SabreCredentialValidator $credentials,
         private LoginRateLimiter $limiter,
         private ProtocolCredentials $protocolCredentials,
+        private LoginIdentifierResolver $identifiers,
     ) {}
 
     /**
@@ -62,16 +64,19 @@ final class MeetRequestAuth
         }
 
         [$user, $password] = explode(':', $decoded, 2);
-        $username = strtolower(trim($user));
-        if ($username === '') {
+        $typed = strtolower(trim($user));
+        if ($typed === '') {
             return null;
         }
 
         $ip = $request->ip();
         $clientIp = is_string($ip) ? $ip : '';
-        if (! $this->limiter->allowProtocol($username, $clientIp)) {
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $username = $this->identifiers->resolveUsername($typed);
+        $limitName = $this->limiter->keyName($username, $typed);
+        if (! $this->limiter->allowProtocol($limitName, $clientIp)) {
             // Throttled: only a valid app password still gets in (#2273).
-            if ($this->protocolCredentials->verifyAppPasswordOnly($username, $password, $request->userAgent(), ProtocolCredentials::MEET)) {
+            if ($username !== null && $this->protocolCredentials->verifyAppPasswordOnly($username, $password, $request->userAgent(), ProtocolCredentials::MEET)) {
                 return $username;
             }
 
@@ -79,10 +84,10 @@ final class MeetRequestAuth
                 429,
                 'Too many login attempts. Please try again later.',
                 'throttled',
-                headers: ['Retry-After' => $this->limiter->protocolRetryAfter($username, $clientIp)],
+                headers: ['Retry-After' => $this->limiter->protocolRetryAfter($limitName, $clientIp)],
             );
         }
-        $valid = $this->protocolCredentials->verify(
+        $valid = $username !== null && $this->protocolCredentials->verify(
             $username,
             $password,
             $request->userAgent(),
@@ -90,7 +95,7 @@ final class MeetRequestAuth
             ProtocolCredentials::MEET,
         );
         if (! $valid) {
-            $this->limiter->hitProtocol($username, $clientIp);
+            $this->limiter->hitProtocol($limitName, $clientIp);
 
             return null;
         }

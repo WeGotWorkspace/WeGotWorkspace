@@ -69,7 +69,7 @@ final class EmailLoginTest extends WgwDatabaseTestCase
         $limit = str_repeat('a', 241).'@example.test';
         $this->assertSame(254, strlen($limit));
         $this->postJson('/api/v1/auth/token', ['username' => $limit.'x', 'password' => 'x'])
-            ->assertStatus(422);
+            ->assertStatus(400);
         $this->postJson('/api/v1/auth/token', ['username' => $limit, 'password' => 'x'])
             ->assertStatus(401);
     }

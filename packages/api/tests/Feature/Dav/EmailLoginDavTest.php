@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Dav;
 
+use App\Dav\SabreServerFactory;
+use App\Models\Principal;
 use App\Services\Auth\LoginRateLimiter;
 use App\Support\WgwSettings;
 use Illuminate\Testing\TestResponse;
+use Sabre\HTTP\Request as SabreRequest;
+use Sabre\HTTP\Response as SabreResponse;
 use Tests\Support\WgwDatabaseTestCase;
 use Tests\Support\WgwInstallFixture;
 
@@ -36,7 +40,8 @@ final class EmailLoginDavTest extends WgwDatabaseTestCase
         $this->setAppSetting(WgwSettings::AUTH_REALM, 'SabreDAV');
         config(['wgw.auth_realm' => 'SabreDAV']);
         $this->configureWgwJwtKeys();
-        $this->seedWgwUser('alice', email: 'alice@example.test');
+        // markInstalled() seeded alice with password "secret".
+        Principal::query()->where('uri', 'principals/alice')->update(['email' => 'alice@example.test']);
         unset($_COOKIE['sabre_ui_auth']);
     }
 
@@ -45,9 +50,7 @@ final class EmailLoginDavTest extends WgwDatabaseTestCase
         $body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>';
 
         foreach (['alice', 'alice@example.test', 'Alice@Example.TEST'] as $identifier) {
-            $response = $this->dav($identifier, 'secret', 'PROPFIND', '/', $body);
-            $response->assertStatus(207);
-            $content = (string) $response->getContent();
+            $content = $this->davPrincipalBody($identifier, 'secret', $body);
             $this->assertStringContainsString('principals/alice', $content);
             $this->assertStringNotContainsString('example.test', $content);
         }
@@ -70,13 +73,31 @@ final class EmailLoginDavTest extends WgwDatabaseTestCase
         $this->dav('alice', 'wrong')->assertStatus(429);
     }
 
-    private function dav(string $identifier, string $password, string $method = 'PROPFIND', string $path = '/files', string $body = ''): TestResponse
+    private function davPrincipalBody(string $identifier, string $password, string $body): string
     {
-        return $this->call($method, $path, [], [], [], [
+        $auth = 'Basic '.base64_encode($identifier.':'.$password);
+        $_SERVER['HTTP_AUTHORIZATION'] = $auth;
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.9';
+        $this->app->forgetScopedInstances();
+
+        $server = app(SabreServerFactory::class)->create();
+        $request = new SabreRequest('PROPFIND', '/', ['Authorization' => $auth, 'Depth' => '0', 'Content-Type' => 'application/xml'], $body);
+        $request->setBaseUrl('/');
+        $response = new SabreResponse;
+        $server->httpRequest = $request;
+        $server->httpResponse = $response;
+        $server->invokeMethod($request, $response, false);
+        $this->assertSame(207, $response->getStatus());
+
+        return (string) $response->getBodyAsString();
+    }
+
+    private function dav(string $identifier, string $password): TestResponse
+    {
+        return $this->call('PROPFIND', '/files', [], [], [], [
             'HTTP_AUTHORIZATION' => 'Basic '.base64_encode($identifier.':'.$password),
             'HTTP_DEPTH' => '0',
             'REMOTE_ADDR' => '203.0.113.9',
-            'CONTENT_TYPE' => 'application/xml',
-        ], $body);
+        ]);
     }
 }
