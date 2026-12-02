@@ -21,7 +21,7 @@ export type DocsFonts = {
   bodyLineHeight: DocsLineHeight;
 };
 
-/** What an unset device gets: Plus Jakarta Sans for both, as every document read beforeand a comfortable line. */
+/** What an unset device gets: Plus Jakarta Sans for both, as every document read before, and a comfortable line. */
 export const DEFAULT_DOCS_FONTS: DocsFonts = {
   headings: "jakarta",
   body: "jakarta",

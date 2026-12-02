@@ -23,6 +23,7 @@ export function useDocsScrollMemory(editor: Editor | null, docPath: string | nul
     let restoring = target > 0;
     let lastTop = target;
     let frame = 0;
+    let ownWrite = false;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     const started = Date.now();
 
@@ -37,7 +38,11 @@ export function useDocsScrollMemory(editor: Editor | null, docPath: string | nul
       if (!restoring) return;
       const reachable = port.scrollHeight - port.clientHeight;
       if (reachable >= target - 1) {
+        const before = port.scrollTop;
         port.scrollTop = target;
+        // Only a changed offset fires a scroll event; that one is ours to skip.
+        ownWrite = port.scrollTop !== before;
+        lastTop = target;
         restoring = false;
         return;
       }
@@ -55,7 +60,16 @@ export function useDocsScrollMemory(editor: Editor | null, docPath: string | nul
       restoring = false;
     };
     const onScroll = () => {
-      if (restoring) return;
+      if (ownWrite) {
+        ownWrite = false;
+        return;
+      }
+      // Any other scroll (an outline click, say) wins over the pending restore.
+      if (restoring) {
+        restoring = false;
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+      }
       lastTop = currentTop();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, SAVE_DEBOUNCE_MS);

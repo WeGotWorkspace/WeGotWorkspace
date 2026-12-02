@@ -331,7 +331,7 @@
 
 .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill,
 .docs-workspace__editor .text-editor--view-source .text-editor__formatted .text-editor-sheet--fill {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
+  mask-image: linear-gradient(to bottom, transparent 0, black 1rem);
 }
 
 /*
@@ -597,7 +597,7 @@
   /* The pill is bare: the text fades out behind its buttons (pill: 24px + ~52px tall). */
 
   .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill {
-    mask-image: linear-gradient(to bottom, transparent 1.625rem, #000 11.625rem);
+    mask-image: linear-gradient(to bottom, transparent 1.625rem, black 11.625rem);
   }
 
   /* Clear the pill (40px controls + pads) plus the usual desk gap. */
