@@ -22,8 +22,6 @@
   --text-editor-prose-heading-h4-size: 1.1;
   --text-editor-prose-heading-h5-size: 1;
   --text-editor-prose-heading-h6-size: 0.875;
-  /* Optical size of the heading face: a serif reads smaller than a sans at the same size. */
-  --text-editor-prose-heading-scale: 1;
   --text-editor-prose-code-size: 0.9;
   --text-editor-prose-pre-size: 0.85;
 }
@@ -281,6 +279,8 @@
   --highlight-amber: oklch(0.94 0.13 86);
   --highlight-amber-active: oklch(0.86 0.17 78);
   font-family: var(--text-editor-prose-body-font, var(--font-sans));
+  /* Faces differ in x-height: a host that sets another face sets this to even them out. */
+  font-size-adjust: var(--text-editor-prose-body-adjust, none);
   /* Body text a touch quieter than the headings, so the structure of a document reads at a glance. */
   color: var(--text-editor-prose-body-ink);
   font-size: var(--text-editor-prose-font-size);
@@ -290,6 +290,7 @@
 .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
   color: var(--text-editor-prose-heading-ink);
   font-family: var(--text-editor-prose-heading-font, inherit);
+  font-size-adjust: var(--text-editor-prose-heading-adjust, none);
 }
 
 .text-editor-prose :is(strong, b) {
@@ -302,7 +303,7 @@
 
 .text-editor-prose h1 {
   font-size: calc(
-    var(--text-editor-prose-heading-h1-size) * var(--text-editor-prose-heading-scale) *
+    var(--text-editor-prose-heading-h1-size) *
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
@@ -312,7 +313,7 @@
 
 .text-editor-prose h2 {
   font-size: calc(
-    var(--text-editor-prose-heading-h2-size) * var(--text-editor-prose-heading-scale) *
+    var(--text-editor-prose-heading-h2-size) *
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
@@ -322,7 +323,7 @@
 
 .text-editor-prose h3 {
   font-size: calc(
-    var(--text-editor-prose-heading-h3-size) * var(--text-editor-prose-heading-scale) *
+    var(--text-editor-prose-heading-h3-size) *
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
@@ -331,7 +332,7 @@
 
 .text-editor-prose :is(h4, h5, h6) {
   font-size: calc(
-    var(--text-editor-prose-heading-size) * var(--text-editor-prose-heading-scale) *
+    var(--text-editor-prose-heading-size) *
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;

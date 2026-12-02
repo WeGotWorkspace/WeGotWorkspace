@@ -5,7 +5,11 @@ import { useSyncExternalStore } from "react";
  * height. Choices only: nothing is written into
  * the document, so the same file reads in whatever its reader has chosen.
  */
-export const DOCS_FONTS = ["sans", "serif"] as const;
+/**
+ * The faces, named for the face itself (not for a role like "sans"), so what a document or a
+ * device has chosen keeps meaning the same face when the app's own fonts change later.
+ */
+export const DOCS_FONTS = ["jakarta", "we-got-sans", "we-got-serif"] as const;
 export type DocsFont = (typeof DOCS_FONTS)[number];
 
 export const DOCS_LINE_HEIGHTS = ["compact", "comfortable", "relaxed"] as const;
@@ -17,15 +21,15 @@ export type DocsFonts = {
   bodyLineHeight: DocsLineHeight;
 };
 
-/** What an unset device gets: sans for bothand a comfortable line. */
+/** What an unset device gets: Plus Jakarta Sans for both, as every document read beforeand a comfortable line. */
 export const DEFAULT_DOCS_FONTS: DocsFonts = {
-  headings: "sans",
-  body: "sans",
+  headings: "jakarta",
+  body: "jakarta",
   bodyLineHeight: "comfortable",
 };
 
 export function isDocsFont(value: unknown): value is DocsFont {
-  return value === "sans" || value === "serif";
+  return (DOCS_FONTS as readonly unknown[]).includes(value);
 }
 
 export function isDocsLineHeight(value: unknown): value is DocsLineHeight {
@@ -46,9 +50,23 @@ const GUARDS: { [K in keyof DocsFonts]: (value: unknown) => value is DocsFonts[K
 
 const KEYS = Object.keys(GUARDS) as (keyof DocsFonts)[];
 
+/** What the first version stored, before the faces were named for themselves. */
+const LEGACY_FONT_IDS: Record<string, DocsFont> = {
+  sans: "jakarta",
+  brand: "we-got-sans",
+  serif: "we-got-serif",
+};
+
 function pick(record: Record<string, unknown>): DocsFontsOverride {
   const out: Record<string, unknown> = {};
-  for (const key of KEYS) if (GUARDS[key](record[key])) out[key] = record[key];
+  for (const key of KEYS) {
+    const raw = record[key];
+    const value =
+      (key === "headings" || key === "body") && typeof raw === "string"
+        ? (LEGACY_FONT_IDS[raw] ?? raw)
+        : raw;
+    if (GUARDS[key](value)) out[key] = value;
+  }
   return out as DocsFontsOverride;
 }
 
@@ -67,8 +85,9 @@ export const docsFontLabels = {
   settingsBodyFontDescription: "The face text reads in, in every document",
   settingsBodyLineHeight: "Body line height",
   settingsBodyLineHeightDescription: "How much air there is between lines of text",
-  fontSans: "Sans",
-  fontSerif: "Serif",
+  fontJakarta: "Plus Jakarta Sans",
+  fontWeGotSans: "We Got Sans",
+  fontWeGotSerif: "We Got Serif",
   lineCompact: "Compact",
   lineComfortable: "Comfortable",
   lineRelaxed: "Relaxed",
@@ -80,7 +99,8 @@ export const docsFontLabels = {
 } as const;
 
 export function docsFontLabel(font: DocsFont): string {
-  return font === "serif" ? docsFontLabels.fontSerif : docsFontLabels.fontSans;
+  if (font === "we-got-serif") return docsFontLabels.fontWeGotSerif;
+  return font === "we-got-sans" ? docsFontLabels.fontWeGotSans : docsFontLabels.fontJakarta;
 }
 
 const LINE_LABELS: Record<DocsLineHeight, string> = {

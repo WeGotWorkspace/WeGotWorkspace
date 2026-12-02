@@ -114,6 +114,17 @@
   padding-inline: var(--docs-format-chrome-padding-x);
 }
 
+/*
+ * No bar on top of the page (the bar floats over the selection instead, or there is none to
+ * show): the sheet's desk starts right under the header, so the header takes the desk's tone
+ * rather than the page's (they differ in the light theme). With a bar on top the desk fades in
+ * under it, which is why the header can keep the page tone.
+ */
+.docs-workspace:has(.text-editor):not(:has(.text-editor > .text-editor-format-bar))
+  .workspace-app-layout__main-header {
+  background-color: var(--docs-canvas);
+}
+
 .docs-workspace .workspace-app-layout__main-scroll {
   @apply flex flex-col;
 }
@@ -781,20 +792,47 @@
  * serif headings stay at 400 rather than being drawn heavier.
  */
 .docs-workspace__editor {
-  --text-editor-prose-body-font: var(--font-sans);
-  --text-editor-prose-heading-font: var(--font-sans);
+  --text-editor-prose-body-font: var(--font-we-got-sans);
+  --text-editor-prose-heading-font: var(--font-we-got-sans);
 }
 
-.docs-workspace__editor[data-body-font="serif"] {
+.docs-workspace__editor[data-body-font="we-got-sans"] {
+  --text-editor-prose-body-font: var(--font-we-got-headline);
+}
+
+.docs-workspace__editor[data-heading-font="we-got-sans"] {
+  --text-editor-prose-heading-font: var(--font-we-got-headline);
+}
+
+/*
+ * The faces differ in x-height, so one size looks bigger in one face than in another.
+ * `font-size-adjust` evens that out: the brand sans (x-height 0.505) and the serif (0.51) are
+ * scaled up to the x-height of the UI sans (0.536), which stays as it is. That is 6% and 5%.
+ * Code keeps its own size.
+ */
+.docs-workspace__editor:is([data-body-font="we-got-sans"], [data-body-font="we-got-serif"]) {
+  --text-editor-prose-body-adjust: 0.536;
+}
+
+.docs-workspace__editor:is([data-heading-font="we-got-sans"], [data-heading-font="we-got-serif"]) {
+  --text-editor-prose-heading-adjust: 0.536;
+}
+
+.docs-workspace__editor .text-editor-prose :is(code, pre) {
+  font-size-adjust: none;
+}
+
+.docs-workspace__editor[data-body-font="we-got-serif"] {
   --text-editor-prose-body-font: var(--font-serif);
 }
 
-.docs-workspace__editor[data-heading-font="serif"] {
+.docs-workspace__editor[data-heading-font="we-got-serif"] {
   --text-editor-prose-heading-font: var(--font-serif);
-  --text-editor-prose-heading-scale: 1.1;
 }
 
-.docs-workspace__editor[data-heading-font="serif"] .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+.docs-workspace__editor[data-heading-font="we-got-serif"]
+  .text-editor-prose
+  :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 400;
 }
 
