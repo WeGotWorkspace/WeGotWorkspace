@@ -12,6 +12,7 @@ import { DocsFilePreview } from "@/docs-core/src/docs-file-preview";
 import { DocsHeaderActions } from "@/docs-core/src/docs-header-actions";
 import { DocsOpening } from "@/docs-core/src/docs-opening";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
+import { useDocsFonts } from "@/lib/use-docs-fonts";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
@@ -294,13 +295,15 @@ function DocsCollabWorkspaceInner({
   const [markdown, setMarkdown] = useState("");
   const resolvedDocumentTitle = documentTitle?.trim() || defaultTitleFromRoom(urls?.room);
   const editorFormat = docsEditorFormatFromFileName(resolvedDocumentTitle);
+  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const formatBarConfig = useDocsFormatBarConfig(
     formatBarMode === "hidden",
     editorFormat === "text",
+    resolvedDocApiPath,
   );
+  const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
-  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const pageSetup = useDocsPageSetup(resolvedDocApiPath);
   const pageCount = useDocsPageCount(editor, pageSetup.pageSetup.format !== "none");
   const download = useDocsDownload(
@@ -686,7 +689,11 @@ function DocsCollabWorkspaceInner({
             />
           }
           main={
-            <div className="docs-workspace__editor">
+            <div
+              className="docs-workspace__editor"
+              data-heading-font={docFonts.fonts.headings}
+              data-body-font={docFonts.fonts.body}
+            >
               {collabSession && snapshotPreview ? (
                 <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
               ) : collabSession && !awaitingContent ? (

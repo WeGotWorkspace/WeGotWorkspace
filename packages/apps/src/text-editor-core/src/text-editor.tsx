@@ -123,6 +123,7 @@ export function TextEditor({
         size={floating ? "md" : formatBarConfig.size}
         className={formatBarConfig.className}
         onInsertImage={onInsertImage}
+        fontControl={formatBarConfig.fontControl?.(floating ? "md" : formatBarConfig.size)}
         floating={floating}
       />
     ) : null;

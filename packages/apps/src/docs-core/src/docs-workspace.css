@@ -774,3 +774,25 @@
 .docs-workspace__doc-status[data-doc-status-kind="message"] {
   --docs-status-dot: color-mix(in oklch, var(--workspace-foreground) 40%, transparent);
 }
+
+/*
+ * The faces of this document (its own choice, else the Docs setting), set on the editor
+ * wrapper from `data-heading-font` / `data-body-font`. The serif ships one weight, so
+ * serif headings stay at 400 rather than being drawn heavier.
+ */
+.docs-workspace__editor {
+  --text-editor-prose-body-font: var(--font-sans);
+  --text-editor-prose-heading-font: var(--font-sans);
+}
+
+.docs-workspace__editor[data-body-font="serif"] {
+  --text-editor-prose-body-font: var(--font-serif);
+}
+
+.docs-workspace__editor[data-heading-font="serif"] {
+  --text-editor-prose-heading-font: var(--font-serif);
+}
+
+.docs-workspace__editor[data-heading-font="serif"] .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 400;
+}

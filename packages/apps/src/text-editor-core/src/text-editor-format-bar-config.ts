@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 export const TEXT_EDITOR_FORMAT_BAR_GROUPS = [
   "history",
   "heading",
@@ -27,6 +28,8 @@ export type TextEditorFormatBarConfig = {
    * on devices with a hovering pointer; touch keeps the bar on top.
    */
   placement?: "top" | "selection";
+  /** A control for the document's font, shown after the heading menu (Docs). */
+  fontControl?: (size: TextEditorFormatBarSize) => ReactNode;
 };
 
 /** Full toolbar. */
@@ -46,6 +49,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
   size: TextEditorFormatBarSize;
   className?: string;
   placement: "top" | "selection";
+  fontControl?: (size: TextEditorFormatBarSize) => ReactNode;
 } | null {
   if (formatBar === false) return null;
   const config = typeof formatBar === "object" ? formatBar : {};
@@ -55,5 +59,6 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
     size: config.size ?? "md",
     className: config.className,
     placement: config.placement ?? "top",
+    fontControl: config.fontControl,
   };
 }

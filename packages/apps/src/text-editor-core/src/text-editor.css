@@ -275,7 +275,7 @@
 .text-editor-prose {
   --highlight-amber: oklch(0.94 0.13 86);
   --highlight-amber-active: oklch(0.86 0.17 78);
-  font-family: var(--font-sans);
+  font-family: var(--text-editor-prose-body-font, var(--font-sans));
   /* Body text a touch quieter than the headings, so the structure of a document reads at a glance. */
   color: var(--text-editor-prose-body-ink);
   font-size: var(--text-editor-prose-font-size);
@@ -284,6 +284,7 @@
 
 .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
   color: var(--text-editor-prose-heading-ink);
+  font-family: var(--text-editor-prose-heading-font, inherit);
 }
 
 .text-editor-prose :is(strong, b) {

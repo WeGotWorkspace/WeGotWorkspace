@@ -257,6 +257,7 @@ export function DocsCollabEditor({
         formattingDisabled={formattingDisabled}
         className={formatBarConfig.className}
         onInsertImage={onInsertImage}
+        fontControl={formatBarConfig.fontControl?.(floating ? "md" : formatBarConfig.size)}
         commentControl={
           !viewSource && commentControlLabels && onAddCommentFromSelection ? (
             <DocsCollabCommentControl

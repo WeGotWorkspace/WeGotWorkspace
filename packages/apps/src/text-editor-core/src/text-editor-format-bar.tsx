@@ -59,6 +59,8 @@ export type TextEditorFormatBarProps = {
   formattingDisabled?: boolean;
   /** Optional control rendered inline after the link group (e.g. add comment). */
   commentControl?: ReactNode;
+  /** Optional control for the document's font, after the heading menu. */
+  fontControl?: ReactNode;
   /** Optional controls rendered at the trailing edge of the bar. */
   trailing?: ReactNode;
   /** Opens the Docs image picker (hidden when omitted). */
@@ -76,6 +78,7 @@ export function TextEditorFormatBar({
   showPrint = true,
   formattingDisabled = false,
   commentControl,
+  fontControl,
   trailing,
   onInsertImage,
   size = "md",
@@ -220,6 +223,7 @@ export function TextEditorFormatBar({
             }
           />
         ) : null}
+        {showHeading ? fontControl : null}
         {showHeading && showMarks ? <FormatBarSeparator /> : null}
         {showMarksBasic ? (
           <>
