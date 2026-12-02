@@ -228,8 +228,7 @@
 
 /* No room for the counts next to the page setup and Source on a phone. */
 @media (max-width: 767px) {
-  .docs-workspace__stats-footer-tag--stat,
-  .docs-workspace__stats-footer-tag--pages {
+  .docs-workspace__stats-footer-tag--stat {
     display: none;
   }
 }
@@ -406,12 +405,18 @@
 }
 
 /*
- * Every document, with paper or without: the space above the first line and below the last
- * counts from the letters, not from the line's own leading, so a heading and a paragraph
- * sit the same distance from the edge. The outer margins of the first and last block go too.
- * (Browsers without `text-box` keep the leading.)
+ * Every document, with paper or without, and beside the source too: the space above the
+ * first line and below the last counts from the letters, not from the line's own leading, so
+ * a heading and a paragraph sit the same distance from the edge. The outer margins of the
+ * first and last block go too. (Browsers without `text-box` keep the leading.)
+ * The source view's formatted half has no `.text-editor` wrapper, only `.text-editor--view-source`.
  */
-.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :first-child {
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :first-child,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > :first-child {
   margin-top: 0;
   text-box: trim-start cap alphabetic;
 }
@@ -421,12 +426,23 @@
   .text-editor:not(.text-editor--view-source)
   .ProseMirror
   > .rm-first-page-header
+  + *,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > .rm-first-page-header
   + * {
   margin-top: 0;
   text-box: trim-start cap alphabetic;
 }
 
-.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :last-child {
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :last-child,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > :last-child {
   margin-bottom: 0;
   text-box: trim-end cap alphabetic;
 }
