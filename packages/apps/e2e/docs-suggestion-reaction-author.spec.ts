@@ -9,7 +9,12 @@
 // A stays connected to the document room on purpose: fully offline, the
 // suggestion itself would not reach B either, so only A's thread writes fail.
 import { expect, test, type Page } from "./helpers/live-test";
-import { docsUrlForFile, myDriveDocSearchPath, seedDocAtPath } from "./helpers/docs-live";
+import {
+  chooseSuggestingMode,
+  docsUrlForFile,
+  myDriveDocSearchPath,
+  seedDocAtPath,
+} from "./helpers/docs-live";
 import { api, OWNER, openUser, TEAMMATE } from "./helpers/live-matrix";
 
 const API = process.env.WGW_E2E_API_URL ?? "http://127.0.0.1:9080";
@@ -83,20 +88,22 @@ test.describe("Docs suggestion reaction author (live app)", () => {
         route.request().method() === "GET" ? route.fallback() : route.abort("internetdisconnected"),
       );
 
-      await pageA.locator(".docs-collab-suggest-controls").click();
-      await expect(pageA.locator(".docs-collab-suggest-controls")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await chooseSuggestingMode(pageA);
       const editorA = pageA.locator(".ProseMirror");
       await editorA.click();
       await editorA.press("End");
       await pageA.keyboard.type(" again");
 
       // B sees the suggestion, but no reaction picker or reply box while it has no thread.
+      // The popover opens on a click on the mark; one that is already open stays open.
+      const openSuggestion = async (page: Page) => {
+        const card = page.locator(".docs-suggestion-card").first();
+        if (await card.isVisible()) return;
+        await page.locator(".ProseMirror [data-change-id]").first().click({ timeout: 30_000 });
+      };
+      await openSuggestion(pageB);
       const cardB = pageB.locator(".docs-suggestion-card").first();
       await expect(cardB).toBeVisible({ timeout: 30_000 });
-      await cardB.click();
       // Long enough for A's settle delay and a failed create.
       await pageB.waitForTimeout(3_000);
       await expect(cardB.getByRole("button", { name: "Add reaction" })).toHaveCount(0);
@@ -123,6 +130,7 @@ test.describe("Docs suggestion reaction author (live app)", () => {
       expect(reacted?.reactions?.[0]?.userIds[0]).not.toBe(reacted?.createdBy?.id);
 
       for (const page of [pageA, pageB]) {
+        await openSuggestion(page);
         const card = page.locator(".docs-suggestion-card").first();
         await expect(card.locator(".docs-collab-card__author")).toHaveText(authorName, {
           timeout: 30_000,

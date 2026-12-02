@@ -14,10 +14,12 @@ export type {
   DocsCollabMessageReplyProps,
   DocsCommentsReplyProps,
 } from "./docs-collab-message-reply";
-export { DocsCollabReactions, reactionAuthorNames } from "./docs-collab-reactions";
+export { DocsCollabReactions } from "./docs-collab-reactions";
 export type { DocsCollabReactionsProps } from "./docs-collab-reactions";
 export { DocsCollabHighlightText } from "./docs-collab-highlight-text";
 export type {
   DocsCollabHighlightTextProps,
   DocsCollabHighlightVariant,
 } from "./docs-collab-highlight-text";
+export { DocsCollabReplyList, DOCS_COLLAB_REPLIES_SHOWN } from "./docs-collab-reply-list";
+export type { DocsCollabReplyListProps } from "./docs-collab-reply-list";

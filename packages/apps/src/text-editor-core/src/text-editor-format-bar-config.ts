@@ -6,6 +6,8 @@ export const TEXT_EDITOR_FORMAT_BAR_GROUPS = [
   "blocksBasic",
   "blocksExtra",
   "link",
+  /** Paragraph alignment (Docs); not in the full set. */
+  "align",
 ] as const;
 
 export type TextEditorFormatBarGroup = (typeof TEXT_EDITOR_FORMAT_BAR_GROUPS)[number];

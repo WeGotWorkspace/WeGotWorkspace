@@ -7,7 +7,12 @@
 // the API session, and its `DocThread` push makes the page pull.
 import { createChatMessageUlid as ulid } from "../src/lib/offline/meet-chat/chat-ulid";
 import { expect, test } from "./helpers/live-test";
-import { docsUrlForFile, E2E_USERNAME, seedDocAtPath } from "./helpers/docs-live";
+import {
+  docsUrlForFile,
+  E2E_USERNAME,
+  expectCommentInPopover,
+  seedDocAtPath,
+} from "./helpers/docs-live";
 import { pushConnected } from "./helpers/mesh-spy";
 import { API, tokenFor } from "./helpers/notifications-live";
 
@@ -67,7 +72,7 @@ test("comments added after the sync state expired still appear", async ({ page, 
   const connected = pushConnected(context);
   await page.goto(docsUrlForFile(apiPath));
   await expect(page.locator(".ProseMirror")).toContainText(BODY, { timeout: 30_000 });
-  await expect(page.getByText(`Before the reset ${run}`)).toBeVisible({ timeout: 30_000 });
+  await expectCommentInPopover(page, `Before the reset ${run}`);
   await connected;
 
   // Push is the only doorbell: a comment from another session makes the page
@@ -77,7 +82,7 @@ test("comments added after the sync state expired still appear", async ({ page, 
     expect(attempt, "no pull on a sync state after a push").toBeLessThanOrEqual(4);
     const text = `Warm-up ${attempt} ${run}`;
     await addComment(token, apiPath, text);
-    await expect(page.getByText(text)).toBeVisible({ timeout: 30_000 });
+    await expectCommentInPopover(page, text);
     await expect
       .poll(() => nextSince, { timeout: 8_000 })
       .not.toBeNull()
@@ -88,13 +93,13 @@ test("comments added after the sync state expired still appear", async ({ page, 
   // full reload after `cannotCalculateChanges` can bring that comment in.
   expiredState = nextSince;
   await addComment(token, apiPath, `After the reset ${run}`);
-  await expect(page.getByText(`After the reset ${run}`)).toBeVisible({ timeout: 30_000 });
+  await expectCommentInPopover(page, `After the reset ${run}`);
   expect(expiredAnswers).toBeGreaterThan(0);
   expect(resynced).toBe(true);
 
   // The fresh state keeps working: the next comment arrives on a normal pull.
   const answersBefore = expiredAnswers;
   await addComment(token, apiPath, `On the fresh state ${run}`);
-  await expect(page.getByText(`On the fresh state ${run}`)).toBeVisible({ timeout: 30_000 });
+  await expectCommentInPopover(page, `On the fresh state ${run}`);
   expect(expiredAnswers).toBe(answersBefore);
 });

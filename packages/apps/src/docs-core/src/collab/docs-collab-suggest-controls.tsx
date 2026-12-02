@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Editor } from "@tiptap/react";
-import { Pencil, Sparkles } from "lucide-react";
+import { ChevronDown, Pencil, Sparkles } from "lucide-react";
+import type { TrackChangesMode } from "tiptap-track-changes";
 import "@/text-editor-core/src/text-editor-track-changes-augmentation";
 import { Button } from "@/button/src/button";
-import { ICON_BUTTON_ACTIVE_CLASSNAME } from "@/button/src/button.shared";
 import { cn } from "@/lib/utils";
-import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
 import {
   editorHasTrackChanges,
   getTrackChangesMode,
@@ -52,9 +51,38 @@ export function useDocsSuggestMode(editor: Editor | null) {
   return { mode, setEdit, setSuggest };
 }
 
+/** Editing and Suggesting as menu rows: the one list behind the header dropdown and the phone ⋯ menu. */
+function suggestModeEntries(
+  mode: TrackChangesMode,
+  setEdit: () => void,
+  setSuggest: () => void,
+  disabled: boolean,
+): DropdownMenuEntry[] {
+  return [
+    {
+      id: "edit-mode",
+      label: docsLabels.editingModeChoice,
+      description: docsLabels.editingModeChoiceDescription,
+      icon: <Pencil aria-hidden />,
+      checked: mode === "edit",
+      disabled,
+      onClick: setEdit,
+    },
+    {
+      id: "suggest-mode",
+      label: docsLabels.suggestingModeChoice,
+      description: docsLabels.suggestingModeChoiceDescription,
+      icon: <Sparkles aria-hidden />,
+      checked: mode === "suggest",
+      disabled,
+      onClick: setSuggest,
+    },
+  ];
+}
+
 /**
- * Edit and Suggest as menu rows, for the phone header's ⋯ menu where the toggle
- * button does not fit. Empty while the editor has no track changes.
+ * Editing and Suggesting as menu rows, for the phone header's ⋯ menu where the dropdown
+ * does not fit. Empty while the editor has no track changes.
  */
 export function useDocsSuggestModeMenuItems(
   editor: Editor | null,
@@ -64,22 +92,7 @@ export function useDocsSuggestModeMenuItems(
   if (mode === null) return [];
   return [
     { type: "heading", id: "editing-mode", label: docsLabels.editingModeAria },
-    {
-      id: "edit-mode",
-      label: docsLabels.editMode,
-      icon: <Pencil aria-hidden />,
-      checked: mode === "edit",
-      disabled,
-      onClick: setEdit,
-    },
-    {
-      id: "suggest-mode",
-      label: docsLabels.suggestMode,
-      icon: <Sparkles aria-hidden />,
-      checked: mode === "suggest",
-      disabled,
-      onClick: setSuggest,
-    },
+    ...suggestModeEntries(mode, setEdit, setSuggest, disabled),
   ];
 }
 
@@ -87,51 +100,44 @@ export type DocsCollabSuggestControlsProps = {
   editor: Editor | null;
   className?: string;
   disabled?: boolean;
-  /** Visible label (Tasks show-completed pattern); defaults to “Suggest”. */
-  suggestLabel?: string;
-  /** Aria/tooltip when Suggest is on (action to leave Suggest); defaults to “Edit”. */
-  editLabel?: string;
 };
 
 /**
- * Suggest-mode toggle for the Docs collab ViewHeader — outline state Button matching
- * Tasks “Show completed” (active when Suggest is on). Phones get Edit and Suggest in the
- * ⋯ menu instead ({@link useDocsSuggestModeMenuItems}).
+ * The editing mode for the Docs collab ViewHeader: a dropdown (like the page setup menu)
+ * that shows what you are doing now, Editing or Suggesting, and switches between them.
+ * Phones get the same two rows in the ⋯ menu ({@link useDocsSuggestModeMenuItems}).
  */
 export function DocsCollabSuggestControls({
   editor,
   className,
   disabled = false,
-  suggestLabel = docsLabels.suggestMode,
-  editLabel = docsLabels.editMode,
 }: DocsCollabSuggestControlsProps) {
   const { mode, setEdit, setSuggest } = useDocsSuggestMode(editor);
   if (mode === null) return null;
 
   const isSuggest = mode === "suggest";
-  const actionLabel = isSuggest ? editLabel : suggestLabel;
+  const current = isSuggest ? docsLabels.suggestingModeChoice : docsLabels.editingModeChoice;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
+    <DropdownMenu
+      align="end"
+      sideOffset={10}
+      disabled={disabled}
+      items={suggestModeEntries(mode, setEdit, setSuggest, false)}
+      contentClassName="min-w-[15rem] p-1.5"
+      trigger={
         <Button
-          className={cn(
-            "docs-collab-suggest-controls",
-            isSuggest && ICON_BUTTON_ACTIVE_CLASSNAME,
-            className,
-          )}
-          label={isSuggest ? docsLabels.suggestModeActive : suggestLabel}
-          aria-label={actionLabel}
+          className={cn("docs-collab-suggest-controls", className)}
+          data-mode={mode}
+          label={current}
+          aria-label={`${docsLabels.editingModeAria}: ${current}`}
           icon={isSuggest ? <Sparkles aria-hidden /> : <Pencil aria-hidden />}
-          onClick={isSuggest ? setEdit : setSuggest}
+          trailingIcon={<ChevronDown />}
           size="md"
           variant="outline"
-          pressedStyle="selection"
-          aria-pressed={isSuggest}
           disabled={disabled}
         />
-      </TooltipTrigger>
-      <TooltipContent>{actionLabel}</TooltipContent>
-    </Tooltip>
+      }
+    />
   );
 }

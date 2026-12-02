@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from "react";
+import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { ChatThreadPanel } from "@/chat-ui/src/chat-thread-panel";
 import type {
   ChatAuthorPresenceMap,
@@ -35,27 +36,29 @@ export const MeetWorkspaceThread = memo(function MeetWorkspaceThread({
   onCaughtUpChange?: (caughtUp: boolean) => void;
 }) {
   return (
-    <ChatThreadPanel
-      key={parent.id}
-      parent={parent}
-      replies={replies}
-      currentUserId={currentUserId}
-      title={meetLabels.threadTitle}
-      // The workspace rail is already the "Thread" landmark.
-      landmark={false}
-      closeLabel={meetLabels.threadClose}
-      mentionPrincipals={mentionPrincipals}
-      authorPresence={authorPresence}
-      parentEditing={parentEditing}
-      parentEditComposer={parentEditComposer}
-      onClose={onClose}
-      onSend={onSendReply ? (payload) => onSendReply(parent.id, payload) : undefined}
-      onToggleReaction={onToggleReaction}
-      onCaughtUpChange={onCaughtUpChange}
-      actionsForMessage={(message) => {
-        if (message.id === parent.id) return undefined;
-        return [{ id: "react", onClick: () => undefined }];
-      }}
-    />
+    <ReactionNamesProvider people={mentionPrincipals} selfId={currentUserId}>
+      <ChatThreadPanel
+        key={parent.id}
+        parent={parent}
+        replies={replies}
+        currentUserId={currentUserId}
+        title={meetLabels.threadTitle}
+        // The workspace rail is already the "Thread" landmark.
+        landmark={false}
+        closeLabel={meetLabels.threadClose}
+        mentionPrincipals={mentionPrincipals}
+        authorPresence={authorPresence}
+        parentEditing={parentEditing}
+        parentEditComposer={parentEditComposer}
+        onClose={onClose}
+        onSend={onSendReply ? (payload) => onSendReply(parent.id, payload) : undefined}
+        onToggleReaction={onToggleReaction}
+        onCaughtUpChange={onCaughtUpChange}
+        actionsForMessage={(message) => {
+          if (message.id === parent.id) return undefined;
+          return [{ id: "react", onClick: () => undefined }];
+        }}
+      />
+    </ReactionNamesProvider>
   );
 });

@@ -67,6 +67,8 @@ export type Props = {
   readOnly?: boolean;
   /** A key action done (delete rows, clear, paste, …): the app shows it with an Undo. */
   onAction?: (message: string) => void;
+  /** Rows the app adds at the end of the cell menu, after a separator (comments). */
+  cellMenuExtras?: { id: string; label: string; disabled?: boolean; onSelect: () => void }[];
   /** A paste from outside into an empty sheet whose first row looks like column names (#2491). */
   onPasteHeader?: () => void;
 };

@@ -26,12 +26,19 @@ final class CollabDocFormatsTest extends TestCase
         $this->assertSame('spreadsheet', $formats->docTypeForPath('/groups/finance/Expenses.CSV'));
     }
 
-    public function test_non_markdown_paths_are_not_collab_docs(): void
+    public function test_plain_text_is_a_collab_doc(): void
     {
         $formats = new CollabDocFormats;
 
-        $this->assertFalse($formats->isCollabDocPath('/users/bob/notes.txt'));
+        $this->assertTrue($formats->isCollabDocPath('/users/bob/notes.txt'));
+        $this->assertSame('text', $formats->docTypeForPath('/users/bob/notes.TXT'));
+    }
+
+    public function test_other_paths_are_not_collab_docs(): void
+    {
+        $formats = new CollabDocFormats;
+
         $this->assertFalse($formats->isCollabDocPath('/users/bob/report.pdf'));
-        $this->assertNull($formats->docTypeForPath('/users/bob/notes.txt'));
+        $this->assertNull($formats->docTypeForPath('/users/bob/report.pdf'));
     }
 }

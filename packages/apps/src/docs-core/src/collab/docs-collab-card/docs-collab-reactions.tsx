@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { ReactionAddPicker, ReactionChip } from "@/reaction-picker/src/reaction-chip";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
+import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import {
   type DocsCommentAuthor,
   type DocsCommentReaction,
@@ -18,10 +18,6 @@ export type DocsCollabReactionsProps = {
   authors?: DocsCommentAuthor[];
 };
 
-function reactionCount(reactions: DocsCommentReaction[] | undefined, emoji: string): number {
-  return reactions?.find((reaction) => reaction.emoji === emoji)?.userIds.length ?? 0;
-}
-
 function userReacted(
   reactions: DocsCommentReaction[] | undefined,
   emoji: string,
@@ -35,17 +31,6 @@ function userReacted(
 
 function reactionUserIds(reactions: DocsCommentReaction[] | undefined, emoji: string): string[] {
   return reactions?.find((reaction) => reaction.emoji === emoji)?.userIds ?? [];
-}
-
-export function reactionAuthorNames(
-  userIds: string[],
-  authors: DocsCommentAuthor[] | undefined,
-): string[] {
-  const names = new Map((authors ?? []).map((author) => [author.id, author.name] as const));
-  return userIds.map((id) => {
-    const name = names.get(id)?.trim();
-    return name || id;
-  });
 }
 
 export function DocsCollabReactions({
@@ -66,19 +51,20 @@ export function DocsCollabReactions({
 
   const rootClassName = className ? `docs-collab-reactions ${className}` : "docs-collab-reactions";
 
+  const people = useMemo(
+    () => (authors ?? []).map((author) => ({ id: author.id, displayName: author.name })),
+    [authors],
+  );
+
   return (
-    <div className={rootClassName} role="group" aria-label="Reactions">
-      {visibleReactions.map((emoji) => {
-        const count = reactionCount(reactions, emoji);
-        const reacted = userReacted(reactions, emoji, currentUserId);
-        const names = reactionAuthorNames(reactionUserIds(reactions, emoji), authors);
-        const nameList = names.join(", ");
-        const chip = (
+    <ReactionNamesProvider people={people} selfId={currentUserId}>
+      <div className={rootClassName} role="group" aria-label="Reactions">
+        {visibleReactions.map((emoji) => (
           <ReactionChip
+            key={emoji}
             emoji={emoji}
-            count={count}
-            reacted={reacted}
-            aria-label={`${emoji} ${count} ${nameList}`}
+            reactors={reactionUserIds(reactions, emoji)}
+            reacted={userReacted(reactions, emoji, currentUserId)}
             disabled={!canMutate}
             onClick={(event) => {
               event.stopPropagation();
@@ -86,29 +72,15 @@ export function DocsCollabReactions({
               onToggleReaction(emoji);
             }}
           />
-        );
-        return (
-          <Tooltip key={emoji}>
-            <TooltipTrigger asChild>
-              {canMutate ? (
-                chip
-              ) : (
-                <span className="docs-collab-reactions__reaction-wrap" tabIndex={0}>
-                  {chip}
-                </span>
-              )}
-            </TooltipTrigger>
-            <TooltipContent>{nameList}</TooltipContent>
-          </Tooltip>
-        );
-      })}
-      {canMutate ? (
-        <ReactionAddPicker
-          label="Add reaction"
-          isPicked={(emoji) => userReacted(reactions, emoji, currentUserId)}
-          onPick={onToggleReaction}
-        />
-      ) : null}
-    </div>
+        ))}
+        {canMutate ? (
+          <ReactionAddPicker
+            label="Add reaction"
+            isPicked={(emoji) => userReacted(reactions, emoji, currentUserId)}
+            onPick={onToggleReaction}
+          />
+        ) : null}
+      </div>
+    </ReactionNamesProvider>
   );
 }

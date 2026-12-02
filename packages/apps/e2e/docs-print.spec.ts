@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "./helpers/live-test";
 import { openExportDoc } from "./helpers/docs-export-live";
+import { chooseSuggestingMode } from "./helpers/docs-live";
 
 /** Optional: where to keep the printed PDF for a manual or `pdftotext` check. */
 const OUT_DIR = process.env.WGW_E2E_DOWNLOAD_DIR;
@@ -90,9 +91,7 @@ test.describe("Docs: Print (live app)", () => {
     );
 
     // A pending suggestion: "Closing" replaced by "Final".
-    const suggest = page.locator(".docs-collab-suggest-controls");
-    await suggest.click();
-    await expect(suggest).toHaveAttribute("aria-pressed", "true");
+    await chooseSuggestingMode(page);
     await selectWord(page, "Closing");
     await page.keyboard.type("Final");
     await expect(page.locator(".ProseMirror del[data-change-id]")).toContainText("Closing");

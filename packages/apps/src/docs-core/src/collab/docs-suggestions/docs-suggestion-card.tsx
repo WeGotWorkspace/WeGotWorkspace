@@ -8,7 +8,7 @@ import type { DocsSuggestionWithThread } from "@/text-editor-core/docs-collab/do
 import {
   DocsCollabCardHeader,
   DocsCollabCardShell,
-  DocsCollabMessageReply,
+  DocsCollabReplyList,
   DocsCollabReactions,
   useDocsCollabCardExit,
 } from "../docs-collab-card";
@@ -152,15 +152,11 @@ export function DocsSuggestionCard({
         />
       ) : null}
 
-      {suggestion.messages.length > 0 ? (
-        <ul className="docs-suggestion-card__replies" aria-live="polite">
-          {suggestion.messages.map((message) => (
-            <li key={message.id}>
-              <DocsCollabMessageReply message={message} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <DocsCollabReplyList
+        messages={suggestion.messages}
+        className="docs-suggestion-card__replies"
+        showEarlierLabel={labels.commentsShowEarlierReplies}
+      />
 
       {showComposer ? (
         <div

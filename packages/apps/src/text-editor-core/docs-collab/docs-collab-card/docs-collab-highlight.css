@@ -95,7 +95,7 @@
   padding-inline: 0.125rem;
   --docs-collab-highlight-bg: var(--track-ins-bg);
   --docs-collab-highlight-fg: var(--track-ins-fg);
-  box-shadow: inset 0 0 0 1px var(--track-ins-edge);
+  box-shadow: none;
 }
 
 :root[data-theme="dark"] .docs-collab-highlight--deletion {

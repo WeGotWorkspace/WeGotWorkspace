@@ -31,13 +31,13 @@
 }
 
 .docs-collab-card.docs-suggestion-card .docs-collab-highlight--insertion {
-  --docs-collab-highlight-fg: var(--track-ins-fg, oklch(0.5 0.14 150));
+  --docs-collab-highlight-fg: var(--track-ins-fg, oklch(0.52 0.19 150));
   @apply font-medium;
 }
 
 .docs-collab-card.docs-suggestion-card .docs-collab-highlight--deletion {
-  --docs-collab-highlight-fg: var(--track-del-fg, oklch(0.55 0.16 20));
-  text-decoration-color: var(--track-del-fg, oklch(0.55 0.16 20));
+  --docs-collab-highlight-fg: var(--track-del-fg, oklch(0.56 0.22 22));
+  text-decoration-color: var(--track-del-fg, oklch(0.56 0.22 22));
 }
 
 .docs-suggestion-card__diff-arrow {
