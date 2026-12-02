@@ -55,6 +55,15 @@ export async function writeLatestBase(
   await versionCheckpointBasesTable(db).put({ ...row, id: latestBaseId(row.room), kind: "latest" });
 }
 
+/** Drops `latest` bases not touched since `before`: the file was not opened in that window. */
+export async function pruneLatestBases(db: WgwOfflineDatabase, before: number): Promise<void> {
+  await versionCheckpointBasesTable(db)
+    .where("kind")
+    .equals("latest")
+    .filter((row) => row.createdAt < before)
+    .delete();
+}
+
 /** The run of a room that still takes checkpoints: no save landed and no upload began. */
 export async function readOpenRun(
   db: WgwOfflineDatabase,

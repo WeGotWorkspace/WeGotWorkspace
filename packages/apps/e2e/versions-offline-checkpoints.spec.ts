@@ -75,20 +75,36 @@ async function serverVersions(page: Page, nodeId: string): Promise<ServerVersion
 const offlineVersions = (versions: ServerVersion[]) =>
   versions.filter((version) => version.clientTime !== null);
 
-/** True when a server version names `tipId` as the offline branch it merged. */
-const mergeLinked = (versions: ServerVersion[], tipId: string) =>
-  versions.some(
-    (version) => version.versionId !== tipId && version.parentVersionIds.slice(1).includes(tipId),
-  );
+/** The version that merged `tipId`, polled until the link is set. */
+async function expectMergeLinked(page: Page, nodeId: string, token: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const versions = await serverVersions(page, nodeId);
+        const tip = offlineVersions(versions).sort((a, b) =>
+          (b.clientTime ?? "").localeCompare(a.clientTime ?? ""),
+        )[0];
+        if (!tip) return "no offline version";
+        const merges = versions.filter((version) =>
+          version.parentVersionIds.slice(1).includes(tip.versionId),
+        );
+        if (merges.length !== 1) return `${merges.length} merges`;
+        const text = await versionText(page, merges[0]!.versionId);
+        return text.includes(token) ? "linked" : "merge lacks the offline edit";
+      },
+      { timeout: 30_000 },
+    )
+    .toBe("linked");
+}
 
-/** The newest offline version (by device time). */
-function newestOffline(versions: ServerVersion[]): ServerVersion {
-  const sorted = offlineVersions(versions).sort((a, b) =>
-    (b.clientTime ?? "").localeCompare(a.clientTime ?? ""),
-  );
-  const newest = sorted[0];
-  if (!newest) throw new Error("No offline versions");
-  return newest;
+async function versionText(page: Page, versionId: string): Promise<string> {
+  return page.evaluate(async (id) => {
+    const accessToken = localStorage.getItem("wgw.api.access_token");
+    const response = await fetch(`/api/v1/files/versions/${id}/content`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    return response.ok ? response.text() : "";
+  }, versionId);
 }
 
 async function openSeededDoc(page: Page, tag: string): Promise<{ apiPath: string; name: string }> {
@@ -137,15 +153,7 @@ test.describe("Version history: offline checkpoints (live app)", () => {
       expect(Math.abs(time - typedAt[index]!)).toBeLessThan(15_000);
     });
     expect(times[2]! - times[0]!).toBeGreaterThan(120_000);
-    await expect
-      .poll(
-        async () => {
-          const latest = await serverVersions(page, nodeId);
-          return mergeLinked(latest, newestOffline(latest).versionId);
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(true);
+    await expectMergeLinked(page, nodeId, "offline-3");
   });
 
   test("checkpoints rebase when another tab kept saving into the head", async ({ browser }) => {
@@ -172,7 +180,7 @@ test.describe("Version history: offline checkpoints (live app)", () => {
       await expectOfflineIndicator(offlinePage);
       await appendToActiveDocBody(offlinePage, " away-edit");
       await expectPendingDotVisible(offlinePage);
-      // Let the capture land first, so the run exists when the other tab saves.
+      // The checkpoint is stored before the other tab saves.
       await offlinePage.waitForTimeout(CAPTURE_SETTLE_MS);
 
       // The other tab saves into the open head twice while this one is away.
@@ -190,22 +198,8 @@ test.describe("Version history: offline checkpoints (live app)", () => {
         .toBe(1);
       expect(uploads).toContain(409);
       expect(uploads.at(-1)).toBe(200);
-      await expect
-        .poll(
-          async () => {
-            const latest = await serverVersions(offlinePage, nodeId);
-            return mergeLinked(latest, newestOffline(latest).versionId);
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(true);
-      // Only the offline tab's own save merges the tip; the other tab's saves do not.
-      const versions = await serverVersions(offlinePage, nodeId);
-      const tipId = newestOffline(versions).versionId;
-      const mergers = versions.filter((version) =>
-        version.parentVersionIds.slice(1).includes(tipId),
-      );
-      expect(mergers).toHaveLength(1);
+      // Only the save that carries the offline edit names the offline tip.
+      await expectMergeLinked(offlinePage, nodeId, "away-edit");
     } finally {
       await offlineContext.close();
       await onlineContext.close();
@@ -245,7 +239,6 @@ test.describe("Version history: offline checkpoints (live app)", () => {
         timeout: 30_000,
       })
       .toBe(1);
-    const versions = await serverVersions(page, nodeId);
-    expect(mergeLinked(versions, newestOffline(versions).versionId)).toBe(true);
+    await expectMergeLinked(page, nodeId, "stuck-edit");
   });
 });

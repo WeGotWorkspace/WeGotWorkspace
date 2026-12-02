@@ -75,6 +75,7 @@ export function useFileVersions(
   const [loaded, setLoaded] = useState<Loaded>(EMPTY);
   const [localCheckpoints, setLocalCheckpoints] = useState<LocalCheckpoint[]>([]);
   const generation = useRef(0);
+  const localGeneration = useRef(0);
 
   const loadFirstPage = useCallback(async () => {
     if (!nodeId || !enabled) return;
@@ -104,8 +105,10 @@ export function useFileVersions(
 
   const loadLocal = useCallback(async () => {
     if (!nodeId || !enabled) return;
+    const run = ++localGeneration.current;
     const rows = await listLocalCheckpoints(nodeId);
-    setLocalCheckpoints(rows);
+    // A slow read for the previous file must not overwrite the current one.
+    if (run === localGeneration.current) setLocalCheckpoints(rows);
   }, [enabled, nodeId]);
 
   useEffect(() => {

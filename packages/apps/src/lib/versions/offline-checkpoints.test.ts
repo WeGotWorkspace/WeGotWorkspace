@@ -321,4 +321,46 @@ describe("offline checkpoints", () => {
     await syncOfflineCheckpoints(server.deps());
     expect(await versionCheckpointsTable(db()).count()).toBe(0);
   });
+
+  it("cuts the batches again when a rebased first script grows", async () => {
+    const big = `${"x".repeat(600_000)}\n`;
+    const baseId = await openFromServer(server, big);
+    const first = `${big}y\n`;
+    const second = `${first}${"z".repeat(600_000)}\n`;
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: first, now: T0 });
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: second, now: T0 + 120_000 });
+    // The head no longer holds the long line, so the first script now carries it.
+    server.contents.set(baseId, "changed on the server\n");
+    server.version("other\n");
+
+    await syncOfflineCheckpoints(server.deps());
+    expect(server.requests[0]!.checkpoints).toHaveLength(2);
+    // The 409, then the re-planned run in two requests, each under the cap.
+    expect(server.requests).toHaveLength(3);
+    for (const request of server.requests) {
+      expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024);
+    }
+    expect(server.contents.get(server.head)).toBe(second);
+  });
+
+  it("keeps a run the server answered 413 for, and sends it on the next sync", async () => {
+    await openFromServer(server, "a\n");
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "a\nb\n", now: T0 });
+    server.failNext = new FileVersionsRequestError("too large", 413, "payload_too_large");
+    await syncOfflineCheckpoints(server.deps());
+    expect(await versionCheckpointsTable(db()).count()).toBe(1);
+    await syncOfflineCheckpoints(server.deps());
+    expect(server.contents.get(server.head)).toBe("a\nb\n");
+  });
+
+  it("keeps no base for a room opened without a file id", async () => {
+    const id = server.version("note\n");
+    noteCollabVersionRead(
+      `/api/v1/files/collaboration?path=${encodeURIComponent("users/ada/note.md")}`,
+      headers(id, await sha256Hex("note\n")),
+      "note\n",
+    );
+    await settle();
+    expect(await versionCheckpointBasesTable(db()).count()).toBe(0);
+  });
 });

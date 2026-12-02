@@ -21,6 +21,7 @@ import {
   listRunCheckpoints,
   listRuns,
   markCheckpointsUploaded,
+  pruneLatestBases,
   updateRun,
   versionsDb,
 } from "@/lib/versions/offline-checkpoint-store";
@@ -91,6 +92,7 @@ export async function syncOfflineCheckpoints(
   if (!db || !getConnectivitySnapshot()) return outcomes;
   await flushOfflineCollabEdits();
   const now = deps.now?.() ?? Date.now();
+  await pruneLatestBases(db, now - RUN_MAX_AGE_MS).catch(() => undefined);
   for (const run of await listRuns(db)) {
     let outcome: RunSyncOutcome;
     try {
@@ -170,20 +172,21 @@ async function syncRun(
   let rebased = false;
   let ids: string[] = [];
   while (queue.length > 0) {
-    const batch = queue.shift()!;
-    // Only the last batch of the run carries the merge link.
-    const mergedInto = queue.length === 0 ? (run.mergedInto ?? null) : null;
+    const batch = queue[0]!;
+    const mergedInto = queue.length === 1 ? (run.mergedInto ?? null) : null;
     try {
       ids = await sendBatch(deps, run, batch, base, mergedInto);
     } catch (error) {
       if (rebased || !isRebase(error)) throw error;
       rebased = true;
-      const rebase = await rebaseFirst(deps, batch, error.headVersionId);
+      // Re-plan everything still waiting: a rebased first script can be
+      // larger, so the batches are cut again rather than sent as one body.
+      const rebase = await rebaseFirst(deps, queue.flat(), error.headVersionId);
       base = rebase.base;
-      // The re-planned batches go out one by one, never as a single body.
-      queue.unshift(...rebase.batches);
+      queue.splice(0, queue.length, ...rebase.batches);
       continue;
     }
+    queue.shift();
     await markCheckpointsUploaded(
       db,
       batch.map((each, i) => ({ checkpointId: each.row.checkpointId, versionId: ids[i]! })),
@@ -199,7 +202,11 @@ async function syncRun(
   return "uploaded";
 }
 
-/** 4xx answers a retry cannot change. 408, 409, 413 and 429 are retried on the next sync. */
+/**
+ * 4xx answers a retry cannot change. 401, 408, 409 and 429 are retried on the
+ * next sync, and so is 413: a body over the cap is a planning bug, not a
+ * reason to lose the history (runs still expire after 30 days).
+ */
 function isPermanentRefusal(error: unknown): boolean {
   if (!(error instanceof FileVersionsRequestError)) return false;
   return (
@@ -223,11 +230,11 @@ function isRebase(error: unknown): error is FileVersionsRequestError & { headVer
  */
 async function rebaseFirst(
   deps: CheckpointSyncDeps,
-  batch: PlannedCheckpoint[],
+  waiting: PlannedCheckpoint[],
   headVersionId: string,
 ): Promise<{ base: { id: string; sha256: string }; batches: PlannedCheckpoint[][] }> {
   const headText = await deps.fetchContent(headVersionId);
-  const [first, ...rest] = batch;
+  const [first, ...rest] = waiting;
   const script = lineDiffScript(headText, first!.content);
   const batches = planCheckpointBatches([{ ...first!, script }, ...rest]);
   return { base: { id: headVersionId, sha256: await sha256Hex(headText) }, batches };
