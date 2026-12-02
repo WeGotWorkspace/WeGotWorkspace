@@ -9,7 +9,7 @@ Measured on the spike branch `spike/meet-peer-signal` (prototype, not for main).
 
 ## Goal
 
-Today every call link's offer, answer and ICE candidates go through PHP (`POST /rooms/{room}/events`), and both sides poll PHP to receive them. Each person already in a call pays about 5 to 6 requests per newcomer, so a meeting that starts with everyone joining in the same minute crosses the shared-host ban (about 60 requests per minute per IP) from 8 to 10 people.
+Today every call link's offer, answer and ICE candidates go through PHP (`POST /rooms/{room}/events`), and both sides poll PHP to receive them. Each person already in a call pays about 5 to 6 requests per newcomer, so a meeting that starts with everyone joining in the same minute crosses the shared-host ban (about 60 requests per minute per IP) from about 8 people (spike: 72 at 10, 117 at 15 for the worst browser).
 
 Team members in a call already hold a **presence data channel** to each other (the Team presence mesh, room `p_<team>`). Docs collab already rides on it instead of dialing (`collab-reuse-envelope.ts`). This work carries the call's offer, answer and ICE over that channel too. PHP keeps what only a server can do: the join, the roster, the room cap, the lobby, relay credentials, chat and host control. A pair with no presence link, or whose answer does not arrive in time, uses PHP exactly as today.
 
@@ -19,22 +19,49 @@ With that, the room cap default goes from 6 to 12.
 
 ## Measured numbers
 
-Audio-large harness, own stack (php-fpm on MariaDB), every person a headless browser, audio only, joining 3 s apart. "Join-minute requests" = requests one browser sends in the 60 s after the first join, all endpoints. "Call room" = the call's own `GET/POST /rooms/{room}/events`.
+Audio-large harness, own stack (php-fpm on MariaDB), every person a headless browser on one machine, audio only. "Join-minute requests" = requests one browser sends in the 60 s after its join, all endpoints. "Call room" = the call's own `GET/POST /rooms/{room}/events`. "Today" = main as it is; "A" = signaling over the presence link; "A + A2" = A plus media state on the call data channel.
 
-| Run | People | Join-minute requests per browser (median / max) | Call room (median / max) | All audio (median / max) | Relay asks | Signals over link / PHP / fallbacks |
-|---|---|---|---|---|---|---|
-| today | 6 | 50 / 57 | 30 / 35 | 3.6 s / 4.9 s | 7 | — |
-| A + A2 | 6 | 26 / 29 | 8 / 11 | 1.3 s / 1.4 s | 0 | 60 / 0 / 0 |
-| today | 10 | 72 / 81 | 46 / 52 | 4.4 s / 6.0 s | 16 | — |
-| A + A2 | 10 | pending | | | | |
-| today, A + A2 | 12, 15 | pending | | | | |
-| today, A + A2, 8 s apart | 15 | pending | | | | |
+**People joining 3 s apart**
 
-A three-person smoke run of A alone sent every signal over the link, audio in about 1.2 s.
+| People | Version | Join-minute requests per browser (median / max) | Call room (median / max) | All audio (median / max) | Relay asks |
+|---|---|---|---|---|---|
+| 6 | today | 50 / 57 | 30 / 35 | 3.6 s / 4.9 s | 7 |
+| 6 | A | 33 / 37 | 14 / 17 | 1.3 s / 1.3 s | 0 |
+| 6 | A + A2 | 26 / 29 | 8 / 11 | 1.3 s / 1.4 s | 0 |
+| 10 | today | 72 / 81 | 46 / 52 | 4.4 s / 6.0 s | 16 |
+| 10 | A | 45 / 52 | 20 / 25 | 1.3 s / 2.7 s | 1 |
+| 10 | A + A2 | 34 / 41 | 10 / 15 | 1.4 s / 2.6 s | 0 |
+| 12 | today | 82 / 94 | 54 / 60 | 4.5 s / 5.6 s | 25 |
+| 12 | A | 51 / 61 | 24 / 29 | 1.4 s / 2.7 s | 1 |
+| 12 | A + A2 | **38 / 48** | 12 / 17 | 1.4 s / 2.9 s | 1 |
+| 15 | today | 95 / 117 | 64 / 76 | 4.9 s / 6.3 s | 44 (11 refused, 429) |
+| 15 | A | 58 / 70 | 28 / 35 | 1.6 s / 3.3 s | 3 |
+| 15 | A + A2 | 42 / 54 | 13 / 20 | 1.6 s / 3.4 s | 2 |
 
-Where the 50 requests of a member went at 6 people (today, per browser): call room GET 10, push read 10, call room POST 10, chat POST for media state 6, presence GET 5, meeting GET 3, relay 1, participants 1, other 4. A removes the call room POSTs between linked people and most of the call room GETs (the cadence slows when every peer is linked); A2 removes the 6 media-state posts.
+**15 people joining 8 s apart**
 
-The "today" numbers match the earlier spike (51 / 57 at 6). Runs at 10+ with A and all runs at 12 and 15 are still to come: the Mac slept during the series; the void runs are listed in the spike note and are not used here.
+| Version | Join-minute requests per browser (median / max) | Call room (median / max) | All audio (median / max) | Relay asks |
+|---|---|---|---|---|
+| today | 86 / 104 | 58 / 71 | 3.6 s / 4.4 s | 36 |
+| A | 57 / 62 | 27 / 32 | 1.8 s / 3.4 s | 5 |
+| A + A2 | 35 / 38 | 12 / 13 | 1.6 s / 2.4 s | 0 |
+
+**15 people, 3 s apart, relay wait 5 s instead of 2 s**
+
+| Version | Join-minute requests per browser (median / max) | All audio (median / max) | Relay asks |
+|---|---|---|---|
+| today | 93 / 112 | 4.7 s / 6.1 s | 0 |
+| A + A2 | 42 / 54 | 1.6 s / 3.2 s | 0 |
+
+What the numbers say:
+
+- **Every pair connected in every run** (60 to 420 connections per run, 0 failures, everyone heard everyone). With A, every offer, answer and ICE batch went over the link: 0 sent to PHP, 0 rejected. One pair in the 8 s run fell back to PHP after the answer wait and connected; nothing else fell back.
+- **A + A2 stays under the shared-host limit (60 per minute) at 15 people**, with the worst browser at 54. Today the worst browser passes 60 from about 8 people, and at 15 the relay limit starts refusing asks.
+- **Audio for everyone in about 1.5 s instead of 4.5 s**, at every size.
+- **What is left** per browser at 15 (A + A2): push reads 19 (34 at 8 s apart), call room GET 8, presence GET 8, meeting GET 3, other 4. The push reads are the doorbell, not signaling; they are the next thing to look at, outside this work.
+- Per browser at 6 today, for reference: call room GET 10, push read 10, call room POST 10, chat POST for media state 6, presence GET 5, meeting GET 3, relay 1, participants 1, other 4. A removes the call room POSTs and half the GETs; A2 removes 5 of the 6 media-state posts.
+
+Limits of these numbers: one machine, loopback network, audio only, everyone in one Team with an open presence link. Real networks add latency (so more relay asks) and real calls have guests (who stay on PHP). The "today" numbers match the earlier spike (51 / 57 at 6). Two runs were voided because the machine slept; the spike note lists them.
 
 ## Chosen variants
 
@@ -101,7 +128,7 @@ Sent on the presence data channel (label `presence`), multiplexed like `collab-r
 ## Fallback rules (per pair, per call)
 
 1. **Send over the link only when** the roster row of `to` carries a `user`, and this tab's link registry holds an open presence link to that user. Otherwise send over PHP.
-2. **Answer wait.** After an offer leaves over the link, the sender waits 2.5 s (spike value; no fallback fired in any clean run) for the answer. No answer: it resends the offer and every ICE batch it sent so far over PHP, and the pair stays on PHP for the rest of the call.
+2. **Answer wait.** After an offer leaves over the link, the sender waits 2.5 s (spike value; across 17 runs one pair fell back, and it connected) for the answer. No answer: it resends the offer and every ICE batch it sent so far over PHP, and the pair stays on PHP for the rest of the call.
 3. **An offer that arrives over PHP** switches that pair to PHP: the answer and later ICE go over PHP too.
 4. **The same offer twice** (link, then PHP after a late answer): the receiver resends the answer it already has and does not renegotiate.
 5. **A signal from a `from` that is not on this tab's Meet roster yet** (the sender joined after our last poll) waits up to 6 s; meanwhile this tab polls PHP at most once a second. Still unknown after 6 s: dropped. The sender's answer wait covers it.
@@ -146,13 +173,17 @@ Sent on the presence data channel (label `presence`), multiplexed like `collab-r
 
 ## Relay
 
-Today a pair asks for relay credentials when ICE has not connected `RELAY_ASK_MS` (2 s) after the dial (`ice-recovery.ts:8`). In the "today" runs most asks are not network trouble: the pair is still waiting for PHP signaling (7 asks at 6 people, 16 at 10, none needed on loopback). With A + A2 at 6 people every pair connected in about 1.3 s and there were **0** relay asks.
+Today a pair asks for relay credentials when ICE has not connected `RELAY_ASK_MS` (2 s) after the dial (`ice-recovery.ts:8`). In the "today" runs most asks are not network trouble (the runs are on loopback): the pair is still waiting for PHP signaling. Asks grow with the call: 7 at 6 people, 25 at 12, 44 at 15, where the relay limit (6 per minute per account, `RtcRoomRateLimiters.php:44`) refused 11.
 
-So the first fix for early relay asks is A itself, not a longer wait. Whether a longer wait still helps at 12 to 15 (where some pairs fall back to PHP) is open: the runs `today` and `A + A2` at 15 with `RELAY_ASK_MS` 5 s are pending. Chunk C keeps 2 s unless those runs show relay asks with A at 12 or more people; then it raises the wait to 5 s for pairs that signal over PHP only.
+- **A fixes most of it.** With A + A2 the asks drop to 0 to 2 per run at every size.
+- **A 5 s wait removes the rest.** At 15 people with a 5 s wait: today 44 → 0, A + A2 2 → 0, and audio for everyone was not slower (A + A2: 1.6 s median in both).
+- **The cost of a longer wait** is on real networks: a pair that really needs the relay hears audio up to 3 s later. Pairs on a link answer in about 1.5 s, so the extra wait only hurts them when the network is the problem.
+
+Decision for chunk C: pairs that signal over PHP (guests, other Teams, fallback) wait 5 s before the relay ask, because their slow start is signaling, not the network. Pairs on a link keep 2 s.
 
 ## Room cap
 
-Default 6 today (`RtcSettingsService.php:23`, range 2 to 15). Proposed default after A, A2 and C are on main: **12**, if the harness on main shows no member above 60 requests in the join minute at 12 people joining 3 s apart. At 6 people A + A2 halved the join minute (50 → 26) and cut the call room traffic to a quarter (30 → 8); the 12-person run is still pending, so the number 12 is a proposal until then. The maximum stays 15; 15 is for "conditions are good" (Product#77) and is not the default.
+Default 6 today (`RtcSettingsService.php:23`, range 2 to 15). Proposed default after A, A2 and C are on main: **12**. In the spike, A + A2 at 12 people joining 3 s apart kept the worst browser at 48 requests in the join minute, and at 15 at 54, both under the 60 limit. The default is 12 and not 15 because guests stay on PHP: each guest who joins costs every member about what a newcomer costs today. The maximum stays 15, for "conditions are good" (Product#77). Chunk E repeats the 12-person measurement on main before it changes the default.
 
 ## Later / out of scope
 

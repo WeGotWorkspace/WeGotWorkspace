@@ -38,7 +38,7 @@ Draws from the shared-host request budget of #2284 (Traffic budget for shared ho
 
 ## Considered
 
-Considered: the existing **collab-reuse path** (reuse the presence link) — chosen, same envelope style and same registry; **batching** offer, answer and ICE into fewer PHP sends — rejected as the main fix, it still costs every member a request per newcomer and keeps the poll; **pacing joins** on the server — rejected as the main fix, it makes the meeting start slower instead of cheaper, kept as a possible guard for guest-heavy calls; **variant S** (a peer in the call forwards signaling for people without a link, with a server-attested certificate fingerprint on the roster so the forwarder cannot sit in the middle) — deferred to its own Task after A, it only helps guests and cross-Team calls and needs an API change; **variant M** (call media on the presence connection, 28 → 14 connections at 15) — rejected for now, it couples the presence and call lifecycles (leader tab, Team room choice, relay, leave) for a small desktop CPU gain; revisit after #2466; a **longer `RELAY_ASK_MS`** on its own — rejected as the first fix: at 6 people A alone took relay asks from 7 to 0; kept as chunk C only if the 12 to 15 runs still show asks with A.
+Considered: the existing **collab-reuse path** (reuse the presence link) — chosen, same envelope style and same registry; **batching** offer, answer and ICE into fewer PHP sends — rejected as the main fix, it still costs every member a request per newcomer and keeps the poll; **pacing joins** on the server — rejected as the main fix, it makes the meeting start slower instead of cheaper, kept as a possible guard for guest-heavy calls; **variant S** (a peer in the call forwards signaling for people without a link, with a server-attested certificate fingerprint on the roster so the forwarder cannot sit in the middle) — deferred to its own Task after A, it only helps guests and cross-Team calls and needs an API change; **variant M** (call media on the presence connection, 28 → 14 connections at 15) — rejected for now, it couples the presence and call lifecycles (leader tab, Team room choice, relay, leave) for a small desktop CPU gain; revisit after #2466; a **longer `RELAY_ASK_MS`** on its own — rejected as the first fix: A alone took relay asks at 15 people from 44 to 3; a 5 s wait is kept for pairs on PHP only (chunk C), where the slow start is signaling.
 
 Sketches of S and M, with what they would take: the spike note, copied in [tasks.md](./tasks.md#later-variant-s-and-variant-m).
 
@@ -94,7 +94,7 @@ None — every choice for this work is made. The Epic and Tasks are not filed ye
 - **id:** `chunk-c-relay-wait`
 - **Skill:** workspace
 - **Inputs:** `path: packages/apps/src/lib/rtc/session/ice-recovery.ts:8`
-- **Done when:** the 15-person runs (`today` and `A + A2`, with `RELAY_ASK_MS` 2 s and 5 s) are in the spike note; if A + A2 still asks for relay at 12 or more, `RELAY_ASK_MS` is 5 s for pairs on PHP and stays 2 s for pairs on a link; otherwise this chunk is closed with the numbers and no code change.
+- **Done when:** pairs that signal over PHP wait 5 s before the relay ask, pairs on a link keep 2 s (`relayAskMs` per pair from the signaling port), with a unit test for both paths.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.test.ts src/lib/rtc/session/mesh-relay.flow.test.ts`
 - **Parallel with:** D
 

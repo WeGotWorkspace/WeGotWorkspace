@@ -55,7 +55,7 @@ WeGotWorkspace/Product#77
 
 Team members in a call already hold a presence data channel to each other. Offer, answer and ICE between two such people move from PHP to that channel (variant A), in an `rtc-signal` envelope next to `collab-reuse`. The piece lives in `src/lib/rtc` for every mesh; Meet is the first mesh that declares it. The receiver applies a frame only when the server's Meet roster lists the sender under the same account the presence link belongs to. PHP keeps the join, roster, cap, lobby, relay, chat and control. No answer in time: that pair falls back to PHP. Media state goes to a new peer on the call's data channel instead of an HTTP chat post per connection. Then the default room cap goes from 6 to 12.
 
-Measured (spike, audio only, 3 s apart, join-minute requests per member median / max): 6 people: today 50 / 57, with A + A2 26 / 29; audio for all 3.6 s → 1.3 s; relay asks 7 → 0. 10 people today: 72 / 81. Runs at 10+ with A, and at 12 and 15, still to come.
+Measured (spike, audio only, 3 s apart, join-minute requests per member, median / max): 12 people today 82 / 94, with A + A2 38 / 48; 15 people today 95 / 117, with A + A2 42 / 54. Audio for everyone in about 1.5 s instead of 4.5 s. Relay asks at 15: 44 → 2.
 
 Design and security model: `.agents/specs/<epic>-peer-link-signaling/spec.md`.
 
@@ -139,7 +139,7 @@ Moving any host control off HTTP.
 ```markdown
 ## Summary
 
-**What:** Wait a little longer before asking for the relay server when the call is still being set up over our server, if the 12 to 15 person measurements show it helps.
+**What:** When a call connection is still being set up through our server, wait a little longer before asking for the relay server.
 **Who notices:** Admins with a relay server: fewer relay requests and less relay traffic when a meeting starts.
 **If we wait:** Busy meetings keep asking for the relay too early, and some calls run through the relay when they do not need to.
 
@@ -149,9 +149,9 @@ Moving any host control off HTTP.
 
 ## Acceptance criteria
 
-- [ ] The 15-person harness runs (today and with Task 1 and 2, relay wait 2 s and 5 s) are attached to this issue.
-- [ ] If Task 1 and 2 still produce relay asks at 12 or more people: pairs signaling over PHP wait 5 s before the relay ask; pairs on a link keep 2 s.
-- [ ] If not: the issue is closed with the numbers and no code change.
+- [ ] Pairs that signal over PHP (guests, other Teams, fallback) wait 5 s before the relay ask.
+- [ ] Pairs on a presence link keep the 2 s wait.
+- [ ] Unit tests cover both paths; the 15-person harness run with Tasks 1 to 3 shows no more relay asks than the spike (2) on loopback.
 
 ## Non-goals
 
