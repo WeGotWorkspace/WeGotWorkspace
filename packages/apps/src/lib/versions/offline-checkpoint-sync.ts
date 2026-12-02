@@ -166,19 +166,23 @@ async function syncRun(
   const planned: PlannedCheckpoint[] = checkpoints
     .slice(firstWaiting)
     .map((row, i) => ({ row, content: contents[firstWaiting + i]!, script: row.script }));
-  const batches = planCheckpointBatches(planned);
+  const queue = planCheckpointBatches(planned);
   let rebased = false;
   let ids: string[] = [];
-  for (const [index, batch] of batches.entries()) {
-    const mergedInto = index === batches.length - 1 ? (run.mergedInto ?? null) : null;
+  while (queue.length > 0) {
+    const batch = queue.shift()!;
+    // Only the last batch of the run carries the merge link.
+    const mergedInto = queue.length === 0 ? (run.mergedInto ?? null) : null;
     try {
       ids = await sendBatch(deps, run, batch, base, mergedInto);
     } catch (error) {
       if (rebased || !isRebase(error)) throw error;
       rebased = true;
-      const rebase = await rebaseFirst(deps, batch, error.headVersionId!);
+      const rebase = await rebaseFirst(deps, batch, error.headVersionId);
       base = rebase.base;
-      ids = await sendBatch(deps, run, rebase.batch, base, mergedInto);
+      // The re-planned batches go out one by one, never as a single body.
+      queue.unshift(...rebase.batches);
+      continue;
     }
     await markCheckpointsUploaded(
       db,
@@ -195,10 +199,12 @@ async function syncRun(
   return "uploaded";
 }
 
-/** 4xx answers a retry cannot change. 408, 409 and 429 are retried on the next sync. */
+/** 4xx answers a retry cannot change. 408, 409, 413 and 429 are retried on the next sync. */
 function isPermanentRefusal(error: unknown): boolean {
   if (!(error instanceof FileVersionsRequestError)) return false;
-  return error.status >= 400 && error.status < 500 && ![401, 408, 409, 429].includes(error.status);
+  return (
+    error.status >= 400 && error.status < 500 && ![401, 408, 409, 413, 429].includes(error.status)
+  );
 }
 
 function isRebase(error: unknown): error is FileVersionsRequestError & { headVersionId: string } {
@@ -219,12 +225,12 @@ async function rebaseFirst(
   deps: CheckpointSyncDeps,
   batch: PlannedCheckpoint[],
   headVersionId: string,
-): Promise<{ base: { id: string; sha256: string }; batch: PlannedCheckpoint[] }> {
+): Promise<{ base: { id: string; sha256: string }; batches: PlannedCheckpoint[][] }> {
   const headText = await deps.fetchContent(headVersionId);
   const [first, ...rest] = batch;
   const script = lineDiffScript(headText, first!.content);
-  const rebasedBatch = planCheckpointBatches([{ ...first!, script }, ...rest]).flat();
-  return { base: { id: headVersionId, sha256: await sha256Hex(headText) }, batch: rebasedBatch };
+  const batches = planCheckpointBatches([{ ...first!, script }, ...rest]);
+  return { base: { id: headVersionId, sha256: await sha256Hex(headText) }, batches };
 }
 
 async function sendBatch(

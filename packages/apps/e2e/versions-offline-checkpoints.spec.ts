@@ -137,7 +137,15 @@ test.describe("Version history: offline checkpoints (live app)", () => {
       expect(Math.abs(time - typedAt[index]!)).toBeLessThan(15_000);
     });
     expect(times[2]! - times[0]!).toBeGreaterThan(120_000);
-    expect(mergeLinked(versions, newestOffline(versions).versionId)).toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const latest = await serverVersions(page, nodeId);
+          return mergeLinked(latest, newestOffline(latest).versionId);
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
   });
 
   test("checkpoints rebase when another tab kept saving into the head", async ({ browser }) => {
@@ -164,13 +172,14 @@ test.describe("Version history: offline checkpoints (live app)", () => {
       await expectOfflineIndicator(offlinePage);
       await appendToActiveDocBody(offlinePage, " away-edit");
       await expectPendingDotVisible(offlinePage);
+      // Let the capture land first, so the run exists when the other tab saves.
+      await offlinePage.waitForTimeout(CAPTURE_SETTLE_MS);
 
       // The other tab saves into the open head twice while this one is away.
       await appendToActiveDocBody(onlinePage, " online-1");
       await waitForDocSaved(onlinePage, apiPath, "online-1");
       await appendToActiveDocBody(onlinePage, " online-2");
       await waitForDocSaved(onlinePage, apiPath, "online-2");
-      await offlinePage.waitForTimeout(CAPTURE_SETTLE_MS);
 
       await offlineContext.setOffline(false);
       await waitForDocSaved(offlinePage, apiPath, "away-edit");
@@ -181,8 +190,22 @@ test.describe("Version history: offline checkpoints (live app)", () => {
         .toBe(1);
       expect(uploads).toContain(409);
       expect(uploads.at(-1)).toBe(200);
+      await expect
+        .poll(
+          async () => {
+            const latest = await serverVersions(offlinePage, nodeId);
+            return mergeLinked(latest, newestOffline(latest).versionId);
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
+      // Only the offline tab's own save merges the tip; the other tab's saves do not.
       const versions = await serverVersions(offlinePage, nodeId);
-      expect(mergeLinked(versions, newestOffline(versions).versionId)).toBe(true);
+      const tipId = newestOffline(versions).versionId;
+      const mergers = versions.filter((version) =>
+        version.parentVersionIds.slice(1).includes(tipId),
+      );
+      expect(mergers).toHaveLength(1);
     } finally {
       await offlineContext.close();
       await onlineContext.close();

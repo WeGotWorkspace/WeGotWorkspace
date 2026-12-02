@@ -2,6 +2,7 @@ import { sha256Hex } from "@/lib/versions/line-diff";
 import { flushOfflineCollabEdits } from "@/lib/versions/offline-checkpoint-edits";
 import {
   deleteRun,
+  listRunCheckpoints,
   listRuns,
   listRunsOfRoom,
   readLatestBase,
@@ -171,7 +172,9 @@ export function noteCollabSaved(input: {
   void (async () => {
     // Edits typed offline and not captured yet belong to the run this save closes.
     await flushOfflineCollabEdits(room);
-    await serialPerRoom(room, () => closeRuns(room, versionId, input.sentMergeCheckpoint));
+    await serialPerRoom(room, () =>
+      closeRuns(room, versionId, input.sentMergeCheckpoint, input.markdown),
+    );
     if (versionId)
       await storeLatestBase(room, collabNodeFromUrl(input.url), versionId, input.markdown);
   })().catch(logFailure);
@@ -199,16 +202,21 @@ async function closeRuns(
   room: string,
   versionId: string | null,
   sentMergeCheckpoint: string | null,
+  markdown: string,
 ): Promise<void> {
   const db = versionsDb();
   if (!db) return;
   let needsSync = false;
+  const savedSha = await sha256Hex(markdown);
   for (const run of await listRunsOfRoom(db, room)) {
     if (sentMergeCheckpoint && run.uploadedTip === sentMergeCheckpoint && !run.mergedInto) {
       // Upload, then the save that names it: both landed (spec § Upload order 3).
       await deleteRun(db, run.id);
       continue;
     }
+    // Another tab's save does not contain this run's edits: it leaves the run open.
+    const tip = (await listRunCheckpoints(db, run.id)).at(-1);
+    if (!tip || tip.sha256 !== savedSha) continue;
     const changes: { closedAt?: number; mergedInto?: string } = {};
     if (!run.closedAt) changes.closedAt = Date.now();
     if (!run.mergedInto && versionId) changes.mergedInto = versionId;
