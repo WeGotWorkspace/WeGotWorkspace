@@ -34,7 +34,7 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
     public function check(RequestInterface $request, ResponseInterface $response)
     {
         $this->scopeHolder?->reset();
-        $this->resolvedUsername = null;
+        $this->forgetResolvedUsername();
         $fromGate = SabreUiAuthGate::validatedUsername($this->realm);
         if ($fromGate !== null) {
             // A browser session is the person themself: no limit.
@@ -50,6 +50,11 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
         }
 
         return $result;
+    }
+
+    private function forgetResolvedUsername(): void
+    {
+        $this->resolvedUsername = null;
     }
 
     public function validateUserPass($username, $password)

@@ -56,10 +56,13 @@ final class LoginIdentifierResolver
         return User::query()->where('username', $username)->first();
     }
 
+    /**
+     * @return non-empty-string|null
+     */
     public function resolveUsername(string $identifier): ?string
     {
-        $user = $this->resolveUser($identifier);
+        $username = (string) $this->resolveUser($identifier)?->username;
 
-        return $user === null ? null : (string) $user->username;
+        return $username === '' ? null : $username;
     }
 }
