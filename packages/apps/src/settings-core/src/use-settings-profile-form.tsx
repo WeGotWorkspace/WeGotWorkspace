@@ -124,7 +124,7 @@ export function useSettingsProfileForm({
       }
       const message = errorMessage(error, "Could not change your email");
       if ((error as { status?: unknown } | null)?.status === 400) {
-        // The only thing this dialog sends is the address (an address in use, or not valid):
+        // The only thing this dialog sends is the address (one another account already uses):
         // show the reason by the field, so the person sees which value to change.
         emailForm.setError("email", { message });
         return;
