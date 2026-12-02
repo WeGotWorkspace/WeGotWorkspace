@@ -22,16 +22,12 @@ import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
-import { useAppToast } from "@/hooks/use-app-toast";
+import { useDocsStatusToasts } from "@/docs-core/src/collab/use-docs-status-toasts";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import {
-  isSaveFailureDocStatus,
-  isToastDocStatus,
-  isTransientDocStatus,
-} from "@/text-editor-core/docs-collab/docs-collab-status";
+import { isToastDocStatus } from "@/text-editor-core/docs-collab/docs-collab-status";
 import {
   shouldAutoOpenCommentsForDraft,
   shouldAutoOpenCommentsForThreads,
@@ -322,7 +318,6 @@ function DocsCollabWorkspaceInner({
     insertErrorMessage: labels.insertImageError,
   });
   const { online } = useConnectivity();
-  const { showSuccess, showError } = useAppToast();
   const commentsLayout = useDocsCommentsLayout();
   const useCommentsDrawer = commentsLayout === "drawer";
   const showPendingSyncIndicator = pendingSync && (!online || failedSync);
@@ -336,22 +331,7 @@ function DocsCollabWorkspaceInner({
     unreachableCount: warningPeers.length,
   });
 
-  const toastedDocStatusRef = useRef<string>("");
-  useEffect(() => {
-    if (!docStatus || !isToastDocStatus(docStatus)) {
-      toastedDocStatusRef.current = "";
-      return;
-    }
-    if (toastedDocStatusRef.current === docStatus) return;
-    toastedDocStatusRef.current = docStatus;
-    if (isTransientDocStatus(docStatus)) {
-      showSuccess(docStatus);
-      return;
-    }
-    if (isSaveFailureDocStatus(docStatus)) {
-      showError(docStatus);
-    }
-  }, [docStatus, showError, showSuccess]);
+  useDocsStatusToasts(docStatus);
 
   const comments = useDocsComments({
     ydoc: collabSession?.ydoc ?? null,
