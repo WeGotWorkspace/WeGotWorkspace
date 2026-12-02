@@ -9534,7 +9534,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Create a named app password for DAV and Meet Basic sign-in
+         * Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope
          * @description Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.
          */
         post: {
@@ -9559,7 +9559,7 @@ export interface paths {
                         "application/json": components["schemas"]["SettingsAppPasswordCreated"];
                     };
                 };
-                /** @description Name missing, blank or longer than 60 characters, or `currentPassword` missing when two-factor is off */
+                /** @description Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9577,7 +9577,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then) */
+                /** @description The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -16028,6 +16028,9 @@ export interface components {
             lastUsedAt: string | null;
             /** @description User-Agent of that sign-in, cut to 120 characters. */
             lastUsedClient: string | null;
+            scope: components["schemas"]["SettingsAppPasswordScope"];
+            /** @description False when the password is limited to an owner the person no longer reaches (they left the Team). It then signs in but sees an empty home. Always true when `owner` is null. */
+            available: boolean;
         };
         SettingsAppPasswordList: {
             /** @description Active app passwords of the caller, newest first. Revoked ones are not listed. */
@@ -16044,6 +16047,8 @@ export interface components {
             name: string;
             /** @description The account password, when two-factor is off. An app password is not accepted here. Failures count on the sign-in rate limit. */
             currentPassword?: string;
+            /** @description Left out: the password reaches everything. `apps` limits the apps (null for all) and `owner` limits whose things (null for everyone's, `personal`, or `group-{slug}` of a Team the caller is in). */
+            scope?: components["schemas"]["SettingsAppPasswordScopeRequest"];
             /** @description A current authenticator code, when two-factor is on. Recovery codes are not accepted. Same checks as `POST /settings/totp/recovery-codes`: replay guard, sign-in rate limit and per-user code lock. */
             code?: string;
         };
@@ -16419,6 +16424,24 @@ export interface components {
             siteName?: string;
             image?: components["schemas"]["LinkPreviewImage"];
             icon?: components["schemas"]["LinkPreviewIcon"];
+        };
+        /** @description What an app password may reach: some apps, and whose things. No limit on either is the default and the same as before scopes existed. */
+        SettingsAppPasswordScope: {
+            /** @description The apps the password may reach, in suite order. Null means every app, including ones added later. Only a password with null apps and a null owner signs in to Meet Basic. Calendar, Tasks and Notes are CalDAV collections told apart by their kind; Drive is the files tree. */
+            apps: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things the apps reach: null for everyone's, `personal` for the person's own, or `group-{slug}` for one Team's (the Team collections in the person's home, and the Team's Drive folder). */
+            owner: string | null;
+            /** @description The owner as the person reads it: Personal, or the Team's name. Null when there is no owner. */
+            ownerName: string | null;
+        };
+        /** @enum {string} */
+        SettingsAppPasswordApp: "contacts" | "calendar" | "tasks" | "notes" | "drive";
+        /** @description What the new app password may reach. The response gives it back as `SettingsAppPasswordScope`, with the owner's name. */
+        SettingsAppPasswordScopeRequest: {
+            /** @description The apps the password may reach. Null or left out: every app. */
+            apps?: components["schemas"]["SettingsAppPasswordApp"][] | null;
+            /** @description Whose things: `personal`, or `group-{slug}` for a Team the caller is in. Null or left out: everyone's. */
+            owner?: string | null;
         };
     };
     responses: {

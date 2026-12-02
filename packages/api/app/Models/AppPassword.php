@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\UsesWgwConnection;
+use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\AppPasswordService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -21,6 +22,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_used_at
  * @property string|null $last_used_client
  * @property Carbon|null $revoked_at
+ * @property string|null $apps
+ * @property string|null $owner
  */
 final class AppPassword extends Model
 {
@@ -39,10 +42,17 @@ final class AppPassword extends Model
         'last_used_at',
         'last_used_client',
         'revoked_at',
+        'apps',
+        'owner',
     ];
 
     /** @var list<string> */
     protected $hidden = ['token_hash'];
+
+    public function scope(): AppPasswordScope
+    {
+        return AppPasswordScope::fromStored($this->apps, $this->owner);
+    }
 
     /**
      * @return array<string, string>

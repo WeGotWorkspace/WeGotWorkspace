@@ -71,7 +71,7 @@ final class MeetRequestAuth
         $clientIp = is_string($ip) ? $ip : '';
         if (! $this->limiter->allowProtocol($username, $clientIp)) {
             // Throttled: only a valid app password still gets in (#2273).
-            if ($this->protocolCredentials->verifyAppPasswordOnly($username, $password, $request->userAgent())) {
+            if ($this->protocolCredentials->verifyAppPasswordOnly($username, $password, $request->userAgent(), ProtocolCredentials::MEET)) {
                 return $username;
             }
 
@@ -87,6 +87,7 @@ final class MeetRequestAuth
             $password,
             $request->userAgent(),
             fn (): bool => $this->credentials->validate($username, $password, $realm),
+            ProtocolCredentials::MEET,
         );
         if (! $valid) {
             $this->limiter->hitProtocol($username, $clientIp);

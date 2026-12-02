@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\AppPassword;
 use App\Models\User;
 use App\Services\Auth\Mfa\UserMfaService;
 use Closure;
@@ -28,6 +29,10 @@ final class ProtocolCredentials
 {
     public const int ACCOUNT_PASSWORD_TOUCH_SECONDS = 300;
 
+    public const string DAV = 'dav';
+
+    public const string MEET = 'meet';
+
     public function __construct(
         private AppPasswordService $appPasswords,
         private UserEnabledGuard $enabled,
@@ -37,15 +42,23 @@ final class ProtocolCredentials
     /**
      * @param  Closure(): bool  $accountPasswordMatches
      */
-    public function verify(string $username, string $password, ?string $client, Closure $accountPasswordMatches): bool
-    {
+    public function verify(
+        string $username,
+        string $password,
+        ?string $client,
+        Closure $accountPasswordMatches,
+        string $audience = self::DAV,
+        ?AppPasswordScope &$scope = null,
+    ): bool {
         $username = strtolower(trim($username));
+        $scope = null;
         if ($username === '' || $password === '') {
             return false;
         }
 
-        if ($this->appPasswords->matches($username, $password, $client)) {
-            return $this->enabled->isEnabled($username);
+        $appPassword = $this->appPasswords->match($username, $password, $client);
+        if ($appPassword !== null) {
+            return $this->acceptAppPassword($appPassword, $username, $audience, $scope);
         }
 
         if ($this->mfa->isEnabled($username)) {
@@ -56,6 +69,7 @@ final class ProtocolCredentials
         }
 
         $this->touchAccountPasswordUse($username);
+        $scope = AppPasswordScope::all();
 
         return true;
     }
@@ -68,15 +82,40 @@ final class ProtocolCredentials
      * and an old client still sending the account password after two-factor
      * was turned on cannot lock out the user's new app passwords.
      */
-    public function verifyAppPasswordOnly(string $username, string $password, ?string $client): bool
-    {
+    public function verifyAppPasswordOnly(
+        string $username,
+        string $password,
+        ?string $client,
+        string $audience = self::DAV,
+        ?AppPasswordScope &$scope = null,
+    ): bool {
         $username = strtolower(trim($username));
+        $scope = null;
         if ($username === '' || $password === '') {
             return false;
         }
 
-        return $this->appPasswords->matches($username, $password, $client)
-            && $this->enabled->isEnabled($username);
+        $appPassword = $this->appPasswords->match($username, $password, $client);
+
+        return $appPassword !== null && $this->acceptAppPassword($appPassword, $username, $audience, $scope);
+    }
+
+    /**
+     * An app password signs in only where its service allows (#2511): Meet Basic
+     * takes only a password with no limit on apps or owner, DAV one with at least one app. The scope goes out to
+     * the caller; a refused password is refused, it never falls back to the
+     * account-password check.
+     */
+    private function acceptAppPassword(AppPassword $appPassword, string $username, string $audience, ?AppPasswordScope &$scope): bool
+    {
+        $found = $appPassword->scope();
+        $allowed = $audience === self::MEET ? $found->allowsMeet() : $found->allowsDav();
+        if (! $allowed || ! $this->enabled->isEnabled($username)) {
+            return false;
+        }
+        $scope = $found;
+
+        return true;
     }
 
     private function touchAccountPasswordUse(string $username): void

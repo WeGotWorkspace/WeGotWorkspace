@@ -8064,7 +8064,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Create a named app password for DAV and Meet Basic sign-in",
+        "summary": "Create a named app password for DAV and Meet Basic sign-in, optionally limited by a scope",
         "description": "Requires a current authenticator code when the caller has two-factor on, otherwise the account password; either path shares the matching rate limit. The plaintext is in this response only.",
         "security": [
           {
@@ -8093,7 +8093,7 @@
             }
           },
           "400": {
-            "description": "Name missing, blank or longer than 60 characters, or `currentPassword` missing when two-factor is off",
+            "description": "Name missing, blank or longer than 60 characters, a malformed scope (an empty or unknown app list), or `currentPassword` missing when two-factor is off",
             "content": {
               "application/json": {
                 "schema": {
@@ -8113,7 +8113,7 @@
             }
           },
           "422": {
-            "description": "The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then)",
+            "description": "The caller already has 50 active app passwords (`app_password_limit`); or two-factor is on and `code` is missing (`mfa_code_required`; the account password is not accepted then); or the scope names an unknown app, or an owner the caller does not reach (`personal`, or a Team the caller is in) (`app_password_scope_invalid`)",
             "content": {
               "application/json": {
                 "schema": {

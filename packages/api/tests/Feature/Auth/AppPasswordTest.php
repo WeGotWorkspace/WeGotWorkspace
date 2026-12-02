@@ -99,7 +99,7 @@ final class AppPasswordTest extends WgwDatabaseTestCase
             ->assertJsonPath('appPasswords.0.id', $created->json('appPassword.id'));
         $this->assertStringNotContainsString($plain, (string) $list->getContent());
         $this->assertStringNotContainsString($row->token_hash, (string) $list->getContent());
-        $this->assertSame(['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient'], array_keys((array) $list->json('appPasswords.0')));
+        $this->assertSame(['id', 'name', 'createdAt', 'lastUsedAt', 'lastUsedClient', 'scope', 'available'], array_keys((array) $list->json('appPasswords.0')));
     }
 
     public function test_create_requires_the_account_password(): void
