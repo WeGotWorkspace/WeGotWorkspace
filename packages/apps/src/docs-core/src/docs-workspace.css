@@ -405,6 +405,75 @@
 }
 
 /*
+ * Body text sits a touch quieter than the headings, so the structure of a document reads at
+ * a glance. Only the colour dims; headings keep the full ink. Docs only (Notes share the prose).
+ */
+.docs-workspace__editor .text-editor-prose {
+  color: color-mix(in oklab, var(--foreground) 84%, transparent);
+}
+
+.docs-workspace__editor .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--foreground);
+}
+
+/*
+ * Body rhythm for reading: a paragraph gap of one line-ish (1em) and a 1.6 line height, as in
+ * long-form readers. Docs only: Notes and chat keep their tighter, denser text. A heading's own
+ * bottom margin sets the gap to what follows it (else the paragraph's top margin would win).
+ */
+.docs-workspace__editor .text-editor-prose {
+  --text-editor-prose-line-height: 1.6;
+}
+
+.docs-workspace__editor .text-editor-prose :is(p, ul, ol) {
+  margin-block: 1em;
+}
+
+/*
+ * Lists, as in modern editors: markers hang outside the text in a 1.5em indent (each nested
+ * level steps in the same amount), the marker is a quieter tone than the words, and bullets
+ * change shape per level (disc, circle, square). Task lists keep their own layout.
+ */
+.docs-workspace__editor .text-editor-prose :is(ul, ol):not([data-type="taskList"]) {
+  padding-inline-start: 1.5em;
+}
+
+.docs-workspace__editor .text-editor-prose :is(ul, ol):not([data-type="taskList"]) > li::marker {
+  color: color-mix(in oklab, var(--foreground) 50%, transparent);
+}
+
+.docs-workspace__editor .text-editor-prose ol:not([data-type="taskList"]) > li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+.docs-workspace__editor
+  .text-editor-prose
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"]) {
+  list-style-type: circle;
+}
+
+.docs-workspace__editor
+  .text-editor-prose
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"]) {
+  list-style-type: square;
+}
+
+/* Inside a list the items sit closer than paragraphs do. */
+.docs-workspace__editor .text-editor-prose li > :is(p, ul, ol) {
+  margin-block: 0.4em;
+}
+
+.docs-workspace__editor
+  .text-editor-prose
+  :is(h1, h2, h3, h4, h5, h6)
+  + :is(p, ul, ol, blockquote, pre) {
+  margin-top: 0;
+}
+
+/*
  * Every document, with paper or without, and beside the source too: the space above the
  * first line and below the last counts from the letters, not from the line's own leading, so
  * a heading and a paragraph sit the same distance from the edge. The outer margins of the
