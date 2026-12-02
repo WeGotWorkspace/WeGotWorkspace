@@ -68,7 +68,7 @@ export function SettingsProfilePane({ profile }: SettingsProfilePaneProps) {
           layout="inline"
           fill
           label="Email"
-          description="For account mail and invitations"
+          description="For account mail and invitations. Signing in with this email follows the new address."
           htmlFor={emailId}
         >
           <div className="settings-value-control">
