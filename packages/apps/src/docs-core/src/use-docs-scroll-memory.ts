@@ -39,9 +39,11 @@ export function useDocsScrollMemory(editor: Editor | null, docPath: string | nul
       const reachable = port.scrollHeight - port.clientHeight;
       if (reachable >= target - 1) {
         const before = port.scrollTop;
+        // The write may dispatch `scroll` before it returns, so flag it first.
+        ownWrite = true;
         port.scrollTop = target;
-        // Only a changed offset fires a scroll event; that one is ours to skip.
-        ownWrite = port.scrollTop !== before;
+        // An unchanged offset fires no event; do not leave the flag for the next scroll.
+        if (port.scrollTop === before) ownWrite = false;
         lastTop = target;
         restoring = false;
         return;
