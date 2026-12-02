@@ -36,16 +36,34 @@
   height: var(--outline-marker-h);
   transform: translateY(var(--outline-marker-y));
   opacity: var(--outline-marker-on);
-  border-radius: 0;
+  border-radius: 0.375rem;
   background-color: var(
     --sidebar-item-selected-background,
     var(--workspace-selected-background, color-mix(in oklab, currentColor 8%, transparent))
   );
-  box-shadow: inset 2px 0 0 var(--docs-outline-dot-active, currentColor);
   pointer-events: none;
 }
 
-.docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before {
+/* The bar is the rail's current-app pill: ink, 3px, round on the free side, in the panel's gutter. */
+.docs-outline-sidebar__tree .sidebar-section__list::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: var(--outline-bar-offset, -1rem);
+  top: 0;
+  z-index: 0;
+  width: 3px;
+  border-radius: 999px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  height: calc(var(--outline-marker-h) - 1.25rem);
+  transform: translateY(calc(var(--outline-marker-y) + 0.625rem));
+  opacity: var(--outline-marker-on);
+  background-color: var(--workspace-foreground);
+  pointer-events: none;
+}
+
+.docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before,
+.docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::after {
   transition:
     transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
     height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -53,7 +71,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before {
+  .docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before,
+  .docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::after {
     transition: none;
   }
 }
@@ -62,7 +81,7 @@
 .docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item {
   position: relative;
   z-index: 1;
-  border-radius: 0;
+  border-radius: 0.375rem;
   background-repeat: no-repeat;
   background-size: 1px 100%;
 }
