@@ -1,6 +1,6 @@
 import { rtcSdpMeta } from "@/lib/rtc/log";
 import { icePayloadCandidates } from "@/lib/rtc/session/ice-batch";
-import { peerSignalStats } from "@/lib/rtc/session/meet-peer-signal-envelope";
+import { peerSignalEnabled, peerSignalStats } from "@/lib/rtc/session/meet-peer-signal-envelope";
 import type { MeshPeerEntry } from "@/lib/rtc/session/mesh-peer-registry";
 import { flushPendingIce, safeSetRemoteDescription } from "@/lib/rtc/session/sdp";
 
@@ -23,8 +23,6 @@ export type MeshSdpExchange = {
   /** Close listeners and drop the map slot. Used when the pc is already `closed`. */
   dropPeer: (remoteId: string) => void;
   log: (event: string, details?: unknown) => void;
-  /** SPIKE (meet-peer-signal): an offer can arrive twice (peer link, then HTTP fallback). */
-  dedupOffers?: boolean;
 };
 
 function replaceIfClosed(exchange: MeshSdpExchange, remoteId: string): void {
@@ -79,7 +77,8 @@ export async function acceptMeshOffer(
   }
   const entry = exchange.getPeer(from) ?? exchange.createEntry(from, peerName, false);
   if (
-    exchange.dedupOffers &&
+    // SPIKE (meet-peer-signal): an offer can arrive twice (peer link, then HTTP fallback).
+    peerSignalEnabled() &&
     entry.pc.signalingState === "stable" &&
     entry.pc.remoteDescription?.sdp === sdp.sdp &&
     entry.pc.localDescription?.type === "answer"

@@ -4,6 +4,7 @@ import {
   type InitiatorRule,
   type RtcPeerMeshOptions,
 } from "@/lib/rtc/session/peer-mesh";
+import type { HttpSignalingClient } from "@/lib/rtc/signaling/http-client";
 import {
   createRtcSignalingClient,
   type CreateRtcSignalingClientOptions,
@@ -49,7 +50,8 @@ export type CreateRtcSessionOptions = {
   onSendFailed?: RtcPeerMeshOptions["onSendFailed"];
   onMeetData?: RtcPeerMeshOptions["onMeetData"];
   onMeetDataOpen?: RtcPeerMeshOptions["onMeetDataOpen"];
-  peerSignal?: RtcPeerMeshOptions["peerSignal"];
+  /** SPIKE (meet-peer-signal): wrap the HTTP client (route offer/answer/ICE over a peer link). */
+  wrapSignaling?: (client: HttpSignalingClient) => HttpSignalingClient;
 };
 
 const CHANNEL_INITIATOR: Partial<Record<SignalingChannel, InitiatorRule>> = {
@@ -63,10 +65,11 @@ const CHANNEL_POLL_INTERVALS: Partial<Record<SignalingChannel, RtcPollIntervals>
 
 /** Configure `RtcPeerMesh` + `HttpSignalingClient` for a signaling channel. */
 export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh {
-  const signaling = createRtcSignalingClient({
+  const base = createRtcSignalingClient({
     channel: options.channel,
     ...options.signaling,
   });
+  const signaling = options.wrapSignaling ? options.wrapSignaling(base) : base;
 
   return new RtcPeerMesh({
     channel: options.channel,
@@ -100,6 +103,5 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
     onSendFailed: options.onSendFailed,
     onMeetData: options.onMeetData,
     onMeetDataOpen: options.onMeetDataOpen,
-    peerSignal: options.peerSignal,
   });
 }

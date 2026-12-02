@@ -150,10 +150,8 @@ export class RtcPeerMesh {
     });
     this.inbox = new MeshSignalInbox({
       shouldAcceptOffer: options.shouldAcceptOffer,
-      handleOffer: (from, peerName, payload) => {
-        options.peerSignal?.noteHttpOffer(from);
-        return acceptMeshOffer(this.sdpExchange(), from, peerName, payload);
-      },
+      handleOffer: (from, peerName, payload) =>
+        acceptMeshOffer(this.sdpExchange(), from, peerName, payload),
       handleAnswer: (from, payload) => acceptMeshAnswer(this.sdpExchange(), from, payload),
       handleIce: (from, payload) => acceptMeshIce(this.sdpExchange(), from, payload),
       handleBye: (from) => this.handleBye(from),
@@ -283,19 +281,6 @@ export class RtcPeerMesh {
 
   private async sendSignal(to: string, type: string, payload: unknown): Promise<void> {
     if (!this.myId) return;
-    if (
-      (type === "offer" || type === "answer" || type === "ice") &&
-      this.options.peerSignal?.trySend(to, type, payload)
-    ) {
-      if (type === "offer" || type === "answer") this.recovery?.onSignaled(to);
-      return;
-    }
-    await this.sendSignalHttp(to, type, payload);
-  }
-
-  /** SPIKE (meet-peer-signal): the HTTP path, also used by the peer-link fallback. */
-  async sendSignalHttp(to: string, type: string, payload: unknown): Promise<void> {
-    if (!this.myId) return;
     const response = await this.options.signaling.send({
       room: this.options.room,
       from: this.myId,
@@ -399,28 +384,8 @@ export class RtcPeerMesh {
     });
   }
 
-  /** SPIKE (meet-peer-signal): apply a signal that arrived on a peer link (caller checked the roster). */
-  async acceptPeerSignal(
-    from: string,
-    type: "offer" | "answer" | "ice",
-    payload: unknown,
-  ): Promise<void> {
-    if (this.activeEpoch !== this.sessionEpoch || !this.rtcSignalsEnabled()) return;
-    const exchange = this.sdpExchange();
-    if (type === "offer") {
-      const name = this.lastRoomPeers.find((peer) => peer.id === from)?.name ?? "Peer";
-      await acceptMeshOffer(exchange, from, name, payload);
-    } else if (type === "answer") {
-      await acceptMeshAnswer(exchange, from, payload);
-    } else {
-      await acceptMeshIce(exchange, from, payload);
-    }
-    this.notifyLinkChange();
-  }
-
-  private sdpExchange(): MeshSdpExchange {
+  sdpExchange(): MeshSdpExchange {
     return {
-      dedupOffers: this.options.peerSignal !== undefined,
       getPeer: (id) => this.peers.get(id),
       createEntry: (id, name, initiator) => this.dialer.createEntry(id, name, initiator),
       needsRelayCredentials: () => this.dialer.needsRelayCredentials(),
@@ -546,9 +511,7 @@ export class RtcPeerMesh {
       hidden: this.visibility?.getState() === "hidden",
       peerConnectionCount: this.peers.size,
       ...this.rosterClock.cadenceHooks(),
-      linkedElsewhere: this.options.peerSignal
-        ? (id) => this.options.peerSignal?.carries(id) === true
-        : this.options.linkedElsewhere,
+      linkedElsewhere: this.options.linkedElsewhere,
     };
   }
 

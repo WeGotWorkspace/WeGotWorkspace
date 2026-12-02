@@ -145,7 +145,9 @@ export class MeetRtcSession {
       shouldConnectToPeer: this.options.shouldConnectToPeer,
       shouldHandleRtcSignals: this.options.shouldHandleRtcSignals,
       shouldAcceptOffer: this.options.shouldAcceptOffer,
-      peerSignal: peerSignal ?? undefined,
+      wrapSignaling: peerSignal ? (client) => peerSignal.wrap(client) : undefined,
+      // Pairs signalling over a presence link need no fast poll (cadence counts them as linked).
+      linkedElsewhere: peerSignal ? (id) => peerSignal.carries(id) : undefined,
       onPollData: peerSignal
         ? async (data) => {
             await this.options.onPollData?.(data);

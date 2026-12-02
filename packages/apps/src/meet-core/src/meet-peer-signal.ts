@@ -4,7 +4,15 @@ import {
   peerSignalStats,
   type MeetPeerSignalEnvelope,
 } from "@/lib/rtc/session/meet-peer-signal-envelope";
-import type { MeshPeerSignalPort } from "@/lib/rtc/session/peer-mesh-options";
+import {
+  acceptMeshAnswer,
+  acceptMeshIce,
+  acceptMeshOffer,
+} from "@/lib/rtc/session/mesh-sdp-exchange";
+import type {
+  HttpSignalingClient,
+  HttpSignalingPollMessage,
+} from "@/lib/rtc/signaling/http-client";
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import type { PrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
 import { decodeMeetKnockerName } from "@/meet-core/src/meet-control-messages";
@@ -46,7 +54,7 @@ function jsonable(payload: unknown): unknown {
   return payload;
 }
 
-export class MeetPeerSignal implements MeshPeerSignalPort {
+export class MeetPeerSignal {
   private readonly httpOnly = new Set<string>();
 
   private readonly sentIce = new Map<string, unknown[]>();
@@ -60,6 +68,9 @@ export class MeetPeerSignal implements MeshPeerSignalPort {
   private lastKick = 0;
 
   private sweep: ReturnType<typeof setInterval> | null = null;
+
+  /** The unwrapped HTTP client: fallback sends go straight to PHP. */
+  private http: HttpSignalingClient | null = null;
 
   private unsubscribe: (() => void) | null = null;
 
@@ -99,7 +110,37 @@ export class MeetPeerSignal implements MeshPeerSignalPort {
       .find((peer) => peer.id === peerId)?.user;
   }
 
-  // ---- send side (MeshPeerSignalPort) ----
+  // ---- send side: wraps the mesh's HTTP signaling client ----
+
+  wrap(client: HttpSignalingClient): HttpSignalingClient {
+    this.http = client;
+    const send = client.send.bind(client);
+    const poll = client.poll.bind(client);
+    const noteOffers = (response: unknown): void => {
+      const messages = (response as { messages?: HttpSignalingPollMessage[] } | null)?.messages;
+      if (!Array.isArray(messages)) return;
+      for (const row of messages) if (row.type === "offer") this.noteHttpOffer(row.from);
+    };
+    client.send = async (input) => {
+      const type = input.type;
+      if (
+        (type === "offer" || type === "answer" || type === "ice") &&
+        this.trySend(input.to, type, input.payload)
+      ) {
+        return { ok: true };
+      }
+      peerSignalStats().sentHttp += type === "offer" || type === "answer" || type === "ice" ? 1 : 0;
+      const response = await send(input);
+      noteOffers(response);
+      return response;
+    };
+    client.poll = async (input) => {
+      const response = await poll(input);
+      noteOffers(response);
+      return response;
+    };
+    return client;
+  }
 
   trySend(to: string, type: "offer" | "answer" | "ice", payload: unknown): boolean {
     if (this.httpOnly.has(to)) return false;
@@ -166,8 +207,18 @@ export class MeetPeerSignal implements MeshPeerSignalPort {
     peerSignalStats().fallbacks += 1;
     this.log("peer-signal-fallback", { to });
     try {
-      await mesh.sendSignalHttp(to, "offer", pc.localDescription);
-      for (const ice of this.sentIce.get(to) ?? []) await mesh.sendSignalHttp(to, "ice", ice);
+      const send = (type: string, payload: unknown) =>
+        this.http?.send({
+          room: this.deps.room,
+          from: mesh.getMyId() ?? "",
+          to,
+          type,
+          payload,
+          sessionKey: mesh.getSessionKey() ?? undefined,
+        });
+      await send("offer", pc.localDescription);
+      for (const ice of this.sentIce.get(to) ?? []) await send("ice", ice);
+      mesh.kickPoll();
     } catch (error) {
       this.log("peer-signal-fallback-failed", { to, error });
     }
@@ -228,7 +279,7 @@ export class MeetPeerSignal implements MeshPeerSignalPort {
     const run = previous.then(async () => {
       for (const item of items) {
         try {
-          await mesh.acceptPeerSignal(from, item.type, item.payload);
+          await this.apply(mesh, from, peer.name, item);
         } catch (error) {
           this.log("peer-signal-apply-failed", { from, type: item.type, error });
         }
@@ -238,6 +289,20 @@ export class MeetPeerSignal implements MeshPeerSignalPort {
     void run.finally(() => {
       if (this.chains.get(from) === run) this.chains.delete(from);
     });
+  }
+
+  /** Same handlers as an HTTP poll row; the roster check above replaced the offer gate. */
+  private async apply(
+    mesh: RtcPeerMesh,
+    from: string,
+    name: string,
+    item: MeetPeerSignalEnvelope,
+  ): Promise<void> {
+    if (!mesh.getMyId()) return;
+    const exchange = mesh.sdpExchange();
+    if (item.type === "offer") await acceptMeshOffer(exchange, from, name, item.payload);
+    else if (item.type === "answer") await acceptMeshAnswer(exchange, from, item.payload);
+    else await acceptMeshIce(exchange, from, item.payload);
   }
 
   private reject(from: string, reason: string): void {
