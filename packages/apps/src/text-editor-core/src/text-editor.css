@@ -290,7 +290,7 @@
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
-  margin: 1.6rem 0 0.8rem;
+  margin: 1.6em 0 0.5em;
   letter-spacing: -0.02em;
 }
 
@@ -300,7 +300,7 @@
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
-  margin: 1.4rem 0 0.6rem;
+  margin: 1.5em 0 0.45em;
   letter-spacing: -0.015em;
 }
 
@@ -310,11 +310,32 @@
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 500;
-  margin: 1.2rem 0 0.5rem;
+  margin: 1.4em 0 0.4em;
 }
 
 .text-editor-prose :is(h4, h5, h6) {
   font-weight: 500;
+  margin: 1.3em 0 0.35em;
+}
+
+/* Headings run tighter than the body: the big sizes get the least leading, a wrapped
+   heading reads as one block, not as lines of text. Their margins (above) are in em and
+   far larger than below, as in long-form readers (Medium, Substack): a heading belongs to
+   the text that follows it. */
+.text-editor-prose h1 {
+  line-height: 1.15;
+}
+
+.text-editor-prose h2 {
+  line-height: 1.25;
+}
+
+.text-editor-prose h3 {
+  line-height: 1.3;
+}
+
+.text-editor-prose :is(h4, h5, h6) {
+  line-height: 1.4;
 }
 
 .text-editor-prose p {
@@ -585,7 +606,8 @@
   @apply m-0 flex cursor-pointer select-none items-center justify-center;
   flex: 0 0 var(--checkbox-size, 1.5rem);
   width: var(--checkbox-size, 1.5rem);
-  height: 1.7em;
+  /* One line of the body, so the box centres on the first line whatever the line height. */
+  height: calc(var(--text-editor-prose-line-height) * 1em);
 }
 
 .text-editor-prose ul[data-type="taskList"] li > label input {
