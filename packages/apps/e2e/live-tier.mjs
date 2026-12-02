@@ -159,6 +159,7 @@ export const liveTierSpecs = [
   "traffic-hidden-tab-recovery",
   "two-factor",
   "undo-offline",
+  "versions-offline-checkpoints",
 ];
 
 export const liveTierSpecPattern = new RegExp(`(?:${liveTierSpecs.join("|")})\\.spec\\.ts`);
