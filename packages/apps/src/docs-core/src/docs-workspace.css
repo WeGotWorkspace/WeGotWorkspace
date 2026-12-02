@@ -797,3 +797,16 @@
 .docs-workspace__editor[data-heading-font="serif"] .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 400;
 }
+
+/* Body line height: compact, comfortable, relaxed. */
+.docs-workspace__editor[data-body-leading="compact"] {
+  --text-editor-prose-line-height: 1.45;
+}
+
+.docs-workspace__editor[data-body-leading="comfortable"] {
+  --text-editor-prose-line-height: 1.6;
+}
+
+.docs-workspace__editor[data-body-leading="relaxed"] {
+  --text-editor-prose-line-height: 1.8;
+}

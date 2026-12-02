@@ -1,49 +1,96 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * The faces a Docs document can read in. Headings and body text each take one, so a
- * document can set serif headings over sans text. Choices only: a face is never written
- * into the document, so the same file reads in whatever its reader has chosen.
+ * How a Docs document reads: the face of its headings and of its body text, and the body's line
+ * height. Choices only: nothing is written into
+ * the document, so the same file reads in whatever its reader has chosen.
  */
 export const DOCS_FONTS = ["sans", "serif"] as const;
 export type DocsFont = (typeof DOCS_FONTS)[number];
 
-export type DocsFonts = { headings: DocsFont; body: DocsFont };
+export const DOCS_LINE_HEIGHTS = ["compact", "comfortable", "relaxed"] as const;
+export type DocsLineHeight = (typeof DOCS_LINE_HEIGHTS)[number];
 
-/** What an unset device gets: sans for both, as before. */
-export const DEFAULT_DOCS_FONTS: DocsFonts = { headings: "sans", body: "sans" };
+export type DocsFonts = {
+  headings: DocsFont;
+  body: DocsFont;
+  bodyLineHeight: DocsLineHeight;
+};
+
+/** What an unset device gets: sans for bothand a comfortable line. */
+export const DEFAULT_DOCS_FONTS: DocsFonts = {
+  headings: "sans",
+  body: "sans",
+  bodyLineHeight: "comfortable",
+};
 
 export function isDocsFont(value: unknown): value is DocsFont {
   return value === "sans" || value === "serif";
 }
 
-export function isDocsFonts(value: unknown): value is DocsFonts {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return isDocsFont(record.headings) && isDocsFont(record.body);
+export function isDocsLineHeight(value: unknown): value is DocsLineHeight {
+  return (DOCS_LINE_HEIGHTS as readonly unknown[]).includes(value);
+}
+
+/** What a document can set for itself: any part, or none (it follows the default). */
+export type DocsFontsOverride = Partial<DocsFonts>;
+
+/** One part's choice in the dialog: a value, or `default` to follow Docs settings. */
+export type DocsFontChoice<K extends keyof DocsFonts = keyof DocsFonts> = DocsFonts[K] | "default";
+
+const GUARDS: { [K in keyof DocsFonts]: (value: unknown) => value is DocsFonts[K] } = {
+  headings: isDocsFont,
+  body: isDocsFont,
+  bodyLineHeight: isDocsLineHeight,
+};
+
+const KEYS = Object.keys(GUARDS) as (keyof DocsFonts)[];
+
+function pick(record: Record<string, unknown>): DocsFontsOverride {
+  const out: Record<string, unknown> = {};
+  for (const key of KEYS) if (GUARDS[key](record[key])) out[key] = record[key];
+  return out as DocsFontsOverride;
+}
+
+/** The valid parts of a stored override, or undefined when none is left. */
+export function parseDocsFontsOverride(value: unknown): DocsFontsOverride | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const override = pick(value as Record<string, unknown>);
+  return Object.keys(override).length > 0 ? override : undefined;
 }
 
 export const docsFontLabels = {
+  settingsTypography: "Typography",
   settingsHeadingFont: "Heading font",
   settingsHeadingFontDescription: "The face headings read in, in every document",
   settingsBodyFont: "Body font",
   settingsBodyFontDescription: "The face text reads in, in every document",
+  settingsBodyLineHeight: "Body line height",
+  settingsBodyLineHeightDescription: "How much air there is between lines of text",
   fontSans: "Sans",
   fontSerif: "Serif",
-  fontDefault: "Settings default",
-  fontMultiple: "Multiple fonts",
-  fontMenu: "Font",
-  headings: "Headings",
-  body: "Body",
+  lineCompact: "Compact",
+  lineComfortable: "Comfortable",
+  lineRelaxed: "Relaxed",
+  fontDefault: "Default",
+  menuItem: "Document typography…",
+  dialogTitle: "Document typography",
+  dialogDescription: "For the whole document. Default follows Docs settings.",
+  done: "Done",
 } as const;
 
 export function docsFontLabel(font: DocsFont): string {
   return font === "serif" ? docsFontLabels.fontSerif : docsFontLabels.fontSans;
 }
 
-/** What the format bar shows: the face, or that headings and text differ. */
-export function docsFontsButtonLabel(fonts: DocsFonts): string {
-  return fonts.headings === fonts.body ? docsFontLabel(fonts.body) : docsFontLabels.fontMultiple;
+const LINE_LABELS: Record<DocsLineHeight, string> = {
+  compact: docsFontLabels.lineCompact,
+  comfortable: docsFontLabels.lineComfortable,
+  relaxed: docsFontLabels.lineRelaxed,
+};
+
+export function docsLineHeightLabel(value: DocsLineHeight): string {
+  return LINE_LABELS[value];
 }
 
 /** The device default (Docs settings). A document's own choice lives with its page setup. */
@@ -67,10 +114,7 @@ export function parseDocsFonts(raw: string | null): DocsFonts {
   if (!raw) return DEFAULT_DOCS_FONTS;
   try {
     const record = JSON.parse(raw) as Record<string, unknown> | null;
-    return {
-      headings: isDocsFont(record?.headings) ? record.headings : DEFAULT_DOCS_FONTS.headings,
-      body: isDocsFont(record?.body) ? record.body : DEFAULT_DOCS_FONTS.body,
-    };
+    return { ...DEFAULT_DOCS_FONTS, ...(record ? pick(record) : {}) };
   } catch {
     return DEFAULT_DOCS_FONTS;
   }

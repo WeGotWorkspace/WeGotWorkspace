@@ -26,6 +26,7 @@ import { Button, IconButton } from "@/button/src/button";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { docsFontLabels } from "@/lib/docs-fonts";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { FieldLabelRow } from "@/ui/field-label-row";
@@ -59,8 +60,8 @@ export type TextEditorFormatBarProps = {
   formattingDisabled?: boolean;
   /** Optional control rendered inline after the link group (e.g. add comment). */
   commentControl?: ReactNode;
-  /** Optional control for the document's font, after the heading menu. */
-  fontControl?: ReactNode;
+  /** The document's fonts dialog; its entry sits at the bottom of the Text menu. */
+  fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
   /** Optional controls rendered at the trailing edge of the bar. */
   trailing?: ReactNode;
   /** Opens the Docs image picker (hidden when omitted). */
@@ -78,7 +79,7 @@ export function TextEditorFormatBar({
   showPrint = true,
   formattingDisabled = false,
   commentControl,
-  fontControl,
+  fontsDialog,
   trailing,
   onInsertImage,
   size = "md",
@@ -86,6 +87,7 @@ export function TextEditorFormatBar({
   floating,
 }: TextEditorFormatBarProps) {
   const [linkOpen, setLinkOpen] = useState(false);
+  const [fontsOpen, setFontsOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const linkUrlId = useId();
   const enabled = new Set(groups);
@@ -212,6 +214,16 @@ export function TextEditorFormatBar({
                 checked: state.headingLevel === lvl,
                 onClick: () => chain().toggleHeading({ level: lvl }).run(),
               })),
+              ...(fontsDialog
+                ? [
+                    { type: "separator" as const },
+                    {
+                      id: "fonts",
+                      label: docsFontLabels.menuItem,
+                      onClick: () => setFontsOpen(true),
+                    },
+                  ]
+                : []),
             ]}
             trigger={
               <FormatBarMenuButton
@@ -223,7 +235,6 @@ export function TextEditorFormatBar({
             }
           />
         ) : null}
-        {showHeading ? fontControl : null}
         {showHeading && showMarks ? <FormatBarSeparator /> : null}
         {showMarksBasic ? (
           <>
@@ -389,6 +400,7 @@ export function TextEditorFormatBar({
         </div>
       ) : null}
 
+      {fontsDialog?.({ open: fontsOpen, onOpenChange: setFontsOpen })}
       <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

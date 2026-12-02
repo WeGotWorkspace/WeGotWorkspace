@@ -28,8 +28,11 @@ export type TextEditorFormatBarConfig = {
    * on devices with a hovering pointer; touch keeps the bar on top.
    */
   placement?: "top" | "selection";
-  /** A control for the document's font, shown after the heading menu (Docs). */
-  fontControl?: (size: TextEditorFormatBarSize) => ReactNode;
+  /**
+   * The document's fonts (Docs): a dialog the bar opens from an entry at the bottom of its
+   * Text menu. The bar owns whether it is open.
+   */
+  fontsDialog?: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => ReactNode;
 };
 
 /** Full toolbar. */
@@ -49,7 +52,7 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
   size: TextEditorFormatBarSize;
   className?: string;
   placement: "top" | "selection";
-  fontControl?: (size: TextEditorFormatBarSize) => ReactNode;
+  fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
 } | null {
   if (formatBar === false) return null;
   const config = typeof formatBar === "object" ? formatBar : {};
@@ -59,6 +62,6 @@ export function resolveTextEditorFormatBarConfig(formatBar?: boolean | TextEdito
     size: config.size ?? "md",
     className: config.className,
     placement: config.placement ?? "top",
-    fontControl: config.fontControl,
+    fontsDialog: config.fontsDialog,
   };
 }

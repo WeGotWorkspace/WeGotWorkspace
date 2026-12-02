@@ -15,10 +15,12 @@ import {
 } from "@/lib/docs-format-bar-placement";
 import {
   isDocsFont,
+  isDocsLineHeight,
   readDocsFonts,
   subscribeDocsFonts,
   writeDocsFonts,
   type DocsFont,
+  type DocsLineHeight,
 } from "@/lib/docs-fonts";
 import { docsPageSetupLabels as labels } from "@/lib/docs-page-setup-labels";
 import {
@@ -32,6 +34,7 @@ import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-for
 export const settingsDocsFormSchema = z.object({
   headingFont: z.custom<DocsFont>(isDocsFont),
   bodyFont: z.custom<DocsFont>(isDocsFont),
+  bodyLineHeight: z.custom<DocsLineHeight>(isDocsLineHeight),
   format: z.custom<TextEditorPaperChoice>(isTextEditorPaperChoice),
   orientation: z.custom<TextEditorPageOrientation>(isTextEditorPageOrientation),
   formatBar: z.custom<DocsFormatBarPlacement>(isDocsFormatBarPlacement),
@@ -50,6 +53,7 @@ function readDocsDefault(): SettingsDocsFormValues {
     formatBar: readDocsFormatBarPlacement(),
     headingFont: fonts.headings,
     bodyFont: fonts.body,
+    bodyLineHeight: fonts.bodyLineHeight,
   };
 }
 
@@ -57,10 +61,15 @@ function writeDocsDefault({
   formatBar,
   headingFont,
   bodyFont,
+  bodyLineHeight,
   ...pageSetup
 }: SettingsDocsFormValues): boolean {
   const pageSaved = writeDocsPageSetupPrefs(pageSetup);
-  const fontsSaved = writeDocsFonts({ headings: headingFont, body: bodyFont });
+  const fontsSaved = writeDocsFonts({
+    headings: headingFont,
+    body: bodyFont,
+    bodyLineHeight,
+  });
   return writeDocsFormatBarPlacement(formatBar) && pageSaved && fontsSaved;
 }
 

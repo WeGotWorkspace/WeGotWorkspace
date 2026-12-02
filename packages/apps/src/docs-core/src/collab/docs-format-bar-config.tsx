@@ -4,11 +4,13 @@ import {
 } from "@/text-editor-core/src";
 import { useDocsFormatBarPlacement } from "@/lib/docs-format-bar-placement";
 import { useDocsFonts, type DocsFontsState } from "@/lib/use-docs-fonts";
-import { DocsFontMenu } from "@/docs-core/src/docs-font-menu";
+import { DocsFontsDialog } from "@/docs-core/src/docs-fonts-dialog";
 
-/** The font menu for the format bar, bound to one document's fonts. */
-export function docsFontControl(state: DocsFontsState): TextEditorFormatBarConfig["fontControl"] {
-  return (size) => <DocsFontMenu state={state} size={size} />;
+/** The fonts dialog for the format bar's Text menu, bound to one document's fonts. */
+export function docsFontsDialog(state: DocsFontsState): TextEditorFormatBarConfig["fontsDialog"] {
+  return ({ open, onOpenChange }) => (
+    <DocsFontsDialog state={state} open={open} onOpenChange={onOpenChange} />
+  );
 }
 
 /**
@@ -30,6 +32,6 @@ export function useDocsFormatBarConfig(
     showPrint: false,
     size: "lg",
     placement,
-    fontControl: docsFontControl(fonts),
+    fontsDialog: docsFontsDialog(fonts),
   };
 }

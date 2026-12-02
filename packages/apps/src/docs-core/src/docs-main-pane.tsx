@@ -9,7 +9,7 @@ import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-l
 import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import { useDocsFonts } from "@/lib/use-docs-fonts";
-import { docsFontControl } from "@/docs-core/src/collab/docs-format-bar-config";
+import { docsFontsDialog } from "@/docs-core/src/collab/docs-format-bar-config";
 
 type DocsController = ReturnType<typeof useDocsController>;
 
@@ -64,6 +64,7 @@ export function DocsMainPane({
       className="docs-workspace__editor"
       data-heading-font={docFonts.fonts.headings}
       data-body-font={docFonts.fonts.body}
+      data-body-leading={docFonts.fonts.bodyLineHeight}
     >
       {readOnlyNotice ? (
         <p className="docs-workspace__read-only-notice" role="note">
@@ -86,7 +87,7 @@ export function DocsMainPane({
                 groups: TEXT_EDITOR_FORMAT_BAR_FULL,
                 showPrint: false,
                 size: "lg",
-                fontControl: docsFontControl(docFonts),
+                fontsDialog: docsFontsDialog(docFonts),
               }
         }
         onUpdate={({ content }) => controller.onContentChange(content)}

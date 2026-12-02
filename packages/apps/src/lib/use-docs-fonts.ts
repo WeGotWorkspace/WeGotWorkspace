@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import {
-  DEFAULT_DOCS_FONTS,
   parseDocsFonts,
   useDocsFontsDefaultRaw,
   writeDocsFonts,
-  type DocsFont,
+  type DocsFontChoice,
   type DocsFonts,
+  type DocsFontsOverride,
 } from "@/lib/docs-fonts";
 import {
   parseDocsPageSetupOverrides,
@@ -16,14 +16,14 @@ import {
 } from "@/lib/docs-page-setup";
 
 export type DocsFontsState = {
-  /** What the document reads in: its own choice, else the default from Docs settings. */
+  /** What the document reads in: its own choice per part, else the default from Docs settings. */
   fonts: DocsFonts;
-  /** Whether the document has its own choice. */
-  overridden: boolean;
-  /** One face for the headings or the body in this document (the default, without a path). */
-  setFont: (part: keyof DocsFonts, font: DocsFont) => void;
-  /** Back to the default from Docs settings. */
-  useDefault: () => void;
+  /** The default from Docs settings. */
+  defaults: DocsFonts;
+  /** The document's own choices; a part it leaves out follows the default. */
+  own: DocsFontsOverride;
+  /** One part's face in this document, or `default` to follow Docs settings. Without a path, sets the default. */
+  setFont: <K extends keyof DocsFonts>(key: K, choice: DocsFontChoice<K>) => void;
 };
 
 /**
@@ -37,22 +37,25 @@ export function useDocsFonts(docPath?: string | null): DocsFontsState {
     readDocsPageSetupOverridesRaw,
     () => null,
   );
-  const own = useMemo(
+  const stored = useMemo(
     () => resolveDocFontsOverride(docPath, parseDocsPageSetupOverrides(overridesRaw)),
     [docPath, overridesRaw],
   );
   const defaults = useMemo(() => parseDocsFonts(defaultRaw), [defaultRaw]);
-  const fonts = own ?? defaults ?? DEFAULT_DOCS_FONTS;
+  const own = useMemo<DocsFontsOverride>(() => stored ?? {}, [stored]);
+  const fonts = useMemo<DocsFonts>(() => ({ ...defaults, ...own }), [own, defaults]);
   const setFont = useCallback(
-    (part: keyof DocsFonts, font: DocsFont) => {
-      const next = { ...fonts, [part]: font };
-      if (docPath) writeDocsFontsOverride(docPath, next);
-      else writeDocsFonts(next);
+    <K extends keyof DocsFonts>(key: K, choice: DocsFontChoice<K>) => {
+      if (!docPath) {
+        if (choice !== "default") writeDocsFonts({ ...defaults, [key]: choice });
+        return;
+      }
+      const next: DocsFontsOverride = { ...own };
+      if (choice === "default") delete next[key];
+      else next[key] = choice as DocsFonts[K];
+      writeDocsFontsOverride(docPath, Object.keys(next).length > 0 ? next : null);
     },
-    [docPath, fonts],
+    [docPath, own, defaults],
   );
-  const useDefault = useCallback(() => {
-    if (docPath) writeDocsFontsOverride(docPath, null);
-  }, [docPath]);
-  return { fonts, overridden: Boolean(own), setFont, useDefault };
+  return { fonts, defaults, own, setFont };
 }

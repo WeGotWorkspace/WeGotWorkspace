@@ -693,6 +693,7 @@ function DocsCollabWorkspaceInner({
               className="docs-workspace__editor"
               data-heading-font={docFonts.fonts.headings}
               data-body-font={docFonts.fonts.body}
+              data-body-leading={docFonts.fonts.bodyLineHeight}
             >
               {collabSession && snapshotPreview ? (
                 <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />

@@ -7,7 +7,7 @@ import {
   type TextEditorPaperChoice,
 } from "@/lib/page-format";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
-import { isDocsFonts, type DocsFonts } from "@/lib/docs-fonts";
+import { parseDocsFontsOverride, type DocsFontsOverride } from "@/lib/docs-fonts";
 
 /**
  * A person's Docs page setup on this device (#1810): paper size (or `none` for no pages)
@@ -40,7 +40,7 @@ export type DocsPageSetupPrefs = {
 export type DocsPageSetupOverride = {
   format?: TextEditorPaperChoice;
   orientation?: TextEditorPageOrientation;
-  fonts?: DocsFonts;
+  fonts?: DocsFontsOverride;
   /** Last change (ms), to drop the oldest first. */
   at: number;
 };
@@ -88,9 +88,7 @@ export function parseDocsPageSetupOverrides(raw: string | null): DocsPageSetupOv
     if (!entry) continue;
     const hasPage =
       isTextEditorPaperChoice(entry.format) && isTextEditorPageOrientation(entry.orientation);
-    const fonts = isDocsFonts(entry.fonts)
-      ? { headings: entry.fonts.headings, body: entry.fonts.body }
-      : undefined;
+    const fonts = parseDocsFontsOverride(entry.fonts);
     if (!hasPage && !fonts) continue;
     const at = typeof entry.at === "number" && Number.isFinite(entry.at) ? entry.at : 0;
     overrides[path] = {
@@ -207,7 +205,7 @@ export function writeDocsPageSetupOverride(
 /** Gives one document its own fonts, or (`null`) lets it follow the default again. */
 export function writeDocsFontsOverride(
   path: string,
-  fonts: DocsFonts | null,
+  fonts: DocsFontsOverride | null,
   now: number = Date.now(),
 ): boolean {
   const key = docsPageSetupDocKey(path);
@@ -223,7 +221,7 @@ export function writeDocsFontsOverride(
 export function resolveDocFontsOverride(
   path: string | null | undefined,
   docOverrides: DocsPageSetupOverrides,
-): DocsFonts | undefined {
+): DocsFontsOverride | undefined {
   return path ? docOverrides[docsPageSetupDocKey(path)]?.fonts : undefined;
 }
 
