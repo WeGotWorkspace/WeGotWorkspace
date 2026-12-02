@@ -10,14 +10,53 @@ import {
   isDocsFont,
   isDocsLineHeight,
 } from "@/lib/docs-fonts";
+import type { Control } from "react-hook-form";
 import { isDocsFormatBarPlacement } from "@/lib/docs-format-bar-placement";
 import { isTextEditorPageOrientation, isTextEditorPaperChoice } from "@/lib/page-format";
-import { useSettingsDocsForm } from "@/settings-core/src/use-settings-docs-form";
+import {
+  type SettingsDocsFormValues,
+  useSettingsDocsForm,
+} from "@/settings-core/src/use-settings-docs-form";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form, FormField } from "@/ui/form";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
+
+type DocsFontFieldProps = {
+  control: Control<SettingsDocsFormValues>;
+  name: "headingFont" | "bodyFont";
+  label: string;
+  description: string;
+};
+
+function DocsFontField({ control, name, label, description }: DocsFontFieldProps) {
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <FieldLabelRow layout="inline" label={label} description={description}>
+          <Select
+            value={field.value}
+            onValueChange={(value) => {
+              if (isDocsFont(value)) field.onChange(value);
+            }}
+          >
+            <CollectionGhostSelectTrigger aria-label={label} label={<SelectValue />} />
+            <SelectContent align="end">
+              {DOCS_FONTS.map((font) => (
+                <SelectItem key={font} value={font}>
+                  {docsFontLabel(font)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FieldLabelRow>
+      )}
+    />
+  );
+}
 
 /**
  * Docs default page setup: the paper and orientation new documents start with. Stored on
@@ -118,65 +157,17 @@ export function SettingsDocsPane() {
         />
       </SettingsPaneCard>
       <SettingsPaneCard title={docsFontLabels.settingsTypography}>
-        <FormField
+        <DocsFontField
           control={form.control}
           name="headingFont"
-          render={({ field }) => (
-            <FieldLabelRow
-              layout="inline"
-              label={docsFontLabels.settingsHeadingFont}
-              description={docsFontLabels.settingsHeadingFontDescription}
-            >
-              <Select
-                value={field.value}
-                onValueChange={(value) => {
-                  if (isDocsFont(value)) field.onChange(value);
-                }}
-              >
-                <CollectionGhostSelectTrigger
-                  aria-label={docsFontLabels.settingsHeadingFont}
-                  label={<SelectValue />}
-                />
-                <SelectContent align="end">
-                  {DOCS_FONTS.map((font) => (
-                    <SelectItem key={font} value={font}>
-                      {docsFontLabel(font)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FieldLabelRow>
-          )}
+          label={docsFontLabels.settingsHeadingFont}
+          description={docsFontLabels.settingsHeadingFontDescription}
         />
-        <FormField
+        <DocsFontField
           control={form.control}
           name="bodyFont"
-          render={({ field }) => (
-            <FieldLabelRow
-              layout="inline"
-              label={docsFontLabels.settingsBodyFont}
-              description={docsFontLabels.settingsBodyFontDescription}
-            >
-              <Select
-                value={field.value}
-                onValueChange={(value) => {
-                  if (isDocsFont(value)) field.onChange(value);
-                }}
-              >
-                <CollectionGhostSelectTrigger
-                  aria-label={docsFontLabels.settingsBodyFont}
-                  label={<SelectValue />}
-                />
-                <SelectContent align="end">
-                  {DOCS_FONTS.map((font) => (
-                    <SelectItem key={font} value={font}>
-                      {docsFontLabel(font)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FieldLabelRow>
-          )}
+          label={docsFontLabels.settingsBodyFont}
+          description={docsFontLabels.settingsBodyFontDescription}
         />
         <FormField
           control={form.control}
