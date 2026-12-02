@@ -23,6 +23,13 @@ export type CollabDocumentShape = {
    */
   seed(target: Y.Doc, text: string, options: { origin: string; salt?: string }): void;
   /**
+   * Turn `doc` into `text` with minimal edits, keeping every item that did not change
+   * (version restore and outside writes, Epic #2399). Runs inside the caller's
+   * transaction. `idSalt` makes the ids it mints the same on every client that restores
+   * the same text over the same state. A shape without it cannot be restored in place.
+   */
+  restore?(doc: Y.Doc, text: string, options: { idSalt?: string }): void;
+  /**
    * Save the Yjs sidecar gzipped (Sheets decision 11: a grid's state is ~10× smaller
    * gzipped). Loads detect gzip by its magic bytes, so readers never need the flag.
    */

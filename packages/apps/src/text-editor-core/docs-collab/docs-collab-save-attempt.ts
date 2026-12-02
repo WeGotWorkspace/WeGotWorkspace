@@ -4,6 +4,7 @@ import { reportDocsSyncConflicts } from "@/lib/offline/docs/docs-sync-conflicts"
 import { rememberSidecarEtag, sidecarPrecondition } from "@/lib/collab/docs-collab-etag";
 import { loadYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
 import type { DocsCollabUrls } from "./docs-collab-types";
+import { versionSaveHeaders } from "./docs-collab-version-save";
 import {
   isExternalWriteRefusal,
   isServerDivergenceError,
@@ -47,6 +48,8 @@ export async function persistCollabSave(
   const heldOverride = overrideRef?.current ?? null;
   if (heldOverride !== null && overrideRef) overrideRef.current = null;
 
+  // Version headers (Epic #2399): taken once, so a remerge resends the same ones.
+  const version = versionSaveHeaders(input.ydoc);
   const attemptSave = async (body: string): Promise<void> => {
     const etag = await saveDocument(
       input.urls.documentUrl,
@@ -55,6 +58,7 @@ export async function persistCollabSave(
       input.authToken,
       sidecarPrecondition(input.room),
       input.externalWriteSeen ?? null,
+      version.headers,
     );
     rememberSidecarEtag(input.room, etag);
   };
@@ -84,6 +88,7 @@ export async function persistCollabSave(
     }
 
     input.remergeAttempted.current = false;
+    version.landed();
     return { status: "saved", markdown: savedMarkdown };
   } catch (error) {
     if (heldOverride !== null && overrideRef) overrideRef.current = heldOverride;

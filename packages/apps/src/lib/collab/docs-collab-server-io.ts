@@ -184,6 +184,8 @@ export async function loadYjsSnapshot(
  * Returns the ETag the server assigned to the save, when it reported one.
  * `externalWriteSeen` is the entity tag of the outside text this client
  * showed; without it a save over an outside edit is refused with 409.
+ * `extraHeaders` carries the version headers (Epic #2399: `X-Wgw-Restored-From`,
+ * `X-Wgw-Editors`, `X-Wgw-Merges-Checkpoint`).
  */
 export async function saveDocument(
   documentUrl: string,
@@ -192,6 +194,7 @@ export async function saveDocument(
   authToken?: string,
   precondition: CollabSidecarPrecondition = null,
   externalWriteSeen: string | null = null,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
   const state = Y.encodeStateAsUpdate(ydoc);
@@ -209,7 +212,7 @@ export async function saveDocument(
   );
 
   const headers = withBearerAuth(
-    { "Content-Type": "application/octet-stream", Accept: "application/json" },
+    { ...extraHeaders, "Content-Type": "application/octet-stream", Accept: "application/json" },
     authToken,
   );
   if (precondition) headers[precondition.name] = precondition.value;

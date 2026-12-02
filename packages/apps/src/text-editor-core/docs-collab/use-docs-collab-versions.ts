@@ -1,0 +1,117 @@
+import { useCallback, useEffect } from "react";
+import type * as awarenessProtocol from "y-protocols/awareness";
+import {
+  BC_TAB_ORIGIN,
+  collabFormatForUrls,
+  isRemoteUpdateOrigin,
+  MESH_ORIGIN,
+} from "@/lib/collab/docs-collab-utils";
+import { fetchVersionContent } from "@/lib/versions/restore-content";
+import { useCollabRestoreNotices, type CollabRestoreNotices } from "@/lib/versions/restore-notices";
+import { EXTERNAL_REBUILD_ORIGIN } from "./docs-collab-external-write";
+import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
+import type { DocsCollabSession, DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
+import { versionEditorsOf } from "./docs-collab-version-save";
+import { restoreVersionInEditor, type VersionRestoreResult } from "./docs-collab-version-restore";
+
+export type DocsCollabVersions = {
+  /**
+   * Restore a version into the open document (Epic #2399): fetches its text, applies the
+   * identity restore as one undo step, and saves at once. No UI: the history panel calls it.
+   */
+  restoreVersion: (versionId: string) => Promise<VersionRestoreResult>;
+  /** Restores by others, as data for the toasts and the offline notice. */
+  restoreNotices: CollabRestoreNotices;
+};
+
+/** Origins whose updates are someone's earlier save, or not a person's edit at all. */
+const NOT_AN_EDIT = new Set<unknown>([EXTERNAL_REBUILD_ORIGIN, EXTERNAL_REPLACE_ORIGIN]);
+const PEER_ORIGINS = new Set<unknown>([MESH_ORIGIN, BC_TAB_ORIGIN]);
+
+/**
+ * Version history in the collab session: who edited (`X-Wgw-Editors`, from update origins
+ * and awareness), restore, and restore notices.
+ */
+export function useDocsCollabVersions({
+  refs,
+  room,
+  urls,
+  session,
+  username,
+  saveNow,
+  rereadServer,
+}: {
+  refs: DocsCollabSessionRefs;
+  room: string;
+  urls: DocsCollabUrls;
+  session: DocsCollabSession | null;
+  username: string | undefined;
+  saveNow: () => Promise<void>;
+  rereadServer: () => Promise<boolean>;
+}): DocsCollabVersions {
+  const ydoc = session?.ydoc ?? null;
+  const awareness = session?.awareness ?? null;
+  const self = username ?? null;
+
+  useEffect(() => {
+    if (!ydoc || !awareness) return;
+    return trackVersionEditors(ydoc, awareness, self, refs);
+  }, [awareness, refs, self, ydoc]);
+
+  const restoreNotices = useCollabRestoreNotices(ydoc);
+
+  const restoreVersion = useCallback(
+    async (versionId: string) => {
+      const doc = refs.ydocRef.current;
+      if (!doc || !self) throw new Error("The document is not open.");
+      const text = await fetchVersionContent(
+        urls.documentUrl,
+        versionId,
+        refs.authTokenRef.current,
+      );
+      return restoreVersionInEditor({
+        ydoc: doc,
+        versionId,
+        text,
+        by: self,
+        format: collabFormatForUrls({ room, documentFormat: urls.documentFormat }),
+        saveNow,
+        reread: async () => {
+          await rereadServer();
+        },
+        saveInFlight: () => refs.saveInFlightRef.current,
+      });
+    },
+    [refs, room, rereadServer, saveNow, self, urls.documentFormat, urls.documentUrl],
+  );
+
+  return { restoreVersion, restoreNotices };
+}
+
+function trackVersionEditors(
+  ydoc: NonNullable<DocsCollabSession["ydoc"]>,
+  awareness: awarenessProtocol.Awareness,
+  self: string | null,
+  refs: DocsCollabSessionRefs,
+): () => void {
+  const editors = versionEditorsOf(ydoc, self);
+  const learnAll = () => {
+    for (const [clientId, state] of awareness.getStates()) {
+      const user = (state as { user?: { username?: unknown } }).user;
+      if (typeof user?.username === "string") editors.learn(clientId, user.username);
+    }
+  };
+  learnAll();
+  const onUpdate = (update: Uint8Array, origin: unknown) => {
+    if (NOT_AN_EDIT.has(origin)) return;
+    if (PEER_ORIGINS.has(origin)) editors.noteUpdate(update, false);
+    else if (!isRemoteUpdateOrigin(origin, refs.persistenceRef.current))
+      editors.noteUpdate(update, true);
+  };
+  awareness.on("change", learnAll);
+  ydoc.on("update", onUpdate);
+  return () => {
+    awareness.off("change", learnAll);
+    ydoc.off("update", onUpdate);
+  };
+}
