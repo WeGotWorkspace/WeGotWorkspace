@@ -39,7 +39,7 @@ type Page = ReturnType<typeof within>;
 
 async function signInAsAlice(canvasElement: HTMLElement): Promise<Page> {
   const page = within(canvasElement);
-  await userEvent.type(page.getByLabelText("Username"), MOCK_SIGN_IN.twoFactorUser);
+  await userEvent.type(page.getByLabelText("Username or email"), MOCK_SIGN_IN.twoFactorUser);
   await userEvent.type(page.getByLabelText("Password"), MOCK_SIGN_IN.password);
   await userEvent.click(page.getByRole("button", { name: labels.signIn }));
   await page.findByRole("heading", { name: labels.codeTitle });
@@ -96,7 +96,7 @@ export const Expired: Story = {
     const page = await signInAsAlice(canvasElement);
     await enterCode(page, MOCK_SIGN_IN.expiredCode);
     await expect(await page.findByText(labels.expired)).toBeVisible();
-    await expect(page.getByLabelText("Username")).toBeVisible();
+    await expect(page.getByLabelText("Username or email")).toBeVisible();
   },
 };
 
@@ -107,7 +107,7 @@ export const TooManyWrongCodes: Story = {
     const page = await signInAsAlice(canvasElement);
     for (let i = 0; i <= MOCK_SIGN_IN.wrongCodeLimit; i++) await enterCode(page, "654 321");
     await expect(await page.findByText(labels.tooManyWrongCodes)).toBeVisible();
-    await expect(page.getByLabelText("Username")).toBeVisible();
+    await expect(page.getByLabelText("Username or email")).toBeVisible();
   },
 };
 

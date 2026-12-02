@@ -22,6 +22,7 @@ final class AuthTokenService
         private AdminRoleResolver $adminRoles,
         private UserEnabledGuard $enabled,
         private MfaSignIn $mfa,
+        private LoginIdentifierResolver $identifiers,
     ) {}
 
     /**
@@ -38,13 +39,16 @@ final class AuthTokenService
      *   username: string
      * }|array{status: 'mfa_required', challenge: string, client: string}
      */
-    public function issueFromCredentials(string $username, string $password, string $ip): array
+    public function issueFromCredentials(string $identifier, string $password, string $ip): array
     {
-        $username = strtolower(trim($username));
-        if ($username === '' || $password === '') {
+        $typed = strtolower(trim($identifier));
+        if ($typed === '' || $password === '') {
             throw new ApiHttpException(400, 'Username and password are required.', 'bad_request');
         }
-        if (! $this->rateLimiter->allow($username, $ip)) {
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $resolved = $this->identifiers->resolveUsername($typed);
+        $limitName = $this->rateLimiter->keyName($resolved, $typed);
+        if (! $this->rateLimiter->allow($limitName, $ip)) {
             throw new ApiHttpException(429, 'Too many login attempts. Please try again later.', 'throttled');
         }
         if ($this->jwtConfig->signingConfig() === null) {
@@ -57,12 +61,13 @@ final class AuthTokenService
 
         // Read before the password check: a sign-out everywhere that lands while
         // this sign-in runs makes tokenResponse() refuse the pair it would return.
-        $epoch = $this->currentEpoch($username);
+        $epoch = $resolved === null ? null : $this->currentEpoch($resolved);
         $realm = (string) AppSetting::getValue('auth_realm', (string) config('wgw.auth_realm'));
-        if (! $this->credentials->validate($username, $password, $realm)) {
-            $this->rateLimiter->hit($username, $ip);
+        if ($resolved === null || ! $this->credentials->validate($resolved, $password, $realm)) {
+            $this->rateLimiter->hit($limitName, $ip);
             throw new ApiHttpException(401, 'Invalid credentials.', 'unauthorized');
         }
+        $username = $resolved;
 
         $this->rateLimiter->reset($username, $ip);
 

@@ -128,6 +128,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        /** @description The account username or the account's email address. An identifier containing `@` is looked up as an email address, anything else as a username. The response names the username. An unknown address, an address shared by several accounts and a disabled account all fail like a wrong password (401). */
                         username: string;
                         password: string;
                     };

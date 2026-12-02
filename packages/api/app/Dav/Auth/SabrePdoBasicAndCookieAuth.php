@@ -6,6 +6,7 @@ namespace App\Dav\Auth;
 
 use App\Models\User;
 use App\Services\Auth\AppPasswordScope;
+use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\ProtocolCredentials;
 use Sabre\DAV\Auth\Backend\PDOBasicAuth;
@@ -17,6 +18,9 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
     private const VERIFIED_SECONDS = 300;
 
     private ?RequestAppPasswordScope $scopeHolder = null;
+
+    /** The username a typed username or email resolved to, for the principal URL (#2508). */
+    private ?string $resolvedUsername = null;
 
     /**
      * Where the scope of the sign-in goes once a password is matched (#2511).
@@ -30,6 +34,7 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
     public function check(RequestInterface $request, ResponseInterface $response)
     {
         $this->scopeHolder?->reset();
+        $this->forgetResolvedUsername();
         $fromGate = SabreUiAuthGate::validatedUsername($this->realm);
         if ($fromGate !== null) {
             // A browser session is the person themself: no limit.
@@ -38,7 +43,18 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
             return [true, $this->principalPrefix.$fromGate];
         }
 
-        return parent::check($request, $response);
+        $result = parent::check($request, $response);
+        if ($result[0] === true && $this->resolvedUsername !== null) {
+            // The principal is the username, never the typed email.
+            return [true, $this->principalPrefix.$this->resolvedUsername];
+        }
+
+        return $result;
+    }
+
+    private function forgetResolvedUsername(): void
+    {
+        $this->resolvedUsername = null;
     }
 
     public function validateUserPass($username, $password)
@@ -46,21 +62,30 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
         $limiter = app(LoginRateLimiter::class);
         $ip = request()->ip();
         $clientIp = is_string($ip) ? $ip : '';
-        $user = (string) $username;
+        $typed = strtolower(trim((string) $username));
         $password = (string) $password;
         $userAgent = request()->userAgent();
-        if (! $limiter->allowProtocol($user, $clientIp)) {
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $user = app(LoginIdentifierResolver::class)->resolveUsername($typed);
+        $limitName = $limiter->keyName($user, $typed);
+        if (! $limiter->allowProtocol($limitName, $clientIp)) {
             // Throttled: only a valid app password still gets in; the account
             // password is not checked. No hit and no reset on that success.
             $credentials = app(ProtocolCredentials::class);
             $scope = null;
-            if ($credentials->verifyAppPasswordOnly($user, $password, is_string($userAgent) ? $userAgent : null, ProtocolCredentials::DAV, $scope)) {
+            if ($user !== null && $credentials->verifyAppPasswordOnly($user, $password, is_string($userAgent) ? $userAgent : null, ProtocolCredentials::DAV, $scope)) {
+                $this->resolvedUsername = $user;
                 $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
 
                 return true;
             }
 
-            throw new TooManyAttempts($limiter->protocolRetryAfter($user, $clientIp));
+            throw new TooManyAttempts($limiter->protocolRetryAfter($limitName, $clientIp));
+        }
+        if ($user === null) {
+            $limiter->hitProtocol($limitName, $clientIp);
+
+            return false;
         }
 
         $scope = null;
@@ -73,10 +98,11 @@ final class SabrePdoBasicAndCookieAuth extends PDOBasicAuth
             $scope,
         );
         if (! $valid) {
-            $limiter->hitProtocol($user, $clientIp);
+            $limiter->hitProtocol($limitName, $clientIp);
 
             return false;
         }
+        $this->resolvedUsername = $user;
         $limiter->rememberAddress($user, $clientIp);
         $this->scopeHolder?->set($scope ?? AppPasswordScope::all());
 

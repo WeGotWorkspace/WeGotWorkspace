@@ -34,6 +34,27 @@ final class LoginRateLimiter
         private CacheRepository $cache,
     ) {}
 
+    /**
+     * The name every sign-in limit is keyed on (#2508): the resolved username, so a
+     * username and an email of one account share a limit, or `id:<identifier>` when
+     * the typed identifier resolves to nobody, so a miss still counts. A username
+     * never contains ":", so the two spaces cannot collide. A very long identifier
+     * (DAV and Meet headers have no length cap) is hashed to keep the cache key bounded.
+     */
+    public function keyName(?string $resolvedUsername, string $typedIdentifier): string
+    {
+        if ($resolvedUsername !== null && $resolvedUsername !== '') {
+            return $resolvedUsername;
+        }
+
+        $typed = mb_strtolower(trim($typedIdentifier));
+        if (strlen($typed) > 190) {
+            $typed = 'sha256:'.hash('sha256', $typed);
+        }
+
+        return 'id:'.$typed;
+    }
+
     public function allow(string $username, string $ip): bool
     {
         if ($this->isDisabled()) {
