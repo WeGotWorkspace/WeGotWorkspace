@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
+import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
 import { useChatDock } from "@/chat-ui/src/use-chat-dock";
 import type {
@@ -68,52 +69,54 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   const { hostRef, dockRef } = useChatDock<HTMLDivElement, HTMLDivElement>();
   return (
     <div ref={hostRef} className={cn("meet-workspace__chat-column", className)}>
-      <ChatMessageList
-        messages={messages}
-        currentUserId={currentUserId}
-        onToggleReaction={onReact}
-        onCaughtUpChange={onCaughtUpChange}
-        onOpenThread={(message) => {
-          if (!chatMessageCanOpenThread(message)) return;
-          const meetMessage = messages.find((row) => row.id === message.id);
-          if (meetMessage) onReply(meetMessage);
-        }}
-        authorPresence={authorPresence}
-        inlineThread={inlineThread}
-        editingMessageId={editingMessageId}
-        editComposer={(message) => (
-          <ChatComposer
-            allow={CHAT_COMPOSER_RICH}
-            key={message.id}
-            principals={principals}
-            initialContent={message.body}
-            onSend={(payload) => onSaveEdit?.(message.id, payload)}
-            onCancel={onCancelEdit}
-          />
-        )}
-        actionsForMessage={(message) => {
-          const canWrite = message.authorId === currentUserId;
-          const canOpenThread = chatMessageCanOpenThread(message);
-          return [
-            ...(canOpenThread
-              ? [
-                  {
-                    id: "reply" as const,
-                    onClick: () => {
-                      const meetMessage = messages.find((row) => row.id === message.id);
-                      if (meetMessage) onReply(meetMessage);
+      <ReactionNamesProvider people={principals} selfId={currentUserId}>
+        <ChatMessageList
+          messages={messages}
+          currentUserId={currentUserId}
+          onToggleReaction={onReact}
+          onCaughtUpChange={onCaughtUpChange}
+          onOpenThread={(message) => {
+            if (!chatMessageCanOpenThread(message)) return;
+            const meetMessage = messages.find((row) => row.id === message.id);
+            if (meetMessage) onReply(meetMessage);
+          }}
+          authorPresence={authorPresence}
+          inlineThread={inlineThread}
+          editingMessageId={editingMessageId}
+          editComposer={(message) => (
+            <ChatComposer
+              allow={CHAT_COMPOSER_RICH}
+              key={message.id}
+              principals={principals}
+              initialContent={message.body}
+              onSend={(payload) => onSaveEdit?.(message.id, payload)}
+              onCancel={onCancelEdit}
+            />
+          )}
+          actionsForMessage={(message) => {
+            const canWrite = message.authorId === currentUserId;
+            const canOpenThread = chatMessageCanOpenThread(message);
+            return [
+              ...(canOpenThread
+                ? [
+                    {
+                      id: "reply" as const,
+                      onClick: () => {
+                        const meetMessage = messages.find((row) => row.id === message.id);
+                        if (meetMessage) onReply(meetMessage);
+                      },
                     },
-                  },
-                ]
-              : []),
-            { id: "react", onClick: () => undefined },
-            ...(canWrite && onStartEdit
-              ? [{ id: "edit" as const, onClick: () => onStartEdit(message.id) }]
-              : []),
-            ...(canWrite ? [{ id: "delete" as const, onClick: () => onDelete(message.id) }] : []),
-          ];
-        }}
-      />
+                  ]
+                : []),
+              { id: "react", onClick: () => undefined },
+              ...(canWrite && onStartEdit
+                ? [{ id: "edit" as const, onClick: () => onStartEdit(message.id) }]
+                : []),
+              ...(canWrite ? [{ id: "delete" as const, onClick: () => onDelete(message.id) }] : []),
+            ];
+          }}
+        />
+      </ReactionNamesProvider>
       {/* Floats over the messages: the typing line, then the frosted composer. */}
       <div ref={dockRef} className="meet-workspace__chat-dock">
         <div className="meet-workspace__typing" aria-live="polite">

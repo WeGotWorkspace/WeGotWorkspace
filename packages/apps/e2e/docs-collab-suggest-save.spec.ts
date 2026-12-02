@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "./helpers/live-test";
-import { docsUrlForFile, loginToDocs, myDriveDocSearchPath } from "./helpers/docs-live";
+import {
+  chooseSuggestingMode,
+  docsUrlForFile,
+  loginToDocs,
+  myDriveDocSearchPath,
+} from "./helpers/docs-live";
 import { uploadMarkdown } from "./helpers/rtc-chaos";
 
 async function selectWord(page: Page, word: string): Promise<void> {
@@ -54,17 +59,14 @@ test.describe("Docs collab suggest + save (live app)", () => {
     await expect(editorB).toBeVisible({ timeout: 30_000 });
     await expect(editorB).toContainText("Hello old world");
 
-    await page.locator(".docs-collab-suggest-controls").click();
-    await expect(page.locator(".docs-collab-suggest-controls")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await chooseSuggestingMode(page);
     await selectWord(page, "old");
     const saved = page.waitForResponse(
       (r) => r.url().includes("/files/collaboration") && r.request().method() === "PUT" && r.ok(),
       { timeout: 30_000 },
     );
     await page.keyboard.type("new");
+    await page.getByRole("button", { name: "Open suggestion" }).first().click({ timeout: 15_000 });
     await expect(page.locator(".docs-suggestion-card").first()).toBeVisible({ timeout: 15_000 });
 
     // The debounced save must actually run, or the stored-file checks prove nothing.

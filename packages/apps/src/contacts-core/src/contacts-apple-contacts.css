@@ -1,0 +1,22 @@
+@import "../../styles.css" reference;
+
+/* "Add to Apple Contacts" (#2511). The dialogs portal out of the address book dialog. */
+
+/* The Team address book settings row: the button sits at the end of the inline row. */
+.contacts-apple-contacts__section {
+  @apply w-full;
+}
+
+/* Under a failed create that no field owns (offline, password limit). */
+.contacts-apple-contacts__failure {
+  @apply m-0 pt-3 text-sm font-medium text-destructive;
+}
+
+.contacts-apple-contacts__steps-title {
+  @apply m-0 pt-4 text-sm font-medium;
+}
+
+.contacts-apple-contacts__steps {
+  @apply m-0 flex list-decimal flex-col gap-1.5 ps-5 pt-2 text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 75%, transparent);
+}

@@ -8,6 +8,7 @@ use App\Auth\SabreUserProvider;
 use App\Exceptions\ApiHttpException;
 use App\Models\AuthChallenge;
 use App\Models\User;
+use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\Mfa\MfaSignIn;
 use App\Services\Mcp\ConsentIntent;
@@ -22,6 +23,7 @@ final class OAuthSessionController
     public function __construct(
         private SabreUserProvider $users,
         private LoginRateLimiter $limiter,
+        private LoginIdentifierResolver $identifiers,
         private ConsentIntent $intent,
         private MfaSignIn $mfa,
     ) {}
@@ -44,23 +46,27 @@ final class OAuthSessionController
             return $this->codeStep($request);
         }
 
-        $username = strtolower(trim((string) $request->input('username', '')));
+        $typed = strtolower(trim((string) $request->input('username', '')));
         $password = (string) $request->input('password', '');
         $ip = (string) $request->ip();
 
-        if ($username === '' || $password === '') {
+        if ($typed === '' || $password === '') {
             return $this->failed($request, 'Username and password are required.', 400);
         }
-        if (! $this->limiter->allow($username, $ip)) {
+        // Username or email (#2508): resolved before the limiter, which keys on the username.
+        $resolved = $this->identifiers->resolveUsername($typed);
+        $limitName = $this->limiter->keyName($resolved, $typed);
+        if (! $this->limiter->allow($limitName, $ip)) {
             return $this->failed($request, 'Too many sign-in attempts. Try again later.', 429);
         }
 
-        $user = $this->users->retrieveByCredentials(['username' => $username]);
+        $user = $resolved === null ? null : $this->users->retrieveByCredentials(['username' => $resolved]);
         if (! $user instanceof User || ! $this->users->validateCredentials($user, ['password' => $password])) {
-            $this->limiter->hit($username, $ip);
+            $this->limiter->hit($limitName, $ip);
 
             return $this->failed($request, 'Those credentials were not recognized.', 401);
         }
+        $username = (string) $resolved;
 
         $this->limiter->reset($username, $ip);
 

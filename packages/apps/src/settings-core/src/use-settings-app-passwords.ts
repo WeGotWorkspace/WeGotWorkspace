@@ -22,7 +22,11 @@ import {
 import { isCompleteTotpCode, normalizeTotpCode } from "@/lib/api/wgw/auth-sign-in";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { isFetchNetworkError } from "@/lib/offline/core/browser-online";
-import { appPasswordLabels as labels } from "@/settings-core/src/settings-app-passwords-labels";
+import {
+  APP_PASSWORD_APPS,
+  appPasswordLabels as labels,
+  type AppPasswordApp,
+} from "@/settings-core/src/settings-app-passwords-labels";
 import { twoFactorSettingsLabels } from "@/settings-core/src/settings-two-factor-labels";
 import { twoFactorFailure } from "@/settings-core/src/settings-two-factor-model";
 import {
@@ -39,7 +43,26 @@ export function defaultAppPasswordOperations(): AppPasswordOperations {
   });
 }
 
+/** The Access field's "All": no address book. */
+export const APP_PASSWORD_ACCESS_ALL = "all";
+
+/**
+ * The scope a create sends. All Apps with All sends none. Otherwise the chosen apps (null for
+ * every app, else in the suite's order) and, with an owner picked, the owner: "personal" or
+ * "group-{slug}", for any apps.
+ */
+export function appPasswordCreateScope(apps: readonly AppPasswordApp[] | null, access: string) {
+  const owner = access !== APP_PASSWORD_ACCESS_ALL ? access : null;
+  if (apps === null && owner === null) return {};
+  const ordered = apps && APP_PASSWORD_APPS.filter((app) => apps.includes(app));
+  return { scope: { apps: ordered, ...(owner ? { owner } : {}) } };
+}
+
 export const appPasswordFormSchema = z.object({
+  /** Null: every app. Otherwise at least one. */
+  apps: z.array(z.enum(APP_PASSWORD_APPS)).min(1, labels.scopeNoneChosen).nullable(),
+  /** "all", or whose things: "personal" or "group-{slug}" (a Team). */
+  access: z.string(),
   name: z
     .string()
     .trim()
@@ -58,9 +81,6 @@ export const appPasswordCodeFormSchema = appPasswordFormSchema.extend({
 });
 
 export type AppPasswordFormValues = z.infer<typeof appPasswordFormSchema>;
-
-/** What the remove confirm is about: one row, or every row. */
-export type AppPasswordRemoval = { kind: "one"; row: AppPassword } | { kind: "all" };
 
 /** The inline message under the account password for a failed create; null when it is not one. */
 export function appPasswordCreateFieldError(error: unknown, now = Date.now()): string | null {
@@ -92,13 +112,20 @@ export type SettingsAppPasswordsController = {
   wrongCode: boolean;
   /** The new plaintext while the dialog shows it; null otherwise. */
   created: string | null;
-  removal: AppPasswordRemoval | null;
-  askRemove: (removal: AppPasswordRemoval | null) => void;
+  /** The row the revoke confirm is about. */
+  removal: AppPassword | null;
+  askRemove: (row: AppPassword | null) => void;
   confirmRemove: () => Promise<void>;
   removing: boolean;
 };
 
-const EMPTY_FORM: AppPasswordFormValues = { name: "", currentPassword: "", code: "" };
+const EMPTY_FORM: AppPasswordFormValues = {
+  name: "",
+  apps: null,
+  access: APP_PASSWORD_ACCESS_ALL,
+  currentPassword: "",
+  code: "",
+};
 
 /**
  * Settings → Security → App passwords: the list, read fresh when the pane opens and when the
@@ -131,7 +158,7 @@ export function useSettingsAppPasswords(
   const [createOpen, setCreateOpen] = useState(false);
   const [wrongCode, setWrongCode] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
-  const [removal, setRemoval] = useState<AppPasswordRemoval | null>(null);
+  const [removal, setRemoval] = useState<AppPassword | null>(null);
   const [removing, setRemoving] = useState(false);
 
   const load = useCallback(
@@ -173,10 +200,11 @@ export function useSettingsAppPasswords(
   const submitCreate = form.handleSubmit(async (values) => {
     const name = values.name.trim();
     try {
+      const scope = appPasswordCreateScope(values.apps, values.access);
       const result = await ops.create(
         twoFactorOn
-          ? { name, code: normalizeTotpCode(values.code) }
-          : { name, currentPassword: values.currentPassword },
+          ? { name, code: normalizeTotpCode(values.code), ...scope }
+          : { name, currentPassword: values.currentPassword, ...scope },
       );
       setRows((current) => [
         result.appPassword,
@@ -213,15 +241,9 @@ export function useSettingsAppPasswords(
     if (!removal) return;
     setRemoving(true);
     try {
-      if (removal.kind === "all") {
-        await ops.revokeAll();
-        setRows([]);
-        showSuccess(labels.removedAll);
-      } else {
-        await ops.revoke(removal.row.id);
-        setRows((current) => current.filter((row) => row.id !== removal.row.id));
-        showSuccess(labels.removed);
-      }
+      await ops.revoke(removal.id);
+      setRows((current) => current.filter((row) => row.id !== removal.id));
+      showSuccess(labels.removed);
       setRemoval(null);
     } catch (error) {
       showError(isFetchNetworkError(error) ? labels.offlineAction : labels.removeFailed);

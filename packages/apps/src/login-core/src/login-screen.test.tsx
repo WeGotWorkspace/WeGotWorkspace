@@ -113,6 +113,11 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ href: "/notes" }));
   });
 
+  it("labels the sign-in field as username or email", () => {
+    render(<LoginScreen operations={okOperations()} />);
+    expect(screen.getByLabelText("Username or email")).toBeTruthy();
+  });
+
   it("shows Forgot password when recovery is enabled", () => {
     render(<LoginScreen passwordRecoveryEnabled operations={okOperations()} />);
     expect(screen.getByRole("link", { name: "Forgot password?" })).toBeTruthy();

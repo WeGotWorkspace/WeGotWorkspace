@@ -1012,7 +1012,7 @@ describe("useDocsComments", () => {
     editor.destroy();
   });
 
-  it("re-applies active styling when re-selecting the same comment text", async () => {
+  it("keeps active styling when re-selecting the same comment text", async () => {
     const ydoc = new Y.Doc();
     const editor = createEditor(
       '<p>Hello <span data-comment-id="t-1" class="comment-mark">world</span>!</p>',
@@ -1045,8 +1045,7 @@ describe("useDocsComments", () => {
       result.current.selectThread("t-1");
     });
 
-    editor.view.dom.querySelector(".comment-mark")?.classList.remove("comment-mark--active");
-    expect(editor.view.dom.querySelector(".comment-mark--active")).toBeNull();
+    expect(editor.view.dom.querySelector(".comment-mark--active")).not.toBeNull();
 
     await act(async () => {
       editor.commands.setTextSelection({ from: 7, to: 12 });

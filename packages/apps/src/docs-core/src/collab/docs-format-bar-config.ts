@@ -5,11 +5,21 @@ import {
 import { useDocsFormatBarPlacement } from "@/lib/docs-format-bar-placement";
 
 /**
- * The Docs editor's format bar, or none (plain text, or a viewer who cannot format). Where it
- * sits follows the device's Docs setting.
+ * The Docs editor's format bar: full, undo/redo and comment only for plain text, or none
+ * (a viewer who cannot format). Where it sits follows the device's Docs setting.
  */
-export function useDocsFormatBarConfig(hidden: boolean): TextEditorFormatBarConfig | false {
+export function useDocsFormatBarConfig(
+  hidden: boolean,
+  minimal = false,
+): TextEditorFormatBarConfig | false {
   const placement = useDocsFormatBarPlacement();
   if (hidden) return false;
-  return { groups: TEXT_EDITOR_FORMAT_BAR_FULL, showPrint: false, size: "lg", placement };
+  // Plain text has nothing to format, but still needs undo, redo and the comment button.
+  if (minimal) return { groups: ["history"], showPrint: false, size: "lg", placement };
+  return {
+    groups: [...TEXT_EDITOR_FORMAT_BAR_FULL, "align"],
+    showPrint: false,
+    size: "lg",
+    placement,
+  };
 }

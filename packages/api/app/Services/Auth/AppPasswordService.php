@@ -31,6 +31,8 @@ final class AppPasswordService
 
     private const int CLIENT_MAX = 120;
 
+    public function __construct(private ScopeOwners $owners) {}
+
     /**
      * The only place an app password is hashed. Whitespace is stripped first, so
      * `abcd efgh ijkl mnop` and `abcdefghijklmnop` hash the same.
@@ -54,7 +56,7 @@ final class AppPasswordService
     }
 
     /**
-     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}>
+     * @return list<array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}>
      */
     public function listFor(string $username): array
     {
@@ -64,15 +66,19 @@ final class AppPasswordService
             ->orderByDesc('id')
             ->get();
 
-        return array_values(array_map(fn (AppPassword $row): array => $this->summary($row), $rows->all()));
+        return array_values(array_map(
+            fn (AppPassword $row): array => $this->summary($row, $this->isAvailable($row)),
+            $rows->all(),
+        ));
     }
 
     /**
-     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}, password: string}
+     * @return array{appPassword: array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}, password: string}
      */
-    public function create(string $username, string $name): array
+    public function create(string $username, string $name, ?AppPasswordScope $scope = null): array
     {
         $username = $this->user($username);
+        $scope = $this->checkedScope($username, $scope ?? AppPasswordScope::all());
         $active = AppPassword::query()->where('username', $username)->whereNull('revoked_at')->count();
         if ($active >= self::MAX_ACTIVE) {
             throw new ApiHttpException(422, 'Revoke an app password before you create another one.', 'app_password_limit');
@@ -84,9 +90,11 @@ final class AppPasswordService
             'name' => $name,
             'token_hash' => self::hashNormalized($plain),
             'created_at' => Carbon::now(),
+            'apps' => $scope->stored(),
+            'owner' => $scope->owner,
         ]);
 
-        return ['appPassword' => $this->summary($row), 'password' => $plain];
+        return ['appPassword' => $this->summary($row, true), 'password' => $plain];
     }
 
     public function revoke(string $username, int $id): void
@@ -119,13 +127,21 @@ final class AppPasswordService
     }
 
     /**
-     * True for an active app password of this user. Records the client at most
-     * once per {@see TOUCH_INTERVAL_SECONDS}.
+     * True for an active app password of this user.
      */
     public function matches(string $username, string $password, ?string $client): bool
     {
+        return $this->match($username, $password, $client) !== null;
+    }
+
+    /**
+     * The active app password of this user that the string belongs to, or null.
+     * Records the client at most once per {@see TOUCH_INTERVAL_SECONDS}.
+     */
+    public function match(string $username, string $password, ?string $client): ?AppPassword
+    {
         if (! self::isShaped($password)) {
-            return false;
+            return null;
         }
 
         $hash = self::hashNormalized($password);
@@ -133,9 +149,9 @@ final class AppPasswordService
             ->where('username', $this->user($username))
             ->where('token_hash', $hash)
             ->whereNull('revoked_at')
-            ->first(['id', 'token_hash']);
+            ->first(['id', 'token_hash', 'apps', 'owner']);
         if ($row === null || ! hash_equals((string) $row->token_hash, $hash)) {
-            return false;
+            return null;
         }
 
         $now = Carbon::now();
@@ -147,7 +163,23 @@ final class AppPasswordService
             })
             ->update(['last_used_at' => $now, 'last_used_client' => $this->clientLabel($client)]);
 
-        return true;
+        return $row;
+    }
+
+    /**
+     * The apps must be known ones, and the owner (the person's own things or a Team's) one the
+     * person can reach.
+     */
+    private function checkedScope(string $username, AppPasswordScope $scope): AppPasswordScope
+    {
+        if ($scope->apps !== null && ! AppPasswordScope::knowsApps($scope->apps)) {
+            throw new ApiHttpException(422, 'Unknown app in the scope.', 'app_password_scope_invalid', ['scope']);
+        }
+        if ($scope->owner !== null && ! $this->owners->reaches($username, $scope->owner)) {
+            throw new ApiHttpException(422, 'That is not something you can limit a password to.', 'app_password_scope_invalid', ['scope']);
+        }
+
+        return $scope;
     }
 
     private function generate(): string
@@ -174,9 +206,18 @@ final class AppPasswordService
     }
 
     /**
-     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null}
+     * False once the person no longer reaches the owner the password is limited to (they left the
+     * Team). The password then sees nothing.
      */
-    private function summary(AppPassword $row): array
+    private function isAvailable(AppPassword $row): bool
+    {
+        return $row->owner === null || $this->owners->reaches((string) $row->username, (string) $row->owner);
+    }
+
+    /**
+     * @return array{id: int, name: string, createdAt: string, lastUsedAt: string|null, lastUsedClient: string|null, scope: array{apps: list<string>|null, owner: string|null, ownerName: string|null}, available: bool}
+     */
+    private function summary(AppPassword $row, bool $available): array
     {
         return [
             'id' => (int) $row->id,
@@ -184,6 +225,12 @@ final class AppPasswordService
             'createdAt' => $row->created_at?->toIso8601String() ?? '',
             'lastUsedAt' => $row->last_used_at?->toIso8601String(),
             'lastUsedClient' => $row->last_used_client,
+            'scope' => [
+                'apps' => $row->scope()->apps,
+                'owner' => $row->owner,
+                'ownerName' => $row->owner === null ? null : $this->owners->name((string) $row->owner),
+            ],
+            'available' => $available,
         ];
     }
 }

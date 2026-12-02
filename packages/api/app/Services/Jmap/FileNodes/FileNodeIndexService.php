@@ -531,10 +531,11 @@ final class FileNodeIndexService
      * outside write to a Docs document, detected on the next yjs read. It is
      * also the version pre-write hook for an outside overwrite.
      */
-    public function recordBeforeContentWrite(string $key, ?WriteActor $actor): void
+    public function recordBeforeContentWrite(string $key, ?WriteActor $actor, ?string $label = null): ?FileVersion
     {
         $this->sidecarLinks->recordBeforeExternalWrite($key);
-        $this->recordBeforeVersionedWrite($key, $actor, WriteKind::Outside);
+
+        return $this->recordBeforeVersionedWrite($key, $actor, WriteKind::Outside, $label);
     }
 
     /**

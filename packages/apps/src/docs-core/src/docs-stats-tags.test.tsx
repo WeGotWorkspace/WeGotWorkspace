@@ -51,9 +51,11 @@ describe("Docs detail footer via WorkspaceDetailFooter + last-edited tag", () =>
     expect(groups.length).toBe(2);
     expect(groups[0]!.querySelector("[data-testid='presence']")).toBeTruthy();
     expect(groups[1]!.className).toContain("workspace-chrome-footer__group--end");
+    // One count, words by default; characters sit in the menu.
     expect(screen.getByText("12 words")).toBeTruthy();
-    expect(screen.getByText("34 characters")).toBeTruthy();
-    expect(groups[1]!.querySelector(".docs-workspace__stats-footer-tag--characters")).toBeTruthy();
+    expect(screen.queryByText("34 characters")).toBeNull();
+    expect(groups[1]!.querySelector(".docs-workspace__stats-footer-tag--stat")).toBeTruthy();
+    expect(groups[1]!.querySelector(".docs-workspace__stats-footer-tag--pages")).toBeNull();
     const chip = groups[1]!.querySelector(".workspace-detail-footer__meta-tag--edited");
     expect(chip).toBeTruthy();
     expect(chip!.getAttribute("aria-label")).toBe("Last edited");
@@ -83,7 +85,7 @@ describe("Docs detail footer via WorkspaceDetailFooter + last-edited tag", () =>
     expect(screen.getByText(lastEdited)).toBeTruthy();
   });
 
-  it("still renders word/char tags without a presence start slot or last-edited chip", () => {
+  it("still renders the count tag without a presence start slot or last-edited chip", () => {
     const { container } = renderFooter(
       <WorkspaceDetailFooter
         className="docs-workspace__stats-footer"
@@ -101,9 +103,32 @@ describe("Docs detail footer via WorkspaceDetailFooter + last-edited tag", () =>
     expect(container.querySelector("[data-testid='presence']")).toBeNull();
     expect(container.querySelector(".workspace-detail-footer__meta-tag--edited")).toBeNull();
     expect(screen.getByText("1 words")).toBeTruthy();
-    expect(screen.getByText("2 characters")).toBeTruthy();
+    expect(screen.queryByText("2 characters")).toBeNull();
     const groups = container.querySelectorAll(".workspace-chrome-footer__group");
     expect(groups.length).toBe(1);
     expect(groups[0]!.className).toContain("workspace-chrome-footer__group--end");
+  });
+});
+
+describe("DocsStatsTags pages and menu", () => {
+  it("shows the page count before the count, only when there is one", () => {
+    const props = {
+      wordCount: 5,
+      characterCount: 20,
+      statsWordsLabel: (n: number) => `${n} words`,
+      statsCharactersLabel: (n: number) => `${n} characters`,
+      statsPagesLabel: (n: number) => (n === 1 ? "1 page" : `${n} pages`),
+    };
+    const { container, rerender } = renderFooter(<DocsStatsTags {...props} pageCount={3} />);
+    const tags = container.querySelectorAll("[class*='docs-workspace__stats-footer-tag--']");
+    expect(tags[0]!.className).toContain("--pages");
+    expect(screen.getByText("3 pages")).toBeTruthy();
+
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <DocsStatsTags {...props} pageCount={null} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByText("3 pages")).toBeNull();
   });
 });

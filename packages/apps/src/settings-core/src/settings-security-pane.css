@@ -38,11 +38,6 @@
   @apply pt-4;
 }
 
-/* A row has only its Remove button on the label line, so the description may run wide. */
-.settings-security-pane__row .field-label-row__description {
-  max-width: none;
-}
-
 .settings-security-pane__actions {
   @apply ms-auto flex items-center gap-2;
 }
@@ -90,4 +85,44 @@
 
 .settings-two-factor__qr {
   @apply flex justify-center py-3;
+}
+
+/* App passwords table (#2511). The table is the suite's list look; these are its cells. */
+.settings-app-passwords__access {
+  @apply inline-flex flex-wrap items-center gap-x-1.5 gap-y-1;
+}
+
+/* Icons wrap as whole units; the muted "in {name}" follows them. */
+.settings-app-passwords__app {
+  @apply inline-flex shrink-0 items-center;
+}
+
+.settings-app-passwords__access img {
+  @apply size-4 shrink-0 rounded-[0.25rem];
+}
+
+.settings-app-passwords__limit {
+  /* One step beyond the gap between icons (gap-1.5), so the app list and its owner read apart. */
+  @apply ms-1;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+}
+
+.settings-app-passwords__limit--gone {
+  @apply text-destructive;
+}
+
+/* Scope field (#2511): the trigger shows icons and names, the list holds the six apps. */
+.settings-app-passwords__scope-summary {
+  @apply inline-flex min-w-0 items-center gap-1.5;
+}
+
+.settings-app-passwords__scope-summary img,
+.settings-app-passwords__menu-icon {
+  @apply size-4 shrink-0 rounded-[0.25rem];
+}
+
+/* A quiet line under the Access field. */
+.settings-app-passwords__hint {
+  @apply m-0 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
 }

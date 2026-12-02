@@ -1,5 +1,6 @@
+/** The thread card, its mark, the review popover, and the suite reaction picker (a portal). */
 const DOCS_COMMENT_UI_SELECTOR =
-  ".docs-comments-floating-layer, .docs-comments-thread-card, [data-comment-id], .docs-comments-thread-card__reaction-picker";
+  ".docs-comments-floating-layer, .docs-comments-thread-card, [data-comment-id], .docs-collab-review-popover, .reaction-picker";
 
 export function isDocsCommentUiTarget(
   target: EventTarget | null,

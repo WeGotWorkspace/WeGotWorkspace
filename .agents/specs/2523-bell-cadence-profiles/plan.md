@@ -53,7 +53,8 @@ Considered: one profile per number (separate env for governor and bell profiles)
 1. Chunk A (server announces, no behaviour change on `shared`) and chunk B (client applies) are independent; either can land first because old and new parties ignore each other.
 2. Chunk D (derived route limits) after A.
 3. Chunk C (backpressure) after A and B, default off.
-4. Chunk E (measure, tune, docs, ratchet) last; it sets the real `standard`, `own` and soft-limit numbers and turns backpressure on per profile.
+4. Chunk F (slow class by audience) after B and E and after the wake-gap tasks (Team grants, task comments, sharee writes, own devices; separate issues, see spec section 8).
+5. Chunk E (measure, tune, docs, ratchet) last; it sets the real `standard`, `own` and soft-limit numbers and turns backpressure on per profile.
 
 ## Open decisions
 
@@ -65,6 +66,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - An honoured cadence never exceeds the profile's browser route limit, and the client clamp never lets a regular or wake interval go below 1000 ms. A wrong change lets a bad env value or a forged answer flood the host before the route limit answers 429. Proof: `path: packages/apps/src/lib/jmap-client/push/bell-cadence.test.ts` ("clamps to the floor") and `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("clamps an override below the floor", "route limit covers the honoured rate plus wake headroom").
 - The bell's steady active rate stays under two thirds of the governor's background budget and its idle rate under one third, when the budget is not 0. A wrong change starves other background reads behind the bell. Proof: `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("keeps a third of the bucket free").
 - An old client against a new server and a new client against an old server both work. A wrong change breaks upgrades in either order. Proof: `path: packages/apps/src/lib/jmap-client/push/event-source-transport.test.ts` ("no cadence header keeps the built-in numbers") and `path: packages/api/tests/Feature/Jmap/JmapEventSourceCadenceTest.php` ("retry: still carries the active value").
+- Backpressure counts per account at most `announced pace x min(distinct browser ids, 3)` (announced pace = `60 000 / (active x factor)`), and never counts a request that was answered 429. A wrong change lets one stuck or hostile account (up to the 300 a minute account limit on `shared`, with self-made browser ids) slow every browser by one to two levels. Proof: `path: packages/api/tests/Unit/Support/BellBackpressureTest.php` ("one account over its cap adds only its cap at the announced pace, also at factor 2", "three honest browsers of one account count as three", "a 429 is not counted") and the feature test in chunk C.
 - Backpressure never answers 429 and never leaves push "healthy" false. A wrong change wakes every app backup poll under load. Proof: `path: packages/apps/src/lib/jmap-client/push/event-source-transport.test.ts` ("a raised retry keeps push connected") and the feature test in chunk C.
 - Backpressure converges and does not flip-flop. A wrong change oscillates between fast and slow every minute. Proof: `path: packages/api/tests/Unit/Support/BellBackpressureTest.php` ("steps up at once, down one level after a quiet minute, never oscillates under constant demand").
 - Hidden and every announced number stay at or under 45 s from a profile or backpressure, so quiet room peers (60 s timeout) are not dropped. A wrong change drops lone peers from rosters. Proof: `path: packages/api/tests/Unit/Support/BellCadenceTest.php` ("caps at 45 seconds").
@@ -87,7 +89,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **id:** `bell-cadence-apply`
 - **Skill:** workspace, security
 - **Inputs:** `path: packages/apps/src/lib/jmap-client/push/event-source-transport.ts:29`, `:306`, `:321`; `path: packages/apps/src/lib/jmap-client/push/mesh-retry-interval.ts:22`; `path: packages/apps/src/lib/api/wgw/jmap-push.ts:129`
-- **Done when:** `bell-cadence.ts` parses and clamps the header; the transport updates its timing from every good answer; the absolute `mesh` number replaces the factor; unknown keys, missing keys and unknown `v` are ignored; the header is read only from a `200 text/event-stream` answer; a raised `retry:` keeps push connected; no new `*_POLL_MS` constant appears (the ratchet stays green).
+- **Done when:** `bell-cadence.ts` parses and clamps the header; the transport updates its timing from every good answer and keeps the last accepted cadence in `localStorage` for 10 minutes (clamped again on read, ignored when older, malformed or unreadable); the absolute `mesh` number replaces the factor; unknown keys, missing keys and unknown `v` are ignored; the header is read only from a `200 text/event-stream` answer; a raised `retry:` keeps push connected; no new `*_POLL_MS` constant appears (the ratchet stays green).
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/jmap-client src/lib/api/wgw`; `node --test tools/network-polls-ratchet.test.mjs`
 - **Parallel with:** A
 
@@ -96,7 +98,7 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **id:** `bell-backpressure`
 - **Skill:** api, security
 - **Inputs:** spec.md section 4; `path: packages/api/app/Http/Controllers/Api/V1/Jmap/JmapEventSourceController.php:117`
-- **Done when:** an install-wide per-minute counter, the factor rule with hysteresis, the factor applied to every announced number and to `retry:`, `load=` in the header, the factor stored for Admin Health, default off (`soft = 0`); measured cost of the counter write per request on file and database cache.
+- **Done when:** an install-wide per-minute counter, the factor rule with hysteresis, the factor applied to every announced number and to `retry:`, `load=` in the header, the factor stored for Admin Health, default off (`soft = 0`); measured cost of the counter writes per request on file, database and (when loaded) APCu stores, with sampling 1 in N as the fallback if the write is a visible cost; the per-account cap tests run against the APCu counter (on the file and database stores sampling replaces the cap, spec section 4), and the "a 429 is not counted" rule runs against every store.
 - **Verify with:** `php scripts/done-gate.php`; `vendor/bin/phpunit --filter 'BellBackpressure|JmapEventSource'`
 - **Parallel with:** D (after A and B)
 
@@ -114,18 +116,27 @@ Considered: one profile per number (separate env for governor and bell profiles)
 - **id:** `bell-cadence-measure-docs`
 - **Skill:** testing, document
 - **Inputs:** harness `path: packages/apps/e2e/traffic-budget.spec.ts:1`; `path: docs/realtime-capacity.md:230`; `path: tools/network-polls-ratchet.test.mjs:31`; k6 push scenario `path: tools/load/rtc-shared-hosting.k6.js`
-- **Done when:** a permanent harness scenario measures doorbell requests a minute (active, idle, hidden), the delay until a change is seen (with and without mesh `check-now`) and the profile budget check, per profile; the k6 push scenario runs at each profile's interval with 16 and 32 browsers against PHP-FPM with five children and records busy children, which sets the real soft limits; `own` is measured on a real own-server stack (or dropped to `standard` values); a parity test checks that the client's built-in numbers equal the `shared` profile; the docs tables (profiles, settings per install channel, interval by mesh state in `docs/architecture/jmap-push.md`, `docs/install-docker.md` env table, ratchet comment, cross-reference in `.agents/specs/2284-traffic-budget`) are updated; backpressure is turned on per profile with the measured soft limits.
+- **Done when:** a permanent harness scenario measures doorbell requests a minute (active, idle, hidden), the delay until a change is seen (with and without mesh `check-now`) and the profile budget check, per profile, plus the delay of a wake reconnect and of a REST `GET .../changes` pull behind the bell under a tab-switch load on `shared` (their governor class and queue time; the result decides whether a wake reconnect needs a small priority credit, see 2525 section 1.7), and the server time per push request and per profile (pace times cost at 50 and 200 colleagues; it decides how much the server cache of 2525 section 2.6 is worth); the k6 push scenario runs at each profile's interval with 16 and 32 browsers against PHP-FPM with five children and records busy children, which sets the real soft limits; `own` is measured on a real own-server stack (or dropped to `standard` values); a parity test checks that the client's built-in numbers equal the `shared` profile; the docs tables (profiles, settings per install channel, interval by mesh state in `docs/architecture/jmap-push.md`, `docs/install-docker.md` env table, ratchet comment, cross-reference in `.agents/specs/2284-traffic-budget`) are updated; backpressure is turned on per profile with the measured soft limits.
 - **Verify with:** `WGW_TRAFFIC_MINUTES=3 pnpm --dir packages/apps exec playwright test --config playwright.traffic.config.mjs -g "bell cadence"` (own ports, one stack at a time); `pnpm run check:agent-docs`; `node --test tools/`
 - **Parallel with:** none (last)
+
+### Chunk F: slow class by audience (medium; after the wake gaps close)
+
+- **id:** `bell-slow-class`
+- **Skill:** workspace, api
+- **Inputs:** spec.md section 8; `path: packages/apps/src/presence-core/src/presence-store.ts:204`; `path: packages/apps/src/lib/offline/core/collection-check-now.ts:23`; `path: packages/api/app/Events/NotifyListener.php:30`
+- **Done when:** the presence store reports "complete for every Team room" (all other users' peers linked, room under 32, held 30 s) through the existing mesh port; the transport uses the announced `mesh` value only while complete and only while every open source is covered or has a tolerance at least as long; the profile's `mesh` values move to the proposed slow class only after the wake gaps (Team grants, task comments, a sharee's writes, own devices) are closed by their own tasks; measured numbers for linked and unlinked per profile are in `docs/realtime-capacity.md`.
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/jmap-client src/presence-core`; the traffic harness scenario with two users, per profile
+- **Parallel with:** none (after B and E, and after the wake-gap tasks)
 
 - **Chunk V: Cross-chunk verify** — read-only verifier subagent; prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md); `done-when`: verifier `PASS` or `PASS_WITH_NITS` and parent ran [done-checklist](../../skills/developer/done-checklist.md).
 
 ## Test plan
 
 - [ ] API unit: profile table, clamps, governor-share rule, 45 s cap, override precedence (`WGW_JMAP_PUSH_RETRY_MS` wins for active), derived route limits.
-- [ ] API unit: backpressure factor rule, hysteresis, convergence under constant and falling demand, `soft = 0` off.
+- [ ] API unit: backpressure factor rule, hysteresis, convergence under constant and falling demand, `soft = 0` off, per-account cap (one account sending far above its cap adds only `k x pace`; laptop, phone and a second browser count as three), a 429 is not counted.
 - [ ] API feature: push answer carries `retry:` and `X-WGW-Bell-Cadence`; header absent for `off`; no 429 from backpressure; route limit per profile.
-- [ ] Client unit: parse and clamp (floors, order, unknown keys, bad `v`, header on non-stream answers ignored), mesh absolute number, a raised `retry:` keeps push connected, built-in numbers without header.
+- [ ] Client unit: parse and clamp (floors, order, unknown keys, bad `v`, header on non-stream answers ignored), mesh absolute number, a raised `retry:` keeps push connected, built-in numbers without header, last accepted cadence reused within 10 minutes and ignored after (also malformed or storage error).
 - [ ] Mixed versions: old client against new server (follows `retry:`), new client against old server (built-ins); both by test doubles in the unit and feature suites.
 - [ ] Measurement (chunk E): per profile, doorbell requests a minute active / idle / hidden and delay until a change is seen, with and without mesh; k6 at each profile interval with 16 and 32 browsers on FPM with five children; compare with the spec's table and update it.
 - [ ] Rollout check on a `shared` install: requests a minute unchanged (20 / 10 / 2) before and after chunks A and B.

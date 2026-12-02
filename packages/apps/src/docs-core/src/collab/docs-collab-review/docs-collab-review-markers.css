@@ -1,0 +1,19 @@
+@import "../../../../styles.css" reference;
+
+/* A zero-height host at the sheet's top edge; the dots sit absolutely inside it. */
+.docs-collab-review-markers {
+  @apply pointer-events-none absolute left-0 top-0 z-10 h-0 w-full;
+}
+
+/* Narrow screens have no margin to spare: the passage itself is the way in. */
+@media (max-width: 1159px) {
+  .docs-collab-review-markers {
+    display: none;
+  }
+}
+
+@media print {
+  .docs-collab-review-markers {
+    display: none;
+  }
+}

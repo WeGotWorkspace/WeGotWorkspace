@@ -142,6 +142,20 @@ final class VersionRecorder
         return $this->locks->with([(string) $node->node_id], fn (): ?FileVersion => $this->sealBefore($node, WriteKind::Collab, $label, force: true));
     }
 
+    /**
+     * A read found the open head's file changed outside WGW (its hash no
+     * longer matches): the drift is stored as `after_gap` first, as the next
+     * write would, so "Current" always reads as recorded text.
+     */
+    public function settleDrift(JmapFileNode $node): void
+    {
+        $this->guarded($node, fn (): ?FileVersion => $this->locks->with([(string) $node->node_id], function () use ($node): ?FileVersion {
+            $reference = $this->store->current((string) $node->node_id);
+
+            return $reference !== null && $this->drifted($reference, $node) ? $this->sealBefore($node, WriteKind::Collab, null) : null;
+        }));
+    }
+
     private function sealBefore(JmapFileNode $node, WriteKind $kind, ?string $label, bool $force = false): ?FileVersion
     {
         $documentId = (string) $node->node_id;

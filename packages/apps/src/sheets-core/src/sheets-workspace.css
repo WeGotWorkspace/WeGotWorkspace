@@ -104,7 +104,7 @@
  * sits at the side; the formula bar keeps the end inset itself.
  */
 .sheets-workspace .sheets-workspace__paper {
-  @apply flex min-h-0 min-w-0 flex-1 overflow-hidden;
+  @apply relative flex min-h-0 min-w-0 flex-1 overflow-hidden;
   /* The header's icon buttons are 40 px with a 14 px icon: the grid lines up with the icons
    * (sidebar toggle at the start, settings toggle at the end), not the buttons. At the start
    * that is an inset (the row heads are sticky there, nothing scrolls); the scroller itself

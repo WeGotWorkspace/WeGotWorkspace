@@ -18,10 +18,6 @@ export type ChatReactionBarProps = {
   className?: string;
 };
 
-function reactionCount(reactions: ChatReaction[] | undefined, emoji: string): number {
-  return reactions?.find((reaction) => reaction.emoji === emoji)?.authors.length ?? 0;
-}
-
 function userReacted(
   reactions: ChatReaction[] | undefined,
   emoji: string,
@@ -50,23 +46,19 @@ export function ChatReactionBar({
 
   return (
     <div className={cn("chat-reaction-bar", className)} role="group" aria-label="Reactions">
-      {visibleReactions.map((emoji) => {
-        const count = reactionCount(reactions, emoji);
-        const reacted = userReacted(reactions, emoji, currentUserId);
-        return (
-          <ReactionChip
-            key={emoji}
-            emoji={emoji}
-            count={count}
-            reacted={reacted}
-            disabled={readOnly}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleReaction(emoji);
-            }}
-          />
-        );
-      })}
+      {visibleReactions.map((emoji) => (
+        <ReactionChip
+          key={emoji}
+          emoji={emoji}
+          reactors={reactions?.find((reaction) => reaction.emoji === emoji)?.authors ?? []}
+          reacted={userReacted(reactions, emoji, currentUserId)}
+          disabled={readOnly}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleReaction(emoji);
+          }}
+        />
+      ))}
       {readOnly ? null : (
         <ReactionAddPicker
           label={chatUiLabels.react}

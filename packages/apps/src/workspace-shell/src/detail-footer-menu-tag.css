@@ -1,0 +1,14 @@
+/* The chip is a menu trigger: no button chrome of its own. */
+.detail-footer-menu-tag {
+  display: inline-flex;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.detail-footer-menu-tag:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

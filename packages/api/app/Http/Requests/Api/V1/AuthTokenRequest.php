@@ -19,7 +19,7 @@ final class AuthTokenRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'username' => ['required', 'string', 'max:190'],
+            'username' => ['required', 'string', 'max:254'],
             'password' => ['required', 'string', 'max:4096'],
         ];
     }
