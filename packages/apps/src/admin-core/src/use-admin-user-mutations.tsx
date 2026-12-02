@@ -97,8 +97,9 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
         return true;
       } catch (error) {
         const message = mutationErrorMessage(error, "Could not update user");
-        if (isApiError(error) && error.status === 400) {
-          // Only the email can be refused here: the username is fixed and the name is free text.
+        // A 400 can also be a refused role change or a missing principal; only the in-use
+        // message belongs on the email field, the toast covers the rest.
+        if (isApiError(error) && error.status === 400 && isEmailInUseMessage(message)) {
           onEmailError?.(message);
         }
         showError(message);
