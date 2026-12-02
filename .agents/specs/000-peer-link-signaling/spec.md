@@ -9,7 +9,7 @@ Measured on the spike branch `spike/meet-peer-signal` (prototype, not for main).
 
 ## Goal
 
-Today every call link's offer, answer and ICE candidates go through PHP (`POST /rooms/{room}/events`), and both sides poll PHP to receive them. Each person already in a call pays about 5 to 6 requests per newcomer, so a meeting that starts with everyone joining in the same minute crosses the shared-host ban (about 60 requests per minute per IP) from about 8 people (spike: 72 at 10, 117 at 15 for the worst browser).
+Today every call link's offer, answer and ICE candidates go through PHP (`POST /rooms/{room}/events`), and both sides poll PHP to receive them. Each person already in a call pays about 5 to 6 requests per newcomer, so a meeting that starts with everyone joining in the same minute crosses the shared-host ban (about 60 requests per minute per IP) from about 8 people (spike: 81 at 10, 117 at 15 for the worst browser).
 
 Team members in a call already hold a **presence data channel** to each other (the Team presence mesh, room `p_<team>`). Docs collab already rides on it instead of dialing (`collab-reuse-envelope.ts`). This work carries the call's offer, answer and ICE over that channel too. PHP keeps what only a server can do: the join, the roster, the room cap, the lobby, relay credentials, chat and host control. A pair with no presence link, or whose answer does not arrive in time, uses PHP exactly as today.
 
@@ -67,7 +67,7 @@ Limits of these numbers: one machine, loopback network, audio only, everyone in 
 
 - **Variant A (build):** offer, answer and ICE between two people who share a live presence link go over that link, end to end, in an `rtc-signal` envelope next to `collab-reuse`. Fallback to PHP per pair.
 - **A2, media state on the call channel (build, with A):** today every browser posts its mic/camera state as an HTTP chat message **each time a peer connects** (`onPeerConnected`), which also rings every other member. Instead, send that state to the new peer only, on the call's own data channel (`meet`, id 1). Own join and own toggles still post once over HTTP, so a client without A2 sees the same state.
-- **Variant S, a peer forwards signaling for people without a presence link (later, sketched):** for guests, members of another Team, and calls in a follower tab. Needs a server-attested certificate fingerprint on the roster so the forwarding peer cannot sit in the middle. Sketch in [plan.md](./plan.md#considered).
+- **Variant S, a peer forwards signaling for people without a presence link (later, sketched):** for guests, members of another Team, and calls in a follower tab. Needs a server-attested certificate fingerprint on the roster so the forwarding peer cannot sit in the middle. Sketch in [tasks.md](./tasks.md#later-variant-s-and-variant-m).
 - **Variant M, media on the presence connection (not now):** halves the connection count (28 → 14 at 15 people) but couples two lifecycles that are separate on purpose. Revisit after the real-phone measurements (#2466).
 
 ## Non-goals
@@ -131,7 +131,7 @@ Sent on the presence data channel (label `presence`), multiplexed like `collab-r
 2. **Answer wait.** After an offer leaves over the link, the sender waits 2.5 s (spike value; across 17 runs one pair fell back, and it connected) for the answer. No answer: it resends the offer and every ICE batch it sent so far over PHP, and the pair stays on PHP for the rest of the call.
 3. **An offer that arrives over PHP** switches that pair to PHP: the answer and later ICE go over PHP too.
 4. **The same offer twice** (link, then PHP after a late answer): the receiver resends the answer it already has and does not renegotiate.
-5. **A signal from a `from` that is not on this tab's Meet roster yet** (the sender joined after our last poll) waits up to 6 s; meanwhile this tab polls PHP at most once a second. Still unknown after 6 s: dropped. The sender's answer wait covers it.
+5. **A signal from a `from` that is not on this tab's Meet roster yet** (the sender joined after our last poll) waits up to 6 s. Waiting frames do not start polls of their own: they pull the next regular roster poll forward, at most once per poll cycle and never faster than once a second. Still unknown after 6 s: dropped. The sender's answer wait covers it. Bounds per link: at most 2 unknown senders and 16 frames wait at once; anything beyond that is dropped and logged. So a Team member who sends frames with made-up `from` ids cannot raise this tab's poll rate above its normal cadence, nor fill its memory.
 6. **Always PHP:** join, leave, `bye`, chat, control (mute, end, admit, knock), relay asks, the room roster.
 7. **Poll cadence.** A roster peer whose signaling runs over a link counts as linked for the Meet poll cadence (the existing `linkedElsewhere` hook), so the room does not poll at the dialing cadence while a link carries the dial. It falls back to the dialing cadence as soon as the pair is on PHP.
 
@@ -158,6 +158,7 @@ Sent on the presence data channel (label `presence`), multiplexed like `collab-r
 - Media stays end to end (DTLS-SRTP): the frame carries the same SDP, with the same certificate fingerprints, that PHP would carry. Nobody between the two browsers sees it.
 - Hardening, optional chunk: a server-attested certificate fingerprint on the roster (from variant S). With it, even a compromised presence link of user U cannot impersonate another user's media.
 - Rate: a receiver applies at most 100 frames per second per link; beyond that it drops and logs. A dial is about 4 to 8 frames.
+- Unknown senders: at most 2 waiting senders and 16 waiting frames per link, and waiting never adds polls beyond the regular cadence (fallback rule 5).
 
 ## Guests and non-Team members
 
@@ -169,6 +170,7 @@ Sent on the presence data channel (label `presence`), multiplexed like `collab-r
 
 - **Several tabs of one user.** Only the cross-window presence leader holds presence links (`presence-store.ts`, #695). The sender sends a frame to every open link of the receiver's user; only the tab whose Meet peer id is `to` applies it. In practice that is the leader tab.
 - **Call in a follower tab.** The follower has no links in its own registry, so it sends over PHP (rule 1). A frame **to** a call in a follower tab reaches the leader, which has no call with that `to`, and drops it; the sender falls back after the answer wait. Chunk D proxies `rtc-signal` frames between the leader and the follower over the existing `wgw.principal.tab` BroadcastChannel, so a follower call uses the link too.
+- **Security on the follower path.** The leader is not in the call and has no Meet roster, so it does not run the Meet checks. It forwards each frame together with the **server presence username of the link the frame arrived on**: the username `presence-rtc-session.ts` resolves from the presence roster, never a value from the frame. The follower runs receiver checks 1 to 5 against that username, exactly as the leader would for its own call, and drops a frame that arrives without one. The BroadcastChannel only reaches tabs of the same origin and the same signed-in browser profile, so no other account can inject on it.
 - **Two tabs of one user in the same call** (allowed: two browsers of one user are both live). `to` tells them apart.
 
 ## Relay
@@ -189,7 +191,7 @@ The cap of 12 is justified for joining and audio only. With many cameras on, the
 
 ## Later / out of scope
 
-- Variant S (forwarding through a linked peer, for guests, other Teams and the presence bootstrap) and variant M (media on the presence connection): see [plan.md](./plan.md#considered).
+- Variant S (forwarding through a linked peer, for guests, other Teams and the presence bootstrap) and variant M (media on the presence connection): see [tasks.md](./tasks.md#later-variant-s-and-variant-m).
 - Start a call from a document (Docs/Sheets), reusing the doc's collab links. Only an idea; not designed here.
 - Many cameras on: a relay-tree (cascade) spike runs separately (`spike-meet-cascade`); a "max cameras on" limit and sender CPU back-off are other options. Sender limits on real phones come from #2466. None of these is designed here.
 

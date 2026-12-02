@@ -76,7 +76,7 @@ None — every choice for this work is made. The Epic and Tasks are not filed ye
 - **id:** `chunk-a-link-signal`
 - **Skill:** workspace
 - **Inputs:** envelope style `path: packages/apps/src/lib/rtc/session/collab-reuse-envelope.ts:2`; registry send `path: packages/apps/src/lib/rtc/session/principal-link-registry.ts:100`; HTTP send `path: packages/apps/src/lib/rtc/session/peer-mesh.ts:282`; cadence hook `path: packages/apps/src/lib/rtc/session/poll-cadence.ts:50`
-- **Done when:** the shared piece is in `src/lib/rtc` (spec, Shared piece): the `rtc-signal` envelope with `channel`, the sender rules (spec, Fallback rules 1 to 4 and 7), the receiver checks (spec, Security model 1 to 5), in-order apply per sender, the 32 KB and 100 frames per second limits, and the PHP fallback are in; the spike's signaling-client wrapper is replaced by a real port on `RtcPeerMesh` (without crossing its 800-line ceiling); `createRtcSession` takes `peerLinks: { admit }`; Meet declares it with its lobby gate and no other Meet code knows about envelopes; behind no flag.
+- **Done when:** the shared piece is in `src/lib/rtc` (spec, Shared piece): the `rtc-signal` envelope with `channel`, the sender rules (spec, Fallback rules 1 to 4 and 7), the receiver checks (spec, Security model 1 to 5), in-order apply per sender, the 32 KB and 100 frames per second limits, the waiting bounds (2 unknown senders and 16 frames per link, no extra polls beyond the regular cadence), and the PHP fallback are in; the spike's signaling-client wrapper is replaced by a real port on `RtcPeerMesh` (without crossing its 800-line ceiling); `createRtcSession` takes `peerLinks: { admit }`; Meet declares it with its lobby gate and no other Meet code knows about envelopes; behind no flag.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/peer-link-signal.test.ts src/lib/rtc/session/peer-link-signal-envelope.test.ts src/lib/rtc/session/principal-link-registry.test.ts src/presence-core/src/presence-rtc-session.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts`
 - **Parallel with:** B
 
@@ -103,7 +103,7 @@ None — every choice for this work is made. The Epic and Tasks are not filed ye
 - **id:** `chunk-d-follower-proxy`
 - **Skill:** workspace
 - **Inputs:** leader-only presence `path: packages/apps/src/presence-core/src/presence-store.ts:49`
-- **Done when:** the leader forwards `rtc-signal` frames for a peer id that a follower registered, and sends a follower's frames on its links, over the existing `wgw.principal.tab` BroadcastChannel; a follower that gets no leader reply within the answer wait uses PHP.
+- **Done when:** the leader forwards `rtc-signal` frames for a peer id that a follower registered, each with the server presence username of the link it arrived on (from the presence roster, never from the frame), and sends a follower's frames on its links, over the existing `wgw.principal.tab` BroadcastChannel; the follower runs receiver checks 1 to 5 against that username and drops a frame without one; a follower that gets no leader reply within the answer wait uses PHP.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/presence-core/src/follower-presence-session.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts -g "follower tab"`
 - **Parallel with:** C
 
@@ -121,7 +121,7 @@ None — every choice for this work is made. The Epic and Tasks are not filed ye
 ## Test plan
 
 - [ ] Unit (Vitest): envelope parse and limits; receiver checks one by one; in-order apply; answer-wait fallback with fake timers; duplicate offer; HTTP offer switches the pair; cadence counts a carried peer as linked.
-- [ ] Browser (Playwright, two and three accounts in one Team): call connects with zero `POST /rooms/{room}/events` of type offer/answer/ice; a guest in the same call connects over PHP; a link closed mid-dial falls back; an old-build peer (flag off) still connects.
+- [ ] Browser (Playwright, two and three accounts in one Team): call connects with zero `POST /rooms/{room}/events` of type offer/answer/ice; a guest in the same call connects over PHP; a link closed mid-dial falls back; a peer on an old build (which ignores the unknown envelope kind) still connects over PHP after the answer wait.
 - [ ] Measurement (harness, not PR CI): join-minute requests per member at 6, 10, 12, 15 people, 3 s and 8 s apart, before and after.
 
 ## Doc updates (only if user wants)

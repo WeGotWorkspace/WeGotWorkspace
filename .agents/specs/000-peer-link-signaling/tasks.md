@@ -7,7 +7,7 @@ Source plan: [plan.md](./plan.md)
 
 Do not record chunk completion here. The GitHub issue and the test or file that proves the claim are the record.
 
-`meet-core` below means `packages/apps/src/meet-core/src/`; `rtc-session` means `packages/apps/src/lib/rtc/session/`.
+`meet-core` below means `packages/apps/src/meet-core/src/`; `presence-core` means `packages/apps/src/presence-core/src/`; `rtc-session` means `packages/apps/src/lib/rtc/session/`.
 
 ## Order
 
@@ -20,7 +20,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 | id | task | owner / agent | skill | key paths | verify command |
 |----|------|---------------|-------|-----------|----------------|
-| `chunk-a-link-signal` | 1 | builder | workspace | `rtc-session/peer-link-signal-envelope.ts` (new), `rtc-session/peer-link-signal.ts` (new), `rtc-session/principal-link-registry.ts`, `rtc-session/peer-mesh.ts`, `rtc-session/peer-mesh-options.ts`, `rtc-session/mesh-sdp-exchange.ts`, `rtc-session/create-rtc-session.ts`, `meet-core/meet-rtc-session.ts`, `presence-core/presence-rtc-session.ts`, `presence-core/team-principal-links.ts`, `packages/apps/e2e/meet-peer-signal.spec.ts` (new) | `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/peer-link-signal.test.ts src/lib/rtc/session/peer-link-signal-envelope.test.ts src/lib/rtc/session/principal-link-registry.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts` |
+| `chunk-a-link-signal` | 1 | builder | workspace | `rtc-session/peer-link-signal-envelope.ts` (new), `rtc-session/peer-link-signal.ts` (new), `rtc-session/principal-link-registry.ts`, `rtc-session/peer-mesh.ts`, `rtc-session/peer-mesh-options.ts`, `rtc-session/mesh-sdp-exchange.ts`, `rtc-session/create-rtc-session.ts`, `meet-core/meet-rtc-session.ts`, `presence-core/presence-rtc-session.ts`, `presence-core/team-principal-links.ts`, `packages/apps/e2e/meet-peer-signal.spec.ts` (new) | `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/peer-link-signal.test.ts src/lib/rtc/session/peer-link-signal-envelope.test.ts src/lib/rtc/session/principal-link-registry.test.ts src/presence-core/src/presence-rtc-session.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts` |
 | `chunk-b-media-state-dc` | 2 | builder | workspace | `meet-core/use-meet-call-session.ts`, `meet-core/meet-rtc-session.ts`, `meet-core/use-meet-rtc.ts`, `meet-core/meet-data-chat.ts` | `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-data-chat.test.ts src/meet-core/src/meet-rtc-session.test.ts` |
 | `chunk-c-relay-wait` | 3 | builder | workspace | `rtc-session/ice-recovery.ts` | `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.test.ts src/lib/rtc/session/mesh-relay.flow.test.ts` |
 | `chunk-d-follower-proxy` | 4 | builder | workspace | `presence-core/follower-presence-session.ts`, `presence-core/presence-store.ts`, `rtc-session/peer-link-signal.ts` | `pnpm --dir packages/apps exec vitest run src/presence-core/src/follower-presence-session.test.ts` |
@@ -96,7 +96,8 @@ At 12 people joining 3 s apart on shared hosting, no member passes 60 requests i
 - [ ] Offer, answer and ICE between two people with an open presence link travel in a versioned `rtc-signal` envelope (with `channel: "meet"`) on that link (no `POST /rooms/{room}/events` for them).
 - [ ] The receiver applies a frame only if: the room and `to` match its call; `from` is on its Meet roster; the roster `user` of `from` equals the presence roster `user` of the link; `from` is not knocking and this tab is admitted; type is offer, answer or ice; the envelope is at most 32 KB.
 - [ ] Frames from one sender apply in order (ICE never before its offer).
-- [ ] A frame from a sender not yet on the roster waits up to 6 s with at most one roster poll per second, then is dropped.
+- [ ] A frame from a sender not yet on the roster waits up to 6 s, then is dropped. Waiting frames pull the next regular roster poll forward (at most once per poll cycle, never faster than once a second) and add no polls of their own. At most 2 unknown senders and 16 frames wait per link; beyond that they are dropped and logged.
+- [ ] A receiver applies at most 100 frames per second per link; beyond that it drops and logs.
 - [ ] No answer within 2.5 s: offer and ICE are resent over PHP and the pair stays on PHP. An offer received over PHP switches the pair to PHP. A repeated identical offer gets the existing answer, no renegotiation.
 - [ ] Pairs without a link (guests, other Teams, follower tab) signal over PHP exactly as today.
 - [ ] A peer carried over a link counts as linked for the Meet poll cadence.
@@ -174,7 +175,8 @@ Changing relay rate limits or the relay policy (which side asks).
 ## Acceptance criteria
 
 - [ ] A follower window registers its Meet peer id with the presence leader over the existing `wgw.principal.tab` BroadcastChannel.
-- [ ] The leader forwards `rtc-signal` frames for that peer id to the follower, and sends the follower's frames on its own links.
+- [ ] The leader forwards `rtc-signal` frames for that peer id to the follower, each with the server presence username of the link the frame arrived on (from the presence roster, never from the frame), and sends the follower's frames on its own links.
+- [ ] The follower runs the receiver checks against that username and drops a frame that arrives without one. The leader runs no Meet checks.
 - [ ] A follower that gets no leader reply within the answer wait uses PHP for that pair.
 - [ ] Leader handoff during a call: pairs fall back to PHP, no audio loss on established connections.
 
