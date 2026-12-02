@@ -307,6 +307,24 @@
 }
 
 /*
+ * The main bar over the page (not the selection or image bar, which float over the text and
+ * keep their frost): bare buttons, no wash, shadow or line. Text scrolling up under it fades
+ * out instead.
+ */
+.docs-workspace__editor .text-editor > .text-editor-format-bar,
+.docs-workspace__editor .text-editor--view-source .text-editor__formatted .text-editor-format-bar {
+  border-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill,
+.docs-workspace__editor .text-editor--view-source .text-editor__formatted .text-editor-sheet--fill {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1rem);
+}
+
+/*
  * Canvas scrollport (Notes: `.workspace-detail-pane__scroll`). Sheet grows;
  * overflow-y lives here — not on `.paper-sheet`.
  */
@@ -382,6 +400,8 @@
     .text-editor-sheet--fill:not(.text-editor-sheet--paginated)
     .text-editor-sheet__surface {
     padding-block: 2.5rem;
+    /* With the canvas pad (1.5rem) the text starts 170px down, clear of the floating bar. */
+    padding-block-start: 9.125rem;
   }
 }
 
@@ -546,25 +566,62 @@
 
   .docs-workspace__editor .text-editor:not(.text-editor--view-source) > .text-editor-format-bar {
     @apply floating-toolbar absolute;
-    top: 0.875rem;
+    top: 1.5rem;
     left: 50%;
     translate: -50% 0;
     width: max-content;
     max-width: calc(100% - 2rem);
   }
 
+  /* The pill is bare too: the text fades out behind its buttons (pill: 24px + ~52px tall). */
+  .docs-workspace__editor .text-editor:not(.text-editor--view-source) > .text-editor-format-bar {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill {
+    mask-image: linear-gradient(to bottom, transparent 1.625rem, #000 11.625rem);
+  }
+
   /* Clear the pill (40px controls + pads) plus the usual desk gap. */
   .docs-workspace {
-    --docs-sheet-canvas-padding-block-start: 5.125rem;
+    --docs-sheet-canvas-padding-block-start: 7.75rem;
+  }
+
+  /*
+   * The bar floats over the selected text instead (per-device setting): there is no pill at
+   * the top, so the sheet and the text sit higher again (not all the way up) and nothing fades.
+   */
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source):not(:has(> .text-editor-format-bar))
+    .text-editor-sheet--fill {
+    --docs-sheet-canvas-padding-block-start: 3rem;
+    --paper-sheet-min-height: calc(
+      100% - var(--docs-sheet-canvas-padding-block-start) -
+        var(--docs-sheet-canvas-padding-block-end)
+    );
+    mask-image: none;
+  }
+
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source):not(:has(> .text-editor-format-bar))
+    .text-editor-sheet--fill:not(.text-editor-sheet--paginated)
+    .text-editor-sheet__surface {
+    padding-block-start: 3rem;
   }
 }
 
-/* Transparent like the other bar buttons (the frost shows through); wash on hover/open. */
-.docs-workspace__editor .text-editor-format-bar__heading-trigger {
-  border-radius: 0.5rem;
+/* The alignment dropdown, like the other bar buttons, has no wash at rest when it is set to
+   something other than the default: the accent glyph says it. Hover keeps the chip wash. */
+.docs-workspace__editor .format-bar-menu-button {
+  --button-outline-active-background: transparent;
+  --button-outline-active-hover-background: var(--docs-chip-bg);
 }
 
-.docs-workspace__editor .text-editor-format-bar__heading-trigger[data-state="open"] {
+/* Wash while a dropdown is open (the other states come from the shared button). */
+.docs-workspace__editor .format-bar-menu-button[data-state="open"] {
   background-color: var(--docs-chip-bg);
 }
 
@@ -587,9 +644,7 @@
   @apply floating-toolbar-separator;
 }
 
-.docs-workspace__editor
-  .text-editor-format-bar[data-size="lg"]
-  .text-editor-format-bar__heading-trigger {
+.docs-workspace__editor .text-editor-format-bar[data-size="lg"] .format-bar-menu-button {
   font-size: 0.875rem;
 }
 
