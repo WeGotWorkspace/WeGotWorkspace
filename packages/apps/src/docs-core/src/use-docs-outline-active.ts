@@ -10,7 +10,7 @@ const PIN_SETTLE_MS = 800;
 const PIN_RELEASE_PX = 60;
 
 /** The scrollport the document sits in (Docs: the sheet's fill), else the page itself. */
-function scrollportOf(editor: Editor): HTMLElement {
+export function docsScrollportOf(editor: Editor): HTMLElement {
   const dom = editor.view.dom as HTMLElement;
   return (
     dom.closest<HTMLElement>(".text-editor-sheet--fill") ??
@@ -23,7 +23,7 @@ function scrollportOf(editor: Editor): HTMLElement {
 export function activeHeadingIndex(editor: Editor): number | null {
   const headings = Array.from(editor.view.dom.querySelectorAll<HTMLElement>(HEADING_SELECTOR));
   if (headings.length === 0) return null;
-  const port = scrollportOf(editor);
+  const port = docsScrollportOf(editor);
   const portRect = port.getBoundingClientRect();
   const atBottom =
     port.scrollTop + port.clientHeight >= port.scrollHeight - 2 && port.scrollTop > 0;
@@ -50,7 +50,7 @@ export function useDocsOutlineActive(editor: Editor | null, headingCount: number
     if (!editor || editor.isDestroyed) return;
     const pinned = pin.current;
     if (pinned) {
-      const port = scrollportOf(editor);
+      const port = docsScrollportOf(editor);
       if (Date.now() < pinned.until) {
         pinned.scrollTop = port.scrollTop;
         setActiveIndex(pinned.index);
@@ -78,7 +78,7 @@ export function useDocsOutlineActive(editor: Editor | null, headingCount: number
         measure();
       });
     };
-    const port = scrollportOf(editor);
+    const port = docsScrollportOf(editor);
     const scrollTarget: HTMLElement | Window =
       port === document.documentElement || port === document.scrollingElement ? window : port;
     scrollTarget.addEventListener("scroll", schedule, { passive: true });
@@ -96,7 +96,7 @@ export function useDocsOutlineActive(editor: Editor | null, headingCount: number
   /** A row was chosen: light it now, and keep it while the page scrolls there. */
   const pinIndex = useCallback(
     (index: number) => {
-      const port = editor && !editor.isDestroyed ? scrollportOf(editor) : null;
+      const port = editor && !editor.isDestroyed ? docsScrollportOf(editor) : null;
       pin.current = {
         index,
         until: Date.now() + PIN_SETTLE_MS,

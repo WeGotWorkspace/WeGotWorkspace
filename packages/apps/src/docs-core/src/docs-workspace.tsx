@@ -25,6 +25,7 @@ import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { DocsWorkspaceModals } from "@/docs-core/src/docs-workspace-modals";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { useDocsController } from "@/docs-core/src/use-docs-controller";
@@ -152,6 +153,7 @@ function DocsWorkspaceShell({
     editor,
     outline.length,
   );
+  useDocsScrollMemory(editor, fileKey === "mock" ? null : fileKey);
 
   const handleOutlineSelect = useCallback(
     (index: number) => {

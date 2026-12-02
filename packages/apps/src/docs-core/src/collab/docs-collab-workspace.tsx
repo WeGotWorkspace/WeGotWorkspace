@@ -16,6 +16,7 @@ import { useDocsFonts } from "@/lib/use-docs-fonts";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
 import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
@@ -555,6 +556,7 @@ function DocsCollabWorkspaceInner({
     editor,
     outline.length,
   );
+  useDocsScrollMemory(editor, resolvedDocApiPath);
 
   const handleOutlineSelect = useCallback(
     (index: number) => {
