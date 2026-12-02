@@ -9,7 +9,12 @@
    * Heading sizes are unitless multipliers of this token (Docs + Notes).
    */
   --text-editor-prose-font-size: clamp(15px, 0.875rem + 0.35vw, 16px);
-  --text-editor-prose-line-height: 1.7;
+  --text-editor-prose-line-height: 1.6;
+  /* The reading rhythm (Docs and Notes); a dense host (chat) overrides these. */
+  --text-editor-prose-block-gap: 1em;
+  --text-editor-prose-list-gap: 0.4em;
+  --text-editor-prose-body-ink: color-mix(in oklab, var(--foreground) 84%, transparent);
+  --text-editor-prose-heading-ink: var(--foreground);
   /* Unitless multipliers × `--text-editor-prose-font-size` for heading scale. */
   --text-editor-prose-heading-h1-size: 2.1;
   --text-editor-prose-heading-h2-size: 1.6;
@@ -271,9 +276,14 @@
   --highlight-amber: oklch(0.94 0.13 86);
   --highlight-amber-active: oklch(0.86 0.17 78);
   font-family: var(--font-sans);
-  color: var(--foreground);
+  /* Body text a touch quieter than the headings, so the structure of a document reads at a glance. */
+  color: var(--text-editor-prose-body-ink);
   font-size: var(--text-editor-prose-font-size);
   line-height: var(--text-editor-prose-line-height);
+}
+
+.text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text-editor-prose-heading-ink);
 }
 
 .text-editor-prose :is(strong, b) {
@@ -339,13 +349,37 @@
 }
 
 .text-editor-prose p {
-  margin: 0.6rem 0;
+  margin: var(--text-editor-prose-block-gap) 0;
 }
 
+/* A heading's own bottom margin sets the gap to what follows it (else the next block's top
+   margin would win and the heading would drift from its text). */
+.text-editor-prose :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote, pre) {
+  margin-top: 0;
+}
+
+/*
+ * Lists, as in modern editors: markers hang outside the text in a 1.5em indent (each nested
+ * level steps in the same amount), the marker is a quieter tone than the words, and bullets
+ * change shape per level (disc, circle, square). Task lists keep their own layout.
+ */
 .text-editor-prose ul,
 .text-editor-prose ol {
-  padding-left: 1.4rem;
-  margin: 0.6rem 0;
+  padding-left: 1.5em;
+  margin: var(--text-editor-prose-block-gap) 0;
+}
+
+.text-editor-prose :is(ul, ol):not([data-type="taskList"]) > li::marker {
+  color: color-mix(in oklab, currentColor 55%, transparent);
+}
+
+.text-editor-prose ol:not([data-type="taskList"]) > li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inside a list the items sit closer than paragraphs do. */
+.text-editor-prose li > :is(p, ul, ol) {
+  margin-block: var(--text-editor-prose-list-gap);
 }
 
 .text-editor-prose ul {
@@ -354,6 +388,17 @@
 
 .text-editor-prose ol {
   list-style: decimal;
+}
+
+.text-editor-prose ul:not([data-type="taskList"]) ul:not([data-type="taskList"]) {
+  list-style-type: circle;
+}
+
+.text-editor-prose
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"]) {
+  list-style-type: square;
 }
 
 .text-editor-prose blockquote {

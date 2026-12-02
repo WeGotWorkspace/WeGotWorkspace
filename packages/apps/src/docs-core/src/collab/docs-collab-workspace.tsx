@@ -14,6 +14,7 @@ import { DocsOpening } from "@/docs-core/src/docs-opening";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
+import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
@@ -291,7 +292,6 @@ function DocsCollabWorkspaceInner({
   const [sourceClosedDialogOpen, setSourceClosedDialogOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [markdown, setMarkdown] = useState("");
-  const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
   const resolvedDocumentTitle = documentTitle?.trim() || defaultTitleFromRoom(urls?.room);
   const editorFormat = docsEditorFormatFromFileName(resolvedDocumentTitle);
   const formatBarConfig = useDocsFormatBarConfig(
@@ -548,12 +548,17 @@ function DocsCollabWorkspaceInner({
     [editorFormat, registerMarkdownGetter],
   );
 
+  const { activeIndex: activeOutlineIndex, pinIndex: pinOutlineIndex } = useDocsOutlineActive(
+    editor,
+    outline.length,
+  );
+
   const handleOutlineSelect = useCallback(
     (index: number) => {
-      setActiveOutlineIndex(index);
+      pinOutlineIndex(index);
       if (editor) focusOutlineHeading(editor, index);
     },
-    [editor],
+    [editor, pinOutlineIndex],
   );
 
   const wordCount = useMemo(() => countWords(markdown), [markdown]);
