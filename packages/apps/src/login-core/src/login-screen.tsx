@@ -133,7 +133,7 @@ export function LoginScreen({
             </p>
           ) : null}
           <input type="hidden" name="return" value={resolvedReturnPath} />
-          <FieldLabelRow htmlFor="username" label="Username">
+          <FieldLabelRow htmlFor="username" label="Username or email">
             <Input
               id="username"
               name="username"
