@@ -791,6 +791,7 @@
 
 .docs-workspace__editor[data-heading-font="serif"] {
   --text-editor-prose-heading-font: var(--font-serif);
+  --text-editor-prose-heading-scale: 1.1;
 }
 
 .docs-workspace__editor[data-heading-font="serif"] .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
