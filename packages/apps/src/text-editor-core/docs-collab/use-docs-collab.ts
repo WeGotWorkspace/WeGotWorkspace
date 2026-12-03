@@ -13,6 +13,7 @@ import { useDocsCollabReconnect } from "./use-docs-collab-reconnect";
 import { useDocsCollabSave } from "./use-docs-collab-save";
 import { useDocsCollabSessionRefs } from "./use-docs-collab-session-refs";
 import { useDocsCollabTabSync } from "./use-docs-collab-tab-sync";
+import { useDocsCollabVersions } from "./use-docs-collab-versions";
 import { docsCollabRoomKey } from "@/lib/collab/docs-collab-persistence";
 import { holdCrossTabLock } from "@/lib/offline/core/cross-tab-lock";
 import { collabUploadLockName } from "@/lib/collab/docs-collab-pending-registry";
@@ -187,6 +188,16 @@ export function useDocsCollab({
     [joinHook.mergeServerState, refs],
   );
 
+  const versions = useDocsCollabVersions({
+    refs,
+    room,
+    urls,
+    session,
+    username,
+    saveNow,
+    rereadServer,
+  });
+
   return {
     session,
     joined,
@@ -211,5 +222,7 @@ export function useDocsCollab({
     scheduleSave,
     registerMarkdownGetter,
     onMarkdownChange,
+    /** Version history (Epic #2399): restore and restore notices, as functions and data. */
+    versions,
   };
 }

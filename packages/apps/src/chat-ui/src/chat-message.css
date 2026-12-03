@@ -141,6 +141,8 @@
   overflow-wrap: anywhere;
   /* The suite body size (as Docs and Notes); a chat line sits a little tighter. */
   --text-editor-prose-line-height: 1.55;
+  --text-editor-prose-block-gap: 0.6rem;
+  --text-editor-prose-body-ink: var(--foreground);
 }
 
 /* A chat message is short: its paragraphs and lists sit close, tighter than the

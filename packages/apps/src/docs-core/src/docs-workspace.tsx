@@ -24,6 +24,8 @@ import { DocsMainPane } from "@/docs-core/src/docs-main-pane";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
 import type { TextEditorPageSetup } from "@/lib/page-format";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
+import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { DocsWorkspaceModals } from "@/docs-core/src/docs-workspace-modals";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { useDocsController } from "@/docs-core/src/use-docs-controller";
@@ -138,7 +140,6 @@ function DocsWorkspaceShell({
 }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [viewSource, setViewSource] = useState(false);
-  const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
   // Page setup is per document; the "mock" key is a preview without a file.
   const pageSetup = useDocsPageSetup(fileKey === "mock" ? null : fileKey);
 
@@ -148,12 +149,18 @@ function DocsWorkspaceShell({
 
   const outline = useMemo(() => parseMarkdownOutline(controller.content), [controller.content]);
 
+  const { activeIndex: activeOutlineIndex, pinIndex: pinOutlineIndex } = useDocsOutlineActive(
+    editor,
+    outline.length,
+  );
+  useDocsScrollMemory(editor, fileKey === "mock" ? null : fileKey);
+
   const handleOutlineSelect = useCallback(
     (index: number) => {
-      setActiveOutlineIndex(index);
+      pinOutlineIndex(index);
       if (editor) focusOutlineHeading(editor, index);
     },
-    [editor],
+    [editor, pinOutlineIndex],
   );
 
   return (

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, type RenderResult } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, type RenderResult } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatDocLastEdited } from "@/docs-core/src/docs-last-edited";
@@ -111,7 +111,7 @@ describe("Docs detail footer via WorkspaceDetailFooter + last-edited tag", () =>
 });
 
 describe("DocsStatsTags pages and menu", () => {
-  it("shows the page count before the count, only when there is one", () => {
+  it("offers pages as a third, selectable count only when there is a page count", () => {
     const props = {
       wordCount: 5,
       characterCount: 20,
@@ -120,15 +120,25 @@ describe("DocsStatsTags pages and menu", () => {
       statsPagesLabel: (n: number) => (n === 1 ? "1 page" : `${n} pages`),
     };
     const { container, rerender } = renderFooter(<DocsStatsTags {...props} pageCount={3} />);
-    const tags = container.querySelectorAll("[class*='docs-workspace__stats-footer-tag--']");
-    expect(tags[0]!.className).toContain("--pages");
-    expect(screen.getByText("3 pages")).toBeTruthy();
+    // Not a tag of its own any more.
+    expect(container.querySelector("[class*='--pages']")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("docs-stat"), { button: 0, ctrlKey: false });
+    const rows = screen.getAllByRole("menuitem");
+    expect(rows.map((row) => row.textContent)).toEqual(["5 words", "20 characters", "3 pages"]);
 
+    // Choosing it shows the pages in the footer, and the choice outlives the paper.
+    fireEvent.click(rows[2]!);
+    expect(screen.getByTestId("docs-stat").textContent).toBe("3 pages");
     rerender(
       <TooltipProvider delayDuration={0}>
         <DocsStatsTags {...props} pageCount={null} />
       </TooltipProvider>,
     );
-    expect(screen.queryByText("3 pages")).toBeNull();
+    expect(screen.getByTestId("docs-stat").textContent).toBe("5 words");
+    fireEvent.pointerDown(screen.getByTestId("docs-stat"), { button: 0, ctrlKey: false });
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+      "5 words",
+      "20 characters",
+    ]);
   });
 });

@@ -44,6 +44,9 @@
   @apply min-w-0 py-1.5;
   /* One line at the control height (with the row padding). */
   --text-editor-prose-line-height: 1.5;
+  /* A message you type is not a document: full ink, paragraphs close together. */
+  --text-editor-prose-body-ink: var(--foreground);
+  --text-editor-prose-block-gap: 0.6rem;
 }
 
 /* A slim thumb with no track, set in from the card's edges; it only shows while

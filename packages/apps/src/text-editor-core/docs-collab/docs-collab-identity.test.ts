@@ -175,6 +175,7 @@ describe("docs collab identity database", () => {
         undefined,
         null,
         null,
+        {},
       );
     } finally {
       migrate.mockRestore();

@@ -12,23 +12,22 @@ import { DocsFilePreview } from "@/docs-core/src/docs-file-preview";
 import { DocsHeaderActions } from "@/docs-core/src/docs-header-actions";
 import { DocsOpening } from "@/docs-core/src/docs-opening";
 import { useDocsPageSetup } from "@/lib/use-docs-page-setup";
+import { useDocsFonts } from "@/lib/use-docs-fonts";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { DocsOutlineSidebar } from "@/docs-core/src/docs-outline-sidebar";
+import { useDocsOutlineActive } from "@/docs-core/src/use-docs-outline-active";
+import { useDocsScrollMemory } from "@/docs-core/src/use-docs-scroll-memory";
 import { focusOutlineHeading, parseMarkdownOutline } from "@/docs-core/src/docs-outline";
 import { DocsFooterTags } from "@/docs-core/src/docs-footer-tags";
 import { useDocsPageCount } from "@/docs-core/src/use-docs-page-count";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import { cn } from "@/lib/utils";
-import { useAppToast } from "@/hooks/use-app-toast";
+import { useDocsStatusToasts } from "@/docs-core/src/collab/use-docs-status-toasts";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSyncRetryNotice } from "@/notice-bar/src/use-sync-retry-notice";
 import type { DriveAPIOperations } from "@/lib/files/drive-types";
-import {
-  isSaveFailureDocStatus,
-  isToastDocStatus,
-  isTransientDocStatus,
-} from "@/text-editor-core/docs-collab/docs-collab-status";
+import { isToastDocStatus } from "@/text-editor-core/docs-collab/docs-collab-status";
 import {
   shouldAutoOpenCommentsForDraft,
   shouldAutoOpenCommentsForThreads,
@@ -291,16 +290,17 @@ function DocsCollabWorkspaceInner({
   const [sourceClosedDialogOpen, setSourceClosedDialogOpen] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [markdown, setMarkdown] = useState("");
-  const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
   const resolvedDocumentTitle = documentTitle?.trim() || defaultTitleFromRoom(urls?.room);
   const editorFormat = docsEditorFormatFromFileName(resolvedDocumentTitle);
+  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const formatBarConfig = useDocsFormatBarConfig(
     formatBarMode === "hidden",
     editorFormat === "text",
+    resolvedDocApiPath,
   );
+  const docFonts = useDocsFonts(resolvedDocApiPath);
   const showMarkdownOutline = resolvedDocumentTitle.toLowerCase().endsWith(".md");
   const imageInsertEnabled = permissions.editable && editorFormat !== "text";
-  const resolvedDocApiPath = docApiPath ?? (urls?.room ? `/${urls.room}` : null);
   const pageSetup = useDocsPageSetup(resolvedDocApiPath);
   const pageCount = useDocsPageCount(editor, pageSetup.pageSetup.format !== "none");
   const download = useDocsDownload(
@@ -318,7 +318,6 @@ function DocsCollabWorkspaceInner({
     insertErrorMessage: labels.insertImageError,
   });
   const { online } = useConnectivity();
-  const { showSuccess, showError } = useAppToast();
   const commentsLayout = useDocsCommentsLayout();
   const useCommentsDrawer = commentsLayout === "drawer";
   const showPendingSyncIndicator = pendingSync && (!online || failedSync);
@@ -332,22 +331,7 @@ function DocsCollabWorkspaceInner({
     unreachableCount: warningPeers.length,
   });
 
-  const toastedDocStatusRef = useRef<string>("");
-  useEffect(() => {
-    if (!docStatus || !isToastDocStatus(docStatus)) {
-      toastedDocStatusRef.current = "";
-      return;
-    }
-    if (toastedDocStatusRef.current === docStatus) return;
-    toastedDocStatusRef.current = docStatus;
-    if (isTransientDocStatus(docStatus)) {
-      showSuccess(docStatus);
-      return;
-    }
-    if (isSaveFailureDocStatus(docStatus)) {
-      showError(docStatus);
-    }
-  }, [docStatus, showError, showSuccess]);
+  useDocsStatusToasts(docStatus);
 
   const comments = useDocsComments({
     ydoc: collabSession?.ydoc ?? null,
@@ -548,12 +532,18 @@ function DocsCollabWorkspaceInner({
     [editorFormat, registerMarkdownGetter],
   );
 
+  const { activeIndex: activeOutlineIndex, pinIndex: pinOutlineIndex } = useDocsOutlineActive(
+    editor,
+    outline.length,
+  );
+  useDocsScrollMemory(editor, resolvedDocApiPath);
+
   const handleOutlineSelect = useCallback(
     (index: number) => {
-      setActiveOutlineIndex(index);
+      pinOutlineIndex(index);
       if (editor) focusOutlineHeading(editor, index);
     },
-    [editor],
+    [editor, pinOutlineIndex],
   );
 
   const wordCount = useMemo(() => countWords(markdown), [markdown]);
@@ -681,7 +671,12 @@ function DocsCollabWorkspaceInner({
             />
           }
           main={
-            <div className="docs-workspace__editor">
+            <div
+              className="docs-workspace__editor"
+              data-heading-font={docFonts.fonts.headings}
+              data-body-font={docFonts.fonts.body}
+              data-body-leading={docFonts.fonts.bodyLineHeight}
+            >
               {collabSession && snapshotPreview ? (
                 <DocsFilePreview fileName={resolvedDocumentTitle} content={snapshotPreview} />
               ) : collabSession && !awaitingContent ? (
