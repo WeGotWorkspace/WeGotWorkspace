@@ -18,6 +18,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `chunk-e-revocation` | builder | api, security | `packages/api/app/Services/Federation/Revocation/` (new), `packages/api/app/Services/Auth/UserSessionRevoker.php`, `packages/api/app/Services/Auth/RefreshTokenRepository.php`, `packages/api/app/Dav/Auth/`, `packages/api/routes/console.php` (outbox retry), `packages/api/database/migrations/wgw/` (outbox, logout `jti`), `packages/api/tests/Feature/Federation/` | `cd packages/api && composer done-gate`; two-instance browser e2e |
 | `chunk-f-host-admin-ui` | builder | apps-ui, accessibility, storybook | `packages/apps/src/` Admin pane "Other workspaces" (new), stories | `pnpm --dir packages/apps exec vitest run`; Storybook smoke. Waits for the product lead's local look. |
 | `chunk-g-sign-in-ui` | builder | apps-ui, accessibility, storybook | `packages/apps/src/` sign-in page, invitation page, consent screen, account "Other workspaces", Admin switch, stories | `pnpm --dir packages/apps exec vitest run`; Storybook smoke. Waits for the product lead's local look. |
+| `chunk-n-nextcloud` | builder | testing, security, api | local Nextcloud fixture (Docker), `packages/api/tests/Feature/Federation/` notes, manual registration endpoints from B and C | two-direction browser walk-through; limits table in the PR |
 | `chunk-v-verify` | verifier | testing, security | none (read-only) | verifier `PASS` or `PASS_WITH_NITS`; two-instance e2e; [done-checklist](../../skills/developer/done-checklist.md) |
 
 ## Parallel map
@@ -26,6 +27,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 - After A and C: `chunk-d-federated-sign-in`.
 - After D (and B): `chunk-e-revocation`.
 - After C: `chunk-f-host-admin-ui`. After B and D: `chunk-g-sign-in-ui`. F and G can run together.
+- After B and D: `chunk-n-nextcloud`, beside E, F and G.
 - Last: `chunk-v-verify`.
 
 ## Notes

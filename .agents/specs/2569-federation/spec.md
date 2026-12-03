@@ -1,4 +1,4 @@
-Source: #2569 (body-hash: 600c6ecf)
+Source: #2569 (body-hash: b779966a)
 Goal: WeGotWorkspace/Product#171
 
 # Sign in to another workspace with your own workspace account (federation)
@@ -26,7 +26,25 @@ Words used below:
 - Sign-in through an organization's identity provider as a product (Product#16, Epic #1588). Only the shared relying-party layer is built here. No admin screen for an outside provider, no mapping of its users.
 - SAML, SCIM, and syncing roles or groups from the home.
 - Changing how DAV clients sign in. They keep app passwords.
+- Private extensions of OIDC. Only standard features are used (see Standards and Nextcloud interoperability).
 - Linking, merging or matching accounts across workspaces in any way, including by email.
+
+## Standards and Nextcloud interoperability
+
+Both sides stay on the standard: OIDC Core, Discovery, PKCE (RFC 7636), RFC 9207 `iss` parameter, Back-Channel Logout 1.0, and standard claims (`sub`, `name`, `preferred_username`, `sid`). No private claims, endpoints or parameters. Reason: the foundation and federation must work with Nextcloud in both directions. Facts checked against current docs on 2026-12-03:
+
+- Nextcloud as OIDC client: the official `user_oidc` app logs people in through an external provider, reads the provider's discovery document, supports PKCE, and supports single logout and back-channel logout. Its client registration is manual (client id and secret entered by the Nextcloud admin). Source: the Nextcloud admin manual page on OpenID Connect and the `user_oidc` README (https://docs.nextcloud.com/server/stable/admin_manual/configuration_user/user_auth_oidc.html, https://github.com/nextcloud/user_oidc). Sources disagree on whether PKCE is on by default, so tests set it explicitly.
+- Nextcloud as OIDC provider: the community "OIDC Identity Provider" app (maintained as H2CK/oidc) offers authorization code flow with PKCE, public and confidential clients, discovery, RP-initiated logout, and optional dynamic client registration that is off by default. Nextcloud's own manual points to this app. Source: https://github.com/H2CK/oidc and the manual page above.
+- Not verified, and therefore tested in chunk N instead of assumed: which claims each side sends by default (`preferred_username`, `sid`), whether the provider app issues refresh tokens and sends back-channel logout notices, and the exact `user_oidc` PKCE default.
+
+What this changes in the design:
+
+- Two ways to register a client at a home. Between two WeGotWorkspace instances the host's client metadata document is used (no admin step at the home). For any other relying party, including Nextcloud's `user_oidc`, the home admin registers the client by hand: name, redirect URI(s), a generated `client_id`, and for confidential clients a generated secret (stored hashed). The token endpoint then accepts `none` (metadata clients and public clients with PKCE), `client_secret_basic` and `client_secret_post`. Discovery advertises exactly these.
+- Two ways to register at a partner. A partner row has `registration`: `metadata_document` (the default between workspaces) or `manual` (the host admin pastes the `client_id` and secret that the other provider issued; the secret is encrypted at rest). The host's relying-party layer sends the secret by `client_secret_basic` for such partners and still sends PKCE.
+- The partner is any standard OIDC provider that issues a stable `sub` and a `preferred_username`; a home does not have to be a WeGotWorkspace instance. Everything that is workspace-specific (pairwise `sub`, metadata clients) is on our home side only.
+- The id-token and the logout token carry `sid`, and the home discovery advertises `backchannel_logout_supported` and `backchannel_logout_session_supported`, so a Nextcloud relying party can match a logout notice to a session. The host's logout receiver accepts a notice with `sid` or `sub` (either identifies its identity).
+- The home publishes `end_session_endpoint` (RP-initiated logout) so Nextcloud's single logout does not fail; it ends the home session only.
+- Out of scope: Nextcloud's Federated Cloud ID and Open Cloud Mesh sharing between servers.
 
 ## Affected packages
 

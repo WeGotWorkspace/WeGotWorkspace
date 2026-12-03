@@ -4,7 +4,7 @@ Derived from [spec.md](./spec.md). Chunk layout for parallel or sequential imple
 
 ## Goal
 
-Federated sign-in between two workspaces over OIDC, built on one shared relying-party layer that Product#16 (Epic #1588) reuses later. Delivered as seven chunks: three independent non-UI foundations (A, B, C), two non-UI chunks on top (D, E), two UI chunks that wait for the product lead's look (F, G), and a final two-instance verify (V).
+Federated sign-in between two workspaces over OIDC, built on one shared relying-party layer that Product#16 (Epic #1588) reuses later. Delivered as eight chunks: three independent non-UI foundations (A, B, C), two non-UI chunks on top (D, E), two UI chunks that wait for the product lead's look (F, G), a Nextcloud interoperability check (N) and a final two-instance verify (V). Everything stays on standard OIDC so Nextcloud works as home and as host.
 
 ## Budget
 
@@ -35,12 +35,13 @@ Draws from the auth and Admin budget in `packages/api` plus two small panes in `
 - Pending wgw migrations run for the artisan command, the ZIP updater and the installer. `path: packages/api/app/Services/Installer/WgwSchemaMigrator.php`
 - Product#16 and Epic #1588 are open and not specced; #1588's AC need "authorization code + PKCE" and a mapping to a local user, which this foundation serves. [Epic #1588](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1588)
 - Epic #2508 (email sign-in) is merged except its UI PR; its spec fixes "a federated identity does not occupy a local email slot". `path: .agents/specs/2508-email-login/spec.md`
+- Nextcloud has a login-side app (`user_oidc`: discovery, PKCE, single and back-channel logout, manual client registration) and a community provider app (authorization code with PKCE, public and confidential clients, optional dynamic registration). [Nextcloud admin manual](https://docs.nextcloud.com/server/stable/admin_manual/configuration_user/user_auth_oidc.html), [provider app](https://github.com/H2CK/oidc)
 - Second sign-in step (#152) is shipped and keyed on the username. `path: packages/api/app/Services/Auth/Mfa/MfaSignIn.php`
 - Every other path that kills sessions calls `revokeAll`; the per-request enabled check covers a disabled user. `path: packages/api/app/Services/Auth/Mfa/UserMfaService.php:106`
 
 ## Considered
 
-Considered: Laravel Passport as the home's identity provider — rejected, it is scoped to MCP clients with opaque tokens and no id-token or discovery for people. Considered: a third-party OIDC client library (`league/oauth2-client`, `jumbojett/openid-connect-php`) — rejected, a new dependency in the ZIP build for a surface where the checks (fetcher, key cache, replay) are ours anyway; `lcobucci/jwt` already validates. Considered: matching an invitation by email — rejected, it would make email an identity and invite capture trivial (rename yourself); the username plus a single-use token is the match. Considered: a federated identity as a separate table with no `users` row — rejected, Teams, DAV principals, shares, tokens and epochs are all keyed by username, and a row is the smallest change. Considered: calling the home on every request to detect removal — rejected for shared hosting; back-channel logout plus an hourly re-check inside a grace window instead. Considered: pre-registering each host at the home — rejected, the host admin sets up trust alone (product decision); client metadata fetched from the host's own origin replaces it. Chosen: one thin relying-party layer in the API, a home identity provider on top of the existing keys, a host trust store, and federation glue.
+Considered: a WeGotWorkspace-only trust handshake with private claims or endpoints — rejected, Nextcloud could not take part; standard OIDC with an extra manual registration path serves both. Considered: Laravel Passport as the home's identity provider — rejected, it is scoped to MCP clients with opaque tokens and no id-token or discovery for people. Considered: a third-party OIDC client library (`league/oauth2-client`, `jumbojett/openid-connect-php`) — rejected, a new dependency in the ZIP build for a surface where the checks (fetcher, key cache, replay) are ours anyway; `lcobucci/jwt` already validates. Considered: matching an invitation by email — rejected, it would make email an identity and invite capture trivial (rename yourself); the username plus a single-use token is the match. Considered: a federated identity as a separate table with no `users` row — rejected, Teams, DAV principals, shares, tokens and epochs are all keyed by username, and a row is the smallest change. Considered: calling the home on every request to detect removal — rejected for shared hosting; back-channel logout plus an hourly re-check inside a grace window instead. Considered: pre-registering each host at the home — rejected, the host admin sets up trust alone (product decision); client metadata fetched from the host's own origin replaces it. Chosen: one thin relying-party layer in the API, a home identity provider on top of the existing keys, a host trust store, and federation glue.
 
 ## Affected packages
 
@@ -53,14 +54,16 @@ Considered: Laravel Passport as the home's identity provider — rejected, it is
 2. D needs A and C. Its end-to-end proof needs B.
 3. E needs D, and the logout sender needs B.
 4. F needs C (admin API). It can be designed in Storybook against the C contract before D lands.
-5. G needs B (consent and workspace list API) and D (sign-in start). 
-6. V needs everything that is merged. It is the gate before the Epic closes.
+5. G needs B (consent and workspace list API) and D (sign-in start).
+6. N needs B and D (and manual registration from B and C); it can run beside E, F and G.
+7. V needs everything that is merged. It is the gate before the Epic closes.
 
 ```text
 A ──┐
 C ──┼─> D ──> E ──┐
 B ──┘     │       ├─> V
           ├─> G ──┤
+          └─> N ──┘
 C ──> F ──────────┘
 ```
 
@@ -77,6 +80,7 @@ For the product lead (Wouter). Each blocks only the chunk it names; chunks with 
 - [ ] Q7 (chunk C, F): How does an invitation reach the person? Assumed: **the admin copies a link and sends it; no email from the host in v1** (shared hosting may not send mail).
 - [ ] Q8 (chunk A, C): A workspace address is an origin. Workspaces installed under a path prefix are out of v1. Confirm, or name how common those are.
 - [ ] Q10 (chunk E, to verify, not a product question): whether admin disable and delete of a user already call `revokeAll`; chunk E checks it first and adds the call if not.
+- [ ] Q11 (chunk N): Is a Nextcloud instance available for the verify (a Docker one is fine; both apps installed)? Assumed: **chunk N starts one in Docker**.
 - [ ] Q9 (chunk G): The address a person types on the sign-in page is the **workspace address**, not their email domain, because the two are often different. Confirm this wording. The invitation link needs no typing.
 
 Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are not blocked. Do not start a chunk's listed part while its box is open.
@@ -102,7 +106,7 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **id:** `chunk-a-oidc-rp`
 - **Skill:** api, security
 - **Inputs:** the hardened fetcher exists inside the MCP client — `path: packages/api/app/Services/Mcp/CimdResolver.php:278`; the public-address check — `path: packages/api/app/Support/Net/PublicIp.php:27`; `lcobucci/jwt` is installed — `path: packages/api/composer.json:12`; the limiter and the security checklist — `path: .agents/skills/security/SKILL.md`
-- **Done when:** one hardened fetcher is extracted and used by both the MCP resolver and the new layer, with the MCP tests unchanged and green; `App\Services\Oidc` offers discovery (with issuer pinning), key set cache with capped rotation refetch, authorization request (state, nonce, PKCE S256, fixed redirect URI), flow store (database, hashed id, single use, 10 minutes, browser-bound cookie), token exchange, id-token validation, and a purpose-handler interface; a generic callback route dispatches to the handler named in the flow; the layer returns verified claims and issues nothing; threat rows T1, T2, T4–T10 each have a test that attempts the bypass; no admin screen, no account mapping; a short `docs` note in the spec folder for chunk authors of Epic #1588 states the handler interface; OpenAPI describes the callback
+- **Done when:** the layer supports client authentication `none`, `client_secret_basic` and `client_secret_post`, and sticks to standard parameters only; one hardened fetcher is extracted and used by both the MCP resolver and the new layer, with the MCP tests unchanged and green; `App\Services\Oidc` offers discovery (with issuer pinning), key set cache with capped rotation refetch, authorization request (state, nonce, PKCE S256, fixed redirect URI), flow store (database, hashed id, single use, 10 minutes, browser-bound cookie), token exchange, id-token validation, and a purpose-handler interface; a generic callback route dispatches to the handler named in the flow; the layer returns verified claims and issues nothing; threat rows T1, T2, T4–T10 each have a test that attempts the bypass; no admin screen, no account mapping; a short `docs` note in the spec folder for chunk authors of Epic #1588 states the handler interface; OpenAPI describes the callback
 - **Verify with:** `cd packages/api && composer done-gate` (or CI shards); `php artisan test tests/Unit/Oidc tests/Feature/Oidc tests/Feature/Mcp`; security checklist answered in the PR
 - **Parallel with:** `chunk-b-oidc-provider`, `chunk-c-host-trust`
 - **UI:** none
@@ -112,7 +116,7 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **id:** `chunk-b-oidc-provider`
 - **Skill:** api, security
 - **Inputs:** signing keys and a published key set with a previous key — `path: packages/api/app/Services/Auth/JwtConfigService.php:22`; MCP OAuth web sign-in redirect — `path: packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php:26`; client metadata validation — `path: packages/api/app/Services/Mcp/CimdResolver.php:41`
-- **Done when:** discovery at `/.well-known/openid-configuration`; authorize endpoint that fetches the host's client metadata (only when the switch is on and the origin is allowed, otherwise no fetch), requires same-origin redirect and logout URIs, PKCE S256 and a fixed `response_type=code`, then uses the existing web sign-in with the second step; consent screen contract (API only; the screen is chunk G); grants table; token endpoint that returns an id-token with the claims in the spec (pairwise `sub`, `preferred_username`, `name`, `auth_time`, `amr`, `nonce`) and, for `offline_access`, a hashed, rotating refresh token tied to the grant; `users.federation_uid` created lazily; `federation_secret` generated once in app settings; admin switch and allowed-origin list in the admin API, off by default; endpoints answer "not enabled" while off; tests for each endpoint's bypass attempts (wrong redirect, wrong verifier, replayed code, unlisted origin, metadata on another origin, oversize metadata)
+- **Done when:** discovery at `/.well-known/openid-configuration`; authorize endpoint that fetches the host's client metadata (only when the switch is on and the origin is allowed, otherwise no fetch), requires same-origin redirect and logout URIs, PKCE S256 and a fixed `response_type=code`, then uses the existing web sign-in with the second step; consent screen contract (API only; the screen is chunk G); grants table; token endpoint that returns an id-token with the claims in the spec (pairwise `sub`, `preferred_username`, `name`, `auth_time`, `amr`, `nonce`) and, for `offline_access`, a hashed, rotating refresh token tied to the grant; `users.federation_uid` created lazily; `federation_secret` generated once in app settings; admin switch and allowed-origin list in the admin API, off by default; manual client registration in the admin API (name, redirect URIs, generated `client_id`, generated secret stored hashed, delete) and token-endpoint client authentication `none`, `client_secret_basic`, `client_secret_post`; `sid` in id-token; `end_session_endpoint`; discovery advertises exactly what is supported, including back-channel logout support; endpoints answer "not enabled" while off; tests for each endpoint's bypass attempts (wrong redirect, wrong verifier, replayed code, unlisted origin, metadata on another origin, oversize metadata)
 - **Verify with:** `cd packages/api && composer done-gate`; `php artisan test tests/Feature/Federation/Provider`; a curl walk-through of the flow against a local instance with a scratch client metadata document
 - **Parallel with:** `chunk-a-oidc-rp`, `chunk-c-host-trust`
 - **UI:** none (the consent screen and settings are chunk G)
@@ -122,7 +126,7 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **id:** `chunk-c-host-trust`
 - **Skill:** api, security
 - **Inputs:** core identity tables — `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`; the Teams membership service the Teams admin uses — `path: packages/api/app/Services/Teams/TeamRoles.php`; username rule — `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:230`
-- **Done when:** migrations add `partners`, `federated_identities`, `federation_invites` and the column `users.origin` (default `local`); admin API (org admin only, OpenAPI described) to add a partner by workspace address (discovery is fetched through chunk A's fetcher once the fetcher exists; until then the service takes a discovery document through its interface and chunk D wires the fetch), approve, suspend, remove, list, create and revoke invitations, list identities, disable an identity; invitation tokens are 256-bit, stored hashed, single use, 14 days; admin and installer user creation refuse names starting with `fed-`; local password and recovery paths treat `origin = federated` as an unknown user (`LoginIdentifierResolver` and the validator); tests for namespace isolation, partner isolation, invitation lifecycle and the migration default; no sign-in route yet
+- **Done when:** migrations add `partners`, `federated_identities`, `federation_invites` and the column `users.origin` (default `local`); admin API (org admin only, OpenAPI described) to add a partner by workspace address (discovery is fetched through chunk A's fetcher once the fetcher exists; until then the service takes a discovery document through its interface and chunk D wires the fetch), approve, suspend, remove, list, create and revoke invitations, list identities, disable an identity; partner `registration` mode `metadata_document` or `manual` (manual stores the client id and an encrypted secret); invitation tokens are 256-bit, stored hashed, single use, 14 days; admin and installer user creation refuse names starting with `fed-`; local password and recovery paths treat `origin = federated` as an unknown user (`LoginIdentifierResolver` and the validator); tests for namespace isolation, partner isolation, invitation lifecycle and the migration default; no sign-in route yet
 - **Verify with:** `cd packages/api && composer done-gate`; `php artisan test tests/Feature/Federation tests/Feature/Auth`
 - **Parallel with:** `chunk-a-oidc-rp`, `chunk-b-oidc-provider`
 - **UI:** none
@@ -169,12 +173,22 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **Parallel with:** chunk F, after B and D
 - **UI:** **visible. Waits for the product lead's local look before it is pushed or merged.**
 
+### Chunk N: Nextcloud interoperability
+
+- **id:** `chunk-n-nextcloud`
+- **Skill:** testing, security, api
+- **Inputs:** current Nextcloud documentation for `user_oidc` and the OIDC Identity Provider app — https://docs.nextcloud.com/server/stable/admin_manual/configuration_user/user_auth_oidc.html, https://github.com/H2CK/oidc; chunks B (manual client registration), C (manual partner), D and E
+- **Done when:** a scripted local Nextcloud (Docker, both apps installed, PKCE set explicitly) is documented in `packages/api/tests/` fixtures or a test note; direction 1, Nextcloud as home: a workspace admin adds the Nextcloud instance as a manual partner, invites `username@<nextcloud address>`, and the Nextcloud person signs in with no new password; direction 2, Nextcloud as host: the Nextcloud admin registers the workspace home by hand, and a workspace person signs in to Nextcloud through `user_oidc`; both directions record which claims were sent (`sub`, `preferred_username`, `name`, `sid`), whether refresh tokens and back-channel logout work, and what the PKCE default is; every gap is either fixed inside the standard or written down as a documented limit (for example "no back-channel logout from Nextcloud as home: the hourly re-check covers it"); no private extension is added to make it pass
+- **Verify with:** the two walk-throughs above in a real browser, with screenshots of each end; the resulting limits table goes into the PR
+- **Parallel with:** chunk E, chunk F, chunk G (after B and D)
+- **UI:** none new
+
 ### Chunk V: Cross-chunk verify
 
 - **id:** `chunk-v-verify`
 - **Skill:** testing, security
 - **Inputs:** all merged chunks
-- **Done when:** read-only verifier subagent from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md) returns `PASS` or `PASS_WITH_NITS`; the parent ran [done-checklist](../../skills/developer/done-checklist.md); two real instances prove each success signal of Product#171 (invite by address, sign in without a new password, host admin limits reach, home removal ends access, the person sees their workspaces); a Safari and a cold-browser first visit pass; the security checklist is answered per pre-auth endpoint; `gh issue view 2569` AC checked with verify-issue
+- **Done when:** read-only verifier subagent from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md) returns `PASS` or `PASS_WITH_NITS`; the parent ran [done-checklist](../../skills/developer/done-checklist.md); two real instances (and chunk N's Nextcloud) prove each success signal of Product#171 (invite by address, sign in without a new password, host admin limits reach, home removal ends access, the person sees their workspaces); a Safari and a cold-browser first visit pass; the security checklist is answered per pre-auth endpoint; `gh issue view 2569` AC checked with verify-issue
 - **Verify with:** the list above
 - **Parallel with:** none
 
