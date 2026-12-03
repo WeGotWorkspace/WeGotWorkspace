@@ -144,6 +144,37 @@ export async function markCheckpointsUploaded(
   });
 }
 
+/**
+ * Moves a run onto the server head in one transaction: the run's base and text
+ * become the head's, the first waiting checkpoint takes the script from that
+ * head, and checkpoints already uploaded (their scripts replayed from the old
+ * base) are dropped. A retry then plans the same batches as the rebased send.
+ */
+export async function rebaseRun(
+  db: WgwOfflineDatabase,
+  input: {
+    runId: string;
+    baseVersionId: string;
+    baseSha256: string;
+    text: string;
+    firstCheckpointId: string;
+    firstScript: VersionCheckpointRow["script"];
+    uploadedCheckpointIds: string[];
+  },
+): Promise<void> {
+  const checkpoints = versionCheckpointsTable(db);
+  const bases = versionCheckpointBasesTable(db);
+  await db.transaction("rw", checkpoints, bases, async () => {
+    await checkpoints.bulkDelete(input.uploadedCheckpointIds);
+    await checkpoints.update(input.firstCheckpointId, { script: input.firstScript });
+    await bases.update(input.runId, {
+      baseVersionId: input.baseVersionId,
+      baseSha256: input.baseSha256,
+      text: input.text,
+    });
+  });
+}
+
 /** Removes a run and its checkpoints: its upload and merge link both landed. */
 export async function deleteRun(db: WgwOfflineDatabase, runId: string): Promise<void> {
   const checkpoints = versionCheckpointsTable(db);

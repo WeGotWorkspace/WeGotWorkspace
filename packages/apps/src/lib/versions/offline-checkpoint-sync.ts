@@ -7,12 +7,16 @@ import {
 import { getConnectivitySnapshot, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import { withCrossTabLockIfFree } from "@/lib/offline/core/cross-tab-lock";
 import type { WgwOfflineDatabase } from "@/lib/offline/core/offline-db";
-import type { VersionCheckpointBaseRow } from "@/lib/offline/versions/versions-schema";
-import { lineDiffScript, sha256Hex } from "@/lib/versions/line-diff";
+import type {
+  VersionCheckpointBaseRow,
+  VersionCheckpointRow,
+} from "@/lib/offline/versions/versions-schema";
+import { sha256Hex } from "@/lib/versions/line-diff";
 import { flushOfflineCollabEdits } from "@/lib/versions/offline-checkpoint-edits";
 import {
   planCheckpointBatches,
   replayCheckpoints,
+  scriptBetween,
   wireCheckpoint,
   type PlannedCheckpoint,
 } from "@/lib/versions/offline-checkpoint-rules";
@@ -22,6 +26,7 @@ import {
   listRuns,
   markCheckpointsUploaded,
   pruneLatestBases,
+  rebaseRun,
   updateRun,
   versionsDb,
 } from "@/lib/versions/offline-checkpoint-store";
@@ -181,7 +186,14 @@ async function syncRun(
       rebased = true;
       // Re-plan everything still waiting: a rebased first script can be
       // larger, so the batches are cut again rather than sent as one body.
-      const rebase = await rebaseFirst(deps, queue.flat(), error.headVersionId);
+      const rebase = await rebaseFirst(
+        db,
+        deps,
+        run,
+        checkpoints.slice(0, firstWaiting),
+        queue.flat(),
+        error.headVersionId,
+      );
       base = rebase.base;
       queue.splice(0, queue.length, ...rebase.batches);
       continue;
@@ -229,15 +241,29 @@ function isRebase(error: unknown): error is FileVersionsRequestError & { headVer
  * scripts, so nothing typed offline depends on the old base.
  */
 async function rebaseFirst(
+  db: WgwOfflineDatabase,
   deps: CheckpointSyncDeps,
+  run: VersionCheckpointBaseRow,
+  uploaded: VersionCheckpointRow[],
   waiting: PlannedCheckpoint[],
   headVersionId: string,
 ): Promise<{ base: { id: string; sha256: string }; batches: PlannedCheckpoint[][] }> {
   const headText = await deps.fetchContent(headVersionId);
   const [first, ...rest] = waiting;
-  const script = lineDiffScript(headText, first!.content);
-  const batches = planCheckpointBatches([{ ...first!, script }, ...rest]);
-  return { base: { id: headVersionId, sha256: await sha256Hex(headText) }, batches };
+  const script = scriptBetween(headText, first!.content);
+  const base = { id: headVersionId, sha256: await sha256Hex(headText) };
+  // Stored before the send: if its answer is lost, the next sync plans these
+  // same batches instead of the original grouping the server may have split.
+  await rebaseRun(db, {
+    runId: run.id,
+    baseVersionId: base.id,
+    baseSha256: base.sha256,
+    text: headText,
+    firstCheckpointId: first!.row.checkpointId,
+    firstScript: script,
+    uploadedCheckpointIds: uploaded.map((row) => row.checkpointId),
+  });
+  return { base, batches: planCheckpointBatches([{ ...first!, script }, ...rest]) };
 }
 
 async function sendBatch(

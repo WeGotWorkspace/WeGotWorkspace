@@ -353,6 +353,56 @@ describe("offline checkpoints", () => {
     expect(server.contents.get(server.head)).toBe("a\nb\n");
   });
 
+  it("keeps a base from a pin's fallback-markdown read that names the file", async () => {
+    const id = server.version("pinned\n");
+    noteCollabVersionRead(
+      `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs&fallback=markdown&node=${NODE}`,
+      headers(id, await sha256Hex("pinned\n")),
+      "pinned\n",
+    );
+    await settle();
+    expect(
+      await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "pinned\nedit\n", now: T0 }),
+    ).toBe("captured");
+  });
+
+  it("retries a rebased split with the same batches after a lost answer", async () => {
+    const big = `${"x".repeat(600_000)}\n`;
+    const baseId = await openFromServer(server, big);
+    const first = `${big}y\n`;
+    const second = `${first}${"z".repeat(600_000)}\n`;
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: first, now: T0 });
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: second, now: T0 + 120_000 });
+    server.contents.set(baseId, "changed on the server\n");
+    server.version("other\n");
+
+    const deps = server.deps();
+    let uploads = 0;
+    let lost = false;
+    const upload = deps.upload;
+    deps.upload = async (body) => {
+      uploads++;
+      const stored = body.checkpoints.filter((c) => server.byCheckpoint.has(c.checkpointId));
+      // Like `alreadyStored`: some, but not all, of the ids are known.
+      if (stored.length > 0 && stored.length < body.checkpoints.length) {
+        throw new FileVersionsRequestError("mismatch", 422, "checkpoint_mismatch");
+      }
+      const ids = await upload(body);
+      // The rebased first batch is stored, but its answer never arrives.
+      if (uploads === 2 && !lost) {
+        lost = true;
+        throw new TypeError("Failed to fetch");
+      }
+      return ids;
+    };
+
+    await syncOfflineCheckpoints(deps);
+    expect(await versionCheckpointsTable(db()).count()).toBe(2);
+    await syncOfflineCheckpoints(deps);
+    expect(server.contents.get(server.head)).toBe(second);
+    expect(server.byCheckpoint.size).toBe(2);
+  });
+
   it("keeps no base for a room opened without a file id", async () => {
     const id = server.version("note\n");
     noteCollabVersionRead(
