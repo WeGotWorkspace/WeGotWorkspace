@@ -101,10 +101,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
             // The browser's request governor paces background traffic to this budget (#2291).
             SendTrafficBudget::class,
         ]);
-        // SDP must keep its trailing CRLF. TrimStrings would strip it on the way in,
-        // and Chrome then refuses the Firefox offer (`invalid sdp line`).
         $middleware->replace(TrimStrings::class, TrimStringsForYjs::class);
         $middleware->replace(ConvertEmptyStringsToNull::class, ConvertEmptyStringsToNullForYjs::class);
+        // SDP must keep its trailing CRLF. TrimStrings would strip it on the way in,
+        // and Chrome then refuses the Firefox offer (`invalid sdp line`).
         $middleware->trimStrings(except: [
             'payload.sdp',
         ]);
