@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
+use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
 use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
@@ -413,6 +414,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
         ->where('channelId', '[A-Za-z0-9._-]+');
     // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
     Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
+        ->where('channelId', '[A-Za-z0-9._-]+');
+    // Chat file attachments (#1625): who can already open these Drive files. Read-only.
+    Route::post('chat/channels/{channelId}/file-access', [ChatFileAccessController::class, 'show'])
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
         ->where('channelId', '[A-Za-z0-9._-]+');

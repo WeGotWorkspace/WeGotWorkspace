@@ -114,10 +114,13 @@ final class DriveShareService
     }
 
     /**
+     * `$notifySharees` false leaves the share notice to the caller, who sends it after its own
+     * transaction commits (chat file attachments, #1625). Every other caller keeps the default.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function createShare(string $username, array $input): array
+    public function createShare(string $username, array $input, bool $notifySharees = true): array
     {
         $owner = strtolower(trim($username));
         $path = $this->rules->requiredPath($input['path'] ?? null);
@@ -147,7 +150,8 @@ final class DriveShareService
             $expiresAt,
             $password,
             $publicToken,
-            $shareWith
+            $shareWith,
+            $notifySharees
         ): array {
             $share = new DriveShare;
             $share->id = (string) Str::uuid();
@@ -168,7 +172,9 @@ final class DriveShareService
             $share->refresh();
             $this->shareChanges->record($path);
             $serialized = $this->presenter->serializeShareForOwner($share);
-            $this->notifier->notifySharees($owner, $share);
+            if ($notifySharees) {
+                $this->notifier->notifySharees($owner, $share);
+            }
 
             return $serialized;
         });

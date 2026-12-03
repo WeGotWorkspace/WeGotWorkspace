@@ -8,7 +8,8 @@ use App\Models\ChatChannelMeta;
 
 /**
  * Structured facts + copy for chat.message_posted: who/where title, message snippet.
- * A message with images and no text reads "sent a photo" / "sent {n} photos" (#2495).
+ * A message with images and no text reads "sent a photo" / "sent {n} photos" (#2495);
+ * with only Drive files "shared a file" / "shared {n} files"; with both "sent a photo and 2 files" (#1625).
  */
 final class ChatMessagePostedNotify
 {
@@ -36,10 +37,11 @@ final class ChatMessagePostedNotify
         string $body,
         string $messageUid,
         int $attachmentCount = 0,
+        int $fileCount = 0,
     ): array {
         $preview = mb_substr(trim($body), 0, self::PREVIEW_MAX);
         if ($preview === '') {
-            $preview = self::emptyBodySnippet($attachmentCount);
+            $preview = self::emptyBodySnippet($attachmentCount, $fileCount);
         }
         $authorLabel = trim($authorDisplayName) !== '' ? trim($authorDisplayName) : $authorUsername;
         $isDm = self::isDirectMessage($channelUri, $kind);
@@ -89,11 +91,26 @@ final class ChatMessagePostedNotify
         ];
     }
 
-    public static function emptyBodySnippet(int $attachmentCount): string
+    /**
+     * Never names a file: a recipient who cannot open it would learn its name.
+     */
+    public static function emptyBodySnippet(int $attachmentCount, int $fileCount = 0): string
     {
+        $photos = match (true) {
+            $attachmentCount === 1 => 'a photo',
+            $attachmentCount > 1 => $attachmentCount.' photos',
+            default => '',
+        };
+        $files = match (true) {
+            $fileCount === 1 => 'a file',
+            $fileCount > 1 => $fileCount.' files',
+            default => '',
+        };
+
         return match (true) {
-            $attachmentCount === 1 => 'sent a photo',
-            $attachmentCount > 1 => 'sent '.$attachmentCount.' photos',
+            $photos !== '' && $files !== '' => 'sent '.$photos.' and '.$files,
+            $photos !== '' => 'sent '.$photos,
+            $files !== '' => 'shared '.$files,
             default => 'New message',
         };
     }
