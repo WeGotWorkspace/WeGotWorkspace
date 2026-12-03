@@ -100,7 +100,7 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     id: "storage",
     group: "system",
     label: "Storage",
-    description: "What files take up across your drives and apps.",
+    description: "Drive file usage by kind.",
     icon: <HardDrive className="size-3.5" />,
   },
   {

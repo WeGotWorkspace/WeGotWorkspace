@@ -420,27 +420,27 @@
 
 /* Colours of the apps that own the files: Docs blue, Sheets green, Tasks pink, Calendar purple. */
 .admin-workspace [data-kind="images"] {
-  --storage-kind-color: var(--color-we-got-pink);
+  --workspace-icon-surface: var(--color-we-got-pink);
 }
 
 .admin-workspace [data-kind="video"] {
-  --storage-kind-color: var(--color-we-got-prince);
+  --workspace-icon-surface: var(--color-we-got-prince);
 }
 
 .admin-workspace [data-kind="documents"] {
-  --storage-kind-color: var(--color-we-got-blue);
+  --workspace-icon-surface: var(--color-we-got-blue);
 }
 
 .admin-workspace [data-kind="spreadsheets"] {
-  --storage-kind-color: var(--color-we-got-brat);
+  --workspace-icon-surface: var(--color-we-got-brat);
 }
 
 .admin-workspace [data-kind="other"] {
-  --storage-kind-color: color-mix(in oklab, var(--workspace-foreground) 35%, transparent);
+  --workspace-icon-surface: color-mix(in oklab, var(--workspace-foreground) 35%, transparent);
 }
 
 .admin-workspace .admin-storage-bar__part,
 .admin-workspace .admin-storage-dot,
 .admin-workspace .admin-storage-meter__fill {
-  background-color: var(--storage-kind-color);
+  background-color: var(--workspace-icon-surface);
 }

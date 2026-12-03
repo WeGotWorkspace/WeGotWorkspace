@@ -119,6 +119,15 @@ export function AdminStoragePane({
           ) : undefined
         }
       >
+        {failed ? (
+          <FieldLabelRow
+            layout="inline"
+            label="Could not read storage"
+            description="The file index did not answer. Try again in a moment."
+          >
+            {null}
+          </FieldLabelRow>
+        ) : null}
         <div className="admin-storage-summary">
           <p className="admin-storage-total">
             <span className="admin-storage-total__value">{used.value}</span>{" "}

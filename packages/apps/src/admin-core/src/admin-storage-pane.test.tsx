@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -34,6 +34,18 @@ describe("AdminStoragePane", () => {
     const fetchStorage = vi.fn().mockRejectedValue(new Error("down"));
     renderPane(<AdminStoragePane operations={{ fetchStorage }} />);
     await waitFor(() => expect(screen.getByText("Could not read storage")).toBeTruthy());
+  });
+
+  it("keeps the last numbers and flags a failed refresh", async () => {
+    const fetchStorage = vi
+      .fn()
+      .mockResolvedValueOnce(MOCK_ADMIN_STORAGE)
+      .mockRejectedValueOnce(new Error("down"));
+    renderPane(<AdminStoragePane operations={{ fetchStorage }} />);
+    await waitFor(() => expect(screen.getByText("4.2")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Refresh storage"));
+    await waitFor(() => expect(screen.getByText("Could not read storage")).toBeTruthy());
+    expect(screen.getByText("4.2")).toBeTruthy();
   });
 
   it("keeps a fixed kind order and fills kinds the server left out", () => {

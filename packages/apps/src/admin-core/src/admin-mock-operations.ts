@@ -146,10 +146,6 @@ function applySettingsMap(
   };
 }
 
-/**
- * In-memory admin API for Storybook and local mock mode (`wgwLiveApiEnabled()` false).
- * Mutates a private clone so repeated actions behave predictably.
- */
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
@@ -167,6 +163,10 @@ export const MOCK_ADMIN_STORAGE: AdminStorage = {
   ],
 };
 
+/**
+ * In-memory admin API for Storybook and local mock mode (`wgwLiveApiEnabled()` false).
+ * Mutates a private clone so repeated actions behave predictably.
+ */
 export function createMockAdminOperations(seed: AdminUIData): AdminAPIOperations {
   const current = cloneData(seed);
   let mockSearchRunning = false;
