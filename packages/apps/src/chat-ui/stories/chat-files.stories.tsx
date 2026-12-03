@@ -139,6 +139,20 @@ export const InlineFileIcons: Story = {
   ),
 };
 
+export const PlainAndIconLinks: Story = {
+  name: "Plain link next to an icon link",
+  render: () => (
+    <ChatMessage
+      message={{
+        ...CHAT_STORY_MESSAGE_PLAIN,
+        body: `Plain: http://www.nu.nl/\n\nFile: ${fileLink(LINKED_ID)}`,
+        files: [{ ...FILE_DOC, nodeId: LINKED_ID }],
+      }}
+      currentUserId={CHAT_STORY_CURRENT_USER_ID}
+    />
+  ),
+};
+
 export const PastedFileLink: Story = {
   name: "Pasted file link",
   render: () => (

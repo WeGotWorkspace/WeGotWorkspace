@@ -262,15 +262,16 @@
   @apply hidden;
 }
 
-/* A previewed link reads quieter than a plain one: full text, a thin faint underline. */
-.chat-message__body a:has(.chat-inline-link__title) {
+/* Every link reads quiet: text colour, a thin faint underline that firms up on hover/focus. */
+.chat-message__body .text-editor-prose a {
+  color: inherit;
   text-decoration-thickness: 1px;
   text-decoration-color: color-mix(in oklab, var(--primary) 30%, transparent);
   transition: text-decoration-color 120ms;
 }
 
-.chat-message__body a:has(.chat-inline-link__title):hover,
-.chat-message__body a:has(.chat-inline-link__title):focus-visible {
+.chat-message__body .text-editor-prose a:hover,
+.chat-message__body .text-editor-prose a:focus-visible {
   text-decoration-color: color-mix(in oklab, var(--primary) 70%, transparent);
 }
 
