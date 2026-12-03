@@ -89,4 +89,21 @@ describe("restoreWorkbookToText", () => {
     expect(performance.now() - started).toBeLessThan(20_000);
     expect(docToText(doc)).toBe(target);
   });
+
+  it("restores a renumbered and regrouped 10,000-row sheet within a time budget", () => {
+    const n = 10_000;
+    const half = n / 2;
+    const current = Array.from({ length: n }, (_, i) => `k${i},${i < half ? "A" : "B"}`);
+    const target = [
+      ...Array.from({ length: half }, (_, i) => `j${i},B`),
+      ...Array.from({ length: half }, (_, i) => `j${half + i},A`),
+    ];
+    const doc = new Y.Doc();
+    seedYcsv(doc, text(current), { origin: "seed" });
+    const want = text(target);
+    const started = performance.now();
+    doc.transact(() => void restoreWorkbookToText(doc, want), VERSION_RESTORE_ORIGIN);
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(docToText(doc)).toBe(want);
+  });
 });

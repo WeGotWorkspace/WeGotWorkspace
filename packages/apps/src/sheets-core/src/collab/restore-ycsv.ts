@@ -86,6 +86,9 @@ function syncOrder(order: Y.Array<string>, data: Y.Map<unknown>, target: string[
   }
 }
 
+/** Above this many (insert, delete) pairs, row pairing is skipped; those rows get fresh ids. */
+const MAX_PAIR_CELLS = 250_000;
+
 type RowTable = { keys: string[]; cells: string[][] };
 
 /** Pairs inside changed gaps (step 3); returns the unpaired current and target rows. */
@@ -117,6 +120,11 @@ function pairInGaps(
       for (let k = 0; k < r.len; k += 1)
         (r.op === "delete" ? dels : ins).push(r.op === "delete" ? r.a + k : r.b + k);
       i += 1;
+    }
+    if (dels.length * ins.length > MAX_PAIR_CELLS) {
+      looseDel.push(...dels);
+      looseIns.push(...ins);
+      continue;
     }
     let d = 0;
     for (const t of ins) {
@@ -151,8 +159,16 @@ function alignRows(
   const out: (string | null)[] = tgt.keys.map(() => null);
   const { looseDel, looseIns } = pairInGaps(cur, tgt, curIds, out, stats);
   const freeDel = new Set(looseDel);
+  // Free deletes by content; ascending order is reversed so pop() takes the first.
+  const byKey = new Map<string, number[]>();
+  for (const d of [...looseDel].sort((x, y) => y - x)) {
+    const key = cur.keys[d] as string;
+    const list = byKey.get(key);
+    if (list) list.push(d);
+    else byKey.set(key, [d]);
+  }
   for (const t of looseIns) {
-    const c = [...freeDel].find((d) => cur.keys[d] === tgt.keys[t]);
+    const c = byKey.get(tgt.keys[t] as string)?.pop();
     if (c === undefined) continue;
     out[t] = curIds[c] as string;
     freeDel.delete(c);
@@ -171,8 +187,9 @@ function alignRows(
     return filled ? same / filled : 0;
   };
   const candidates: [number, number, number][] = [];
-  for (const t of looseIns)
-    if (out[t] === null)
+  const unpaired = looseIns.filter((t) => out[t] === null);
+  if (unpaired.length * freeDel.size <= MAX_PAIR_CELLS)
+    for (const t of unpaired)
       for (const c of freeDel) {
         const sc = score(c, t);
         if (sc >= 0.5) candidates.push([sc, c, t]);
