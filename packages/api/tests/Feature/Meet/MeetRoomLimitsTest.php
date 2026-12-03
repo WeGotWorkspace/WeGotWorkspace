@@ -19,18 +19,15 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->setUpMeetFixtures();
     }
 
-    public function test_seventh_peer_join_returns_room_full(): void
+    public function test_thirteenth_peer_join_returns_room_full(): void
     {
-        $this->guestJoin('peer-one', 'One');
-        $this->guestJoin('peer-two', 'Two');
-        $this->guestJoin('peer-three', 'Three');
-        $this->guestJoin('peer-four', 'Four');
-        $this->guestJoin('peer-five', 'Five');
-        $this->guestJoin('peer-six', 'Six');
+        for ($i = 1; $i <= 12; $i++) {
+            $this->guestJoin('peer-'.$i, 'Peer '.$i);
+        }
 
         $this->postJson($this->meetRoomPath('/participants'), [
-            'peerId' => 'peer-seven',
-            'name' => 'Seven',
+            'peerId' => 'peer-13',
+            'name' => 'Peer 13',
         ])
             ->assertStatus(409)
             ->assertExactJson(['error' => 'room_full', 'code' => 'room_full']);
