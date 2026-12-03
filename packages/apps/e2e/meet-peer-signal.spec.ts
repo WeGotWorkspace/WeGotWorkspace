@@ -176,11 +176,11 @@ async function openMember(
   await context.addInitScript(tapPresenceChannels);
   const page = await context.newPage();
   const posts = trackSignalPosts(page, channel.room);
-  await page.goto(`/meet/channels/${encodeURIComponent(channel.id)}`);
+  await page.goto("/meet");
   return { user, context, page, posts };
 }
 
-/** Join from the open channel (no reload, so the presence links stay up). */
+/** Join the call from the open Meet app (no reload, so the presence links stay up). */
 async function joinCall(member: OpenedMember, room: string): Promise<Member> {
   const joined = member.page.waitForResponse(
     (response) =>
@@ -188,14 +188,19 @@ async function joinCall(member: OpenedMember, room: string): Promise<Member> {
       response.url().includes(`/api/v1/rooms/${room}/participants`) &&
       response.ok(),
   );
-  await member.page
-    .locator(".meet-workspace__header-actions")
-    .getByRole("button", { name: "Meet", exact: true })
-    .click();
-  const body = (await (await joined).json()) as { peerId?: string };
+  // An in-page route change: `/meet/meetings/{code}` auto-joins, and no reload drops the links.
+  await member.page.evaluate((path) => {
+    window.history.pushState({}, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, `/meet/meetings/${room}`);
+  const response = await joined;
+  const body = (await response.json()) as { peerId?: string };
+  const sent = JSON.parse(response.request().postData() ?? "{}") as { peerId?: string };
+  // The client picks its peer id; the server echoes it on some paths only.
+  const peerId = body.peerId ?? sent.peerId;
   await waitForInCall(member.page);
-  if (!body.peerId) throw new Error(`${member.user}: join returned no peer id`);
-  return { ...member, peerId: body.peerId };
+  if (!peerId) throw new Error(`${member.user}: no peer id in the join`);
+  return { ...member, peerId };
 }
 
 /** Offer, answer and ICE this page posts to the call room. The array fills as they go. */
