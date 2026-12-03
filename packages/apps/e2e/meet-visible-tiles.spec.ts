@@ -107,7 +107,7 @@ test("a phone never hides just one, shows four of seven, and lets a speaker in",
   const hints = await hintUsers(6);
   const channelId = await teamChannel(`e2e-tiles-${Date.now().toString(36)}`, [OWNER, ...hints]);
   const tabs: CallTab[] = [];
-  // A room takes 6 people by default; seven need a higher cap (an admin setting, 2 to 15).
+  // Pin the room cap so seven people fit whatever the default is (an admin setting, 2 to 15).
   await setRoomCap("8");
   try {
     for (const user of [OWNER, ...hints]) {
