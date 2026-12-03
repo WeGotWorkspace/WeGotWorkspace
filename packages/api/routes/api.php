@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsContr
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\StateController as AdminStateController;
+use App\Http\Controllers\Api\V1\Admin\StorageController as AdminStorageController;
 use App\Http\Controllers\Api\V1\Admin\UpdateBackupController as AdminUpdateBackupController;
 use App\Http\Controllers\Api\V1\Admin\UpdateChannelController as AdminUpdateChannelController;
 use App\Http\Controllers\Api\V1\Admin\UpdateJobController as AdminUpdateJobController;
@@ -497,6 +498,7 @@ Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store
 
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin'])->prefix('admin')->group(function (): void {
     Route::get('state', AdminStateController::class);
+    Route::get('storage', AdminStorageController::class);
     Route::post('users', [AdminUsersController::class, 'store']);
     Route::patch('users/{username}', [AdminUsersController::class, 'update'])
         ->where('username', '[a-z0-9_-]+');

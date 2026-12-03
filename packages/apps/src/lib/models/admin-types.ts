@@ -10,6 +10,7 @@ export type AdminSection =
   | "backups"
   | "updates"
   | "search"
+  | "storage"
   | "mcp";
 
 /** A configuration problem from the admin state. Act on `code`; `message` is for display. */
@@ -256,6 +257,18 @@ export type AdminUIData = {
   updateLogLines: string[];
 };
 
+/** What Drive files take up, by kind: counted from the file index, not from the disk. */
+export type AdminStorageKind = "images" | "video" | "documents" | "spreadsheets" | "other";
+
+export type AdminStorage = {
+  usedBytes: number;
+  fileCount: number;
+  /** Free space on the disk that holds the files; `null` when the server cannot tell. */
+  diskFreeBytes: number | null;
+  /** Every kind, in display order. */
+  kinds: { kind: AdminStorageKind; fileCount: number; bytes: number }[];
+};
+
 export type AdminAPIOperations = {
   refreshState: (opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
   saveSettings: (
@@ -277,6 +290,7 @@ export type AdminAPIOperations = {
   startSearchReindex: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
   refreshSearchReindexState: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
   cancelSearchReindex: (opts?: { signal?: AbortSignal }) => Promise<AdminSearchReindexState>;
+  fetchStorage: (opts?: { signal?: AbortSignal }) => Promise<AdminStorage>;
   refreshUpdateLog: (opts?: { signal?: AbortSignal }) => Promise<string[]>;
   clearUpdateLog: (opts?: { signal?: AbortSignal }) => Promise<string[]>;
   deleteBackup: (name: string, opts?: { signal?: AbortSignal }) => Promise<AdminUIData>;
