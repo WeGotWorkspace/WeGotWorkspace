@@ -6,6 +6,9 @@ import type {
   ChatChannelCreate,
   ChatChannelListResponse,
   ChatChannelPatch,
+  ChatFileAccessResponse,
+  ChatFileRef as WgwChatFileRef,
+  ChatFileRefCreate as WgwChatFileCreate,
   ChatMessage as WgwChatMessage,
   ChatMessageChangesResponse,
   ChatMessageCreate,
@@ -26,18 +29,6 @@ import { wgwFetch, wgwReadJson } from "@/lib/api/wgw/http";
 import { chatLinkPreviewFromWire } from "@/lib/api/wgw/link-previews";
 
 export type { WgwChatChannel, WgwChatMessage };
-
-/**
- * Drive file references (#1625), named as the OpenAPI contract names them. Typed here until
- * the generated types carry them; an old server sends no `files`.
- */
-export type WgwChatFileRef =
-  | { nodeId: string; state: "open"; name: string; type: string; size: number }
-  | { nodeId: string; state: "unavailable" };
-export type WgwChatFileCreate = {
-  nodeId: string;
-  grants?: { username?: string; groupSlug?: string; access: "view" | "edit" }[];
-};
 
 export class MeetChatRequestError extends ApiError {}
 
@@ -182,14 +173,22 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
 }
 
 function filesFromWire(row: WgwChatMessage): ChatFileRef[] {
-  const files = (row as { files?: WgwChatFileRef[] }).files;
-  return (files ?? []).map(chatFileRefFromWire);
+  // An old server sends no `files`.
+  return (row.files ?? []).map(chatFileRefFromWire);
 }
 
 /** `unavailable` carries nothing else, so nothing else is read. */
 export function chatFileRefFromWire(row: WgwChatFileRef): ChatFileRef {
-  if (row.state !== "open") return { nodeId: row.nodeId, state: "unavailable" };
-  return { nodeId: row.nodeId, state: "open", name: row.name, size: row.size, type: row.type };
+  if (row.state !== "open" || row.name === undefined) {
+    return { nodeId: row.nodeId, state: "unavailable" };
+  }
+  return {
+    nodeId: row.nodeId,
+    state: "open",
+    name: row.name,
+    size: row.size ?? 0,
+    ...(row.type ? { type: row.type } : {}),
+  };
 }
 
 /** The send's `files`: ids and chosen grants only; the names stay on the client. */
@@ -318,7 +317,7 @@ export async function listChatMessages(
 
 export async function sendChatMessage(
   channelId: string,
-  body: ChatMessageCreate & { files?: WgwChatFileCreate[] },
+  body: ChatMessageCreate,
   opts?: MeetChatRequestOpts,
 ): Promise<WgwChatMessage> {
   return (await requestChatJson(
@@ -343,7 +342,7 @@ export async function checkChatFileAccess(
     "POST",
     { nodeIds },
     opts,
-  )) as Partial<ChatFileAccessResult> | undefined;
+  )) as Partial<ChatFileAccessResponse> | undefined;
   return {
     nodes: Array.isArray(json?.nodes) ? json.nodes : [],
     notFound: Array.isArray(json?.notFound) ? json.notFound : [],
