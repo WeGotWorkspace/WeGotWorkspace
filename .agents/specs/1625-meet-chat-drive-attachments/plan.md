@@ -90,7 +90,8 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Inputs:** spec.md §Client
 - **Done when:**
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
-  - The access dialog (Team row in Team channels, people list elsewhere), file tray chips, file cards and states render. Wire mapping and guest echo carry files.
+  - The file chip joins the tray at once on pick or paste. The access dialog (Team row in Team channels, people list elsewhere) shows at Send only, after a fresh access check (in a Team channel it still opens when `team.missing` is true and `missing` is empty or absent; a refused or `notFound` chip refuses the whole Send and no dialog opens), with "Share and send" and a Cancel that keeps text and chips.
+  - File tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
   - A pasted file link (`/docs?id=fn-…` or `/sheets?id=fn-…` on this instance) becomes a file chip through the access check, shows the file icon and name inline with an underline once sent, and falls back to plain link text when the reader has no access. Drive path links and links to other hosts stay plain.
   - The composer refuses Send when offline with chips and writes no outbox row. The guest echo leads with the file line, carries the count, and drops pasted file links from the caption (a message that is only a pasted Docs link shows the guest only "File"). A paste with several id links attaches them up to the cap of 10, and offline the pasted link stays plain text. Mock operations and one story per state (open, unavailable, composer tray, access dialog) exist.
@@ -103,7 +104,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Skill:** testing
 - **Done when:** in a real browser on the local stack, with screenshots in the PR:
   - Team channel: attach a Team-drive file everyone can open, with no question.
-  - Attach a personal file in a Team channel: the dialog shows one Team row, and a member who joins later can open it. In a DM the dialog lists the missing person, view and edit apply, the message sends, and readers open the file.
+  - Attach a personal file in a Team channel: the chip appears at once with no dialog. On Send the dialog shows one Team row, and a member who joins later can open it. In a DM the dialog lists the missing person, view and edit apply, the message sends, and readers open the file.
   - A reader without access sees a neutral card and no name. A file deleted afterwards shows unavailable.
   - A sender with grant-only access is refused for a file someone cannot open.
   - Pasting a Docs link to a file attaches it like a picked file, and the sent message shows the inline link and the card. A reader without access sees a plain link and a neutral card.

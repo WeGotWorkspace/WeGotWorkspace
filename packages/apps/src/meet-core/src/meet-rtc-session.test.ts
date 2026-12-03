@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CreateRtcSessionOptions } from "@/lib/rtc/session/create-rtc-session";
 import { MeetRtcSession } from "@/meet-core/src/meet-rtc-session";
 import { toSessionDescriptionPayload } from "@/lib/rtc/session/sdp";
+import { parseMeetControlMessage } from "@/meet-core/src/meet-control-messages";
+import type { MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import type { RtcSettings } from "@/lib/rtc/types";
 
 const meshOptions = vi.hoisted(() => [] as CreateRtcSessionOptions[]);
@@ -219,5 +221,61 @@ describe("MeetRtcSession view hints", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("MeetRtcSession media state on the call data channel (#2542)", () => {
+  function stubMesh() {
+    const sendJsonTo = vi.fn();
+    meshStub.current = () => ({
+      join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+      getPeerIds: () => [],
+      getPeerConnection: () => null,
+      getMyId: () => "me",
+      sendJsonTo,
+      broadcastJson: vi.fn(),
+      leave: vi.fn(async () => {}),
+      sendByeToAll: vi.fn(async () => {}),
+    });
+    return sendJsonTo;
+  }
+
+  it("sends this tab's media state to the peer whose channel opened, only to that peer", async () => {
+    const sendJsonTo = stubMesh();
+    let state: MeetMediaState | null = {
+      mic: true,
+      camera: false,
+      screen: false,
+    };
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      getLocalStream: () => null,
+      mediaState: () => state,
+    });
+    await session.join({ room: "room", peerId: "me", name: "Me" });
+    const options = meshOptions.at(-1);
+
+    options?.onMeetDataOpen?.("ada");
+
+    const mediaSends = sendJsonTo.mock.calls.filter(
+      ([, frame]) => (frame as { t?: string }).t === "chat",
+    );
+    expect(mediaSends).toHaveLength(1);
+    const [remoteId, frame] = mediaSends[0] as [string, { text: string }];
+    expect(remoteId).toBe("ada");
+    expect(parseMeetControlMessage(frame.text)).toEqual({
+      kind: "media",
+      mic: true,
+      camera: false,
+      screen: false,
+    });
+
+    // Not in the call yet: nothing goes out; the join post covers that peer.
+    state = null;
+    options?.onMeetDataOpen?.("bob");
+    expect(sendJsonTo.mock.calls.filter(([id]) => id === "bob")).toEqual([]);
+
+    meshStub.current = null;
+    await session.leave();
   });
 });
