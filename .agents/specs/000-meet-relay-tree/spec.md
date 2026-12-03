@@ -3,7 +3,7 @@ Goal: WeGotWorkspace/Product#77
 
 # Meet relay tree for a much-viewed sender
 
-Technical design for a relay tree (cascade) in Meet video, under Epic #2461. The Epic and its Tasks are not filed yet; their proposed texts are in [tasks.md](./tasks.md). Once the Epic is filed, this folder is renamed to `<epic>-meet-relay-tree` and `Source:` points at it with a body-hash.
+Technical design for a relay tree (cascade) in Meet video. It gets its own Epic under Goal WeGotWorkspace/Product#77, related to Epic #2461 (whose view hints it builds on). The Epic and its Tasks are not filed yet; their proposed texts are in [tasks.md](./tasks.md). Once the Epic is filed, this folder is renamed to `<epic>-meet-relay-tree` and `Source:` points at it with a body-hash.
 
 The design comes from the spike on branch `spike/meet-cascade` (prototype, behind a local flag). It was measured with 6, 10 and 15 people on one machine with fake cameras. The numbers are quoted in [plan.md](./plan.md#what-exists).
 
@@ -48,7 +48,12 @@ In the spike at 10 people (camera, one pinned speaker):
   - it adds no relay slot;
   - it sends no relay frames;
   - it ignores relay frames from others.
-- A local `localStorage` override exists only in development builds, for e2e tests.
+- A local `localStorage` override exists only in development builds, for e2e tests. Besides turning the tree on, it:
+  - makes the browser eligible as a relay whatever its cores, pointer and user agent (CI runners have 4 vCPUs);
+  - injects an outgoing budget that fits R = 2.
+
+  Production keeps the 8-core rule and the missing-budget rule below.
+
 - **Default on** is a separate Task. It is gated on #2466 (real phones, real Safari, a real call of 7–8 people). That Task decides from those numbers whether K, R, F and the uplift change.
 
 ## Roles and words
@@ -58,20 +63,24 @@ In the spike at 10 people (camera, one pinned speaker):
 - **Child:** a viewer that receives the sender's video through a relay.
 - **Direct viewer:** a viewer that receives the sender's video on its own link, as today.
 
-A person can be a relay for one sender and a child or direct viewer for another. One person relays for at most one sender at a time.
+A person can be a relay for one sender and a child or direct viewer for another. One person relays for at most one sender at a time. This is enforced by the relay:
+
+- **Once it accepts a non-empty `relay-plan` from sender S,** it sends `relay-cap {ok: false}` to every other peer, and `{ok: true}` only to S (still subject to the other cap rules). It drops a `relay-plan` from anyone else.
+- **When two plans arrive before that cap update,** it keeps the first and drops the rest. The other sender's children fall back through the 5 s start timeout.
+- **An empty plan from S** restores `{ok: true}` to every peer it qualifies for. `relay-cap` triggers a re-plan, so other senders pick it up again.
 
 ## Rules (decided, from the spike)
 
-| Rule                  | Value                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Kick in               | more than **K = 4** viewers show the sender's camera                                                                        |
-| Relays per sender     | **R = 2** by default; **1** when the headroom rule below does not allow 2; never more than 2 in this Epic                   |
-| Children per relay    | at most **F = 6**; viewers that do not fit stay direct                                                                      |
-| Uplift to a relay     | the top rung within the admin `maxVideoProfile`, at **1.5 Mbps** `maxBitrate` (720p at 24 fps when the admin cap allows it) |
-| Levels                | one                                                                                                                         |
-| Audio                 | always direct                                                                                                               |
-| Stall before fallback | **1 s** without a decoded relayed frame, or the relay link not connected                                                    |
-| Hold after fallback   | the child stays direct for **30 s**                                                                                         |
+| Rule                  | Value                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kick in               | more than **K = 4** viewers show the sender's camera                                                                                                                                                                                        |
+| Relays per sender     | **R = 2** by default; **1** when the headroom rule below does not allow 2; never more than 2 in this Epic                                                                                                                                   |
+| Children per relay    | at most **F = 6**; viewers that do not fit stay direct                                                                                                                                                                                      |
+| Uplift to a relay     | the top rung height within the admin `maxVideoProfile` (720p at 24 fps when the cap allows it), at **1.5 Mbps** `maxBitrate`. Only the rung height is clamped by the admin profile; the bitrate is the uplift, above the profile's 1.2 Mbps |
+| Levels                | one                                                                                                                                                                                                                                         |
+| Audio                 | always direct                                                                                                                                                                                                                               |
+| Stall before fallback | **1 s** without a decoded relayed frame, or the relay link not connected                                                                                                                                                                    |
+| Hold after fallback   | the child stays direct for **30 s**                                                                                                                                                                                                         |
 
 All values live in one tuning object (`MEET_RELAY_TUNING`), so #2466 can retune them without touching logic.
 
@@ -80,7 +89,9 @@ All values live in one tuning object (`MEET_RELAY_TUNING`), so #2466 can retune 
 - the budget is `availableOutgoingBitrate` of the selected candidate pair, as the median over the last 5 s across its links;
 - the cost is R × uplift, plus the bitrate the remaining direct links get today.
 
-If two relays do not fit and one does, R = 1. If one does not fit, there is no tree, and the sender stays as today.
+- R = min(2, eligible candidates, relays that fit the budget). So one eligible candidate with room for two gives R = 1.
+- If no relay fits, there is no tree, and the sender stays as today.
+- **No budget yet:** while there is no 5 s median of `availableOutgoingBitrate` (it is often missing early in a call, and with fake devices), there is no tree.
 
 R = 3 was measured in the spike. It gave the same picture for 1.4–2 Mbps more sender uplink, so it is not offered.
 
@@ -94,7 +105,7 @@ A viewer is a candidate only when all of these hold:
   - it has at least 8 logical cores (`navigator.hardwareConcurrency`);
   - it is not in low-data mode;
   - it is not itself sharing a screen.
-- Its link to the sender and its link to each of its children are connected and not on a TURN pair (`selectedPairIsRelay` is false).
+- Its link to the sender is connected and not on a TURN pair (`selectedPairIsRelay` is false). The sender cannot see relay → child links. Those are checked by the relay (see Relay).
 - It shows the sender itself (its own hint for the sender is `on: true`). A relay must decode the sender's video anyway, so it should be someone who watches.
 - Its last health report is good (below), and it was not dropped as a relay in the last 30 s.
 
@@ -126,7 +137,7 @@ Each frame has a raw size limit, checked before `JSON.parse`.
 Notes:
 
 - `<view>` in `relay-plan` has the same shape and ranges as the `view` frame body (`on`, `w`, `h`, `dpr`, `feat`). The sender copies the child's last valid view for itself. `up` is the uplift `maxBitrate` the relay may expect.
-- `enc` in `relay-health` is the number of outbound video encodings with `active` true.
+- `enc` in `relay-health` is the number of outbound encodings with `active` true **on the relay slots only**. The relay's own camera links are not counted: in a gallery call the camera goes to everyone who shows the relay.
 - Peer ids are call peer ids, as in signaling. A `relay-plan` names at most F children. A child id that is not in the call, or is the relay itself, is dropped.
 
 **Trust:**
@@ -144,7 +155,7 @@ Notes:
 
 Every forwarded picture travels on one extra video transceiver per link: the **relay slot**. It is separate from the camera and share slots, so relaying never touches the relay's own camera.
 
-- **The slot is only added when both sides want it.** Each side sends `relay-cap`, also with `ok: false`, to say that it understands relay frames. Once both sides have sent one, the link's initiator adds a `sendrecv` video transceiver with its own stream id (`wgw-relay`) and makes one new offer on the live connection. That is the same path as the dialer's ICE-restart re-offer, without `iceRestart`.
+- **The slot is only added when both sides want it.** Each side sends `relay-cap`, also with `ok: false`, to say that it understands relay frames. Once both sides have sent one, the link's initiator adds a `sendrecv` video transceiver with its own stream id (`wgw-relay`) and makes one new offer on the live connection (`createOffer()`, no `iceRestart`, no `removePeer`). That is the path `restartPeerIce` already uses for an ICE restart. The answerer applies it with `acceptMeshOffer` on the current connection.
 - **Mixed versions:** with the switch off, or with an old client on either side, no slot is added. The link stays byte for byte as today, and an old client never sees an extra track.
 - **Slot identity:** after negotiation, the initiator sends `relay-slot {mid}`. Both sides then know the slot by `mid`, never by position.
 - **Rules for the slot:**
@@ -165,7 +176,7 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
 - **Make before break:** a child's direct link keeps today's parameters until that child sends `relay-ok`. Only then does the sender treat that child's direct link as `on: false` (`active = false`). On `relay-direct`, or when the child leaves the plan, the sender restores that link's own hint at once, then holds the child direct for 30 s.
 - **Relay health:** the sender drops a relay from the plan when it sees either of these for more than 5 s:
   - `lim` is `cpu`;
-  - `enc` is more than the relay's children + 1 (its own camera link to the sender).
+  - `enc` is more than the number of children the sender planned for that relay (a leaked forward).
 
   A dropped relay's children are re-planned to the other relay if it has room, else they go direct. A dropped relay is not picked again for 30 s.
 
@@ -179,8 +190,10 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
   - the ceiling is today's `effectiveSendProfile` for the relay → child link, with the featured exception;
   - `scaleResolutionDownBy` = received frame height ÷ rung height, at least 1.
 - **A child that left the plan** gets `replaceTrack(null)` on its slot.
+- **A planned child whose link is down, or whose selected pair is TURN,** gets `replaceTrack(null)` and no encode. That child falls back through its 5 s start timeout and sends `relay-direct`.
+- **One sender only:** the relay applies the cap rules in "Roles and words" (`relay-cap {ok: false}` to everyone but S, plans from others dropped).
 - **On `relay-direct` from a child:** `replaceTrack(null)` on that child's slot **at once**, without waiting for a new plan. This is the fix for the spike's one unstable run: relays kept encoding for children that had already fallen back, and with direct encodes added at the sender, both sides spiralled.
-- **Every 2 s while relaying:** send `relay-health`. It is read from `getStats()` outbound-rtp on the relay slots: `qualityLimitationReason` (majority over the last 2 s) and the count of active encodings.
+- **Every 2 s while relaying:** send `relay-health`. It is read from `getStats()` outbound-rtp on the relay slots only: `lim` is the majority `qualityLimitationReason` over the last 2 s, and `enc` is the count of active encodings.
 - **The relay keeps showing the sender as before.** Its own receive link from the sender is the uplifted stream.
 
 ## Child
@@ -202,7 +215,7 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
 - **A child unpins or hides the sender:** its `view` turns `on: false`, the sender drops it from the plan, and the relay empties its slot. No video flows to it, exactly as with hints today.
 - **The sender starts a screen share:** this Epic's first Task leaves shares direct. The tree for that sender ends (empty plans) while the share is live, and starts again from scratch afterwards.
 - **ICE restart or connection replaced:** a relay slot belongs to its peer connection. A replaced connection has no slot until both sides have sent `relay-cap` again.
-- **Fewer than 2 candidates, or headroom for none:** no tree. The sender stays as today.
+- **One eligible candidate:** R = 1 if it fits the budget. **No candidate, no budget yet, or room for none:** no tree. The sender stays as today.
 - **Low-data viewers:** they never relay. As children they are served like any other child, with their own small view.
 - **Every frame ignored:** a client that ignores every relay frame (old or switch off) stays a direct viewer, because it never sends `relay-ok`.
 

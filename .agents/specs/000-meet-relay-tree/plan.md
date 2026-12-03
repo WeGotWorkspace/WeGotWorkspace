@@ -8,7 +8,7 @@ A sender that more than four people show sends one uplifted stream to each of up
 
 ## Budget
 
-Draws from the Meet video Epic #2461 (Goal WeGotWorkspace/Product#77), as its "many people show one sender" item. It displaces nothing in flight:
+Draws from a new Epic under Goal WeGotWorkspace/Product#77 (proposed in [tasks.md](./tasks.md)), next to Epic #2461, whose view hints it builds on. It displaces nothing in flight:
 
 - #2462, #2463 and #2464 are on main;
 - #2465 (UI) does not touch the send path;
@@ -26,7 +26,7 @@ Draws from the Meet video Epic #2461 (Goal WeGotWorkspace/Product#77), as its "m
 - Every media link carries one audio and one video send slot. Turning a track on later fills the slot with `replaceTrack`, and the mesh only renegotiates from the initiator side. `path: packages/apps/src/lib/rtc/session/media-send-slots.ts:1`, `path: packages/apps/src/lib/rtc/session/media-send-slots.ts:25`
 - `mediaSenderFor` returns the sender with a live track of that kind, or else an empty send slot. A relay slot would be picked as an empty video slot unless excluded. `path: packages/apps/src/lib/rtc/session/media-send-slots.ts:52`
 - `ontrack` adds every incoming track to the person's remote stream, so a relay slot's track would land in the sender's tile unless filtered. `path: packages/apps/src/lib/rtc/session/bindings.ts:24`
-- The dialer already makes a second offer on a live connection (ICE restart). A one-time re-offer to add the relay slot uses that path without `iceRestart`. `path: packages/apps/src/lib/rtc/session/mesh-peer-dialer.ts:162`
+- `restartPeerIce` already makes a second offer on the live connection: `restartIce()`, then `createOffer({ iceRestart: true })` on the same peer connection, from the initiator only. A one-time re-offer to add the relay slot uses that path without `iceRestart`. The answerer applies a later offer on the current connection with `acceptMeshOffer`. (`mesh-peer-dialer.ts` `restartWithRelay` replaces the connection instead, so it is not used.) `path: packages/apps/src/lib/rtc/session/mesh-connectivity.ts:190`, `path: packages/apps/src/lib/rtc/session/mesh-sdp-exchange.ts:60`
 - `applyPeerVideoSenders` applies parameters to every video sender with a track, so it would overwrite the relay slot's per-child parameters unless the slot is skipped. `path: packages/apps/src/meet-core/src/meet-video-sender.ts:236`
 - `applyMeetSendEncodings` applies per link: today's profile from peer count, admin, relay and low data, then that link's view hint, with the featured exception through `hintPeerCount`. `path: packages/apps/src/meet-core/src/meet-send-encoding.ts:53`
 - `hintEncodingForView(view, ceiling)` maps a view onto a rung, bitrate and frame rate within a ceiling. The relay uses the same function per child. `path: packages/apps/src/meet-core/src/meet-video-hints.ts:118`, `path: packages/apps/src/meet-core/src/meet-video-hints.ts:131`
@@ -126,7 +126,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 
 - **id:** `chunk-c-relay-slot`
 - **Skill:** workspace
-- **Inputs:** send slots — `path: packages/apps/src/lib/rtc/session/media-send-slots.ts:25`; `ontrack` — `path: packages/apps/src/lib/rtc/session/bindings.ts:24`; re-offer on a live link — `path: packages/apps/src/lib/rtc/session/mesh-peer-dialer.ts:162`; video sender apply — `path: packages/apps/src/meet-core/src/meet-video-sender.ts:236`
+- **Inputs:** send slots — `path: packages/apps/src/lib/rtc/session/media-send-slots.ts:25`; `ontrack` — `path: packages/apps/src/lib/rtc/session/bindings.ts:24`; re-offer on a live link — `path: packages/apps/src/lib/rtc/session/mesh-connectivity.ts:190`; video sender apply — `path: packages/apps/src/meet-core/src/meet-video-sender.ts:236`
 - **Done when:**
   - Once both sides of a link have sent `relay-cap`, the initiator:
     - adds one `sendrecv` video transceiver with stream id `wgw-relay`;
@@ -137,7 +137,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
   - `ontrack` delivers the slot's track to a separate `onRelaySlotTrack(remoteId, track)` and never to the remote stream.
   - `mediaSenderFor` and `applyPeerVideoSenders` skip the slot.
   - A replaced connection starts without a slot.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/media-send-slots.test.ts src/lib/rtc/session/bindings.test.ts src/lib/rtc/session/mesh-peer-dialer.test.ts src/meet-core/src/meet-video-sender.test.ts`
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/media-send-slots.test.ts src/lib/rtc/session/bindings.test.ts src/lib/rtc/session/mesh-connectivity.test.ts src/meet-core/src/meet-video-sender.test.ts`
 - **Parallel with:** `chunk-d-planner`
 
 ### Chunk D: pure planner
@@ -155,7 +155,9 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
     - the sender's outgoing budget;
     - the previous plan.
   - It applies every rule in the spec:
-    - K, R (2, or 1 by headroom);
+    - K, and R = min(2, eligible candidates, relays that fit the budget), with no tree while there is no budget median yet;
+    - eligibility checked on the candidate's link to the sender only (connected, not TURN); relay → child links are the relay's job;
+    - a candidate that announced `relay-cap {ok: false}` to this sender (because it relays for someone else) is not eligible;
     - F;
     - eligibility;
     - sticky relays and children, then the lowest id;
@@ -180,6 +182,8 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
     - pauses a child's direct link only after `relay-ok`;
     - restores it at once on `relay-direct`.
   - **Relay:**
+    - relays for one sender only: after a non-empty plan from S, sends `relay-cap {ok: false}` to every other peer, drops other plans (first plan wins), and restores the cap on an empty plan;
+    - skips a planned child whose link is down or on a TURN pair (`replaceTrack(null)`, no encode);
     - forwards with `replaceTrack` and per-child `setParameters` from `hintEncodingForView`;
     - empties a slot with `replaceTrack(null)` at once on `relay-direct`;
     - sends `relay-health` every 2 s.
@@ -210,6 +214,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 - **Skill:** testing
 - **Inputs:** harness method from the spike: one browser per person, a canvas camera with a timestamp barcode, and PSNR against a re-rendered reference. Branch `spike/meet-cascade`, and the spike report in the session notes.
 - **Done when:**
+  - The development `localStorage` override makes every test browser eligible (cores, pointer, user agent) and injects an outgoing budget that fits R = 2, because `apps-e2e` runs on 4-vCPU runners where fake devices often report no `availableOutgoingBitrate`.
   - `e2e/meet-relay-tree.spec.ts` covers 6 people with the switch on (development override) and one pinned speaker. It asserts:
     - two relays and three children are planned;
     - children render relayed frames;
