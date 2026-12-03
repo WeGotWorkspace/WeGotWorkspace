@@ -39,6 +39,8 @@ type Member = {
   context: BrowserContext;
   page: Page;
   posts: SignalPost[];
+  /** `peer-link-signal-fallback` events (RTC debug log): the answer wait resent over PHP. */
+  fallbacks: string[];
   peerId: string;
 };
 
@@ -155,10 +157,12 @@ test("a presence link closed mid-dial falls back to PHP and the pair connects", 
     ).toBeGreaterThan(0);
     const offers = members.flatMap((member) => member.posts.filter((p) => p.type === "offer"));
     const answers = members.flatMap((member) => member.posts.filter((p) => p.type === "answer"));
+    const fallbacks = members.flatMap((member) => member.fallbacks);
+    expect(fallbacks.length, "the answer wait resent the offer over PHP").toBeGreaterThan(0);
     expect(offers.length, "the offer went again over PHP").toBeGreaterThan(0);
     expect(answers.length, "the answer to a PHP offer goes over PHP").toBeGreaterThan(0);
     console.log(
-      `[meet-peer-signal] cut ${cuts.join("/")}; PHP offers ${offers.length}, answers ${answers.length}`,
+      `[meet-peer-signal] cut ${cuts.join("/")}; fallbacks ${fallbacks.length}; PHP offers ${offers.length}, answers ${answers.length}`,
     );
   } finally {
     for (const context of contexts) await context.close();
@@ -169,7 +173,7 @@ type PeerSignalWindow = Window & {
   __peerSignalTap: { open: Set<RTCDataChannel>; cutOnOffer: boolean; cuts: number };
 };
 
-type OpenedMember = { user: string; context: BrowserContext; page: Page; posts: SignalPost[] };
+type OpenedMember = Omit<Member, "peerId">;
 
 async function openMember(
   browser: Parameters<typeof openUser>[0],
@@ -185,8 +189,12 @@ async function openMember(
   await context.addInitScript(tapPresenceChannels);
   const page = await context.newPage();
   const posts = trackSignalPosts(page, channel.room);
+  const fallbacks: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
+  });
   await page.goto("/meet");
-  return { user, context, page, posts };
+  return { user, context, page, posts, fallbacks };
 }
 
 /** Join the call from the open Meet app (no reload, so the presence links stay up). */

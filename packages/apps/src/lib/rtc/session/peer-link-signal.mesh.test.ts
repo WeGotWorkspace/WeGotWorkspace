@@ -163,6 +163,62 @@ describe("RtcPeerMesh with peer links", () => {
     await pair.aliceMesh.leave();
   });
 
+  it("keeps the roster pull asked for during an in-flight poll", async () => {
+    // Bob ("b") is not on Alice's roster yet; Alice ("a") is on Bob's, and "a" dials "b".
+    const aliceLinks = new PrincipalLinkRegistry();
+    const bobLinks = new PrincipalLinkRegistry();
+    bobLinks.registerLink({
+      username: "alice",
+      principalPeerId: "prin-alice",
+      send: (payload) => {
+        const envelope = parseRtcSignalEnvelope(JSON.stringify(payload));
+        if (envelope) aliceLinks.receiveSignal("bob", "prin-bob", envelope);
+      },
+    });
+    aliceLinks.registerLink({ username: "bob", principalPeerId: "prin-bob", send: () => {} });
+    let releasePoll: (value: { peers: RtcPeerDescriptor[]; messages: [] }) => void = () => {};
+    const bob = signaling("a", []);
+    const alice = signaling("b", []);
+    const alicePoll = vi.mocked(alice.client.poll);
+    alicePoll.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePoll = resolve;
+        }),
+    );
+    const mesh = (http: HttpSignalingClient, links: PrincipalLinkRegistry) =>
+      new RtcPeerMesh({
+        channel: "meet",
+        room: "chat-1",
+        signaling: http,
+        rtcSettings: RTC_SETTINGS,
+        initiatorRule: "lowerId",
+        pollIntervals: { connectingMs: 400, steadyMs: 5000 },
+        peerLinks: { admit: () => true, links },
+        ports: { createPeerConnection: () => stubPc("x") },
+      });
+    const aliceMesh = mesh(alice.client, aliceLinks);
+    await aliceMesh.join({ name: "Alice" });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(alicePoll).toHaveBeenCalledTimes(1);
+
+    vi.mocked(bob.client.join).mockResolvedValueOnce({
+      peerId: "a",
+      peers: [{ id: "b", name: "Alice", user: "alice" }],
+      sessionKey: null,
+    } as never);
+    const bobMesh = mesh(bob.client, bobLinks);
+    await bobMesh.join({ name: "Bob" });
+    await vi.advanceTimersByTimeAsync(0);
+    await flush();
+    // The offer waits for Alice's roster; her poll is still in flight.
+    releasePoll({ peers: [], messages: [] });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(alicePoll).toHaveBeenCalledTimes(2);
+    await aliceMesh.leave();
+    await bobMesh.leave();
+  });
+
   it("sends bye over PHP", async () => {
     const pair = linkedPair();
     await pair.bobMesh.join({ name: "Bob" });

@@ -503,7 +503,7 @@ export class RtcPeerMesh {
       rememberCaps: (id, caps) => this.peers.rememberCaps(id, caps),
       connectTo: (id, name) => this.dialer.connectTo(id, name),
       log: (event, details) => this.log(event, details),
-      kickPoll: () => this.schedulePoll(false),
+      kickPoll: () => this.kickPoll(),
       notifyLinkChange: () => this.notifyLinkChange(),
     };
   }
@@ -697,7 +697,7 @@ export class RtcPeerMesh {
       setTurn: (turn) => this.dialer.setTurn(turn),
       restartWithRelay: (id, entry) => this.dialer.restartWithRelay(id, entry),
       onGiveUp: (id, entry) => this.handleConnectionFailed(id, entry),
-      kickPoll: () => this.schedulePoll(false),
+      kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,
       rtcSettings: () => this.settings.current(),
