@@ -10,6 +10,7 @@ import { createMeshMeetRoomChat, type MeetRoomChatMessage } from "@/lib/rtc/sess
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
+import { meetMediaStateFrame, type MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import { announceMeetJoin } from "@/meet-core/src/meet-join-hint";
 import { formatMeetInboundDescription } from "@/meet-core/src/meet-opus-fmtp";
 import {
@@ -59,6 +60,11 @@ export type MeetRtcSessionOptions = {
   cameraWanted?: () => boolean;
   /** Text from the negotiated Meet data channel. The sender is the remote peer id. */
   onMeetData?: (remoteId: string, data: string) => void;
+  /**
+   * This tab's media state, sent to each peer whose call data channel opens
+   * (#2542). Null sends nothing (not in the call yet).
+   */
+  mediaState?: () => MeetMediaState | null;
   /** Guest path: read room ICE settings once the join returns a session key. */
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   onRtcSettings?: (settings: RtcSettings) => void;
@@ -138,12 +144,22 @@ export class MeetRtcSession {
       },
       onRelayOutcome: this.options.onRelayOutcome,
       onMeetData: (remoteId, data, pc) => this.handleMeetData(remoteId, data, pc),
-      onMeetDataOpen: (remoteId) => this.viewRegistry.channelOpened(remoteId),
+      onMeetDataOpen: (remoteId) => {
+        this.viewRegistry.channelOpened(remoteId);
+        this.sendMediaStateTo(remoteId);
+      },
       onLinkChange: () => {
         if (this.iceSettled()) this.scheduleEncodingRefresh();
         this.options.onLinkChange?.();
       },
     });
+  }
+
+  /** Our media state to one peer, on its call data channel. No HTTP post per peer. */
+  private sendMediaStateTo(remoteId: string): void {
+    const state = this.options.mediaState?.();
+    if (!state) return;
+    this.mesh?.sendJsonTo(remoteId, meetMediaStateFrame(state));
   }
 
   /** True when a selected pair can be read. Re-checked after every ICE restart. */
