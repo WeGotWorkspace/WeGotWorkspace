@@ -7,6 +7,7 @@ import {
   type TextEditorPaperChoice,
 } from "@/lib/page-format";
 import { normalizeApiVirtualPath } from "@/lib/files/api-path";
+import { parseDocsFontsOverride, type DocsFontsOverride } from "@/lib/docs-fonts";
 
 /**
  * A person's Docs page setup on this device (#1810): paper size (or `none` for no pages)
@@ -32,10 +33,14 @@ export type DocsPageSetupPrefs = {
   fitToScreen?: boolean;
 };
 
-/** One document's own page setup: both choices, so a later default change leaves it alone. */
+/**
+ * One document's own choices: the page setup (both halves, so a later default change leaves
+ * it alone) and/or its fonts (both too). A document can have either without the other.
+ */
 export type DocsPageSetupOverride = {
-  format: TextEditorPaperChoice;
-  orientation: TextEditorPageOrientation;
+  format?: TextEditorPaperChoice;
+  orientation?: TextEditorPageOrientation;
+  fonts?: DocsFontsOverride;
   /** Last change (ms), to drop the oldest first. */
   at: number;
 };
@@ -81,11 +86,21 @@ export function parseDocsPageSetupOverrides(raw: string | null): DocsPageSetupOv
   for (const [path, value] of Object.entries(record)) {
     const entry = asRecord(value);
     if (!entry) continue;
-    if (!isTextEditorPaperChoice(entry.format) || !isTextEditorPageOrientation(entry.orientation)) {
-      continue;
-    }
+    const hasPage =
+      isTextEditorPaperChoice(entry.format) && isTextEditorPageOrientation(entry.orientation);
+    const fonts = parseDocsFontsOverride(entry.fonts);
+    if (!hasPage && !fonts) continue;
     const at = typeof entry.at === "number" && Number.isFinite(entry.at) ? entry.at : 0;
-    overrides[path] = { format: entry.format, orientation: entry.orientation, at };
+    overrides[path] = {
+      ...(hasPage
+        ? {
+            format: entry.format as TextEditorPaperChoice,
+            orientation: entry.orientation as TextEditorPageOrientation,
+          }
+        : {}),
+      ...(fonts ? { fonts } : {}),
+      at,
+    };
   }
   return overrides;
 }
@@ -174,10 +189,40 @@ export function writeDocsPageSetupOverride(
   setup: Pick<DocsPageSetupOverride, "format" | "orientation">,
   now: number = Date.now(),
 ): boolean {
+  const key = docsPageSetupDocKey(path);
+  const current = readDocsPageSetupOverrides();
   return writeOverrides({
-    ...readDocsPageSetupOverrides(),
-    [docsPageSetupDocKey(path)]: { format: setup.format, orientation: setup.orientation, at: now },
+    ...current,
+    [key]: {
+      ...(current[key]?.fonts ? { fonts: current[key].fonts } : {}),
+      format: setup.format,
+      orientation: setup.orientation,
+      at: now,
+    },
   });
+}
+
+/** Gives one document its own fonts, or (`null`) lets it follow the default again. */
+export function writeDocsFontsOverride(
+  path: string,
+  fonts: DocsFontsOverride | null,
+  now: number = Date.now(),
+): boolean {
+  const key = docsPageSetupDocKey(path);
+  const current = readDocsPageSetupOverrides();
+  const { fonts: _gone, ...rest } = current[key] ?? { at: now };
+  const next: DocsPageSetupOverride = { ...rest, ...(fonts ? { fonts } : {}), at: now };
+  const { [key]: _old, ...others } = current;
+  const hasAny = next.fonts || (next.format && next.orientation);
+  return writeOverrides(hasAny ? { ...others, [key]: next } : others);
+}
+
+/** A document's own fonts, if it has them. */
+export function resolveDocFontsOverride(
+  path: string | null | undefined,
+  docOverrides: DocsPageSetupOverrides,
+): DocsFontsOverride | undefined {
+  return path ? docOverrides[docsPageSetupDocKey(path)]?.fonts : undefined;
 }
 
 /**
@@ -280,9 +325,10 @@ export function resolveDocPageSetup(
   docOverrides: DocsPageSetupOverrides,
   locales: readonly string[] = browserLocales(),
 ): TextEditorPageSetup {
-  const own = path ? docOverrides[docsPageSetupDocKey(path)] : undefined;
+  const found = path ? docOverrides[docsPageSetupDocKey(path)] : undefined;
+  const own = found?.format && found.orientation ? found : undefined;
   return resolveDocsPageSetup(
-    own
+    own?.format && own.orientation
       ? { format: own.format, orientation: own.orientation, fitToScreen: prefs.fitToScreen }
       : prefs,
     locales,

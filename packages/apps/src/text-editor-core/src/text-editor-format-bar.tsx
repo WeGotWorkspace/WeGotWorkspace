@@ -4,7 +4,6 @@ import { Editor } from "@tiptap/react";
 import { useTextEditorFormatBarState } from "@/text-editor-core/src/use-text-editor-format-bar-state";
 import {
   Bold,
-  ChevronDown,
   Code,
   Highlighter,
   Image as ImageIcon,
@@ -26,13 +25,10 @@ import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import { Button, IconButton } from "@/button/src/button";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
 import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
+import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { docsFontLabels } from "@/lib/docs-fonts";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { cn } from "@/lib/utils";
@@ -64,6 +60,8 @@ export type TextEditorFormatBarProps = {
   formattingDisabled?: boolean;
   /** Optional control rendered inline after the link group (e.g. add comment). */
   commentControl?: ReactNode;
+  /** The document's fonts dialog; its entry sits at the bottom of the Text menu. */
+  fontsDialog?: TextEditorFormatBarConfig["fontsDialog"];
   /** Optional controls rendered at the trailing edge of the bar. */
   trailing?: ReactNode;
   /** Opens the Docs image picker (hidden when omitted). */
@@ -81,6 +79,7 @@ export function TextEditorFormatBar({
   showPrint = true,
   formattingDisabled = false,
   commentControl,
+  fontsDialog,
   trailing,
   onInsertImage,
   size = "md",
@@ -88,6 +87,7 @@ export function TextEditorFormatBar({
   floating,
 }: TextEditorFormatBarProps) {
   const [linkOpen, setLinkOpen] = useState(false);
+  const [fontsOpen, setFontsOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const linkUrlId = useId();
   const enabled = new Set(groups);
@@ -198,49 +198,42 @@ export function TextEditorFormatBar({
           <FormatBarSeparator />
         ) : null}
         {showHeading ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                aria-label={`${headingTriggerLabel}, heading level`}
-                disabled={formattingDisabled}
+          <DropdownMenu
+            align="start"
+            disabled={formattingDisabled}
+            items={[
+              {
+                id: "paragraph",
+                label: "Text",
+                checked: state.headingLevel === 0,
+                onClick: () => chain().setParagraph().run(),
+              },
+              ...([1, 2, 3, 4, 5, 6] as const).map((lvl) => ({
+                id: `heading-${lvl}`,
+                label: `Heading ${lvl}`,
+                checked: state.headingLevel === lvl,
+                onClick: () => chain().toggleHeading({ level: lvl }).run(),
+              })),
+              ...(fontsDialog
+                ? [
+                    { type: "separator" as const },
+                    {
+                      id: "fonts",
+                      label: docsFontLabels.menuItem,
+                      onClick: () => setFontsOpen(true),
+                    },
+                  ]
+                : []),
+            ]}
+            trigger={
+              <FormatBarMenuButton
                 size={size}
-                variant="outline"
-                className="text-editor-format-bar__heading-trigger"
-              >
-                <span className="text-editor-format-bar__heading-trigger-label">
-                  {headingTriggerLabel}
-                </span>
-                <ChevronDown className="text-editor-format-bar__heading-trigger-chevron" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="text-editor-format-bar__heading-menu">
-              <DropdownMenuItem
-                onClick={() => chain().setParagraph().run()}
-                className={cn(
-                  "text-editor-format-bar__heading-option",
-                  state.headingLevel === 0 && "text-editor-format-bar__heading-option--selected",
-                )}
-              >
-                <span className="text-editor-format-bar__heading-option-label">Text</span>
-              </DropdownMenuItem>
-              {([1, 2, 3, 4, 5, 6] as const).map((lvl) => (
-                <DropdownMenuItem
-                  key={lvl}
-                  onClick={() => chain().toggleHeading({ level: lvl }).run()}
-                  className={cn(
-                    "text-editor-format-bar__heading-option",
-                    state.headingLevel === lvl &&
-                      "text-editor-format-bar__heading-option--selected",
-                  )}
-                >
-                  <span className="text-editor-format-bar__heading-option-label">
-                    Heading {lvl}
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                label={`${headingTriggerLabel}, heading level`}
+                text={headingTriggerLabel}
+                disabled={formattingDisabled}
+              />
+            }
+          />
         ) : null}
         {showHeading && showMarks ? <FormatBarSeparator /> : null}
         {showMarksBasic ? (
@@ -407,6 +400,7 @@ export function TextEditorFormatBar({
         </div>
       ) : null}
 
+      {fontsDialog?.({ open: fontsOpen, onOpenChange: setFontsOpen })}
       <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

@@ -1,13 +1,8 @@
 import type { Editor } from "@tiptap/react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, MoreVertical } from "lucide-react";
-import { Button, IconButton } from "@/button/src/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { AlignCenter, AlignLeft, AlignRight, MoreVertical } from "lucide-react";
+import { IconButton } from "@/button/src/button";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
+import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import {
   DOCS_IMAGE_WIDTH_PRESETS,
   DOCS_IMAGE_ALIGNS,
@@ -94,84 +89,52 @@ export function TextEditorImageBar({ editor, onReplaceImage }: TextEditorImageBa
       onMouseDown={(event) => event.preventDefault()}
     >
       <div className="text-editor-format-bar__controls">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              aria-label={DOCS_IMAGE_BAR_LABELS.align}
+        <DropdownMenu
+          align="start"
+          trigger={
+            <FormatBarMenuButton
               size="md"
-              variant="outline"
-              className="text-editor-format-bar__heading-trigger"
-            >
-              <AlignIcon className="size-4 rtl:-scale-x-100" aria-hidden />
-              <ChevronDown className="text-editor-format-bar__heading-trigger-chevron" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="text-editor-format-bar__heading-menu">
-            {DOCS_IMAGE_ALIGNS.map((option) => {
-              const Icon = ALIGN_ICONS[option];
-              return (
-                <DropdownMenuItem
-                  key={option}
-                  onClick={() => setLayout({ align: option === "start" ? null : option })}
-                  className={cn(
-                    "text-editor-format-bar__heading-option",
-                    option === align && "text-editor-format-bar__heading-option--selected",
-                  )}
-                >
-                  <Icon className="size-4 rtl:-scale-x-100" aria-hidden />
-                  <span className="text-editor-format-bar__heading-option-label">
-                    {ALIGN_LABELS[option]}
-                  </span>
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              label={DOCS_IMAGE_BAR_LABELS.align}
+              icon={<AlignIcon className="rtl:-scale-x-100" aria-hidden />}
+            />
+          }
+          items={DOCS_IMAGE_ALIGNS.map((option) => {
+            const Icon = ALIGN_ICONS[option];
+            return {
+              id: option,
+              label: ALIGN_LABELS[option],
+              icon: <Icon className="rtl:-scale-x-100" aria-hidden />,
+              checked: option === align,
+              onClick: () => setLayout({ align: option === "start" ? null : option }),
+            };
+          })}
+        />
         <FormatBarSeparator />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              aria-label={`${DOCS_IMAGE_BAR_LABELS.width}${width == null ? "" : `, ${width}%`}`}
+        <DropdownMenu
+          align="start"
+          trigger={
+            <FormatBarMenuButton
               size="md"
-              variant="outline"
-              className="text-editor-format-bar__heading-trigger"
-            >
-              <span className="text-editor-format-bar__heading-trigger-label">
-                {width == null ? "Size" : `${width}%`}
-              </span>
-              <ChevronDown className="text-editor-format-bar__heading-trigger-chevron" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="text-editor-format-bar__heading-menu">
-            {WIDTH_OPTIONS.map((option) => (
-              <DropdownMenuItem
-                key={option.width}
-                onClick={() => setLayout({ width: option.width })}
-                className={cn(
-                  "text-editor-format-bar__heading-option",
-                  option.width === width && "text-editor-format-bar__heading-option--selected",
-                )}
-              >
-                <span className="text-editor-format-bar__heading-option-label">{option.label}</span>
-              </DropdownMenuItem>
-            ))}
-            {custom ? (
-              <DropdownMenuItem
-                disabled
-                className="text-editor-format-bar__heading-option text-editor-format-bar__heading-option--selected"
-              >
-                <span className="text-editor-format-bar__heading-option-label">
-                  Custom ({width}%)
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              label={`${DOCS_IMAGE_BAR_LABELS.width}${width == null ? "" : `, ${width}%`}`}
+              text={width == null ? "Size" : `${width}%`}
+            />
+          }
+          items={[
+            ...WIDTH_OPTIONS.map((option) => ({
+              id: String(option.width),
+              label: option.label,
+              checked: option.width === width,
+              onClick: () => setLayout({ width: option.width }),
+            })),
+            ...(custom
+              ? [{ id: "custom", label: `Custom (${width}%)`, checked: true, disabled: true }]
+              : []),
+          ]}
+        />
         <FormatBarSeparator />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <DropdownMenu
+          align="end"
+          trigger={
             <IconButton
               type="button"
               size="md"
@@ -179,21 +142,25 @@ export function TextEditorImageBar({ editor, onReplaceImage }: TextEditorImageBa
               label={DOCS_IMAGE_BAR_LABELS.more}
               icon={<MoreVertical />}
             />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {onReplaceImage ? (
-              <DropdownMenuItem onClick={() => onReplaceImage(pos)}>
-                {DOCS_IMAGE_BAR_LABELS.replace}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              className="menu-item--severity-danger"
-              onClick={() => deleteDocsImageAt(editor, pos)}
-            >
-              {DOCS_IMAGE_BAR_LABELS.remove}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+          items={[
+            ...(onReplaceImage
+              ? [
+                  {
+                    id: "replace",
+                    label: DOCS_IMAGE_BAR_LABELS.replace,
+                    onClick: () => onReplaceImage(pos),
+                  },
+                ]
+              : []),
+            {
+              id: "remove",
+              label: DOCS_IMAGE_BAR_LABELS.remove,
+              severity: "danger" as const,
+              onClick: () => deleteDocsImageAt(editor, pos),
+            },
+          ]}
+        />
       </div>
     </div>
   );

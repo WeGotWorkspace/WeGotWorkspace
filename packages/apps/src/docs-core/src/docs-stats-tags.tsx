@@ -1,10 +1,8 @@
 import { useState } from "react";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
-import { Tag } from "@/tag/src/tag";
 import { DetailFooterMenuTag } from "@/workspace-shell/src/detail-footer-menu-tag";
-import { FOOTER_TAG_COLORS } from "@/workspace-shell/src/detail-footer-tag-colors";
 
-export const DOCS_STATS = ["words", "characters"] as const;
+export const DOCS_STATS = ["words", "characters", "pages"] as const;
 export type DocsStat = (typeof DOCS_STATS)[number];
 
 /** The choice is this device's, like other view preferences; it survives a reload. */
@@ -40,9 +38,9 @@ export type DocsStatsTagsProps = {
 };
 
 /**
- * Footer meta tags for the shared `WorkspaceDetailFooter` `tags` slot: the page count
- * (with paper only) and one count, words unless the person picked characters, with a
- * menu for the other (the Sheets footer's aggregate pattern).
+ * Footer meta tags for the shared `WorkspaceDetailFooter` `tags` slot: one count, words
+ * unless the person picked characters, with a menu for the other (the Sheets footer's
+ * aggregate pattern). With paper, pages is a third choice under the two counts.
  */
 export function DocsStatsTags({
   wordCount,
@@ -53,29 +51,36 @@ export function DocsStatsTags({
   statsPagesLabel,
   statsMenuLabel = (current) => current,
 }: DocsStatsTagsProps) {
-  const [chosen, setChosen] = useState<DocsStat>(readStat);
+  const [picked, setPicked] = useState<DocsStat>(readStat);
+  const pagesLabel = pageCount != null && statsPagesLabel ? statsPagesLabel(pageCount) : null;
+  // Pages only exist with a paper size: without one the footer falls back to words.
+  const chosen: DocsStat = picked === "pages" && pagesLabel == null ? "words" : picked;
   const text: Record<DocsStat, string> = {
     words: statsWordsLabel(wordCount),
     characters: statsCharactersLabel(characterCount),
+    pages: pagesLabel ?? "",
   };
 
-  const items: DropdownMenuEntry[] = DOCS_STATS.map((stat) => ({
+  const choose = (stat: DocsStat): DropdownMenuEntry => ({
     id: stat,
     label: text[stat],
     checked: chosen === stat,
     onClick: () => {
-      setChosen(stat);
+      setPicked(stat);
       writeStat(stat);
     },
-  }));
+  });
+  // Pages sit under the two counts, set apart, and only when there is a page count.
+  const items: DropdownMenuEntry[] = [
+    choose("words"),
+    choose("characters"),
+    ...(pagesLabel != null
+      ? [{ type: "separator" as const, id: "pages-sep" }, choose("pages")]
+      : []),
+  ];
 
   return (
     <>
-      {pageCount != null && statsPagesLabel ? (
-        <span className="docs-workspace__stats-footer-tag--pages">
-          <Tag label={statsPagesLabel(pageCount)} colors={FOOTER_TAG_COLORS} />
-        </span>
-      ) : null}
       <span className="docs-workspace__stats-footer-tag--stat">
         <DetailFooterMenuTag
           label={text[chosen]}
