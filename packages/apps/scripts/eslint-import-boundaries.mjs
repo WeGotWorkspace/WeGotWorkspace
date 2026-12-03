@@ -58,6 +58,7 @@ export const CORE_ALLOWLIST = Object.freeze([
     "calendar-core",
     "docs-core",
     "drive-core",
+    "mail-core",
     "meet-core",
     "notes-core",
     "sheets-core",

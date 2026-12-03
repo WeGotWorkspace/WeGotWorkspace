@@ -1,16 +1,9 @@
+import type { DestinationPickerNewFolderControl } from "@/destination-picker/src/destination-picker-new-folder";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 
 /** What the footer *New folder* button needs from the picker it sits beside. */
-export type DrivePickerNewFolderControl = {
-  /** Why the button is off, or null when a folder can be added where the picker is. */
-  disabledReason: string | null;
-  /** True while the name field is open in the list. */
-  active: boolean;
-  /** True while a folder made here is still being created: do not confirm until it is. */
-  creating: boolean;
-  start: () => void;
-};
+export type DrivePickerNewFolderControl = DestinationPickerNewFolderControl;
 
 export const DRIVE_PICKER_NEW_FOLDER_DEFAULT_NAME = "New folder";
 

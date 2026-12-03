@@ -1,0 +1,348 @@
+import {
+  workspaceDestructiveDialogLabels,
+  type WorkspaceDestructiveDialogLabels,
+} from "@/lib/workspace/destructive-dialog";
+import { mergeWorkspaceLabels, workspaceLabels } from "@/lib/workspace/workspace-labels";
+import type { MailMailboxRole } from "@/lib/models/mail-types";
+import type { MailSnoozeId } from "@/mail-core/src/mail-snooze";
+
+export type MailUILabels = WorkspaceDestructiveDialogLabels & {
+  // Sidebar and views
+  appName: string;
+  compose: string;
+  composeMenu: string;
+  sectionTags: string;
+  viewAllInboxes: string;
+  viewStarred: string;
+  viewSnoozed: string;
+  mailboxNames: Record<MailMailboxRole, string>;
+  teamInbox: string;
+  // List
+  searchPlaceholder: string;
+  searchHint: string;
+  listItems: (count: number) => string;
+  listSelected: (count: number) => string;
+  listLoading: string;
+  emptyList: string;
+  emptySearch: string;
+  emptyFiltered: string;
+  unreadOnly: string;
+  filterMail: string;
+  filterShow: string;
+  filterStarred: string;
+  filterAttachments: string;
+  filterGroup: string;
+  groupConversations: string;
+  groupMessages: string;
+  refreshList: string;
+  meLabel: string;
+  draftPrefix: string;
+  noSubject: string;
+  messageCount: (count: number) => string;
+  hasAttachment: string;
+  unread: string;
+  // Thread actions
+  archive: string;
+  moveToInbox: string;
+  delete: string;
+  deleteForever: string;
+  markSpam: string;
+  notSpam: string;
+  markRead: string;
+  markUnread: string;
+  star: string;
+  unstar: string;
+  snooze: string;
+  snoozeUntil: string;
+  snoozePresets: Record<MailSnoozeId, string>;
+  snoozePick: string;
+  tags: string;
+  newTag: string;
+  newTagPlaceholder: string;
+  newTagHint: string;
+  addTag: string;
+  moveTo: string;
+  moveToEllipsis: string;
+  moveDialogTitle: (count: number) => string;
+  moveDialogDescription: string;
+  moveDialogConfirm: (mailbox: string) => string;
+  moveLocation: string;
+  moveNewFolder: string;
+  moveNewFolderName: string;
+  moveNewFolderDefault: string;
+  moveEmptyFolder: string;
+  moveNoNewFolderHere: string;
+  moveCurrentLocation: string;
+  folderNameExists: (name: string) => string;
+  folderNameInvalid: string;
+  folderCreateFailed: string;
+  openFolder: (name: string) => string;
+  moreActions: string;
+  // Toasts
+  toastArchived: (count: number) => string;
+  toastMovedToInbox: (count: number) => string;
+  toastDeleted: (count: number) => string;
+  toastSpam: (count: number) => string;
+  toastNotSpam: (count: number) => string;
+  toastRead: (count: number) => string;
+  toastUnread: (count: number) => string;
+  toastStarred: string;
+  toastUnstarred: string;
+  toastSnoozed: (until: string) => string;
+  toastSnoozeRemoved: string;
+  toastTagsChanged: string;
+  toastMoved: (mailbox: string) => string;
+  toastUndone: string;
+  toastDraftSaved: string;
+  toastDiscarded: string;
+  toastSent: string;
+  toastScheduled: (when: string) => string;
+  toastSendFailed: string;
+  undoSend: string;
+  // Multi selection
+  selectionTitle: (count: number) => string;
+  selectionLabel: string;
+  selectionDone: string;
+  // Detail
+  emptyDetail: string;
+  noSelection: string;
+  reply: string;
+  replyAll: string;
+  forward: string;
+  to: string;
+  cc: string;
+  bcc: string;
+  from: string;
+  date: string;
+  subject: string;
+  showDetails: string;
+  hideDetails: string;
+  draftBadge: string;
+  editDraft: string;
+  attachments: (count: number) => string;
+  htmlBodyTitle: string;
+  remoteImagesBlocked: string;
+  loadRemoteImages: string;
+  download: string;
+  quickReplyPlaceholder: string;
+  quickReplyTo: (who: string) => string;
+  openInWindow: string;
+  // Compose
+  composeTitle: string;
+  composeReplyTitle: string;
+  composeForwardTitle: string;
+  composeFrom: string;
+  composeToPlaceholder: string;
+  composeAddRecipient: string;
+  composeRemoveRecipient: (who: string) => string;
+  composeShowCc: string;
+  composeShowBcc: string;
+  composeSubjectPlaceholder: string;
+  composeBodyPlaceholder: string;
+  composeAttach: string;
+  composeRemoveAttachment: (name: string) => string;
+  composeSend: string;
+  composeSendLater: string;
+  composeSendLaterPick: string;
+  composeSaveDraft: string;
+  composeDiscard: string;
+  composeDraftSaved: string;
+  composeSaving: string;
+  composeMissingRecipient: string;
+  composeInvalidRecipient: string;
+  composeDiscardTitle: string;
+  composeDiscardDescription: string;
+  composeSubjectEmptyTitle: string;
+  composeSubjectEmptyDescription: string;
+  composeSendAnyway: string;
+  // Quoted text
+  quoteHeader: (who: string, date: string) => string;
+  forwardedHeader: string;
+  quoteFrom: string;
+  quoteDate: string;
+  quoteSubject: string;
+  quoteTo: string;
+  // Delete confirmation (Trash)
+  deleteForeverTitle: (count: number) => string;
+  deleteForeverTarget: (count: number) => string;
+  emptyTrash: string;
+};
+
+const mailboxNames: Record<MailMailboxRole, string> = {
+  inbox: "Inbox",
+  drafts: "Drafts",
+  sent: "Sent",
+  archive: "Archive",
+  spam: "Spam",
+  trash: "Trash",
+};
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+export const defaultMailLabels: MailUILabels = {
+  ...workspaceDestructiveDialogLabels,
+  appName: "Mail",
+  compose: "Compose",
+  composeMenu: "More ways to compose",
+  sectionTags: "Tags",
+  viewAllInboxes: "All inboxes",
+  viewStarred: "Starred",
+  viewSnoozed: "Snoozed",
+  mailboxNames,
+  teamInbox: "Team inbox",
+  searchPlaceholder: "Search mail",
+  searchHint: "Try from:, subject:, tag:, is:unread, has:attachment",
+  listItems: (count) => `${count} ${plural(count, "conversation", "conversations")}`,
+  listSelected: (count) => `${count} selected`,
+  listLoading: "Loading mail",
+  emptyList: "Nothing here",
+  emptySearch: "No conversations match this search",
+  emptyFiltered: "Nothing matches the filter",
+  unreadOnly: "Unread",
+  filterMail: "Filter mail",
+  filterShow: "Show",
+  filterStarred: "Starred",
+  filterAttachments: "With attachments",
+  filterGroup: "List",
+  groupConversations: "Conversations",
+  groupMessages: "Single messages",
+  refreshList: "Check for new mail",
+  meLabel: "me",
+  draftPrefix: "Draft",
+  noSubject: "(no subject)",
+  messageCount: (count) => `${count} messages`,
+  hasAttachment: "Has attachment",
+  unread: "Unread",
+  archive: "Archive",
+  moveToInbox: "Move to Inbox",
+  delete: "Delete",
+  deleteForever: "Delete forever",
+  markSpam: "Report spam",
+  notSpam: "Not spam",
+  markRead: "Mark as read",
+  markUnread: "Mark as unread",
+  star: "Star",
+  unstar: "Remove star",
+  snooze: "Snooze",
+  snoozeUntil: "Snooze until",
+  snoozePresets: {
+    "later-today": "Later today",
+    tomorrow: "Tomorrow",
+    weekend: "This weekend",
+    "next-week": "Next week",
+  },
+  snoozePick: "Pick date and time",
+  tags: "Tags",
+  newTag: "New tag",
+  newTagPlaceholder: "newsletters",
+  newTagHint: "Lowercase letters a-z and hyphens.",
+  addTag: "Add tag",
+  moveTo: "Move to",
+  moveToEllipsis: "Move to…",
+  moveDialogTitle: (count) =>
+    count === 1 ? "Move this conversation" : `Move ${count} conversations`,
+  moveDialogDescription: "Choose a folder in the same account, or make a new one.",
+  moveDialogConfirm: (mailbox) => `Move to ${mailbox}`,
+  moveLocation: "Location",
+  moveNewFolder: "New folder",
+  moveNewFolderName: "Folder name",
+  moveNewFolderDefault: "New folder",
+  moveEmptyFolder: "No folders in here",
+  moveNoNewFolderHere: "Folders cannot be made in here.",
+  moveCurrentLocation: "Where it is now",
+  folderNameExists: (name) => `A folder named “${name}” is already here.`,
+  folderNameInvalid: "A folder name cannot contain a slash.",
+  folderCreateFailed: "The folder could not be made. Please try again.",
+  openFolder: (name) => `Open ${name}`,
+  moreActions: "More actions",
+  toastArchived: (count) => `${plural(count, "Conversation", `${count} conversations`)} archived`,
+  toastMovedToInbox: (count) =>
+    `${plural(count, "Conversation", `${count} conversations`)} moved to Inbox`,
+  toastDeleted: (count) => `${plural(count, "Conversation", `${count} conversations`)} deleted`,
+  toastSpam: (count) => `${plural(count, "Conversation", `${count} conversations`)} marked as spam`,
+  toastNotSpam: (count) =>
+    `${plural(count, "Conversation", `${count} conversations`)} moved out of Spam`,
+  toastRead: (count) => `${plural(count, "Conversation", `${count} conversations`)} marked as read`,
+  toastUnread: (count) =>
+    `${plural(count, "Conversation", `${count} conversations`)} marked as unread`,
+  toastStarred: "Starred",
+  toastUnstarred: "Star removed",
+  toastSnoozed: (until) => `Snoozed until ${until}`,
+  toastSnoozeRemoved: "Snooze removed",
+  toastTagsChanged: "Tags updated",
+  toastMoved: (mailbox) => `Moved to ${mailbox}`,
+  toastUndone: "Undone",
+  toastDraftSaved: "Draft saved",
+  toastDiscarded: "Draft discarded",
+  toastSent: "Message sent",
+  toastScheduled: (when) => `Scheduled for ${when}`,
+  toastSendFailed: "The message could not be sent. It is saved as a draft.",
+  undoSend: "Undo",
+  selectionTitle: (count) => `${count} conversations selected`,
+  selectionLabel: "Multiple selection",
+  selectionDone: workspaceLabels.dialog.done,
+  emptyDetail: "Select a conversation to read it",
+  noSelection: "No conversation selected",
+  reply: "Reply",
+  replyAll: "Reply all",
+  forward: "Forward",
+  to: "To",
+  cc: "Cc",
+  bcc: "Bcc",
+  from: "From",
+  date: "Date",
+  subject: "Subject",
+  showDetails: "Show details",
+  hideDetails: "Hide details",
+  draftBadge: "Draft",
+  editDraft: "Edit draft",
+  attachments: (count) => `${count} ${plural(count, "attachment", "attachments")}`,
+  download: "Download",
+  htmlBodyTitle: "Message content",
+  remoteImagesBlocked: "Images from the internet are not shown.",
+  loadRemoteImages: "Show images",
+  quickReplyPlaceholder: "Write a reply",
+  quickReplyTo: (who) => `Reply to ${who}`,
+  openInWindow: "Open in a window",
+  composeTitle: "New message",
+  composeReplyTitle: "Reply",
+  composeForwardTitle: "Forward",
+  composeFrom: "From",
+  composeToPlaceholder: "Add people",
+  composeAddRecipient: "Add recipient",
+  composeRemoveRecipient: (who) => `Remove ${who}`,
+  composeShowCc: "Cc",
+  composeShowBcc: "Bcc",
+  composeSubjectPlaceholder: "Subject",
+  composeBodyPlaceholder: "Write your message",
+  composeAttach: "Attach files",
+  composeRemoveAttachment: (name) => `Remove ${name}`,
+  composeSend: "Send",
+  composeSendLater: "Send later",
+  composeSendLaterPick: "Pick date and time",
+  composeSaveDraft: "Save draft",
+  composeDiscard: "Discard draft",
+  composeDraftSaved: "Draft saved",
+  composeSaving: "Saving",
+  composeMissingRecipient: "Add at least one recipient.",
+  composeInvalidRecipient: "That is not a valid email address.",
+  composeDiscardTitle: "Discard this draft?",
+  composeDiscardDescription: "The message is deleted and cannot be restored.",
+  composeSubjectEmptyTitle: "Send without a subject?",
+  composeSubjectEmptyDescription: "This message has no subject.",
+  composeSendAnyway: "Send anyway",
+  quoteHeader: (who, date) => `On ${date}, ${who} wrote:`,
+  forwardedHeader: "---------- Forwarded message ----------",
+  quoteFrom: "From",
+  quoteDate: "Date",
+  quoteSubject: "Subject",
+  quoteTo: "To",
+  deleteForeverTitle: (count) =>
+    `Delete ${plural(count, "this conversation", "these conversations")} forever?`,
+  deleteForeverTarget: (count) => plural(count, "this conversation", `${count} conversations`),
+  emptyTrash: "Empty Trash",
+};
+
+export function mergeMailLabels(overrides?: Partial<MailUILabels>): MailUILabels {
+  return mergeWorkspaceLabels(defaultMailLabels, overrides);
+}

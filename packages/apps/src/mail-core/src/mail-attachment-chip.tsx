@@ -1,0 +1,56 @@
+import { FileText, X } from "lucide-react";
+import type { MailAttachment } from "@/lib/models/mail-types";
+import { formatBytes } from "@/mail-core/src/mail-thread-utils";
+
+export type MailAttachmentChipProps = {
+  attachment: MailAttachment;
+  /** In compose: takes the file off the draft. Absent shows a read-only file. */
+  onRemove?: () => void;
+  removeLabel?: string;
+  /** In a message: downloads the file. */
+  onOpen?: () => void;
+  downloadLabel?: string;
+};
+
+/** A file on a message or a draft: icon, name and size. */
+export function MailAttachmentChip({
+  attachment,
+  onRemove,
+  removeLabel,
+  onOpen,
+  downloadLabel,
+}: MailAttachmentChipProps) {
+  const content = (
+    <>
+      <FileText className="mail-attachment__icon" aria-hidden />
+      <span className="mail-attachment__name">{attachment.name}</span>
+      <span className="mail-attachment__size">{formatBytes(attachment.sizeBytes)}</span>
+    </>
+  );
+  return (
+    <span className="mail-attachment">
+      {onOpen ? (
+        <button
+          type="button"
+          className="mail-attachment__main"
+          onClick={onOpen}
+          aria-label={`${downloadLabel ?? "Download"} ${attachment.name}`}
+        >
+          {content}
+        </button>
+      ) : (
+        <span className="mail-attachment__main">{content}</span>
+      )}
+      {onRemove ? (
+        <button
+          type="button"
+          className="mail-attachment__remove"
+          onClick={onRemove}
+          aria-label={removeLabel ?? `Remove ${attachment.name}`}
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
+    </span>
+  );
+}

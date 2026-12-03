@@ -1,0 +1,191 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { useMailPrefs } from "@/lib/mail-prefs";
+import { useAppToast } from "@/hooks/use-app-toast";
+import type {
+  MailAPIOperations,
+  MailMailbox,
+  MailThread,
+  MailUIData,
+} from "@/lib/models/mail-types";
+import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
+import type { WorkspaceAppHandle } from "@/workspace-app/src/workspace-app";
+import { mergeMailLabels, type MailUILabels } from "@/mail-core/src/mail-labels";
+import {
+  mailSearchIsEmpty,
+  parseMailSearch,
+  threadMatchesSearch,
+} from "@/mail-core/src/mail-search";
+import { compareThreadsDesc, mailTagsInUse } from "@/mail-core/src/mail-thread-utils";
+import {
+  applyMailFilters,
+  messageRows,
+  NO_MAIL_FILTERS,
+  type MailListFilters,
+} from "@/mail-core/src/mail-list-model";
+import { MAIL_VIEW_ALL_INBOXES, threadsForView, viewTitle } from "@/mail-core/src/mail-views";
+
+export type UseMailShellArgs = {
+  data: MailUIData;
+  session: WorkspaceSession;
+  labels?: Partial<MailUILabels>;
+  operations?: MailAPIOperations;
+  /** Fixed "now" (stories); the live clock when absent. */
+  now?: Date;
+  initialView?: string;
+  onViewChange?: (view: string) => void;
+};
+
+const SYNC_FAILED = "Could not sync this change. Please try again.";
+
+/** Mail workspace shell state: the threads, the open view, search and the viewer's addresses. */
+export function useMailShell({
+  data,
+  session,
+  labels,
+  operations,
+  now,
+  initialView,
+  onViewChange,
+}: UseMailShellArgs) {
+  const L = useMemo(() => mergeMailLabels(labels), [labels]);
+  const prefs = useMailPrefs();
+  const [threads, setThreads] = useState<MailThread[]>(data.threads);
+  useEffect(() => setThreads(data.threads), [data.threads]);
+  const [mailboxes, setMailboxes] = useState<MailMailbox[]>(data.mailboxes);
+  useEffect(() => setMailboxes(data.mailboxes), [data.mailboxes]);
+  const [view, setViewState] = useState(initialView ?? MAIL_VIEW_ALL_INBOXES);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<MailListFilters>(NO_MAIL_FILTERS);
+  const [threaded, setThreaded] = useState(prefs.threaded);
+  useEffect(() => setThreaded(prefs.threaded), [prefs.threaded]);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const workspaceLayoutRef = useRef<WorkspaceAppHandle>(null);
+  const { show, showError } = useAppToast();
+  const showMutationError = useCallback(() => showError(SYNC_FAILED), [showError]);
+
+  const clock = useCallback(() => now ?? new Date(), [now]);
+  const nowDate = clock();
+
+  const myEmails = useMemo(() => {
+    const emails = new Set(data.accounts.map((account) => account.address.toLowerCase()));
+    if (session.user.email) emails.add(session.user.email.toLowerCase());
+    return emails;
+  }, [data.accounts, session.user.email]);
+
+  const setView = useCallback(
+    (next: string) => {
+      setViewState(next);
+      onViewChange?.(next);
+    },
+    [onViewChange],
+  );
+
+  const query = useMemo(() => parseMailSearch(searchQuery), [searchQuery]);
+  const searching = !mailSearchIsEmpty(query);
+  const nowKey = nowDate.getTime();
+  const viewThreads = useMemo(
+    () => threadsForView(threads, mailboxes, view, new Date(nowKey)),
+    [threads, mailboxes, view, nowKey],
+  );
+  const visibleThreads = useMemo(() => {
+    let rows = viewThreads;
+    if (searching) {
+      // A search looks through all mail, except Trash and Spam.
+      const hidden = new Set(
+        mailboxes
+          .filter((mailbox) => mailbox.role === "trash" || mailbox.role === "spam")
+          .map((mailbox) => mailbox.id),
+      );
+      rows = threads
+        .filter((thread) => !hidden.has(thread.mailboxId))
+        .filter((thread) => threadMatchesSearch(thread, query))
+        .sort(compareThreadsDesc);
+    }
+    const filtered = applyMailFilters(rows, filters);
+    return threaded ? filtered : messageRows(filtered);
+  }, [viewThreads, searching, threads, mailboxes, query, filters, threaded]);
+
+  /** Every tag in use, for the sidebar and the tag menu. */
+  const allTags = useMemo(() => mailTagsInUse(threads), [threads]);
+
+  const viewLabel = viewTitle(
+    view,
+    { accounts: data.accounts, mailboxes },
+    {
+      allInboxes: L.viewAllInboxes,
+      starred: L.viewStarred,
+      snoozed: L.viewSnoozed,
+    },
+  );
+
+  /** Makes a folder: it is in the tree at once, and the backend is told. A refusal takes it out again. */
+  const createMailbox = useCallback(
+    async (
+      accountId: string,
+      parentId: string | null,
+      name: string,
+    ): Promise<MailMailbox | null> => {
+      const draft: MailMailbox = {
+        id: `${accountId}:f-new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        accountId,
+        role: null,
+        name,
+        parentId,
+      };
+      setMailboxes((prev) => [...prev, draft]);
+      if (!operations?.createMailbox) return draft;
+      try {
+        const stored = await operations.createMailbox({ accountId, parentId, name });
+        setMailboxes((prev) => prev.map((mailbox) => (mailbox.id === draft.id ? stored : mailbox)));
+        return stored;
+      } catch {
+        setMailboxes((prev) => prev.filter((mailbox) => mailbox.id !== draft.id));
+        showError(L.folderCreateFailed);
+        return null;
+      }
+    },
+    [L.folderCreateFailed, operations, showError],
+  );
+
+  return {
+    L,
+    prefs,
+    data,
+    mailboxes,
+    createMailbox,
+    session,
+    operations,
+    clock,
+    nowDate,
+    myEmails,
+    threads,
+    setThreads: setThreads as Dispatch<SetStateAction<MailThread[]>>,
+    view,
+    setView,
+    viewLabel,
+    viewThreads,
+    allTags,
+    visibleThreads,
+    searching,
+    searchQuery,
+    setSearchQuery,
+    filters,
+    setFilters,
+    threaded,
+    setThreaded,
+    searchInputRef,
+    workspaceLayoutRef,
+    show,
+    showMutationError,
+  };
+}
+
+export type MailShellState = ReturnType<typeof useMailShell>;

@@ -1,0 +1,144 @@
+import { useState } from "react";
+import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
+import type { MailAccount, MailAddress, MailDraftRoom } from "@/lib/models/mail-types";
+import { Tag } from "@/tag/src/tag";
+import { MailDraftPresence } from "@/mail-core/src/mail-draft-presence";
+import { MailComposeForm } from "@/mail-core/src/mail-compose-form";
+import { canSendDraft, type MailComposeDraft } from "@/mail-core/src/mail-compose-model";
+import type { MailUILabels } from "@/mail-core/src/mail-labels";
+import { MailSendButton } from "@/mail-core/src/mail-send-button";
+import type { MailDraftSaveState } from "@/mail-core/src/use-mail-compose";
+import { DialogDangerButton } from "@/ui/dialog-danger-button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/dialog";
+
+export type MailComposeDialogProps = {
+  /** Open while a draft is set. */
+  draft: MailComposeDraft | null;
+  saveState?: MailDraftSaveState;
+  accounts: readonly MailAccount[];
+  contacts: readonly MailAddress[];
+  L: MailUILabels;
+  now: Date;
+  onChange: (draft: MailComposeDraft) => void;
+  /** Escape or the close button: the draft is kept. */
+  onClose: () => void;
+  onDiscard: () => void;
+  onSend: (sendAt?: Date) => boolean;
+  /** The live room of a Team draft: the form shares its text and the header shows who is in. */
+  room?: MailDraftRoom | null;
+};
+
+function titleFor(draft: MailComposeDraft, L: MailUILabels): string {
+  if (draft.mode === "forward") return L.composeForwardTitle;
+  if (draft.mode === "reply" || draft.mode === "replyAll") return L.composeReplyTitle;
+  return L.composeTitle;
+}
+
+/** The compose window: new messages, forwards and replies popped out of a thread. */
+export function MailComposeDialog({
+  draft,
+  saveState = "idle",
+  accounts,
+  contacts,
+  L,
+  now,
+  onChange,
+  onClose,
+  onDiscard,
+  onSend,
+  room,
+}: MailComposeDialogProps) {
+  const { confirmDialog, requestConfirm } = useConfirmDialog();
+  const [error, setError] = useState<string | null>(null);
+
+  const attemptSend = (sendAt?: Date) => {
+    if (!draft) return;
+    if (!canSendDraft(draft)) {
+      setError(L.composeMissingRecipient);
+      return;
+    }
+    setError(null);
+    if (draft.subject.trim() === "" && draft.mode === "new") {
+      requestConfirm({
+        title: L.composeSubjectEmptyTitle,
+        description: L.composeSubjectEmptyDescription,
+        confirmLabel: L.composeSendAnyway,
+        cancelLabel: L.dialogCancel,
+        onConfirm: () => onSend(sendAt),
+      });
+      return;
+    }
+    onSend(sendAt);
+  };
+
+  const status =
+    saveState === "saving" ? (
+      <Tag label={L.composeSaving} tone="pending" dot />
+    ) : saveState === "saved" ? (
+      <Tag label={L.composeDraftSaved} tone="success" dot />
+    ) : null;
+
+  return (
+    <>
+      <Dialog open={draft !== null} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent className="mail-dialog-surface mail-compose-dialog">
+          {draft ? (
+            <>
+              <DialogHeader end={room ? <MailDraftPresence room={room} status={status} /> : status}>
+                <DialogTitle>{titleFor(draft, L)}</DialogTitle>
+                <DialogDescription className="sr-only">
+                  {L.composeBodyPlaceholder}
+                </DialogDescription>
+              </DialogHeader>
+              <MailComposeForm
+                draft={draft}
+                onChange={(next) => {
+                  setError(null);
+                  onChange(next);
+                }}
+                accounts={accounts}
+                contacts={contacts}
+                L={L}
+                error={error}
+                autoFocusBody={draft.to.length > 0}
+                room={room}
+              />
+              <DialogFooter
+                start={
+                  <DialogDangerButton
+                    label={L.composeDiscard}
+                    onClick={() =>
+                      requestConfirm({
+                        title: L.composeDiscardTitle,
+                        description: L.composeDiscardDescription,
+                        confirmLabel: L.composeDiscard,
+                        cancelLabel: L.dialogCancel,
+                        variant: "destructive",
+                        onConfirm: onDiscard,
+                      })
+                    }
+                  />
+                }
+              >
+                <MailSendButton
+                  L={L}
+                  now={now}
+                  onSend={() => attemptSend()}
+                  onSendLater={(at) => attemptSend(at)}
+                />
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+      {confirmDialog}
+    </>
+  );
+}

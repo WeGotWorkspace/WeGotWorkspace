@@ -1,0 +1,162 @@
+import { baseThreadId, baseThreadIds, messageRows } from "@/mail-core/src/mail-list-model";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import { blurWorkspaceDetailEditor } from "@/hooks/blur-workspace-detail-editor";
+import { useIsTouch } from "@/hooks/use-is-touch";
+import { useWorkspaceListController } from "@/hooks/use-workspace-list-controller";
+import type { MailThread } from "@/lib/models/mail-types";
+import type { MailShellState } from "@/mail-core/src/use-mail-shell";
+
+const WRITE_QUEUE_DELAY_MS = 2500;
+
+export type UseMailListArgs = {
+  shell: MailShellState;
+  initialThreadId?: string;
+  onThreadChange?: (threadId: string) => void;
+  /** Runs once when a thread is opened by the user (marks it read). */
+  onOpened?: (threadId: string) => void;
+};
+
+/** Selection, the open thread, keyboard navigation and the mobile detail overlay. */
+export function useMailList({ shell, initialThreadId, onThreadChange, onOpened }: UseMailListArgs) {
+  const {
+    threads,
+    setThreads,
+    visibleThreads,
+    viewThreads,
+    searching,
+    view,
+    threaded,
+    workspaceLayoutRef,
+  } = shell;
+  const [activeId, setActiveId] = useState(initialThreadId ?? "");
+  const isTouch = useIsTouch();
+  const lastNotifiedRef = useRef<string>(activeId);
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
+
+  const notifyThreadChange = useCallback(
+    (threadId: string) => {
+      if (lastNotifiedRef.current === threadId) return;
+      lastNotifiedRef.current = threadId;
+      onThreadChange?.(threadId);
+    },
+    [onThreadChange],
+  );
+
+  const openMobileDetail = useCallback(
+    (threadId?: string) => {
+      const during =
+        threadId === undefined
+          ? undefined
+          : () => {
+              setActiveId(threadId);
+              notifyThreadChange(threadId);
+            };
+      const handle = workspaceLayoutRef.current;
+      if (handle) {
+        handle.openMobileDetail(during);
+        return;
+      }
+      void during?.();
+    },
+    [notifyThreadChange, workspaceLayoutRef],
+  );
+
+  const listItems = useMemo(() => (threaded ? threads : messageRows(threads)), [threaded, threads]);
+  const visibleIds = useMemo(() => visibleThreads.map((thread) => thread.id), [visibleThreads]);
+
+  const list = useWorkspaceListController<MailThread>({
+    items: listItems,
+    setItems: setThreads as never,
+    visibleIds,
+    activeId,
+    setActiveId,
+    initialId: initialThreadId,
+    onPrimarySelect: (id) => {
+      blurWorkspaceDetailEditor();
+      openMobileDetail(id);
+      onOpenedRef.current?.(id);
+    },
+    onNavigateToId: (id) => {
+      blurWorkspaceDetailEditor();
+      openMobileDetail();
+      if (id) onOpenedRef.current?.(id);
+    },
+    onMutationError: shell.showMutationError,
+    queueDelayMs: WRITE_QUEUE_DELAY_MS,
+  });
+  const { selectedIds, setSelectedIds, setSelectionMode, selectSingle } = list;
+
+  const closeMobileDetail = useCallback(() => {
+    const during = () => {
+      setActiveId("");
+      setSelectedIds([]);
+      setSelectionMode(false);
+      notifyThreadChange("");
+    };
+    const handle = workspaceLayoutRef.current;
+    if (handle) {
+      handle.closeMobileDetail(during);
+      return;
+    }
+    void during();
+  }, [notifyThreadChange, setSelectedIds, setSelectionMode, workspaceLayoutRef]);
+
+  // A new view starts with nothing open.
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  const firstViewRef = useRef(true);
+  useEffect(() => {
+    if (firstViewRef.current) {
+      firstViewRef.current = false;
+      return;
+    }
+    setActiveId("");
+    setSelectedIds([]);
+    setSelectionMode(false);
+    notifyThreadChange("");
+  }, [view, notifyThreadChange, setSelectedIds, setSelectionMode]);
+
+  // The open thread left the view (archived, deleted, snoozed…): close it.
+  useEffect(() => {
+    const id = activeIdRef.current;
+    if (!id || searching) return;
+    const baseId = baseThreadId(id);
+    if (!viewThreads.some((thread) => thread.id === baseId)) {
+      setActiveId("");
+      setSelectedIds((prev) => prev.filter((selected) => selected !== id));
+      notifyThreadChange("");
+      workspaceLayoutRef.current?.closeMobileDetail();
+    }
+  }, [viewThreads, searching, notifyThreadChange, setSelectedIds, workspaceLayoutRef]);
+
+  const active = useMemo(
+    () => threads.find((thread) => thread.id === baseThreadId(activeId)) ?? null,
+    [threads, activeId],
+  );
+
+  return {
+    ...list,
+    handleSelect: list.handleSelect as (id: string, e: ReactMouseEvent) => void,
+    activeId,
+    setActiveId,
+    active,
+    /** Thread ids behind the selection (rows are messages when conversations are off). */
+    selectedThreadIds: baseThreadIds(list.selectedIds),
+    activeThreadId: baseThreadId(activeId),
+    isTouch,
+    openMobileDetail,
+    closeMobileDetail,
+    selectSingle,
+    selectedIds,
+  };
+}
+
+export type MailListState = ReturnType<typeof useMailList>;

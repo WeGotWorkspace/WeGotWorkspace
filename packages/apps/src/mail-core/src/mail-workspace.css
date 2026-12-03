@@ -1,0 +1,367 @@
+@import "../../styles.css" reference;
+@import "../../workspace-shell/src/workspace-split-app.css";
+@import "../../workspace-shell/src/workspace-color.css";
+@import "../../workspace-shell/src/workspace-chrome-footer.css";
+
+/**
+ * Mail product shell: cream panes, ink accent, selection in the suite blue.
+ * The open conversation sits on the plain pane surface (no paper sheet): messages are
+ * separated by hairlines, not cards. Import only from {@link MailWorkspace}.
+ */
+.mail-workspace,
+.mail-dialog-surface {
+  --workspace-accent: var(--scheme-ink);
+  --color-emerald: var(--workspace-accent);
+  --workspace-icon-surface: var(--color-we-got-blue);
+  --workspace-icon-foreground: var(--color-we-got-soft);
+  --mail-hairline: color-mix(in oklch, var(--workspace-foreground) 10%, transparent);
+  --mail-quiet-text: color-mix(in oklab, var(--workspace-foreground) 66%, transparent);
+}
+
+.mail-workspace {
+  --workspace-root-bg: var(--workspace-surface);
+  --workspace-detail-bg: var(--workspace-surface);
+  --workspace-chrome-footer-bg: var(--workspace-surface);
+  --action-bar-bg: var(--workspace-chrome-footer-bg, var(--workspace-surface));
+  --app-sidebar-color: var(--workspace-foreground);
+  --sidebar-logo-close-button-color: var(--workspace-foreground);
+  --list-item-muted-color: var(--mail-quiet-text);
+  --workspace-chrome-footer-padding-x: 1rem;
+  --workspace-chrome-footer-padding-y: 0.5rem;
+  --workspace-chrome-footer-border: var(--mail-hairline);
+}
+
+.mail-story-scope {
+  min-height: 100dvh;
+  background-color: var(--workspace-root-bg, var(--workspace-surface));
+}
+
+/* Conversation */
+
+.mail-thread {
+  @apply mx-auto flex w-full flex-col gap-4 px-4 pt-6 pb-10 md:px-6;
+  max-width: var(--workspace-main-content-max-width, 48rem);
+}
+
+.mail-thread__subject {
+  @apply font-sans text-2xl leading-tight font-semibold tracking-tight;
+  color: var(--workspace-foreground);
+}
+
+.mail-thread__tags {
+  @apply mt-2 flex flex-wrap items-center gap-2 empty:hidden;
+}
+
+.mail-thread__messages {
+  @apply flex flex-col;
+}
+
+.mail-thread__answer {
+  @apply flex flex-wrap gap-2 pt-2;
+}
+
+.mail-message {
+  @apply flex flex-col gap-3 py-4;
+  border-top: 1px solid var(--mail-hairline);
+}
+
+.mail-message--folded {
+  @apply py-0;
+}
+
+.mail-message__fold {
+  @apply flex w-full items-center gap-3 py-3 text-start text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-message__fold:hover {
+  color: var(--workspace-foreground);
+}
+
+.mail-message__fold-name {
+  @apply shrink-0 font-medium;
+  color: var(--workspace-foreground);
+}
+
+.mail-message__fold-snippet {
+  @apply min-w-0 flex-1 truncate;
+}
+
+.mail-message[data-unread="true"] .mail-message__name {
+  @apply font-semibold;
+}
+
+.mail-message__header {
+  @apply flex items-center gap-3;
+}
+
+.mail-message__collapse {
+  @apply flex min-w-0 flex-1 items-center gap-3 text-start;
+}
+
+.mail-message__who {
+  @apply flex min-w-0 flex-col;
+}
+
+.mail-message__name {
+  @apply flex items-center gap-2 truncate font-medium;
+}
+
+.mail-message__to {
+  @apply truncate text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-message__date {
+  @apply shrink-0 text-sm tabular-nums;
+  color: var(--mail-quiet-text);
+}
+
+.mail-message__actions {
+  @apply flex shrink-0 items-center gap-1;
+}
+
+.mail-message__details-toggle {
+  @apply inline-flex items-center gap-1 self-start text-xs;
+  color: var(--mail-quiet-text);
+}
+
+.mail-message__details-toggle:hover {
+  color: var(--workspace-foreground);
+}
+
+.mail-message__details {
+  @apply grid gap-x-3 gap-y-1 text-sm;
+  grid-template-columns: max-content 1fr;
+  color: var(--mail-quiet-text);
+}
+
+.mail-message__details--hidden {
+  @apply hidden;
+}
+
+.mail-message__details dt {
+  @apply font-medium;
+}
+
+.mail-message__attachments {
+  @apply flex flex-wrap gap-2 pt-1;
+}
+
+.mail-body {
+  @apply flex flex-col gap-3 text-base leading-relaxed;
+  color: var(--workspace-foreground);
+}
+
+.mail-body__paragraph {
+  @apply whitespace-pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mail-body__quote {
+  @apply ps-3 text-sm whitespace-pre-wrap;
+  border-inline-start: 2px solid var(--mail-hairline);
+  color: var(--mail-quiet-text);
+  overflow-wrap: anywhere;
+}
+
+/* Attachments */
+
+.mail-attachment {
+  @apply inline-flex items-center gap-1 rounded-md pe-1 text-sm;
+  border: 1px solid var(--mail-hairline);
+  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
+}
+
+.mail-attachment__main {
+  @apply inline-flex min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5;
+}
+
+button.mail-attachment__main:hover {
+  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.mail-attachment__icon {
+  @apply size-4 shrink-0;
+  color: var(--mail-quiet-text);
+}
+
+.mail-attachment__name {
+  @apply truncate;
+  max-width: 14rem;
+}
+
+.mail-attachment__size {
+  @apply text-xs;
+  color: var(--mail-quiet-text);
+}
+
+.mail-attachment__remove {
+  @apply inline-flex size-6 items-center justify-center rounded-md;
+  color: var(--mail-quiet-text);
+}
+
+.mail-attachment__remove:hover {
+  background: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  color: var(--workspace-foreground);
+}
+
+/* Compose */
+
+.mail-compose {
+  @apply flex min-w-0 flex-col;
+}
+
+.mail-compose__row {
+  @apply relative flex min-w-0 items-center gap-3 py-1.5;
+  border-bottom: 1px solid var(--mail-hairline);
+}
+
+.mail-compose__recipients {
+  @apply flex items-start gap-2;
+}
+
+.mail-compose__recipients > .mail-compose__row {
+  @apply flex-1;
+}
+
+.mail-compose__toggles {
+  @apply flex shrink-0 gap-2 pt-3;
+}
+
+.mail-compose__toggle {
+  @apply text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-compose__toggle:hover {
+  color: var(--workspace-foreground);
+}
+
+.mail-compose__label {
+  @apply w-12 shrink-0 text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-compose__field {
+  @apply relative min-w-0 flex-1;
+}
+
+.mail-compose__field--body {
+  @apply w-full flex-none;
+}
+
+.mail-compose__subject {
+  @apply w-full min-w-0 flex-1 resize-none bg-transparent py-1.5 outline-none;
+}
+
+.mail-compose__body {
+  @apply w-full resize-none bg-transparent py-3 text-base leading-relaxed outline-none;
+}
+
+.mail-compose__attachments {
+  @apply flex flex-wrap gap-2 pb-2;
+}
+
+.mail-compose__tools {
+  @apply flex items-center gap-2 pt-1;
+}
+
+.mail-compose__error {
+  @apply py-1 text-sm;
+  color: var(--color-error);
+}
+
+.mail-compose__presence {
+  @apply inline-flex items-center gap-2 text-sm;
+  color: var(--mail-quiet-text);
+}
+
+.mail-compose-dialog {
+  max-width: 44rem;
+}
+
+.mail-recipients {
+  @apply relative flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
+}
+
+.mail-recipients__input {
+  @apply min-w-32 flex-1 bg-transparent py-1.5 outline-none;
+}
+
+.mail-recipients__list {
+  @apply absolute start-0 top-full z-20 mt-1 w-full max-w-md overflow-hidden rounded-md py-1 shadow-lg;
+  background: var(--workspace-surface);
+  border: 1px solid var(--mail-hairline);
+}
+
+.mail-recipients__option {
+  @apply flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-sm;
+}
+
+.mail-recipients__option[data-active="true"] {
+  background: color-mix(
+    in oklch,
+    var(--scheme-selection) var(--scheme-selection-strength, 12%),
+    transparent
+  );
+}
+
+.mail-recipients__email {
+  @apply truncate text-xs;
+  color: var(--mail-quiet-text);
+}
+
+.mail-inline-reply {
+  @apply mt-2 rounded-lg p-3;
+  border: 1px solid var(--mail-hairline);
+}
+
+.mail-inline-reply__footer {
+  @apply flex items-center gap-2 pt-2;
+}
+
+.mail-inline-reply__spacer {
+  @apply flex-1;
+}
+
+/* Send: the primary button with its menu attached. */
+.mail-send {
+  @apply inline-flex items-stretch;
+}
+
+.mail-send__main {
+  @apply rounded-e-none;
+}
+
+.mail-send__menu {
+  @apply rounded-s-none;
+  border-inline-start: 1px solid
+    color-mix(in oklab, var(--workspace-accent-foreground) 30%, transparent);
+}
+
+/* A folder inside a folder: one step in per level. */
+.mail-sidebar-folder {
+  padding-inline-start: calc(1rem + var(--mail-folder-depth, 0) * 0.75rem);
+}
+
+.mail-sidebar__account-dot {
+  @apply inline-block size-2.5 rounded-full;
+  background: var(--collection-row-color, var(--workspace-accent));
+}
+
+/* An HTML message: a light sheet in its own sandboxed frame, whatever the theme. */
+.mail-html__frame {
+  @apply block w-full rounded-lg border-0 bg-white;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+}
+
+.mail-html__notice {
+  @apply mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm;
+  background: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.mail-tag-hint {
+  @apply text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}

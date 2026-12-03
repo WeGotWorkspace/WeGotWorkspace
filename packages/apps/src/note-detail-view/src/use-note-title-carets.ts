@@ -1,6 +1,6 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Awareness } from "y-protocols/awareness";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import {
   NOTE_TITLE_FIELD,
   encodeTitleSelection,
@@ -156,4 +156,67 @@ function useRemoteTitleCarets(
   }, [ydoc, presence, field]);
 
   return carets;
+}
+
+/**
+ * Keeps this person's own selection in place while someone else edits the same field. A
+ * controlled textarea whose value changes under it puts the caret at the end, so a colleague
+ * typing would drag it away and typing would land in the wrong place. Just before a remote
+ * change the selection is noted as Yjs relative positions; after the new value is in the
+ * textarea it is put back where the same characters are now. `value` is the text shown.
+ */
+export function useKeepSelectionOnRemoteEdit(
+  textareaRef: RefObject<HTMLTextAreaElement | null>,
+  { key }: CollabTextField,
+  value: string,
+): void {
+  const ydoc = useNoteCollabYDoc();
+  const noted = useRef<{
+    start: unknown;
+    end: unknown;
+    direction: "forward" | "backward" | "none";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!ydoc) return;
+    const note = (transaction: Y.Transaction) => {
+      const element = textareaRef.current;
+      if (transaction.local || !element || element.ownerDocument.activeElement !== element) return;
+      if (!ydoc.share.has(key)) return;
+      const text = ydoc.getText(key);
+      // Attached to the character on the left: a colleague typing at the same spot stays after it.
+      const at = (index: number) =>
+        Y.relativePositionToJSON(
+          Y.createRelativePositionFromTypeIndex(text, Math.min(index, text.length), -1),
+        );
+      noted.current = {
+        start: at(element.selectionStart),
+        end: at(element.selectionEnd),
+        direction: element.selectionDirection,
+      };
+    };
+    ydoc.on("beforeTransaction", note);
+    return () => ydoc.off("beforeTransaction", note);
+  }, [ydoc, key, textareaRef]);
+
+  useLayoutEffect(() => {
+    const element = textareaRef.current;
+    const saved = noted.current;
+    noted.current = null;
+    if (!ydoc || !element || !saved || element.ownerDocument.activeElement !== element) return;
+    const text = ydoc.getText(key);
+    const index = (json: unknown) => {
+      const absolute = Y.createAbsolutePositionFromRelativePosition(
+        Y.createRelativePositionFromJSON(json),
+        ydoc,
+      );
+      return absolute && absolute.type === text ? absolute.index : null;
+    };
+    const start = index(saved.start);
+    const end = index(saved.end);
+    if (start === null || end === null) return;
+    if (element.selectionStart !== start || element.selectionEnd !== end) {
+      element.setSelectionRange(start, end, saved.direction);
+    }
+  }, [value, ydoc, key, textareaRef]);
 }

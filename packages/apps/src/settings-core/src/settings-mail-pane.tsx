@@ -1,0 +1,96 @@
+import { mailPrefsLabels as T, type MailRemoteImages } from "@/lib/mail-prefs";
+import type { MailAccount } from "@/lib/models/mail-types";
+import { SettingsPrefsFormPane } from "@/settings-core/src/settings-prefs-form-pane";
+import { useSettingsMailForm } from "@/settings-core/src/use-settings-mail-form";
+import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
+import { FieldLabelRow } from "@/ui/field-label-row";
+import { FormField } from "@/ui/form";
+import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
+import { Switch } from "@/ui/switch";
+import { TextareaAutosize } from "@/ui/textarea-autosize";
+
+const isRemoteImages = (value: string): value is MailRemoteImages =>
+  value === "never" || value === "ask" || value === "always";
+
+/** Device settings for Mail: conversations, remote images and one signature per account. */
+export function SettingsMailPane({ accounts }: { accounts: readonly MailAccount[] }) {
+  const controller = useSettingsMailForm();
+  const { control } = controller.form;
+  return (
+    <SettingsPrefsFormPane controller={controller}>
+      <FormField
+        control={control}
+        name="threaded"
+        render={({ field }) => (
+          <FieldLabelRow
+            layout="inline"
+            label={T.threaded}
+            description={T.threadedHint}
+            htmlFor="mail-threaded"
+          >
+            <Switch id="mail-threaded" checked={field.value} onCheckedChange={field.onChange} />
+          </FieldLabelRow>
+        )}
+      />
+      <FormField
+        control={control}
+        name="remoteImages"
+        render={({ field }) => (
+          <FieldLabelRow layout="inline" label={T.remoteImages} description={T.remoteImagesHint}>
+            <Select
+              value={field.value}
+              onValueChange={(value) => {
+                if (isRemoteImages(value)) field.onChange(value);
+              }}
+            >
+              <CollectionGhostSelectTrigger aria-label={T.remoteImages} label={<SelectValue />} />
+              <SelectContent align="end">
+                <SelectItem value="never">{T.remoteNever}</SelectItem>
+                <SelectItem value="ask">{T.remoteAsk}</SelectItem>
+                <SelectItem value="always">{T.remoteAlways}</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldLabelRow>
+        )}
+      />
+      <FormField
+        control={control}
+        name="signReplies"
+        render={({ field }) => (
+          <FieldLabelRow
+            layout="inline"
+            label={T.signReplies}
+            description={T.signRepliesHint}
+            htmlFor="mail-sign-replies"
+          >
+            <Switch id="mail-sign-replies" checked={field.value} onCheckedChange={field.onChange} />
+          </FieldLabelRow>
+        )}
+      />
+      {accounts.map((account) => (
+        <FormField
+          key={account.id}
+          control={control}
+          name="signatures"
+          render={({ field }) => (
+            <FieldLabelRow
+              label={`${T.signature}: ${account.name}`}
+              description={account.address}
+              htmlFor={`mail-signature-${account.id}`}
+            >
+              <TextareaAutosize
+                id={`mail-signature-${account.id}`}
+                minRows={3}
+                placeholder={T.signaturePlaceholder}
+                value={field.value[account.id] ?? ""}
+                onChange={(event) =>
+                  field.onChange({ ...field.value, [account.id]: event.target.value })
+                }
+              />
+            </FieldLabelRow>
+          )}
+        />
+      ))}
+    </SettingsPrefsFormPane>
+  );
+}
