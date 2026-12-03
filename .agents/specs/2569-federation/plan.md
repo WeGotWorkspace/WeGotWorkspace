@@ -1,0 +1,191 @@
+# Sign in to another workspace with your own workspace account (federation)
+
+Derived from [spec.md](./spec.md). Chunk layout for parallel or sequential implementation.
+
+## Goal
+
+Federated sign-in between two workspaces over OIDC, built on one shared relying-party layer that Product#16 (Epic #1588) reuses later. Delivered as seven chunks: three independent non-UI foundations (A, B, C), two non-UI chunks on top (D, E), two UI chunks that wait for the product lead's look (F, G), and a final two-instance verify (V).
+
+## Budget
+
+Draws from the auth and Admin budget in `packages/api` plus two small panes in `packages/apps`: a large change overall, cut into medium chunks. Displaces nothing planned. Adds no Composer dependency (`lcobucci/jwt` is already there) and four tables plus two columns. Adds outbound HTTP only at the five moments listed in the spec, never per request.
+
+## Non-goals
+
+- Moving or copying data between workspaces.
+- Social sign-in, guest links, SAML, SCIM, role or group sync from the home.
+- Sign-in through an organization's identity provider as a product (Product#16 and Epic #1588).
+- Changing DAV sign-in.
+- Any link between accounts by email.
+
+## What exists
+
+- The API signs its own RS256 tokens, has a published key set, and can verify a previous key during rotation. `path: packages/api/app/Services/Auth/JwtConfigService.php:22`, `path: packages/api/routes/api.php:107`
+- `lcobucci/jwt` and Laravel Passport are installed; Passport serves the MCP OAuth server only. `path: packages/api/composer.json:11`
+- A hardened metadata fetcher already exists for MCP OAuth client metadata: public-address check, pinned connection, no redirects, streamed byte cap. `path: packages/api/app/Services/Mcp/CimdResolver.php:278`, `path: packages/api/app/Support/Net/PublicIp.php:27`
+- MCP OAuth sign-in already sends the browser through the normal web sign-in, second step included. `path: packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php:26`
+- One method issues the standard token pair for any enabled username. `path: packages/api/app/Services/Auth/AuthTokenService.php:183`
+- Every request re-checks that the user is enabled; a missing row counts as disabled. `path: packages/api/app/Services/Auth/UserEnabledGuard.php:27`
+- `UserSessionRevoker::revokeAll` bumps both epochs, revokes refresh tokens, open second-step challenges, Passport tokens and push subscriptions. `path: packages/api/app/Services/Auth/UserSessionRevoker.php:21`
+- Access tokens live 3600 s and refresh tokens 14 days by default. `path: packages/api/config/wgw.php:145`
+- Local sign-in resolves username or email to a username (email is unique, #2508) and the limiter keys on the resolved username. `path: packages/api/app/Services/Auth/LoginRateLimiter.php:44`
+- App passwords are created per username after a current-password check. `path: packages/api/app/Services/Auth/AppPasswordService.php:78`, `path: packages/api/app/Services/Auth/CurrentPasswordCheck.php:21`
+- Colleague visibility already comes from shared Teams. `path: packages/api/app/Services/Teams/TeamColleagues.php:55`
+- `users`, `principals` and their email slot: `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`
+- Pending wgw migrations run for the artisan command, the ZIP updater and the installer. `path: packages/api/app/Services/Installer/WgwSchemaMigrator.php`
+- Product#16 and Epic #1588 are open and not specced; #1588's AC need "authorization code + PKCE" and a mapping to a local user, which this foundation serves. [Epic #1588](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/1588)
+- Epic #2508 (email sign-in) is merged except its UI PR; its spec fixes "a federated identity does not occupy a local email slot". `path: .agents/specs/2508-email-login/spec.md`
+- Second sign-in step (#152) is shipped and keyed on the username. `path: packages/api/app/Services/Auth/Mfa/MfaSignIn.php`
+- Every other path that kills sessions calls `revokeAll`; the per-request enabled check covers a disabled user. `path: packages/api/app/Services/Auth/Mfa/UserMfaService.php:106`
+
+## Considered
+
+Considered: Laravel Passport as the home's identity provider — rejected, it is scoped to MCP clients with opaque tokens and no id-token or discovery for people. Considered: a third-party OIDC client library (`league/oauth2-client`, `jumbojett/openid-connect-php`) — rejected, a new dependency in the ZIP build for a surface where the checks (fetcher, key cache, replay) are ours anyway; `lcobucci/jwt` already validates. Considered: matching an invitation by email — rejected, it would make email an identity and invite capture trivial (rename yourself); the username plus a single-use token is the match. Considered: a federated identity as a separate table with no `users` row — rejected, Teams, DAV principals, shares, tokens and epochs are all keyed by username, and a row is the smallest change. Considered: calling the home on every request to detect removal — rejected for shared hosting; back-channel logout plus an hourly re-check inside a grace window instead. Considered: pre-registering each host at the home — rejected, the host admin sets up trust alone (product decision); client metadata fetched from the host's own origin replaces it. Chosen: one thin relying-party layer in the API, a home identity provider on top of the existing keys, a host trust store, and federation glue.
+
+## Affected packages
+
+- packages/api
+- packages/apps (chunks F and G only)
+
+## Dependencies
+
+1. A, B and C are independent. They start together.
+2. D needs A and C. Its end-to-end proof needs B.
+3. E needs D, and the logout sender needs B.
+4. F needs C (admin API). It can be designed in Storybook against the C contract before D lands.
+5. G needs B (consent and workspace list API) and D (sign-in start). 
+6. V needs everything that is merged. It is the gate before the Epic closes.
+
+```text
+A ──┐
+C ──┼─> D ──> E ──┐
+B ──┘     │       ├─> V
+          ├─> G ──┤
+C ──> F ──────────┘
+```
+
+## Open decisions
+
+For the product lead (Wouter). Each blocks only the chunk it names; chunks with no open box can start. The default in bold is what the spec assumes if the answer is "your call".
+
+- [ ] Q1 (chunk B, G): Can the home admin stop outgoing federation? Assumed: yes, **a switch, off by default, plus an optional list of allowed host origins**. Without it, any workspace could send your people a sign-in request. Needed before B ships its settings.
+- [ ] Q2 (chunk D): Can a federated person ever be a Team admin or org admin at the host? Assumed: **no, member only in v1**.
+- [ ] Q3 (chunk E): How long does host access last when the home is unreachable? Assumed: **24 hours of grace since the last successful check, then closed**. Removal or "forget" by the home always acts at once if the notice arrives.
+- [ ] Q4 (chunk G): "I can see which other workspaces I can sign in to": assumed **the workspaces I have signed in to at least once, with Forget**. A workspace where I was invited but never signed in appears only when the host tells the home (an invite notice), which adds a second outbound call and a home-side inbox. Say if the list must show unused invitations in v1.
+- [ ] Q5 (chunk D, later #170): Should a host admin be able to require that people did the second step at the home? Assumed: **not in v1; the host records `amr` only**. Decide together with the "admin requires second step" Goal (#170).
+- [ ] Q6 (chunk D): Can a federated person create app passwords at the host for calendar and contacts apps? Assumed: **yes, after a fresh sign-in at the home, and they stop working when the identity is not active**.
+- [ ] Q7 (chunk C, F): How does an invitation reach the person? Assumed: **the admin copies a link and sends it; no email from the host in v1** (shared hosting may not send mail).
+- [ ] Q8 (chunk A, C): A workspace address is an origin. Workspaces installed under a path prefix are out of v1. Confirm, or name how common those are.
+- [ ] Q10 (chunk E, to verify, not a product question): whether admin disable and delete of a user already call `revokeAll`; chunk E checks it first and adds the call if not.
+- [ ] Q9 (chunk G): The address a person types on the sign-in page is the **workspace address**, not their email domain, because the two are often different. Confirm this wording. The invitation link needs no typing.
+
+Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are not blocked. Do not start a chunk's listed part while its box is open.
+
+## Invariants
+
+- Local username, email and app-password sign-in keep working on every path. A wrong change breaks DAV, web, JMAP, Meet and MCP sign-in for everyone. Proof: `path: packages/api/tests/Feature/Auth/LoginBehaviorTest.php`
+- A federated user never signs in with a local password, and no email or username match links a federated identity to a local account. A wrong change lets a federated row be reached by a guessed password or captures a local account. Proof: `path: packages/api/tests/Feature/Federation/FederatedIdentityNamespaceTest.php` assertion `federated_row_has_no_local_password_path`
+- A federated identity does not occupy a local email slot. A wrong change lets one block a later local account's email, or collide with the unique email index. Proof: `path: packages/api/tests/Feature/Federation/FederatedIdentityNamespaceTest.php` assertion `principal_email_stays_null`
+- MCP client-metadata fetching behaves exactly as before after its fetcher is extracted. A wrong change opens an SSRF hole in MCP or breaks connecting an AI assistant. Proof: `path: packages/api/tests/Feature/Mcp/CimdResolverTest.php`, `path: packages/api/tests/Unit/Mcp/CimdResolverGuardTest.php`
+- An id-token with a wrong signature, issuer, audience, nonce, algorithm or expiry never signs anyone in. A wrong change signs in a stranger. Proof: `path: packages/api/tests/Unit/Oidc/IdTokenValidatorTest.php` assertion `every_invalid_token_is_refused`
+- A flow, authorization code or logout token can be used once. A wrong change allows replay. Proof: `path: packages/api/tests/Feature/Oidc/OidcFlowStoreTest.php` assertion `second_use_fails`, `path: packages/api/tests/Feature/Federation/BackchannelLogoutTest.php` assertion `jti_replay_refused`
+- A typed workspace address that is not an approved partner makes no outbound request. A wrong change turns the sign-in page into a request relay. Proof: `path: packages/api/tests/Feature/Federation/FederationSignInStartTest.php` assertion `unapproved_address_makes_no_request`
+- A removed or disabled home account ends host access, and a home outage does not lock people out inside the grace window. A wrong change leaves ex-colleagues signed in or locks everyone out. Proof: `path: packages/api/tests/Feature/Federation/FederationRevocationTest.php`
+- Federated people at the host reach only the Teams the host admin put them in. A wrong change shows them the whole directory. Proof: `path: packages/api/tests/Feature/Federation/FederationReachTest.php` assertion `colleagues_only_from_shared_teams`
+- After chunk A, B, or C alone, main works and nothing is reachable by users: A and C add tables and services with no public route that signs in; B's endpoints answer "not enabled" while the switch is off. Proof: `cmd: cd packages/api && php artisan test tests/Feature/Auth tests/Feature/Mcp tests/Feature/Oidc tests/Feature/Federation`
+- Upgrading an instance with no federation configured changes nothing visible: migrations add tables and columns with defaults only. Proof: `path: packages/api/tests/Feature/Federation/FederationMigrationTest.php` assertion `existing_users_default_to_local`. The merge-blocking upgrade e2e job in CI covers the real upgrade.
+
+## Chunks
+
+### Chunk A: OIDC relying-party foundation (shared with Epic #1588)
+
+- **id:** `chunk-a-oidc-rp`
+- **Skill:** api, security
+- **Inputs:** the hardened fetcher exists inside the MCP client — `path: packages/api/app/Services/Mcp/CimdResolver.php:278`; the public-address check — `path: packages/api/app/Support/Net/PublicIp.php:27`; `lcobucci/jwt` is installed — `path: packages/api/composer.json:12`; the limiter and the security checklist — `path: .agents/skills/security/SKILL.md`
+- **Done when:** one hardened fetcher is extracted and used by both the MCP resolver and the new layer, with the MCP tests unchanged and green; `App\Services\Oidc` offers discovery (with issuer pinning), key set cache with capped rotation refetch, authorization request (state, nonce, PKCE S256, fixed redirect URI), flow store (database, hashed id, single use, 10 minutes, browser-bound cookie), token exchange, id-token validation, and a purpose-handler interface; a generic callback route dispatches to the handler named in the flow; the layer returns verified claims and issues nothing; threat rows T1, T2, T4–T10 each have a test that attempts the bypass; no admin screen, no account mapping; a short `docs` note in the spec folder for chunk authors of Epic #1588 states the handler interface; OpenAPI describes the callback
+- **Verify with:** `cd packages/api && composer done-gate` (or CI shards); `php artisan test tests/Unit/Oidc tests/Feature/Oidc tests/Feature/Mcp`; security checklist answered in the PR
+- **Parallel with:** `chunk-b-oidc-provider`, `chunk-c-host-trust`
+- **UI:** none
+
+### Chunk B: Home workspace as identity provider
+
+- **id:** `chunk-b-oidc-provider`
+- **Skill:** api, security
+- **Inputs:** signing keys and a published key set with a previous key — `path: packages/api/app/Services/Auth/JwtConfigService.php:22`; MCP OAuth web sign-in redirect — `path: packages/api/app/Http/Controllers/Mcp/OAuthSessionController.php:26`; client metadata validation — `path: packages/api/app/Services/Mcp/CimdResolver.php:41`
+- **Done when:** discovery at `/.well-known/openid-configuration`; authorize endpoint that fetches the host's client metadata (only when the switch is on and the origin is allowed, otherwise no fetch), requires same-origin redirect and logout URIs, PKCE S256 and a fixed `response_type=code`, then uses the existing web sign-in with the second step; consent screen contract (API only; the screen is chunk G); grants table; token endpoint that returns an id-token with the claims in the spec (pairwise `sub`, `preferred_username`, `name`, `auth_time`, `amr`, `nonce`) and, for `offline_access`, a hashed, rotating refresh token tied to the grant; `users.federation_uid` created lazily; `federation_secret` generated once in app settings; admin switch and allowed-origin list in the admin API, off by default; endpoints answer "not enabled" while off; tests for each endpoint's bypass attempts (wrong redirect, wrong verifier, replayed code, unlisted origin, metadata on another origin, oversize metadata)
+- **Verify with:** `cd packages/api && composer done-gate`; `php artisan test tests/Feature/Federation/Provider`; a curl walk-through of the flow against a local instance with a scratch client metadata document
+- **Parallel with:** `chunk-a-oidc-rp`, `chunk-c-host-trust`
+- **UI:** none (the consent screen and settings are chunk G)
+
+### Chunk C: Host trust and identity store
+
+- **id:** `chunk-c-host-trust`
+- **Skill:** api, security
+- **Inputs:** core identity tables — `path: packages/api/database/migrations/wgw/2026_06_06_000010_wgw_create_core_identity_tables.php:26`; the Teams membership service the Teams admin uses — `path: packages/api/app/Services/Teams/TeamRoles.php`; username rule — `path: packages/api/app/Services/Admin/AdminUserProvisionerService.php:230`
+- **Done when:** migrations add `partners`, `federated_identities`, `federation_invites` and the column `users.origin` (default `local`); admin API (org admin only, OpenAPI described) to add a partner by workspace address (discovery is fetched through chunk A's fetcher once the fetcher exists; until then the service takes a discovery document through its interface and chunk D wires the fetch), approve, suspend, remove, list, create and revoke invitations, list identities, disable an identity; invitation tokens are 256-bit, stored hashed, single use, 14 days; admin and installer user creation refuse names starting with `fed-`; local password and recovery paths treat `origin = federated` as an unknown user (`LoginIdentifierResolver` and the validator); tests for namespace isolation, partner isolation, invitation lifecycle and the migration default; no sign-in route yet
+- **Verify with:** `cd packages/api && composer done-gate`; `php artisan test tests/Feature/Federation tests/Feature/Auth`
+- **Parallel with:** `chunk-a-oidc-rp`, `chunk-b-oidc-provider`
+- **UI:** none
+
+### Chunk D: Federated sign-in on the host
+
+- **id:** `chunk-d-federated-sign-in`
+- **Skill:** api, security
+- **Inputs:** the standard token pair for a username — `path: packages/api/app/Services/Auth/AuthTokenService.php:183`; the per-request enabled check — `path: packages/api/app/Services/Auth/UserEnabledGuard.php:27`; app password creation — `path: packages/api/app/Services/Auth/AppPasswordService.php:78`; chunks A and C
+- **Done when:** a `federation` purpose handler on chunk A's layer; flow start endpoint (typed workspace address or invitation link; approved partners only, no request for anything else, neutral answer); callback that finds the identity by (partner, sub), accepts an invitation only with the token and the `preferred_username` match, creates the `fed-` user and adds the invited Teams, and issues the standard session; refusal paths all answer alike; the host serves its client metadata document (`redirect_uris`, `backchannel_logout_uri`, `token_endpoint_auth_method: none`); app passwords for federated users after a `max_age` 300 home sign-in and bound to an active identity (Q6); `amr` and `auth_time` stored, nothing enforced (Q5); federated users cannot be Team or org admin (Q2); tests for each T-row owned by D (T3, T7, T8, T12–T14) and for `FederationReachTest`
+- **Verify with:** `cd packages/api && composer done-gate`; two local instances, one as home (needs chunk B) and one as host: own browser e2e of invitation, sign-in, second visit, uninvited person refused; cold browser first visit
+- **Parallel with:** none (needs A and C; end-to-end needs B)
+- **UI:** none (the sign-in entry and invitation page are chunk G)
+- **Blocked by open decisions:** Q2, Q5, Q6 only for their own lines; the rest can start
+
+### Chunk E: Revocation and lifecycle
+
+- **id:** `chunk-e-revocation`
+- **Skill:** api, security
+- **Inputs:** session revoker — `path: packages/api/app/Services/Auth/UserSessionRevoker.php:21`; refresh path of the standard token pair — `path: packages/api/app/Services/Auth/AuthTokenService.php:183`; the existing outbound-free request model on shared hosting — `path: packages/api/app/Services/Installer/WgwSchemaMigrator.php`; chunk D
+- **Done when:** home side: deleting or disabling a user, and forgetting a host, revoke the grant and refresh tokens and queue a back-channel logout notice in a database outbox (one attempt at once; retried when the row is next touched and by the scheduled command when one exists; no worker); host side: back-channel logout receiver (body cap before parsing, signature, issuer, audience, `events`, no `nonce`, `jti` single use, `iat` within 5 minutes; no state change on any failure) disables the identity and calls `revokeAll`; hourly re-check on refresh (redeem the stored home refresh token, encrypted at rest); grace window (Q3) enforced on refresh and on DAV, with the single 3 s synchronous re-check when stale for 15 minutes; suspend and remove of a partner revoke sessions; tests for explicit removal, lost notice with a re-check, home outage inside and outside the grace window, a replayed notice, forged notice, and DAV with an app password after removal
+- **Verify with:** `cd packages/api && composer done-gate`; two local instances: delete the person at the home, the host session ends; stop the home, access ends after the grace window (shortened by a test setting, which is test-environment only)
+- **Parallel with:** none (needs D and B)
+- **UI:** none
+- **Blocked by open decisions:** Q3 for the window length
+
+### Chunk F: Host admin UI
+
+- **id:** `chunk-f-host-admin-ui`
+- **Skill:** apps-ui, accessibility, storybook
+- **Inputs:** chunk C's admin API; the existing Admin pane layout (sidebar groups, one list look) — `path: packages/apps/src/`
+- **Done when:** an Admin pane "Other workspaces": add by workspace address, show the issuer found, approve, suspend, remove; a list of people from each workspace with state; invite by `username@workspace`, choose Teams, copy the link (Q7); plain messages for an unreachable or private address; keyboard and screen-reader checked; stories for every state; Vitest for the logic
+- **Verify with:** `pnpm --dir packages/apps exec vitest run`; Storybook smoke; own browser e2e against a local instance; screenshots for the product lead
+- **Parallel with:** chunk G (different pane), after C
+- **UI:** **visible. Waits for the product lead's local look before it is pushed or merged.**
+
+### Chunk G: Sign-in entry, consent and workspace list
+
+- **id:** `chunk-g-sign-in-ui`
+- **Skill:** apps-ui, accessibility, storybook
+- **Inputs:** the existing sign-in page; chunks B (consent, grants, switch) and D (start, invitation page)
+- **Done when:** on the sign-in page a "Sign in to another workspace" entry with a workspace address field (Q9) and neutral error text; the invitation landing page; the home's consent screen ("Sign in to `<host>` as `<you>`") with Allow and Cancel; an account page "Other workspaces" listing workspaces the person has used with Forget (Q4); the home admin switch and allowed-origin list in Admin (Q1); stories and Vitest; keyboard and screen-reader checked
+- **Verify with:** `pnpm --dir packages/apps exec vitest run`; Storybook smoke; own browser e2e of the two-instance flow; screenshots for the product lead
+- **Parallel with:** chunk F, after B and D
+- **UI:** **visible. Waits for the product lead's local look before it is pushed or merged.**
+
+### Chunk V: Cross-chunk verify
+
+- **id:** `chunk-v-verify`
+- **Skill:** testing, security
+- **Inputs:** all merged chunks
+- **Done when:** read-only verifier subagent from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md) returns `PASS` or `PASS_WITH_NITS`; the parent ran [done-checklist](../../skills/developer/done-checklist.md); two real instances prove each success signal of Product#171 (invite by address, sign in without a new password, host admin limits reach, home removal ends access, the person sees their workspaces); a Safari and a cold-browser first visit pass; the security checklist is answered per pre-auth endpoint; `gh issue view 2569` AC checked with verify-issue
+- **Verify with:** the list above
+- **Parallel with:** none
+
+## Test plan
+
+- [ ] API: OpenAPI → failing feature test → implement → `composer done-gate` ([testing/test-first.md](../../skills/testing/test-first.md))
+- [ ] Unit tests for the id-token validator and the fetcher with hostile inputs (the T-rows), not only the happy path
+- [ ] Two-instance end-to-end after D, repeated after E and G
+- [ ] UI: mock-tier Storybook → Vitest for logic → optional `play` for the sign-in entry
+- [ ] Security review of every pre-auth endpoint ([security](../../skills/security/SKILL.md))
+
+## Doc updates (only if user wants)
+
+- Admin docs for adding a partner and inviting people, and a note for Epic #1588 authors on the relying-party layer, after chunk A and F.
