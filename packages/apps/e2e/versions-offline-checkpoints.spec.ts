@@ -9,6 +9,7 @@ import {
   appendToActiveDocBody,
   expectOfflineIndicator,
   expectPendingDotVisible,
+  docTokenOnServer,
   docsUrlForFile,
   myDriveDocSearchPath,
   prepareDocsForOfflineSync,
@@ -382,6 +383,10 @@ test.describe("Version history: offline restore and pinned files (live app)", ()
     await expect(page.locator(".ProseMirror")).not.toContainText(v2);
 
     await page.context().setOffline(false);
+    // The reconnect save lands the restored text in the file itself.
+    await waitForDocSaved(page, apiPath, v1);
+    await expect.poll(() => docTokenOnServer(page, apiPath, v2), { timeout: 30_000 }).toBe(false);
+    await expect.poll(() => docTokenOnServer(page, apiPath, gone), { timeout: 30_000 }).toBe(false);
     await expect
       .poll(
         async () =>

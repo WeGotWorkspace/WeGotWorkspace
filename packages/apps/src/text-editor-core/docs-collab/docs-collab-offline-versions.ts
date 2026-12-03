@@ -64,7 +64,11 @@ export async function prepareOfflineRestoreCheckpoint(
 ): Promise<{ afterPending: (versionId: string) => Promise<CaptureResult | null> }> {
   const nodeId = urls.nodeId;
   // Online, the restore reaches the server with its own save: no checkpoint.
-  if (!nodeId || getConnectivitySnapshot()) return { afterPending: async () => null };
+  // A Drive file opened by path has no node id in its route; the capture takes
+  // it from the room's base. A note or a task text keeps no checkpoints.
+  if ((!nodeId && !isDocsCollabEditablePath(room)) || getConnectivitySnapshot()) {
+    return { afterPending: async () => null };
+  }
   let textBefore: string | null = null;
   try {
     await flushOfflineCollabEdits(room);

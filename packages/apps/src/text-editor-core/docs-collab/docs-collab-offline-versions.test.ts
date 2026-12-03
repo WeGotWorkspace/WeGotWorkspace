@@ -122,7 +122,7 @@ describe("an offline version restore in the editor", () => {
     expect((await listLocalCheckpoints(NODE)).length).toBe(1);
   });
 
-  it("keeps nothing for a document that has no FileNode", async () => {
+  it("keeps the text before a restore of a file opened by path, with the node id of its base", async () => {
     await readBase("a\n");
     let text = "a\nb\n";
     const prepared = await prepareOfflineRestoreCheckpoint(
@@ -132,6 +132,32 @@ describe("an offline version restore in the editor", () => {
     );
     text = "a\n";
     await prepared.afterPending("01JDVOLD000000000000000000");
+    const local = await listLocalCheckpoints(NODE);
+    expect(local.map((c) => c.restoredFrom)).toEqual(["01JDVOLD000000000000000000", null]);
+  });
+
+  it("keeps nothing for a room that has no base node id", async () => {
+    let text = "a\nb\n";
+    const prepared = await prepareOfflineRestoreCheckpoint(
+      ROOM,
+      urls(undefined),
+      refsReading(() => text),
+    );
+    text = "a\n";
+    await prepared.afterPending("01JDVOLD000000000000000000");
+    expect(await versionCheckpointsTable(db()).count()).toBe(0);
+  });
+
+  it("keeps nothing for a room that is not a collab file", async () => {
+    await readBase("a\n");
+    let text = "a\nb\n";
+    const prepared = await prepareOfflineRestoreCheckpoint(
+      "notes/ada/idea",
+      urls(undefined),
+      refsReading(() => text),
+    );
+    text = "a\n";
+    expect(await prepared.afterPending("01JDVOLD000000000000000000")).toBeNull();
     expect(await versionCheckpointsTable(db()).count()).toBe(0);
   });
 });
