@@ -542,13 +542,18 @@ final class ChatMessageRepository
             $window,
         ))));
 
-        $fileRefs = $this->fileRefs->forReader($reader, array_map(
-            static fn (array $message): array => array_map('strval', is_array($message['files'] ?? null) ? $message['files'] : []),
-            $window,
-        ));
+        $nodeIds = [];
+        foreach ($window as $message) {
+            $ids = [];
+            foreach (is_array($message['files'] ?? null) ? $message['files'] : [] as $nodeId) {
+                $ids[] = (string) $nodeId;
+            }
+            $nodeIds[] = $ids;
+        }
+        $fileRefs = $this->fileRefs->forReader($reader, $nodeIds);
 
         $presented = [];
-        foreach (array_values($window) as $index => $message) {
+        foreach ($window as $index => $message) {
             $authorId = (string) ($message['authorId'] ?? '');
             $presented[] = [
                 'id' => (string) $message['id'],
