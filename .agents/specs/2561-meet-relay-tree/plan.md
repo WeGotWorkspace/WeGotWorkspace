@@ -57,7 +57,9 @@ Considered: the existing per-link encoding path (`applyMeetSendEncodings` with v
 - **A relay slot on every link from the start (as in the spike)**: rejected. An old client, or a call with the switch off, would get an extra video track in the sender's stream. The slot is added only after both sides announce `relay-cap`, with one re-offer.
 - **Finding the slot by position ("last video transceiver")**: rejected. The `mid` is exchanged in `relay-slot`, so the slot can never be confused with a share slot.
 - **A separate "served via" tile state instead of swapping the track in the sender's stream**: rejected for this Task. The swap keeps every tile, mini player and picture-in-picture path unchanged. The swap lives in one module with tests.
-- **Encoded-frame forwarding (no re-encode) for camera**: rejected for camera. It cannot size per child, and in the spike's micro-benchmark one child got no frames without a keyframe path. It is kept as a later Task for screen share, where everyone wants the same 720p and a re-encode costs the most.
+- **Encoded-frame forwarding (no re-encode) for every camera child**: rejected for Task 1. It cannot size per child, and in the spike's micro-benchmark one child got no frames without a keyframe path. It is kept as a later Task for screen share, where everyone wants the same 720p and a re-encode costs the most.
+- **Three quality lanes for camera (spike A)**: rejected. The speaker sends each relay three sizes, so the speaker's upload rose to 4.2–5.7 Mbps and its CPU to 139% at 15 people.
+- **Hybrid camera forwarding (spike A)**: accepted as Task 5 (#2566), after Task 1. The relay forwards the uplift stream unchanged to children with a large tile and re-encodes only for small tiles. At 10 people large tiles got 540p at 36.7 dB instead of 270–360p at 28–32 dB, at the same speaker cost. It needs a 15-person confirmation on a quiet machine first.
 - **A client-only feature flag instead of an admin switch**: rejected. An admin needs to turn it off per instance without a release, and the real-device gate is a per-instance decision.
 
 ## Affected packages
