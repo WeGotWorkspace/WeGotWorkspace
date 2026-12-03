@@ -6,6 +6,7 @@ import {
 import { driveJmapSession } from "@/lib/api/wgw/drive-jmap";
 import { withCrossTabLock, type WithCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { eitherSignal } from "@/lib/offline/core/either-signal";
 import { onDriveUploadQueueChanged } from "@/lib/offline/drive/upload/drive-upload-events";
 import { classifyDriveUploadFailure } from "@/lib/offline/drive/upload/drive-upload-failure";
 import { createDriveUploadFolder } from "@/lib/offline/drive/upload/drive-upload-folder-create";
@@ -416,15 +417,6 @@ export class DriveUploader {
     await failDriveUpload(this.username, item.id, failure.error);
     return "next";
   }
-}
-
-function eitherSignal(a: AbortSignal, b: AbortSignal): AbortSignal {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (a.aborted || b.aborted) abort();
-  a.addEventListener("abort", abort, { once: true });
-  b.addEventListener("abort", abort, { once: true });
-  return controller.signal;
 }
 
 const uploaders = new Map<string, DriveUploader>();

@@ -22,6 +22,7 @@ export const OFFLINE_DOMAIN_VERSION_RANGES: Record<string, OfflineDomainVersionR
   calendars: { min: 50, max: 59 },
   "meet-chat": { min: 60, max: 69 },
   versions: { min: 70, max: 79 },
+  import: { min: 80, max: 89 },
 };
 
 /** Contacts version steps within the contacts block (2–9). */
@@ -81,6 +82,12 @@ export const MEET_CHAT_OFFLINE_VERSION = {
 export const VERSIONS_OFFLINE_VERSION = {
   /** Offline checkpoints, their bases and the history cache (chunk C). */
   tables: 70,
+} as const;
+
+/** Import queue steps within the import block (80–89), Epic #2388. */
+export const IMPORT_OFFLINE_VERSION = {
+  /** Jobs and the file Blobs the server does not hold yet (chunk C). */
+  tables: 80,
 } as const;
 
 const versionOwners = new Map<number, string>();
