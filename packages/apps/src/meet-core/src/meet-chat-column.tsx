@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 import { ChatComposer, type ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
+import type { ChatComposerFilesOptions } from "@/chat-ui/src/use-chat-composer-files";
 import { CHAT_COMPOSER_RICH } from "@/chat-ui/src/chat-composer-allow";
 import { ReactionNamesProvider } from "@/reaction-picker/src/reaction-names";
 import { ChatMessageList } from "@/chat-ui/src/chat-message-list";
@@ -36,6 +37,8 @@ export type MeetChatColumnProps = {
   onCaughtUpChange?: (caughtUp: boolean) => void;
   /** Images in the conversation composer; absent when this channel cannot take them. */
   images?: ChatComposerImagesOptions;
+  /** Drive files in the composer; absent when this channel cannot take them. */
+  files?: ChatComposerFilesOptions;
   /** Previews for pasted outside links (#2492); absent: no card on paste. */
   requestLinkPreview?: ChatLinkPreviewRequest;
   /** The open thread, shown under its message instead of in the side panel. */
@@ -61,6 +64,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
   onComposerTyping,
   onCaughtUpChange,
   images,
+  files,
   requestLinkPreview,
   inlineThread,
   className,
@@ -130,6 +134,7 @@ export const MeetChatColumn = memo(function MeetChatColumn({
             onSend={onSend}
             onTypingChange={onComposerTyping}
             images={images}
+            files={files}
             requestLinkPreview={requestLinkPreview}
           />
         </div>

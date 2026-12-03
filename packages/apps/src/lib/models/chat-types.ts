@@ -67,8 +67,49 @@ export type ChatImageLoader = (nodeId: string, signal?: AbortSignal) => Promise<
 
 /** A Drive file referenced by a message. `unavailable` carries no details: gone and no access look the same. */
 export type ChatFileRef =
-  | { nodeId: string; state: "open"; name: string; size: number; href?: string }
+  | { nodeId: string; state: "open"; name: string; size: number; type?: string; href?: string }
   | { nodeId: string; state: "unavailable" };
+
+/** One grant the server applies together with the message (`files[].grants`). */
+export type ChatFileGrant = {
+  username?: string;
+  groupSlug?: string;
+  access: "view" | "edit";
+};
+
+/** One Drive file on a message being sent: the reference, plus the access the sender chose. */
+export type ChatSendFile = {
+  nodeId: string;
+  name: string;
+  size: number;
+  type?: string;
+  grants?: ChatFileGrant[];
+};
+
+/** One node of the access check (`POST /chat/channels/{id}/file-access`). */
+export type ChatFileAccessNode = {
+  nodeId: string;
+  name: string;
+  type: string;
+  size: number;
+  canGrant: boolean;
+  everyoneCanOpen: boolean;
+  /** Team channels only: the Team, and whether it still lacks access. */
+  team?: { groupSlug: string; name: string; missing: boolean };
+  /** DMs and personal channels only; omitted when the sender cannot grant. */
+  missing?: { username: string; displayName: string }[];
+};
+
+export type ChatFileAccessResult = {
+  nodes: ChatFileAccessNode[];
+  notFound: string[];
+};
+
+/** Asks what sending these files would need: who can open them and what the sender may grant. */
+export type ChatFileAccessCheck = (
+  nodeIds: string[],
+  signal?: AbortSignal,
+) => Promise<ChatFileAccessResult>;
 
 export type ChatMessage = {
   id: string;
@@ -108,6 +149,8 @@ export type ChatSendPayload = {
   attachments?: ChatAttachment[];
   /** Outside-link previews the sender kept (server-issued, sent back as `previewIds`). */
   previews?: ChatLinkPreview[];
+  /** Drive files (at most 10 with the images); the body may then be empty. */
+  files?: ChatSendFile[];
 };
 
 /** Asks the server for an outside-link preview; null when there is none to show. */

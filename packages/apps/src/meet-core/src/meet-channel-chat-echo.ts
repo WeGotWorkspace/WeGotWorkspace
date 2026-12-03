@@ -64,15 +64,20 @@ export function meetRoomChatEchoId(messageId: string | null | undefined): string
 
 /**
  * What the room hears of a channel message. Room guests cannot read chat
- * images, so a message with images leads with a "Photo" line instead; the
- * caption follows. The line goes first so a long caption cut by the room
- * limit never cuts it.
+ * images or Drive files, so a message with them leads with a "Photo" and a "File"
+ * line instead (no name, no id, no link); the caption follows. The lines go first
+ * so a long caption cut by the room limit never cuts them. The caller removes
+ * links to this instance's files from the caption first.
  */
-export function meetRoomChatBody(body: string, attachmentCount: number): string {
+export function meetRoomChatBody(body: string, attachmentCount: number, fileCount = 0): string {
   const caption = body.trim();
-  if (attachmentCount <= 0) return caption;
-  const line = attachmentCount === 1 ? "📷 Photo" : `📷 ${attachmentCount} photos`;
-  return caption ? `${line}\n${caption}` : line;
+  const lines = [
+    ...(attachmentCount > 0
+      ? [attachmentCount === 1 ? "📷 Photo" : `📷 ${attachmentCount} photos`]
+      : []),
+    ...(fileCount > 0 ? [fileCount === 1 ? "📎 File" : `📎 ${fileCount} files`] : []),
+  ];
+  return [...lines, ...(caption ? [caption] : [])].join("\n");
 }
 
 /** Room text for a saved channel message, cut the way the signaling send cuts it. */

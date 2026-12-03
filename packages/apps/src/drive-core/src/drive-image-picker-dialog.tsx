@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/button/src/button";
+import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker";
 import { DriveMoveToDialog } from "@/drive-core/src/drive-move-to-dialog";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import {
@@ -15,8 +16,10 @@ import type { DriveFile } from "@/lib/files/drive-models";
 export type DriveImagePickerLabels = {
   title: string;
   description: string;
-  /** The footer button that opens the computer's file chooser. */
-  upload: string;
+  /** The footer button that opens the computer's file chooser (needed with `onUploadFiles`). */
+  upload?: string;
+  /** The confirm button; default "Insert". */
+  select?: string;
   /** Sidebar name of the viewer's own drive. */
   personalDrive: string;
 };
@@ -30,11 +33,16 @@ export type DriveImagePickerDialogProps = {
   groupRoots?: readonly DriveGroupRoot[];
   /** Upload picks several files at once (Chat); Docs inserts one picture per pick. */
   multiple?: boolean;
+  /** Files listed: images (default) or every kind (Chat's Attach file). */
+  fileKinds?: DrivePickerFileKinds;
+  /** Where the dialog opens, as a Drive UI path (a Team drive, say); default the personal Drive. */
+  startPath?: string;
   dialogSurfaceClassName?: string;
   listingTheme?: "docs";
   onClose: () => void;
   onSelectFile: (file: DriveFile) => void;
-  onUploadFiles: (files: File[]) => void;
+  /** Left out: no upload button (picking only). */
+  onUploadFiles?: (files: File[]) => void;
 };
 
 /** The Team drives, loaded each time the dialog opens. */
@@ -56,7 +64,7 @@ function useDriveGroupRootsWhileOpen(
 }
 
 /**
- * "Insert image": pick a picture already in Drive, or upload one from the computer.
+ * ""Insert image": pick a picture already in Drive, or upload one from the computer. With `fileKinds="any"` and no upload it is a plain Drive file picker.
  * Drive's move dialog in file-select mode; Docs and Chat each bring their own words.
  */
 export function DriveImagePickerDialog({
@@ -66,6 +74,8 @@ export function DriveImagePickerDialog({
   labels,
   groupRoots: givenRoots,
   multiple = false,
+  fileKinds = "images",
+  startPath = DRIVE_UI_PERSONAL_PATH,
   dialogSurfaceClassName,
   listingTheme,
   onClose,
@@ -90,36 +100,40 @@ export function DriveImagePickerDialog({
       sidebarMyDrive: labels.personalDrive,
       fileSelectDialogTitle: labels.title,
       fileSelectDialogDescription: labels.description,
+      ...(labels.select ? { fileSelectDialogInsert: labels.select } : {}),
     }),
-    [labels.description, labels.personalDrive, labels.title],
+    [labels.description, labels.personalDrive, labels.select, labels.title],
   );
 
   return (
     <>
-      <input
-        ref={uploadInputRef}
-        type="file"
-        accept="image/*"
-        multiple={multiple}
-        className="hidden"
-        aria-hidden
-        tabIndex={-1}
-        onChange={(event) => {
-          const chosen = event.target.files;
-          if (chosen && chosen.length > 0) {
-            onUploadFiles(Array.from(chosen));
-          }
-          event.target.value = "";
-        }}
-      />
+      {onUploadFiles ? (
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/*"
+          multiple={multiple}
+          className="hidden"
+          aria-hidden
+          tabIndex={-1}
+          onChange={(event) => {
+            const chosen = event.target.files;
+            if (chosen && chosen.length > 0) {
+              onUploadFiles(Array.from(chosen));
+            }
+            event.target.value = "";
+          }}
+        />
+      ) : null}
 
       <DriveMoveToDialog
         mode="file-select"
+        fileKinds={fileKinds}
         open={open}
         labels={pickerLabels}
         files={[]}
         groupPaths={groupPaths}
-        view={{ type: "folder", path: DRIVE_UI_PERSONAL_PATH }}
+        view={{ type: "folder", path: startPath }}
         operations={operations}
         currentUsername={currentUsername}
         groupRootNames={groupRootNames}
@@ -127,9 +141,11 @@ export function DriveImagePickerDialog({
         dialogSurfaceClassName={dialogSurfaceClassName}
         listingTheme={listingTheme}
         footerStart={
-          <Button variant="outline" onClick={() => uploadInputRef.current?.click()}>
-            {labels.upload}
-          </Button>
+          onUploadFiles ? (
+            <Button variant="outline" onClick={() => uploadInputRef.current?.click()}>
+              {labels.upload}
+            </Button>
+          ) : undefined
         }
         onClose={onClose}
         onSelectFile={onSelectFile}

@@ -1,11 +1,11 @@
-import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
 import { ChatFileAccessDialog } from "@/chat-ui/src/chat-file-access-dialog";
 import { ChatFileCard } from "@/chat-ui/src/chat-file-card";
 import { ChatMessage } from "@/chat-ui/src/chat-message";
-import type { ChatFileRef } from "@/lib/models/chat-types";
+import type { ChatFileAccessCheck, ChatFileAccessNode, ChatFileRef } from "@/lib/models/chat-types";
+import type { ChatComposerFilePicker } from "@/chat-ui/src/use-chat-composer-files";
 import { ChatStoryScope } from "@/chat-ui/stories/chat-story-scope";
 import {
   CHAT_STORY_CURRENT_USER_ID,
@@ -44,7 +44,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Drive files in Meet chat (#1625). A file is a reference, never a copy. The card is the internal link-preview card, one row high; unavailable shows no name, type or size (a deleted file and a reader without access look the same). The composer has an Attach file button and a tray of cards with a remove button. When someone cannot open a file, sending asks for access: one row for the Team in a Team channel, a row per person (with Same access for everyone) in a DM.",
+          "Drive files in Meet chat (#1625). A file is a reference, never a copy. The card is the internal link-preview card, one row high; unavailable shows no name, type or size (a deleted file and a reader without access look the same). The composer has an Attach file button and a tray of cards with a remove button. When someone cannot open a file, sending asks for access: one row for the Team in a Team channel, a row per person in a DM.",
       },
     },
   },
@@ -110,22 +110,59 @@ export const PastedFileLink: Story = {
   ),
 };
 
+const NODE = (nodeId: string, name: string, size: number): ChatFileAccessNode => ({
+  nodeId,
+  name,
+  type: "application/octet-stream",
+  size,
+  canGrant: true,
+  everyoneCanOpen: true,
+});
+
+/** What the access check answers per node, one per state the composer handles. */
+const ACCESS: Record<string, ChatFileAccessNode> = {
+  open: NODE("fn-1", "Q4 planning.docx", 184_320),
+  teamMissing: {
+    ...NODE("fn-2", "brand-assets-final-v3.zip", 48_300_000),
+    everyoneCanOpen: false,
+    team: { groupSlug: "studio", name: "Studio", missing: true },
+  },
+  refused: { ...NODE("fn-3", "Salaries.xlsx", 22_000), canGrant: false, everyoneCanOpen: false },
+};
+
+/** A stand-in for the Drive picker: one button per state. */
+function storyPicker(picker: ChatComposerFilePicker) {
+  return picker.open ? (
+    <div className="flex gap-2 p-2">
+      {Object.entries(ACCESS).map(([key, node]) => (
+        <button key={key} type="button" onClick={() => picker.onPick(node.nodeId)}>
+          Pick {key}
+        </button>
+      ))}
+      <button type="button" onClick={() => picker.onPick("fn-gone")}>
+        Pick gone
+      </button>
+      <button type="button" onClick={picker.onClose}>
+        Close
+      </button>
+    </div>
+  ) : null;
+}
+
+const checkAccess: ChatFileAccessCheck = async (nodeIds) => ({
+  nodes: nodeIds.flatMap((id) => Object.values(ACCESS).filter((node) => node.nodeId === id)),
+  notFound: nodeIds.filter((id) => !Object.values(ACCESS).some((node) => node.nodeId === id)),
+});
+
 export const ComposerWithFiles: Story = {
   name: "Composer with files",
-  render: function ComposerHarness() {
-    const [files, setFiles] = useState<ChatFileRef[]>([FILE_DOC, FILE_ZIP]);
-    return (
-      <ChatComposer
-        principals={CHAT_STORY_PRINCIPALS}
-        onSend={fn()}
-        files={{
-          files,
-          onAttach: () => setFiles((prev) => (prev.length < 3 ? [...prev, FILE_LONG] : prev)),
-          onRemove: (nodeId) => setFiles((prev) => prev.filter((file) => file.nodeId !== nodeId)),
-        }}
-      />
-    );
-  },
+  render: () => (
+    <ChatComposer
+      principals={CHAT_STORY_PRINCIPALS}
+      onSend={fn()}
+      files={{ checkAccess, renderPicker: storyPicker, onNotice: fn() }}
+    />
+  ),
 };
 
 export const ComposerOffline: Story = {
@@ -134,12 +171,7 @@ export const ComposerOffline: Story = {
     <ChatComposer
       principals={CHAT_STORY_PRINCIPALS}
       onSend={fn()}
-      files={{
-        files: [],
-        onAttach: fn(),
-        onRemove: fn(),
-        disabledReason: "Files need a connection",
-      }}
+      files={{ checkAccess, disabledReason: "Files need a connection" }}
     />
   ),
 };

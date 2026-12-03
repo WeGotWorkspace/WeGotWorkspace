@@ -33,6 +33,11 @@ import type {
 import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
 import { ChatComposerFileTray } from "@/chat-ui/src/chat-composer-file-tray";
 import type { ChatFileRef } from "@/lib/models/chat-types";
+import { ChatFileAccessDialog } from "@/chat-ui/src/chat-file-access-dialog";
+import {
+  useChatComposerFiles,
+  type ChatComposerFilesOptions,
+} from "@/chat-ui/src/use-chat-composer-files";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
 import {
   CHAT_IMAGE_TYPES,
@@ -57,28 +62,6 @@ export type ChatComposerImagesOptions = {
   disabledReason?: string | null;
   /** A short notice for the person, e.g. files that were not images. */
   onNotice?: (message: string) => void;
-  /**
-   * The host's image dialog (Meet: pick from Drive or upload). Absent, the image button
-   * and `/image` open the computer's file chooser.
-   */
-  renderPicker?: (picker: ChatComposerImagePicker) => ReactNode;
-};
-
-export type ChatComposerFilesOptions = {
-  /** Files already attached (after the access question, if there was one). */
-  files: readonly ChatFileRef[];
-  /** Opens the Drive file picker. */
-  onAttach: () => void;
-  onRemove: (nodeId: string) => void;
-  /** Why files cannot be attached right now (offline); the button is then disabled. */
-  disabledReason?: string | null;
-};
-
-export type ChatComposerImagePicker = {
-  open: boolean;
-  onClose: () => void;
-  /** The picked or uploaded files; they join the tray like dropped ones. */
-  onFiles: (files: File[]) => void;
 };
 
 export type ChatComposerProps = {
@@ -145,11 +128,18 @@ export function ChatComposer({
   const linkPreviewStateRef = useRef(linkPreviewState);
   linkPreviewStateRef.current = linkPreviewState;
   const shownLinkPreviews = useChatLinkPreviewSources(linkPreviewState.previews);
-  const imageState = useChatComposerImages(images?.upload);
+  const fileCountRef = useRef(0);
+  const imageState = useChatComposerImages(images?.upload, () => fileCountRef.current);
   const imageStateRef = useRef(imageState);
   imageStateRef.current = imageState;
   const imagesRef = useRef(images);
   imagesRef.current = images;
+  const fileState = useChatComposerFiles(fileOptions, () => imageStateRef.current.images.length);
+  fileCountRef.current = fileState.files.length;
+  const fileStateRef = useRef(fileState);
+  fileStateRef.current = fileState;
+  const fileOptionsRef = useRef(fileOptions);
+  fileOptionsRef.current = fileOptions;
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const imagesEnabled = Boolean(images) && !images?.disabledReason && !disabled;
   const imagesEnabledRef = useRef(imagesEnabled);
@@ -174,12 +164,12 @@ export function ChatComposer({
     },
     [addImageFiles],
   );
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Images come from the device only (chooser, paste, drop); Drive files use Attach file.
   const openImages = useCallback(() => {
     if (!imagesEnabledRef.current) return;
-    if (imagesRef.current?.renderPicker) setPickerOpen(true);
-    else uploadInputRef.current?.click();
+    uploadInputRef.current?.click();
   }, []);
+  const [filePickerOpen, setFilePickerOpen] = useState(false);
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
   const onCancelRef = useRef(onCancel);
@@ -206,16 +196,25 @@ export function ChatComposer({
       // Images still uploading (or failed) hold the send: it would lose them.
       if (pending.images.length > 0 && !pending.ready) return;
       const attachments = pending.attachments;
-      if (!body && attachments.length === 0) return;
+      const sendFiles = fileStateRef.current.files;
+      if (!body && attachments.length === 0 && sendFiles.length === 0) return;
+      // Files never wait in the outbox: offline, Send is refused and the chips stay.
+      const filesOffline = fileOptionsRef.current?.disabledReason;
+      if (sendFiles.length > 0 && filesOffline) {
+        fileOptionsRef.current?.onNotice?.(chatUiLabels.sendFilesOffline);
+        return;
+      }
       const previews = linkPreviewStateRef.current.take();
       onSendRef.current({
         body,
         mentions: parseChatMentions(body, principals),
         ...(attachments.length > 0 ? { attachments } : {}),
         ...(previews.length > 0 ? { previews } : {}),
+        ...(sendFiles.length > 0 ? { files: [...sendFiles] } : {}),
       });
       current.commands.clearContent();
       pending.clear();
+      fileStateRef.current.clear();
       onTypingChangeRef.current?.(false);
     },
     [principals],
@@ -250,7 +249,10 @@ export function ChatComposer({
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
         if (files.length === 0) {
-          linkPreviewStateRef.current.onPasteText(event.clipboardData?.getData("text/plain") ?? "");
+          const text = event.clipboardData?.getData("text/plain") ?? "";
+          linkPreviewStateRef.current.onPasteText(text);
+          // A link to a file on this instance also becomes a file chip; the text pastes as usual.
+          fileStateRef.current.onPasteText(text);
           return false;
         }
         return addImageFiles(chatImageFilesFromTransfer(event.clipboardData), files.length);
@@ -300,8 +302,9 @@ export function ChatComposer({
     event.preventDefault();
     addImageFiles(chatImageFilesFromTransfer(event.dataTransfer), files.length);
   };
+  const filesHoldSend = fileState.question !== null;
   const imagesHoldSend = imageState.images.length > 0 && !imageState.ready;
-  const sendDisabled = disabled || imagesHoldSend;
+  const sendDisabled = disabled || imagesHoldSend || filesHoldSend;
 
   // One line to start, growing with the text. Markdown comes from typing (`**bold**`,
   // `- list`) and the editor shortcuts; there is no format bar.
@@ -330,7 +333,16 @@ export function ChatComposer({
               onRetry={imageState.retry}
             />
             {fileOptions ? (
-              <ChatComposerFileTray files={fileOptions.files} onRemove={fileOptions.onRemove} />
+              <ChatComposerFileTray
+                files={fileState.files.map(({ nodeId, name, size, type }): ChatFileRef => ({
+                  nodeId,
+                  state: "open",
+                  name,
+                  size,
+                  ...(type ? { type } : {}),
+                }))}
+                onRemove={fileState.remove}
+              />
             ) : null}
             {shownLinkPreviews.length > 0 ? (
               <ul className="chat-composer__link-previews">
@@ -386,7 +398,7 @@ export function ChatComposer({
                   icon={<Paperclip />}
                   size="md"
                   variant="ghost"
-                  onClick={fileOptions.onAttach}
+                  onClick={() => setFilePickerOpen(true)}
                   disabled={disabled || Boolean(fileOptions.disabledReason)}
                 />
               ) : null}
@@ -456,14 +468,24 @@ export function ChatComposer({
         </PopoverContent>
       </Popover>
       {/* Outside the card: a dialog's clicks and drops must not reach the card's handlers. */}
-      {images?.renderPicker?.({
-        open: pickerOpen,
-        onClose: () => setPickerOpen(false),
-        onFiles: (files) => {
-          setPickerOpen(false);
-          addPickedFiles(files);
+      {fileOptions?.renderPicker?.({
+        open: filePickerOpen,
+        onClose: () => setFilePickerOpen(false),
+        onPick: (nodeId) => {
+          setFilePickerOpen(false);
+          fileState.add([nodeId], "picker");
         },
       })}
+      {fileState.question ? (
+        <ChatFileAccessDialog
+          open
+          fileNames={fileState.question.nodes.map((node) => node.name)}
+          team={fileState.question.team}
+          people={fileState.question.people}
+          onCancel={fileState.cancelQuestion}
+          onConfirm={fileState.answer}
+        />
+      ) : null}
     </div>
   );
 }
