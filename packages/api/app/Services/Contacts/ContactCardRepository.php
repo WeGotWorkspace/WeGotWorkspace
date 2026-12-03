@@ -178,7 +178,7 @@ final class ContactCardRepository
 
         foreach ($chunks as $index => $chunk) {
             try {
-                $card = $this->cardForImport($chunk);
+                $card = ContactCardVcfImportSupport::withSeededUid($this->vcardConverter->cardFromVCard($chunk), $chunk);
                 if (ContactCardVcfImportSupport::isGroupCard($card)) {
                     $groups[$index] = $card;
                 } else {
@@ -226,41 +226,6 @@ final class ContactCardRepository
         }
 
         return ['list' => $created, 'errors' => $errors];
-    }
-
-    /**
-     * Imports one vCard block into one address book (the import queue's unit of
-     * work, #2388). A UID already in the book is the 409 `alreadyExists` of
-     * {@see ContactCardUidGuard}; the existing card stays.
-     *
-     * @return array<string, mixed> the created card
-     */
-    public function importVcardBlock(string $username, string $vcard, string $addressBookId): array
-    {
-        $book = $this->books->requireAccessibleBook($username, $addressBookId);
-        $this->books->assertWritable($username, $book);
-
-        $card = $this->cardForImport($vcard);
-
-        return $this->create($username, ContactCardVcfImportSupport::createPayload($card, $this->books->viewerApiId($username, $book)));
-    }
-
-    /**
-     * A JSContact card from one vCard block; a block without UID gets the UID
-     * seeded from its text, so a later export of the same contact matches it.
-     *
-     * @return array<string, mixed>
-     */
-    private function cardForImport(string $vcard): array
-    {
-        $card = $this->vcardConverter->cardFromVCard($vcard);
-        // The converter seeds a missing UID from the whole text, PRODID and REV
-        // included, which changes with every export. The import seeds without them.
-        if (CardUid::rawFromCardData($vcard) === null) {
-            $card['uid'] = ContactCardVcfImportSupport::seedUid($vcard);
-        }
-
-        return $card;
     }
 
     /**

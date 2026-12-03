@@ -6,7 +6,7 @@ namespace App\Services\Import\Adapters;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\Contacts\AddressBookRepository;
-use App\Services\Contacts\ContactCardRepository;
+use App\Services\Contacts\ContactVcardBlockImporter;
 use App\Services\Import\ImportFormatAdapter;
 use App\Services\Import\ImportOutcome;
 use App\Services\VObject\VObjectPayloadGuard;
@@ -18,7 +18,7 @@ final class VcardImportAdapter implements ImportFormatAdapter
 {
     public function __construct(
         private readonly AddressBookRepository $books,
-        private readonly ContactCardRepository $cards,
+        private readonly ContactVcardBlockImporter $importer,
         private readonly VcardStreamScanner $scanner,
     ) {}
 
@@ -46,7 +46,7 @@ final class VcardImportAdapter implements ImportFormatAdapter
     public function import(string $username, string $targetId, string $itemText): ImportOutcome
     {
         try {
-            $this->cards->importVcardBlock($username, $itemText, $targetId);
+            $this->importer->import($username, $itemText, $targetId);
 
             return ImportOutcome::created();
         } catch (ApiHttpException $e) {

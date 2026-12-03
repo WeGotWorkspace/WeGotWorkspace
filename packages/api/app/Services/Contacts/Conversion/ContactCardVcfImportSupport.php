@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Contacts\Conversion;
 
+use App\Services\Contacts\CardUid;
 use App\Services\VObject\ICalendarUid;
 
 /**
@@ -98,6 +99,24 @@ final class ContactCardVcfImportSupport
         }
 
         return ICalendarUid::fromSeed('vcard-import-v1:'.implode("\n", $lines));
+    }
+
+    /**
+     * The converted card of an import block, with the seeded UID when the block
+     * has none. The converter seeds a missing UID from the whole text, PRODID
+     * and REV included, which changes with every export; the import seeds
+     * without them ({@see seedUid()}).
+     *
+     * @param  array<string, mixed>  $card  the converter's card for `$vcardText`
+     * @return array<string, mixed>
+     */
+    public static function withSeededUid(array $card, string $vcardText): array
+    {
+        if (CardUid::rawFromCardData($vcardText) === null) {
+            $card['uid'] = self::seedUid($vcardText);
+        }
+
+        return $card;
     }
 
     /**
