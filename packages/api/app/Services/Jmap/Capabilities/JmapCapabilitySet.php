@@ -40,6 +40,7 @@ final class JmapCapabilitySet
         MailCapabilityProvider::class,
         BlobCapabilityProvider::class,
         BlobAssemblyCapabilityProvider::class,
+        ImportCapabilityProvider::class,
         QuotaCapabilityProvider::class,
         FileNodeVersionCheckCapabilityProvider::class,
         FileNodeShareFlagsCapabilityProvider::class,

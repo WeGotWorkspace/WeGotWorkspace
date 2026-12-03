@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Contacts\Conversion;
 
+use App\Services\VObject\ICalendarUid;
+
 /**
  * Split multi-vCard files and classify group cards for ordered import.
  */
@@ -71,6 +73,31 @@ final class ContactCardVcfImportSupport
         }
 
         return false;
+    }
+
+    /**
+     * UID for a card that arrived without one (#2388, slice 7): a hash of the
+     * card text with PRODID and REV left out and line endings normalised, so the
+     * same contact from a later export maps to the same UID and a re-import
+     * finds the card it already made. Tools rewrite PRODID and REV on every
+     * export; the rest of the text is what identifies the contact.
+     */
+    public static function seedUid(string $vcardText): string
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", $vcardText);
+        $normalized = preg_replace("/^\xEF\xBB\xBF/", '', $normalized) ?? $normalized;
+        // Folded continuation lines belong to the property above them.
+        $normalized = preg_replace('/\n[ \t]/', '', $normalized) ?? $normalized;
+        $lines = [];
+        foreach (explode("\n", $normalized) as $line) {
+            $line = rtrim($line);
+            if ($line === '' || preg_match('/^(PRODID|REV)[:;]/i', $line) === 1) {
+                continue;
+            }
+            $lines[] = $line;
+        }
+
+        return ICalendarUid::fromSeed('vcard-import-v1:'.implode("\n", $lines));
     }
 
     /**
