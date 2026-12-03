@@ -115,6 +115,51 @@ describe("PresenceRtcSession principal link publishing", () => {
     ]);
   });
 
+  it("routes rtc-signal frames with the roster user of the link, never one from the frame", () => {
+    const registry = new PrincipalLinkRegistry();
+    const session = new PresenceRtcSession({
+      room: "workspace",
+      rtcSettings: DEFAULT_RTC_SETTINGS,
+      linkRegistry: registry,
+    });
+    captured.mesh.getRoomPeers.mockReturnValue([
+      { id: "prin-wouter", name: "Wouter", user: "wouter" },
+      { id: "prin-guest", name: "Guest" },
+    ]);
+    const signals: string[] = [];
+    registry.subscribeSignal("meet", "chat-1", (username, peerId, envelope) => {
+      signals.push(`${username}:${peerId}:${envelope.type}`);
+    });
+    const presenceEvents: PresenceMeshEvent[] = [];
+    session.onEvent((event) => presenceEvents.push(event));
+    const frame = (extra: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        v: 1,
+        kind: "rtc-signal",
+        channel: "meet",
+        room: "chat-1",
+        from: "meet-a",
+        to: "meet-b",
+        type: "offer",
+        payload: { type: "offer", sdp: "v=0" },
+        user: "someone-else",
+        ...extra,
+      });
+
+    captured.bindingOptions?.onMessage("prin-wouter", frame(), null);
+    // A link whose roster row has no user carries no signals.
+    captured.bindingOptions?.onMessage("prin-guest", frame(), null);
+    // Over the size limit: dropped before parsing.
+    captured.bindingOptions?.onMessage(
+      "prin-wouter",
+      frame({ payload: { type: "offer", sdp: "x".repeat(33 * 1024) } }),
+      null,
+    );
+
+    expect(signals).toEqual(["wouter:prin-wouter:offer"]);
+    expect(presenceEvents).toEqual([]);
+  });
+
   it("drops registry links on leave", async () => {
     const registry = new PrincipalLinkRegistry();
     const session = new PresenceRtcSession({

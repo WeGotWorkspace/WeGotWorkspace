@@ -1,9 +1,11 @@
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import type { PeerLinksOptions, PeerLinkTransport } from "@/lib/rtc/session/peer-link-signal";
 import {
   RtcPeerMesh,
   type InitiatorRule,
   type RtcPeerMeshOptions,
 } from "@/lib/rtc/session/peer-mesh";
+import { getPrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
 import {
   createRtcSignalingClient,
   type CreateRtcSignalingClientOptions,
@@ -49,6 +51,12 @@ export type CreateRtcSessionOptions = {
   onSendFailed?: RtcPeerMeshOptions["onSendFailed"];
   onMeetData?: RtcPeerMeshOptions["onMeetData"];
   onMeetDataOpen?: RtcPeerMeshOptions["onMeetDataOpen"];
+  /**
+   * Turn on offer, answer and ICE over the Team presence links
+   * (`peer-link-signal.ts`). `admit` is the app's admission rule; `links`
+   * defaults to this tab's presence link registry (tests inject their own).
+   */
+  peerLinks?: PeerLinksOptions & { links?: PeerLinkTransport };
 };
 
 const CHANNEL_INITIATOR: Partial<Record<SignalingChannel, InitiatorRule>> = {
@@ -99,5 +107,9 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
     onSendFailed: options.onSendFailed,
     onMeetData: options.onMeetData,
     onMeetDataOpen: options.onMeetDataOpen,
+    peerLinks: options.peerLinks && {
+      admit: options.peerLinks.admit,
+      links: options.peerLinks.links ?? getPrincipalLinkRegistry(),
+    },
   });
 }
