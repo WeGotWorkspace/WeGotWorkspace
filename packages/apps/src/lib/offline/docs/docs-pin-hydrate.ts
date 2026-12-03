@@ -15,6 +15,9 @@ import { loadSnapshotOutcome } from "@/lib/collab/docs-collab-bootstrap";
 import { rememberSidecarEtag } from "@/lib/collab/docs-collab-etag";
 import { fetchYjsSnapshot, loadMarkdown } from "@/lib/collab/docs-collab-server-io";
 import { collabDocumentFormat, isYDocEmpty, SERVER_ORIGIN } from "@/lib/collab/docs-collab-utils";
+import type { CollabDocumentShape } from "@/lib/collab/collab-document-shape";
+import type { TextEditorContentFormat } from "@/lib/files/text-content-format";
+import { noteCollabHydratedText } from "@/lib/versions/offline-collab-base";
 
 export function buildDocsCollabUrlsForPath(apiPath: string): {
   room: string;
@@ -142,6 +145,7 @@ export async function hydrateDocsCollabForOffline({
       if (snapshot.kind === "snapshot") {
         Y.applyUpdate(ydoc, snapshot.update, SERVER_ORIGIN);
         rememberSidecarEtag(room, snapshot.etag);
+        await noteSidecarBase(room, database.nodeId, snapshot.update, shape, documentFormat);
       } else if (snapshot.kind === "absent") {
         let markdown = snapshot.markdown;
         if (markdown === undefined && isYDocEmpty(ydoc)) {
@@ -161,5 +165,32 @@ export async function hydrateDocsCollabForOffline({
   } finally {
     await persistence.destroy();
     ydoc.destroy();
+  }
+}
+
+/**
+ * The offline base of a pinned file (Epic #2399, chunk C): the sidecar read has
+ * no text, and no editor binds one, so the text comes from the sidecar alone
+ * (not from local unsaved edits). Never fails the hydrate.
+ */
+async function noteSidecarBase(
+  room: string,
+  nodeId: string | null | undefined,
+  update: Uint8Array,
+  shape: CollabDocumentShape | null,
+  format: TextEditorContentFormat,
+): Promise<void> {
+  const scratch = new Y.Doc();
+  try {
+    if (shape) markCollabShapeDoc(scratch, shape);
+    Y.applyUpdate(scratch, update, SERVER_ORIGIN);
+    const text = shape
+      ? shape.read(scratch)
+      : (await loadCollabContentCodec()).readContentFromYDoc(scratch, format);
+    await noteCollabHydratedText(room, nodeId, text);
+  } catch (error) {
+    console.warn("[versions] pinned file base unavailable", error);
+  } finally {
+    scratch.destroy();
   }
 }

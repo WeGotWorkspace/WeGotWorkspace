@@ -1,5 +1,9 @@
 import { noteCollabTextReady } from "@/lib/versions/offline-collab-base";
-import { noteOfflineCollabEdit } from "@/lib/versions/offline-checkpoint-edits";
+import {
+  flushOfflineCollabEdits,
+  noteOfflineCollabEdit,
+} from "@/lib/versions/offline-checkpoint-edits";
+import { recordOfflineRestoreCheckpoint } from "@/lib/versions/offline-checkpoint-capture";
 import { collabSaveBody } from "./docs-collab-save-body";
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 
@@ -36,4 +40,42 @@ export function noteCollabEditorTextReady(
   refs: DocsCollabSessionRefs,
 ): void {
   if (urls.nodeId) noteCollabTextReady(room, urls.nodeId, () => storedText(refs));
+}
+
+/**
+ * Around a version restore (spec § Recording, Restore labels): pending edits
+ * are captured first and the text before the restore is read. When the restore
+ * stays pending (offline), `afterPending` records it as its own checkpoint with
+ * `restoredFrom`, so it never rides on a later edit. Never fails the restore.
+ */
+export async function prepareOfflineRestoreCheckpoint(
+  room: string,
+  urls: DocsCollabUrls,
+  refs: DocsCollabSessionRefs,
+): Promise<{ afterPending: (versionId: string) => Promise<void> }> {
+  const nodeId = urls.nodeId;
+  if (!nodeId) return { afterPending: async () => {} };
+  let textBefore: string | null = null;
+  try {
+    await flushOfflineCollabEdits(room);
+    textBefore = storedText(refs);
+  } catch (error) {
+    console.warn("[versions] offline restore checkpoint unavailable", error);
+  }
+  return {
+    afterPending: async (versionId) => {
+      if (textBefore === null) return;
+      try {
+        await recordOfflineRestoreCheckpoint({
+          room,
+          nodeId,
+          textBefore,
+          textAfter: storedText(refs),
+          restoredFrom: versionId,
+        });
+      } catch (error) {
+        console.warn("[versions] offline restore checkpoint failed", error);
+      }
+    },
+  };
 }

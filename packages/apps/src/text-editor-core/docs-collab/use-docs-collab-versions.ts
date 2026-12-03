@@ -11,7 +11,9 @@ import {
   useCollabRestoreNotices,
   type CollabRestoreNotices,
 } from "@/lib/versions/use-collab-restore-notices";
+import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { EXTERNAL_REBUILD_ORIGIN } from "./docs-collab-external-write";
+import { prepareOfflineRestoreCheckpoint } from "./docs-collab-offline-versions";
 import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
 import type { DocsCollabSession, DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 import { versionEditorsOf } from "./docs-collab-version-save";
@@ -72,7 +74,8 @@ export function useDocsCollabVersions({
         versionId,
         refs.authTokenRef.current,
       );
-      return restoreVersionInEditor({
+      const offlineCheckpoint = await prepareOfflineRestoreCheckpoint(room, urls, refs);
+      const result = await restoreVersionInEditor({
         ydoc: doc,
         versionId,
         text,
@@ -84,8 +87,13 @@ export function useDocsCollabVersions({
         },
         saveInFlight: () => refs.saveInFlightRef.current,
       });
+      // Offline: the restore is its own checkpoint (spec § Offline), uploaded on sync.
+      if (result === "pending" && !getConnectivitySnapshot()) {
+        await offlineCheckpoint.afterPending(versionId);
+      }
+      return result;
     },
-    [refs, room, rereadServer, saveNow, self, urls.documentFormat, urls.documentUrl],
+    [refs, room, rereadServer, saveNow, self, urls],
   );
 
   useEffect(() => exposeForE2e(restoreVersion), [restoreVersion]);

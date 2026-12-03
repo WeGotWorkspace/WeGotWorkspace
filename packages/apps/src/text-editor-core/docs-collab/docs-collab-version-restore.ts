@@ -3,7 +3,7 @@ import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { runRestoreWithEpochGuard } from "@/lib/versions/restore-epoch";
 import { VERSION_RESTORE_ORIGIN } from "@/lib/versions/types";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
-import { restoreDocumentToText } from "./docs-collab-identity-restore";
+import { restoreDocumentToText, restoreWouldChange } from "./docs-collab-identity-restore";
 import { markRestoredFrom, pendingRestoredFrom } from "./docs-collab-version-save";
 
 export type VersionRestoreInput = {
@@ -25,8 +25,11 @@ export type VersionRestoreInput = {
   wait?: (ms: number) => Promise<void>;
 };
 
-/** `saved`: the restore reached the server. `pending`: offline; it goes with the next save. */
-export type VersionRestoreResult = "saved" | "pending";
+/**
+ * `saved`: the restore reached the server. `pending`: offline; it goes with the next save.
+ * `unchanged`: the document already holds that version's text; nothing was done.
+ */
+export type VersionRestoreResult = "saved" | "pending" | "unchanged";
 
 const SAVE_WAIT_MS = 50;
 const SAVE_WAIT_TRIES = 200;
@@ -41,6 +44,7 @@ export async function restoreVersionInEditor(
   input: VersionRestoreInput,
 ): Promise<VersionRestoreResult> {
   const { ydoc, versionId, text, format } = input;
+  if (!restoreWouldChange(ydoc, text, format)) return "unchanged";
   const wait = input.wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let logged = false;
   const apply = () => {
