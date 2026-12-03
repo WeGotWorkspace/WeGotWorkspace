@@ -70,8 +70,7 @@ export async function persistCollabSave(
     } catch (error) {
       // A refused restore header (`version_not_in_file`, a malformed id) rejects the PUT before
       // anything is written. Retrying it would block every later save: drop it, save the body.
-      const status = collabErrorStatus(error);
-      if (!(VERSION_HEADERS.restoredFrom in version.headers) || (status !== 400 && status !== 422))
+      if (!(VERSION_HEADERS.restoredFrom in version.headers) || !refusesRestoredFrom(error))
         throw error;
       version.dropRestoredFrom();
       await sendOnce(body);
@@ -114,4 +113,11 @@ export async function persistCollabSave(
     }
     throw error;
   }
+}
+
+/** The server refused the `X-Wgw-Restored-From` header itself (not some other 4xx). */
+function refusesRestoredFrom(error: unknown): boolean {
+  const status = collabErrorStatus(error);
+  const code = (error as { code?: unknown } | null)?.code;
+  return (status === 422 && code === "version_not_in_file") || status === 400;
 }

@@ -7,7 +7,10 @@ import {
   MESH_ORIGIN,
 } from "@/lib/collab/docs-collab-utils";
 import { fetchVersionContent } from "@/lib/versions/restore-content";
-import { useCollabRestoreNotices, type CollabRestoreNotices } from "@/lib/versions/restore-notices";
+import {
+  useCollabRestoreNotices,
+  type CollabRestoreNotices,
+} from "@/lib/versions/use-collab-restore-notices";
 import { EXTERNAL_REBUILD_ORIGIN } from "./docs-collab-external-write";
 import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
 import type { DocsCollabSession, DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
