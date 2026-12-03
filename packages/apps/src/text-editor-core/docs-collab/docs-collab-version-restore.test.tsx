@@ -72,6 +72,28 @@ describe("version restore in an open editor", () => {
     expect(readContentFromYDoc(doc).trim()).toBe("old text");
   });
 
+  it("does nothing for a version equal to the current text", async () => {
+    const doc = seeded("same text");
+    const saveNow = vi.fn(async () => undefined);
+    let updates = 0;
+    doc.on("update", () => (updates += 1));
+    const result = await restoreVersionInEditor({
+      ydoc: doc,
+      versionId: "v3",
+      text: "same text",
+      by: "ada",
+      format: "markdown",
+      saveNow,
+      reread: async () => undefined,
+      saveInFlight: () => false,
+    });
+    expect(result).toBe("unchanged");
+    expect(updates).toBe(0);
+    expect(saveNow).not.toHaveBeenCalled();
+    expect(readRestoreEntries(doc)).toEqual([]);
+    expect(pendingRestoredFrom(doc)).toBeNull();
+  });
+
   it("sends who edited in X-Wgw-Editors", () => {
     const doc = seeded("x");
     const editors = versionEditorsOf(doc, "ada");

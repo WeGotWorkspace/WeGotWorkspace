@@ -15,6 +15,8 @@ export type SnapshotOutcome =
       externalWrite: boolean;
       /** Content tag of the text the state was written from (Notes, Tasks). */
       contentTag?: string | null;
+      /** The version of the sidecar, when the server named it (Epic #2399). */
+      versionId?: string | null;
     }
   /** The server answered 204: there is genuinely no sidecar. Seeding is safe. */
   | {
@@ -88,6 +90,7 @@ async function loadSnapshotWithRetry(
         etag: snapshot.etag,
         externalWrite: snapshot.externalWrite === true,
         ...(snapshot.contentTag ? { contentTag: snapshot.contentTag } : {}),
+        ...(snapshot.versionId ? { versionId: snapshot.versionId } : {}),
       };
     } catch (error) {
       lastError = error;

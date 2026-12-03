@@ -116,6 +116,28 @@ export function noteCollabTextReady(
   void storeLatestBase(room, awaiting.nodeId ?? nodeId ?? null, awaiting.versionId, text);
 }
 
+/**
+ * A pinned file's hydrate read the sidecar (`?format=yjs`) with no editor open:
+ * `text` is the codec text of that sidecar alone, so the pinned file has an
+ * offline base after a reload even if it was never opened online. Runs after
+ * the read's own bookkeeping (same room queue); a save or text read that
+ * stored an exact base meanwhile wins.
+ */
+export function noteCollabHydratedText(
+  room: string,
+  nodeId: string | null | undefined,
+  /** The version the sidecar belongs to; a newer read waiting meanwhile keeps its own. */
+  versionId: string,
+  text: string,
+): Promise<void> {
+  return serialPerRoom(room, async () => {
+    const awaiting = basesAwaitingText.get(room);
+    if (!awaiting || awaiting.versionId !== versionId) return;
+    basesAwaitingText.delete(room);
+    await writeBase(room, awaiting.nodeId ?? nodeId ?? null, awaiting.versionId, text);
+  }).catch(logFailure);
+}
+
 function storeLatestBase(
   room: string,
   nodeId: string | null,
@@ -123,22 +145,30 @@ function storeLatestBase(
   text: string,
 ): Promise<void> {
   basesAwaitingText.delete(room);
-  return serialPerRoom(room, async () => {
-    const db = versionsDb();
-    if (!db) return;
-    const previous = await readLatestBase(db, room);
-    const fileNodeId = nodeId ?? previous?.nodeId ?? null;
-    // Only files opened by FileNode id keep checkpoints (Notes and task texts don't).
-    if (!fileNodeId) return;
-    await writeLatestBase(db, {
-      room,
-      nodeId: fileNodeId,
-      baseVersionId: versionId,
-      baseSha256: await sha256Hex(text),
-      text,
-      createdAt: Date.now(),
-    });
-  }).catch(logFailure);
+  return serialPerRoom(room, () => writeBase(room, nodeId, versionId, text)).catch(logFailure);
+}
+
+/** Inside the room queue. */
+async function writeBase(
+  room: string,
+  nodeId: string | null,
+  versionId: string,
+  text: string,
+): Promise<void> {
+  const db = versionsDb();
+  if (!db) return;
+  const previous = await readLatestBase(db, room);
+  const fileNodeId = nodeId ?? previous?.nodeId ?? null;
+  // Only files opened by FileNode id keep checkpoints (Notes and task texts don't).
+  if (!fileNodeId) return;
+  await writeLatestBase(db, {
+    room,
+    nodeId: fileNodeId,
+    baseVersionId: versionId,
+    baseSha256: await sha256Hex(text),
+    text,
+    createdAt: Date.now(),
+  });
 }
 
 /**
