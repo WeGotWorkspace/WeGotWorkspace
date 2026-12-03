@@ -51,9 +51,6 @@ export function useMeetCallSession({
   const pokeGateRef = useRef(createMeetPokeGate());
   const muteMicRef = useRef<null | (() => boolean)>(null);
   const getLocalStreamRef = useRef<() => MediaStream | null>(() => null);
-  const announceMediaPresenceRef = useRef<
-    (mic: boolean, camera: boolean, screen?: boolean) => Promise<void>
-  >(async () => {});
 
   const debugRtc = useCallback(
     (event: string, payload: Record<string, unknown> = {}) => {
@@ -144,9 +141,16 @@ export function useMeetCallSession({
       debugRtc("poll-failed", { message });
       room.setError(message);
     },
-    onPeerConnected: () => {
-      void announceMediaPresenceRef.current(room.micOnRef.current, room.videoOnRef.current);
-    },
+    // A newcomer learns our mic and camera on the call data channel, not from
+    // one HTTP post per connection (#2542). Join and toggles still post once.
+    mediaState: () =>
+      room.statusRef.current === "in-call"
+        ? {
+            mic: room.micOnRef.current,
+            camera: room.videoOnRef.current,
+            screen: room.screenOnRef.current,
+          }
+        : null,
     onMeetData: (remoteId, raw) => {
       handleMeetDataFrame({
         raw,
@@ -159,6 +163,10 @@ export function useMeetCallSession({
             selfPeerId: room.selfIdRef.current,
             peerNames: room.peerNamesRef.current,
             setChatMessages: room.setChatMessages,
+            onMediaState: (peerId, state) => {
+              room.peerDisclosedMediaRef.current.set(peerId, state);
+              room.refreshPeersRef.current();
+            },
           }),
       });
     },
@@ -254,7 +262,6 @@ export function useMeetCallSession({
     // Room fields are read via refs; omit the room object to keep this callback stable.
     [meetRtc],
   );
-  announceMediaPresenceRef.current = announceMediaPresence;
 
   const {
     localVideoRef,
