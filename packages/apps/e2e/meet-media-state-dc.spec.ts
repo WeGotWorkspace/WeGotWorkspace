@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./helpers/live-test";
+import { api, OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
   linkStats,
@@ -127,32 +128,48 @@ async function click(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name, exact: true }).first().click({ timeout: 30_000 });
 }
 
+/** Start or join, with one reload when the button is late (same as `startCall`). */
+async function enterCall(page: Page, name: "Meet" | "Join"): Promise<void> {
+  try {
+    await click(page, name);
+  } catch {
+    await page.reload();
+    await click(page, name);
+  }
+  await page.getByRole("button", { name: "Leave" }).waitFor({ timeout: 30_000 });
+}
+
 test("a newcomer gets mic and camera from the data channel, with one HTTP post per person", async ({
   browser,
 }) => {
   test.setTimeout(240_000);
   const users = await hintUsers(3);
-  const channelId = await teamChannel(`e2e-media-dc-${Date.now().toString(36)}`, users);
+  const group = `e2e-media-dc-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(group, users);
   const tabs: Tracked[] = [];
   try {
     for (const user of users) tabs.push(await openTracked(browser, user, channelId));
     const [first, second, newcomer] = tabs as [Tracked, Tracked, Tracked];
 
     // Hint 1 starts the call and mutes the mic.
-    await click(first.page, "Meet");
-    await first.page.getByRole("button", { name: "Leave" }).waitFor({ timeout: 30_000 });
+    await enterCall(first.page, "Meet");
     await click(first.page, "Disable audio");
     await expect(first.page.getByRole("button", { name: "Enable audio" })).toBeVisible();
+    // The join post and the mute post can merge into one when the mute is quick.
+    await expect.poll(() => first.posts.at(-1)?.mic, { timeout: 15_000 }).toBe(false);
+    await first.page.waitForTimeout(1_000);
+    const firstAlone = first.posts.length;
 
     // Hint 2 joins and turns the camera off.
-    await click(second.page, "Join");
-    await second.page.getByRole("button", { name: "Leave" }).waitFor({ timeout: 30_000 });
+    await enterCall(second.page, "Join");
     await expect.poll(() => connectedLinks(second.page), { timeout: 60_000 }).toBe(1);
     await click(second.page, "Disable video");
     await expect(second.page.getByRole("button", { name: "Enable video" })).toBeVisible();
     // Let the toggle post land before the newcomer arrives.
-    await expect.poll(() => second.posts.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => second.posts.at(-1)?.camera, { timeout: 15_000 }).toBe(false);
     await first.page.waitForTimeout(2_000);
+    // Hint 2 connecting cost Hint 1 no post.
+    expect(first.posts.length, "Hint 1 posts nothing when Hint 2 connects").toBe(firstAlone);
 
     const before = {
       first: first.posts.length,
@@ -162,8 +179,7 @@ test("a newcomer gets mic and camera from the data channel, with one HTTP post p
     };
 
     // Hint 3 joins.
-    await click(newcomer.page, "Join");
-    await newcomer.page.getByRole("button", { name: "Leave" }).waitFor({ timeout: 30_000 });
+    await enterCall(newcomer.page, "Join");
     await expect.poll(() => connectedLinks(newcomer.page), { timeout: 60_000 }).toBe(2);
 
     // The newcomer shows Hint 1 muted with the camera on, Hint 2 with the mic on and no camera.
@@ -201,12 +217,13 @@ test("a newcomer gets mic and camera from the data channel, with one HTTP post p
       contentType: "image/png",
     });
 
-    // One post per person for the join, plus one per own toggle; none per connection.
-    expect(first.posts, "Hint 1: join + mute").toEqual([
-      { mic: true, camera: true },
-      { mic: false, camera: true },
-    ]);
-    expect(second.posts, "Hint 2: join + camera off").toEqual([
+    // The newcomer connecting cost the others no post: one post per own action, none per peer.
+    expect(after.first, "Hint 1 posts nothing when the newcomer connects").toBe(before.first);
+    expect(after.second, "Hint 2 posts nothing when the newcomer connects").toBe(before.second);
+    expect(first.posts.length, "Hint 1: join and mute, at most one post each").toBeLessThanOrEqual(
+      2,
+    );
+    expect(second.posts, "Hint 2: join, then camera off").toEqual([
       { mic: true, camera: true },
       { mic: true, camera: false },
     ]);
@@ -220,5 +237,7 @@ test("a newcomer gets mic and camera from the data channel, with one HTTP post p
     ).toEqual([]);
   } finally {
     for (const tab of tabs) await tab.context.close();
+    // The test users are shared: drop this Team so later runs do not join its presence room.
+    await api(OWNER, "DELETE", `/admin/groups/${group}`);
   }
 });
