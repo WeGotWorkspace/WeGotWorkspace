@@ -104,7 +104,7 @@ None — every choice for this work is made. The Epic and Tasks are not filed ye
 - **Skill:** workspace
 - **Inputs:** leader-only presence `path: packages/apps/src/presence-core/src/presence-store.ts:49`
 - **Done when:** the leader forwards `rtc-signal` frames for a peer id that a follower registered, each with the server presence username of the link it arrived on (from the presence roster, never from the frame), and sends a follower's frames on its links, over the existing `wgw.principal.tab` BroadcastChannel; the follower runs receiver checks 1 to 5 against that username and drops a frame without one; a follower that gets no leader reply within the answer wait uses PHP.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/presence-core/src/follower-presence-session.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts -g "follower tab"`
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/presence-core/src/principal-signal-relay.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts -g "follower tab"`
 - **Parallel with:** C
 
 ### Chunk E: room cap 12 and the join budget
