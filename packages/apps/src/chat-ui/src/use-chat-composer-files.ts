@@ -91,6 +91,20 @@ function toSendFile(node: ChatFileAccessNode, grants?: ChatFileGrant[]): ChatSen
   };
 }
 
+/** Fills the chips in from the check (keeping their grants) and drops the ones that are gone. */
+function settleChips(
+  chips: ChatComposerFile[],
+  nodes: ChatFileAccessNode[],
+  gone: string[],
+): ChatComposerFile[] {
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  return chips.flatMap((chip) => {
+    const node = byId.get(chip.nodeId);
+    if (gone.includes(chip.nodeId)) return [];
+    return [node ? { ...toSendFile(node), ...(chip.grants ? { grants: chip.grants } : {}) } : chip];
+  });
+}
+
 function questionFor(nodes: ChatFileAccessNode[]): ChatComposerFileQuestion {
   const team = nodes.find((node) => node.team)?.team;
   const people = new Map<string, ChatFileAccessPerson>();
@@ -140,16 +154,8 @@ export function useChatComposerFiles(
     setFiles(filesRef.current);
   }, []);
 
-  /** Fills in a chip from the check, or drops it when the node is gone. */
   const settle = useCallback((nodes: ChatFileAccessNode[], gone: string[]) => {
-    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-    filesRef.current = filesRef.current.flatMap((file) => {
-      if (gone.includes(file.nodeId)) return [];
-      const node = byId.get(file.nodeId);
-      return [
-        node ? { ...toSendFile(node), ...(file.grants ? { grants: file.grants } : {}) } : file,
-      ];
-    });
+    filesRef.current = settleChips(filesRef.current, nodes, gone);
     setFiles(filesRef.current);
   }, []);
 
