@@ -39,7 +39,7 @@ export type PeerLinksOptions = {
 /** The presence links this tab holds (`PrincipalLinkRegistry`), as the port needs them. */
 export type PeerLinkTransport = Pick<
   PrincipalLinkRegistry,
-  "sendToUsername" | "hasOpenLink" | "subscribeSignal"
+  "sendSignal" | "hasSignalLink" | "subscribeSignal" | "claimSignalPeer"
 >;
 
 /** The mesh this port serves: its surface, plus the SDP handlers and its signal gate. */
@@ -103,6 +103,11 @@ export class PeerLinkSignal {
 
   private unsubscribe: (() => void) | null = null;
 
+  /** This tab answers for its peer id, so a presence leader forwards to a follower window. */
+  private releaseClaim: (() => void) | null = null;
+
+  private claimedId: string | null = null;
+
   private readonly links: PeerLinkTransport;
 
   private readonly admitPeer: (peerId: string) => boolean;
@@ -127,11 +132,20 @@ export class PeerLinkSignal {
       this.room,
       (username, linkId, envelope) => this.receive(username, linkId, envelope),
     );
+    const myId = this.host.getMyId();
+    if (myId && myId !== this.claimedId) {
+      this.releaseClaim?.();
+      this.claimedId = myId;
+      this.releaseClaim = this.links.claimSignalPeer(this.channel, this.room, myId);
+    }
   }
 
   stop(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.releaseClaim?.();
+    this.releaseClaim = null;
+    this.claimedId = null;
     for (const timer of this.answerTimers.values()) this.host.cancelTimeout(timer);
     for (const entry of this.waiting.values()) this.host.cancelTimeout(entry.timer);
     this.answerTimers.clear();
@@ -153,7 +167,7 @@ export class PeerLinkSignal {
   carries(remoteId: string): boolean {
     if (this.httpOnly.has(remoteId)) return false;
     const user = this.rosterPeer(remoteId)?.user;
-    return user !== undefined && user !== "" && this.links.hasOpenLink(user);
+    return user !== undefined && user !== "" && this.links.hasSignalLink(user);
   }
 
   // ---- send ----
@@ -179,7 +193,7 @@ export class PeerLinkSignal {
       return false;
     }
     // Every tab of that user gets it; only the tab whose peer id is `to` applies it.
-    if (this.links.sendToUsername(user, envelope) === 0) return false;
+    if (this.links.sendSignal(user, envelope) === 0) return false;
     if (type === "offer") {
       this.sentIce.set(to, []);
       this.armAnswerWait(to);

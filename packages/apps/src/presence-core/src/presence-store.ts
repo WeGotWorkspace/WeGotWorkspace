@@ -2,8 +2,12 @@ import { wgwCurrentAccessToken } from "@/lib/api/wgw/http";
 import { CheckNowThrottle } from "@/lib/jmap-client/push/check-now-throttle";
 import type { MeshCheckNowPort } from "@/lib/jmap-client/push/mesh-check-now";
 import { encodePrincipalRoomId } from "@/lib/rtc/room-id";
-import { getPrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
+import {
+  getPrincipalLinkRegistry,
+  type PrincipalLinkRegistry,
+} from "@/lib/rtc/session/principal-link-registry";
 import { FollowerPresenceSession } from "@/presence-core/src/follower-presence-session";
+import { PrincipalSignalRelay } from "@/presence-core/src/principal-signal-relay";
 import { sendPresenceLeaveBeacon } from "@/presence-core/src/presence-leave-beacon";
 import { presenceCheckNowEnvelope } from "@/presence-core/src/presence-envelope";
 import {
@@ -22,6 +26,7 @@ import {
 } from "@/presence-core/src/presence-types";
 import {
   PrincipalTabCoordinator,
+  type PrincipalRosterSnapshot,
   type PrincipalTabSyncHandlers,
 } from "@/presence-core/src/principal-tab-sync";
 
@@ -51,6 +56,8 @@ export type PresenceStoreOptions = {
    */
   crossWindowLeader?: boolean;
   createTabCoordinator?: (handlers: PrincipalTabSyncHandlers) => PrincipalTabCoordinator;
+  /** This window's presence links (tests inject their own). */
+  linkRegistry?: PrincipalLinkRegistry;
   visibility?: PresenceVisibilityPort | null;
   now?: () => number;
   setTimeoutFn?: typeof setTimeout;
@@ -107,6 +114,9 @@ export class PresenceStore implements MeshCheckNowPort {
   private followerSession: FollowerPresenceSession | null = null;
 
   private coordinator: PrincipalTabCoordinator | null = null;
+
+  /** Carries a follower window's call signaling through the leader's links (#2544). */
+  private signalRelay: PrincipalSignalRelay | null = null;
 
   private unsubscribeSession: (() => void) | null = null;
 
@@ -270,6 +280,7 @@ export class PresenceStore implements MeshCheckNowPort {
         },
         onRosterFromLeader: (snapshot) => {
           this.followerSession?.applyRoster(snapshot);
+          this.signalRelay?.onLeaderRoster(linkedUsernames(snapshot));
           if (!this.joined) {
             this.joined = true;
             getPrincipalLinkRegistry().markPrincipalJoinAttempted();
@@ -281,6 +292,14 @@ export class PresenceStore implements MeshCheckNowPort {
           if (this.joined) this.relayRosterToFollowers();
         },
         onOwnerPageHide: () => this.sendOwnerLeaveBeacon(),
+        onSignalMessage: (message) => this.signalRelay?.handle(message),
+        onTabGone: (tabId) => this.signalRelay?.dropTab(tabId),
+      });
+      const coordinator = this.coordinator;
+      this.signalRelay = new PrincipalSignalRelay({
+        registry: this.options.linkRegistry ?? getPrincipalLinkRegistry(),
+        tabId: coordinator.tabId,
+        post: (message) => coordinator.publishSignal(message),
       });
       // Cold followers never see onResignLeader — attach the proxy while waiting / after loss.
       // During election grace the tab is not yet leader; stay on the follower proxy until
@@ -305,6 +324,8 @@ export class PresenceStore implements MeshCheckNowPort {
     this.stopped = true;
     this.unsubscribeVisibility?.();
     this.unsubscribeVisibility = null;
+    this.signalRelay?.stop();
+    this.signalRelay = null;
     this.coordinator?.stop();
     this.coordinator = null;
     this.isMeshLeader = false;
@@ -410,6 +431,7 @@ export class PresenceStore implements MeshCheckNowPort {
     this.isMeshLeader = true;
     await this.detachSession();
     if (this.stopped) return;
+    this.signalRelay?.becomeLeader();
     this.attachRealSession();
     this.joined = false;
     this.installLazyVisibility();
@@ -456,6 +478,7 @@ export class PresenceStore implements MeshCheckNowPort {
     });
     this.followerSession = proxy;
     this.session = proxy;
+    this.signalRelay?.becomeFollower();
     this.unsubscribeSession = this.session.onEvent((event) => {
       if (event.type === "roster") {
         this.publishRoster();
@@ -727,6 +750,12 @@ export class PresenceStore implements MeshCheckNowPort {
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Users the leader holds an open presence link to, from its relayed roster. */
+function linkedUsernames(snapshot: PrincipalRosterSnapshot): string[] {
+  const linked = new Set(snapshot.linkedPeerIds ?? []);
+  return snapshot.peers.filter((peer) => linked.has(peer.id)).map((peer) => peer.user ?? "");
 }
 
 export function createPresenceStore(options: PresenceStoreOptions): PresenceStore {

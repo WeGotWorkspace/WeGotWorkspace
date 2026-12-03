@@ -1,5 +1,9 @@
 import type { RtcPeerDescriptor } from "@/lib/rtc/types";
 import type { PresenceEnvelope } from "@/presence-core/src/presence-types";
+import {
+  isPrincipalSignalTabMessage,
+  type PrincipalSignalTabMessage,
+} from "@/presence-core/src/principal-signal-relay";
 
 /** Workspace-wide principal mesh tab channel (not per-room). */
 export const PRINCIPAL_TAB_CHANNEL = "wgw.principal.tab";
@@ -64,7 +68,8 @@ export type PrincipalTabMessage =
       peerId: string;
       envelope: PresenceEnvelope;
     }
-  | ({ type: "roster-state"; fromTab: string } & PrincipalRosterSnapshot);
+  | ({ type: "roster-state"; fromTab: string } & PrincipalRosterSnapshot)
+  | PrincipalSignalTabMessage;
 
 export type PrincipalTabSyncHandlers = {
   onBecomeLeader: () => void;
@@ -85,6 +90,13 @@ export type PrincipalTabSyncHandlers = {
   onNewFollower?: () => void;
   /** Pagehide on the tab that owns the principal session. Followers must not leave. */
   onOwnerPageHide?: () => void;
+  /**
+   * `rtc-signal` relay (#2544): claims and outbound frames reach the leader,
+   * inbound frames reach the one follower they are addressed to.
+   */
+  onSignalMessage?: (msg: PrincipalSignalTabMessage) => void;
+  /** Any tab left (tab-leave / leader-resign), so the leader drops its claims. */
+  onTabGone?: (tabId: string) => void;
 };
 
 /** Keeps the leader's per-user target map only when it is a record of string arrays. */
@@ -172,7 +184,7 @@ export function isPrincipalTabMessage(value: unknown): value is PrincipalTabMess
   if (msg.type === "roster-state") {
     return typeof msg.fromTab === "string" && Array.isArray(msg.peers);
   }
-  return false;
+  return isPrincipalSignalTabMessage(value);
 }
 
 export function applyPrincipalTabPresenceMessage(
@@ -342,6 +354,11 @@ export class PrincipalTabCoordinator {
     this.post({ type: "envelope-in", fromTab: this.tabId, peerId, envelope });
   }
 
+  /** Signal relay traffic (#2544); the receiving side filters by role. */
+  publishSignal(message: PrincipalSignalTabMessage): void {
+    this.post(message);
+  }
+
   /** Leader → followers: publish the current signaling roster snapshot. */
   publishRosterState(snapshot: PrincipalRosterSnapshot): void {
     if (!this.isLeader) return;
@@ -371,6 +388,7 @@ export class PrincipalTabCoordinator {
 
     if (data.type === "tab-leave" || data.type === "leader-resign") {
       applyPrincipalTabPresenceMessage(this.tabs, data);
+      this.handlers.onTabGone?.(data.tabId);
       if (this.knownLeaderId === data.tabId) {
         this.knownLeaderId = null;
       }
@@ -395,6 +413,16 @@ export class PrincipalTabCoordinator {
       if (!this.isLeader) {
         this.handlers.onEnvelopeFromLeader({ peerId: data.peerId, envelope: data.envelope });
       }
+      return;
+    }
+
+    if (data.type === "signal-claims" || data.type === "signal-out") {
+      if (data.fromTab !== this.tabId && this.isLeader) this.handlers.onSignalMessage?.(data);
+      return;
+    }
+
+    if (data.type === "signal-in") {
+      if (data.toTab === this.tabId && !this.isLeader) this.handlers.onSignalMessage?.(data);
       return;
     }
 

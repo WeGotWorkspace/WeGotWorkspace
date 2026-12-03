@@ -19,6 +19,9 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * ICE sent to PHP. A guest (no account, so no presence link) then joins the same call and
  * connects over PHP. A second call cuts the presence link as the offer leaves: the
  * offerer waits for the answer, resends over PHP, and the pair connects.
+ *
+ * #2544: a call in a second window of one user (a presence follower, which holds no
+ * presence links itself) signals through the presence leader window's link.
  */
 
 /**
@@ -168,6 +171,99 @@ test("a presence link closed mid-dial falls back to PHP and the pair connects", 
     for (const context of contexts) await context.close();
   }
 });
+
+test("follower tab: a call in a second window signals over the leader's presence link", async ({
+  browser,
+}) => {
+  const run = Date.now().toString(36);
+  await createTeam();
+  const channel = await createMeetingChannel(`Peer signal follower ${run}`, [MEMBER_A]);
+  const contexts: BrowserContext[] = [];
+
+  try {
+    const host = await openMember(browser, HOST, channel, contexts);
+    // Member A: the first window leads presence; the second one, in the same browser, follows.
+    const leader = await openMember(browser, MEMBER_A, channel, contexts);
+    await leader.context.addInitScript(tapSignalRelay);
+    for (const page of [host, leader]) {
+      await expect
+        .poll(() => presenceOpenCount(page.page), { timeout: 60_000 })
+        .toBeGreaterThanOrEqual(1);
+    }
+    const follower = await openWindow(leader, channel.room);
+    await follower.page.waitForTimeout(3_000);
+    expect(await presenceOpenCount(follower.page), "the second window dials no presence").toBe(0);
+
+    const members = [await joinCall(host, channel.room), await joinCall(follower, channel.room)];
+    for (const member of members) {
+      await expect
+        .poll(() => meetDcOpenCount(member.page), {
+          message: `${member.user} has a call channel to the other`,
+          timeout: 45_000,
+        })
+        .toBeGreaterThanOrEqual(1);
+    }
+    const ids = new Set(members.map((member) => member.peerId));
+    for (const member of members) {
+      const posts = member.posts.filter((post) => ids.has(post.to));
+      expect(posts, `${member.user}: offer/answer/ICE sent to PHP`).toEqual([]);
+      expect(member.fallbacks, `${member.user}: no fallback to PHP`).toEqual([]);
+    }
+    const relayed = await relayCounts(follower.page);
+    expect(relayed.out, "the follower sent its frames through the leader").toBeGreaterThan(0);
+    expect(relayed.in, "the leader forwarded the host's frames to the follower").toBeGreaterThan(0);
+    console.log(
+      `[meet-peer-signal] follower tab connected; PHP signal posts host=${members[0]!.posts.length} follower=${members[1]!.posts.length}; relayed out ${relayed.out}, in ${relayed.in}`,
+    );
+
+    // Leader handoff: the leader window closes. The call in the follower window stays up.
+    await leader.page.close();
+    await follower.page.waitForTimeout(8_000);
+    for (const member of members) {
+      expect(await meetDcOpenCount(member.page), `${member.user} keeps the call channel`).toBe(1);
+    }
+    console.log("[meet-peer-signal] leader window closed; the call channel stayed open");
+  } finally {
+    for (const context of contexts) await context.close();
+  }
+});
+
+type RelayWindow = Window & { __signalRelayTap: { in: number; out: number } };
+
+/** Counts `rtc-signal` relay traffic on the cross-window presence channel. */
+function tapSignalRelay(): void {
+  const tap = { in: 0, out: 0 };
+  (window as unknown as RelayWindow).__signalRelayTap = tap;
+  const bus = new BroadcastChannel("wgw.principal.tab");
+  bus.onmessage = (event: MessageEvent) => {
+    const type = (event.data as { type?: string } | null)?.type;
+    if (type === "signal-in") tap.in += 1;
+  };
+  const post = BroadcastChannel.prototype.postMessage;
+  BroadcastChannel.prototype.postMessage = function (this: BroadcastChannel, data: unknown) {
+    if ((data as { type?: string } | null)?.type === "signal-out") tap.out += 1;
+    return post.call(this, data);
+  };
+}
+
+async function relayCounts(page: Page): Promise<{ in: number; out: number }> {
+  return page.evaluate(() => {
+    const tap = (window as unknown as RelayWindow).__signalRelayTap;
+    return { in: tap?.in ?? 0, out: tap?.out ?? 0 };
+  });
+}
+
+/** A second window of the same signed-in browser, on the Meet app. */
+async function openWindow(member: OpenedMember, room: string): Promise<OpenedMember> {
+  const page = await member.context.newPage();
+  const posts = trackSignalPosts(page, room);
+  const fallbacks: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("[peer-link-signal-fallback]")) fallbacks.push(message.text());
+  });
+  await page.goto("/meet");
+  return { ...member, page, posts, fallbacks };
+}
 
 type PeerSignalWindow = Window & {
   __peerSignalTap: { open: Set<RTCDataChannel>; cutOnOffer: boolean; cuts: number };
