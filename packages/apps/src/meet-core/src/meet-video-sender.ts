@@ -16,6 +16,8 @@ const CAMERA_CAPTURE_HEIGHT = 720;
  */
 const SCREEN_SHARE_TARGET_HEIGHT = 720;
 
+import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
+
 export { CAMERA_MAX_FRAMERATE };
 
 export type ScreenOptimize = "text" | "video";
@@ -237,10 +239,11 @@ export async function applyPeerVideoSenders(
   pc: RTCPeerConnection,
   input: Omit<SenderApply, "screen"> & { screenTrackId?: string | null },
 ): Promise<void> {
+  const relay = relaySlotOf(pc)?.sender;
   await Promise.all(
     pc
       .getSenders()
-      .filter((sender) => sender.track?.kind === "video")
+      .filter((sender) => sender.track?.kind === "video" && sender !== relay)
       .map((sender) =>
         applyVideoSender(sender, {
           ...input,

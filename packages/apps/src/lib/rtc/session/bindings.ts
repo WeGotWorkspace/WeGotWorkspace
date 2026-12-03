@@ -1,10 +1,16 @@
 import { FrameReassembler, ingestDataChannelData } from "@/lib/rtc/session/data-channel-frames";
-import { openIdleMediaSendSlots, reserveMediaSendSlots } from "@/lib/rtc/session/media-send-slots";
+import {
+  openIdleMediaSendSlots,
+  relaySlotOf,
+  reserveMediaSendSlots,
+} from "@/lib/rtc/session/media-send-slots";
 import type { RtcLinkState } from "@/lib/rtc/types";
 
 export type MediaBindingOptions = {
   getLocalStream: () => MediaStream | null;
   onRemoteStream?: (remoteId: string, stream: MediaStream) => void;
+  /** Spike (meet-cascade): a track on the relay slot, kept out of this person's stream. */
+  onRelaySlotTrack?: (remoteId: string, track: MediaStreamTrack) => void;
 };
 
 export function createMediaBinding(options: MediaBindingOptions) {
@@ -23,6 +29,10 @@ export function createMediaBinding(options: MediaBindingOptions) {
       const remoteStream = new MediaStream();
       pc.ontrack = (event) => {
         const track = event.track;
+        if (event.transceiver && event.transceiver === relaySlotOf(pc)) {
+          options.onRelaySlotTrack?.(remoteId, track);
+          return;
+        }
         if (track && !remoteStream.getTracks().includes(track)) {
           remoteStream.addTrack(track);
         }

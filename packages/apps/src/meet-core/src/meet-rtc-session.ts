@@ -33,6 +33,7 @@ import {
   type VideoLimits,
 } from "@/meet-core/src/meet-video-sender";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+import { meetCascade } from "@/meet-core/src/meet-cascade";
 
 /** How often a published share is checked for a capture size change. */
 const SCREEN_WATCH_MS = 1000;
@@ -106,6 +107,7 @@ export class MeetRtcSession {
     const binding = createMediaBinding({
       getLocalStream: this.options.getLocalStream,
       onRemoteStream: () => this.options.onLinkChange?.(),
+      onRelaySlotTrack: (remoteId, track) => meetCascade.onRelaySlotTrack(remoteId, track),
     });
 
     return createRtcSession({
@@ -127,6 +129,7 @@ export class MeetRtcSession {
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
         this.viewRegistry.peerLeft(remoteId);
+        meetCascade.peerLeft(remoteId);
         this.options.onPeerRemoved?.(remoteId, name, reason);
       },
       onConnectionFailed: this.options.onConnectionFailed,
@@ -138,7 +141,10 @@ export class MeetRtcSession {
       },
       onRelayOutcome: this.options.onRelayOutcome,
       onMeetData: (remoteId, data, pc) => this.handleMeetData(remoteId, data, pc),
-      onMeetDataOpen: (remoteId) => this.viewRegistry.channelOpened(remoteId),
+      onMeetDataOpen: (remoteId) => {
+        this.viewRegistry.channelOpened(remoteId);
+        meetCascade.onChannelOpen(remoteId);
+      },
       onLinkChange: () => {
         if (this.iceSettled()) this.scheduleEncodingRefresh();
         this.options.onLinkChange?.();
@@ -172,6 +178,7 @@ export class MeetRtcSession {
    * to the caller's router (chat and poke).
    */
   private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
+    if (meetCascade.handleFrame(remoteId, data)) return;
     const view = parseMeetDcView(data);
     if (!view) {
       this.options.onMeetData?.(remoteId, data);
@@ -251,8 +258,9 @@ export class MeetRtcSession {
             this.limits ?? DEFAULT_VIDEO_LIMITS,
             this.encoding,
             this.options.cameraWanted?.() ?? false,
-            this.viewHints,
+            meetCascade.adjustHints(this.viewHints),
           );
+          await meetCascade.afterApply();
         } catch {
           // A sender that is not ready yet is applied again on the next connect.
         }
@@ -372,6 +380,17 @@ export class MeetRtcSession {
     if (this.mesh) await this.leave();
     this.mesh = this.createMesh(input.room);
     this.viewRegistry.attach(this.viewTransport);
+    meetCascade.attach({
+      myId: () => this.mesh?.getMyId() ?? null,
+      peerIds: () => this.getPeerIds().filter((id) => id !== this.getMyId()),
+      pc: (id) => this.getPeerConnection(id),
+      remoteStream: (id) => this.getRemoteStream(id),
+      send: (id, frame) => this.mesh?.sendJsonTo(id, frame),
+      hints: () => this.viewHints,
+      cameraOn: () => this.options.cameraWanted?.() ?? false,
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      refreshEncodings: () => this.scheduleEncodingRefresh(),
+    });
     // Call setup (#2419): the join and the dialling after it skip the background queue.
     signalLane("join");
     const joined = await this.mesh.join({ name: input.name, peerId: input.peerId });
@@ -406,6 +425,7 @@ export class MeetRtcSession {
     this.stopScreenWatch();
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);
+    meetCascade.detach();
     for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {
       this.forgetViewHint(remoteId);
     }
