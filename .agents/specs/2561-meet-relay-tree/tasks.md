@@ -61,7 +61,7 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
   - a planner on the sender;
   - forwarding on relays, and fallback on children.
 - One admin RTC switch in `packages/api`, served in the Meet join result.
-- Rules from the spike (branch `spike/meet-cascade`, design in `.agents/specs/000-meet-relay-tree/`):
+- Rules from the spike (branch `spike/meet-cascade`, design in `.agents/specs/2561-meet-relay-tree/`):
   - kick in above 4 people showing the sender;
   - 2 relays;
   - at most 6 children per relay;
@@ -76,7 +76,7 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
 - [ ] Screen share through the relay tree
 - [ ] Forward screen share frames without a re-encode (Chromium first)
 - [ ] Relay tree on by default (gated on #2466)
-- [ ] Later spike A: camera through relays without a re-encode, using three quality lanes
+- [ ] Hybrid forwarding for large tiles (#2566; spike A done, three lanes rejected)
 - [ ] Later spike B: screen share over the data channel with WebCodecs
 
 **Out of scope**
@@ -199,47 +199,18 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
 
 **Area:** meet
 
-### Later spike A: camera through relays without a re-encode, using three quality lanes
+### Task 5: Hybrid forwarding for large tiles (#2566)
 
-**Summary**
+Spike A measured relays passing on the camera without a re-encode (report in the cascade spike notes, branch `spike/meet-cascade`).
 
-- **What:** Find out whether relays can pass on the camera picture without decoding and encoding it again, by having the speaker send each relay three ready-made sizes.
-- **Who notices:** Nobody yet: this is a measurement. If it works, relays use much less CPU and children get the picture sooner and sharper.
-- **If we wait:** Relays keep re-encoding for every child, which costs about half a core each at 10 people.
+- **Three quality lanes: rejected.** The speaker's upload rose to 4.2–5.7 Mbps and its CPU to 139% at 15 people.
+- **Hybrid: accepted.** The relay forwards the speaker's uplift stream unchanged to children with a large tile, and re-encodes only for small tiles. At 10 people this gave large tiles 540p at 36.7 dB, against 270–360p at 28–32 dB, with the same speaker cost.
+- **Browser check:**
+  - `RTCRtpScriptTransform` works in Chromium, Firefox and Safari on macOS and iOS.
+  - A frame written directly onto another connection is dropped everywhere. Writing it into a carrier track (the swap) works everywhere.
+  - Keyframes come from `sendKeyFrameRequest` or an `active` toggle; Chromium has no `generateKeyFrame()`.
 
-**Parent Epic or Goal:** the Epic above. Starts only after Task 1 has landed.
-
-**Background**
-
-- Browser-to-browser simulcast does not work: a receiving connection cannot unpack several simulcast layers.
-- So the speaker sends three separate video slots to each relay (large, mid, small). Each carries a clone of the camera track with its own `scaleResolutionDownBy`.
-- The relay forwards encoded frames to each child with `RTCRtpScriptTransform`, choosing the lane from that child's view hint.
-- A keyframe is per lane: the child or the relay asks over the data channel, and the speaker calls `generateKeyFrame()` on that lane only.
-
-**Acceptance criteria**
-
-- [ ] **Browser check first, verified, not assumed** (the support versions in the source notes are unverified). In Chrome, Safari on macOS, Safari on iOS and Firefox, record:
-  - `RTCRtpScriptTransform`;
-  - `generateKeyFrame()`;
-  - whether frames received on one connection can be sent on another connection.
-
-  The last one was not tested in the earlier micro-benchmark; it decides whether Firefox and Safari can relay at all.
-
-- [ ] A prototype on a spike branch, behind a local flag, with the three lanes, per-child lane choice and per-lane keyframe requests.
-- [ ] Measured at 10 people against the re-encode relay tree:
-  - speaker upload and CPU;
-  - relay CPU and upload;
-  - child picture size and quality;
-  - delay;
-  - the freeze when a child switches lanes or joins.
-- [ ] A short report with a recommendation: replace the re-encode path, add it for some browsers only, or drop it.
-
-**Non-goals**
-
-- Shipping it.
-- Screen share (spike B and Task 3).
-
-**Area:** meet
+The work is tracked in #2566. It starts after Task 1 and needs a 15-person confirmation on a quiet machine first.
 
 ### Later spike B: screen share over the data channel with WebCodecs
 

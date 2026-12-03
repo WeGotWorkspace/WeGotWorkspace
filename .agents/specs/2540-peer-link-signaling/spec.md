@@ -1,4 +1,4 @@
-Source: ad-hoc
+Source: #2540 (body-hash: f1b86b71)
 Goal: WeGotWorkspace/Product#77
 
 # Peer-link signaling: set up a mesh connection over a link that already exists

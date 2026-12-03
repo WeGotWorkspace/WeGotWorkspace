@@ -1,4 +1,4 @@
-Source: ad-hoc
+Source: #2561 (body-hash: 18136a24)
 Goal: WeGotWorkspace/Product#77
 
 # Meet relay tree for a much-viewed sender
