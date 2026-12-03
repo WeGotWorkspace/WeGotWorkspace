@@ -64,6 +64,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
     private const ITEM_WRITE_OPS = [
         'POST /chat/channels/{channelId}/messages',
         'POST /chat/channels/{channelId}/images',
+        'POST /chat/channels/{channelId}/file-access',
         'POST /chat/messages/{messageId}/reactions',
     ];
 
@@ -93,6 +94,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         'PATCH /chat/channels/{channelId}',
         'PATCH /chat/messages/{messageId}',
         'POST /chat/channels',
+        'POST /chat/channels/{channelId}/file-access',
         'POST /chat/channels/{channelId}/images',
         'POST /chat/channels/{channelId}/messages',
         'POST /chat/dms',
@@ -144,6 +146,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'PUT /chat/channels/{channelId}/read-marker',
             'POST /chat/channels/{channelId}/messages',
             'POST /chat/channels/{channelId}/images',
+            'POST /chat/channels/{channelId}/file-access',
             'POST /chat/messages/{messageId}/reactions',
             'PATCH /chat/messages/{messageId}',
             'DELETE /chat/messages/{messageId}',
@@ -438,6 +441,7 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
             'PUT /chat/channels/{channelId}/read-marker' => $this->runReadMarker($case, $target),
             'POST /chat/channels/{channelId}/messages' => $this->runMessageCreate($case, $target),
             'POST /chat/channels/{channelId}/images' => $this->runImageCreate($case, $target),
+            'POST /chat/channels/{channelId}/file-access' => $this->runFileAccess($case, $target),
             'POST /chat/messages/{messageId}/reactions' => $this->runReaction($case, $target),
             'PATCH /chat/messages/{messageId}', 'DELETE /chat/messages/{messageId}' => $this->runAuthorWrite($case, $target),
             OwnershipRegistry::jmapKey('ChatChannel/get') => $this->runJmapChannelGet($case, $target),
@@ -1014,6 +1018,23 @@ final class ChatOwnershipTest extends WgwDatabaseTestCase implements OwnershipSu
         $body = ['id' => (string) Str::ulid(), 'body' => 'posted by actor'];
         if ($case->outcome === Outcome::Allowed) {
             $this->assertRestOutcome($this->requestAs($case->actor, 'POST', $uri, $body), $case);
+
+            return;
+        }
+        $this->sendDenied($case, $target, 'POST', $uri, $body);
+    }
+
+    /**
+     * @param  array{owner: string, channelId: string, messageId: string}  $target
+     */
+    private function runFileAccess(OwnershipCase $case, array $target): void
+    {
+        $uri = '/chat/channels/'.$target['channelId'].'/file-access';
+        $body = ['nodeIds' => ['fn-unknown']];
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $this->requestAs($case->actor, 'POST', $uri, $body);
+            $this->assertRestOutcome($response, $case);
+            $this->assertSame(['fn-unknown'], $response->json('notFound'), $case->key());
 
             return;
         }

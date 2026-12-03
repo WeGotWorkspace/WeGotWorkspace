@@ -23,7 +23,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `chunk-a-link-signal` | 1 | builder | workspace | `rtc-session/peer-link-signal-envelope.ts` (new), `rtc-session/peer-link-signal.ts` (new), `rtc-session/principal-link-registry.ts`, `rtc-session/peer-mesh.ts`, `rtc-session/peer-mesh-options.ts`, `rtc-session/mesh-sdp-exchange.ts`, `rtc-session/create-rtc-session.ts`, `meet-core/meet-rtc-session.ts`, `presence-core/presence-rtc-session.ts`, `presence-core/team-principal-links.ts`, `packages/apps/e2e/meet-peer-signal.spec.ts` (new) | `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/peer-link-signal.test.ts src/lib/rtc/session/peer-link-signal-envelope.test.ts src/lib/rtc/session/principal-link-registry.test.ts src/presence-core/src/presence-rtc-session.test.ts` and `pnpm --dir packages/apps exec playwright test e2e/meet-peer-signal.spec.ts` |
 | `chunk-b-media-state-dc` | 2 | builder | workspace | `meet-core/use-meet-call-session.ts`, `meet-core/meet-rtc-session.ts`, `meet-core/use-meet-rtc.ts`, `meet-core/meet-data-chat.ts` | `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-data-chat.test.ts src/meet-core/src/meet-rtc-session.test.ts` |
 | `chunk-c-relay-wait` | 3 | builder | workspace | `rtc-session/ice-recovery.ts` | `pnpm --dir packages/apps exec vitest run src/lib/rtc/session/ice-recovery.test.ts src/lib/rtc/session/mesh-relay.flow.test.ts` |
-| `chunk-d-follower-proxy` | 4 | builder | workspace | `presence-core/follower-presence-session.ts`, `presence-core/presence-store.ts`, `rtc-session/peer-link-signal.ts` | `pnpm --dir packages/apps exec vitest run src/presence-core/src/follower-presence-session.test.ts` |
+| `chunk-d-follower-proxy` | 4 | builder | workspace | `presence-core/principal-signal-relay.ts` (new), `presence-core/principal-tab-sync.ts`, `presence-core/presence-store.ts`, `rtc-session/principal-link-registry.ts`, `rtc-session/peer-link-signal.ts` | `pnpm --dir packages/apps exec vitest run src/presence-core/src/principal-signal-relay.test.ts` |
 | `chunk-e-cap-12` | 5 | builder | api | `packages/api/app/Services/Rtc/RtcSettingsService.php`, admin Meet settings copy, `docs/realtime-capacity.md`, `packages/apps/e2e/meet-join-budget-measure.spec.ts` (new) | `composer --working-dir=packages/api test -- --filter=RtcSettings` |
 
 ## Notes
@@ -34,9 +34,9 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 ---
 
-## Proposed issue texts (not filed)
+## Issue texts
 
-For the product lead to read first. After the go, file the Epic under Goal WeGotWorkspace/Product#77, then the Tasks under the Epic, rename this folder to `<epic>-peer-link-signaling/` and set `Source:`.
+They are filed: the Epic is #2540 and this folder is its spec. The texts stay here for reference.
 
 ### Epic: Joining a Meet call costs the server almost nothing per newcomer
 

@@ -32,6 +32,10 @@ use Sabre\VObject\Component\VJournal;
  * - ATTACH;FMTTYPE=…;X-WGW-FILENAME=…;X-WGW-SIZE=…:drive:{nodeId}
  *                   = images in the channel's hidden folder (#2495); chat
  *                   only, never edited, dropped on tombstones
+ * - ATTACH;X-WGW-KIND=ref;FMTTYPE=…;X-WGW-FILENAME=…;X-WGW-SIZE=…:drive:{nodeId}
+ *                   = a reference to a Drive file (#1625), never a copy; the
+ *                   type, name and size are a snapshot for logs only. A
+ *                   line without X-WGW-KIND is an uploaded image.
  * - X-WGW-PREVIEWS  = JSON array of server-issued outside link previews
  *                   (#2492, contract LinkPreview); written on create, pruned
  *                   by edits to the URLs still in the body, dropped on
@@ -50,6 +54,10 @@ final class ChatMessageJournalConverter
 
     private const PREVIEWS = 'X-WGW-PREVIEWS';
 
+    private const KIND = 'X-WGW-KIND';
+
+    private const KIND_REF = 'ref';
+
     private readonly ThreadEntryJournal $journal;
 
     public function __construct()
@@ -63,7 +71,7 @@ final class ChatMessageJournalConverter
     }
 
     /**
-     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name: string, type: string, size: int}>, previews?: list<array<string, mixed>>}  $message
+     * @param  array{id: string, body: string, author: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name: string, type: string, size: int}>, files?: list<array{nodeId: string, name: string, type: string, size: int}>, previews?: list<array<string, mixed>>}  $message
      */
     public function toIcs(array $message, DateTimeImmutable $createdAt): string
     {
@@ -80,6 +88,14 @@ final class ChatMessageJournalConverter
                 'FMTTYPE' => $attachment['type'],
                 'X-WGW-FILENAME' => $attachment['name'],
                 'X-WGW-SIZE' => (string) $attachment['size'],
+            ]);
+        }
+        foreach ($message['files'] ?? [] as $file) {
+            $journal->add('ATTACH', self::DRIVE_URI.$file['nodeId'], [
+                self::KIND => self::KIND_REF,
+                'FMTTYPE' => $file['type'],
+                'X-WGW-FILENAME' => $file['name'],
+                'X-WGW-SIZE' => (string) $file['size'],
             ]);
         }
         $this->setPreviews($journal, $message['previews'] ?? []);
@@ -174,6 +190,7 @@ final class ChatMessageJournalConverter
             'reactions' => $this->journal->reactionsOf($journal),
             'mentions' => $this->journal->mentionsOf($journal),
             'attachments' => $tombstoned ? [] : $this->attachmentsOf($journal),
+            'files' => $tombstoned ? [] : $this->fileNodeIdsOf($journal),
             'previews' => $tombstoned ? [] : $this->previewsOf($journal),
             'sequence' => $sequence,
         ];
@@ -187,7 +204,7 @@ final class ChatMessageJournalConverter
         $attachments = [];
         foreach ($journal->select('ATTACH') as $attach) {
             $value = (string) $attach->getValue();
-            if (! str_starts_with($value, self::DRIVE_URI) || strlen($value) === strlen(self::DRIVE_URI)) {
+            if (! str_starts_with($value, self::DRIVE_URI) || strlen($value) === strlen(self::DRIVE_URI) || isset($attach[self::KIND])) {
                 continue;
             }
             $attachments[] = [
@@ -199,6 +216,26 @@ final class ChatMessageJournalConverter
         }
 
         return $attachments;
+    }
+
+    /**
+     * Node ids of the referenced Drive files, in stored order. Name, type and
+     * size are never read back: readers get them live from the node.
+     *
+     * @return list<string>
+     */
+    private function fileNodeIdsOf(VJournal $journal): array
+    {
+        $ids = [];
+        foreach ($journal->select('ATTACH') as $attach) {
+            $value = (string) $attach->getValue();
+            if (isset($attach[self::KIND]) && (string) $attach[self::KIND] === self::KIND_REF
+                && str_starts_with($value, self::DRIVE_URI) && strlen($value) > strlen(self::DRIVE_URI)) {
+                $ids[] = substr($value, strlen(self::DRIVE_URI));
+            }
+        }
+
+        return $ids;
     }
 
     /**

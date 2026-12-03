@@ -8,6 +8,8 @@ import { sortRtcSignalMessages } from "@/lib/rtc/types";
 export type MeshSignalInboxPorts = {
   /** False drops the offer unanswered (lobby gate); the row is still acked. */
   shouldAcceptOffer?: (from: string) => boolean;
+  /** An offer arrived over PHP (before the gate): a peer-link pair moves to PHP. */
+  noteOffer?: (from: string) => void;
   handleOffer: (from: string, peerName: string, payload: unknown) => Promise<void>;
   handleAnswer: (from: string, payload: unknown) => Promise<void>;
   handleIce: (from: string, payload: unknown) => Promise<void>;
@@ -95,6 +97,7 @@ export class MeshSignalInbox {
 
   private async dispatch(message: HttpSignalingPollMessage, peerName: string): Promise<void> {
     if (message.type === "offer") {
+      this.ports.noteOffer?.(message.from);
       if (this.ports.shouldAcceptOffer && !this.ports.shouldAcceptOffer(message.from)) {
         this.ports.log("offer-ignored", { from: message.from, reason: "should-accept-false" });
         return;

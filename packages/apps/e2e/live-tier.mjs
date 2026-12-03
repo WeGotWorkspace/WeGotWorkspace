@@ -95,6 +95,7 @@ export const liveTierSpecs = [
   "meet-media-state-dc",
   "meet-mesh-channel-roster",
   "meet-opus-dtx",
+  "meet-peer-signal",
   "meet-push-heartbeat",
   "meet-scrolled-out-tiles",
   "meet-video-hints",

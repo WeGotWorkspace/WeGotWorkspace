@@ -37,6 +37,7 @@ export type MeshConnectivityHost = {
   onRelayGiveUp: (remoteId: string, entry: MeshPeerEntry) => void;
   kickPoll: () => void;
   log: (event: string, details?: unknown) => void;
+  relayWaitMs?: (remoteId: string) => number | undefined;
   postRelay?: RelayRequestClient["postRelay"];
 };
 
@@ -64,6 +65,8 @@ export type MeshSurface = {
   setTurn: (turn: ReturnType<MeshRelay["credentials"]>) => void;
   restartWithRelay: (remoteId: string, entry: MeshPeerEntry) => Promise<boolean>;
   onGiveUp: (remoteId: string, entry: MeshPeerEntry) => void;
+  /** Per-pair relay wait (Meet: link vs PHP signaling). Undefined: the default wait. */
+  relayWaitMs?: (remoteId: string) => number | undefined;
   kickPoll: () => void;
   log: (event: string, details?: unknown) => void;
   sessionKey: () => string | null;
@@ -107,6 +110,7 @@ export function hostFromSurface(surface: MeshSurface): MeshConnectivityHost {
     },
     kickPoll: () => surface.kickPoll(),
     log: (event, details) => surface.log(event, details),
+    relayWaitMs: surface.relayWaitMs,
     postRelay:
       typeof relayFn === "function"
         ? (roomId, body) =>
@@ -150,6 +154,7 @@ export function buildMeshConnectivity(host: MeshConnectivityHost): MeshConnectiv
       const entry = host.peerEntry(remoteId);
       if (entry) entry.relayFallbackTried = false;
     },
+    relayWaitMs: host.relayWaitMs,
     schedule: host.schedule,
     cancel: host.cancel,
   });

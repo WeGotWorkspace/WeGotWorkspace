@@ -69,6 +69,31 @@ export function restoreDocumentToText(
 }
 
 /**
+ * Whether restoring `text` would change the document at all: the same restore,
+ * run on a scratch copy. A version equal to the current text restores nothing,
+ * so it is not logged, marked or saved.
+ */
+export function restoreWouldChange(
+  ydoc: Y.Doc,
+  text: string,
+  format: TextEditorContentFormat,
+): boolean {
+  const shape = shapeHolding(collabShapeOf(ydoc), ydoc);
+  const scratch = new Y.Doc({ gc: ydoc.gc });
+  try {
+    Y.applyUpdate(scratch, Y.encodeStateAsUpdate(ydoc));
+    let changed = false;
+    scratch.on("update", () => {
+      changed = true;
+    });
+    restoreDocumentToText(scratch, text, { format, origin: "version-restore-dry-run", shape });
+    return changed;
+  } finally {
+    scratch.destroy();
+  }
+}
+
+/**
  * The outside-write restore as one update every client computes byte for byte (#1349).
  *
  * Each client that reads the outside text over the same stored state applies the restore to

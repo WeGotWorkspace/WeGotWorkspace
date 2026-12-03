@@ -41,6 +41,7 @@ final class ChatMentionedNotify
         string $messageUid,
         array $mentions,
         int $attachmentCount = 0,
+        int $fileCount = 0,
     ): array {
         $base = ChatMessagePostedNotify::eventData(
             $channelUri,
@@ -51,6 +52,7 @@ final class ChatMentionedNotify
             $body,
             $messageUid,
             $attachmentCount,
+            $fileCount,
         );
 
         return [

@@ -1,9 +1,9 @@
-Source: ad-hoc
+Source: #2540 (body-hash: f1b86b71)
 Goal: WeGotWorkspace/Product#77
 
 # Peer-link signaling: set up a mesh connection over a link that already exists
 
-Proposed Epic, not filed yet: the Epic and Task texts are in [tasks.md](./tasks.md) for the product lead to read first. When the Epic is filed, this folder is renamed to `<epic>-peer-link-signaling/` and the `Source:` line gets the Epic number and body-hash.
+The Epic is filed as #2540 and this folder is its spec; the issue texts are kept in [tasks.md](./tasks.md).
 
 Measured on the spike branch `spike/meet-peer-signal` (prototype, not for main). Raw numbers, harness and the full report: the spike note `spike-meet-peer-signal.md` (session notes, not in the repo); the tables that matter are copied below.
 

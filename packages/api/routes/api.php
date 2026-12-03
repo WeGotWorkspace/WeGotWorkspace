@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\MfaResetsController as AdminMfaResetsContr
 use App\Http\Controllers\Api\V1\Admin\SearchJobController as AdminSearchJobController;
 use App\Http\Controllers\Api\V1\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Api\V1\Admin\StateController as AdminStateController;
+use App\Http\Controllers\Api\V1\Admin\StorageController as AdminStorageController;
 use App\Http\Controllers\Api\V1\Admin\UpdateBackupController as AdminUpdateBackupController;
 use App\Http\Controllers\Api\V1\Admin\UpdateChannelController as AdminUpdateChannelController;
 use App\Http\Controllers\Api\V1\Admin\UpdateJobController as AdminUpdateJobController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\Api\V1\Calendars\CalendarRsvpController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSchedulingNotificationsController;
 use App\Http\Controllers\Api\V1\Calendars\CalendarSubscriptionsController;
 use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
+use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
 use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
@@ -414,6 +416,9 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
     // Chat images (#2495): copy the caller's JMAP upload into the channel's hidden folder.
     Route::post('chat/channels/{channelId}/images', [ChatImagesController::class, 'store'])
         ->where('channelId', '[A-Za-z0-9._-]+');
+    // Chat file attachments (#1625): who can already open these Drive files. Read-only.
+    Route::post('chat/channels/{channelId}/file-access', [ChatFileAccessController::class, 'show'])
+        ->where('channelId', '[A-Za-z0-9._-]+');
     Route::put('chat/channels/{channelId}/read-marker', [ChatMessagesController::class, 'putReadMarker'])
         ->where('channelId', '[A-Za-z0-9._-]+');
     Route::get('chat/messages/changes', [ChatMessagesController::class, 'changes']);
@@ -497,6 +502,7 @@ Route::post('files/share-sessions', [DriveShareSessionsController::class, 'store
 
 Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:admin'])->prefix('admin')->group(function (): void {
     Route::get('state', AdminStateController::class);
+    Route::get('storage', AdminStorageController::class);
     Route::post('users', [AdminUsersController::class, 'store']);
     Route::patch('users/{username}', [AdminUsersController::class, 'update'])
         ->where('username', '[a-z0-9_-]+');

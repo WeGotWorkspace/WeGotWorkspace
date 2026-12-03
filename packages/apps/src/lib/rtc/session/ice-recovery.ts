@@ -4,8 +4,17 @@ import { shouldRequestRelay } from "@/lib/rtc/session/relay-policy";
 /** Initiator restarts ICE after the link has been disconnected this long. */
 export const DISCONNECT_RESTART_MS = 2_000;
 
-/** Offer/answer or an ICE restart that is still not `connected` asks for a relay. */
+/**
+ * Offer/answer or an ICE restart that is still not `connected` asks for a relay.
+ * This is the wait for a pair whose signaling rides a presence link (#2543).
+ */
 export const RELAY_ASK_MS = 2_000;
+
+/**
+ * Relay wait for a Meet pair that signals over PHP (guests, other Teams, link
+ * fallback). Its slow start is signaling, not the network, so it waits longer.
+ */
+export const RELAY_ASK_PHP_MS = 5_000;
 
 /** A relay apply that is still not `connected` re-dials relay-only. */
 export const RECOVERY_TIMEOUT_MS = 8_000;
@@ -22,6 +31,8 @@ export type IceRecoveryPorts = {
   restartIce: (remoteId: string) => void;
   requestRelay: (remoteId: string, reason: "timeout" | "failed") => void;
   resetRelayFallback: (remoteId: string) => void;
+  /** Relay wait for this pair; undefined means RELAY_ASK_MS. Read again when the timer fires. */
+  relayWaitMs?: (remoteId: string) => number | undefined;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -34,6 +45,8 @@ export class IceRecovery {
   private readonly disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   private readonly giveUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  private readonly armedAt = new Map<string, number>();
 
   private readonly stableTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -65,10 +78,27 @@ export class IceRecovery {
     );
   }
 
-  /** First offer or answer: give the pair RELAY_ASK_MS before a relay request. */
+  /** First offer or answer: give the pair its relay wait before a relay request. */
   onSignaled(remoteId: string): void {
     if (this.giveUpTimers.has(remoteId)) return;
     this.armGiveUp(remoteId);
+  }
+
+  /**
+   * A link answer cut the pair's wait short while its timer was sleeping for the
+   * longer one: keep the deadline measured from the original arm, and ask now if
+   * it has passed. Not for a fallback, which lengthens the wait.
+   */
+  onWaitShortened(remoteId: string): void {
+    const armedAt = this.armedAt.get(remoteId);
+    if (armedAt === undefined || !this.giveUpTimers.has(remoteId)) return;
+    this.clear(this.giveUpTimers, remoteId);
+    const rest = armedAt + this.relayWait(remoteId) - Date.now();
+    if (rest > 0) {
+      this.waitUntilDue(remoteId, armedAt, rest);
+      return;
+    }
+    this.requestIfNeeded(remoteId, "timeout");
   }
 
   onFailed(remoteId: string): void {
@@ -93,13 +123,34 @@ export class IceRecovery {
 
   private armGiveUp(remoteId: string): void {
     this.clear(this.giveUpTimers, remoteId);
+    // Never sleep past the short wait: a link answer can shorten the wait after this read.
+    const armedAt = Date.now();
+    this.armedAt.set(remoteId, armedAt);
+    this.waitUntilDue(remoteId, armedAt, Math.min(this.relayWait(remoteId), RELAY_ASK_MS));
+  }
+
+  /**
+   * The pair's wait can change while the timer runs (a link answer shortens it, a
+   * fallback to PHP lengthens it), so the wait is read again on fire and the
+   * timer re-arms for the rest.
+   */
+  private waitUntilDue(remoteId: string, armedAt: number, delay: number): void {
     this.giveUpTimers.set(
       remoteId,
       this.schedule(() => {
         this.giveUpTimers.delete(remoteId);
+        const rest = armedAt + this.relayWait(remoteId) - Date.now();
+        if (rest > 0) {
+          this.waitUntilDue(remoteId, armedAt, rest);
+          return;
+        }
         this.requestIfNeeded(remoteId, "timeout");
-      }, RELAY_ASK_MS),
+      }, delay),
     );
+  }
+
+  private relayWait(remoteId: string): number {
+    return this.ports.relayWaitMs?.(remoteId) ?? RELAY_ASK_MS;
   }
 
   private requestIfNeeded(remoteId: string, reason: "timeout" | "failed"): void {
