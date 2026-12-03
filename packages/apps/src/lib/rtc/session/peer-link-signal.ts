@@ -58,6 +58,8 @@ export type PeerLinkSignalHost = Pick<
 > & {
   exchange: () => MeshSdpExchange;
   signalsEnabled: () => boolean;
+  /** A link answer cut this pair's relay wait short (#2543). */
+  onLinkAnswer?: (peerId: string) => void;
   now?: () => number;
 };
 
@@ -355,6 +357,7 @@ export class PeerLinkSignal {
       } else if (item.type === "answer") {
         this.clearAnswerWait(from);
         this.sentIce.delete(from);
+        if (this.relayWaitMs(from) === RELAY_ASK_MS) this.host.onLinkAnswer?.(from);
         await acceptMeshAnswer(exchange, from, item.payload);
       } else {
         await acceptMeshIce(exchange, from, item.payload);

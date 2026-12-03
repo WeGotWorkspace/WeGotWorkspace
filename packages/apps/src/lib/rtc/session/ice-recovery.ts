@@ -46,6 +46,8 @@ export class IceRecovery {
 
   private readonly giveUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  private readonly armedAt = new Map<string, number>();
+
   private readonly stableTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly ports: IceRecoveryPorts) {}
@@ -82,6 +84,23 @@ export class IceRecovery {
     this.armGiveUp(remoteId);
   }
 
+  /**
+   * A link answer cut the pair's wait short while its timer was sleeping for the
+   * longer one: keep the deadline measured from the original arm, and ask now if
+   * it has passed. Not for a fallback, which lengthens the wait.
+   */
+  onWaitShortened(remoteId: string): void {
+    const armedAt = this.armedAt.get(remoteId);
+    if (armedAt === undefined || !this.giveUpTimers.has(remoteId)) return;
+    this.clear(this.giveUpTimers, remoteId);
+    const rest = armedAt + this.relayWait(remoteId) - Date.now();
+    if (rest > 0) {
+      this.waitUntilDue(remoteId, armedAt, rest);
+      return;
+    }
+    this.requestIfNeeded(remoteId, "timeout");
+  }
+
   onFailed(remoteId: string): void {
     this.clear(this.disconnectTimers, remoteId);
     this.requestIfNeeded(remoteId, "failed");
@@ -105,7 +124,9 @@ export class IceRecovery {
   private armGiveUp(remoteId: string): void {
     this.clear(this.giveUpTimers, remoteId);
     // Never sleep past the short wait: a link answer can shorten the wait after this read.
-    this.waitUntilDue(remoteId, Date.now(), Math.min(this.relayWait(remoteId), RELAY_ASK_MS));
+    const armedAt = Date.now();
+    this.armedAt.set(remoteId, armedAt);
+    this.waitUntilDue(remoteId, armedAt, Math.min(this.relayWait(remoteId), RELAY_ASK_MS));
   }
 
   /**

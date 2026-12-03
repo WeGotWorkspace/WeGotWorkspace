@@ -193,6 +193,7 @@ export class RtcPeerMesh {
             ...this.surface(),
             exchange: () => this.sdpExchange(),
             signalsEnabled: () => this.rtcSignalsEnabled(),
+            onLinkAnswer: (id) => this.recovery?.onWaitShortened(id),
           },
           options.peerLinks,
         )

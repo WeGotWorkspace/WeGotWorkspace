@@ -5,6 +5,7 @@ import {
   RELAY_ASK_PHP_MS,
   type IceRecoveryPorts,
 } from "@/lib/rtc/session/ice-recovery";
+import { PEER_LINK_ANSWER_WAIT_MS } from "@/lib/rtc/session/peer-link-signal";
 
 function recoveryWith(relayWaitMs?: IceRecoveryPorts["relayWaitMs"]) {
   const requestRelay = vi.fn();
@@ -89,6 +90,19 @@ describe("IceRecovery relay wait", () => {
     vi.advanceTimersByTime(RELAY_ASK_MS - 300 - 1);
     expect(requestRelay).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
+    expect(requestRelay).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks at once when a link answer lands after the 2 s mark", () => {
+    let wait = PEER_LINK_ANSWER_WAIT_MS + RELAY_ASK_PHP_MS;
+    const { recovery, requestRelay } = recoveryWith(() => wait);
+    recovery.onSignaled("peer-link");
+    vi.advanceTimersByTime(2_100);
+    expect(requestRelay).not.toHaveBeenCalled();
+    wait = RELAY_ASK_MS;
+    recovery.onWaitShortened("peer-link");
+    expect(requestRelay).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
     expect(requestRelay).toHaveBeenCalledTimes(1);
   });
 
