@@ -2,7 +2,7 @@
 // restore by one browser, or a write from outside, keeps the blocks, rows and cells that did
 // not change, so another browser's offline edits to them survive when it reconnects. No
 // history panel yet: the dev build exposes `window.__wgwRestoreVersion`.
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { expect, test } from "./helpers/live-test";
 import { docsUrlForFile, expectEditorContains, expectOfflineIndicator } from "./helpers/docs-live";
 import { putDoc, readDoc, removeQuietly } from "./helpers/docs-matrix";
