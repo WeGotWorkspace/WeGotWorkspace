@@ -40,6 +40,8 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 The texts below are drafts in the shape of the `epic.yml` and `task.yml` templates. Before filing, re-read those templates and `developer/issue-filing.md` from `origin/main`. After filing, rename this folder to `<epic>-meet-relay-tree` and set `Source:` with the body-hash.
 
+**Milestone:** the Epic and all four Tasks go into the milestone "Meet: video for 10+" when they are filed.
+
 ### Epic: Meet relay tree for a much-viewed sender
 
 **Summary**
