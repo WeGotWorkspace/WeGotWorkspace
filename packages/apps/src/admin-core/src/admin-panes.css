@@ -356,3 +356,91 @@
   @apply m-0 whitespace-pre-wrap break-words text-xs;
   color: color-mix(in oklab, var(--workspace-foreground) 75%, transparent);
 }
+
+/* Storage page: one bar split by kind, the same colours in legend, rows and meters. */
+.admin-workspace .admin-storage-summary {
+  @apply flex flex-col gap-4 py-2;
+}
+
+.admin-workspace .admin-storage-total {
+  @apply m-0 flex items-baseline gap-1;
+}
+
+.admin-workspace .admin-storage-total__value {
+  @apply text-4xl font-semibold tabular-nums;
+}
+
+.admin-workspace .admin-storage-total__unit {
+  @apply text-xl font-semibold;
+}
+
+.admin-workspace .admin-storage-total__of {
+  @apply text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}
+
+.admin-workspace .admin-storage-bar {
+  @apply flex h-1.5 w-full overflow-hidden rounded-full;
+  background-color: color-mix(in oklab, var(--workspace-foreground) 10%, transparent);
+}
+
+.admin-workspace .admin-storage-bar__part {
+  @apply h-full;
+}
+
+.admin-workspace .admin-storage-legend {
+  @apply m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}
+
+.admin-workspace .admin-storage-legend li {
+  @apply inline-flex items-center gap-2;
+}
+
+.admin-workspace .admin-storage-dot {
+  @apply inline-block size-2 shrink-0 rounded-full;
+}
+
+.admin-workspace .admin-storage-row-value {
+  @apply inline-flex items-center gap-6;
+}
+
+.admin-workspace .admin-storage-meter {
+  @apply hidden h-1 w-36 overflow-hidden rounded-full sm:block;
+  background-color: color-mix(in oklab, var(--workspace-foreground) 10%, transparent);
+}
+
+.admin-workspace .admin-storage-meter__fill {
+  @apply block h-full rounded-full;
+}
+
+.admin-workspace .admin-storage-size {
+  @apply min-w-16 text-right text-sm tabular-nums;
+}
+
+/* Colours of the apps that own the files: Docs blue, Sheets green, Tasks pink, Calendar purple. */
+.admin-workspace [data-kind="images"] {
+  --workspace-icon-surface: var(--color-we-got-pink);
+}
+
+.admin-workspace [data-kind="video"] {
+  --workspace-icon-surface: var(--color-we-got-prince);
+}
+
+.admin-workspace [data-kind="documents"] {
+  --workspace-icon-surface: var(--color-we-got-blue);
+}
+
+.admin-workspace [data-kind="spreadsheets"] {
+  --workspace-icon-surface: var(--color-we-got-brat);
+}
+
+.admin-workspace [data-kind="other"] {
+  --workspace-icon-surface: color-mix(in oklab, var(--workspace-foreground) 35%, transparent);
+}
+
+.admin-workspace .admin-storage-bar__part,
+.admin-workspace .admin-storage-dot,
+.admin-workspace .admin-storage-meter__fill {
+  background-color: var(--workspace-icon-surface);
+}
