@@ -10,6 +10,7 @@ import {
   recognisesYcsv,
   seedYcsv,
 } from "./shape";
+import { restoreWorkbookToText } from "./restore-ycsv";
 
 /** The `ycsv` shape: `.ycsv` files, edited in Sheets. */
 export const ycsvShape: CollabDocumentShape = {
@@ -18,6 +19,7 @@ export const ycsvShape: CollabDocumentShape = {
   isEmpty: isYcsvEmpty,
   read: readYcsv,
   seed: (target, text, { origin, salt }) => seedYcsv(target, text, { origin, salt }),
+  restore: (doc, text, { idSalt }) => void restoreWorkbookToText(doc, text, { idSalt }),
   compressSidecar: true,
 };
 

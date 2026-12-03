@@ -6,6 +6,7 @@ namespace Tests\Feature\Collab;
 
 use App\Services\Collab\FramedPayload;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -209,7 +210,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('ok', true);
 
         if ($index->liveByKey($key) === null) {
-            $this->assertNotNull($index->recordCreate($key));
+            $this->assertNotNull($index->recordCreate($key, null, null, WriteKind::Discovered));
         }
 
         $seq = $index->currentSeq();
@@ -241,7 +242,7 @@ final class CollabDocumentEndpointsTest extends WgwDatabaseTestCase
             ->assertJsonPath('ok', true);
 
         if ($index->liveByKey($key) === null) {
-            $this->assertNotNull($index->recordCreate($key));
+            $this->assertNotNull($index->recordCreate($key, null, null, WriteKind::Discovered));
         }
 
         $before = $index->liveByKey($key);

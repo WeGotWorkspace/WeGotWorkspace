@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Settings;
 use App\Exceptions\ApiHttpException;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Requests\Api\V1\AppPasswordCreateRequest;
+use App\Services\Auth\AppPasswordScope;
 use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\CurrentPasswordCheck;
 use App\Services\Auth\Mfa\CurrentCodeCheck;
@@ -55,7 +56,12 @@ final class AppPasswordsController
             $this->currentPassword->assert($username, $password, $ip);
         }
 
-        return response()->json($this->appPasswords->create($username, (string) $validated['name']), 201);
+        $scopeInput = is_array($validated['scope'] ?? null) ? $validated['scope'] : null;
+        $apps = is_array($scopeInput['apps'] ?? null) ? array_values(array_map('strval', $scopeInput['apps'])) : null;
+        $owner = isset($scopeInput['owner']) ? (string) $scopeInput['owner'] : null;
+        $scope = new AppPasswordScope($apps, $owner);
+
+        return response()->json($this->appPasswords->create($username, (string) $validated['name'], $scope), 201);
     }
 
     public function destroy(Request $request, int $appPasswordId): JsonResponse

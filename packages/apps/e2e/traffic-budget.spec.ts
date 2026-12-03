@@ -93,6 +93,30 @@ test("one Docs tab, idle", async ({ browser }) => {
   await context.close();
 });
 
+/**
+ * Calendar is the known outlier above the idle budget (#2284): one Calendar
+ * tab, nobody touches it. Idle cadence starts after 2 minutes without input,
+ * so the window is 5 minutes (`WGW_TRAFFIC_CALENDAR_MINUTES`) and the budget
+ * is judged on the last minute.
+ */
+test("one Calendar tab, untouched", async ({ browser }) => {
+  const context = await openUser(browser, OWNER);
+  await allowHiding(context);
+  const meter = new TrafficMeter(context);
+  const tab = await context.newPage();
+  meter.name(tab, "calendar");
+  await tab.goto("/calendar");
+  await tab.locator(".calendar-workspace").waitFor({ timeout: 30_000 });
+  await sleep(30_000);
+  meter.start();
+  await sleep(Number(process.env.WGW_TRAFFIC_CALENDAR_MINUTES ?? "5") * 60_000);
+  check(meter.report("calendar-one-tab-idle"), {
+    lastMinute: BUDGET.idlePerMinute,
+    per10s: BUDGET.per10s,
+  });
+  await context.close();
+});
+
 test("one Docs tab, the user clicks in it every 20 s", async ({ browser }) => {
   const context = await openUser(browser, OWNER);
   await allowHiding(context);

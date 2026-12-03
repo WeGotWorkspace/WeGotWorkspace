@@ -6,6 +6,7 @@ namespace Tests\Feature\Jmap;
 
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteKind;
 use App\Storage\ProjectArchivePaths;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\DB;
@@ -293,7 +294,7 @@ final class JmapFileNodeTreePagingTest extends WgwDatabaseTestCase
         $state = $this->stateOf('bob');
 
         app(WgwStorage::class)->files()->put('users/bob/folder00/after.md', 'x');
-        app(FileNodeIndexService::class)->recordCreate('users/bob/folder00/after.md');
+        app(FileNodeIndexService::class)->recordCreate('users/bob/folder00/after.md', null, null, WriteKind::Discovered);
         $after = $this->nodeIdAt('users/bob/folder00/after.md');
 
         $this->assertNotContains($after, $this->walk('bob', 500, $state));
@@ -375,7 +376,7 @@ final class JmapFileNodeTreePagingTest extends WgwDatabaseTestCase
         $archived = ProjectArchivePaths::keyFor('team', 'old-project').'/plan.md';
         $disk->put($archived, 'x');
         $disk->put('groups/team/live.md', 'x');
-        app(FileNodeIndexService::class)->recordCreate($archived);
+        app(FileNodeIndexService::class)->recordCreate($archived, null, null, WriteKind::Discovered);
         $archivedId = $this->nodeIdAt($archived);
         $this->liveVisibleIds('bob');
 

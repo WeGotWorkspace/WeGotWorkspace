@@ -8,6 +8,7 @@ use App\Models\JmapFileNode;
 use App\Services\Drive\DrivePathBookkeeping;
 use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Drive\DriveTrashNames;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 
 /**
@@ -62,7 +63,7 @@ final class FileNodeRelocator
         if (! $disk->directoryExists($trashKey)) {
             $disk->makeDirectory($trashKey);
         }
-        $this->index->recordCreate($trashKey);
+        $this->index->recordCreate($trashKey, null, null, WriteKind::Create);
         $name = $this->trashNames->unique($disk, $trashKey, (string) $node->name);
 
         return $this->move($node, $trashKey.'/'.$name);

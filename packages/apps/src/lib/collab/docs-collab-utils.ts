@@ -68,8 +68,8 @@ export class CollabHttpError extends ApiError {
   /** From `Retry-After` on a 429, so background sync can wait that long. */
   readonly retryAfterMs: number | null;
 
-  constructor(message: string, status: number, retryAfterMs: number | null = null) {
-    super(message, status);
+  constructor(message: string, status: number, retryAfterMs: number | null = null, code?: string) {
+    super(message, status, code);
     this.name = "CollabHttpError";
     this.retryAfterMs = retryAfterMs;
   }
@@ -138,9 +138,21 @@ export function isArchivedRefusal(error: unknown): boolean {
   return /note_archived/.test(message);
 }
 
+/**
+ * 409 `epoch_changed` — the save names an old epoch. Merging the server snapshot into the
+ * document would keep what the epoch change dropped; the restore re-reads and applies again.
+ */
+export function isEpochChangedRefusal(error: unknown): boolean {
+  if (collabErrorStatus(error) !== 409) return false;
+  if ((error as { code?: unknown }).code === "epoch_changed") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return /epoch_changed/.test(message);
+}
+
 /** 409 / 412 / 428 — the stored document moved on; reload, merge, and save again. */
 export function isServerDivergenceError(error: unknown): boolean {
-  if (isExternalWriteRefusal(error) || isArchivedRefusal(error)) return false;
+  if (isExternalWriteRefusal(error) || isArchivedRefusal(error) || isEpochChangedRefusal(error))
+    return false;
   const status = collabErrorStatus(error);
   if (status === 409 || status === 412 || status === 428) return true;
   const message = error instanceof Error ? error.message : String(error);

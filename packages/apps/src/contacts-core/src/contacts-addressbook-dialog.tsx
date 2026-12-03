@@ -1,5 +1,5 @@
 import { DialogDangerButton } from "@/ui/dialog-danger-button";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/button/src/button";
 import { Input } from "@/ui/input";
 import { FieldLabelRow } from "@/ui/field-label-row";
@@ -17,6 +17,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
+import {
+  ContactsAppleContactsSection,
+  contactsAppleContactsLabelsFrom,
+  type ContactsAppleContactsLabels,
+} from "@/contacts-core/src/contacts-apple-contacts-dialog";
+import {
+  isTeamAddressBookId,
+  type ContactsAppleContactsSource,
+} from "@/contacts-core/src/contacts-apple-contacts";
 import { CollectionShareSection } from "@/share-ui/collection-share-section";
 import type { CollectionSharePrincipal, CollectionShareWith } from "@/lib/sharing/collection-share";
 import {
@@ -30,6 +39,7 @@ import {
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
 import { persistAddressBookColor } from "@/contacts-core/src/contacts-view-prefs";
 import { useAddressBookColorOverrides } from "@/contacts-core/src/use-contacts-addressbook-colors";
+import { AutosaveStatusProvider, AutosaveStatusTag, useTrackAutosave } from "@/ui/autosave-status";
 import "@/share-ui/share-ui.css";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
 
@@ -62,12 +72,14 @@ export type ContactsAddressBookDialogLabels = Pick<
   | "removeSharedAddressBook"
   | "removeSharedAddressBookConfirmTitle"
   | "removeSharedAddressBookConfirmDescription"
->;
+> &
+  ContactsAppleContactsLabels;
 
 export function contactsAddressBookDialogLabelsFrom(
   labels: ContactsUILabels,
 ): ContactsAddressBookDialogLabels {
   return {
+    ...contactsAppleContactsLabelsFrom(labels),
     addressBookSettingsTitle: labels.addressBookSettingsTitle,
     personalAddressBook: labels.personalAddressBook,
     addressBookNameLabel: labels.addressBookNameLabel,
@@ -87,11 +99,22 @@ export function contactsAddressBookDialogLabelsFrom(
   };
 }
 
+/** Hands the dialog's saves a tracker that reports to the header's status tag. */
+function Tracked({
+  children,
+}: {
+  children: (track: ReturnType<typeof useTrackAutosave>) => ReactNode;
+}) {
+  return <>{children(useTrackAutosave())}</>;
+}
+
 type ContactsAddressBookDialogProps = {
   dialog: ContactsAddressBookDialogState;
   labels: ContactsAddressBookDialogLabels;
   onClose: () => void;
   share?: ContactsAddressBookDialogShare;
+  /** Offers "Add to Apple Contacts" on a Team address book (#2511). */
+  appleContacts?: ContactsAppleContactsSource;
   onRemoveShared?: () => void;
   contentClassName?: string;
 };
@@ -101,6 +124,7 @@ export function ContactsAddressBookDialog({
   labels,
   onClose,
   share,
+  appleContacts,
   onRemoveShared,
   contentClassName = "contacts-dialog-surface",
 }: ContactsAddressBookDialogProps) {
@@ -108,6 +132,7 @@ export function ContactsAddressBookDialog({
   const colorOverrides = useAddressBookColorOverrides();
   const open = dialog !== null;
   const showShare = Boolean(dialog?.mayShare) && Boolean(share);
+  const showAppleContacts = Boolean(dialog && appleContacts && isTeamAddressBookId(dialog.bookId));
   const canRemoveShared = Boolean(dialog?.isSharee) && Boolean(onRemoveShared);
   const selectedColor = dialog
     ? addressBookDotColor({ id: dialog.bookId }, colorOverrides)
@@ -125,87 +150,107 @@ export function ContactsAddressBookDialog({
         }}
       >
         <DialogContent className={contentClassName} aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>{labels.addressBookSettingsTitle}</DialogTitle>
-          </DialogHeader>
-          {dialog ? (
-            <>
-              <FieldLabelRow
-                layout="inline"
-                fill
-                label={labels.addressBookNameLabel}
-                htmlFor="contacts-addressbook-name"
-                readOnly
-              >
-                <NameColorRow>
-                  <Input
-                    id="contacts-addressbook-name"
-                    {...NO_AUTOFILL}
-                    className={NAME_COLOR_ROW_INPUT_CLASS}
-                    value={contactsAddressBookDisplayName(
-                      {
-                        id: dialog.bookId,
-                        name: dialog.name,
-                        isSharee: dialog.isSharee,
-                        isDefault: dialog.bookId === "default",
-                      },
-                      labels.personalAddressBook,
-                    )}
-                    readOnly
-                  />
-                  <SwatchColorPicker
-                    value={selectedColor}
-                    onChange={(color) => persistAddressBookColor(dialog.bookId, color)}
-                    colorLabel={labels.addressBookColorLabel}
-                    swatches={ADDRESS_BOOK_DOT_COLORS}
-                  >
-                    <ColorSwatchTrigger
-                      color={selectedColor}
-                      label={labels.addressBookColorLabel}
-                      aria-haspopup="dialog"
-                    />
-                  </SwatchColorPicker>
-                </NameColorRow>
-              </FieldLabelRow>
+          {/* Share changes and the colour pick report here: the header shows Saving / Saved. */}
+          <AutosaveStatusProvider>
+            <DialogHeader end={<AutosaveStatusTag />}>
+              <DialogTitle>{labels.addressBookSettingsTitle}</DialogTitle>
+            </DialogHeader>
+            <Tracked>
+              {(track) =>
+                dialog ? (
+                  <>
+                    <FieldLabelRow
+                      layout="inline"
+                      fill
+                      label={labels.addressBookNameLabel}
+                      htmlFor="contacts-addressbook-name"
+                      readOnly
+                    >
+                      <NameColorRow>
+                        <Input
+                          id="contacts-addressbook-name"
+                          {...NO_AUTOFILL}
+                          className={NAME_COLOR_ROW_INPUT_CLASS}
+                          value={contactsAddressBookDisplayName(
+                            {
+                              id: dialog.bookId,
+                              name: dialog.name,
+                              isSharee: dialog.isSharee,
+                              isDefault: dialog.bookId === "default",
+                            },
+                            labels.personalAddressBook,
+                          )}
+                          readOnly
+                        />
+                        <SwatchColorPicker
+                          value={selectedColor}
+                          onChange={(color) =>
+                            void track(() => persistAddressBookColor(dialog.bookId, color))
+                          }
+                          colorLabel={labels.addressBookColorLabel}
+                          swatches={ADDRESS_BOOK_DOT_COLORS}
+                        >
+                          <ColorSwatchTrigger
+                            color={selectedColor}
+                            label={labels.addressBookColorLabel}
+                            aria-haspopup="dialog"
+                          />
+                        </SwatchColorPicker>
+                      </NameColorRow>
+                    </FieldLabelRow>
 
-              {showShare && share ? (
-                <CollectionShareSection
-                  collectionId={dialog.bookId}
-                  shareWith={dialog.shareWith}
-                  knownPrincipals={share.knownPrincipals}
-                  online={share.online}
-                  noTeam={share.noTeam}
-                  dialogClassName={contentClassName}
-                  copy={{
-                    title: labels.shareAddressBookTitle,
-                    hint: labels.shareAddressBookHint,
-                    placeholder: labels.shareAddressBookPlaceholder,
-                    empty: labels.shareAddressBookEmpty,
-                    offline: labels.shareAddressBookOffline,
-                    removeTitle: labels.removeAddressBookShareTitle,
-                    removeConfirm: labels.removeAddressBookShareConfirm,
-                  }}
-                  onSearchPrincipals={share.onSearchPrincipals}
-                  onPatchShareWith={share.onPatchShareWith}
-                />
-              ) : null}
+                    {showShare && share ? (
+                      <CollectionShareSection
+                        collectionId={dialog.bookId}
+                        shareWith={dialog.shareWith}
+                        knownPrincipals={share.knownPrincipals}
+                        online={share.online}
+                        noTeam={share.noTeam}
+                        dialogClassName={contentClassName}
+                        copy={{
+                          title: labels.shareAddressBookTitle,
+                          hint: labels.shareAddressBookHint,
+                          placeholder: labels.shareAddressBookPlaceholder,
+                          empty: labels.shareAddressBookEmpty,
+                          offline: labels.shareAddressBookOffline,
+                          removeTitle: labels.removeAddressBookShareTitle,
+                          removeConfirm: labels.removeAddressBookShareConfirm,
+                        }}
+                        onSearchPrincipals={share.onSearchPrincipals}
+                        onPatchShareWith={(bookId, shareWith) =>
+                          track(() => share.onPatchShareWith(bookId, shareWith))
+                        }
+                      />
+                    ) : null}
 
-              <DialogFooter
-                start={
-                  canRemoveShared ? (
-                    <DialogDangerButton
-                      label={labels.removeSharedAddressBook}
-                      onClick={() => setConfirmRemoveOpen(true)}
-                    />
-                  ) : null
-                }
-              >
-                <Button type="button" onClick={onClose}>
-                  {labels.addressBookDialogDone}
-                </Button>
-              </DialogFooter>
-            </>
-          ) : null}
+                    {showAppleContacts && dialog && appleContacts ? (
+                      <ContactsAppleContactsSection
+                        book={{ id: dialog.bookId, name: dialog.name }}
+                        source={appleContacts}
+                        labels={labels}
+                        contentClassName={contentClassName}
+                      />
+                    ) : null}
+
+                    <DialogFooter
+                      start={
+                        canRemoveShared ? (
+                          <DialogDangerButton
+                            label={labels.removeSharedAddressBook}
+                            onClick={() => setConfirmRemoveOpen(true)}
+                          />
+                        ) : null
+                      }
+                    >
+                      <Button type="button" onClick={onClose}>
+                        {labels.addressBookDialogDone}
+                      </Button>
+                    </DialogFooter>
+                  </>
+                ) : null
+              }
+            </Tracked>
+          </AutosaveStatusProvider>
         </DialogContent>
       </Dialog>
 

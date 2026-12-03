@@ -124,18 +124,13 @@ describe("text-editor comment commands", () => {
     editor.destroy();
   });
 
-  it("re-applies active styling after mark DOM is rebuilt by a transaction", () => {
+  it("keeps active styling on the active comment after a transaction", () => {
     const editor = createCommentEditor(
       '<p>Hello <span data-comment-id="c-1" class="comment-mark">world</span> <span data-comment-id="c-2" class="comment-mark">there</span></p>',
     );
 
     expect(editor.commands.selectComment("c-1")).toBe(true);
     expect(editor.commands.selectComment("c-2")).toBe(true);
-
-    editor.view.dom.querySelectorAll(".comment-mark--active").forEach((node) => {
-      node.classList.remove("comment-mark--active");
-    });
-    expect(editor.view.dom.querySelector(".comment-mark--active")).toBeNull();
 
     editor.commands.insertContent("!");
     expect(

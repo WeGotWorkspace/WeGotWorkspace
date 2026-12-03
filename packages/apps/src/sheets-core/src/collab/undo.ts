@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { VERSION_RESTORE_ORIGIN } from "@/lib/versions/types";
 import { LOCAL, undoScope } from "../model/workbook";
 
 /**
@@ -6,9 +7,14 @@ import { LOCAL, undoScope } from "../model/workbook";
  * `captureTimeout: 0`, Yjs' 500 ms merge joined separate edits), with spike 9's guard.
  * One manager per person and doc, shared by every sheet tab: undo follows the person's own
  * history across tabs, and the grid switches to the step's tab (stack item meta `sheet`).
+ * A version restore (origin `version-restore`, Epic #2399) runs only in the restorer's
+ * browser, so it is one undo step for that person and never on anyone else's stack.
  */
 export function createSheetUndoManager(doc: Y.Doc): Y.UndoManager {
-  return new Y.UndoManager(undoScope(doc), { trackedOrigins: new Set([LOCAL]), captureTimeout: 0 });
+  return new Y.UndoManager(undoScope(doc), {
+    trackedOrigins: new Set([LOCAL, VERSION_RESTORE_ORIGIN]),
+    captureTimeout: 0,
+  });
 }
 
 /** Every `Y.Array` in the layout is an order (rows, columns, sheets). */

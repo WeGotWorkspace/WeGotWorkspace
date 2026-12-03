@@ -8,6 +8,8 @@ import type { useDocsController } from "@/docs-core/src/use-docs-controller";
 import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-last-edited-tag";
 import { WorkspaceDetailFooter } from "@/workspace-shell/src/workspace-detail-footer";
 import type { TextEditorPageSetup } from "@/lib/page-format";
+import { useDocsFonts } from "@/lib/use-docs-fonts";
+import { docsFontsDialog } from "@/docs-core/src/collab/docs-format-bar-config";
 
 type DocsController = ReturnType<typeof useDocsController>;
 
@@ -33,6 +35,7 @@ export function DocsMainPane({
   onEditorReady,
   footerStart,
 }: DocsMainPaneProps) {
+  const docFonts = useDocsFonts(fileKey === "mock" ? null : fileKey);
   if (controller.loading) {
     return <p className="docs-workspace__loading">Loading…</p>;
   }
@@ -57,7 +60,12 @@ export function DocsMainPane({
   const isPlainText = controller.isPlainTextDocument;
 
   return (
-    <div className="docs-workspace__editor">
+    <div
+      className="docs-workspace__editor"
+      data-heading-font={docFonts.fonts.headings}
+      data-body-font={docFonts.fonts.body}
+      data-body-leading={docFonts.fonts.bodyLineHeight}
+    >
       {readOnlyNotice ? (
         <p className="docs-workspace__read-only-notice" role="note">
           <Eye className="docs-workspace__read-only-notice-icon" aria-hidden />
@@ -75,7 +83,12 @@ export function DocsMainPane({
         formatBar={
           isPlainText || controller.readOnly
             ? false
-            : { groups: TEXT_EDITOR_FORMAT_BAR_FULL, showPrint: false, size: "lg" }
+            : {
+                groups: TEXT_EDITOR_FORMAT_BAR_FULL,
+                showPrint: false,
+                size: "lg",
+                fontsDialog: docsFontsDialog(docFonts),
+              }
         }
         onUpdate={({ content }) => controller.onContentChange(content)}
         onEditorReady={onEditorReady}

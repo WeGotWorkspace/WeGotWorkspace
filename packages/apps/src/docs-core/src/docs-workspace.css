@@ -65,8 +65,8 @@
 }
 
 /*
- * Suggest mode: icon-only below md (Tasks show-completed / Meet-style sr-only label +
- * square chrome); icon + visible "Suggest" label from md up.
+ * Editing mode dropdown: icon-only below md (sr-only label + square chrome);
+ * icon + visible mode label from md up.
  */
 @media (max-width: 767px) {
   .docs-collab-suggest-controls > .button__label {
@@ -77,6 +77,11 @@
     width: var(--control-height-md, 2.25rem);
     @apply shrink-0 flex-none px-0;
   }
+}
+
+/* Suggesting: the button's icon takes the suggestion green. The menu rows stay as they are. */
+.docs-collab-suggest-controls[data-mode="suggest"] .button__icon > svg {
+  color: var(--track-ins-fg, oklch(0.55 0.19 150));
 }
 
 /* Actions cluster ↔ review toggle: same gap as Calendar actions ↔ inbox. */
@@ -107,6 +112,17 @@
   background-color: var(--docs-surface);
   /* Horizontal only — block padding stays shell `p-4 md:p-6`. */
   padding-inline: var(--docs-format-chrome-padding-x);
+}
+
+/*
+ * No bar on top of the page (the bar floats over the selection instead, or there is none to
+ * show): the sheet's desk starts right under the header, so the header takes the desk's tone
+ * rather than the page's (they differ in the light theme). With a bar on top the desk fades in
+ * under it, which is why the header can keep the page tone.
+ */
+.docs-workspace:has(.text-editor):not(:has(.text-editor > .text-editor-format-bar))
+  .workspace-app-layout__main-header {
+  background-color: var(--docs-canvas);
 }
 
 .docs-workspace .workspace-app-layout__main-scroll {
@@ -223,8 +239,7 @@
 
 /* No room for the counts next to the page setup and Source on a phone. */
 @media (max-width: 767px) {
-  .docs-workspace__stats-footer-tag--words,
-  .docs-workspace__stats-footer-tag--characters {
+  .docs-workspace__stats-footer-tag--stat {
     display: none;
   }
 }
@@ -302,6 +317,24 @@
 }
 
 /*
+ * The main bar over the page (not the selection or image bar, which float over the text and
+ * keep their frost): bare buttons, no wash, shadow or line. Text scrolling up under it fades
+ * out instead.
+ */
+.docs-workspace__editor .text-editor > .text-editor-format-bar,
+.docs-workspace__editor .text-editor--view-source .text-editor__formatted .text-editor-format-bar {
+  border-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill,
+.docs-workspace__editor .text-editor--view-source .text-editor__formatted .text-editor-sheet--fill {
+  mask-image: linear-gradient(to bottom, transparent 0, black 1rem);
+}
+
+/*
  * Canvas scrollport (Notes: `.workspace-detail-pane__scroll`). Sheet grows;
  * overflow-y lives here — not on `.paper-sheet`.
  */
@@ -358,6 +391,71 @@
     background: transparent;
     box-shadow: none;
   }
+}
+
+/*
+ * No pages (paper "None"): there is no sheet to frame, so the text does not need a sheet's
+ * generous top and bottom. Sides keep their width.
+ */
+@media (min-width: 768px) {
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source)
+    .text-editor-sheet--fill:not(.text-editor-sheet--paginated) {
+    --docs-sheet-canvas-padding-block-start: 1.5rem;
+    --docs-sheet-canvas-padding-block-end: 1.5rem;
+  }
+
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source)
+    .text-editor-sheet--fill:not(.text-editor-sheet--paginated)
+    .text-editor-sheet__surface {
+    padding-block: 2.5rem;
+    /* With the canvas pad (1.5rem) the text starts 170px down, clear of the floating bar. */
+    padding-block-start: 9.125rem;
+  }
+}
+
+/*
+ * Every document, with paper or without, and beside the source too: the space above the
+ * first line and below the last counts from the letters, not from the line's own leading, so
+ * a heading and a paragraph sit the same distance from the edge. The outer margins of the
+ * first and last block go too. (Browsers without `text-box` keep the leading.)
+ * The source view's formatted half has no `.text-editor` wrapper, only `.text-editor--view-source`.
+ */
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :first-child,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > :first-child {
+  margin-top: 0;
+  text-box: trim-start cap alphabetic;
+}
+
+/* With pages the first block follows the first page's top margin (a header float). */
+.docs-workspace__editor
+  .text-editor:not(.text-editor--view-source)
+  .ProseMirror
+  > .rm-first-page-header
+  + *,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > .rm-first-page-header
+  + * {
+  margin-top: 0;
+  text-box: trim-start cap alphabetic;
+}
+
+.docs-workspace__editor .text-editor:not(.text-editor--view-source) .ProseMirror > :last-child,
+.docs-workspace__editor
+  .text-editor--view-source
+  .text-editor__formatted
+  .ProseMirror
+  > :last-child {
+  margin-bottom: 0;
+  text-box: trim-end cap alphabetic;
 }
 
 /*
@@ -469,6 +567,7 @@
 
 .docs-workspace {
   --docs-chip-bg: color-mix(in oklch, var(--workspace-foreground) 7%, var(--docs-surface));
+  --format-bar-chip-bg: var(--docs-chip-bg);
   --docs-chip-radius: 0.625rem;
   --docs-toolbar-bg: color-mix(in oklch, var(--workspace-foreground) 2.5%, var(--docs-surface));
   /* Active outline row dot: the suite selection sky. */
@@ -477,11 +576,6 @@
 
 .docs-workspace .text-editor {
   --text-editor-page-border: color-mix(in oklch, var(--workspace-foreground) 9%, transparent);
-}
-
-/* Format bar: chip wash on hover. */
-.docs-workspace__editor .text-editor-format-bar {
-  --button-hover-background: var(--docs-chip-bg);
 }
 
 /*
@@ -494,27 +588,44 @@
   }
 
   .docs-workspace__editor .text-editor:not(.text-editor--view-source) > .text-editor-format-bar {
-    @apply floating-toolbar absolute;
-    top: 0.875rem;
+    @apply format-bar-top absolute;
+    top: 1.5rem;
     left: 50%;
     translate: -50% 0;
-    width: max-content;
-    max-width: calc(100% - 2rem);
+  }
+
+  /* The pill is bare: the text fades out behind its buttons (pill: 24px + ~52px tall). */
+
+  .docs-workspace__editor .text-editor:not(.text-editor--view-source) .text-editor-sheet--fill {
+    mask-image: linear-gradient(to bottom, transparent 1.625rem, black 11.625rem);
   }
 
   /* Clear the pill (40px controls + pads) plus the usual desk gap. */
   .docs-workspace {
-    --docs-sheet-canvas-padding-block-start: 5.125rem;
+    --docs-sheet-canvas-padding-block-start: 7.75rem;
   }
-}
 
-/* Transparent like the other bar buttons (the frost shows through); wash on hover/open. */
-.docs-workspace__editor .text-editor-format-bar__heading-trigger {
-  border-radius: 0.5rem;
-}
+  /*
+   * The bar floats over the selected text instead (per-device setting): there is no pill at
+   * the top, so the sheet and the text sit higher again (not all the way up) and nothing fades.
+   */
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source):not(:has(> .text-editor-format-bar))
+    .text-editor-sheet--fill {
+    --docs-sheet-canvas-padding-block-start: 3rem;
+    --paper-sheet-min-height: calc(
+      100% - var(--docs-sheet-canvas-padding-block-start) -
+        var(--docs-sheet-canvas-padding-block-end)
+    );
+    mask-image: none;
+  }
 
-.docs-workspace__editor .text-editor-format-bar__heading-trigger[data-state="open"] {
-  background-color: var(--docs-chip-bg);
+  .docs-workspace__editor
+    .text-editor:not(.text-editor--view-source):not(:has(> .text-editor-format-bar))
+    .text-editor-sheet--fill:not(.text-editor-sheet--paginated)
+    .text-editor-sheet__surface {
+    padding-block-start: 3rem;
+  }
 }
 
 .docs-workspace__editor .text-editor-format-bar__sep {
@@ -534,12 +645,6 @@
 
 .docs-workspace__editor .text-editor-format-bar[data-size="lg"] .text-editor-format-bar__sep {
   @apply floating-toolbar-separator;
-}
-
-.docs-workspace__editor
-  .text-editor-format-bar[data-size="lg"]
-  .text-editor-format-bar__heading-trigger {
-  font-size: 0.875rem;
 }
 
 /*
@@ -569,10 +674,11 @@
   }
 }
 
-/* Page sheets: paper, so only barely rounded. Pages mode draws page ends inside `.breaker`;
- * give that the desk colour and round each page end, so every page reads as its own sheet. */
+/* Page sheets: paper, so only slightly rounded. Pages mode draws page ends inside `.breaker`;
+ * give that the desk colour and round each page end, so every page reads as its own sheet.
+ * Notes keeps the square shared paper; this is Docs only. */
 .docs-workspace {
-  --docs-page-radius: var(--paper-sheet-radius, 2px);
+  --docs-page-radius: 0.375rem;
 }
 
 @media screen and (min-width: 768px) {
@@ -618,6 +724,17 @@
     border-bottom: 0;
     border-radius: var(--docs-page-radius) var(--docs-page-radius) 0 0;
   }
+
+  /* The last page ends where the text column ends, which draws its own outline and
+     corners: the last footer adds none, or the page bottom shows a second edge. */
+  .docs-workspace
+    .rm-with-pagination
+    .rm-pages-wrapper
+    > .rm-page-break:last-child
+    .rm-page-footer {
+    border-bottom: 0;
+    border-radius: 0;
+  }
 }
 
 /* Paper: None — no sheet at all; text floats on the desk. */
@@ -639,4 +756,67 @@
 /* Free-text status (loading, errors): neutral dot, not "saved" green. */
 .docs-workspace__doc-status[data-doc-status-kind="message"] {
   --docs-status-dot: color-mix(in oklch, var(--workspace-foreground) 40%, transparent);
+}
+
+/*
+ * The faces of this document (its own choice, else the Docs setting), set on the editor
+ * wrapper from `data-heading-font` / `data-body-font`. The serif ships one weight, so
+ * serif headings stay at 400 rather than being drawn heavier.
+ */
+.docs-workspace__editor {
+  --text-editor-prose-body-font: var(--font-we-got-sans);
+  --text-editor-prose-heading-font: var(--font-we-got-sans);
+}
+
+.docs-workspace__editor[data-body-font="we-got-sans"] {
+  --text-editor-prose-body-font: var(--font-we-got-headline);
+}
+
+.docs-workspace__editor[data-heading-font="we-got-sans"] {
+  --text-editor-prose-heading-font: var(--font-we-got-headline);
+}
+
+/*
+ * The faces differ in x-height, so one size looks bigger in one face than in another.
+ * `font-size-adjust` evens that out: the brand sans (x-height 0.505) and the serif (0.51) are
+ * scaled up to the x-height of the UI sans (0.536), which stays as it is. That is 6% and 5%.
+ * Code keeps its own size.
+ */
+.docs-workspace__editor:is([data-body-font="we-got-sans"], [data-body-font="we-got-serif"]) {
+  --text-editor-prose-body-adjust: 0.536;
+}
+
+.docs-workspace__editor:is([data-heading-font="we-got-sans"], [data-heading-font="we-got-serif"]) {
+  --text-editor-prose-heading-adjust: 0.536;
+}
+
+.docs-workspace__editor .text-editor-prose :is(code, pre) {
+  font-size-adjust: none;
+}
+
+.docs-workspace__editor[data-body-font="we-got-serif"] {
+  --text-editor-prose-body-font: var(--font-serif);
+}
+
+.docs-workspace__editor[data-heading-font="we-got-serif"] {
+  --text-editor-prose-heading-font: var(--font-serif);
+}
+
+.docs-workspace__editor[data-heading-font="we-got-serif"]
+  .text-editor-prose
+  :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 400;
+}
+
+/* Body line height: compact, comfortable, relaxed. */
+.docs-workspace__editor[data-body-leading="compact"] {
+  --text-editor-prose-line-height: 1.45;
+}
+
+.docs-workspace__editor[data-body-leading="comfortable"] {
+  --text-editor-prose-line-height: 1.6;
+}
+
+.docs-workspace__editor[data-body-leading="relaxed"] {
+  --text-editor-prose-line-height: 1.8;
 }

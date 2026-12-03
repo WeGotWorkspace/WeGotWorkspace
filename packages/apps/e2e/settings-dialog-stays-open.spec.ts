@@ -26,7 +26,7 @@ test("a dialog opened as soon as Settings shows is still open afterwards", async
   });
   const page = await context.newPage();
   await page.goto("/login");
-  await page.getByLabel("Username", { exact: true }).fill(TEAMMATE);
+  await page.getByLabel("Username or email", { exact: true }).fill(TEAMMATE);
   await page.getByLabel("Password", { exact: true }).fill(passwordFor(TEAMMATE));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/login/);

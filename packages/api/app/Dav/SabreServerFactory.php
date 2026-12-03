@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Dav;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use App\Dav\Auth\SabrePdoBasicAndCookieAuth;
 use App\Dav\Server\AppAddressBookRoot;
 use App\Dav\Server\AppCalDAVPrincipalCollection;
 use App\Dav\Server\AppCalendarRoot;
 use App\Dav\Server\AppFilesRootCollection;
+use App\Dav\Server\AppPasswordScopePlugin;
 use App\Dav\Server\AppUserFilesHomeCollection;
 use App\Dav\Server\CalDavDeliveryRecipients;
 use App\Dav\Server\CalendarImipDeliveryPlugin;
@@ -72,6 +74,8 @@ final class SabreServerFactory
             'digestColumn' => 'digest',
         ]);
         $authBackend->setRealm((string) ($cfg[WgwSettings::AUTH_REALM] ?? 'SabreDAV'));
+        $scopeHolder = new RequestAppPasswordScope;
+        $authBackend->setScopeHolder($scopeHolder);
 
         $authPlugin = new DAV\Auth\Plugin($authBackend);
 
@@ -90,11 +94,11 @@ final class SabreServerFactory
             // Collections whose kind is davHidden() are API-only: hidden from
             // home-set enumeration and from direct DAV access.
             $caldavBackend = new WgwCalendarBackend($pdo);
-            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin);
+            $nodes[] = new AppCalendarRoot($principalBackend, $caldavBackend, $authPlugin, scope: $scopeHolder);
         }
         if ($card) {
             $carddavBackend = new WgwCardBackend($pdo);
-            $nodes[] = new AppAddressBookRoot($principalBackend, $carddavBackend, $authPlugin);
+            $nodes[] = new AppAddressBookRoot($principalBackend, $carddavBackend, $authPlugin, scope: $scopeHolder);
         }
         if ($files) {
             $nodes[] = new AppFilesRootCollection([
@@ -114,6 +118,7 @@ final class SabreServerFactory
         $server->setLogger(new NullLogger);
 
         $server->addPlugin($authPlugin);
+        $server->addPlugin(new AppPasswordScopePlugin($authPlugin, $scopeHolder));
         $server->addPlugin(app(WebdavWriteGuardPlugin::class));
         $server->addPlugin(app(ProjectCollectionPropPatchPlugin::class));
         $server->addPlugin(app(DocYjsStateDavPlugin::class));

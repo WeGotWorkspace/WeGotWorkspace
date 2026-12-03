@@ -1,0 +1,26 @@
+@import "../../../styles.css" reference;
+
+/* A zero-size host over the paper; the dots and the fade sit absolutely inside it. */
+.sheets-comment-dots {
+  @apply pointer-events-none absolute inset-0 z-10;
+}
+
+/* The sheet fades out toward the right edge when it runs on past it, under the dots: the
+   fade is as wide as a few dots side by side. */
+.sheets-comment-dots__fade {
+  @apply pointer-events-none absolute w-40 -translate-x-full;
+  background: linear-gradient(to right, transparent, var(--sheets-surface, var(--sx-bg)));
+}
+
+/* No margin to spare on a small screen: no dots and no fade. */
+@media (max-width: 767px) {
+  .sheets-comment-dots {
+    display: none;
+  }
+}
+
+@media print {
+  .sheets-comment-dots {
+    display: none;
+  }
+}

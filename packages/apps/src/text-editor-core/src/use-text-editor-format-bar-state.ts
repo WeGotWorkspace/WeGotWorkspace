@@ -17,6 +17,8 @@ export type TextEditorFormatBarState = {
   canUndo: boolean;
   canRedo: boolean;
   currentHref: string;
+  /** The block's alignment when it is not the default (left); undefined otherwise. */
+  textAlign: "center" | "right" | "justify" | undefined;
 };
 
 function readFormatBarState(editor: Editor): TextEditorFormatBarState {
@@ -37,6 +39,9 @@ function readFormatBarState(editor: Editor): TextEditorFormatBarState {
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
     currentHref: (editor.getAttributes("link") as { href?: string }).href ?? "",
+    textAlign: (["center", "right", "justify"] as const).find((align) =>
+      editor.isActive({ textAlign: align }),
+    ),
   };
 }
 

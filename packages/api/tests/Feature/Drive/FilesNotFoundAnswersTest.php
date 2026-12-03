@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Drive;
 
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\DriveTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -57,7 +58,7 @@ final class FilesNotFoundAnswersTest extends WgwDatabaseTestCase
     public function test_a_file_by_node_id_out_of_reach_answers_like_an_unknown_id(): void
     {
         $this->seedPrivateFile('carol', 'private.md', 'carol secret');
-        $node = app(FileNodeIndexService::class)->recordCreate('users/carol/private.md');
+        $node = app(FileNodeIndexService::class)->recordCreate('users/carol/private.md', null, null, WriteKind::Discovered);
         $this->assertNotNull($node);
         $bob = $this->userBearerToken();
 

@@ -35,6 +35,9 @@ use App\Services\Teams\TeamColleagues;
 use App\Services\Teams\TeamMembershipReader;
 use App\Services\Teams\TeamRoles;
 use App\Services\Threads\ThreadSubjectRegistry;
+use App\Services\Versions\VersionLocks;
+use App\Services\Versions\VersionMaintenance;
+use App\Services\Versions\VersionRecorder;
 use App\Storage\StoragePaths;
 use App\Storage\WgwStorage;
 use App\Support\Timing\RequestTimings;
@@ -63,6 +66,18 @@ final class WgwServiceProvider extends ServiceProvider
         // One marker batch per request: every index write in it shares the pending root set.
         $this->app->scoped(FileNodeRootMarkers::class);
 
+        // Version history (Epic #2399): the held lock set and replacements waiting for adoption
+        // belong to one request or job. The deferred step runs after the response, once per document.
+        $this->app->scoped(VersionLocks::class, static function ($app): VersionLocks {
+            $locks = new VersionLocks;
+            $locks->onScopeExit(static function (string $documentId) use ($app): void {
+                defer(static fn () => $app->make(VersionMaintenance::class)->run($documentId), 'file-versions:'.$documentId, always: true);
+            });
+
+            return $locks;
+        });
+        $this->app->scoped(VersionRecorder::class);
+
         // Group memberships and account status of share owners, cached for one request. Laravel only flushes scoped
         // instances in Octane and queue workers, and route-cached controllers keep the instance
         // they were built with, so the cache is also cleared in place whenever a request starts.
@@ -75,6 +90,9 @@ final class WgwServiceProvider extends ServiceProvider
             }
             if ($app->resolved(AdminRoleResolver::class)) {
                 $app->make(AdminRoleResolver::class)->forget();
+            }
+            if ($app->resolved(VersionRecorder::class)) {
+                $app->make(VersionRecorder::class)->forgetHeldReplacements();
             }
         });
 

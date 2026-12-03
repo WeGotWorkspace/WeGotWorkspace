@@ -7,13 +7,17 @@ namespace Tests\Feature\Ownership;
 use App\Models\DriveFolderDownloadTicket;
 use App\Models\DriveShare;
 use App\Models\DriveShareGrant;
+use App\Models\FileVersion;
 use App\Models\JmapBlob;
 use App\Models\JmapBlobAssembly;
 use App\Models\JmapDownloadTicket;
 use App\Models\User;
 use App\Services\Auth\JwtTokenService;
 use App\Services\Auth\RefreshTokenRepository;
+use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Versions\WriteActor;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
@@ -146,6 +150,20 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         'POST /files/download-tickets',
         'POST /jmap/download-tickets/{accountId}',
         'POST /jmap/folder-download-tickets/{accountId}',
+        ...self::VERSION_OPS,
+    ];
+
+    /**
+     * Version history (Epic #2399): edit access and a signed-in principal.
+     * Viewers, commenters and everyone else get 404, never 403.
+     */
+    private const VERSION_OPS = [
+        'GET /files/versions',
+        'POST /files/versions',
+        'POST /files/versions/checkpoints',
+        'PATCH /files/versions/{versionId}',
+        'GET /files/versions/{versionId}/content',
+        'POST /files/versions/{versionId}/restore',
     ];
 
     private const TICKET_OPS = ['POST /files/download-tickets', 'POST /jmap/download-tickets/{accountId}'];
@@ -198,6 +216,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     $cases[] = OwnershipCase::of($op, $actor, $scope, self::readOutcome($level));
                 }
                 $cases[] = OwnershipCase::of('PUT /files/collaboration', $actor, $scope, self::writeOutcome($level, 'edit'));
+                foreach (self::VERSION_OPS as $op) {
+                    $cases[] = OwnershipCase::of($op, $actor, $scope, self::historyOutcome($level));
+                }
                 foreach (self::SET_VARIANTS as $variant) {
                     // For an invisible node, update and destroy share one lookup; other-user keeps both.
                     if ($invisible && ($variant === 'content' || ($variant === 'rename' && $scope !== Scope::OtherUser))) {
@@ -299,6 +320,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
                     ->variant($setVariant.' '.$variant);
             }
             $cases[] = OwnershipCase::of('POST /files/shares', $member, $scope, Outcome::Forbidden)->variant($variant);
+            foreach (['GET /files/versions', 'GET /files/versions/{versionId}/content'] as $op) {
+                $cases[] = OwnershipCase::of($op, $member, $scope, self::historyOutcome($level))->variant($variant);
+            }
         }
 
         // The drive roots list every home and group drive, like the share
@@ -494,6 +518,12 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
         return self::RANK[$level] >= self::RANK[$required] ? Outcome::Allowed : Outcome::Forbidden;
     }
 
+    /** History needs edit rights: a level below edit is not found, not forbidden. */
+    private static function historyOutcome(?string $level): Outcome
+    {
+        return $level !== null && self::RANK[$level] >= self::RANK['edit'] ? Outcome::Allowed : Outcome::NotFound;
+    }
+
     private static function shareManagementOutcome(Scope $scope): Outcome
     {
         if (self::isOwn($scope)) {
@@ -574,6 +604,9 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             'JMAP FileNode/get' => $this->runNodeGet($case, $target),
             'JMAP FileNode/query' => $this->runNodeQuery($case, $target),
             'JMAP FileNode/set' => $this->runNodeSet($case, $target),
+            'GET /files/versions', 'POST /files/versions', 'POST /files/versions/checkpoints',
+            'PATCH /files/versions/{versionId}', 'GET /files/versions/{versionId}/content',
+            'POST /files/versions/{versionId}/restore' => $this->runVersions($case, $target),
             default => throw new LogicException('No runner for '.$case->operation),
         };
     }
@@ -960,6 +993,7 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             '{accountId}' => OwnershipPrincipals::MEMBER,
             '{blobId}' => 'jb-0000',
             '{name}' => 'file.txt',
+            '{versionId}' => str_repeat('0', 26),
         ]);
         $query = match ($route) {
             '/files' => '?search=doc',
@@ -1244,6 +1278,74 @@ final class DriveOwnershipTest extends WgwDatabaseTestCase implements OwnershipS
             $case->key(),
         );
         $this->assertTargetHidden($response, $target, $case);
+        $this->assertRestOutcome($response, $case);
+    }
+
+    /**
+     * Version history: the owner's document gets a sealed genesis (the seeded
+     * body) and an open head, recorded as the owner. A denied call leaves the
+     * history and the file as they were, and shows neither.
+     *
+     * @param  array<string, mixed>  $target
+     */
+    private function runVersions(OwnershipCase $case, array $target): void
+    {
+        $key = ltrim((string) $target['doc'], '/');
+        $next = "# next by the owner\n";
+        $index = app(FileNodeIndexService::class);
+        $node = $index->liveByKey($key) ?? $index->recordCreate($key, null, null, WriteKind::Discovered);
+        $this->assertNotNull($node, $case->key());
+        $owner = new WriteActor((string) $target['owner']);
+        $index->recordBeforeVersionedWrite($key, $owner, WriteKind::Outside);
+        app(WgwStorage::class)->files()->put($key, $next);
+        $index->recordContentWrite($key, hash('sha256', $next), $owner, WriteKind::Outside, $next);
+        $nodeId = (string) $node->node_id;
+        $sealed = FileVersion::query()->where('document_id', $nodeId)->whereNotNull('seq')->firstOrFail();
+        $head = FileVersion::query()->where('document_id', $nodeId)->where('kind', FileVersion::KIND_OPEN)->firstOrFail();
+        $sealedId = (string) $sealed->version_id;
+
+        [$method, $uri, $body] = match ($case->operation) {
+            'GET /files/versions' => ['GET', '/files/versions?nodeId='.$nodeId, []],
+            'POST /files/versions' => ['POST', '/files/versions', ['nodeId' => $nodeId, 'name' => 'Named by actor']],
+            'POST /files/versions/checkpoints' => ['POST', '/files/versions/checkpoints', [
+                'nodeId' => $nodeId,
+                'baseVersionId' => (string) $head->version_id,
+                'baseSha256' => hash('sha256', $next),
+                'checkpoints' => [[
+                    'checkpointId' => '01JDV0A0000000000000000077',
+                    'clientTime' => now()->toIso8601ZuluString(),
+                    'sha256' => hash('sha256', $next."offline\n"),
+                    'script' => ['v' => 1, 'ops' => [['k', 1], ['i', ["offline\n"]]]],
+                ]],
+            ]],
+            'PATCH /files/versions/{versionId}' => ['PATCH', '/files/versions/'.$sealedId, ['name' => 'Renamed by actor']],
+            'GET /files/versions/{versionId}/content' => ['GET', '/files/versions/'.$sealedId.'/content', []],
+            'POST /files/versions/{versionId}/restore' => ['POST', '/files/versions/'.$sealedId.'/restore', []],
+            default => throw new LogicException('No runner for '.$case->operation),
+        };
+        $send = fn (): TestResponse => $this->requestAs($case->actor, $method, $uri, $body);
+
+        if ($case->outcome === Outcome::Allowed) {
+            $response = $send();
+            $this->assertRestOutcome($response, $case);
+            match ($case->operation) {
+                'GET /files/versions' => $this->assertContains($sealedId, array_column((array) $response->json('data.versions'), 'versionId'), $case->key()),
+                'GET /files/versions/{versionId}/content' => $this->assertSame($target['body'], $this->bodyOf($response), $case->key()),
+                'POST /files/versions/{versionId}/restore' => $this->assertSame($target['body'], app(WgwStorage::class)->files()->get($key), $case->key()),
+                default => null,
+            };
+
+            return;
+        }
+        $history = fn (): array => FileVersion::query()->where('document_id', $nodeId)->orderBy('id')
+            ->get(['version_id', 'seq', 'kind', 'name', 'label', 'content_sha256'])->toArray();
+        $response = $this->assertUnchanged(
+            fn (): array => [$history(), app(WgwStorage::class)->files()->get($key)],
+            $send,
+            $case->key(),
+        );
+        $this->assertTargetHidden($response, $target, $case);
+        $this->assertStringNotContainsString('next by the owner', $this->bodyOf($response), $case->key());
         $this->assertRestOutcome($response, $case);
     }
 

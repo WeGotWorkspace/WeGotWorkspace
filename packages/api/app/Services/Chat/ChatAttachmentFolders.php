@@ -10,6 +10,7 @@ use App\Models\JmapFileNode;
 use App\Services\Drive\ChatAttachmentPaths;
 use App\Services\Drive\DocAttachmentPaths;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
+use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
 use Illuminate\Support\Facades\Log;
 use Sabre\DAV\Sharing\Plugin as SharingPlugin;
@@ -65,7 +66,7 @@ final class ChatAttachmentFolders
                 $disk->makeDirectory($key);
             }
             if ($this->index->liveByKey($key) === null) {
-                $this->index->recordCreate($key);
+                $this->index->recordCreate($key, null, null, WriteKind::Create);
             }
         }
         $folder = $this->index->liveByKey($folderKey);
@@ -184,7 +185,7 @@ final class ChatAttachmentFolders
                 $disk->makeDirectory($toRoot);
             }
             if ($this->index->liveByKey($toRoot) === null) {
-                $this->index->recordCreate($toRoot);
+                $this->index->recordCreate($toRoot, null, null, WriteKind::Create);
             }
             if (! $disk->move($from, $to)) {
                 throw new \RuntimeException('Could not move the chat attachments folder.');

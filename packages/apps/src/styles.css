@@ -115,6 +115,20 @@
   backdrop-filter: blur(8px);
 }
 
+/*
+ * The format bar on top of the page, as Docs and Sheets both show it: the floating pill's
+ * size and rhythm, but bare (no frost, wash, shadow or line), centred, one gap under the header.
+ */
+@utility format-bar-top {
+  @apply floating-toolbar;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+}
+
 /* Hairline between toolbar groups. */
 @utility floating-toolbar-separator {
   @apply shrink-0 self-center;
@@ -436,11 +450,11 @@
 :where(:root[data-theme="dark"], :root[data-theme="dark"] *) {
   /* Dark paper: `--scheme-*` come from `foundations/scheme-colors.json` (generated CSS). */
   /* Track-change chips (editor marks + review-card previews). */
-  --track-ins-fg: oklch(0.9 0.09 155);
-  --track-ins-bg: oklch(0.72 0.19 150 / 0.16);
-  --track-ins-edge: oklch(0.72 0.19 150 / 0.55);
-  --track-del-fg: oklch(0.8 0.1 15);
-  --track-del-bg: oklch(0.65 0.2 20 / 0.14);
+  --track-ins-fg: oklch(0.88 0.18 152);
+  --track-ins-bg: oklch(0.74 0.22 150 / 0.12);
+  --track-ins-edge: oklch(0.78 0.22 150 / 0.7);
+  --track-del-fg: oklch(0.77 0.19 20);
+  --track-del-bg: oklch(0.66 0.24 22 / 0.1);
   /* Brand-blue selection: flat wash plus a hairline that follows the radius. */
   --scheme-selection: var(--color-we-got-blue);
   --scheme-selection-strength: 18%;

@@ -36,6 +36,7 @@ import {
 } from "@/lib/collab/docs-collab-utils";
 import { askAboutRefusedSave } from "./docs-collab-external-write-refusal";
 import { PENDING_SERVER_SAVE_KEY } from "@/lib/collab/pending-server-save-key";
+import { markOfflineCollabEdit, noteCollabEditorTextReady } from "./docs-collab-offline-versions";
 
 type UseDocsCollabSaveOptions = {
   refs: DocsCollabSessionRefs;
@@ -222,11 +223,12 @@ export function useDocsCollabSave({
   const registerMarkdownGetter = useCallback(
     (getMarkdown: () => string) => {
       refs.getMarkdownRef.current = getMarkdown;
+      noteCollabEditorTextReady(room, urls, refs);
       flushPendingSaveIfReady();
       // A title edit can land before the editor binds its markdown getter.
       if (refs.localDirtySinceLastSaveRef.current) scheduleSave();
     },
-    [flushPendingSaveIfReady, refs, scheduleSave],
+    [flushPendingSaveIfReady, refs, room, scheduleSave, urls],
   );
 
   const saveNow = useCallback(async () => {
@@ -244,12 +246,11 @@ export function useDocsCollabSave({
       if (!changed && !refs.localDirtySinceLastSaveRef.current) return;
       refs.lastKnownMarkdownRef.current = nextMarkdown;
       refs.localDirtySinceLastSaveRef.current = true;
-      if (!getConnectivitySnapshot()) {
-        void markPendingWhenUnsaved();
-      }
+      if (!getConnectivitySnapshot())
+        markOfflineCollabEdit(room, urls, refs, markPendingWhenUnsaved);
       scheduleSave();
     },
-    [markPendingWhenUnsaved, refs, scheduleSave],
+    [markPendingWhenUnsaved, refs, room, scheduleSave, urls],
   );
 
   return {

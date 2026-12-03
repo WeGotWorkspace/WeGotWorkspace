@@ -1,7 +1,4 @@
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
   BetweenHorizontalStart,
   Bold,
   CalendarDays,
@@ -20,6 +17,7 @@ import { Button } from "@/button/src/button";
 import { forwardRef, useState, type ReactNode } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
+import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
 import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
@@ -203,34 +201,6 @@ export function SheetsFormatBar({
 
   // The trigger shows the alignment the cell has now, its type default included.
   const align = state.style.align;
-  const AlignIcon =
-    (align ?? (numeric ? "right" : "left")) === "right"
-      ? AlignRight
-      : (align ?? "left") === "center"
-        ? AlignCenter
-        : AlignLeft;
-  const alignItems: DropdownMenuEntry[] = [
-    {
-      id: "auto",
-      label: labels.alignAuto,
-      checked: align === undefined,
-      onClick: () => commands.setAlign(undefined),
-    },
-    { type: "separator", id: "align-sep" },
-    ...(
-      [
-        ["left", labels.alignLeft, AlignLeft],
-        ["center", labels.alignCenter, AlignCenter],
-        ["right", labels.alignRight, AlignRight],
-      ] as const
-    ).map(([value, label, Icon]) => ({
-      id: value,
-      label,
-      icon: <Icon aria-hidden />,
-      checked: align === value,
-      onClick: () => commands.setAlign(value),
-    })),
-  ];
 
   const insertItems: DropdownMenuEntry[] = [
     { id: "row-above", label: labels.insertRowAbove, onClick: () => commands.insertRows("above") },
@@ -265,22 +235,14 @@ export function SheetsFormatBar({
 
   if (readOnly) {
     return comment ? (
-      <FormatBar
-        label={labels.formatBar}
-        size={SIZE}
-        className="sheets-format-bar format-bar--band format-bar--flat"
-      >
+      <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
         {comment}
       </FormatBar>
     ) : null;
   }
 
   return (
-    <FormatBar
-      label={labels.formatBar}
-      size={SIZE}
-      className="sheets-format-bar format-bar--band format-bar--flat"
-    >
+    <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
       <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
       {formatItems ? (
         <DropdownMenu
@@ -363,16 +325,19 @@ export function SheetsFormatBar({
         onClick={() => commands.toggleStyle("border")}
       />
       <FormatBarSeparator />
-      <DropdownMenu
-        trigger={
-          <FormatBarMenuButton
-            size={SIZE}
-            label={labels.align}
-            icon={<AlignIcon aria-hidden />}
-            active={align !== undefined}
-          />
-        }
-        items={alignItems}
+      <FormatBarAlignMenu
+        size={SIZE}
+        value={align}
+        fallback={numeric ? "right" : "left"}
+        auto
+        labels={{
+          menu: labels.align,
+          auto: labels.alignAuto,
+          left: labels.alignLeft,
+          center: labels.alignCenter,
+          right: labels.alignRight,
+        }}
+        onChange={commands.setAlign}
       />
       <FormatBarSeparator />
       <DropdownMenu

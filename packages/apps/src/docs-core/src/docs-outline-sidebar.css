@@ -1,34 +1,146 @@
 @import "../../styles.css" reference;
 
-/* Tree outline (no numbers). Depth indents; top rows show a fold chevron or a dot. */
-.docs-outline-sidebar__chevron {
-  @apply block size-4 shrink-0;
+/*
+ * The outline: a tree with guide lines per level, quieter ink the deeper a heading sits, and
+ * one lit marker that slides to the heading you are reading (it follows the scroll).
+ * Rows are the shared menu rows; this file only sets how they line up.
+ */
+.docs-outline-sidebar__tree {
+  --outline-indent: 1.25rem;
+  --outline-guide: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  --outline-marker-y: 0px;
+  --outline-marker-h: 0px;
+  --outline-marker-on: 0;
+  margin-block-start: 0.75rem;
 }
 
-.docs-outline-sidebar__dot {
-  @apply block size-1.5 shrink-0 rounded-full;
-  margin-inline: 0.3125rem;
-  background-color: currentColor;
-  opacity: 0.6;
+/* Rows touch, so a guide line runs unbroken down a group (the list's row gap goes). */
+.docs-outline-sidebar__tree .sidebar-section__list {
+  @apply relative;
+  isolation: isolate;
+  row-gap: 0;
+  --tw-space-y-reverse: 0;
 }
 
-.sidebar-section .menu-item--selected .docs-outline-sidebar__dot {
-  background-color: var(--docs-outline-dot-active, currentColor);
-  opacity: 1;
-  box-shadow: 0 0 0 3px
-    color-mix(in oklch, var(--docs-outline-dot-active, currentColor) 22%, transparent);
+.docs-outline-sidebar__tree .sidebar-section__list > li {
+  margin-block: 0 !important;
 }
 
-.docs-outline-sidebar__item--depth-1 {
-  padding-inline-start: calc(var(--app-sidebar-item-padding-x) + 1rem + 0.5rem) !important;
+/* The marker: a wash and a bar on the leading edge, behind the row text. */
+.docs-outline-sidebar__tree .sidebar-section__list::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 0;
+  height: var(--outline-marker-h);
+  transform: translateY(var(--outline-marker-y));
+  opacity: var(--outline-marker-on);
+  border-radius: 0.375rem;
+  background-color: var(
+    --sidebar-item-selected-background,
+    var(--workspace-selected-background, color-mix(in oklab, currentColor 8%, transparent))
+  );
+  pointer-events: none;
 }
 
-.docs-outline-sidebar__item--depth-2 {
-  padding-inline-start: calc(var(--app-sidebar-item-padding-x) + 2rem + 0.5rem) !important;
+/* The bar is the rail's current-app pill: ink, 3px, round on the free side, in the panel's gutter. */
+.docs-outline-sidebar__tree .sidebar-section__list::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: var(--outline-bar-offset, -1rem);
+  top: 0;
+  z-index: 0;
+  width: 3px;
+  border-radius: 999px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  height: calc(var(--outline-marker-h) - 1.25rem);
+  transform: translateY(calc(var(--outline-marker-y) + 0.625rem));
+  opacity: var(--outline-marker-on);
+  background-color: var(--workspace-foreground);
+  pointer-events: none;
 }
 
-.docs-outline-sidebar__item--depth-3 {
-  padding-inline-start: calc(var(--app-sidebar-item-padding-x) + 3rem + 0.5rem) !important;
+.docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before,
+.docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::after {
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::before,
+  .docs-outline-sidebar__tree[data-measured="true"] .sidebar-section__list::after {
+    transition: none;
+  }
+}
+
+/* Rows sit above the marker; the lit row's own selected fill gives way to it. */
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item {
+  position: relative;
+  z-index: 1;
+  border-radius: 0.375rem;
+  background-repeat: no-repeat;
+  background-size: 1px 100%;
+}
+
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item.menu-item--surface-selected {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  outline: 0;
+}
+
+/* Top headings in full ink and a touch heavier; each level down is quieter. */
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item--depth-0 {
+  font-weight: 500;
+}
+
+.docs-outline-sidebar__tree
+  .menu-item.docs-outline-sidebar__item--depth-1:not(.menu-item--selected) {
+  color: color-mix(in oklab, var(--workspace-foreground) 74%, transparent);
+}
+
+.docs-outline-sidebar__tree
+  .menu-item:is(.docs-outline-sidebar__item--depth-2, .docs-outline-sidebar__item--depth-3):not(
+    .menu-item--selected
+  ) {
+  color: color-mix(in oklab, var(--workspace-foreground) 56%, transparent);
+}
+
+/* Guide lines: one per ancestor level, under the parent's text start. */
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item--depth-1 {
+  padding-inline-start: calc(var(--app-sidebar-item-padding-x) + var(--outline-indent)) !important;
+  background-image: linear-gradient(var(--outline-guide), var(--outline-guide));
+  background-position: calc(var(--app-sidebar-item-padding-x) + 0.375rem) 0;
+}
+
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item--depth-2 {
+  padding-inline-start: calc(
+    var(--app-sidebar-item-padding-x) + 2 * var(--outline-indent)
+  ) !important;
+  background-image:
+    linear-gradient(var(--outline-guide), var(--outline-guide)),
+    linear-gradient(var(--outline-guide), var(--outline-guide));
+  background-position:
+    calc(var(--app-sidebar-item-padding-x) + 0.375rem) 0,
+    calc(var(--app-sidebar-item-padding-x) + var(--outline-indent) + 0.375rem) 0;
+}
+
+.docs-outline-sidebar__tree .menu-item.docs-outline-sidebar__item--depth-3 {
+  padding-inline-start: calc(
+    var(--app-sidebar-item-padding-x) + 3 * var(--outline-indent)
+  ) !important;
+  background-image:
+    linear-gradient(var(--outline-guide), var(--outline-guide)),
+    linear-gradient(var(--outline-guide), var(--outline-guide)),
+    linear-gradient(var(--outline-guide), var(--outline-guide));
+  background-position:
+    calc(var(--app-sidebar-item-padding-x) + 0.375rem) 0,
+    calc(var(--app-sidebar-item-padding-x) + var(--outline-indent) + 0.375rem) 0,
+    calc(var(--app-sidebar-item-padding-x) + 2 * var(--outline-indent) + 0.375rem) 0;
 }
 
 /* Back to documents: a plain row in full ink, no resting fill (hover is the menu row's). */

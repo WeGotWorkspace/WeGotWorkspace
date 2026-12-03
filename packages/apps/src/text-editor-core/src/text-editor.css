@@ -9,11 +9,19 @@
    * Heading sizes are unitless multipliers of this token (Docs + Notes).
    */
   --text-editor-prose-font-size: clamp(15px, 0.875rem + 0.35vw, 16px);
-  --text-editor-prose-line-height: 1.7;
+  --text-editor-prose-line-height: 1.6;
+  /* The reading rhythm (Docs and Notes); a dense host (chat) overrides these. */
+  --text-editor-prose-block-gap: 1em;
+  --text-editor-prose-list-gap: 0.4em;
+  --text-editor-prose-body-ink: color-mix(in oklab, var(--foreground) 84%, transparent);
+  --text-editor-prose-heading-ink: var(--foreground);
   /* Unitless multipliers × `--text-editor-prose-font-size` for heading scale. */
   --text-editor-prose-heading-h1-size: 2.1;
   --text-editor-prose-heading-h2-size: 1.6;
   --text-editor-prose-heading-h3-size: 1.25;
+  --text-editor-prose-heading-h4-size: 1.1;
+  --text-editor-prose-heading-h5-size: 1;
+  --text-editor-prose-heading-h6-size: 0.875;
   --text-editor-prose-code-size: 0.9;
   --text-editor-prose-pre-size: 0.85;
 }
@@ -27,8 +35,8 @@
   --text-editor-highlight: oklch(0.95 0.15 95);
   --text-editor-comment: oklch(0.9 0.12 80);
   --text-editor-suggestion: oklch(0.85 0.15 145);
-  --text-editor-track-insertion: oklch(0.88 0.12 145);
-  --text-editor-track-deletion: oklch(0.88 0.12 25);
+  --text-editor-track-insertion: oklch(0.85 0.17 148);
+  --text-editor-track-deletion: oklch(0.84 0.15 22);
   --text-editor-track-format: oklch(0.88 0.1 250);
   --text-editor-shadow-sheet:
     0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 4.5%, transparent),
@@ -152,22 +160,6 @@
   display: none;
 }
 
-.text-editor-format-bar__heading-trigger {
-  @apply inline-flex shrink-0 flex-row flex-nowrap items-center justify-start gap-1.5 whitespace-nowrap;
-  padding-inline: 0.625rem;
-}
-
-.text-editor-format-bar__heading-trigger-label {
-  @apply inline-block min-w-[2ch] shrink whitespace-nowrap;
-  line-height: 1;
-}
-
-.text-editor-format-bar__heading-trigger-chevron {
-  @apply block size-3 shrink-0 opacity-60;
-  stroke-width: 2;
-}
-
-.text-editor-format-bar__heading-trigger:disabled,
 .text-editor-format-bar__print-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -206,27 +198,6 @@
 
 .text-editor-format-bar__print-btn:hover {
   background: var(--accent);
-}
-
-.text-editor-format-bar__heading-menu {
-  min-width: 12rem;
-}
-
-.text-editor-format-bar__heading-option {
-  min-height: 2rem;
-  padding-top: 0.375rem;
-  padding-bottom: 0.375rem;
-}
-
-.text-editor-format-bar__heading-option--selected,
-.text-editor-format-bar__heading-option--selected:focus {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.text-editor-format-bar__heading-option-label {
-  display: block;
-  @apply text-sm font-medium leading-tight;
 }
 
 .text-editor-sheet {
@@ -307,10 +278,19 @@
 .text-editor-prose {
   --highlight-amber: oklch(0.94 0.13 86);
   --highlight-amber-active: oklch(0.86 0.17 78);
-  font-family: var(--font-sans);
-  color: var(--foreground);
+  font-family: var(--text-editor-prose-body-font, var(--font-sans));
+  /* Faces differ in x-height: a host that sets another face sets this to even them out. */
+  font-size-adjust: var(--text-editor-prose-body-adjust, none);
+  /* Body text a touch quieter than the headings, so the structure of a document reads at a glance. */
+  color: var(--text-editor-prose-body-ink);
   font-size: var(--text-editor-prose-font-size);
   line-height: var(--text-editor-prose-line-height);
+}
+
+.text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text-editor-prose-heading-ink);
+  font-family: var(--text-editor-prose-heading-font, inherit);
+  font-size-adjust: var(--text-editor-prose-heading-adjust, none);
 }
 
 .text-editor-prose :is(strong, b) {
@@ -327,7 +307,7 @@
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
-  margin: 1.6rem 0 0.8rem;
+  margin: 1.6em 0 0.5em;
   letter-spacing: -0.02em;
 }
 
@@ -337,7 +317,7 @@
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
   font-weight: 600;
-  margin: 1.4rem 0 0.6rem;
+  margin: 1.5em 0 0.45em;
   letter-spacing: -0.015em;
 }
 
@@ -346,22 +326,85 @@
     var(--text-editor-prose-heading-h3-size) *
       var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
   );
-  font-weight: 500;
-  margin: 1.2rem 0 0.5rem;
+  font-weight: 600;
+  margin: 1.4em 0 0.4em;
 }
 
 .text-editor-prose :is(h4, h5, h6) {
-  font-weight: 500;
+  font-size: calc(
+    var(--text-editor-prose-heading-size) *
+      var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size))
+  );
+  font-weight: 600;
+  margin: 1.3em 0 0.35em;
+}
+
+.text-editor-prose h4 {
+  --text-editor-prose-heading-size: var(--text-editor-prose-heading-h4-size);
+}
+
+.text-editor-prose h5 {
+  --text-editor-prose-heading-size: var(--text-editor-prose-heading-h5-size);
+}
+
+/* The smallest heading: a step under the text, in the quieter body ink (as GitHub's). */
+.text-editor-prose h6 {
+  --text-editor-prose-heading-size: var(--text-editor-prose-heading-h6-size);
+  color: var(--text-editor-prose-body-ink);
+}
+
+/* Headings run tighter than the body: the big sizes get the least leading, a wrapped
+   heading reads as one block, not as lines of text. Their margins (above) are in em and
+   far larger than below, as in long-form readers (Medium, Substack): a heading belongs to
+   the text that follows it. */
+.text-editor-prose h1 {
+  line-height: 1.15;
+}
+
+.text-editor-prose h2 {
+  line-height: 1.25;
+}
+
+.text-editor-prose h3 {
+  line-height: 1.3;
+}
+
+.text-editor-prose :is(h4, h5, h6) {
+  line-height: 1.4;
 }
 
 .text-editor-prose p {
-  margin: 0.6rem 0;
+  margin: var(--text-editor-prose-block-gap) 0;
 }
 
+/* A heading's own bottom margin sets the gap to what follows it (else the next block's top
+   margin would win and the heading would drift from its text). */
+.text-editor-prose :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote, pre) {
+  margin-top: 0;
+}
+
+/*
+ * Lists, as in modern editors: markers hang outside the text in a 1.5em indent (each nested
+ * level steps in the same amount), the marker is a quieter tone than the words, and bullets
+ * change shape per level (disc, circle, square). Task lists keep their own layout.
+ */
 .text-editor-prose ul,
 .text-editor-prose ol {
-  padding-left: 1.4rem;
-  margin: 0.6rem 0;
+  padding-left: 1.5em;
+  margin: var(--text-editor-prose-block-gap) 0;
+}
+
+.text-editor-prose :is(ul, ol):not([data-type="taskList"]) > li::marker {
+  color: color-mix(in oklab, currentColor 55%, transparent);
+}
+
+.text-editor-prose ol:not([data-type="taskList"]) > li::marker {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inside a list the items sit closer than paragraphs do. */
+.text-editor-prose li > :is(p, ul, ol) {
+  margin-block: var(--text-editor-prose-list-gap);
 }
 
 .text-editor-prose ul {
@@ -370,6 +413,17 @@
 
 .text-editor-prose ol {
   list-style: decimal;
+}
+
+.text-editor-prose ul:not([data-type="taskList"]) ul:not([data-type="taskList"]) {
+  list-style-type: circle;
+}
+
+.text-editor-prose
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"])
+  ul:not([data-type="taskList"]) {
+  list-style-type: square;
 }
 
 .text-editor-prose blockquote {
@@ -622,7 +676,8 @@
   @apply m-0 flex cursor-pointer select-none items-center justify-center;
   flex: 0 0 var(--checkbox-size, 1.5rem);
   width: var(--checkbox-size, 1.5rem);
-  height: 1.7em;
+  /* One line of the body, so the box centres on the first line whatever the line height. */
+  height: calc(var(--text-editor-prose-line-height) * 1em);
 }
 
 .text-editor-prose ul[data-type="taskList"] li > label input {
@@ -691,22 +746,24 @@
   color: HighlightText;
 }
 
+/* A commented passage: a soft amber wash with an amber line under it, one look across lines. */
 .text-editor-prose .comment-mark {
-  @apply cursor-pointer transition-[background-color] duration-150;
-  background-color: color-mix(in oklab, var(--highlight-amber) 32%, transparent);
+  /* Rounded on top only: a rounded bottom would bend the underline at the ends. */
+  @apply cursor-pointer rounded-t-[0.25em] transition-[background-color] duration-150;
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 12%, transparent);
+  box-shadow: inset 0 -1.5px 0 color-mix(in oklab, var(--highlight-amber-active) 65%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .text-editor-prose .comment-mark:hover {
-  background-color: color-mix(in oklab, var(--highlight-amber) 48%, transparent);
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 20%, transparent);
 }
 
-.text-editor-prose .comment-mark--active {
-  background-color: var(--highlight-amber-active);
-}
-
+.text-editor-prose .comment-mark--active,
 .text-editor-prose .comment-mark--active:hover,
 .text-editor-prose .comment-mark--active:focus-visible {
-  background-color: var(--highlight-amber-active);
+  background-color: color-mix(in oklab, var(--highlight-amber-active) 28%, transparent);
 }
 
 /* Active comment thread: mark highlight only — suppress native ::selection overlay. */
@@ -729,9 +786,22 @@
   @apply transition-[background-color,color,border-color] duration-150;
 }
 
+/* A suggestion is clickable like a comment: pointer, and a stronger wash on hover. */
+.text-editor-prose :is(ins, del)[data-change-id] {
+  @apply cursor-pointer;
+}
+
+.text-editor-prose ins[data-change-id]:hover {
+  background: color-mix(in oklab, var(--text-editor-track-insertion) 45%, transparent);
+}
+
+.text-editor-prose del[data-change-id]:hover {
+  background: color-mix(in oklab, var(--text-editor-track-deletion) 38%, transparent);
+}
+
 .text-editor-prose ins[data-change-id] {
   @apply border-b-2 border-solid no-underline;
-  background: color-mix(in oklab, var(--text-editor-track-insertion) 55%, transparent);
+  background: color-mix(in oklab, var(--text-editor-track-insertion) 30%, transparent);
   border-bottom-color: color-mix(
     in oklab,
     var(--author-color, var(--text-editor-track-insertion)) 80%,
@@ -741,7 +811,7 @@
 
 .text-editor-prose del[data-change-id] {
   @apply line-through;
-  background: color-mix(in oklab, var(--text-editor-track-deletion) 45%, transparent);
+  background: color-mix(in oklab, var(--text-editor-track-deletion) 24%, transparent);
   color: color-mix(in oklab, var(--foreground) 55%, transparent);
   text-decoration-color: color-mix(
     in oklab,
@@ -1443,7 +1513,7 @@
   border-radius: 0.25rem;
   padding-inline: 0.125rem;
   background: var(--track-ins-bg);
-  box-shadow: inset 0 0 0 1px var(--track-ins-edge);
+  box-shadow: none;
   color: var(--track-ins-fg);
 }
 
@@ -1455,11 +1525,19 @@
   text-decoration-color: var(--track-del-fg);
 }
 
+:root[data-theme="dark"] .text-editor-prose ins[data-change-id]:hover {
+  background: oklch(0.74 0.22 150 / 0.2);
+}
+
+:root[data-theme="dark"] .text-editor-prose del[data-change-id]:hover {
+  background: oklch(0.66 0.24 22 / 0.18);
+}
+
 :root[data-theme="dark"] .text-editor-prose span.track-change-mark--active ins[data-change-id] {
-  background: oklch(0.72 0.19 150 / 0.24);
-  box-shadow: inset 0 0 0 1px oklch(0.72 0.19 150 / 0.85);
+  background: oklch(0.74 0.22 150 / 0.24);
+  box-shadow: none;
 }
 
 :root[data-theme="dark"] .text-editor-prose span.track-change-mark--active del[data-change-id] {
-  background: oklch(0.65 0.2 20 / 0.22);
+  background: oklch(0.66 0.24 22 / 0.22);
 }

@@ -10,18 +10,22 @@ import type {
   SettingsAppPasswordCreated,
   SettingsAppPasswordCreateRequest,
   SettingsAppPasswordList,
+  SettingsAppPasswordScopeRequest,
 } from "@wgw/openapi-types/settings-types";
 
 /**
- * Named app passwords for calendar and contacts apps (#2271, #2272). The plaintext
+ * Named app passwords for apps that cannot ask for a code (#2271, #2272). The plaintext
  * comes back once, from create; the list never carries it. Creating one asks for the account
  * password: a wrong one is 403 `current_password_invalid`, too many tries are 429 `throttled`
  * (with `Retry-After`), more than 50 active ones are 422 `app_password_limit`. A bad name is 400.
- * Delete and revoke-all answer 200 `{ ok: true }`.
+ * Delete answers 200 `{ ok: true }`.
  */
 const PATH = "/settings/app-passwords";
 
 export type AppPassword = SettingsAppPassword;
+
+/** The scope a create sends; the response adds `ownerName`. */
+export type AppPasswordCreateScope = SettingsAppPasswordScopeRequest;
 
 export type AppPasswordCreated = SettingsAppPasswordCreated;
 
@@ -30,13 +34,12 @@ export type AppPasswordCreated = SettingsAppPasswordCreated;
  * 403 `mfa_code_invalid`, like replacing recovery codes.
  */
 export type AppPasswordCreateInput =
-  SettingsAppPasswordCreateRequest | { name: string; code: string };
+  SettingsAppPasswordCreateRequest | { name: string; code: string; scope?: AppPasswordCreateScope };
 
 export type AppPasswordOperations = {
   list: () => Promise<AppPassword[]>;
   create: (input: AppPasswordCreateInput) => Promise<AppPasswordCreated>;
   revoke: (id: number) => Promise<void>;
-  revokeAll: () => Promise<void>;
 };
 
 /** Longest name the server stores. */
@@ -102,11 +105,6 @@ export function createWgwAppPasswordOperations(): AppPasswordOperations {
       const res = await wgwFetch(path, { method: "DELETE" });
       // Already gone (another tab, another device) is what the user asked for.
       if (!res.ok && res.status !== 404) throw await settingsRequestFailure(res, "DELETE", path);
-    },
-    revokeAll: async () => {
-      const path = `${PATH}/revocations`;
-      const res = await wgwFetch(path, { method: "POST" });
-      if (!res.ok) throw await settingsRequestFailure(res, "POST", path);
     },
   };
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Dav\Server;
 
+use App\Dav\Auth\RequestAppPasswordScope;
 use App\Services\Admin\AdminConstants;
+use App\Services\Auth\AppPasswordScope;
 use App\Services\Teams\TeamColleagues;
 use Sabre\CalDAV\Backend\BackendInterface;
 use Sabre\CalDAV\CalendarHome;
@@ -27,8 +29,13 @@ final class AppCalendarHome extends CalendarHome
      * @param  array<string, mixed>  $principalInfo
      * @param  string|null  $viewer  the signed-in principal; Team collections show only in their own home
      */
-    public function __construct(BackendInterface $caldavBackend, array $principalInfo, private readonly ?string $viewer = null)
-    {
+    public function __construct(
+        BackendInterface $caldavBackend,
+        array $principalInfo,
+        private readonly ?string $viewer = null,
+        private readonly ?RequestAppPasswordScope $scope = null,
+        private readonly CalendarKinds $kinds = new CalendarKinds,
+    ) {
         parent::__construct($caldavBackend, $principalInfo);
     }
 
@@ -44,14 +51,14 @@ final class AppCalendarHome extends CalendarHome
         if ($parsed !== null) {
             foreach ($this->teamCalendars($parsed['slug']) as $calendar) {
                 if ($calendar->getName() === $name) {
-                    return $calendar;
+                    return $this->visible($calendar);
                 }
             }
 
             throw new NotFound('Node with name \''.$name.'\' could not be found');
         }
 
-        return $this->narrow(parent::getChild($name));
+        return $this->visible($this->narrow(parent::getChild($name)));
     }
 
     /**
@@ -78,7 +85,50 @@ final class AppCalendarHome extends CalendarHome
             }
         }
 
-        return [...$own, ...$team];
+        $all = [...$own, ...$team];
+        if (! $this->limited()) {
+            return $all;
+        }
+        $this->kinds->warm($all);
+
+        return array_values(array_filter($all, $this->inScope(...)));
+    }
+
+    /**
+     * An app password scoped to some apps and an owner (#2511) sees the collections of those apps
+     * and that owner only: event calendars for Calendar, task lists for Tasks, notebooks for Notes,
+     * and the scheduling nodes with Calendar, for the person's own things.
+     */
+    private function limited(): bool
+    {
+        $scope = $this->scope?->get();
+
+        return $scope !== null && ! $scope->isAll();
+    }
+
+    private function inScope(INode $node): bool
+    {
+        $scope = $this->scope?->get();
+        if ($scope === null || $scope->isAll()) {
+            return true;
+        }
+        if (CalendarKinds::isScheduling($node)) {
+            return $scope->has(AppPasswordScope::CALENDAR) && $scope->allowsOwner(null);
+        }
+        $kind = $this->kinds->kindOf($node);
+
+        return $kind !== null
+            && in_array($kind, $scope->calendarKinds(), true)
+            && $scope->allowsOwner(TeamCollectionName::parse($node->getName())['slug'] ?? null);
+    }
+
+    private function visible(INode $node): INode
+    {
+        if ($this->limited() && ! $this->inScope($node)) {
+            throw new NotFound('Node with name \''.$node->getName().'\' could not be found');
+        }
+
+        return $node;
     }
 
     /**

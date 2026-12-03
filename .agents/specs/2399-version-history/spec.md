@@ -233,7 +233,7 @@ Table `wgw_file_version_swaps`: `path_key`, `document_id`, `created_at`. This is
 
 ### Locking
 
-- One lock per document identity: `versions:<documentId>`. Every write path acquires it through the recorder, never directly.
+- One lock per document identity: `versions:<documentId>`. Every path takes it through the shared scoped `VersionLocks::with()` (`packages/api/app/Services/Versions/VersionLocks.php`), never through `Cache::lock` directly. Besides the recorder, the services under `packages/api/app/Services/Versions/` that touch versions outside a content write take it there themselves: `CollabVersionSave`, `VersionCheckpoints`, `VersionHistory`, `VersionMaintenance`, `VersionMoves` (decided 2026-12-02; routing them through the recorder adds nothing). The rules below (reentrancy, lock order, synchronous work only) apply to all of them.
 - **Reentrant within one lock scope.** `Cache::lock` is not reentrant, so the recorder keeps a set of held ids that belongs to the lock scope (`VersionLocks::with($documentIds, fn)`), not to the request.
   - Taking an id the current scope already holds is a no-op.
   - When the outermost `with` returns, it releases the cache locks and removes its ids in a `finally`, so the set is empty again.
@@ -299,7 +299,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - Then the browser saves at once, with `X-Wgw-Restored-From`.
 - **Undo:** one undo step for the restorer.
   - Docs passes `trackedOrigins` including `version-restore` to the Collaboration extension.
-  - Sheets runs the restore under the per-user UndoManager's local origin.
+  - Sheets: the per-user UndoManager tracks `version-restore` next to its local origin, so the restore is one undo step for the restorer and leaves other people's stacks alone.
 - **Epochs (#2446):** the restorer must be on the current epoch. On `409 epoch_changed` it re-reads and recomputes. A restore never runs together with a compaction.
 - **Outside writes (#1349):** `replaceDocumentWithExternalText` uses the same function. The salted rebuild stays only for a stored state that no client can read (`reseedOverUnreadableState`).
 - **No editor open:** the panel uses the server-side restore. There is no undo step; the `before_restore` version is one click away.
@@ -311,7 +311,6 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - They are stored in Dexie table `version_checkpoints`: account, nodeId, baseVersionId, checkpointId (ULID), seq, clientTime, name, restoredFrom, sha256, script (forward, from the previous checkpoint).
 - The base content is stored once per offline run, in `version_checkpoint_bases`. Any checkpoint's content is the base plus its scripts replayed, so there is no full copy per checkpoint.
 
-**Upload order**
 **Base**
 - When the browser goes offline with a file, the base is the `versionId` and `contentSha256` from its last collab GET or PUT response, and the base text in `version_checkpoint_bases` is the stored text of that response: the bytes it read, or the bytes it sent with the PUT. After a `?format=yjs` read the browser has no such bytes and stores its codec's text of the Y.Doc instead. `baseSha256` is always the hash of the browser's own stored base text, so any difference from the server's version (in-place head edits, a codec round trip) ends in `base_changed` and a rebase, never in a stuck upload. Edits merged into the Y.Doc after it (remote or local, not yet saved) are part of the first checkpoint's script, not of the base.
 - If that version was the open head, other peers may still change it in place while this browser is offline. The upload seals it first; its content hash then no longer matches `baseSha256`, and the server returns `base_changed` (see Rebase).

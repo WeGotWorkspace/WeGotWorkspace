@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 
-/** A suggestion card, its mark in the text, the floating layer, or the reaction picker. */
+/** A suggestion card, its mark in the text, the floating layer, the review popover, or the reaction picker. */
 const SUGGESTION_UI_SELECTOR =
-  "[data-change-id], .docs-suggestions-floating-layer, .reaction-picker";
+  "[data-change-id], .docs-suggestions-floating-layer, .docs-collab-review-popover, .reaction-picker";
 
 function isSuggestionUiTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest(SUGGESTION_UI_SELECTOR));

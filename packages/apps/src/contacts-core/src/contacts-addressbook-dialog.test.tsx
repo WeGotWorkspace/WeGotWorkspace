@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -153,5 +153,65 @@ describe("ContactsAddressBookDialog", () => {
     expect(
       screen.getByRole("button", { name: defaultContactsLabels.removeSharedAddressBook }),
     ).toBeTruthy();
+  });
+
+  describe("save state tag", () => {
+    const tag = () => screen.getByRole("status");
+    const shared = (onPatchShareWith: () => Promise<void>) =>
+      renderDialog(
+        <ContactsAddressBookDialog
+          dialog={{
+            bookId: "default",
+            name: "Ada",
+            mayShare: true,
+            isSharee: false,
+            shareWith: {
+              alice: { mayRead: true, mayWrite: false, mayShare: false, mayDelete: false },
+            },
+          }}
+          labels={labels}
+          onClose={vi.fn()}
+          share={{
+            online: true,
+            knownPrincipals: [{ id: "alice", displayName: "Alice", principalType: "user" }],
+            onSearchPrincipals: async () => [],
+            onPatchShareWith,
+          }}
+        />,
+      );
+    const removeAlice = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /remove/i }));
+      fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    };
+
+    it("is quiet until something changes", () => {
+      shared(async () => undefined);
+      expect(tag().className).toContain("autosave-status--faded");
+    });
+
+    it("shows Saved at once for the colour pick, a local preference", async () => {
+      shared(async () => undefined);
+      fireEvent.click(
+        screen.getByRole("button", { name: defaultContactsLabels.addressBookColorLabel }),
+      );
+      fireEvent.click(screen.getAllByRole("radio")[1]!);
+      await waitFor(() => expect(tag().textContent).toBe("Saved"));
+      expect(tag().className).not.toContain("autosave-status--faded");
+    });
+
+    it("shows Saving while a share change runs, then Saved", async () => {
+      let finish: () => void = () => undefined;
+      shared(() => new Promise<void>((resolve) => (finish = resolve)));
+      await removeAlice();
+      await waitFor(() => expect(tag().textContent).toBe("Saving"));
+      finish();
+      await waitFor(() => expect(tag().textContent).toBe("Saved"));
+    });
+
+    it("shows Unsaved when a share change fails", async () => {
+      shared(() => Promise.reject(new Error("no")));
+      await removeAlice();
+      await waitFor(() => expect(tag().textContent).toBe("Unsaved"));
+    });
   });
 });
