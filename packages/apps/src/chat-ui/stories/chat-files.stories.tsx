@@ -104,6 +104,10 @@ export const OpenLinks: Story = {
   ),
 };
 
+const LINKED_ID = `fn-${"a".repeat(32)}`;
+const HIDDEN_ID = `fn-${"b".repeat(32)}`;
+const fileLink = (id: string) => `${globalThis.location?.origin ?? ""}/docs?id=${id}`;
+
 export const PastedFileLink: Story = {
   name: "Pasted file link",
   render: () => (
@@ -111,8 +115,8 @@ export const PastedFileLink: Story = {
       <ChatMessage
         message={{
           ...CHAT_STORY_MESSAGE_PLAIN,
-          body: "Can you check https://example.com/docs?id=fn-1 before Friday?",
-          files: [{ ...FILE_DOC, href: "https://example.com/docs?id=fn-1" }],
+          body: `Can you check ${fileLink(LINKED_ID)} before Friday?`,
+          files: [{ ...FILE_DOC, nodeId: LINKED_ID }],
         }}
         currentUserId={CHAT_STORY_CURRENT_USER_ID}
       />
@@ -120,8 +124,8 @@ export const PastedFileLink: Story = {
         message={{
           ...CHAT_STORY_MESSAGE_PLAIN,
           id: "msg-no-access",
-          body: "Can you check https://example.com/docs?id=fn-9 before Friday?",
-          files: [FILE_GONE],
+          body: `Can you check ${fileLink(HIDDEN_ID)} before Friday?`,
+          files: [{ nodeId: HIDDEN_ID, state: "unavailable" }],
         }}
         currentUserId={CHAT_STORY_CURRENT_USER_ID}
       />

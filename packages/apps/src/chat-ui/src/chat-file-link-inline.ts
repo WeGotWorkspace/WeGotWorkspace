@@ -3,17 +3,16 @@ import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ChatFileRef } from "@/lib/models/chat-types";
-import { normalizeChatPreviewUrl } from "@/chat-ui/src/chat-link-preview-url";
+import { chatFileNodeIdFromUrl } from "@/lib/files/chat-file-links";
 
 type OpenFile = Extract<ChatFileRef, { state: "open" }>;
 type LinkRange = { from: number; to: number; mark: Mark; file: OpenFile };
 
-/** Open files that name a link, keyed by normalized URL. A file the reader cannot open never gets a name here. */
+/** Open files by node id. A file the reader cannot open never gets a name here. */
 function openFileMap(files: readonly ChatFileRef[]): Map<string, OpenFile> {
   const map = new Map<string, OpenFile>();
   for (const file of files) {
-    if (file.state !== "open" || !file.href) continue;
-    map.set(normalizeChatPreviewUrl(file.href), file);
+    if (file.state === "open") map.set(file.nodeId.toLowerCase(), file);
   }
   return map;
 }
@@ -24,7 +23,10 @@ function linkRanges(doc: ProseMirrorNode, map: Map<string, OpenFile>): LinkRange
     if (!node.isText) return;
     const mark = node.marks.find((candidate) => candidate.type.name === "link");
     const href = typeof mark?.attrs.href === "string" ? mark.attrs.href : null;
-    const file = href ? map.get(normalizeChatPreviewUrl(href)) : undefined;
+    // The link names the file by id (`/docs?id=` or `/sheets?id=` on this instance), so the
+    // stored body decides what matches; the server's read only decides the name.
+    const nodeId = href ? chatFileNodeIdFromUrl(href) : null;
+    const file = nodeId ? map.get(nodeId) : undefined;
     if (!mark || !file) return;
     const last = ranges.at(-1);
     if (last && last.to === pos && last.mark.eq(mark)) {
