@@ -33,5 +33,5 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 ## Notes
 
 - Chunk `id` values must match `plan.md` chunk IDs and multitask handoff names.
-- Open decisions Q1–Q9 live in `plan.md`; a chunk does not start its blocked part while its box is open.
+- Decisions Q1–Q9 and Q11 are made (2026-12-03, in `plan.md`); chunks A, B, C, D, E and N are unblocked from the product side. Only Q10, a technical check, is chunk E's first step. F and G still wait for the product lead's local look.
 - On scope change: update the **issue first**, then re-sync spec/plan/tasks and the `Source:` body-hash in spec.md.

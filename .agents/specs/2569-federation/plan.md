@@ -69,21 +69,21 @@ C ──> F ──────────┘
 
 ## Open decisions
 
-For the product lead (Wouter). Each blocks only the chunk it names; chunks with no open box can start. The default in bold is what the spec assumes if the answer is "your call".
+Decided by the product lead on 2026-12-03 (he approved every proposed default for Q1–Q9 and Q11). One technical check stays open.
 
-- [ ] Q1 (chunk B, G): Can the home admin stop outgoing federation? Assumed: yes, **a switch, off by default, plus an optional list of allowed host origins**. Without it, any workspace could send your people a sign-in request. Needed before B ships its settings.
-- [ ] Q2 (chunk D): Can a federated person ever be a Team admin or org admin at the host? Assumed: **no, member only in v1**.
-- [ ] Q3 (chunk E): How long does host access last when the home is unreachable? Assumed: **24 hours of grace since the last successful check, then closed**. Removal or "forget" by the home always acts at once if the notice arrives.
-- [ ] Q4 (chunk G): "I can see which other workspaces I can sign in to": assumed **the workspaces I have signed in to at least once, with Forget**. A workspace where I was invited but never signed in appears only when the host tells the home (an invite notice), which adds a second outbound call and a home-side inbox. Say if the list must show unused invitations in v1.
-- [ ] Q5 (chunk D, later #170): Should a host admin be able to require that people did the second step at the home? Assumed: **not in v1; the host records `amr` only**. Decide together with the "admin requires second step" Goal (#170).
-- [ ] Q6 (chunk D): Can a federated person create app passwords at the host for calendar and contacts apps? Assumed: **yes, after a fresh sign-in at the home, and they stop working when the identity is not active**.
-- [ ] Q7 (chunk C, F): How does an invitation reach the person? Assumed: **the admin copies a link and sends it; no email from the host in v1** (shared hosting may not send mail).
-- [ ] Q8 (chunk A, C): A workspace address is an origin. Workspaces installed under a path prefix are out of v1. Confirm, or name how common those are.
+- [x] Q1 (chunk B, G): decided 2026-12-03. The home admin can stop outgoing federation: **a switch, off by default, plus an optional list of allowed host origins**.
+- [x] Q2 (chunk D): decided 2026-12-03. A federated person is **member only in v1**, never Team admin or org admin.
+- [x] Q3 (chunk E): decided 2026-12-03. When the home is unreachable, access lasts **24 hours since the last successful check, then closes**. Removal or "forget" at the home acts at once if the notice arrives.
+- [x] Q4 (chunk G): decided 2026-12-03. The person's list shows **the workspaces they have signed in to at least once, with Forget**. Unused invitations do not show in v1; an invite notice from host to home is a later step.
+- [x] Q5 (chunk D, later #170): decided 2026-12-03. **Not in v1; the host records `amr` only.** Revisit with the "admin requires second step" Goal (#170).
+- [x] Q6 (chunk D): decided 2026-12-03. Federated people **may create app passwords at the host, after a fresh sign-in at the home; they stop working when the identity is not active**.
+- [x] Q7 (chunk C, F): decided 2026-12-03. **The admin copies an invitation link and sends it; no email from the host in v1.**
+- [x] Q8 (chunk A, C): decided 2026-12-03. A workspace address is an origin; **workspaces under a path prefix are out of v1**.
+- [x] Q9 (chunk G): decided 2026-12-03. The sign-in page asks for the **workspace address**, not the email domain. The invitation link needs no typing.
+- [x] Q11 (chunk N): decided 2026-12-03. **Chunk N starts a Nextcloud instance in Docker** (both apps installed).
 - [ ] Q10 (chunk E, to verify, not a product question): whether admin disable and delete of a user already call `revokeAll`; chunk E checks it first and adds the call if not.
-- [ ] Q11 (chunk N): Is a Nextcloud instance available for the verify (a Docker one is fine; both apps installed)? Assumed: **chunk N starts one in Docker**.
-- [ ] Q9 (chunk G): The address a person types on the sign-in page is the **workspace address**, not their email domain, because the two are often different. Confirm this wording. The invitation link needs no typing.
 
-Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are not blocked. Do not start a chunk's listed part while its box is open.
+No chunk is blocked from the product side. Only Q10 is open, and it is chunk E's first step.
 
 ## Invariants
 
@@ -140,7 +140,7 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **Verify with:** `cd packages/api && composer done-gate`; two local instances, one as home (needs chunk B) and one as host: own browser e2e of invitation, sign-in, second visit, uninvited person refused; cold browser first visit
 - **Parallel with:** none (needs A and C; end-to-end needs B)
 - **UI:** none (the sign-in entry and invitation page are chunk G)
-- **Blocked by open decisions:** Q2, Q5, Q6 only for their own lines; the rest can start
+- **Decisions:** Q2, Q5, Q6 decided 2026-12-03
 
 ### Chunk E: Revocation and lifecycle
 
@@ -151,7 +151,7 @@ Chunks A and B (apart from the Q1 switch), C, and the foundation parts of D are 
 - **Verify with:** `cd packages/api && composer done-gate`; two local instances: delete the person at the home, the host session ends; stop the home, access ends after the grace window (shortened by a test setting, which is test-environment only)
 - **Parallel with:** none (needs D and B)
 - **UI:** none
-- **Blocked by open decisions:** Q3 for the window length
+- **Decisions:** Q3 decided 2026-12-03 (24 hours); Q10 to verify first
 
 ### Chunk F: Host admin UI
 
