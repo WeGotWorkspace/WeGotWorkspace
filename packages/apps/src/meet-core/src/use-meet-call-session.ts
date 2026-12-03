@@ -31,6 +31,25 @@ export type UseMeetCallSessionArgs = {
   callStore?: MeetCallStore;
 };
 
+function localMediaState(room: MeetRoomState) {
+  return room.statusRef.current === "in-call"
+    ? {
+        mic: room.micOnRef.current,
+        camera: room.videoOnRef.current,
+        screen: room.screenOnRef.current,
+      }
+    : null;
+}
+
+function recordDisclosedMedia(
+  room: MeetRoomState,
+  peerId: string,
+  state: Parameters<MeetRoomState["peerDisclosedMediaRef"]["current"]["set"]>[1],
+) {
+  room.peerDisclosedMediaRef.current.set(peerId, state);
+  room.refreshPeersRef.current();
+}
+
 export function useMeetCallSession({
   room,
   rtc,
@@ -143,14 +162,7 @@ export function useMeetCallSession({
     },
     // A newcomer learns our mic and camera on the call data channel, not from
     // one HTTP post per connection (#2542). Join and toggles still post once.
-    mediaState: () =>
-      room.statusRef.current === "in-call"
-        ? {
-            mic: room.micOnRef.current,
-            camera: room.videoOnRef.current,
-            screen: room.screenOnRef.current,
-          }
-        : null,
+    mediaState: () => localMediaState(room),
     onMeetData: (remoteId, raw) => {
       handleMeetDataFrame({
         raw,
@@ -163,10 +175,7 @@ export function useMeetCallSession({
             selfPeerId: room.selfIdRef.current,
             peerNames: room.peerNamesRef.current,
             setChatMessages: room.setChatMessages,
-            onMediaState: (peerId, state) => {
-              room.peerDisclosedMediaRef.current.set(peerId, state);
-              room.refreshPeersRef.current();
-            },
+            onMediaState: (peerId, state) => recordDisclosedMedia(room, peerId, state),
           }),
       });
     },
