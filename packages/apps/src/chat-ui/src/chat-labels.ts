@@ -38,6 +38,7 @@ export const chatUiLabels = {
   fileOpen: (name: string) => `Open ${name}`,
   filesMax: "A message can carry up to 10 images and files.",
   fileNotFound: "That file isn't available.",
+  fileChecking: "Checking file…",
   fileCheckFailed: "Could not check that file. Try again.",
   sendFilesOffline: "Files need a connection. Remove them to send now.",
   fileRefused: "You can't share this file with everyone in this chat.",

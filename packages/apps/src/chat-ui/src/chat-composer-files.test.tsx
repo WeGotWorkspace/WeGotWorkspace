@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
@@ -67,7 +67,7 @@ function renderComposer(opts: {
   );
   const onNotice = vi.fn();
   const onSend = opts.onSend ?? vi.fn();
-  let pick: (id: string) => void = () => undefined;
+  let pick: (id: string, info?: { name: string; size?: number }) => void = () => undefined;
   const renderPicker = (picker: ChatComposerFilePicker) => {
     pick = picker.onPick;
     return null;
@@ -82,7 +82,12 @@ function renderComposer(opts: {
       />
     </TooltipProvider>,
   );
-  return { checkAccess, onNotice, onSend, pick: (id: string) => pick(id) };
+  return {
+    checkAccess,
+    onNotice,
+    onSend,
+    pick: (id: string, info?: { name: string; size?: number }) => act(() => pick(id, info)),
+  };
 }
 
 describe("ChatComposer files", () => {
@@ -314,13 +319,58 @@ describe("ChatComposer files", () => {
     expect(upload).toHaveBeenCalledTimes(9);
   });
 
-  it("refuses with a message and adds no chip", async () => {
-    const { pick, onNotice } = renderComposer({
+  it("keeps a chip for a file that cannot be shared and refuses at Send", async () => {
+    const { pick, onNotice, onSend } = renderComposer({
       result: { nodes: [node({ canGrant: false, everyoneCanOpen: false })], notFound: [] },
     });
     pick("fn-1");
+    await screen.findByText("Plan.docx");
+    expect(onNotice).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith(chatUiLabels.fileRefused));
-    expect(screen.queryByText("Plan.docx")).toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
+  });
+
+  it("shows a picked file's chip before the access check resolves", async () => {
+    const { pick } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      checkImpl: () => new Promise(() => undefined),
+    });
+    pick("fn-1", { name: "Picked.docx", size: 12 });
+    expect(screen.getByText("Picked.docx")).toBeTruthy();
+  });
+
+  it("shows a loading chip for a pasted link, fills it in, and drops it when not found", async () => {
+    const release: Array<() => void> = [];
+    const { pick, onNotice } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      checkImpl: (ids) =>
+        new Promise((resolve) => {
+          release.push(() =>
+            resolve(
+              ids[0] === "fn-1" ? { nodes: [node()], notFound: [] } : { nodes: [], notFound: ids },
+            ),
+          );
+        }),
+    });
+    pick("fn-1");
+    pick("fn-2");
+    expect(screen.getAllByText(chatUiLabels.fileChecking)).toHaveLength(2);
+    release.forEach((go) => go());
+    await screen.findByText("Plan.docx");
+    await waitFor(() => expect(screen.queryByText(chatUiLabels.fileChecking)).toBeNull());
+    expect(onNotice).toHaveBeenCalledWith(chatUiLabels.fileNotFound);
+  });
+
+  it("shows a busy Send while the Send-time check runs and keeps the chips", async () => {
+    const { pick, checkAccess } = renderComposer({ result: { nodes: [node()], notFound: [] } });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    checkAccess.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    expect(screen.getByRole("button", { name: /send/i }).getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
   });
 
   it("says so when the file is not found", async () => {

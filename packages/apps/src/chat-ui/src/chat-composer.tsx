@@ -138,8 +138,7 @@ export function ChatComposer({
   const fileState = useChatComposerFiles(fileOptions, () => imageStateRef.current.images.length);
   const fileStateRef = useRef(fileState);
   fileStateRef.current = fileState;
-  // Files still being checked count toward the cap of 10 with the chips.
-  fileCountRef.current = () => fileStateRef.current.files.length + fileStateRef.current.checking();
+  fileCountRef.current = () => fileStateRef.current.files.length;
   const fileOptionsRef = useRef(fileOptions);
   fileOptionsRef.current = fileOptions;
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -375,13 +374,15 @@ export function ChatComposer({
             />
             {fileOptions ? (
               <ChatComposerFileTray
-                files={fileState.files.map(({ nodeId, name, size, type }): ChatFileRef => ({
-                  nodeId,
-                  state: "open",
-                  name,
-                  size,
-                  ...(type ? { type } : {}),
-                }))}
+                files={fileState.files.map(
+                  ({ nodeId, name, size, type, loading }): ChatFileRef => ({
+                    nodeId,
+                    state: "open",
+                    name: loading ? chatUiLabels.fileChecking : name,
+                    size,
+                    ...(type ? { type } : {}),
+                  }),
+                )}
                 onRemove={fileState.remove}
               />
             ) : null}
@@ -477,6 +478,7 @@ export function ChatComposer({
                     if (editor) submit(editor);
                   }}
                   disabled={sendDisabled}
+                  busy={fileState.preparing}
                 />
               )}
             </div>
@@ -512,9 +514,9 @@ export function ChatComposer({
       {fileOptions?.renderPicker?.({
         open: filePickerOpen,
         onClose: () => setFilePickerOpen(false),
-        onPick: (nodeId) => {
+        onPick: (nodeId, info) => {
           setFilePickerOpen(false);
-          fileState.add([nodeId], "picker");
+          fileState.add([nodeId], "picker", info);
         },
       })}
       {fileState.question ? (

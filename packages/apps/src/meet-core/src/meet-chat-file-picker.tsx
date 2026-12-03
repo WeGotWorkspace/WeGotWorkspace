@@ -46,7 +46,7 @@ export function renderMeetChatFilePicker({
             onNotice?.(meetLabels.chatFilePickerFailed);
             return;
           }
-          onPick(file.nodeId);
+          onPick(file.nodeId, { name: file.title, size: file.sizeBytes });
         }}
       />
     );

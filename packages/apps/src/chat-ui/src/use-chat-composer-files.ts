@@ -25,11 +25,17 @@ export type ChatComposerFilesOptions = {
   onNotice?: (message: string) => void;
 };
 
+/** What the picker already knows of the chosen file: the chip shows it with no round trip. */
+export type ChatPickedFileInfo = { name: string; size?: number; type?: string };
+
 export type ChatComposerFilePicker = {
   open: boolean;
   onClose: () => void;
-  onPick: (nodeId: string) => void;
+  onPick: (nodeId: string, info?: ChatPickedFileInfo) => void;
 };
+
+/** A chip in the tray; `loading` until the access check has filled in its name and size. */
+export type ChatComposerFile = ChatSendFile & { loading?: boolean };
 
 /** What the access dialog is asking: the files, and the Team or the people who lack access. */
 export type ChatComposerFileQuestion = {
@@ -39,17 +45,18 @@ export type ChatComposerFileQuestion = {
 };
 
 export type ChatComposerFiles = {
-  files: readonly ChatSendFile[];
+  files: readonly ChatComposerFile[];
   question: ChatComposerFileQuestion | null;
   /** The access check is running at Send: Send waits. */
   preparing: boolean;
-  /** Checks these nodes for name, size and a refusal, and adds a chip at once. No question. */
-  add: (nodeIds: string[], source: "picker" | "paste") => void;
+  /**
+   * Adds a chip at once (a pasted link shows a loading chip) and checks the node in the
+   * background for its name and size and to learn that it is gone. No question, no refusal.
+   */
+  add: (nodeIds: string[], source: "picker" | "paste", info?: ChatPickedFileInfo) => void;
   /** Pasted text: every file link on this instance in it becomes a chip. */
   onPasteText: (text: string) => void;
   remove: (nodeId: string) => void;
-  /** How many picked files are still being checked (they count toward the cap). */
-  checking: () => number;
   answer: (
     choice: { team: ChatFileAccessLevel } | { people: Record<string, ChatFileAccessLevel> },
   ) => void;
@@ -107,7 +114,7 @@ export function useChatComposerFiles(
   /** Images already in the composer: they share the cap. */
   imageCount: () => number,
 ): ChatComposerFiles {
-  const [files, setFiles] = useState<ChatSendFile[]>([]);
+  const [files, setFiles] = useState<ChatComposerFile[]>([]);
   const filesRef = useRef(files);
   filesRef.current = files;
   const [question, setQuestion] = useState<ChatComposerFileQuestion | null>(null);
@@ -126,27 +133,54 @@ export function useChatComposerFiles(
     [],
   );
 
-  const addFiles = useCallback((next: ChatSendFile[]) => {
+  const addFiles = useCallback((next: ChatComposerFile[]) => {
     if (next.length === 0) return;
     const known = new Set(filesRef.current.map((file) => file.nodeId));
     filesRef.current = [...filesRef.current, ...next.filter((file) => !known.has(file.nodeId))];
     setFiles(filesRef.current);
   }, []);
 
+  /** Fills in a chip from the check, or drops it when the node is gone. */
+  const settle = useCallback((nodes: ChatFileAccessNode[], gone: string[]) => {
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+    filesRef.current = filesRef.current.flatMap((file) => {
+      if (gone.includes(file.nodeId)) return [];
+      const node = byId.get(file.nodeId);
+      return [
+        node ? { ...toSendFile(node), ...(file.grants ? { grants: file.grants } : {}) } : file,
+      ];
+    });
+    setFiles(filesRef.current);
+  }, []);
+
   const add = useCallback(
-    (nodeIds: string[], source: "picker" | "paste") => {
+    (nodeIds: string[], source: "picker" | "paste", info?: ChatPickedFileInfo) => {
       const opts = optionsRef.current;
       if (!opts || opts.disabledReason) return;
-      const inFlight = [...checksRef.current].flatMap((check) => check.ids);
-      const known = new Set([...filesRef.current.map((file) => file.nodeId), ...inFlight]);
+      const known = new Set(filesRef.current.map((file) => file.nodeId));
       const fresh = [...new Set(nodeIds)].filter((id) => !known.has(id));
       const room = Math.max(
         0,
-        CHAT_ATTACHMENTS_MAX - filesRef.current.length - inFlight.length - imageCountRef.current(),
+        CHAT_ATTACHMENTS_MAX - filesRef.current.length - imageCountRef.current(),
       );
       const ids = fresh.slice(0, room);
       if (fresh.length > ids.length && source === "picker") opts.onNotice?.(chatUiLabels.filesMax);
       if (ids.length === 0) return;
+      // The chip is there before the check answers: a picked file shows what the picker
+      // knows, a pasted link a loading chip.
+      const picked = ids.length === 1 ? info : undefined;
+      addFiles(
+        ids.map((nodeId) =>
+          picked
+            ? {
+                nodeId,
+                name: picked.name,
+                size: picked.size ?? 0,
+                ...(picked.type ? { type: picked.type } : {}),
+              }
+            : { nodeId, name: "", size: 0, loading: true },
+        ),
+      );
       const controller = new AbortController();
       const check = { controller, ids };
       checksRef.current.add(check);
@@ -154,24 +188,25 @@ export function useChatComposerFiles(
         (result) => {
           checksRef.current.delete(check);
           if (controller.signal.aborted) return;
-          if (source === "picker" && result.notFound.length > 0) {
-            opts.onNotice?.(chatUiLabels.fileNotFound);
-          }
-          // The chip goes in at once; the question waits for Send. A file that can never be
-          // sent (the sender may not share it, and someone cannot open it) is refused here.
-          const toAdd = result.nodes.filter((node) => chatFileVerdict(node) !== "refuse");
-          if (toAdd.length < result.nodes.length) opts.onNotice?.(chatUiLabels.fileRefused);
-          addFiles(toAdd.map((node) => toSendFile(node)));
+          // Refusal (cannot share, someone cannot open it) waits for Send; only a node that
+          // is gone drops its chip here.
+          if (result.notFound.length > 0) opts.onNotice?.(chatUiLabels.fileNotFound);
+          settle(result.nodes, result.notFound);
         },
         () => {
           checksRef.current.delete(check);
           if (controller.signal.aborted) return;
-          // A paste that cannot be checked stays plain text; a pick says so.
+          // A pasted link that cannot be checked goes back to plain text; a pick keeps its
+          // chip (Send checks again) and says so.
+          settle(
+            [],
+            ids.filter((id) => filesRef.current.find((f) => f.nodeId === id)?.loading),
+          );
           if (source === "picker") opts.onNotice?.(chatUiLabels.fileCheckFailed);
         },
       );
     },
-    [addFiles],
+    [addFiles, settle],
   );
 
   const onPasteText = useCallback(
@@ -253,13 +288,15 @@ export function useChatComposerFiles(
       opts.onNotice?.(chatUiLabels.fileRefused);
       return null;
     }
+    settle(result.nodes, []);
+    const sendable = filesRef.current.map(({ loading: _loading, ...file }) => file);
     const asks = result.nodes.filter((node) => chatFileVerdict(node) === "ask");
-    if (asks.length === 0) return current;
+    if (asks.length === 0) return sendable;
     return new Promise((resolve) => {
       resolverRef.current = resolve;
       setQuestion(questionFor(asks));
     });
-  }, [remove]);
+  }, [remove, settle]);
 
   const clear = useCallback(() => {
     filesRef.current = [];
@@ -272,10 +309,6 @@ export function useChatComposerFiles(
     add,
     onPasteText,
     remove,
-    checking: useCallback(
-      () => [...checksRef.current].reduce((n, check) => n + check.ids.length, 0),
-      [],
-    ),
     answer,
     cancelQuestion: useCallback(() => finishQuestion(null), [finishQuestion]),
     preparing,

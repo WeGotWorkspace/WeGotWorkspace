@@ -29,7 +29,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - A reference, never a copy. A copy would give the content to people the file's access rules exclude.
 - The picker shows the caller's own Drive and the Team drives they belong to. It opens on the Team drive in a Team channel and on the personal Drive in a DM or personal channel.
 - Missing access is asked at send time. In a Team channel it is one choice for the Team (view or edit), which also covers people who join later. In a DM or personal channel it is per person (view or edit). Cancel sends nothing and changes nothing.
-- A file the sender may not share cannot be sent when someone in the conversation could not open it. It is refused with a clear message when this is already known at pick time (it never joins the tray), and refused again at Send if the state changed since.
+- A file the sender may not share cannot be sent when someone in the conversation could not open it. It can sit in the tray, and Send is refused.
 - Everyone in a conversation is a colleague from a shared Team. The only outsiders are room guests.
 
 ### Message model
@@ -98,11 +98,11 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - Composer: a new "Attach file" action opens the shared Drive file picker, scoped to own and Team drives. `DriveImagePickerDialog` wraps `DriveMoveToDialog` in file-select mode and loads Team drives itself. It is image-oriented in labels and in its upload input (`accept="image/*"`). It is generalised, or a thin file variant is added, so it lists every file type and drops the upload button.
 - The existing image button becomes device-only (file chooser, paste, drop). The Drive tab is removed from it. Drive picking goes through "Attach file".
 - Start folder: `groups/{slug}` for a Team channel (the channel's `groupSlug`), the personal Drive otherwise (`fetchDriveGroupRoots` lists Team roots).
-- Picking or pasting a file adds its chip at once, with no dialog. The client calls the access check only to read the file's name, size and type, and to learn that the id is unknown or hidden. A node in `notFound` gets no chip, with a neutral message. The access question comes when the sender presses Send.
+- Picking or pasting a file adds its chip at once, before any access check answers, with no dialog: a picked file shows the name and size the picker already has, a pasted link shows a loading chip. The client calls the access check only to fill in the name, size and type, and to learn that the id is unknown or hidden. A node in `notFound` loses its chip, with a neutral message. The access question comes when the sender presses Send.
 - On Send, the client runs the access check again for every chip, because access may have changed since the file was added. Per node it decides from `canGrant` and the access check:
   - `canGrant` true, in a Team channel: nothing to ask only when `team.missing` is false. An empty or absent `missing` list does not count as nothing missing there, because `team.missing` stays true while today's members can open the file only through personal grants, and the dialog then offers the Team grant for people who join later. `canGrant` true, in a DM or personal channel: nothing to ask when `missing` is empty.
   - `canGrant` true and the opposite (a Team channel with `team.missing` true, or a non-empty `missing` list elsewhere): the dialog asks. It lists every file that needs access in one dialog.
-  - `canGrant` false and `everyoneCanOpen` false: the file is refused with a clear message at pick time when already known (no chip), and Send is refused again if this shows up at Send, with the chips staying so the sender can remove the file.
+  - `canGrant` false and `everyoneCanOpen` false: Send is refused with a clear message, nothing is sent, and the chips stay so the sender can remove the file.
   - `canGrant` false, in a Team channel and `team.missing` true: refused the same way, because personal grants to today's members do not let later members open the file.
   - `canGrant` false, `everyoneCanOpen` true, and (not a Team channel or `team.missing` false): nothing to ask.
   - A chip whose node now comes back in `notFound` (deleted, or access lost since it was picked): Send is refused, that chip is removed with the neutral message, and the text and the other chips stay. Create step 1 would otherwise answer `400 invalidProperties ["files"]`.
