@@ -40,3 +40,34 @@ describe("inline file link", () => {
     expect(container.querySelector(".chat-inline-file__name")).toBeNull();
   });
 });
+
+describe("inline file link icon", () => {
+  it("shows the extension label on its colour for a docx", async () => {
+    const { container } = render(
+      <ChatMessage
+        message={message([{ nodeId: ID, state: "open", name: "Plan.docx", size: 1 }])}
+        currentUserId="amy"
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelector(".chat-inline-file__avatar")?.getAttribute("data-extension"),
+      ).toBe("docx"),
+    );
+    expect(container.querySelector(".chat-inline-file__label")?.textContent).toBe("DOCX");
+  });
+
+  it("shows the Docs app icon for a Markdown file", async () => {
+    const { container } = render(
+      <ChatMessage
+        message={message([{ nodeId: ID, state: "open", name: "Notes.md", size: 1 }])}
+        currentUserId="amy"
+      />,
+    );
+    await waitFor(() =>
+      expect(container.querySelector(".chat-inline-file__avatar")?.getAttribute("data-app")).toBe(
+        "docs",
+      ),
+    );
+  });
+});

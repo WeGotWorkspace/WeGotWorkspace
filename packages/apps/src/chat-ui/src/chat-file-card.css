@@ -7,6 +7,22 @@
   color: inherit;
 }
 
+/*
+ * The same fill as an external link preview card: the Drive tile reads its fill and hover
+ * from `--drive-tile-background` and `--drive-item-hover-background`, so chat points those
+ * at the link-preview tokens. Drive itself keeps its own values.
+ */
+.chat-ui .chat-file-card {
+  --drive-tile-background: var(
+    --chat-link-preview-bg,
+    color-mix(in oklab, var(--workspace-foreground) 5%, transparent)
+  );
+  --drive-item-hover-background: var(
+    --chat-link-preview-bg-hover,
+    color-mix(in oklab, var(--workspace-foreground) 9%, transparent)
+  );
+}
+
 .chat-ui .chat-file-card--unavailable {
   @apply cursor-default;
   color: color-mix(in oklab, var(--workspace-foreground) 62%, transparent);

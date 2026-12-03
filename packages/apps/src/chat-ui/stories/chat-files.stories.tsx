@@ -108,6 +108,37 @@ const LINKED_ID = `fn-${"a".repeat(32)}`;
 const HIDDEN_ID = `fn-${"b".repeat(32)}`;
 const fileLink = (id: string) => `${globalThis.location?.origin ?? ""}/docs?id=${id}`;
 
+const ICON_FILES = [
+  ["a", "Q4 planning.docx"],
+  ["c", "brand-assets.zip"],
+  ["d", "Hero shot.png"],
+  ["e", "Meeting notes.md"],
+  ["f", "Budget.ycsv"],
+] as const;
+const iconId = (c: string) => `fn-${c.repeat(32)}`;
+
+export const InlineFileIcons: Story = {
+  name: "Inline file icons",
+  render: () => (
+    <ChatMessage
+      message={{
+        ...CHAT_STORY_MESSAGE_PLAIN,
+        body: ICON_FILES.map(
+          ([c, name]) =>
+            `${name.endsWith(".ycsv") ? "Sheet" : "Doc"}: ${globalThis.location?.origin ?? ""}/${name.endsWith(".ycsv") ? "sheets" : "docs"}?id=${iconId(c)}`,
+        ).join("\n\n"),
+        files: ICON_FILES.map(([c, name]) => ({
+          nodeId: iconId(c),
+          state: "open" as const,
+          name,
+          size: 10_000,
+        })),
+      }}
+      currentUserId={CHAT_STORY_CURRENT_USER_ID}
+    />
+  ),
+};
+
 export const PastedFileLink: Story = {
   name: "Pasted file link",
   render: () => (

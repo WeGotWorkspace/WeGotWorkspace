@@ -3,6 +3,12 @@ import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ChatFileRef } from "@/lib/models/chat-types";
+import { renderToStaticMarkup } from "react-dom/server";
+import { driveFileAvatarVariant } from "@/drive-core/src/drive-file-avatar-variant";
+import { kindIcon } from "@/lib/files/file-kind-icons";
+import { workspaceAppIconUiSrc } from "@/lib/workspace-app-icons";
+import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
+import "@/drive-core/src/drive-file-avatar.css";
 import { chatFileNodeIdFromUrl } from "@/lib/files/chat-file-links";
 
 type OpenFile = Extract<ChatFileRef, { state: "open" }>;
@@ -38,16 +44,45 @@ function linkRanges(doc: ProseMirrorNode, map: Map<string, OpenFile>): LinkRange
   return ranges;
 }
 
+/**
+ * The icon Drive gives this file (suite app icon, extension on its own colour, or kind
+ * icon): the same `drive-file-avatar` classes at the small size, scaled to the text line.
+ */
+function avatarElement(file: OpenFile): HTMLElement {
+  const variant = driveFileAvatarVariant(file.name, chatFileKindFromName(file.name));
+  const icon = document.createElement("span");
+  icon.setAttribute("aria-hidden", "true");
+  const base = "drive-file-avatar drive-file-avatar--sm chat-inline-file__avatar";
+  if (variant.type === "app") {
+    icon.className = `${base} drive-file-avatar--app`;
+    icon.dataset.app = variant.app;
+    const img = document.createElement("img");
+    img.src = workspaceAppIconUiSrc(variant.app);
+    img.alt = "";
+    img.draggable = false;
+    icon.append(img);
+  } else if (variant.type === "kind") {
+    icon.className = `${base} drive-file-avatar--kind`;
+    icon.innerHTML = renderToStaticMarkup(kindIcon[variant.kind]);
+  } else {
+    icon.className = `${base} drive-file-avatar--extension${variant.long ? " drive-file-avatar--long" : ""}`;
+    icon.style.setProperty("--file-avatar-hue", String(variant.hue));
+    icon.dataset.extension = variant.extension;
+    const label = document.createElement("span");
+    label.className = "chat-inline-file__label";
+    label.textContent = variant.label;
+    icon.append(label);
+  }
+  return icon;
+}
+
 function nameWidget(file: OpenFile): HTMLElement {
   const span = document.createElement("span");
   span.className = "chat-inline-file";
-  const icon = document.createElement("span");
-  icon.className = "chat-inline-link__icon chat-inline-link__icon--file";
-  icon.setAttribute("aria-hidden", "true");
   const name = document.createElement("span");
   name.className = "chat-inline-file__name";
   name.textContent = file.name;
-  span.append(icon, name);
+  span.append(avatarElement(file), name);
   return span;
 }
 
