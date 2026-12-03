@@ -11429,6 +11429,62 @@
         }
       }
     },
+    "/chat/channels/{channelId}/file-access": {
+      "post": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Check who can open Drive files in this channel",
+        "description": "Read-only. Requires a writable channel (a channel the caller cannot see is 404). One hidden id never fails the whole request: a file the caller cannot view, a deleted file, a folder and an unknown id all land in `notFound`. A file in `nodes` carries `everyoneCanOpen` (same for every caller), `team` in Team-owned channels, and, only when the caller may share the file, `missing` in DMs and personal channels. No writes.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-wgw-access": "user",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFileAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Access per file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatFileAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/JmapBadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/JmapForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/JmapNotFound"
+          }
+        }
+      }
+    },
     "/chat/channels/{channelId}/read-marker": {
       "put": {
         "tags": [
