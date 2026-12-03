@@ -88,7 +88,8 @@ describe("restoreWorkbookToText", () => {
     doc.transact(() => void restoreWorkbookToText(doc, target), VERSION_RESTORE_ORIGIN);
     expect(performance.now() - started).toBeLessThan(20_000);
     expect(docToText(doc)).toBe(target);
-  });
+    // Seeding and reading back dominate under coverage; the budget above times the restore.
+  }, 60_000);
 
   it("restores a renumbered and regrouped 10,000-row sheet within a time budget", () => {
     const n = 10_000;
@@ -105,5 +106,5 @@ describe("restoreWorkbookToText", () => {
     doc.transact(() => void restoreWorkbookToText(doc, want), VERSION_RESTORE_ORIGIN);
     expect(performance.now() - started).toBeLessThan(10_000);
     expect(docToText(doc)).toBe(want);
-  });
+  }, 60_000);
 });
