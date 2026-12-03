@@ -1,3 +1,4 @@
+import { CollabHttpError, isServerDivergenceError } from "@/lib/collab/docs-collab-utils";
 import { describe, expect, it, vi } from "vitest";
 import { isEpochChangedError, RestoreBusyError, runRestoreWithEpochGuard } from "./restore-epoch";
 
@@ -42,6 +43,12 @@ describe("restore epoch guard", () => {
 
   it("recognises the code", () => {
     expect(isEpochChangedError({ status: 409, code: "epoch_changed" })).toBe(true);
+    expect(
+      isEpochChangedError(new CollabHttpError("Stale epoch", 409, null, "epoch_changed")),
+    ).toBe(true);
+    expect(
+      isServerDivergenceError(new CollabHttpError("Stale epoch", 409, null, "epoch_changed")),
+    ).toBe(false);
     expect(isEpochChangedError({ status: 412, message: "epoch_changed" })).toBe(false);
   });
 });

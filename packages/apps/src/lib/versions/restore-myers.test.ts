@@ -26,4 +26,13 @@ describe("diffKeys", () => {
       expect(deleted + kept).toBe(a.length);
     }
   });
+
+  it("diffs two arrays of 20,000 distinct keys within a time budget", () => {
+    const a = Array.from({ length: 20_000 }, (_, i) => `a${i}`);
+    const b = Array.from({ length: 20_000 }, (_, i) => `b${i}`);
+    const started = performance.now();
+    const runs = diffKeys(a, b);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(apply(a, b, runs)).toEqual(b);
+  });
 });

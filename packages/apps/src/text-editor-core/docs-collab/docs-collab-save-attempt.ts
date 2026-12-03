@@ -5,7 +5,9 @@ import { rememberSidecarEtag, sidecarPrecondition } from "@/lib/collab/docs-coll
 import { loadYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { versionSaveHeaders } from "./docs-collab-version-save";
+import { VERSION_HEADERS } from "@/lib/versions/types";
 import {
+  collabErrorStatus,
   isExternalWriteRefusal,
   isServerDivergenceError,
   SERVER_ORIGIN,
@@ -50,7 +52,7 @@ export async function persistCollabSave(
 
   // Version headers (Epic #2399): taken once, so a remerge resends the same ones.
   const version = versionSaveHeaders(input.ydoc);
-  const attemptSave = async (body: string): Promise<void> => {
+  const sendOnce = async (body: string): Promise<void> => {
     const etag = await saveDocument(
       input.urls.documentUrl,
       body,
@@ -61,6 +63,19 @@ export async function persistCollabSave(
       version.headers,
     );
     rememberSidecarEtag(input.room, etag);
+  };
+  const attemptSave = async (body: string): Promise<void> => {
+    try {
+      await sendOnce(body);
+    } catch (error) {
+      // A refused restore header (`version_not_in_file`, a malformed id) rejects the PUT before
+      // anything is written. Retrying it would block every later save: drop it, save the body.
+      const status = collabErrorStatus(error);
+      if (!(VERSION_HEADERS.restoredFrom in version.headers) || (status !== 400 && status !== 422))
+        throw error;
+      version.dropRestoredFrom();
+      await sendOnce(body);
+    }
   };
 
   let savedMarkdown = input.markdown;

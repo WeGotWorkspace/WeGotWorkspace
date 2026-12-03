@@ -9,6 +9,8 @@
  * A restore never runs together with a compaction: `isCompacting` is checked before every
  * apply, and a running compaction makes the restore fail with `RestoreBusyError`.
  */
+import { isEpochChangedRefusal } from "@/lib/collab/docs-collab-utils";
+
 export class RestoreBusyError extends Error {
   constructor() {
     super("The document is being compacted. Try the restore again in a moment.");
@@ -28,17 +30,7 @@ export type EpochGuardedRestore = {
 };
 
 /** `409 epoch_changed` from the collab PUT. */
-export function isEpochChangedError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const { status, code, message } = error as {
-    status?: unknown;
-    code?: unknown;
-    message?: unknown;
-  };
-  if (status !== undefined && status !== 409) return false;
-  if (code === "epoch_changed") return true;
-  return typeof message === "string" && /epoch_changed/.test(message);
-}
+export const isEpochChangedError = isEpochChangedRefusal;
 
 export async function runRestoreWithEpochGuard(restore: EpochGuardedRestore): Promise<void> {
   const applyOnce = () => {

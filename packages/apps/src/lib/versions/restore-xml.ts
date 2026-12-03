@@ -82,9 +82,7 @@ function words(node: Node): string[] {
   return node.toArray().flatMap((child) => words(child as Node));
 }
 
-function similarity(a: Node, b: Node): number {
-  const wa = new Set(words(a));
-  const wb = new Set(words(b));
+function similarity(wa: Set<string>, wb: Set<string>): number {
   if (wa.size === 0 && wb.size === 0) return 1;
   let common = 0;
   for (const w of wa) if (wb.has(w)) common += 1;
@@ -180,14 +178,24 @@ function syncChildren(
  * Monotonic; maximises total word overlap, and every compatible pair scores a little, so a
  * rewritten block is edited in place rather than replaced.
  */
+const MAX_ALIGN_CELLS = 250_000;
+
 function alignGap(dels: Node[], ins: Node[]): number[] {
   const n = dels.length;
   const m = ins.length;
+  // The DP is n·m cells; a huge rewritten gap is replaced rather than paired.
+  if (n * m > MAX_ALIGN_CELLS) return new Array<number>(m).fill(-1);
+  const delWords = dels.map((c) => (c instanceof Y.XmlText ? null : new Set(words(c))));
+  const insWords = ins.map((t) => (t instanceof Y.XmlText ? null : new Set(words(t))));
   const score = (i: number, j: number): number => {
     const c = dels[i] as Node;
     const t = ins[j] as Node;
     if (!compatible(c, t)) return -1;
-    return (c instanceof Y.XmlText ? 1 : similarity(c, t)) + 0.01;
+    return (
+      (c instanceof Y.XmlText
+        ? 1
+        : similarity(delWords[i] as Set<string>, insWords[j] as Set<string>)) + 0.01
+    );
   };
   const best: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i -= 1)

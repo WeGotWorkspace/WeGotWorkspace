@@ -66,4 +66,27 @@ describe("restoreWorkbookToText", () => {
     };
     expect(ids()).toEqual(ids());
   });
+
+  it("matches a formula row by its file form, so its id survives", () => {
+    const rows = ["1,=a1*2", "2,=a2*2", "3,=a3*2"];
+    const doc = new Y.Doc();
+    seedYcsv(doc, text(rows), { origin: "seed" });
+    const before = first(doc).rows();
+    doc.transact(() => void restoreWorkbookToText(doc, text(rows)), VERSION_RESTORE_ORIGIN);
+    expect(first(doc).rows()).toEqual(before);
+    expect(docToText(doc)).toBe(text(rows));
+  });
+
+  it("restores a sheet of several thousand rows that all differ in one column", () => {
+    const n = 4000;
+    const make = (fill: string) =>
+      Array.from({ length: n }, (_, i) => `k${i},${fill}${i % 7 === 0 ? i : ""}`);
+    const doc = new Y.Doc();
+    seedYcsv(doc, text(make("")), { origin: "seed" });
+    const target = text(make("x"));
+    const started = performance.now();
+    doc.transact(() => void restoreWorkbookToText(doc, target), VERSION_RESTORE_ORIGIN);
+    expect(performance.now() - started).toBeLessThan(20_000);
+    expect(docToText(doc)).toBe(target);
+  });
 });

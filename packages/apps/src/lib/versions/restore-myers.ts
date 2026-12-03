@@ -38,18 +38,27 @@ export function diffKeys(a: readonly string[], b: readonly string[]): Run[] {
   return runs;
 }
 
+/** Edit distance above which the middle is replaced wholesale (memory is O(D²) for the trace). */
+const MAX_EDIT_DISTANCE = 2000;
+
 function myers(a: readonly string[], b: readonly string[]): Run[] {
   const n = a.length;
   const m = b.length;
   if (n === 0) return m ? [{ op: "insert", a: 0, b: 0, len: m }] : [];
   if (m === 0) return [{ op: "delete", a: 0, b: 0, len: n }];
   const max = n + m;
-  const off = max;
-  const v = new Int32Array(2 * max + 2);
+  const off = max + 1;
+  const v = new Int32Array(2 * max + 4);
   const trace: Int32Array[] = [];
   let found = false;
   for (let d = 0; d <= max && !found; d += 1) {
-    trace.push(v.slice());
+    if (d > MAX_EDIT_DISTANCE)
+      return [
+        { op: "delete", a: 0, b: 0, len: n },
+        { op: "insert", a: n, b: 0, len: m },
+      ];
+    // Only diagonals -d-1..d+1 are read back, so keep that window.
+    trace.push(v.slice(off - d - 1, off + d + 2));
     for (let k = -d; k <= d; k += 2) {
       let x =
         k === -d || (k !== d && (v[off + k - 1] as number) < (v[off + k + 1] as number))
@@ -75,10 +84,8 @@ function myers(a: readonly string[], b: readonly string[]): Run[] {
     const vd = trace[d] as Int32Array;
     const k = x - y;
     const prevK =
-      k === -d || (k !== d && (vd[off + k - 1] as number) < (vd[off + k + 1] as number))
-        ? k + 1
-        : k - 1;
-    const prevX = d === 0 ? 0 : (vd[off + prevK] as number);
+      k === -d || (k !== d && (vd[k + d] as number) < (vd[k + d + 2] as number)) ? k + 1 : k - 1;
+    const prevX = d === 0 ? 0 : (vd[prevK + d + 1] as number);
     const prevY = prevX - prevK;
     while (x > prevX && y > prevY) {
       ops.push({ op: "equal", a: x - 1, b: y - 1, len: 1 });

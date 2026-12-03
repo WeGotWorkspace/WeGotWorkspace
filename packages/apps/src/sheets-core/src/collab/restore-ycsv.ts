@@ -1,9 +1,9 @@
 import * as Y from "yjs";
 import { diffKeys, type Run } from "@/lib/versions/restore-myers";
-import { csvDialectOf, parseBook, type ParsedBook } from "../model/file";
+import { csvDialectOf, docRefScope, parseBook, type ParsedBook } from "../model/file";
 import { newColId, newRowId, newSheetId } from "../model/ids";
 import { deleteAllOccurrences, keeperIndex, resolveOrder } from "../model/order";
-import type { RefSheet } from "../model/refs";
+import { bookToFileForm, type RefScope, type RefSheet } from "../model/refs";
 import { planColumns, sheetIdsByRef, writeParsedBook } from "../model/source-apply";
 import { partsOf, sheetsOf, type SheetParts } from "../model/workbook";
 import { withCellBudget } from "../ycsv/parse";
@@ -25,8 +25,8 @@ import { hash53 } from "./shape";
  * 7. Order edits are minimal: rows that stay in relative order keep their order items; cells
  *    are written only where they differ.
  *
- * Formula cells are compared as the doc holds them (id form) against the file form, so a
- * row with a formula is matched only by its other cells (a spike limit).
+ * Formula cells of the current rows are converted to file form (current row and column ids)
+ * before they are compared with the version's text.
  * Runs inside the caller's transaction.
  */
 export type RowStats = {
@@ -195,6 +195,7 @@ function alignRows(
 
 /** Columns by ref (ids kept), and row ids aligned by content, for one target sheet. */
 function planSheet(
+  scope: RefScope | null,
   sheet: ParsedBook["sheets"][number],
   sheetId: string,
   p: SheetParts | null,
@@ -208,7 +209,9 @@ function planSheet(
     const cells = p?.rowData.get(rowId);
     return tgtRefs.map((ref) => {
       const colId = colByRef.get(ref);
-      return (colId && cells?.get(colId)) || "";
+      const text = (colId && cells?.get(colId)) || "";
+      // A stored formula is in id form; the version's text is file form.
+      return scope && text.startsWith("=") ? bookToFileForm(text, scope) : text;
     });
   });
   const tgtCells = sheet.file.rows.map((row) => tgtRefs.map((_, c) => row[c] ?? ""));
@@ -233,10 +236,12 @@ export function restoreWorkbookToText(
   const mint = idMint(idSalt);
   const sheetsMap = sheetsOf(doc);
   const existingByRef = sheetIdsByRef(doc);
+  const scopeCache = new Map<string, RefSheet>();
   const refSheets = parsed.sheets.map((sheet) => {
     const sheetId = existingByRef.get(sheet.ref) ?? mint.sheet();
     const map = sheetsMap.get(sheetId);
-    return planSheet(sheet, sheetId, map ? partsOf(map) : null, stats, mint);
+    const scope = map ? docRefScope(doc, sheetId, scopeCache) : null;
+    return planSheet(scope, sheet, sheetId, map ? partsOf(map) : null, stats, mint);
   });
   doc.transact(() => writeParsedBook(doc, parsed, refSheets, syncOrder));
   return stats;

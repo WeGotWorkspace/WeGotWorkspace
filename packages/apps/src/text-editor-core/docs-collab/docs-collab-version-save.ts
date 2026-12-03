@@ -49,6 +49,8 @@ export type VersionSaveHeaders = {
   headers: Record<string, string>;
   /** The save that carried `headers` landed. */
   landed: () => void;
+  /** The server refused `X-Wgw-Restored-From`: leave it out, so the save itself can land. */
+  dropRestoredFrom: () => void;
 };
 
 /** Headers for a save starting now. */
@@ -62,6 +64,10 @@ export function versionSaveHeaders(ydoc: Y.Doc): VersionSaveHeaders {
   if (editorsValue) headers[VERSION_HEADERS.editors] = editorsValue;
   return {
     headers,
+    dropRestoredFrom: () => {
+      delete headers[VERSION_HEADERS.restoredFrom];
+      if (restoredFrom && state?.restoredFrom === restoredFrom) state.restoredFrom = null;
+    },
     landed: () => {
       if (!state) return;
       if (restoredFrom && state.restoredFrom === restoredFrom) state.restoredFrom = null;

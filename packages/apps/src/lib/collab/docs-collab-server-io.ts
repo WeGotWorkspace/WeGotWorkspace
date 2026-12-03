@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { collabShapeOf } from "./collab-document-shape";
 import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
-import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
 import type { CollabSidecarPrecondition } from "./docs-collab-etag";
@@ -225,9 +225,12 @@ export async function saveDocument(
   });
   const text = await res.text();
   if (!res.ok) {
+    const code = parseApiErrorJson(text.trim())?.code;
     throw new CollabHttpError(
       wgwErrorMessageFromBody(text, res.status, res.statusText),
       res.status,
+      null,
+      typeof code === "string" ? code : undefined,
     );
   }
 

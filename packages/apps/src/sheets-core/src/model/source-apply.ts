@@ -1,7 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
 import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
-type ParsedSheet = ParsedBook["sheets"][number];
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -16,6 +15,8 @@ import {
   type SheetParts,
 } from "./workbook";
 import { withCellBudget } from "../ycsv/parse";
+
+type ParsedSheet = ParsedBook["sheets"][number];
 
 /**
  * Edited YCSV source → the live workbook doc (the Source view). Unlike `bookToDoc`, this

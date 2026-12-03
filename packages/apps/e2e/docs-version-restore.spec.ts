@@ -275,6 +275,72 @@ test.describe("Version restore keeps offline edits (live app)", () => {
       await removeQuietly(OWNER, [apiPath]);
     }
   });
+
+  test("Sheet: an offline cell edit survives a write from outside", async ({ browser }) => {
+    const stamp = Date.now();
+    const apiPath = `${TEAM_ROOT}/e2e-outside-${stamp}.ycsv`;
+    const token = `off${stamp}`;
+    const columns = [{ ref: "naam" }, { ref: "aantal" }];
+    const book = (rows: string[][]) => ycsv("blad", columns, rows);
+    await putSheet(
+      OWNER,
+      apiPath,
+      book([
+        ["appel", "1"],
+        ["peer", "2"],
+        ["kiwi", "3"],
+      ]),
+    );
+    const a = await openAlone(browser);
+    const b = await openAlone(browser);
+    try {
+      const pageA = await a.newPage();
+      const pageB = await b.newPage();
+      await openSheet(pageA, apiPath);
+      await openSheet(pageB, apiPath);
+      // An edit in the app first, so the file has a stored collab state to detect against.
+      await typeInto(pageA, "naam1", `cherry${stamp}`);
+      await expectFileHas(OWNER, apiPath, [`cherry${stamp},1`]);
+      await expectShown(pageB, 1, 1, `cherry${stamp}`, 30_000);
+
+      await b.setOffline(true);
+      await expectOfflineIndicator(pageB);
+      await typeInto(pageB, "aantal3", token);
+      await expectShown(pageB, 3, 2, token);
+
+      // WebDAV write: the second row changes, the third stays as B's cell expects.
+      await putSheet(
+        OWNER,
+        apiPath,
+        book([
+          [`cherry${stamp}`, "1"],
+          ["peer", "22"],
+          ["kiwi", "3"],
+        ]),
+      );
+      // A has no local work: on its next read it takes the outside text in, with the
+      // identity restore, and saves.
+      await pageA.reload();
+      await expect(pageA.getByTestId("namebox")).toBeVisible({ timeout: 30_000 });
+      await expectShown(pageA, 2, 2, "22", 30_000);
+      await pageA.waitForTimeout(3_000);
+
+      await b.setOffline(false);
+      await expectFileHas(OWNER, apiPath, ["peer,22", `kiwi,${token}`], 45_000);
+      const stored = (await readDoc(OWNER, apiPath)) ?? "";
+      expect(count(stored, "peer")).toBe(1);
+      expect(count(stored, "kiwi")).toBe(1);
+      expect(count(stored, token)).toBe(1);
+      await pageA.reload();
+      await expect(pageA.getByTestId("namebox")).toBeVisible({ timeout: 30_000 });
+      await expectShown(pageA, 2, 2, "22", 30_000);
+      await expectShown(pageA, 3, 2, token, 30_000);
+    } finally {
+      await a.close();
+      await b.close();
+      await removeQuietly(OWNER, [apiPath]);
+    }
+  });
 });
 
 declare global {
