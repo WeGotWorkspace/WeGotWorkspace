@@ -34,9 +34,9 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 ---
 
-## Proposed issue texts (not filed)
+## Issue texts
 
-For the product lead to read first. After the go, file the Epic under Goal WeGotWorkspace/Product#77, then the Tasks under the Epic, rename this folder to `<epic>-peer-link-signaling/` and set `Source:`.
+They are filed: the Epic is #2540 and this folder is its spec. The texts stay here for reference.
 
 ### Epic: Joining a Meet call costs the server almost nothing per newcomer
 

@@ -57,7 +57,7 @@ Sketches of S and M, with what they would take: the spike note, copied in [tasks
 
 ## Open decisions
 
-None — every choice for this work is made. The Epic and Tasks are not filed yet; the product lead reads [tasks.md](./tasks.md) first.
+None — every choice for this work is made. The Epic is filed as #2540, with its Tasks #2541–#2546.
 
 ## Invariants
 

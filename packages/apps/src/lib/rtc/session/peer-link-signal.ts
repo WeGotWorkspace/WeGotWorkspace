@@ -71,7 +71,7 @@ type Waiting = {
 
 /**
  * Offer, answer and ICE of one mesh over the Team presence links (spec
- * `.agents/specs/000-peer-link-signaling`).
+ * `.agents/specs/2540-peer-link-signaling`).
  *
  * Send: a pair goes over a link when the roster row of `to` names a user this
  * tab holds an open link to; otherwise, or once the pair is on PHP, the mesh
