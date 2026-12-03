@@ -11,7 +11,7 @@ import type { SignalingChannel } from "@/lib/rtc/types";
 
 /**
  * Tab-channel messages that carry `rtc-signal` frames between a follower
- * window and the presence leader (#2544, spec `000-peer-link-signaling`,
+ * window and the presence leader (#2544, spec `2540-peer-link-signaling`,
  * Multi-tab). Only the leader holds presence links.
  */
 export type PrincipalSignalTabMessage =
