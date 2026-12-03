@@ -17,7 +17,9 @@ const IMPORT_USING = [CORE_CAPABILITY, IMPORT_CAPABILITY];
 export type ImportCreateInput = {
   kind: string;
   blobId: string;
+  /** The collection id as the app's own records use it (an address book id for vCard). */
   collectionId: string;
+  /** Not sent: the server job has no file name. Kept for the view. */
   fileName: string;
 };
 
@@ -70,30 +72,30 @@ export interface ImportClient {
   step(jobId: string, signal?: AbortSignal): Promise<ImportServerState>;
   /** `null` when the server does not know the job. */
   get(jobId: string, signal?: AbortSignal): Promise<ImportServerState | null>;
+  /** Removes the job and its index on the server (the person cancelled). */
+  destroy(jobId: string, signal?: AbortSignal): Promise<void>;
 }
 
-type WireCounts = Partial<Record<keyof ImportCounts, number>>;
-type WireState = {
+type WireCounts = Partial<Record<"created" | "alreadyThere" | "tooLarge" | "failed", number>>;
+type WireJob = {
   id: string;
-  done?: boolean;
+  status?: "open" | "done";
+  itemCount?: number;
   cursor?: number;
-  total?: number;
   counts?: WireCounts;
-  errors?: Array<{ index?: number; label?: string; message?: string }>;
+  errors?: Array<{ index?: number; code?: string; message?: string }>;
 };
 
 const SET_ERROR_REASONS: Record<string, ImportClientErrorReason> = {
-  noItems: "no_items",
+  noImportableItems: "no_items",
   tooLarge: "too_large",
   forbidden: "forbidden",
-  notFound: "target_missing",
   targetNotFound: "target_missing",
   blobNotFound: "blob_not_found",
-  unsupportedKind: "unsupported_kind",
 };
 
 const METHOD_ERROR_REASONS: Record<string, ImportClientErrorReason> = {
-  jobNotFound: "job_not_found",
+  notFound: "job_not_found",
   forbidden: "forbidden",
   targetNotFound: "target_missing",
   blobNotFound: "blob_not_found",
@@ -103,21 +105,20 @@ function count(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-function toState(wire: WireState): ImportServerState {
+function toState(wire: WireJob): ImportServerState {
   return {
     jobId: wire.id,
-    done: wire.done === true,
+    done: wire.status === "done",
     cursor: count(wire.cursor),
-    total: count(wire.total),
+    total: count(wire.itemCount),
     counts: {
-      imported: count(wire.counts?.imported),
+      imported: count(wire.counts?.created),
       alreadyThere: count(wire.counts?.alreadyThere),
       tooLarge: count(wire.counts?.tooLarge),
       failed: count(wire.counts?.failed),
     },
     errors: (wire.errors ?? []).map((error) => ({
       ...(typeof error.index === "number" ? { index: error.index } : {}),
-      ...(error.label ? { label: error.label } : {}),
       message: error.message ?? "This item could not be imported.",
     })),
   };
@@ -141,7 +142,7 @@ export function createJmapImportClient(
     async set(input, signal) {
       const { client, accountId } = await session();
       type SetResponse = {
-        created?: Record<string, { id: string; total?: number }> | null;
+        created?: Record<string, WireJob> | null;
         notCreated?: Record<string, JmapSetError> | null;
       };
       let response: SetResponse;
@@ -154,8 +155,7 @@ export function createJmapImportClient(
               job: {
                 kind: input.kind,
                 blobId: input.blobId,
-                collectionId: input.collectionId,
-                fileName: input.fileName,
+                targetId: input.collectionId,
               },
             },
           },
@@ -165,7 +165,7 @@ export function createJmapImportClient(
         return refusal(error);
       }
       const created = response.created?.job;
-      if (created) return { jobId: created.id, total: count(created.total) };
+      if (created) return { jobId: created.id, total: count(created.itemCount) };
       const setError = response.notCreated?.job;
       if (setError) {
         const reason = SET_ERROR_REASONS[setError.type];
@@ -178,7 +178,7 @@ export function createJmapImportClient(
     async step(jobId, signal) {
       const { client, accountId } = await session();
       try {
-        const wire = await client.call<WireState>(
+        const wire = await client.call<WireJob>(
           "Import/step",
           { accountId, id: jobId },
           { using: IMPORT_USING, signal },
@@ -191,13 +191,21 @@ export function createJmapImportClient(
 
     async get(jobId, signal) {
       const { client, accountId } = await session();
-      const response = await client.call<{ list?: WireState[]; notFound?: string[] }>(
+      const response = await client.call<{ list?: WireJob[]; notFound?: string[] }>(
         "Import/get",
         { accountId, ids: [jobId] },
         { using: IMPORT_USING, signal },
       );
       const found = response.list?.find((job) => job.id === jobId);
       return found ? toState(found) : null;
+    },
+    async destroy(jobId, signal) {
+      const { client, accountId } = await session();
+      await client.call(
+        "Import/set",
+        { accountId, destroy: [jobId] },
+        { using: IMPORT_USING, signal },
+      );
     },
   };
 }

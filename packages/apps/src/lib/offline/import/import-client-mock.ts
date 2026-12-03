@@ -31,7 +31,7 @@ export class MockImportServer implements ImportClient {
   failSteps: unknown[] = [];
   /** A write access check on every step, like the real server's. */
   targetAccess: "ok" | "forbidden" | "missing" = "ok";
-  readonly calls: Array<{ name: "set" | "step" | "get"; jobId?: string }> = [];
+  readonly calls: Array<{ name: "set" | "step" | "get" | "destroy"; jobId?: string }> = [];
   private readonly jobs = new Map<string, MockJob>();
   private nextId = 1;
 
@@ -102,6 +102,11 @@ export class MockImportServer implements ImportClient {
     this.calls.push({ name: "get", jobId });
     const job = this.jobs.get(jobId);
     return job ? structuredClone(job.state) : null;
+  }
+
+  async destroy(jobId: string): Promise<void> {
+    this.calls.push({ name: "destroy", jobId });
+    this.jobs.delete(jobId);
   }
 
   private checkTarget(): void {
