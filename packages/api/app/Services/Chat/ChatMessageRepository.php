@@ -56,6 +56,8 @@ final class ChatMessageRepository
         private readonly CalendarCollectionAccess $collectionAccess,
         private readonly ChatAttachmentFolders $attachmentFolders,
         private readonly ChatMessagePreviews $previews,
+        private readonly ChatFileAttachments $fileAttachments,
+        private readonly ChatFileRefs $fileRefs,
         private readonly EventDispatch $eventDispatch = new EventDispatch([]),
     ) {}
 
@@ -92,7 +94,7 @@ final class ChatMessageRepository
         }
 
         return [
-            'list' => $this->presentMessages($window, $messages, (string) $instance->uri),
+            'list' => $this->presentMessages($window, $messages, (string) $instance->uri, $username),
             'hasMore' => $hasMore,
         ];
     }
@@ -108,7 +110,7 @@ final class ChatMessageRepository
         $instance = $this->requireChannel($username, $channelId);
         $messages = $this->sortedChannelMessages($instance);
 
-        return $this->presentMessages($messages, $messages, (string) $instance->uri);
+        return $this->presentMessages($messages, $messages, (string) $instance->uri, $username);
     }
 
     /**
@@ -148,16 +150,19 @@ final class ChatMessageRepository
                 $all,
                 static fn (array $message): bool => isset($wanted[(string) ($message['id'] ?? '')]),
             ));
-            array_push($list, ...$this->presentMessages($window, $all, (string) $instance->uri));
+            array_push($list, ...$this->presentMessages($window, $all, (string) $instance->uri, $username));
         }
 
         return ['list' => $list, 'notFound' => $notFound];
     }
 
     /**
-     * Body may be empty only when the message carries attachments (#2495).
+     * Body may be empty only when the message carries images (#2495) or Drive
+     * files (#1625). Grants named on `files` are written in the same
+     * transaction as the message; the Drive notices and the chat push go out
+     * after it commits, so a failed write sends neither.
      *
-     * @param  array{id: string, body: string, parentId?: string|null, mentions?: mixed, attachments?: list<array{nodeId: string, name?: string}>, previewIds?: list<string>}  $payload
+     * @param  array{id: string, body: string, parentId?: string|null, mentions?: mixed, attachments?: list<array{nodeId: string, name?: string}>, files?: list<array{nodeId: string, grants?: list<array<string, mixed>>}>, previewIds?: list<string>}  $payload
      * @return array{message: array<string, mixed>, created: bool}
      */
     public function create(string $username, string $channelId, array $payload): array
@@ -168,7 +173,8 @@ final class ChatMessageRepository
         $uid = ChatMessageJournalConverter::normalizeUlid((string) $payload['id']);
         $body = (string) $payload['body'];
         $refs = $this->uniqueAttachmentRefs($payload['attachments'] ?? []);
-        if (trim($body) === '' && $refs === []) {
+        $fileItems = $payload['files'] ?? [];
+        if (trim($body) === '' && $refs === [] && $fileItems === []) {
             throw new ApiHttpException(400, 'body is required.', 'bad_request');
         }
         $this->converter->assertBodySize($body);
@@ -177,7 +183,7 @@ final class ChatMessageRepository
         // returns the existing message instead of failing the retry.
         $existing = $this->findObjectByUid((int) $instance->calendarid, $uid);
         if ($existing !== null) {
-            return ['message' => $this->presentSingle($existing, $instance), 'created' => false];
+            return ['message' => $this->presentSingle($existing, $instance, $username), 'created' => false];
         }
         $uid = $this->uidForNewMessage($username, $uid);
 
@@ -191,6 +197,7 @@ final class ChatMessageRepository
         }
 
         $attachments = $this->attachmentFolders->resolve($instance, $refs);
+        $prepared = $this->fileAttachments->prepare($instance, $username, $fileItems, count($attachments));
         $mentions = $this->normalizeMentions($payload['mentions'] ?? null);
         $previews = $this->previews->forNewMessage($username, $payload['previewIds'] ?? [], $body);
         $ics = $this->converter->toIcs([
@@ -200,34 +207,49 @@ final class ChatMessageRepository
             'parentId' => $parentId,
             'mentions' => $mentions,
             'attachments' => $attachments,
+            'files' => $prepared['refs'],
             'previews' => $previews,
         ], new DateTimeImmutable('now', new DateTimeZone('UTC')));
 
         try {
-            $this->backends->calBackend()->createCalendarObject(
-                [(int) $instance->calendarid, (int) $instance->id],
-                $uid.'.ics',
-                $ics,
-            );
-        } catch (QueryException|PDOException $exception) {
-            // Unique (calendarid, uid): a concurrent replay of the same ULID
-            // lost the race — return the winner (same idempotency contract).
-            $existing = $this->findObjectByUid((int) $instance->calendarid, $uid);
-            if ($existing !== null) {
-                return ['message' => $this->presentSingle($existing, $instance), 'created' => false];
-            }
-            throw $exception;
-        }
+            [$object, $notices] = DB::connection('wgw')->transaction(function () use ($instance, $username, $uid, $ics, $prepared): array {
+                $notices = $this->fileAttachments->applyGrants($username, $prepared);
+                try {
+                    // A savepoint: a lost insert race must leave the transaction usable
+                    // (Postgres aborts it) so the winner can be looked up.
+                    DB::connection('wgw')->transaction(fn () => $this->backends->calBackend()->createCalendarObject(
+                        [(int) $instance->calendarid, (int) $instance->id],
+                        $uid.'.ics',
+                        $ics,
+                    ));
+                } catch (QueryException|PDOException $exception) {
+                    // Unique (calendarid, uid): a concurrent replay of the same ULID may have lost
+                    // the race. Abort the outer transaction so the grants are undone too; the
+                    // winner is looked up here and again once the abort is done, because a
+                    // snapshot read can miss a row another request just committed.
+                    throw new ChatCreateRaceLost($this->findObjectByUid((int) $instance->calendarid, $uid), $exception);
+                }
+                $object = $this->findObjectByUid((int) $instance->calendarid, $uid);
+                if ($object === null) {
+                    throw new ApiHttpException(500, 'Could not load created message.', 'server_error');
+                }
 
-        $object = $this->findObjectByUid((int) $instance->calendarid, $uid);
-        if ($object === null) {
-            throw new ApiHttpException(500, 'Could not load created message.', 'server_error');
+                return [$object, $notices];
+            });
+        } catch (ChatCreateRaceLost $lost) {
+            $winner = $lost->winner ?? $this->findObjectByUid((int) $instance->calendarid, $uid);
+            if ($winner === null) {
+                throw $lost->failure;
+            }
+
+            return ['message' => $this->presentSingle($winner, $instance, $username), 'created' => false];
         }
 
         $this->previews->markUsed($previews);
-        $this->notifyMessageCreate($instance, $username, $body, $uid, $mentions, count($attachments));
+        $this->fileAttachments->sendNotices($username, $notices);
+        $this->notifyMessageCreate($instance, $username, $body, $uid, $mentions, count($attachments), count($prepared['refs']));
 
-        return ['message' => $this->presentSingle($object, $instance), 'created' => true];
+        return ['message' => $this->presentSingle($object, $instance, $username), 'created' => true];
     }
 
     /**
@@ -268,7 +290,7 @@ final class ChatMessageRepository
         $fresh = $object->fresh();
 
         // The row was just written; fresh() is null only if it disappeared.
-        return $this->presentSingle($fresh instanceof CalendarObject ? $fresh : $object, $instance);
+        return $this->presentSingle($fresh instanceof CalendarObject ? $fresh : $object, $instance, $username);
     }
 
     /**
@@ -345,7 +367,7 @@ final class ChatMessageRepository
         $fresh = $object->fresh();
 
         // The row was just written; fresh() is null only if it disappeared.
-        return $this->presentSingle($fresh instanceof CalendarObject ? $fresh : $object, $instance);
+        return $this->presentSingle($fresh instanceof CalendarObject ? $fresh : $object, $instance, $username);
     }
 
     /**
@@ -486,25 +508,26 @@ final class ChatMessageRepository
     /**
      * @return array<string, mixed>
      */
-    private function presentSingle(CalendarObject $object, CalendarInstance $instance): array
+    private function presentSingle(CalendarObject $object, CalendarInstance $instance, string $reader): array
     {
         $all = $this->sortedChannelMessages($instance);
         $message = $this->converter->fromObject($object, (string) $instance->uri);
 
-        return $this->presentMessages([$message], $all, (string) $instance->uri)[0];
+        return $this->presentMessages([$message], $all, (string) $instance->uri, $reader)[0];
     }
 
     /**
      * Contract shape: replyCount is derived from the live thread (children
      * that are not tombstones), authorName from the principal directory,
-     * mentions from persisted X-WGW-MENTIONS and previews from
+     * mentions from persisted X-WGW-MENTIONS, files computed for `$reader`
+     * (open or unavailable, #1625) and previews from
      * X-WGW-PREVIEWS (both empty when absent).
      *
      * @param  list<array<string, mixed>>  $window
      * @param  list<array<string, mixed>>  $all
      * @return list<array<string, mixed>>
      */
-    private function presentMessages(array $window, array $all, string $channelId): array
+    private function presentMessages(array $window, array $all, string $channelId, string $reader): array
     {
         $replyCounts = [];
         foreach ($all as $message) {
@@ -519,8 +542,18 @@ final class ChatMessageRepository
             $window,
         ))));
 
-        $presented = [];
+        $nodeIds = [];
         foreach ($window as $message) {
+            $ids = [];
+            foreach (is_array($message['files'] ?? null) ? $message['files'] : [] as $nodeId) {
+                $ids[] = (string) $nodeId;
+            }
+            $nodeIds[] = $ids;
+        }
+        $fileRefs = $this->fileRefs->forReader($reader, $nodeIds);
+
+        $presented = [];
+        foreach ($window as $index => $message) {
             $authorId = (string) ($message['authorId'] ?? '');
             $presented[] = [
                 'id' => (string) $message['id'],
@@ -536,6 +569,7 @@ final class ChatMessageRepository
                 'reactions' => $message['reactions'] ?? [],
                 'mentions' => is_array($message['mentions'] ?? null) ? $message['mentions'] : [],
                 'attachments' => is_array($message['attachments'] ?? null) ? $message['attachments'] : [],
+                'files' => $fileRefs[$index],
                 'previews' => is_array($message['previews'] ?? null) ? $message['previews'] : [],
             ];
         }
@@ -553,6 +587,7 @@ final class ChatMessageRepository
         string $messageUid,
         array $mentions,
         int $attachmentCount,
+        int $fileCount = 0,
     ): void {
         $roster = $this->channels->rosterUsernames($instance, null, true);
         $rosterSet = [];
@@ -571,7 +606,7 @@ final class ChatMessageRepository
             array_values($rosterSet),
             static fn (string $username): bool => ! isset($mentioned[$username]),
         ));
-        $postedData = $this->messagePostedNotifyData($instance, $authorUsername, $body, $messageUid, $attachmentCount);
+        $postedData = $this->messagePostedNotifyData($instance, $authorUsername, $body, $messageUid, $attachmentCount, $fileCount);
         if ($postedRecipients !== []) {
             $this->eventDispatch->fireMutation(
                 $authorUsername,
@@ -604,6 +639,7 @@ final class ChatMessageRepository
                         $messageUid,
                         array_values($mentioned),
                         $attachmentCount,
+                        $fileCount,
                     ),
                 ],
             );
@@ -638,6 +674,7 @@ final class ChatMessageRepository
         string $body,
         string $messageUid,
         int $attachmentCount,
+        int $fileCount = 0,
     ): array {
         $kind = ChatChannelMeta::query()
             ->where('calendarid', (int) $instance->calendarid)
@@ -654,6 +691,7 @@ final class ChatMessageRepository
             $body,
             $messageUid,
             $attachmentCount,
+            $fileCount,
         );
     }
 

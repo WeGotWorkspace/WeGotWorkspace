@@ -10412,6 +10412,7 @@
                     "reactions",
                     "mentions",
                     "attachments",
+                    "files",
                     "previews"
                 ],
                 "additionalProperties": false,
@@ -10489,6 +10490,14 @@
                             "$ref": "#/components/schemas/ChatAttachment"
                         }
                     },
+                    "files": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "description": "Drive files referenced by this message, computed for the reader. Always present; empty on tombstones.",
+                        "items": {
+                            "$ref": "#/components/schemas/ChatFileRef"
+                        }
+                    },
                     "previews": {
                         "type": "array",
                         "maxItems": 3,
@@ -10533,7 +10542,7 @@
                     },
                     "body": {
                         "type": "string",
-                        "description": "Message text; the caption when attachments are present. May be empty only when attachments has at least one item."
+                        "description": "Message text; the caption when attachments or files are present. May be empty only when attachments or files has at least one item."
                     },
                     "parentId": {
                         "type": [
@@ -10552,9 +10561,17 @@
                     "attachments": {
                         "type": "array",
                         "maxItems": 10,
-                        "description": "Images created with POST /chat/channels/{channelId}/images in this same channel.",
+                        "description": "Images created with POST /chat/channels/{channelId}/images in this same channel. Together with `files` at most 10.",
                         "items": {
                             "$ref": "#/components/schemas/ChatAttachmentRef"
+                        }
+                    },
+                    "files": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "description": "Drive files the sender may read, by FileNode id. A reference, never a copy. Duplicate ids collapse. Grants are applied with the message in one transaction; a resent message id applies nothing again.",
+                        "items": {
+                            "$ref": "#/components/schemas/ChatFileRefCreate"
                         }
                     },
                     "previewIds": {
@@ -14416,6 +14433,213 @@
                         ],
                         "maxLength": 200,
                         "description": "Whose things: `personal`, or `group-{slug}` for a Team the caller is in. Null or left out: everyone's."
+                    }
+                }
+            },
+            "ChatFileRef": {
+                "type": "object",
+                "required": [
+                    "nodeId",
+                    "state"
+                ],
+                "additionalProperties": false,
+                "description": "A Drive file referenced by a message (ATTACH;X-WGW-KIND=ref). A reference, never a copy. `state` is computed for the reader on every read. `name`, `type` and `size` are present only when `state` is `open` and are read live from the file. `unavailable` carries none of them and looks the same for a deleted or trashed file and for a reader without access.",
+                "properties": {
+                    "nodeId": {
+                        "$ref": "#/components/schemas/JmapId",
+                        "description": "FileNode id (fn-…) of the referenced file."
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "unavailable"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Only when `state` is `open`."
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "Media type. Only when `state` is `open`."
+                    },
+                    "size": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Bytes. Only when `state` is `open`."
+                    }
+                }
+            },
+            "ChatFileGrant": {
+                "type": "object",
+                "required": [
+                    "access"
+                ],
+                "additionalProperties": false,
+                "description": "Access to give while sending. Names exactly one of `username` or `groupSlug`. A `groupSlug` grant names the channel's own Team and only that Team; `username` grants are refused in a Team-owned channel. A `username` that names a roster member Drive would refuse (no shared Team) is skipped, not an error.",
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "groupSlug": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "access": {
+                        "type": "string",
+                        "enum": [
+                            "view",
+                            "edit"
+                        ]
+                    }
+                }
+            },
+            "ChatFileRefCreate": {
+                "type": "object",
+                "required": [
+                    "nodeId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "$ref": "#/components/schemas/JmapId"
+                    },
+                    "grants": {
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "$ref": "#/components/schemas/ChatFileGrant"
+                        },
+                        "description": "Applied together with the message in one transaction. The caller must be allowed to share the file (`403 forbidden` otherwise). An existing higher grant is never lowered. A Team grant sends no Drive notice."
+                    }
+                }
+            },
+            "ChatFileAccessRequest": {
+                "type": "object",
+                "required": [
+                    "nodeIds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "nodeIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "#/components/schemas/JmapId"
+                        }
+                    }
+                }
+            },
+            "ChatFileAccessPerson": {
+                "type": "object",
+                "required": [
+                    "username",
+                    "displayName"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ChatFileAccessTeam": {
+                "type": "object",
+                "required": [
+                    "groupSlug",
+                    "name",
+                    "missing"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "groupSlug": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "missing": {
+                        "type": "boolean",
+                        "description": "False when the file lies under this Team's drive, or when an active Team grant for this Team already covers it. A cheap path and grant check, not a check per member."
+                    }
+                }
+            },
+            "ChatFileAccessNode": {
+                "type": "object",
+                "required": [
+                    "nodeId",
+                    "name",
+                    "type",
+                    "size",
+                    "canGrant",
+                    "everyoneCanOpen"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "nodeId": {
+                        "$ref": "#/components/schemas/JmapId"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "canGrant": {
+                        "type": "boolean",
+                        "description": "True when the caller reaches the path as owner or Team member and may share it."
+                    },
+                    "everyoneCanOpen": {
+                        "type": "boolean",
+                        "description": "True when every current roster member (without the caller) can open the file today. Names nobody and is the same for every caller."
+                    },
+                    "team": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ChatFileAccessTeam"
+                            }
+                        ],
+                        "description": "Team-owned channels only. Present also when `canGrant` is false."
+                    },
+                    "missing": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChatFileAccessPerson"
+                        },
+                        "description": "DMs and personal channels only, and only when `canGrant` is true: roster members who cannot open the file and whom Drive can grant. Members Drive would refuse are left out."
+                    }
+                }
+            },
+            "ChatFileAccessResponse": {
+                "type": "object",
+                "required": [
+                    "nodes",
+                    "notFound"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "nodes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChatFileAccessNode"
+                        }
+                    },
+                    "notFound": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/JmapId"
+                        },
+                        "description": "A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable."
                     }
                 }
             }
@@ -27547,6 +27771,62 @@
                     }
                 },
                 "x-wgw-access": "admin"
+            }
+        },
+        "/chat/channels/{channelId}/file-access": {
+            "post": {
+                "tags": [
+                    "Chat"
+                ],
+                "summary": "Check who can open Drive files in this channel",
+                "description": "Read-only. Requires a writable channel (a channel the caller cannot see is 404). One hidden id never fails the whole request: a file the caller cannot view, a deleted file, a folder and an unknown id all land in `notFound`. A file in `nodes` carries `everyoneCanOpen` (same for every caller), `team` in Team-owned channels, and, only when the caller may share the file, `missing` in DMs and personal channels. No writes.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-wgw-access": "user",
+                "parameters": [
+                    {
+                        "name": "channelId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChatFileAccessRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Access per file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatFileAccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                }
             }
         }
     }

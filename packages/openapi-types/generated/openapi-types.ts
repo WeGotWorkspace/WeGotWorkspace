@@ -11799,6 +11799,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/channels/{channelId}/file-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check who can open Drive files in this channel
+         * @description Read-only. Requires a writable channel (a channel the caller cannot see is 404). One hidden id never fails the whole request: a file the caller cannot view, a deleted file, a folder and an unknown id all land in `notFound`. A file in `nodes` carries `everyoneCanOpen` (same for every caller), `team` in Team-owned channels, and, only when the caller may share the file, `missing` in DMs and personal channels. No writes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    channelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatFileAccessRequest"];
+                };
+            };
+            responses: {
+                /** @description Access per file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatFileAccessResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15318,6 +15366,8 @@ export interface components {
             mentions: components["schemas"]["ChatMention"][];
             /** @description Images on this message; the body is their caption. Empty on tombstones. */
             attachments: components["schemas"]["ChatAttachment"][];
+            /** @description Drive files referenced by this message, computed for the reader. Always present; empty on tombstones. */
+            files: components["schemas"]["ChatFileRef"][];
             /** @description Outside link previews embedded when the message was sent (X-WGW-PREVIEWS, #2492). Always present; empty when there are none and on tombstones. An edit keeps only the previews whose url is still in the body. Older servers omit the key: treat it as empty. */
             previews: components["schemas"]["LinkPreview"][];
         };
@@ -15329,14 +15379,16 @@ export interface components {
         ChatMessageCreate: {
             /** @description Client-generated ULID — message id and idempotency key; retries with the same id into the same channel return the existing message. An id of a message the caller can see elsewhere is a 409; an id only objects out of the caller's reach use is replaced by a server-minted ULID: the response id is authoritative. */
             id: string;
-            /** @description Message text; the caption when attachments are present. May be empty only when attachments has at least one item. */
+            /** @description Message text; the caption when attachments or files are present. May be empty only when attachments or files has at least one item. */
             body: string;
             /** @description Thread parent message id. */
             parentId?: string | null;
             /** @description Validated @principals to persist and notify ( ∩ channel roster; unknown tokens ignored). */
             mentions?: components["schemas"]["ChatMention"][];
-            /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. */
+            /** @description Images created with POST /chat/channels/{channelId}/images in this same channel. Together with `files` at most 10. */
             attachments?: components["schemas"]["ChatAttachmentRef"][];
+            /** @description Drive files the sender may read, by FileNode id. A reference, never a copy. Duplicate ids collapse. Grants are applied with the message in one transaction; a resent message id applies nothing again. */
+            files?: components["schemas"]["ChatFileRefCreate"][];
             /** @description Ids from POST /link-previews issued to the sender within the last hour (#2492). Unknown, expired, foreign or malformed ids are dropped silently, and so is a preview whose url is not in the body (normalized exact match); the message is still created. Only the first 3 ids are read. */
             previewIds?: string[];
         };
@@ -16477,6 +16529,63 @@ export interface components {
             apps?: components["schemas"]["SettingsAppPasswordApp"][] | null;
             /** @description Whose things: `personal`, or `group-{slug}` for a Team the caller is in. Null or left out: everyone's. */
             owner?: string | null;
+        };
+        /** @description A Drive file referenced by a message (ATTACH;X-WGW-KIND=ref). A reference, never a copy. `state` is computed for the reader on every read. `name`, `type` and `size` are present only when `state` is `open` and are read live from the file. `unavailable` carries none of them and looks the same for a deleted or trashed file and for a reader without access. */
+        ChatFileRef: {
+            /** @description FileNode id (fn-…) of the referenced file. */
+            nodeId: components["schemas"]["JmapId"];
+            /** @enum {string} */
+            state: "open" | "unavailable";
+            /** @description Only when `state` is `open`. */
+            name?: string;
+            /** @description Media type. Only when `state` is `open`. */
+            type?: string;
+            /** @description Bytes. Only when `state` is `open`. */
+            size?: number;
+        };
+        /** @description Access to give while sending. Names exactly one of `username` or `groupSlug`. A `groupSlug` grant names the channel's own Team and only that Team; `username` grants are refused in a Team-owned channel. A `username` that names a roster member Drive would refuse (no shared Team) is skipped, not an error. */
+        ChatFileGrant: {
+            username?: string;
+            groupSlug?: string;
+            /** @enum {string} */
+            access: "view" | "edit";
+        };
+        ChatFileRefCreate: {
+            nodeId: components["schemas"]["JmapId"];
+            /** @description Applied together with the message in one transaction. The caller must be allowed to share the file (`403 forbidden` otherwise). An existing higher grant is never lowered. A Team grant sends no Drive notice. */
+            grants?: components["schemas"]["ChatFileGrant"][];
+        };
+        ChatFileAccessRequest: {
+            nodeIds: components["schemas"]["JmapId"][];
+        };
+        ChatFileAccessPerson: {
+            username: string;
+            displayName: string;
+        };
+        ChatFileAccessTeam: {
+            groupSlug: string;
+            name: string;
+            /** @description False when the file lies under this Team's drive, or when an active Team grant for this Team already covers it. A cheap path and grant check, not a check per member. */
+            missing: boolean;
+        };
+        ChatFileAccessNode: {
+            nodeId: components["schemas"]["JmapId"];
+            name: string;
+            type: string;
+            size: number;
+            /** @description True when the caller reaches the path as owner or Team member and may share it. */
+            canGrant: boolean;
+            /** @description True when every current roster member (without the caller) can open the file today. Names nobody and is the same for every caller. */
+            everyoneCanOpen: boolean;
+            /** @description Team-owned channels only. Present also when `canGrant` is false. */
+            team?: components["schemas"]["ChatFileAccessTeam"];
+            /** @description DMs and personal channels only, and only when `canGrant` is true: roster members who cannot open the file and whom Drive can grant. Members Drive would refuse are left out. */
+            missing?: components["schemas"]["ChatFileAccessPerson"][];
+        };
+        ChatFileAccessResponse: {
+            nodes: components["schemas"]["ChatFileAccessNode"][];
+            /** @description A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable. */
+            notFound: components["schemas"]["JmapId"][];
         };
     };
     responses: {
