@@ -33,7 +33,6 @@ export type IceRecoveryPorts = {
   resetRelayFallback: (remoteId: string) => void;
   /** Relay wait for this pair; undefined means RELAY_ASK_MS. Read again when the timer fires. */
   relayWaitMs?: (remoteId: string) => number | undefined;
-  now?: () => number;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -105,19 +104,21 @@ export class IceRecovery {
 
   private armGiveUp(remoteId: string): void {
     this.clear(this.giveUpTimers, remoteId);
-    this.waitUntilDue(remoteId, this.now(), this.relayWait(remoteId));
+    // Never sleep past the short wait: a link answer can shorten the wait after this read.
+    this.waitUntilDue(remoteId, Date.now(), Math.min(this.relayWait(remoteId), RELAY_ASK_MS));
   }
 
   /**
-   * The pair's wait can grow while the timer runs (a link offer that falls back
-   * to PHP), so the wait is read again on fire and the timer re-arms for the rest.
+   * The pair's wait can change while the timer runs (a link answer shortens it, a
+   * fallback to PHP lengthens it), so the wait is read again on fire and the
+   * timer re-arms for the rest.
    */
   private waitUntilDue(remoteId: string, armedAt: number, delay: number): void {
     this.giveUpTimers.set(
       remoteId,
       this.schedule(() => {
         this.giveUpTimers.delete(remoteId);
-        const rest = armedAt + this.relayWait(remoteId) - this.now();
+        const rest = armedAt + this.relayWait(remoteId) - Date.now();
         if (rest > 0) {
           this.waitUntilDue(remoteId, armedAt, rest);
           return;
@@ -129,10 +130,6 @@ export class IceRecovery {
 
   private relayWait(remoteId: string): number {
     return this.ports.relayWaitMs?.(remoteId) ?? RELAY_ASK_MS;
-  }
-
-  private now(): number {
-    return this.ports.now?.() ?? Date.now();
   }
 
   private requestIfNeeded(remoteId: string, reason: "timeout" | "failed"): void {

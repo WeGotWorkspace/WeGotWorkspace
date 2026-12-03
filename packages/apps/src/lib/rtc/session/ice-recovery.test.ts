@@ -80,6 +80,30 @@ describe("IceRecovery relay wait", () => {
     expect(requestRelay).toHaveBeenCalledTimes(1);
   });
 
+  it("asks at 2 s when a link answer shortens the wait armed at 7.5 s", () => {
+    let wait = 7_500;
+    const { recovery, requestRelay } = recoveryWith(() => wait);
+    recovery.onSignaled("peer-link");
+    vi.advanceTimersByTime(300);
+    wait = RELAY_ASK_MS; // the answer came back over the link
+    vi.advanceTimersByTime(RELAY_ASK_MS - 300 - 1);
+    expect(requestRelay).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(requestRelay).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks 5 s after the PHP dial when the link offer falls back", () => {
+    let wait = 7_500;
+    const { recovery, requestRelay } = recoveryWith(() => wait);
+    recovery.onSignaled("peer-link");
+    vi.advanceTimersByTime(2_500);
+    wait = RELAY_ASK_PHP_MS; // fell back to PHP at 2.5 s
+    vi.advanceTimersByTime(7_500 - 2_500 - 1);
+    expect(requestRelay).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(requestRelay).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the per-pair wait after an ICE restart too", () => {
     const { recovery, requestRelay } = recoveryWith(() => RELAY_ASK_PHP_MS);
     recovery.restartAll(["peer-php"]);
