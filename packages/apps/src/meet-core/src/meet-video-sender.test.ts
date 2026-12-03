@@ -10,6 +10,7 @@ import {
   selectedPairIsRelay,
   type SenderApply,
   type VideoLimits,
+  videoLimitsFromJoin,
 } from "@/meet-core/src/meet-video-sender";
 
 const limits: VideoLimits = { maxVideoProfile: "p720", maxVideoProfileRelay: "p360" };
@@ -17,6 +18,19 @@ const limits: VideoLimits = { maxVideoProfile: "p720", maxVideoProfileRelay: "p3
 describe("selectedPairIsRelay", () => {
   it("re-exports the rtc stats helper", () => {
     expect(selectedPairIsRelay).toBe(selectedPairIsRelayFromStats);
+  });
+});
+
+describe("videoLimitsFromJoin relay tree switch", () => {
+  it("reads the admin relay tree switch from the join limits", () => {
+    expect(videoLimitsFromJoin({ limits: { relayTree: true } }).relayTree).toBe(true);
+    expect(videoLimitsFromJoin({ limits: { relayTree: false } }).relayTree).toBe(false);
+  });
+
+  it("treats a missing or malformed switch as off", () => {
+    expect(videoLimitsFromJoin({ limits: { maxVideoProfile: "p360" } }).relayTree).toBe(false);
+    expect(videoLimitsFromJoin({ limits: { relayTree: "true" } }).relayTree).toBe(false);
+    expect(videoLimitsFromJoin(null).relayTree).toBe(false);
   });
 });
 
