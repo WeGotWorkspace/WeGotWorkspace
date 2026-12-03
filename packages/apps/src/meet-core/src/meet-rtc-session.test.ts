@@ -3,6 +3,7 @@ import type { CreateRtcSessionOptions } from "@/lib/rtc/session/create-rtc-sessi
 import { MeetRtcSession } from "@/meet-core/src/meet-rtc-session";
 import { toSessionDescriptionPayload } from "@/lib/rtc/session/sdp";
 import { parseMeetControlMessage } from "@/meet-core/src/meet-control-messages";
+import type { MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import type { RtcSettings } from "@/lib/rtc/types";
 
 const meshOptions = vi.hoisted(() => [] as CreateRtcSessionOptions[]);
@@ -241,7 +242,7 @@ describe("MeetRtcSession media state on the call data channel (#2542)", () => {
 
   it("sends this tab's media state to the peer whose channel opened, only to that peer", async () => {
     const sendJsonTo = stubMesh();
-    let state: { mic: boolean; camera: boolean; screen?: boolean } | null = {
+    let state: MeetMediaState | null = {
       mic: true,
       camera: false,
       screen: false,
