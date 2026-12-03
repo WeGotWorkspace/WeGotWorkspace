@@ -462,7 +462,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: chat 1`]
   "empty": "No messages yet",
   "fileAccessCancel": "Cancel",
   "fileAccessPeople": "These people can't open this yet.",
-  "fileAccessSend": "Attach",
+  "fileAccessSend": "Share and send",
   "fileAccessTeam": [
     "Not everyone in 0 can open this yet.",
     "Not everyone in 1 can open this yet.",

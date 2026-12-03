@@ -29,7 +29,7 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - A reference, never a copy. A copy would give the content to people the file's access rules exclude.
 - The picker shows the caller's own Drive and the Team drives they belong to. It opens on the Team drive in a Team channel and on the personal Drive in a DM or personal channel.
 - Missing access is asked at send time. In a Team channel it is one choice for the Team (view or edit), which also covers people who join later. In a DM or personal channel it is per person (view or edit). Cancel sends nothing and changes nothing.
-- A file the sender may not share cannot be sent when someone in the conversation could not open it. It can sit in the tray, and Send is refused.
+- A file the sender may not share cannot be sent when someone in the conversation could not open it. It is refused with a clear message when this is already known at pick time (it never joins the tray), and refused again at Send if the state changed since.
 - Everyone in a conversation is a colleague from a shared Team. The only outsiders are room guests.
 
 ### Message model
@@ -102,13 +102,13 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - On Send, the client runs the access check again for every chip, because access may have changed since the file was added. Per node it decides from `canGrant` and the access check:
   - `canGrant` true, in a Team channel: nothing to ask only when `team.missing` is false. An empty or absent `missing` list does not count as nothing missing there, because `team.missing` stays true while today's members can open the file only through personal grants, and the dialog then offers the Team grant for people who join later. `canGrant` true, in a DM or personal channel: nothing to ask when `missing` is empty.
   - `canGrant` true and the opposite (a Team channel with `team.missing` true, or a non-empty `missing` list elsewhere): the dialog asks. It lists every file that needs access in one dialog.
-  - `canGrant` false and `everyoneCanOpen` false: Send is refused with a clear message, nothing is sent, and the chips stay so the sender can remove the file.
+  - `canGrant` false and `everyoneCanOpen` false: the file is refused with a clear message at pick time when already known (no chip), and Send is refused again if this shows up at Send, with the chips staying so the sender can remove the file.
   - `canGrant` false, in a Team channel and `team.missing` true: refused the same way, because personal grants to today's members do not let later members open the file.
   - `canGrant` false, `everyoneCanOpen` true, and (not a Team channel or `team.missing` false): nothing to ask.
-  - A chip whose node now comes back in `notFound` (deleted, or access lost since it was picked): Send is refused, that chip is marked with the neutral message, and the text and the other chips stay. Create step 1 would otherwise answer `400 invalidProperties ["files"]`.
+  - A chip whose node now comes back in `notFound` (deleted, or access lost since it was picked): Send is refused, that chip is removed with the neutral message, and the text and the other chips stay. Create step 1 would otherwise answer `400 invalidProperties ["files"]`.
   - Refusal wins over the question: if any chip is refused, the whole Send is refused and no dialog opens. Confirming the dialog would otherwise send the refused file without grants, which create allows.
   - If nothing needs asking for any chip, the message is sent without a dialog.
-  - The dialog: in a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select. The confirm button is "Share and send": it sends the message with the chosen grants. Cancel returns to the composer with the text and the chips untouched and sends nothing.
+  - The dialog: in a Team channel it shows one "Team X" choice with a view/edit select, for all files in the question. In a DM or personal channel it lists the people once, combined across all files, each with a view/edit select. The confirm button is "Share and send": it sends the message with the chosen grants. Cancel returns to the composer with the text and the chips untouched and sends nothing.
   - The rule that a file the sender may not share cannot be sent when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
 - The chosen grants are held only until the message is sent. Send posts them in `files[].grants`.
 - The offline outbox does not carry files. The attach action is disabled offline with an explanation, like images. If the client goes offline after the chips are added, Send is refused with the same explanation, the chips stay in the composer, and no outbox row is written, so a queued message never drops its files.

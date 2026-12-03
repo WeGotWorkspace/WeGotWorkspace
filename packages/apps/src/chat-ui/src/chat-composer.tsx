@@ -69,7 +69,8 @@ export type ChatComposerProps = {
   initialContent?: string;
   placeholder?: string;
   disabled?: boolean;
-  onSend: (payload: ChatSendPayload) => void;
+  /** A promise lets a send with files keep the text and chips until the save resolves. */
+  onSend: (payload: ChatSendPayload) => void | Promise<unknown>;
   onCancel?: () => void;
   /**
    * Typing activity: `true` on every edit that leaves content in the composer,
@@ -128,16 +129,17 @@ export function ChatComposer({
   const linkPreviewStateRef = useRef(linkPreviewState);
   linkPreviewStateRef.current = linkPreviewState;
   const shownLinkPreviews = useChatLinkPreviewSources(linkPreviewState.previews);
-  const fileCountRef = useRef(0);
-  const imageState = useChatComposerImages(images?.upload, () => fileCountRef.current);
+  const fileCountRef = useRef<() => number>(() => 0);
+  const imageState = useChatComposerImages(images?.upload, () => fileCountRef.current());
   const imageStateRef = useRef(imageState);
   imageStateRef.current = imageState;
   const imagesRef = useRef(images);
   imagesRef.current = images;
   const fileState = useChatComposerFiles(fileOptions, () => imageStateRef.current.images.length);
-  fileCountRef.current = fileState.files.length;
   const fileStateRef = useRef(fileState);
   fileStateRef.current = fileState;
+  // Files still being checked count toward the cap of 10 with the chips.
+  fileCountRef.current = () => fileStateRef.current.files.length + fileStateRef.current.checking();
   const fileOptionsRef = useRef(fileOptions);
   fileOptionsRef.current = fileOptions;
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -186,38 +188,65 @@ export function ChatComposer({
   const initialRef = useRef(initialContent);
   initialRef.current = initialContent;
 
+  const sendingRef = useRef(false);
   const submit = useCallback(
     (current: Editor) => {
-      const unedited = !editedRef.current && initialRef.current.trim() !== "";
-      const body = unedited
-        ? initialRef.current.trim()
-        : getTextEditorContent(current, "markdown").trim();
-      const pending = imageStateRef.current;
+      // What would be sent right now; read again after the Send-time check, so a change made
+      // while it ran is what goes out.
+      const readDraft = () => {
+        const unedited = !editedRef.current && initialRef.current.trim() !== "";
+        const body = unedited
+          ? initialRef.current.trim()
+          : getTextEditorContent(current, "markdown").trim();
+        return { body, pending: imageStateRef.current, files: fileStateRef.current.files };
+      };
+      const { body, pending, files: sendFiles } = readDraft();
       // Images still uploading (or failed) hold the send: it would lose them.
       if (pending.images.length > 0 && !pending.ready) return;
-      const attachments = pending.attachments;
-      const sendFiles = fileStateRef.current.files;
-      if (!body && attachments.length === 0 && sendFiles.length === 0) return;
+      if (!body && pending.attachments.length === 0 && sendFiles.length === 0) return;
       // Files never wait in the outbox: offline, Send is refused and the chips stay.
       const filesOffline = fileOptionsRef.current?.disabledReason;
       if (sendFiles.length > 0 && filesOffline) {
         fileOptionsRef.current?.onNotice?.(chatUiLabels.sendFilesOffline);
         return;
       }
-      if (fileStateRef.current.preparing) return;
-      const finish = (files: ChatSendFile[]) => {
+      if (fileStateRef.current.preparing || sendingRef.current) return;
+      const finish = (prepared: ChatSendFile[]) => {
+        const now = readDraft();
+        const attachments = now.pending.attachments;
+        // The chips as they are now, with the grants the question gave them.
+        const files = now.files.map(
+          (file) => prepared.find((p) => p.nodeId === file.nodeId) ?? file,
+        );
+        if (!now.body && attachments.length === 0 && files.length === 0) return;
         const previews = linkPreviewStateRef.current.take();
-        onSendRef.current({
-          body,
-          mentions: parseChatMentions(body, principals),
+        const sent = onSendRef.current({
+          body: now.body,
+          mentions: parseChatMentions(now.body, principals),
           ...(attachments.length > 0 ? { attachments } : {}),
           ...(previews.length > 0 ? { previews } : {}),
           ...(files.length > 0 ? { files } : {}),
         });
-        current.commands.clearContent();
-        pending.clear();
-        fileStateRef.current.clear();
-        onTypingChangeRef.current?.(false);
+        const clearAll = () => {
+          current.commands.clearContent();
+          now.pending.clear();
+          fileStateRef.current.clear();
+          onTypingChangeRef.current?.(false);
+        };
+        // A send with files is not queued: text and chips stay until the save resolves,
+        // and come back untouched when it fails.
+        if (files.length === 0 || !sent) {
+          // The caller reports a failure; text without files falls back to the outbox.
+          void Promise.resolve(sent).catch(() => undefined);
+          clearAll();
+          return;
+        }
+        sendingRef.current = true;
+        sent
+          .then(clearAll, () => undefined)
+          .finally(() => {
+            sendingRef.current = false;
+          });
       };
       if (sendFiles.length === 0) {
         finish([]);

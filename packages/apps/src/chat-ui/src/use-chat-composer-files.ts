@@ -48,6 +48,8 @@ export type ChatComposerFiles = {
   /** Pasted text: every file link on this instance in it becomes a chip. */
   onPasteText: (text: string) => void;
   remove: (nodeId: string) => void;
+  /** How many picked files are still being checked (they count toward the cap). */
+  checking: () => number;
   answer: (
     choice: { team: ChatFileAccessLevel } | { people: Record<string, ChatFileAccessLevel> },
   ) => void;
@@ -115,8 +117,14 @@ export function useChatComposerFiles(
   optionsRef.current = options;
   const imageCountRef = useRef(imageCount);
   imageCountRef.current = imageCount;
-  const controllerRef = useRef<AbortController | null>(null);
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  // Every check has its own controller and its ids count toward the cap while it runs.
+  const checksRef = useRef(new Set<{ controller: AbortController; ids: string[] }>());
+  useEffect(
+    () => () => {
+      for (const check of checksRef.current) check.controller.abort();
+    },
+    [],
+  );
 
   const addFiles = useCallback((next: ChatSendFile[]) => {
     if (next.length === 0) return;
@@ -129,20 +137,22 @@ export function useChatComposerFiles(
     (nodeIds: string[], source: "picker" | "paste") => {
       const opts = optionsRef.current;
       if (!opts || opts.disabledReason) return;
-      const known = new Set(filesRef.current.map((file) => file.nodeId));
+      const inFlight = [...checksRef.current].flatMap((check) => check.ids);
+      const known = new Set([...filesRef.current.map((file) => file.nodeId), ...inFlight]);
       const fresh = [...new Set(nodeIds)].filter((id) => !known.has(id));
       const room = Math.max(
         0,
-        CHAT_ATTACHMENTS_MAX - filesRef.current.length - imageCountRef.current(),
+        CHAT_ATTACHMENTS_MAX - filesRef.current.length - inFlight.length - imageCountRef.current(),
       );
       const ids = fresh.slice(0, room);
       if (fresh.length > ids.length && source === "picker") opts.onNotice?.(chatUiLabels.filesMax);
       if (ids.length === 0) return;
-      controllerRef.current?.abort();
       const controller = new AbortController();
-      controllerRef.current = controller;
+      const check = { controller, ids };
+      checksRef.current.add(check);
       opts.checkAccess(ids, controller.signal).then(
         (result) => {
+          checksRef.current.delete(check);
           if (controller.signal.aborted) return;
           if (source === "picker" && result.notFound.length > 0) {
             opts.onNotice?.(chatUiLabels.fileNotFound);
@@ -154,6 +164,7 @@ export function useChatComposerFiles(
           addFiles(toAdd.map((node) => toSendFile(node)));
         },
         () => {
+          checksRef.current.delete(check);
           if (controller.signal.aborted) return;
           // A paste that cannot be checked stays plain text; a pick says so.
           if (source === "picker") opts.onNotice?.(chatUiLabels.fileCheckFailed);
@@ -261,6 +272,10 @@ export function useChatComposerFiles(
     add,
     onPasteText,
     remove,
+    checking: useCallback(
+      () => [...checksRef.current].reduce((n, check) => n + check.ids.length, 0),
+      [],
+    ),
     answer,
     cancelQuestion: useCallback(() => finishQuestion(null), [finishQuestion]),
     preparing,

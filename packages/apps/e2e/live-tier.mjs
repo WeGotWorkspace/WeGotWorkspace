@@ -85,6 +85,7 @@ export const liveTierSpecs = [
   "meet-audio-only-camera",
   "meet-call-doorbell",
   "meet-call-setup-lane",
+  "meet-chat-files",
   "meet-chat-history-catchup",
   "meet-chat-images",
   "meet-chat-link-preview",

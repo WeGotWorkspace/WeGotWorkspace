@@ -21,7 +21,7 @@ export type MeetChatColumnProps = {
   currentUserId: string;
   principals: readonly ChatMentionPrincipal[];
   placeholder?: string;
-  onSend: (payload: ChatSendPayload) => void;
+  onSend: (payload: ChatSendPayload) => void | Promise<unknown>;
   onReact: (messageId: string, emoji: string) => void;
   onReply: (message: MeetChatMessage) => void;
   onDelete: (messageId: string) => void;

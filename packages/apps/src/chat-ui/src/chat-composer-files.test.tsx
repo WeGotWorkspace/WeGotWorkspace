@@ -9,6 +9,10 @@ import {
 } from "@/chat-ui/src/use-chat-composer-files";
 import type { ChatFileAccessNode, ChatFileAccessResult } from "@/lib/models/chat-types";
 
+vi.mock("@/lib/files/image-downscale", () => ({
+  downscaleImage: vi.fn(async (file: File) => file),
+}));
+
 function node(overrides: Partial<ChatFileAccessNode> = {}): ChatFileAccessNode {
   return {
     nodeId: "fn-1",
@@ -53,9 +57,14 @@ describe("chatFileVerdict", () => {
 function renderComposer(opts: {
   result: ChatFileAccessResult;
   disabledReason?: string | null;
-  onSend?: () => void;
+  onSend?: () => void | Promise<unknown>;
+  initialContent?: string;
+  images?: React.ComponentProps<typeof ChatComposer>["images"];
+  checkImpl?: (ids: string[]) => Promise<ChatFileAccessResult>;
 }) {
-  const checkAccess = vi.fn<() => Promise<ChatFileAccessResult>>(async () => opts.result);
+  const checkAccess = vi.fn<(ids: string[]) => Promise<ChatFileAccessResult>>(
+    opts.checkImpl ?? (async () => opts.result),
+  );
   const onNotice = vi.fn();
   const onSend = opts.onSend ?? vi.fn();
   let pick: (id: string) => void = () => undefined;
@@ -67,6 +76,8 @@ function renderComposer(opts: {
     <TooltipProvider>
       <ChatComposer
         onSend={onSend}
+        initialContent={opts.initialContent}
+        images={opts.images}
         files={{ checkAccess, renderPicker, onNotice, disabledReason: opts.disabledReason }}
       />
     </TooltipProvider>,
@@ -211,6 +222,96 @@ describe("ChatComposer files", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: chatUiLabels.fileAccessSend })).toBeNull();
     expect(screen.getByText("Other.docx")).toBeTruthy();
+  });
+
+  it("keeps the text and the chips when the save of a send with files fails", async () => {
+    const onSend = vi.fn(() => Promise.reject(new Error("offline")));
+    const { pick } = renderComposer({
+      result: { nodes: [node()], notFound: [] },
+      onSend,
+      initialContent: "see this",
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onSend).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
+    expect(document.querySelector(".ProseMirror")?.textContent).toContain("see this");
+  });
+
+  it("clears the chips once the save of a send with files resolves", async () => {
+    const onSend = vi.fn(() => Promise.resolve());
+    const { pick } = renderComposer({ result: { nodes: [node()], notFound: [] }, onSend });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(screen.queryByText("Plan.docx")).toBeNull());
+  });
+
+  it("keeps both chips when a paste follows a pick before the first check resolves", async () => {
+    const waiting: Array<() => void> = [];
+    const { pick } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      checkImpl: (ids) =>
+        new Promise((resolve) => {
+          waiting.push(() =>
+            resolve({
+              nodes: ids.map((id) => node({ nodeId: id, name: `${id}.docx` })),
+              notFound: [],
+            }),
+          );
+        }),
+    });
+    pick("fn-1");
+    pick("fn-2");
+    waiting.forEach((release) => release());
+    await screen.findByText("fn-1.docx");
+    await screen.findByText("fn-2.docx");
+  });
+
+  it("never lets files being checked take the tray past the cap of 10", async () => {
+    const waiting: Array<() => void> = [];
+    const { pick, checkAccess } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      checkImpl: (ids) =>
+        new Promise((resolve) => {
+          waiting.push(() =>
+            resolve({
+              nodes: ids.map((id) => node({ nodeId: id, name: `${id}.docx` })),
+              notFound: [],
+            }),
+          );
+        }),
+    });
+    for (let i = 1; i <= 12; i += 1) pick(`fn-${i}`);
+    expect(checkAccess).toHaveBeenCalledTimes(10);
+    waiting.forEach((release) => release());
+    await screen.findByText("fn-10.docx");
+    expect(screen.queryByText("fn-11.docx")).toBeNull();
+  });
+
+  it("counts a file still being checked toward the cap when images are added", async () => {
+    let n = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:test-${++n}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const upload = vi.fn(() => new Promise<never>(() => undefined)) as unknown as NonNullable<
+      NonNullable<typeof ChatComposer extends (p: infer P) => unknown ? P : never>["images"]
+    >["upload"];
+    const { pick } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      checkImpl: () => new Promise(() => undefined),
+      images: { upload },
+    });
+    pick("fn-1");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const files = Array.from(
+      { length: 10 },
+      (_, i) => new File(["x"], `${i}.png`, { type: "image/png" }),
+    );
+    fireEvent.change(input, { target: { files } });
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledTimes(9);
   });
 
   it("refuses with a message and adds no chip", async () => {

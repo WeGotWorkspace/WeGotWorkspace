@@ -10,12 +10,11 @@ import {
   type MeetCallStageLayout,
 } from "@/meet-core/src/meet-call-stage-layout";
 import { mergeMeetRoomChatIntoChannel } from "@/meet-core/src/meet-chat-line";
-import { meetRoomChatBody } from "@/meet-core/src/meet-channel-chat-echo";
+import { meetRoomChatBodyForMessage } from "@/meet-core/src/meet-channel-chat-echo";
 import type { MeetChatColumnProps } from "@/meet-core/src/meet-chat-column";
 import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
 import type { ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
 import type { ChatComposerFilesOptions } from "@/chat-ui/src/use-chat-composer-files";
-import { chatBodyWithoutFileLinks } from "@/lib/files/chat-file-links";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { renderMeetChatFilePicker } from "@/meet-core/src/meet-chat-file-picker";
@@ -132,17 +131,17 @@ export function useMeetChatColumnProps({
       // The send hands back its echo id before the save settles, so the room
       // copy goes out beside the channel write instead of behind it.
       const send = chat.sendChannel(payload);
-      void send.saved.catch(onError);
       if (callRoom?.controller.inCall) {
-        void callRoom.controller.sendChat(
-          meetRoomChatBody(
-            chatBodyWithoutFileLinks(payload.body),
-            payload.attachments?.length ?? 0,
-            payload.files?.length ?? 0,
-          ),
-          send,
-        );
+        void callRoom.controller.sendChat(meetRoomChatBodyForMessage(payload), send);
       }
+      // The composer keeps text and chips of a send with files until this resolves.
+      return send.saved.then(
+        () => undefined,
+        (error: unknown) => {
+          onError(error);
+          throw error;
+        },
+      );
     },
     [callRoom, chat.sendChannel, onError],
   );

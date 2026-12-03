@@ -143,6 +143,7 @@ function epochMsFromUtc(value: string): number {
  * (`RELATED-TO` always points at the thread root).
  */
 export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
+  const files = filesFromWire(row);
   return {
     id: row.id,
     channelId: row.channelId,
@@ -165,7 +166,7 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
     ...(row.attachments?.length
       ? { attachments: row.attachments.map(chatAttachmentFromWire) }
       : {}),
-    ...(filesFromWire(row).length ? { files: filesFromWire(row) } : {}),
+    ...(files.length ? { files } : {}),
     parentId: row.parentId ?? null,
     threadId: row.parentId ?? null,
     ...(row.replyCount !== undefined ? { replyCount: row.replyCount } : {}),
