@@ -3,6 +3,7 @@ import {
   ArrowUpCircle,
   CalendarDays,
   DatabaseBackup,
+  HardDrive,
   MessagesSquare,
   Search,
   Send,
@@ -94,6 +95,13 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
     label: "Updates",
     description: "The installed version, new releases and the update log.",
     icon: <ArrowUpCircle className="size-3.5" />,
+  },
+  {
+    id: "storage",
+    group: "system",
+    label: "Storage",
+    description: "Drive file usage by kind.",
+    icon: <HardDrive className="size-3.5" />,
   },
   {
     id: "backups",

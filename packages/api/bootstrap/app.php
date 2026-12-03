@@ -6,6 +6,7 @@ use App\Exceptions\RendersApiError;
 use App\Http\Middleware\AuthenticateWgwApi;
 use App\Http\Middleware\BindMcpPublicOrigin;
 use App\Http\Middleware\CompletePendingSchemaMigrations;
+use App\Http\Middleware\ConvertEmptyStringsToNullForYjs;
 use App\Http\Middleware\EnsureCalendarsEnabled;
 use App\Http\Middleware\EnsureContactsEnabled;
 use App\Http\Middleware\EnsureMcpEnabled;
@@ -21,6 +22,7 @@ use App\Http\Middleware\RequireGuestSession;
 use App\Http\Middleware\RequireWgwRole;
 use App\Http\Middleware\ResolveCimdClient;
 use App\Http\Middleware\SendTrafficBudget;
+use App\Http\Middleware\TrimStringsForYjs;
 use App\Http\Middleware\WgwSecurityHeaders;
 use App\Http\RateLimiting\GuestUploadRateLimiters;
 use App\Http\RateLimiting\JmapPushRateLimiters;
@@ -35,6 +37,8 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
@@ -97,6 +101,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
             // The browser's request governor paces background traffic to this budget (#2291).
             SendTrafficBudget::class,
         ]);
+        $middleware->replace(TrimStrings::class, TrimStringsForYjs::class);
+        $middleware->replace(ConvertEmptyStringsToNull::class, ConvertEmptyStringsToNullForYjs::class);
         // SDP must keep its trailing CRLF. TrimStrings would strip it on the way in,
         // and Chrome then refuses the Firefox offer (`invalid sdp line`).
         $middleware->trimStrings(except: [

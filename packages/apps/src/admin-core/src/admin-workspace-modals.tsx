@@ -65,6 +65,8 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
   } = props;
 
   const [newUserError, setNewUserError] = useState<string | null>(null);
+  const [newUserEmailError, setNewUserEmailError] = useState<string | null>(null);
+  const [editUserEmailError, setEditUserEmailError] = useState<string | null>(null);
 
   return (
     <>
@@ -73,13 +75,19 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
         title="New user"
         usernameError={newUserError}
         onUsernameEdit={() => setNewUserError(null)}
+        emailError={newUserEmailError}
+        onEmailEdit={() => setNewUserEmailError(null)}
         onOpenChange={(next) => {
-          if (!next) setNewUserError(null);
+          if (!next) {
+            setNewUserError(null);
+            setNewUserEmailError(null);
+          }
           setNewUserOpen(next);
         }}
         onSubmit={async (payload) => {
           setNewUserError(null);
-          if (await controller.actions.createUser(payload, setNewUserError)) {
+          setNewUserEmailError(null);
+          if (await controller.actions.createUser(payload, setNewUserError, setNewUserEmailError)) {
             setNewUserOpen(false);
           }
         }}
@@ -89,12 +97,18 @@ export function AdminWorkspaceModals(props: AdminWorkspaceModalsProps) {
         title="Edit user"
         initial={editingUser ?? undefined}
         isSelf={editingUser?.username === controller.currentUser}
+        emailError={editUserEmailError}
+        onEmailEdit={() => setEditUserEmailError(null)}
         onOpenChange={(next) => {
-          if (!next) setEditUserId(null);
+          if (!next) {
+            setEditUserId(null);
+            setEditUserEmailError(null);
+          }
         }}
         onSubmit={async (payload) => {
           if (!editingUser) return;
-          if (await controller.actions.updateUser(editingUser.id, payload)) {
+          setEditUserEmailError(null);
+          if (await controller.actions.updateUser(editingUser.id, payload, setEditUserEmailError)) {
             setEditUserId(null);
           }
         }}

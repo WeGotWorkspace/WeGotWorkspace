@@ -23,6 +23,7 @@ import { AdminUpdatesPane } from "@/admin-core/src/admin-updates-pane";
 import { AdminUsersPane } from "@/admin-core/src/admin-users-pane";
 import { AdminRealtimeCollaborationPane } from "@/admin-core/src/admin-realtime-collaboration-pane";
 import { AdminSearchPane } from "@/admin-core/src/admin-search-pane";
+import { AdminStoragePane } from "@/admin-core/src/admin-storage-pane";
 import { AdminMcpPane } from "@/admin-core/src/admin-mcp-pane";
 import { AdminCalendarPane } from "@/admin-core/src/admin-calendar-pane";
 import { AdminGeneralPane } from "@/admin-core/src/admin-general-pane";
@@ -193,6 +194,12 @@ export function AdminWorkspace(props: AdminWorkspaceProps) {
               />
             ) : null}
             {controller.section === "search" ? <AdminSearchPane controller={controller} /> : null}
+            {controller.section === "storage" ? (
+              <AdminStoragePane
+                operations={props.operations}
+                showCapacity={data.updates.installChannel === "docker"}
+              />
+            ) : null}
             {controller.section === "mcp" ? (
               <AdminMcpPane
                 controller={controller}

@@ -7,6 +7,7 @@ import {
   validateCreateUser,
   validatePasswordChange,
 } from "@/admin-core/src/admin-user-directory";
+import { isEmailInUseMessage } from "@/lib/email-in-use";
 import { isApiError } from "@/lib/api/api-error";
 import { mutationErrorMessage } from "@/admin-core/src/admin-mutation-feedback";
 import type { AdminMutationSliceArgs } from "@/admin-core/src/admin-mutation-slice";
@@ -25,6 +26,8 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
     },
     /** Called with the reason when the username is the problem, so the dialog can show it by the field. */
     onUsernameError?: (message: string) => void,
+    /** Called with the reason when the email address is the problem (already in use). */
+    onEmailError?: (message: string) => void,
   ) => {
     const decision = validateCreateUser(users, input.username);
     if (!decision.ok) {
@@ -47,8 +50,11 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
         return true;
       } catch (error) {
         const message = mutationErrorMessage(error, "Could not create user");
-        // 400 is the server rejecting the username (taken or not allowed): the password is generated.
-        if (isApiError(error) && error.status === 400) onUsernameError?.(message);
+        // 400 is the server rejecting the username (taken or not allowed) or the email (in use):
+        // the password is generated, so no other field can be the cause.
+        if (isApiError(error) && error.status === 400) {
+          (isEmailInUseMessage(message) ? onEmailError : onUsernameError)?.(message);
+        }
         showError(message);
         return false;
       }
@@ -70,6 +76,7 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
   const updateUser = async (
     userId: string,
     input: { displayName: string; email: string; username?: string; isAdmin?: boolean },
+    onEmailError?: (message: string) => void,
   ) => {
     const user = users.find((candidate) => candidate.id === userId);
     if (input.isAdmin === false && user?.isAdmin && user.username === currentUser) {
@@ -89,7 +96,13 @@ export function useAdminUserMutations({ operations, shell, showSuccess, showErro
         showSuccess("User updated");
         return true;
       } catch (error) {
-        showError(mutationErrorMessage(error, "Could not update user"));
+        const message = mutationErrorMessage(error, "Could not update user");
+        // A 400 can also be a refused role change or a missing principal; only the in-use
+        // message belongs on the email field, the toast covers the rest.
+        if (isApiError(error) && error.status === 400 && isEmailInUseMessage(message)) {
+          onEmailError?.(message);
+        }
+        showError(message);
         return false;
       }
     }
