@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
-import { api, openUser, OWNER, passwordFor, TEAMMATE } from "./helpers/live-matrix";
+import { api, openUser, OWNER, passwordFor } from "./helpers/live-matrix";
 import {
   admitFirstKnocker,
   installMeetDataChannelProbe,
@@ -21,7 +21,15 @@ import { setRtcTestOverrides } from "./helpers/rtc-test-overrides";
  * offerer waits for the answer, resends over PHP, and the pair connects.
  */
 
-const THIRD = "e2e-peer-signal";
+/**
+ * Three fresh accounts in one Team and in no other Team, so each pair shares exactly one
+ * presence room: "a presence channel to every other member" is then a count. The admin
+ * account stays out: on a long-lived stack it sits in many Teams and its polls queue.
+ */
+const HOST = "e2e-link-host";
+const MEMBER_A = "e2e-link-a";
+const MEMBER_B = "e2e-link-b";
+const TEAM = "e2e-link-call";
 const SIGNAL_TYPES = new Set(["offer", "answer", "ice"]);
 
 type SignalPost = { to: string; type: string };
@@ -39,10 +47,9 @@ test.describe.configure({ mode: "serial", timeout: 240_000 });
 
 test("a Team call connects over presence links and a guest in it over PHP", async ({ browser }) => {
   const run = Date.now().toString(36);
-  const users = [OWNER, TEAMMATE, THIRD];
-  await createThirdUser();
-  await createTeam(`e2e-peer-signal-${run}`, users);
-  const channel = await createMeetingChannel(`Peer signal ${run}`, [TEAMMATE, THIRD]);
+  const users = [HOST, MEMBER_A, MEMBER_B];
+  await createTeam();
+  const channel = await createMeetingChannel(`Peer signal ${run}`, [MEMBER_A, MEMBER_B]);
   const contexts: BrowserContext[] = [];
 
   try {
@@ -80,7 +87,9 @@ test("a Team call connects over presence links and a guest in it over PHP", asyn
     contexts.push(guest.context);
     const guestPosts = trackSignalPosts(guest.page, channel.room);
     await knockAsGuest(guest.page, channel.room, "Guest");
-    await expect(meetLobby(members[0]!.page)).toBeVisible();
+    const knockedAt = Date.now();
+    await expect(meetLobby(members[0]!.page)).toBeVisible({ timeout: 60_000 });
+    console.log(`[meet-peer-signal] lobby shown after ${Date.now() - knockedAt} ms`);
     await admitFirstKnocker(members[0]!.page);
     await waitForInCall(guest.page);
     await expect
@@ -111,9 +120,9 @@ test("a presence link closed mid-dial falls back to PHP and the pair connects", 
   browser,
 }) => {
   const run = Date.now().toString(36);
-  const users = [OWNER, TEAMMATE];
-  await createTeam(`e2e-peer-signal-cut-${run}`, users);
-  const channel = await createMeetingChannel(`Peer signal cut ${run}`, [TEAMMATE]);
+  const users = [HOST, MEMBER_A];
+  await createTeam();
+  const channel = await createMeetingChannel(`Peer signal cut ${run}`, [MEMBER_A]);
   const contexts: BrowserContext[] = [];
 
   try {
@@ -280,31 +289,33 @@ async function linkCuts(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as PeerSignalWindow).__peerSignalTap?.cuts ?? 0);
 }
 
-async function createThirdUser(): Promise<void> {
-  await ensureCreated(
-    await api(OWNER, "POST", "/admin/users", {
-      username: THIRD,
-      password: passwordFor(THIRD),
-      displayName: "E2E Peer Signal",
-      email: `${THIRD}@example.test`,
-    }),
-  );
-}
-
-/** A fresh Team of these users, so they share one presence room. */
-async function createTeam(slug: string, members: string[]): Promise<void> {
-  await ensureCreated(await api(OWNER, "POST", "/admin/groups", { slug, displayName: slug }));
-  for (const member of members) {
-    await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${slug}/members/${member}`));
+/** The three fresh accounts and the one Team they share (idempotent). */
+async function createTeam(): Promise<void> {
+  const members = [HOST, MEMBER_A, MEMBER_B];
+  for (const user of members) {
+    await ensureCreated(
+      await api(OWNER, "POST", "/admin/users", {
+        username: user,
+        password: passwordFor(user),
+        displayName: `E2E ${user}`,
+        email: `${user}@example.test`,
+      }),
+    );
   }
+  await ensureCreated(await api(OWNER, "POST", "/admin/groups", { slug: TEAM, displayName: TEAM }));
+  for (const member of members) {
+    await ensureCreated(await api(OWNER, "PUT", `/admin/groups/${TEAM}/members/${member}`));
+  }
+  // The admin who made the Team is not in the call (204, or 404 when not a member).
+  await api(OWNER, "DELETE", `/admin/groups/${TEAM}/members/${OWNER}`);
 }
 
-/** A meeting channel of the owner, shared with `members`; its room is the guest room code. */
+/** A meeting channel of the host, shared with `members`; its room is the guest room code. */
 async function createMeetingChannel(
   name: string,
   members: string[],
 ): Promise<{ id: string; room: string }> {
-  const created = await api(OWNER, "POST", "/chat/channels", {
+  const created = await api(HOST, "POST", "/chat/channels", {
     name,
     kind: "meeting",
     guestRoomCode: newRoomCode(),
@@ -314,7 +325,7 @@ async function createMeetingChannel(
   }
   const channel = created.json as { id: string; guestRoomCode?: string | null };
   const shareWith = Object.fromEntries(members.map((user) => [user, { mayWriteAll: true }]));
-  const shared = await api(OWNER, "PATCH", `/chat/channels/${encodeURIComponent(channel.id)}`, {
+  const shared = await api(HOST, "PATCH", `/chat/channels/${encodeURIComponent(channel.id)}`, {
     shareWith,
   });
   if (shared.status !== 200) {
