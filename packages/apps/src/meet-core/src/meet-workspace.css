@@ -527,12 +527,6 @@
   }
 }
 
-@container meet-peer-tile (max-height: 12rem) {
-  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__fill {
-    padding-bottom: 2.5rem;
-  }
-}
-
 /* Fine pointers: idle pin/mute appear on hover. Pinned or muted stays visible. */
 @media (hover: hover) and (pointer: fine) {
   :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
