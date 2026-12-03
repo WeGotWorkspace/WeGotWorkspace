@@ -59,6 +59,7 @@ function wireMessage(id: string, body: string): WgwChatMessage {
     reactions: [],
     mentions: [],
     attachments: [],
+    files: [],
     previews: [],
   };
 }
