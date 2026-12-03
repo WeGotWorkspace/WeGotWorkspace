@@ -24,6 +24,9 @@ import { Input } from "@/ui/input";
 import { Switch } from "@/ui/switch";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
 
+/** Shown by the email field of a user: signing in with the address follows a change (#2508). */
+export const EMAIL_SIGN_IN_HINT = "Signing in with this email follows the new address.";
+
 type UserDialogPayload = { username: string; displayName: string; email: string; isAdmin: boolean };
 
 type UserDialogProps = {
@@ -34,6 +37,10 @@ type UserDialogProps = {
   isSelf?: boolean;
   /** The server's (or form's) reason the username is not usable, shown by the field. */
   usernameError?: string | null;
+  /** The email address is in use by another account: shown by the field. */
+  emailError?: string | null;
+  /** The email was edited: the caller drops `emailError`. */
+  onEmailEdit?: () => void;
   /** The username was edited: the caller drops `usernameError`. */
   onUsernameEdit?: () => void;
   onOpenChange: (open: boolean) => void;
@@ -53,6 +60,8 @@ export function UserDialog({
   initial,
   isSelf = false,
   usernameError,
+  emailError,
+  onEmailEdit,
   onUsernameEdit,
   onOpenChange,
   onSubmit,
@@ -66,6 +75,7 @@ export function UserDialog({
   const usernameErrorId = useId();
   const displayNameId = useId();
   const emailId = useId();
+  const emailMessageId = useId();
   const adminSwitchId = useId();
   const adminHintId = useId();
   const adminLockedOn = isSelf && (initial?.isAdmin ?? false);
@@ -133,12 +143,31 @@ export function UserDialog({
               onChange={(event) => setDisplayName(event.currentTarget.value)}
             />
           </FormField>
-          <FormField layout="inline" fill label="Email" htmlFor={emailId}>
+          <FormField
+            layout="inline"
+            fill
+            label="Email"
+            htmlFor={emailId}
+            description={
+              emailError ? (
+                <span id={emailMessageId} role="alert" className="text-destructive">
+                  {emailError}
+                </span>
+              ) : (
+                <span id={emailMessageId}>{EMAIL_SIGN_IN_HINT}</span>
+              )
+            }
+          >
             <Input
               id={emailId}
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.currentTarget.value)}
+              aria-invalid={emailError ? true : undefined}
+              aria-describedby={emailMessageId}
+              onChange={(event) => {
+                setEmail(event.currentTarget.value);
+                onEmailEdit?.();
+              }}
             />
           </FormField>
           <FormField

@@ -1,4 +1,7 @@
 import type { CollabReuseEnvelope } from "@/lib/rtc/session/collab-reuse-envelope";
+import { rtcLog } from "@/lib/rtc/log";
+import type { RtcSignalEnvelope } from "@/lib/rtc/session/peer-link-signal-envelope";
+import type { SignalingChannel } from "@/lib/rtc/types";
 
 export type PrincipalLinkSend = (payload: unknown, bytes?: Uint8Array) => void;
 
@@ -13,6 +16,19 @@ export type PrincipalCollabReuseListener = (
   fromPrincipalPeerId: string,
   envelope: CollabReuseEnvelope,
 ) => void | Promise<void>;
+
+/**
+ * An `rtc-signal` frame from a presence link. `fromUsername` is the presence
+ * roster's `user` for the link (server-derived), never a value from the frame.
+ */
+export type PrincipalRtcSignalListener = (
+  fromUsername: string,
+  fromPrincipalPeerId: string,
+  envelope: RtcSignalEnvelope,
+) => void;
+
+/** A receiver applies at most this many `rtc-signal` frames per second per link. */
+export const RTC_SIGNAL_MAX_PER_SECOND = 100;
 
 export type PrincipalLinkOpenListener = (username: string, principalPeerId: string) => void;
 
@@ -48,6 +64,11 @@ export class PrincipalLinkRegistry {
 
   private readonly principalWokenAt = new Map<string, number>();
 
+  private readonly signalListeners = new Map<string, Set<PrincipalRtcSignalListener>>();
+
+  /** Per link: the current one-second window and how many frames it let through. */
+  private readonly signalWindows = new Map<string, { start: number; count: number }>();
+
   registerLink(link: PrincipalLink): void {
     const wasLive = this.links.has(link.principalPeerId);
     this.links.set(link.principalPeerId, link);
@@ -55,6 +76,7 @@ export class PrincipalLinkRegistry {
   }
 
   unregisterLink(principalPeerId: string): void {
+    this.signalWindows.delete(principalPeerId);
     if (!this.links.delete(principalPeerId)) return;
     this.notifyLinks();
   }
@@ -65,6 +87,7 @@ export class PrincipalLinkRegistry {
     for (const id of [...this.links.keys()]) {
       if (liveIds.has(id)) continue;
       this.links.delete(id);
+      this.signalWindows.delete(id);
       changed = true;
     }
     if (changed) this.notifyLinks();
@@ -122,6 +145,56 @@ export class PrincipalLinkRegistry {
     }
     if (pending.length === 0) return;
     return Promise.all(pending).then(() => undefined);
+  }
+
+  /**
+   * Hand an `rtc-signal` frame to the mesh of its `(channel, room)`. Beyond
+   * `RTC_SIGNAL_MAX_PER_SECOND` frames per link in one second, frames are
+   * dropped (the first drop of a window is logged).
+   */
+  receiveSignal(
+    fromUsername: string,
+    fromPrincipalPeerId: string,
+    envelope: RtcSignalEnvelope,
+    now = Date.now(),
+  ): void {
+    if (!this.takeSignalSlot(fromPrincipalPeerId, envelope, now)) return;
+    const listeners = this.signalListeners.get(signalKey(envelope.channel, envelope.room));
+    for (const listener of listeners ?? []) listener(fromUsername, fromPrincipalPeerId, envelope);
+  }
+
+  subscribeSignal(
+    channel: SignalingChannel,
+    room: string,
+    listener: PrincipalRtcSignalListener,
+  ): () => void {
+    const key = signalKey(channel, room);
+    const listeners = this.signalListeners.get(key) ?? new Set();
+    listeners.add(listener);
+    this.signalListeners.set(key, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0 && this.signalListeners.get(key) === listeners) {
+        this.signalListeners.delete(key);
+      }
+    };
+  }
+
+  private takeSignalSlot(linkId: string, envelope: RtcSignalEnvelope, now: number): boolean {
+    let window = this.signalWindows.get(linkId);
+    if (!window || now - window.start >= 1_000) {
+      window = { start: now, count: 0 };
+      this.signalWindows.set(linkId, window);
+    }
+    window.count += 1;
+    if (window.count <= RTC_SIGNAL_MAX_PER_SECOND) return true;
+    if (window.count === RTC_SIGNAL_MAX_PER_SECOND + 1) {
+      rtcLog({ channel: envelope.channel, peerId: null }, "peer-link-signal-dropped", {
+        reason: "rate",
+        link: linkId,
+      });
+    }
+    return false;
   }
 
   subscribe(listener: PrincipalCollabReuseListener): () => void {
@@ -220,6 +293,10 @@ export class PrincipalLinkRegistry {
       listener(username, principalPeerId);
     }
   }
+}
+
+function signalKey(channel: SignalingChannel, room: string): string {
+  return `${channel}\0${room}`;
 }
 
 let singleton = new PrincipalLinkRegistry();

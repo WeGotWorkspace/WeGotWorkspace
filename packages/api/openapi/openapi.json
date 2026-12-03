@@ -3656,6 +3656,25 @@
         "x-wgw-access": "admin"
       }
     },
+    "/admin/storage": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Drive storage by file kind, from the FileNode index",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Used bytes and file count per kind (images, video, documents, spreadsheets, other)"
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
     "/admin/mail-delivery/test": {
       "post": {
         "tags": [
