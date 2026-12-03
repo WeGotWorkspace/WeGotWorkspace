@@ -31,6 +31,7 @@ In the spike at 10 people (camera, one pinned speaker):
 - Phones or tablets as relays, and relays on a TURN pair.
 - Screen share through the tree (Task "share", later) and encoded-frame forwarding (Task "encoded share", later). Until then, a share stays direct exactly as today.
 - Turning the tree on by default. It stays behind the admin switch until the real-device measurements in #2466 are posted and reviewed (Task "default on").
+- Camera without a re-encode (three quality lanes) and screen share over the data channel with WebCodecs: later spikes A and B in [tasks.md](./tasks.md), after the first build lands.
 - Changes to view hints (#2463/#2464), the visible tile limit (#2465), or the screen share target (#2462).
 
 ## Affected packages

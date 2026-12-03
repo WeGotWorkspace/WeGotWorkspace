@@ -23,6 +23,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 2. **Task 2, screen share through the relay tree:** after Task 1 is merged.
 3. **Task 3, forward share frames without a re-encode:** after Task 2 is merged. Chromium first.
 4. **Task 4, relay tree on by default:** gated on #2466. Starts only once the real-device numbers are posted on #2461 and reviewed.
+5. **Later spikes A and B:** only after Task 1 (the re-encode relay tree) has landed. They are measurements with a prototype, not part of the first build. Each starts with its browser check.
 
 ## Chunks (Task 1)
 
@@ -40,7 +41,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 The texts below are drafts in the shape of the `epic.yml` and `task.yml` templates. Before filing, re-read those templates and `developer/issue-filing.md` from `origin/main`. After filing, rename this folder to `<epic>-meet-relay-tree` and set `Source:` with the body-hash.
 
-**Milestone:** the Epic and all four Tasks go into the milestone "Meet: video for 10+" when they are filed.
+**Milestone:** the Epic and all its Tasks (including the two later spikes) go into the milestone "Meet: video for 10+" when they are filed.
 
 ### Epic: Meet relay tree for a much-viewed sender
 
@@ -75,6 +76,8 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
 - [ ] Screen share through the relay tree
 - [ ] Forward screen share frames without a re-encode (Chromium first)
 - [ ] Relay tree on by default (gated on #2466)
+- [ ] Later spike A: camera through relays without a re-encode, using three quality lanes
+- [ ] Later spike B: screen share over the data channel with WebCodecs
 
 **Out of scope**
 
@@ -192,6 +195,93 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
 **Non-goals**
 
 - New relay behaviour.
+
+**Area:** meet
+
+### Later spike A: camera through relays without a re-encode, using three quality lanes
+
+**Summary**
+
+- **What:** Find out whether relays can pass on the camera picture without decoding and encoding it again, by having the speaker send each relay three ready-made sizes.
+- **Who notices:** Nobody yet: this is a measurement. If it works, relays use much less CPU and children get the picture sooner and sharper.
+- **If we wait:** Relays keep re-encoding for every child, which costs about half a core each at 10 people.
+
+**Parent Epic or Goal:** the Epic above. Starts only after Task 1 has landed.
+
+**Background**
+
+- Browser-to-browser simulcast does not work: a receiving connection cannot unpack several simulcast layers.
+- So the speaker sends three separate video slots to each relay (large, mid, small). Each carries a clone of the camera track with its own `scaleResolutionDownBy`.
+- The relay forwards encoded frames to each child with `RTCRtpScriptTransform`, choosing the lane from that child's view hint.
+- A keyframe is per lane: the child or the relay asks over the data channel, and the speaker calls `generateKeyFrame()` on that lane only.
+
+**Acceptance criteria**
+
+- [ ] **Browser check first, verified, not assumed** (the support versions in the source notes are unverified). In Chrome, Safari on macOS, Safari on iOS and Firefox, record:
+  - `RTCRtpScriptTransform`;
+  - `generateKeyFrame()`;
+  - whether frames received on one connection can be sent on another connection.
+
+  The last one was not tested in the earlier micro-benchmark; it decides whether Firefox and Safari can relay at all.
+
+- [ ] A prototype on a spike branch, behind a local flag, with the three lanes, per-child lane choice and per-lane keyframe requests.
+- [ ] Measured at 10 people against the re-encode relay tree:
+  - speaker upload and CPU;
+  - relay CPU and upload;
+  - child picture size and quality;
+  - delay;
+  - the freeze when a child switches lanes or joins.
+- [ ] A short report with a recommendation: replace the re-encode path, add it for some browsers only, or drop it.
+
+**Non-goals**
+
+- Shipping it.
+- Screen share (spike B and Task 3).
+
+**Area:** meet
+
+### Later spike B: screen share over the data channel with WebCodecs
+
+**Summary**
+
+- **What:** Find out whether a screen share can be sent as encoded frames over data channels, encoded by the presenter's browser with WebCodecs, instead of as a normal video stream.
+- **Who notices:** Nobody yet: this is a measurement. If it works, relays can pass share frames on without touching them, and the share's quality can be controlled precisely.
+- **If we wait:** A relayed share keeps its extra delay and relay CPU from re-encoding, unless Task 3 solves that first.
+
+**Parent Epic or Goal:** the Epic above. Starts only after Task 1 has landed. Its result is compared with Task 3; together they decide how share frames travel through relays.
+
+**Background**
+
+- **Encoding:** the presenter encodes with `VideoEncoder`.
+- **Two data channels per link:**
+  - `screen-keyframes`, reliable and ordered, for keyframes and control;
+  - `screen-deltas`, unordered with no retransmits, for the frames in between.
+
+  A lost piece of a keyframe would ruin the whole frame, hence the split.
+
+- **Own congestion handling:** check `bufferedAmount` before sending, and skip deltas or lower the encoder bitrate when it grows.
+- **Keyframe on demand** when a viewer joins or recovers (`encode(frame, { keyFrame: true })`).
+- **Frame capture:** `MediaStreamTrackProcessor` where it exists. Elsewhere (reportedly Firefox), a hidden `<video>` with `requestVideoFrameCallback` and `new VideoFrame(video)`.
+
+**Acceptance criteria**
+
+- [ ] **Browser check first, verified, not assumed.** In Chrome, Safari on macOS, Safari on iOS and Firefox, record:
+  - `MediaStreamTrackProcessor` for video, on the main thread and in a worker;
+  - `VideoEncoder` and `VideoDecoder` for the codecs Meet uses;
+  - the hidden-video capture fallback where the processor is missing.
+- [ ] A prototype on a spike branch, behind a local flag: presenter encode, the two channels, congestion handling, keyframe on demand, and decode and render on the viewer. Relays pass the frames on unchanged.
+- [ ] Measured at 10 people against the relayed share from Task 2:
+  - legibility with the OCR check from #2462;
+  - delay;
+  - gaps;
+  - presenter and relay CPU;
+  - recovery after loss.
+- [ ] A short report with a recommendation, compared with the result of Task 3.
+
+**Non-goals**
+
+- Camera video.
+- Shipping it.
 
 **Area:** meet
 
