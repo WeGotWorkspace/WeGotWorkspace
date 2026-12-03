@@ -7,9 +7,9 @@ import type { Page } from "./helpers/live-test";
 import { expect, test } from "./helpers/live-test";
 import {
   appendToActiveDocBody,
+  docTokenOnServer,
   expectOfflineIndicator,
   expectPendingDotVisible,
-  docTokenOnServer,
   docsUrlForFile,
   myDriveDocSearchPath,
   prepareDocsForOfflineSync,
