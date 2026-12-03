@@ -15,8 +15,8 @@ import {
  * four remote videos and "+2 audio only". When a hidden person talks, they
  * get a tile within a second or so, and the person silent the longest goes
  * audio only, so that sender pauses its video to the viewer (#2464). Before
- * the seventh joins, nobody is hidden: never exactly one. Seven people need a
- * room cap above the default of 6, so the test raises it and puts it back.
+ * the seventh joins, nobody is hidden: never exactly one. The test pins the
+ * room cap so seven people fit whatever the default is, and puts it back.
  *
  * Each tab's microphone is a tone the test turns on and off, so the test, not
  * Chromium's periodic fake beep, decides who speaks.

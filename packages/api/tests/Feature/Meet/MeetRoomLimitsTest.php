@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Meet;
 
+use App\Services\Rtc\RtcSettingsService;
+use App\Services\Settings\SettingKeys;
 use Tests\Support\MeetTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
 
@@ -19,15 +21,39 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->setUpMeetFixtures();
     }
 
-    public function test_thirteenth_peer_join_returns_room_full(): void
+    public function test_an_admin_cap_of_six_turns_the_seventh_peer_away(): void
     {
-        for ($i = 1; $i <= 12; $i++) {
-            $this->guestJoin('peer-'.$i, 'Peer '.$i);
-        }
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
+        $this->joinPeers(6);
 
+        $this->assertRoomFull('peer-7');
+    }
+
+    public function test_the_default_cap_lets_twelve_in_and_turns_the_thirteenth_away(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '']);
+        $this->assertSame(12, RtcSettingsService::DEFAULT_MEET_MAX_PEERS);
+        $this->joinPeers(12);
+
+        $this->assertRoomFull('peer-13');
+    }
+
+    /** Peers peer-1 … peer-N join; each join must succeed. */
+    private function joinPeers(int $count): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            $this->postJson($this->meetRoomPath('/participants'), [
+                'peerId' => "peer-{$i}",
+                'name' => "Peer {$i}",
+            ])->assertOk();
+        }
+    }
+
+    private function assertRoomFull(string $peerId): void
+    {
         $this->postJson($this->meetRoomPath('/participants'), [
-            'peerId' => 'peer-13',
-            'name' => 'Peer 13',
+            'peerId' => $peerId,
+            'name' => 'One too many',
         ])
             ->assertStatus(409)
             ->assertExactJson(['error' => 'room_full', 'code' => 'room_full']);
