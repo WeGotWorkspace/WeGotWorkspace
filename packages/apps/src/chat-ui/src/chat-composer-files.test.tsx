@@ -55,7 +55,7 @@ function renderComposer(opts: {
   disabledReason?: string | null;
   onSend?: () => void;
 }) {
-  const checkAccess = vi.fn(async () => opts.result);
+  const checkAccess = vi.fn<() => Promise<ChatFileAccessResult>>(async () => opts.result);
   const onNotice = vi.fn();
   const onSend = opts.onSend ?? vi.fn();
   let pick: (id: string) => void = () => undefined;
@@ -80,14 +80,16 @@ describe("ChatComposer files", () => {
     pick("fn-1");
     await screen.findByText("Plan.docx");
     fireEvent.click(screen.getByRole("button", { name: /send/i }));
-    expect(onSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        files: [expect.objectContaining({ nodeId: "fn-1", name: "Plan.docx" })],
-      }),
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          files: [expect.objectContaining({ nodeId: "fn-1", name: "Plan.docx" })],
+        }),
+      ),
     );
   });
 
-  it("asks for the Team, and sends the chosen grant", async () => {
+  it("adds the chip at once and asks for the Team only at Send, then sends the grant", async () => {
     const { pick, onSend } = renderComposer({
       result: {
         nodes: [node({ team: { groupSlug: "studio", name: "Studio", missing: true } })],
@@ -95,26 +97,49 @@ describe("ChatComposer files", () => {
       },
     });
     pick("fn-1");
-    fireEvent.click(await screen.findByRole("button", { name: chatUiLabels.fileAccessSend }));
     await screen.findByText("Plan.docx");
+    expect(screen.queryByRole("button", { name: chatUiLabels.fileAccessSend })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /send/i }));
-    expect(onSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        files: [expect.objectContaining({ grants: [{ groupSlug: "studio", access: "view" }] })],
-      }),
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: chatUiLabels.fileAccessSend }));
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          files: [expect.objectContaining({ grants: [{ groupSlug: "studio", access: "view" }] })],
+        }),
+      ),
     );
   });
 
-  it("adds nothing when the question is cancelled", async () => {
-    const { pick } = renderComposer({
+  it("keeps the chip and sends nothing when the question is cancelled", async () => {
+    const { pick, onSend } = renderComposer({
       result: {
         nodes: [node({ missing: [{ username: "carol", displayName: "Carol" }] })],
         notFound: [],
       },
     });
     pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
     fireEvent.click(await screen.findByRole("button", { name: chatUiLabels.fileAccessCancel }));
-    expect(screen.queryByText("Plan.docx")).toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
+  });
+
+  it("checks again at Send and refuses, keeping the chip, when the sender may not share", async () => {
+    const { pick, onSend, onNotice, checkAccess } = renderComposer({
+      result: { nodes: [node()], notFound: [] },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    checkAccess.mockResolvedValueOnce({
+      nodes: [node({ canGrant: false, everyoneCanOpen: false })],
+      notFound: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(chatUiLabels.fileRefused));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
   });
 
   it("refuses with a message and adds no chip", async () => {

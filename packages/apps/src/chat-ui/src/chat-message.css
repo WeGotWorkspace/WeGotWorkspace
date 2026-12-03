@@ -28,7 +28,7 @@
 /* No z-index on the row itself: a hovered row stays under the sticky day
    headers (z-[5]); only its floating actions rise above them (see below). */
 .chat-message:hover,
-.chat-message:focus-within {
+.chat-message:has(:focus-visible) {
   background-color: var(
     --collection-sidebar-row-hover-bg,
     var(
@@ -104,7 +104,7 @@
 }
 
 .chat-message--continuation:hover .chat-message__time,
-.chat-message--continuation:focus-within .chat-message__time {
+.chat-message--continuation:has(:focus-visible) .chat-message__time {
   @apply visible;
 }
 
@@ -188,7 +188,7 @@
 }
 
 .chat-message:hover .chat-message__actions,
-.chat-message:focus-within .chat-message__actions {
+.chat-message:has(:focus-visible) .chat-message__actions {
   @apply flex;
 }
 

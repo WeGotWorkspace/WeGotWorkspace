@@ -45,7 +45,7 @@ export const chatUiLabels = {
     count === 1 ? "Give access to this file" : "Give access to these files",
   fileAccessTeam: (team: string) => `Not everyone in ${team} can open this yet.`,
   fileAccessPeople: "These people can't open this yet.",
-  fileAccessSend: "Attach",
+  fileAccessSend: "Share and send",
   fileAccessCancel: "Cancel",
   imageViewer: "Image",
   imagePrevious: "Previous image",

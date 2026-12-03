@@ -32,7 +32,7 @@ import type {
 } from "@/lib/models/chat-types";
 import { ChatComposerImageTray } from "@/chat-ui/src/chat-composer-image-tray";
 import { ChatComposerFileTray } from "@/chat-ui/src/chat-composer-file-tray";
-import type { ChatFileRef } from "@/lib/models/chat-types";
+import type { ChatFileRef, ChatSendFile } from "@/lib/models/chat-types";
 import { ChatFileAccessDialog } from "@/chat-ui/src/chat-file-access-dialog";
 import {
   useChatComposerFiles,
@@ -204,18 +204,30 @@ export function ChatComposer({
         fileOptionsRef.current?.onNotice?.(chatUiLabels.sendFilesOffline);
         return;
       }
-      const previews = linkPreviewStateRef.current.take();
-      onSendRef.current({
-        body,
-        mentions: parseChatMentions(body, principals),
-        ...(attachments.length > 0 ? { attachments } : {}),
-        ...(previews.length > 0 ? { previews } : {}),
-        ...(sendFiles.length > 0 ? { files: [...sendFiles] } : {}),
+      if (fileStateRef.current.preparing) return;
+      const finish = (files: ChatSendFile[]) => {
+        const previews = linkPreviewStateRef.current.take();
+        onSendRef.current({
+          body,
+          mentions: parseChatMentions(body, principals),
+          ...(attachments.length > 0 ? { attachments } : {}),
+          ...(previews.length > 0 ? { previews } : {}),
+          ...(files.length > 0 ? { files } : {}),
+        });
+        current.commands.clearContent();
+        pending.clear();
+        fileStateRef.current.clear();
+        onTypingChangeRef.current?.(false);
+      };
+      if (sendFiles.length === 0) {
+        finish([]);
+        return;
+      }
+      // Access is checked now, not when the chip went in: if someone cannot open a file,
+      // the question comes first. Null (refused or cancelled) leaves text and chips alone.
+      void fileStateRef.current.prepare().then((prepared) => {
+        if (prepared) finish(prepared);
       });
-      current.commands.clearContent();
-      pending.clear();
-      fileStateRef.current.clear();
-      onTypingChangeRef.current?.(false);
     },
     [principals],
   );
@@ -302,7 +314,7 @@ export function ChatComposer({
     event.preventDefault();
     addImageFiles(chatImageFilesFromTransfer(event.dataTransfer), files.length);
   };
-  const filesHoldSend = fileState.question !== null;
+  const filesHoldSend = fileState.question !== null || fileState.preparing;
   const imagesHoldSend = imageState.images.length > 0 && !imageState.ready;
   const sendDisabled = disabled || imagesHoldSend || filesHoldSend;
 

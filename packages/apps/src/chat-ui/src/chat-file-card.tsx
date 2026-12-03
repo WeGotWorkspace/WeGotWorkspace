@@ -57,7 +57,7 @@ export function ChatFileCard({
     return (
       <div
         className={cn("drive-file-tile chat-file-card chat-file-card--unavailable", className)}
-        data-state="unavailable"
+        data-file-state="unavailable"
       >
         <span className="drive-file-tile__avatar">
           <span className="drive-file-avatar drive-file-avatar--kind" aria-hidden="true">
@@ -95,7 +95,7 @@ export function ChatFileCard({
     return (
       <div
         className={cn("drive-file-tile chat-file-card chat-file-card--removable", className)}
-        data-state="open"
+        data-file-state="open"
         data-removable="true"
       >
         {content}
@@ -115,7 +115,7 @@ export function ChatFileCard({
   return (
     <a
       className={cn("drive-file-tile chat-file-card", className)}
-      data-state="open"
+      data-file-state="open"
       href={href ?? "/drive"}
       target="_blank"
       rel="noopener noreferrer"

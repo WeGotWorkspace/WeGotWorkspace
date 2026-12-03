@@ -41,7 +41,9 @@ export type ChatComposerFileQuestion = {
 export type ChatComposerFiles = {
   files: readonly ChatSendFile[];
   question: ChatComposerFileQuestion | null;
-  /** Checks these nodes and adds the ones that may go; may open the question. */
+  /** The access check is running at Send: Send waits. */
+  preparing: boolean;
+  /** Checks these nodes for name, size and a refusal, and adds a chip at once. No question. */
   add: (nodeIds: string[], source: "picker" | "paste") => void;
   /** Pasted text: every file link on this instance in it becomes a chip. */
   onPasteText: (text: string) => void;
@@ -50,6 +52,12 @@ export type ChatComposerFiles = {
     choice: { team: ChatFileAccessLevel } | { people: Record<string, ChatFileAccessLevel> },
   ) => void;
   cancelQuestion: () => void;
+  /**
+   * At Send: checks the files again and, if someone cannot open one, asks for access.
+   * Answers the files to send with their grants, or null when nothing should be sent
+   * (refused, gone, check failed, or the question was cancelled): chips and text stay.
+   */
+  prepare: () => Promise<ChatSendFile[] | null>;
   clear: () => void;
 };
 
@@ -139,18 +147,11 @@ export function useChatComposerFiles(
           if (source === "picker" && result.notFound.length > 0) {
             opts.onNotice?.(chatUiLabels.fileNotFound);
           }
-          const toAdd: ChatSendFile[] = [];
-          const toAsk: ChatFileAccessNode[] = [];
-          let refused = 0;
-          for (const node of result.nodes) {
-            const verdict = chatFileVerdict(node);
-            if (verdict === "add") toAdd.push(toSendFile(node));
-            else if (verdict === "ask") toAsk.push(node);
-            else refused += 1;
-          }
-          if (refused > 0) opts.onNotice?.(chatUiLabels.fileRefused);
-          addFiles(toAdd);
-          if (toAsk.length > 0) setQuestion(questionFor(toAsk));
+          // The chip goes in at once; the question waits for Send. A file that can never be
+          // sent (the sender may not share it, and someone cannot open it) is refused here.
+          const toAdd = result.nodes.filter((node) => chatFileVerdict(node) !== "refuse");
+          if (toAdd.length < result.nodes.length) opts.onNotice?.(chatUiLabels.fileRefused);
+          addFiles(toAdd.map((node) => toSendFile(node)));
         },
         () => {
           if (controller.signal.aborted) return;
@@ -171,32 +172,82 @@ export function useChatComposerFiles(
     [add],
   );
 
-  const answer = useCallback<ChatComposerFiles["answer"]>(
-    (choice) => {
-      const asked = questionRef.current;
-      if (!asked) return;
-      setQuestion(null);
-      addFiles(
-        asked.nodes.map((node) => {
-          if ("team" in choice && node.team) {
-            return toSendFile(node, [{ groupSlug: node.team.groupSlug, access: choice.team }]);
-          }
-          const people = "people" in choice ? choice.people : {};
-          const grants = (node.missing ?? []).map<ChatFileGrant>((person) => ({
-            username: person.username,
-            access: people[person.username] ?? "view",
-          }));
-          return toSendFile(node, grants);
-        }),
-      );
-    },
-    [addFiles],
-  );
-
   const remove = useCallback((nodeId: string) => {
     filesRef.current = filesRef.current.filter((file) => file.nodeId !== nodeId);
     setFiles(filesRef.current);
   }, []);
+
+  const [preparing, setPreparing] = useState(false);
+  const resolverRef = useRef<((files: ChatSendFile[] | null) => void) | null>(null);
+
+  const finishQuestion = useCallback((files: ChatSendFile[] | null) => {
+    resolverRef.current?.(files);
+    resolverRef.current = null;
+    setQuestion(null);
+  }, []);
+
+  const answer = useCallback<ChatComposerFiles["answer"]>(
+    (choice) => {
+      const asked = questionRef.current;
+      if (!asked) return;
+      const grantsByNode = new Map<string, ChatFileGrant[]>();
+      for (const node of asked.nodes) {
+        if ("team" in choice && node.team) {
+          grantsByNode.set(node.nodeId, [{ groupSlug: node.team.groupSlug, access: choice.team }]);
+          continue;
+        }
+        const people = "people" in choice ? choice.people : {};
+        grantsByNode.set(
+          node.nodeId,
+          (node.missing ?? []).map((person) => ({
+            username: person.username,
+            access: people[person.username] ?? "view",
+          })),
+        );
+      }
+      finishQuestion(
+        filesRef.current.map((file) => {
+          const grants = grantsByNode.get(file.nodeId);
+          return grants?.length ? { ...file, grants } : file;
+        }),
+      );
+    },
+    [finishQuestion],
+  );
+
+  const prepare = useCallback(async (): Promise<ChatSendFile[] | null> => {
+    const opts = optionsRef.current;
+    const current = filesRef.current;
+    if (!opts || current.length === 0) return [];
+    setPreparing(true);
+    let result;
+    try {
+      // State may have changed since the chip went in: ask again.
+      result = await opts.checkAccess(current.map((file) => file.nodeId));
+    } catch {
+      opts.onNotice?.(chatUiLabels.fileCheckFailed);
+      return null;
+    } finally {
+      setPreparing(false);
+    }
+    const found = new Set(result.nodes.map((node) => node.nodeId));
+    const gone = current.filter((file) => !found.has(file.nodeId));
+    if (gone.length > 0) {
+      for (const file of gone) remove(file.nodeId);
+      opts.onNotice?.(chatUiLabels.fileNotFound);
+      return null;
+    }
+    if (result.nodes.some((node) => chatFileVerdict(node) === "refuse")) {
+      opts.onNotice?.(chatUiLabels.fileRefused);
+      return null;
+    }
+    const asks = result.nodes.filter((node) => chatFileVerdict(node) === "ask");
+    if (asks.length === 0) return current;
+    return new Promise((resolve) => {
+      resolverRef.current = resolve;
+      setQuestion(questionFor(asks));
+    });
+  }, [remove]);
 
   const clear = useCallback(() => {
     filesRef.current = [];
@@ -210,7 +261,9 @@ export function useChatComposerFiles(
     onPasteText,
     remove,
     answer,
-    cancelQuestion: useCallback(() => setQuestion(null), []),
+    cancelQuestion: useCallback(() => finishQuestion(null), [finishQuestion]),
+    preparing,
+    prepare,
     clear,
   };
 }
