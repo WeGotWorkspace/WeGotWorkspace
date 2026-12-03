@@ -30,12 +30,9 @@ export function MailAttachmentChip({
   return (
     <span className="mail-attachment">
       {onOpen ? (
-        <button
-          type="button"
-          className="mail-attachment__main"
-          onClick={onOpen}
-          aria-label={`${downloadLabel ?? "Download"} ${attachment.name}`}
-        >
+        <button type="button" className="mail-attachment__main" onClick={onOpen}>
+          {/* The action is part of the name; the visible text stays inside it. */}
+          <span className="sr-only">{downloadLabel ?? "Download"} </span>
           {content}
         </button>
       ) : (

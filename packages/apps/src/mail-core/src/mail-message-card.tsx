@@ -73,7 +73,6 @@ export function MailMessageCard({
           className="mail-message__fold"
           onClick={onToggle}
           aria-expanded={false}
-          aria-label={`${sender}, ${date}`}
         >
           <UserAvatar displayName={addressLabel(message.from)} compact size="sm" />
           <span className="mail-message__fold-name">{sender}</span>
@@ -87,13 +86,7 @@ export function MailMessageCard({
   return (
     <article className="mail-message" data-unread={message.unread} data-draft={message.draft}>
       <header className="mail-message__header">
-        <button
-          type="button"
-          className="mail-message__collapse"
-          onClick={onToggle}
-          aria-expanded
-          aria-label={`${sender}, ${date}`}
-        >
+        <button type="button" className="mail-message__collapse" onClick={onToggle} aria-expanded>
           <UserAvatar displayName={addressLabel(message.from)} compact size="lg" />
           <span className="mail-message__who">
             <span className="mail-message__name">
