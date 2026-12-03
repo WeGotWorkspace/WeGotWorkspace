@@ -5,6 +5,7 @@ import { DriveTileMeta } from "@/drive-core/src/drive-browser-indicators";
 import type { DriveFile } from "@/lib/files/drive-models";
 import type { ChatFileRef } from "@/lib/models/chat-types";
 import { formatBytesCompact } from "@/lib/files/file-name-utils";
+import { chatFileHref, openChatFileInDrive } from "@/lib/files/chat-file-open";
 import { chatFileKindFromName } from "@/chat-ui/src/chat-file-kind";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,10 @@ import "@/chat-ui/src/chat-file-card.css";
 
 export type ChatFileCardProps = {
   file: ChatFileRef;
+  /** The viewer's username: files without an editor open in their Drive folder. */
+  currentUserId?: string;
+  /** A failed open (the file moved out of reach, say); the card shows nothing itself. */
+  onOpenError?: (error: unknown) => void;
   /** Composer only: drops the file before sending. */
   onRemove?: () => void;
   className?: string;
@@ -41,7 +46,13 @@ function asDriveFile(file: Extract<ChatFileRef, { state: "open" }>): DriveFile {
  * A Drive file in a message or in the composer, drawn as the Drive / Docs grid tile (suite
  * file norm): extension avatar, name over size. `unavailable` shows no name, type or size.
  */
-export function ChatFileCard({ file, onRemove, className }: ChatFileCardProps) {
+export function ChatFileCard({
+  file,
+  currentUserId,
+  onOpenError,
+  onRemove,
+  className,
+}: ChatFileCardProps) {
   if (file.state === "unavailable") {
     return (
       <div
@@ -99,12 +110,24 @@ export function ChatFileCard({ file, onRemove, className }: ChatFileCardProps) {
     );
   }
 
+  // Docs and Sheets formats open by node id; other files open in Drive after a lookup.
+  const href = file.href ?? chatFileHref(file.nodeId, file.name);
   return (
     <a
       className={cn("drive-file-tile chat-file-card", className)}
       data-state="open"
-      href={file.href}
+      href={href ?? "/drive"}
+      target="_blank"
+      rel="noopener noreferrer"
       aria-label={chatUiLabels.fileOpen(file.name)}
+      onClick={
+        href || !currentUserId
+          ? undefined
+          : (event) => {
+              event.preventDefault();
+              openChatFileInDrive(file.nodeId, currentUserId).catch(onOpenError);
+            }
+      }
     >
       {content}
     </a>

@@ -272,7 +272,7 @@ export function ChatMessage({
         {files.length > 0 && !editing ? (
           <div className="chat-message__previews">
             {files.map((file) => (
-              <ChatFileCard key={file.nodeId} file={file} />
+              <ChatFileCard key={file.nodeId} file={file} currentUserId={currentUserId} />
             ))}
           </div>
         ) : null}

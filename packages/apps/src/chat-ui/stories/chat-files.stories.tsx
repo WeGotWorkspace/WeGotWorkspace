@@ -86,6 +86,24 @@ export const InAMessage: Story = {
   ),
 };
 
+export const OpenLinks: Story = {
+  name: "Open links",
+  render: () => (
+    <ChatMessage
+      message={{
+        ...CHAT_STORY_MESSAGE_PLAIN,
+        body: "Docs and Sheets open by file id; other files open in their Drive folder.",
+        files: [
+          { nodeId: "fn-5", state: "open", name: "Notes.md", size: 2_000 },
+          { nodeId: "fn-6", state: "open", name: "Budget.ycsv", size: 4_000 },
+          { nodeId: "fn-7", state: "open", name: "Brand.pdf", size: 900_000 },
+        ],
+      }}
+      currentUserId={CHAT_STORY_CURRENT_USER_ID}
+    />
+  ),
+};
+
 export const PastedFileLink: Story = {
   name: "Pasted file link",
   render: () => (
