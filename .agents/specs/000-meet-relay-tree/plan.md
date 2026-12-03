@@ -86,7 +86,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 - View hints still apply per link without a new offer. A wrong pause rule for children renegotiates or pauses the wrong link. Proof: `path: packages/apps/src/meet-core/src/meet-send-encoding.test.ts` assertion `applies a view hint to that connection only`; `path: packages/apps/src/meet-core/src/meet-send-encoding.test.ts` assertion `applies a view hint without a new offer`.
 - No uplift or relay encoding exceeds the admin ceiling. A wrong uplift sends 720p on an instance capped at 360p, or video under an `audio` ceiling. Proof: `path: packages/apps/src/meet-core/src/meet-send-encoding.test.ts` assertion `disables the camera sender when the instance ceiling is audio`.
 - A camera the user switched off stays off. A wrong relay path forwards a camera that its owner turned off. Proof: `path: packages/apps/src/meet-core/src/meet-send-encoding.test.ts` assertion `keeps a camera the user switched off disabled when the encoding is applied again`.
-- After each chunk, main still works with the switch off: calls connect and send video as before. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/meet-core src/lib/rtc` and `cmd: pnpm --dir packages/apps exec playwright test e2e/meet-adhoc-two-users.spec.ts e2e/meet-audio-only-camera.spec.ts`.
+- After each chunk, main still works with the switch off: calls connect and send video as before. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/meet-core src/lib/rtc` and `cmd: pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-adhoc-two-users.spec.ts e2e/meet-audio-only-camera.spec.ts`.
 
 ## Chunks
 
@@ -158,8 +158,8 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
     - K, and R = min(2, eligible candidates, relays that fit the budget), with no tree while there is no budget median yet;
     - eligibility checked on the candidate's link to the sender only (connected, not TURN); relay → child links are the relay's job;
     - a candidate that announced `relay-cap {ok: false}` to this sender (because it relays for someone else) is not eligible;
+    - a candidate with no health report yet counts as healthy;
     - F;
-    - eligibility;
     - sticky relays and children, then the lowest id;
     - fewest-children placement;
     - the 30 s holds;
@@ -214,7 +214,8 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 - **Skill:** testing
 - **Inputs:** harness method from the spike: one browser per person, a canvas camera with a timestamp barcode, and PSNR against a re-rendered reference. Branch `spike/meet-cascade`, and the spike report in the session notes.
 - **Done when:**
-  - The development `localStorage` override makes every test browser eligible (cores, pointer, user agent) and injects an outgoing budget that fits R = 2, because `apps-e2e` runs on 4-vCPU runners where fake devices often report no `availableOutgoingBitrate`.
+  - The development `localStorage` override makes every test browser eligible (cores, pointer, user agent) and injects an outgoing budget that fits R = 2, because the nightly live-tier runner (`ubuntu-latest`, 4 vCPUs) uses fake devices that often report no `availableOutgoingBitrate`.
+  - `meet-relay-tree` is added in its sorted place to `liveTierSpecs` in `packages/apps/e2e/live-tier.mjs`, so it runs in `nightly-live-e2e.yml`. The default Playwright config serves Storybook and skips live specs.
   - `e2e/meet-relay-tree.spec.ts` covers 6 people with the switch on (development override) and one pinned speaker. It asserts:
     - two relays and three children are planned;
     - children render relayed frames;
@@ -222,7 +223,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
     - closing a relay's page brings its children back to direct video within 3 s;
     - with the switch off, no relay slot exists.
   - `e2e/meet-relay-tree-measure.spec.ts`, skipped unless `WGW_MEET_MEASURE=1`, prints the off/on table for 6 and 10 people. The table is posted on the Task PR.
-- **Verify with:** `pnpm --dir packages/apps exec playwright test e2e/meet-relay-tree.spec.ts`
+- **Verify with:** `pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-relay-tree.spec.ts`
 - **Parallel with:** none (after `chunk-e-runtime`)
 
 - **Chunk V: Cross-chunk verify** — read-only verifier subagent; prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md); `done-when`: verifier `PASS` or `PASS_WITH_NITS` and parent ran [done-checklist](../../skills/developer/done-checklist.md).
@@ -239,7 +240,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
   Test commit before the code commit.
 
 - [ ] RTL and Storybook for the admin toggle.
-- [ ] Playwright e2e with 6 browsers (chunk G). `apps-e2e` runs only in the merge queue, so the Task PR adds the `run-full-ci` label.
+- [ ] Playwright e2e with 6 browsers (chunk G), in the live tier (`liveTierSpecs`, `playwright.live.config.mjs`). It runs in the nightly live e2e job, not in `apps-e2e`; the Task PR author runs it locally and posts the result on the PR.
 - [ ] Measurement spec at 6 and 10 people. Table on the PR.
 
 ## Doc updates (only if user wants)
