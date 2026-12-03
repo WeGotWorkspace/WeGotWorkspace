@@ -1,4 +1,4 @@
-Source: #1625 (body-hash: a0868757)
+Source: #1625 (body-hash: 9b828003)
 Goal: WeGotWorkspace/Product#98
 
 # Attach Drive files to a Meet chat message
@@ -98,19 +98,21 @@ A Meet chat message can reference up to ten Drive files the sender may read. A r
 - Composer: a new "Attach file" action opens the shared Drive file picker, scoped to own and Team drives. `DriveImagePickerDialog` wraps `DriveMoveToDialog` in file-select mode and loads Team drives itself. It is image-oriented in labels and in its upload input (`accept="image/*"`). It is generalised, or a thin file variant is added, so it lists every file type and drops the upload button.
 - The existing image button becomes device-only (file chooser, paste, drop). The Drive tab is removed from it. Drive picking goes through "Attach file".
 - Start folder: `groups/{slug}` for a Team channel (the channel's `groupSlug`), the personal Drive otherwise (`fetchDriveGroupRoots` lists Team roots).
-- After the picker, the client calls the access check. Per node the client decides from `canGrant` and the access check.
-  - Not in `nodes` (`notFound`): the file is not added, with a neutral message.
-  - `canGrant` true and nothing missing (`team.missing` false, or an empty `missing` list): the file chip joins the composer tray without a question.
-  - `canGrant` true and something missing: a dialog asks.
-  - `canGrant` false and `everyoneCanOpen` false: the file is refused with a clear message and the chip is not added.
-  - `canGrant` false, in a Team channel and `team.missing` true: the file is refused with a clear message too, because personal grants to today's members do not let later members open it. The chip is not added.
-  - `canGrant` false, `everyoneCanOpen` true, and (not a Team channel or `team.missing` false): the chip joins the tray without a question.
-  - The dialog: In a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select. The rule that a file the sender may not share cannot be attached when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
-- The chosen grants are held in composer state. Send posts them in `files[].grants`.
+- Picking or pasting a file adds its chip at once, with no dialog. The client calls the access check only to read the file's name, size and type, and to learn that the id is unknown or hidden. A node in `notFound` gets no chip, with a neutral message. The access question comes when the sender presses Send.
+- On Send, the client runs the access check again for every chip, because access may have changed since the file was added. Per node it decides from `canGrant` and the access check:
+  - `canGrant` true and nothing missing (`team.missing` false, or an empty `missing` list): nothing to ask for this file.
+  - `canGrant` true and something missing: the dialog asks. It lists every file that needs access in one dialog.
+  - `canGrant` false and `everyoneCanOpen` false: Send is refused with a clear message, nothing is sent, and the chips stay so the sender can remove the file.
+  - `canGrant` false, in a Team channel and `team.missing` true: refused the same way, because personal grants to today's members do not let later members open the file.
+  - `canGrant` false, `everyoneCanOpen` true, and (not a Team channel or `team.missing` false): nothing to ask.
+  - If nothing needs asking for any chip, the message is sent without a dialog.
+  - The dialog: in a Team channel it shows one row per file: "Team X" with a view/edit select. In a DM or personal channel it lists the people per file with a view/edit select. The confirm button is "Share and send": it sends the message with the chosen grants. Cancel returns to the composer with the text and the chips untouched and sends nothing.
+  - The rule that a file the sender may not share cannot be sent when someone cannot open it is enforced in the composer only. Nothing leaks if the API is called directly, because the grant step refuses a caller who may not share (`403 forbidden`) and a file without grants is merely `unavailable` to those readers.
+- The chosen grants are held only until the message is sent. Send posts them in `files[].grants`.
 - The offline outbox does not carry files. The attach action is disabled offline with an explanation, like images. If the client goes offline after the chips are added, Send is refused with the same explanation, the chips stay in the composer, and no outbox row is written, so a queued message never drops its files.
 - Pasted file links: a link to a file on this instance is another way to attach it.
   - Which links: the link's origin is this instance, and the path is `/docs` or `/sheets` with an `?id=` that `isFileNodeId` accepts (`docs-route-search.ts`). Version 1 reads only these id links. A Drive path link (`/drive?path=`), the older `?file=` form and links to other hosts stay plain links, and outside links keep going through the link-preview flow. No server fetch happens: the node id goes through the same access check as a picked file.
-  - Composer: pasting such a link calls the access check with that node id. A node in `nodes` joins the tray as a file chip and runs the same dialog rules (Team row, per-person rows, refusal). A node in `notFound` leaves the link as plain text with no card. If the sender cancels the access dialog, nothing is sent, and the link stays in the composer text as it was.
+  - Composer: pasting such a link calls the access check with that node id. A node in `nodes` joins the tray as a file chip at once, and the access question comes at Send like for a picked file. A node in `notFound` leaves the link as plain text with no card. If the sender cancels the dialog at Send, nothing is sent, and the link and the chip stay in the composer as they were.
   - Several links: one paste can hold several id links. The composer collects every matching id link in the paste, up to the free slots under the cap of 10 files. Links past the cap stay plain text. (`firstPastedOutsideUrl` in `use-chat-composer-link-previews.ts` keeps only the first outside URL today, so file links need their own collection step.)
   - Offline: the access check cannot run, so a pasted file link stays plain text and adds no chip. Chips already in the tray still refuse Send, with no outbox row.
   - Message: the link stays in the body. The sent message carries the file in `files`, the same reference as a picked file, never a second kind. The inline link shows the file icon and the file name, underlined like an outside link (`chat-link-preview-inline.ts` draws the icon and title for outside previews). The card sits under the text.
