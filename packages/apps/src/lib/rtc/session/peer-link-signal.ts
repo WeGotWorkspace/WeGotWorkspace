@@ -64,6 +64,8 @@ type Waiting = {
   username: string;
   linkId: string;
   items: RtcSignalEnvelope[];
+  /** The link each queued frame arrived on, parallel to `items`. */
+  frameLinks: string[];
   timer: ReturnType<typeof setTimeout>;
 };
 
@@ -244,6 +246,7 @@ export class PeerLinkSignal {
         return;
       }
       queued.items.push(envelope);
+      queued.frameLinks.push(linkId);
       this.requestRoster();
       return;
     }
@@ -263,7 +266,7 @@ export class PeerLinkSignal {
     const timer = this.host.scheduleTimeout(() => {
       if (this.waiting.get(from)?.timer === timer) this.reject(from, "roster-timeout");
     }, PEER_LINK_ROSTER_WAIT_MS);
-    this.waiting.set(from, { username, linkId, items: [envelope], timer });
+    this.waiting.set(from, { username, linkId, items: [envelope], frameLinks: [linkId], timer });
     this.requestRoster();
   }
 
@@ -276,7 +279,7 @@ export class PeerLinkSignal {
   private waitingFrames(linkId: string): number {
     let count = 0;
     for (const entry of this.waiting.values()) {
-      if (entry.linkId === linkId) count += entry.items.length;
+      for (const id of entry.frameLinks) if (id === linkId) count += 1;
     }
     return count;
   }

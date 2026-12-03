@@ -267,6 +267,39 @@ describe("acceptMeshOffer repeated offer", () => {
     expect(pc.createAnswer).not.toHaveBeenCalled();
   });
 
+  it("treats an offer as repeated when only candidate lines differ", async () => {
+    const localAnswer = { type: "answer" as const, sdp: "v=0 answer\r\n" };
+    const base = "v=0\r\no=- 111 2 IN IP4 127.0.0.1\r\ns=-\r\n";
+    const pc = {
+      signalingState: "stable",
+      remoteDescription: {
+        type: "offer",
+        sdp: `${base}a=candidate:1 1 udp 1 10.0.0.1 1 typ host\r\n`,
+      },
+      localDescription: localAnswer,
+      setRemoteDescription: vi.fn(async () => undefined),
+      setLocalDescription: vi.fn(async () => undefined),
+      createAnswer: vi.fn(async () => localAnswer),
+    } as unknown as RTCPeerConnection;
+    const entry = { pc, pendingIce: [] } as unknown as MeshPeerEntry;
+    const sendSignal = vi.fn(async () => undefined);
+    const exchange: MeshSdpExchange = {
+      ...exchangeFor("stable", vi.fn(), () => undefined),
+      getPeer: () => entry,
+      createEntry: () => entry,
+      sendSignal,
+    };
+    const resent = {
+      type: "offer" as const,
+      sdp: `${base}a=candidate:2 1 udp 1 10.0.0.2 2 typ host\r\na=end-of-candidates\r\n`,
+    };
+
+    await acceptMeshOffer(exchange, "peer-z", "Zed", resent);
+
+    expect(sendSignal).toHaveBeenCalledWith("peer-z", "answer", localAnswer);
+    expect(pc.setRemoteDescription).not.toHaveBeenCalled();
+  });
+
   it("renegotiates when the offer differs (an ICE restart)", async () => {
     const localAnswer = { type: "answer" as const, sdp: "v=0 answer\r\n" };
     const pc = {

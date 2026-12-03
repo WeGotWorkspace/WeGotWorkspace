@@ -394,6 +394,18 @@ describe("PeerLinkSignal receive", () => {
     expect(applied.calls).toContain("offer:meet-bob2");
   });
 
+  it("caps waiting frames per link, also for a sender first queued on another link", async () => {
+    const h = setup({ links: { "prin-bob": "bob", "prin-bob-2": "bob" } });
+    h.registry.receiveSignal("bob", "prin-bob", frame("offer", "meet-x"));
+    for (let i = 0; i < 17; i += 1)
+      h.registry.receiveSignal("bob", "prin-bob-2", frame("ice", "meet-x"));
+    h.roster.push({ id: "meet-x", name: "X", user: "bob" });
+    h.signal.onRoster();
+    await settle();
+    // 1 offer from link one, 16 of the 17 ice frames from link two.
+    expect(applied.calls).toHaveLength(17);
+  });
+
   it("pulls a poll forward once per poll cycle and never faster than once a second", async () => {
     const h = setup();
     h.registry.receiveSignal("bob", "prin-bob", frame("offer", "meet-x"));

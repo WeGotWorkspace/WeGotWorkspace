@@ -97,8 +97,20 @@ function isRepeatedOffer(pc: RTCPeerConnection, offer: RTCSessionDescriptionInit
     pc.signalingState === "stable" &&
     pc.localDescription?.type === "answer" &&
     offer.sdp !== undefined &&
-    pc.remoteDescription?.sdp === offer.sdp
+    sameOffer(pc.remoteDescription?.sdp, offer.sdp)
   );
+}
+
+/**
+ * The same offer keeps its `o=` line (session id + version); a new offer or ICE
+ * restart bumps the version. Gathered candidates alter the rest of the SDP.
+ */
+function sameOffer(known: string | undefined, offered: string): boolean {
+  if (known === undefined) return false;
+  if (known === offered) return true;
+  const origin = (sdp: string) => /^o=.*$/m.exec(sdp)?.[0];
+  const a = origin(known);
+  return a !== undefined && a === origin(offered);
 }
 
 async function sendAnswer(
