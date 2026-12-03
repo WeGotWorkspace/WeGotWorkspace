@@ -26,10 +26,17 @@ function storedText(refs: DocsCollabSessionRefs): string {
 }
 
 /**
+ * Whether the room keeps offline checkpoints: a Drive file, by its FileNode id
+ * or, opened by path offline, by its collab file name. The capture then takes
+ * the node id from the room's base. A note or a task text keeps none.
+ */
+function keepsOfflineCheckpoints(room: string, urls: DocsCollabUrls): boolean {
+  return Boolean(urls.nodeId) || isDocsCollabEditablePath(room);
+}
+
+/**
  * An edit while offline: marked unsaved as before, and captured as a
- * checkpoint. A Drive file opened by path offline has no node id in its route;
- * the capture takes it from the room's base. A note or a task text is no Drive
- * file and keeps no checkpoints.
+ * checkpoint when the room keeps them.
  */
 export function markOfflineCollabEdit(
   room: string,
@@ -38,7 +45,7 @@ export function markOfflineCollabEdit(
   markPendingWhenUnsaved: () => Promise<void>,
 ): void {
   void markPendingWhenUnsaved();
-  if (!urls.nodeId && !isDocsCollabEditablePath(room)) return;
+  if (!keepsOfflineCheckpoints(room, urls)) return;
   noteOfflineCollabEdit({ room, nodeId: urls.nodeId, getText: () => storedText(refs) });
 }
 
@@ -62,13 +69,11 @@ export async function prepareOfflineRestoreCheckpoint(
   urls: DocsCollabUrls,
   refs: DocsCollabSessionRefs,
 ): Promise<{ afterPending: (versionId: string) => Promise<CaptureResult | null> }> {
-  const nodeId = urls.nodeId;
   // Online, the restore reaches the server with its own save: no checkpoint.
-  // A Drive file opened by path has no node id in its route; the capture takes
-  // it from the room's base. A note or a task text keeps no checkpoints.
-  if ((!nodeId && !isDocsCollabEditablePath(room)) || getConnectivitySnapshot()) {
+  if (!keepsOfflineCheckpoints(room, urls) || getConnectivitySnapshot()) {
     return { afterPending: async () => null };
   }
+  const nodeId = urls.nodeId;
   let textBefore: string | null = null;
   try {
     await flushOfflineCollabEdits(room);

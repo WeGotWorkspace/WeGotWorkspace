@@ -131,7 +131,7 @@ describe("an offline version restore in the editor", () => {
       refsReading(() => text),
     );
     text = "a\n";
-    await prepared.afterPending("01JDVOLD000000000000000000");
+    expect(await prepared.afterPending("01JDVOLD000000000000000000")).toBe("captured");
     const local = await listLocalCheckpoints(NODE);
     expect(local.map((c) => c.restoredFrom)).toEqual(["01JDVOLD000000000000000000", null]);
   });

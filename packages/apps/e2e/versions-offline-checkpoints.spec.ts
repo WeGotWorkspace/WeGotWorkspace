@@ -7,7 +7,6 @@ import type { Page } from "./helpers/live-test";
 import { expect, test } from "./helpers/live-test";
 import {
   appendToActiveDocBody,
-  docTokenOnServer,
   expectOfflineIndicator,
   expectPendingDotVisible,
   docsUrlForFile,
@@ -110,6 +109,17 @@ async function versionText(page: Page, versionId: string): Promise<string> {
     });
     return response.ok ? response.text() : "";
   }, versionId);
+}
+
+/** The file's stored text, or null when it cannot be read. */
+async function fileText(page: Page, apiPath: string): Promise<string | null> {
+  return page.evaluate(async (path) => {
+    const accessToken = localStorage.getItem("wgw.api.access_token");
+    const response = await fetch(`/api/v1/files/content?path=${encodeURIComponent(path)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    return response.ok ? response.text() : null;
+  }, apiPath);
 }
 
 async function openSeededDoc(page: Page, tag: string): Promise<{ apiPath: string; name: string }> {
@@ -350,7 +360,9 @@ test.describe("Version history: offline restore and pinned files (live app)", ()
     const nodeId = await fileNodeId(page, name);
     await pinInMyDrive(page, name);
     await page.goto(docsUrlForFile(apiPath));
-    await expect(page.locator(".ProseMirror")).toBeVisible({ timeout: 30_000 });
+    // Type only once the room has loaded the saved text.
+    await expect(page.locator(".ProseMirror")).toContainText("base-restore", { timeout: 30_000 });
+    await expect(page.locator('[data-connectivity="online"]')).toBeVisible();
 
     await appendToActiveDocBody(page, ` ${v1}`);
     await waitForDocSaved(page, apiPath, v1);
@@ -383,10 +395,20 @@ test.describe("Version history: offline restore and pinned files (live app)", ()
     await expect(page.locator(".ProseMirror")).not.toContainText(v2);
 
     await page.context().setOffline(false);
-    // The reconnect save lands the restored text in the file itself.
-    await waitForDocSaved(page, apiPath, v1);
-    await expect.poll(() => docTokenOnServer(page, apiPath, v2), { timeout: 30_000 }).toBe(false);
-    await expect.poll(() => docTokenOnServer(page, apiPath, gone), { timeout: 30_000 }).toBe(false);
+    // The reconnect save lands the restored text, as a merge of the restore checkpoint.
+    await expect
+      .poll(
+        async () => {
+          const text = await fileText(page, apiPath);
+          if (text === null) return "unreadable";
+          return text.includes(v1) && !text.includes(v2) && !text.includes(gone)
+            ? "restored"
+            : text;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe("restored");
+    await expectMergeLinked(page, nodeId, v1);
     await expect
       .poll(
         async () =>
