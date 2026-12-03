@@ -5,7 +5,7 @@
  * icon buttons that scrolls sideways when the bar is narrower than its controls.
  * Parents place it (centred band, floating); the frame only paints the pill.
  */
-.format-bar:not(.format-bar--band) {
+.format-bar {
   @apply floating-toolbar max-w-full;
 }
 
@@ -38,26 +38,33 @@
 }
 
 /*
- * `format-bar--band`: the bar as Docs shows it. Below md the shared band (full width,
- * outline wash, no line under it, the row centred and scrolling sideways); from md the
- * pill again.
+ * `format-bar--top`: the bar on top of the page, the same pill Docs lays over its canvas
+ * (the `format-bar-top` utility), centred in flow.
  */
-.format-bar.format-bar--band {
-  @apply format-bar-band w-full;
-  max-width: none;
-  border-radius: 0;
-  box-shadow: none;
+.format-bar.format-bar--top {
+  @apply format-bar-top;
 }
 
-.format-bar.format-bar--band .format-bar__controls {
-  justify-content: safe center;
+/* Hover and open wash of the bar's chips; the app sets `--format-bar-chip-bg` to its surface. */
+.format-bar,
+.text-editor-format-bar {
+  --button-hover-background: var(--format-bar-chip-bg, var(--button-outline-active-background));
 }
 
-/* `format-bar--flat`: the band at every width (Docs' source view). */
-@media (min-width: 768px) {
-  .format-bar.format-bar--band:not(.format-bar--flat) {
-    @apply floating-toolbar;
-    width: auto;
-    max-width: 100%;
-  }
+/* A dropdown set to something other than its default has no wash at rest (the accent glyph
+   says it); hover and open keep the chip wash. */
+.format-bar-menu-button {
+  --button-outline-active-background: transparent;
+  --button-outline-active-hover-background: var(
+    --format-bar-chip-bg,
+    var(--button-outline-active-background)
+  );
+}
+
+.format-bar-menu-button[data-state="open"] {
+  background-color: var(--format-bar-chip-bg, var(--button-outline-active-background));
+}
+
+[data-size="lg"] .format-bar-menu-button {
+  font-size: 0.875rem;
 }

@@ -115,6 +115,20 @@
   backdrop-filter: blur(8px);
 }
 
+/*
+ * The format bar on top of the page, as Docs and Sheets both show it: the floating pill's
+ * size and rhythm, but bare (no frost, wash, shadow or line), centred, one gap under the header.
+ */
+@utility format-bar-top {
+  @apply floating-toolbar;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+}
+
 /* Hairline between toolbar groups. */
 @utility floating-toolbar-separator {
   @apply shrink-0 self-center;

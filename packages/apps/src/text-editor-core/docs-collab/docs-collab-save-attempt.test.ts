@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { rememberSidecarEtag, resetSidecarEtagsForTests } from "@/lib/collab/docs-collab-etag";
 import { persistCollabSave } from "./docs-collab-save-attempt";
+import { markRestoredFrom, pendingRestoredFrom } from "./docs-collab-version-save";
 import type { DocsCollabUrls } from "./docs-collab-types";
 import { isArchivedRefusal, isExternalWriteRefusal } from "@/lib/collab/docs-collab-utils";
 
@@ -26,6 +27,39 @@ function collaboratorState(): Uint8Array {
 }
 
 describe("persistCollabSave", () => {
+  it("drops a refused X-Wgw-Restored-From and saves the body", async () => {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const header = new Headers(init?.headers).get("X-Wgw-Restored-From");
+        sent.push(header);
+        if (header)
+          return new Response(
+            JSON.stringify({
+              error: "That version does not belong to this file.",
+              code: "version_not_in_file",
+            }),
+            { status: 422 },
+          );
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const ydoc = new Y.Doc();
+    markRestoredFrom(ydoc, "v1");
+    const result = await persistCollabSave({
+      urls,
+      room: urls.room!,
+      ydoc,
+      markdown: "mine",
+      remergeAttempted: { current: false },
+      markdownAfterMerge: () => "mine",
+    });
+    expect(result.status).toBe("saved");
+    expect(sent).toEqual(["v1", null]);
+    expect(pendingRestoredFrom(ydoc)).toBeNull();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     resetSidecarEtagsForTests();

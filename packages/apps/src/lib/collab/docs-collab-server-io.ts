@@ -1,12 +1,19 @@
 import * as Y from "yjs";
 import { collabShapeOf } from "./collab-document-shape";
 import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
-import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
 import type { CollabSidecarPrecondition } from "./docs-collab-etag";
 import { noteTitleForSave } from "./docs-collab-document-title";
 import { CollabHttpError, SERVER_ORIGIN } from "./docs-collab-utils";
+import {
+  collabSaveVersionHeaders,
+  dropCollabMergeCheckpoint,
+  noteCollabSaved,
+  noteCollabVersionRead,
+} from "@/lib/versions/offline-collab-base";
+import { VERSION_HEADERS } from "@/lib/versions/types";
 
 const textEncoder = new TextEncoder();
 
@@ -71,7 +78,10 @@ export async function loadCollabText(documentUrl: string, authToken?: string): P
     }
     throw new CollabHttpError("Could not load document (unexpected JSON)", res.status);
   }
-  return { markdown: await readCollabText(res, documentUrl), title: null, etag };
+  const markdown = await readCollabText(res, documentUrl);
+  // Epic #2399: the version and text of this read are the base of offline checkpoints.
+  noteCollabVersionRead(documentUrl, res.headers, markdown);
+  return { markdown, title: null, etag };
 }
 
 /**
@@ -136,7 +146,12 @@ export type YjsSnapshotLoad = {
  * must never be reported as "no snapshot" — a caller that seeds on a token race
  * or a 5xx writes a second copy of the document.
  */
-export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Promise<YjsSnapshot> {
+export async function fetchYjsSnapshot(
+  yjsUrl: string,
+  authToken?: string,
+  /** The FileNode of the room, for a URL without `&node=` (offline version base). */
+  nodeId?: string | null,
+): Promise<YjsSnapshot> {
   const res = await fetch(yjsUrl, {
     headers: withBearerAuth({}, authToken),
   });
@@ -150,13 +165,11 @@ export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Prom
   }
 
   if (res.headers.get(COLLAB_FALLBACK_HEADER) === "markdown") {
-    return {
-      update: null,
-      etag: null,
-      externalWrite: false,
-      markdown: await readCollabText(res, yjsUrl),
-    };
+    const markdown = await readCollabText(res, yjsUrl);
+    noteCollabVersionRead(yjsUrl, res.headers, markdown, nodeId);
+    return { update: null, etag: null, externalWrite: false, markdown };
   }
+  noteCollabVersionRead(yjsUrl, res.headers, null, nodeId);
 
   const update = await gunzipSidecar(new Uint8Array(await res.arrayBuffer()));
   if (update.length === 0) return { update: null, etag: null, externalWrite: false };
@@ -184,6 +197,8 @@ export async function loadYjsSnapshot(
  * Returns the ETag the server assigned to the save, when it reported one.
  * `externalWriteSeen` is the entity tag of the outside text this client
  * showed; without it a save over an outside edit is refused with 409.
+ * `extraHeaders` carries the version headers (Epic #2399: `X-Wgw-Restored-From`,
+ * `X-Wgw-Editors`, `X-Wgw-Merges-Checkpoint`).
  */
 export async function saveDocument(
   documentUrl: string,
@@ -192,6 +207,7 @@ export async function saveDocument(
   authToken?: string,
   precondition: CollabSidecarPrecondition = null,
   externalWriteSeen: string | null = null,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
   const state = Y.encodeStateAsUpdate(ydoc);
@@ -209,24 +225,51 @@ export async function saveDocument(
   );
 
   const headers = withBearerAuth(
-    { "Content-Type": "application/octet-stream", Accept: "application/json" },
+    { ...extraHeaders, "Content-Type": "application/octet-stream", Accept: "application/json" },
     authToken,
   );
   if (precondition) headers[precondition.name] = precondition.value;
   if (externalWriteSeen) headers[EXTERNAL_WRITE_HEADER] = externalWriteSeen;
+  // Epic #2399: the first save after a checkpoint upload names the upload's last version.
+  const versionHeaders = await collabSaveVersionHeaders(documentUrl);
+  const mergeCheckpoint: string | null = versionHeaders[VERSION_HEADERS.mergesCheckpoint] ?? null;
 
-  const res = await fetch(documentUrl, {
-    method: "PUT",
-    headers,
-    body,
-  });
-  const text = await res.text();
+  const put = (extra: Record<string, string>) =>
+    fetch(documentUrl, { method: "PUT", headers: { ...headers, ...extra }, body });
+  let res = await put(versionHeaders);
+  let text = await res.text();
+  let sentMergeCheckpoint: string | null = mergeCheckpoint;
+  if (mergeCheckpoint && isVersionNotInFile(res.status, text)) {
+    // A merge link must never hold back the save: drop it and save without.
+    await dropCollabMergeCheckpoint(documentUrl, mergeCheckpoint);
+    sentMergeCheckpoint = null;
+    res = await put({});
+    text = await res.text();
+  }
   if (!res.ok) {
+    const code = parseApiErrorJson(text.trim())?.code;
     throw new CollabHttpError(
       wgwErrorMessageFromBody(text, res.status, res.statusText),
       res.status,
+      null,
+      typeof code === "string" ? code : undefined,
     );
   }
+  noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });
 
   return res.headers.get("ETag");
+}
+
+function isVersionNotInFile(status: number, text: string): boolean {
+  if (status !== 422) return false;
+  const body = parseJsonOrNull(text);
+  return (body as { code?: unknown } | null)?.code === "version_not_in_file";
+}
+
+function parseJsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }

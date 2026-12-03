@@ -299,7 +299,7 @@ All routes are REST under the `files/*` group, with the same auth as `files/coll
 - Then the browser saves at once, with `X-Wgw-Restored-From`.
 - **Undo:** one undo step for the restorer.
   - Docs passes `trackedOrigins` including `version-restore` to the Collaboration extension.
-  - Sheets runs the restore under the per-user UndoManager's local origin.
+  - Sheets: the per-user UndoManager tracks `version-restore` next to its local origin, so the restore is one undo step for the restorer and leaves other people's stacks alone.
 - **Epochs (#2446):** the restorer must be on the current epoch. On `409 epoch_changed` it re-reads and recomputes. A restore never runs together with a compaction.
 - **Outside writes (#1349):** `replaceDocumentWithExternalText` uses the same function. The salted rebuild stays only for a stored state that no client can read (`reseedOverUnreadableState`).
 - **No editor open:** the panel uses the server-side restore. There is no undo step; the `before_restore` version is one click away.

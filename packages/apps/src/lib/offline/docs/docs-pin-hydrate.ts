@@ -121,7 +121,11 @@ export async function hydrateDocsCollabForOffline({
       const snapshot = await loadSnapshotOutcome(
         async () => {
           await beforeRequest?.();
-          return fetchYjsSnapshot(`${urls.yjsUrl}&fallback=markdown`, resolvedAuthToken);
+          return fetchYjsSnapshot(
+            `${urls.yjsUrl}&fallback=markdown`,
+            resolvedAuthToken,
+            database.nodeId,
+          );
         },
         {
           isCurrent: () => !rateLimited,

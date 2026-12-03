@@ -59,6 +59,7 @@ export const liveTierSpecs = [
   "docs-second-tab-principal-roster",
   "docs-suggestion-reaction-author",
   "docs-tags",
+  "docs-version-restore",
   "drive-file-node-push",
   "drive-first-sync",
   "drive-first-sync-concurrent-write",
@@ -159,6 +160,7 @@ export const liveTierSpecs = [
   "traffic-hidden-tab-recovery",
   "two-factor",
   "undo-offline",
+  "versions-offline-checkpoints",
 ];
 
 export const liveTierSpecPattern = new RegExp(`(?:${liveTierSpecs.join("|")})\\.spec\\.ts`);
