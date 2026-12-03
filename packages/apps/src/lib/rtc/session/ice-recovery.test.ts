@@ -82,7 +82,7 @@ describe("IceRecovery relay wait", () => {
   });
 
   it("asks at 2 s when a link answer shortens the wait armed at 7.5 s", () => {
-    let wait = 7_500;
+    let wait = PEER_LINK_ANSWER_WAIT_MS + RELAY_ASK_PHP_MS;
     const { recovery, requestRelay } = recoveryWith(() => wait);
     recovery.onSignaled("peer-link");
     vi.advanceTimersByTime(300);
@@ -107,7 +107,7 @@ describe("IceRecovery relay wait", () => {
   });
 
   it("asks 5 s after the PHP dial when the link offer falls back", () => {
-    let wait = 7_500;
+    let wait = PEER_LINK_ANSWER_WAIT_MS + RELAY_ASK_PHP_MS;
     const { recovery, requestRelay } = recoveryWith(() => wait);
     recovery.onSignaled("peer-link");
     vi.advanceTimersByTime(2_500);
