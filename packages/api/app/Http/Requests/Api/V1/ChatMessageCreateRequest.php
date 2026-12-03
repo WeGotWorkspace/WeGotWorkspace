@@ -33,6 +33,16 @@ final class ChatMessageCreateRequest extends FormRequest
             'attachments.*' => ['array:nodeId,name'],
             'attachments.*.nodeId' => ['required', 'string', 'max:64'],
             'attachments.*.name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            // Drive file references (#1625). Grant values are checked by
+            // ChatFileAttachments: a bad one is 400 invalidProperties ["files"].
+            'files' => ['sometimes', 'array', 'list', 'max:10'],
+            'files.*' => ['array:nodeId,grants'],
+            'files.*.nodeId' => ['required', 'string', 'max:64'],
+            'files.*.grants' => ['sometimes', 'array', 'list', 'max:200'],
+            'files.*.grants.*' => ['array:username,groupSlug,access'],
+            'files.*.grants.*.username' => ['sometimes', 'string', 'max:64'],
+            'files.*.grants.*.groupSlug' => ['sometimes', 'string', 'max:64'],
+            'files.*.grants.*.access' => ['required', 'string', 'max:16'],
             // Lenient on purpose (#2492): a bad previewIds value drops the
             // previews, never the message. payload() keeps the strings.
             'previewIds' => ['sometimes'],
@@ -40,7 +50,7 @@ final class ChatMessageCreateRequest extends FormRequest
     }
 
     /**
-     * @return array{id: string, body: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name?: string}>, previewIds?: list<string>}
+     * @return array{id: string, body: string, parentId?: string|null, mentions?: list<array{id: string, displayName?: string}>, attachments?: list<array{nodeId: string, name?: string}>, files?: list<array{nodeId: string, grants?: list<array<string, mixed>>}>, previewIds?: list<string>}
      */
     public function payload(): array
     {
@@ -57,6 +67,9 @@ final class ChatMessageCreateRequest extends FormRequest
         }
         if (array_key_exists('attachments', $validated)) {
             $payload['attachments'] = $this->attachmentRefs($validated['attachments']);
+        }
+        if (array_key_exists('files', $validated)) {
+            $payload['files'] = $this->fileRefs($validated['files']);
         }
         if (array_key_exists('previewIds', $validated)) {
             $payload['previewIds'] = $this->previewIds($validated['previewIds']);
@@ -93,6 +106,26 @@ final class ChatMessageCreateRequest extends FormRequest
             $ref = ['nodeId' => $entry['nodeId']];
             if (is_string($entry['name'] ?? null)) {
                 $ref['name'] = $entry['name'];
+            }
+            $refs[] = $ref;
+        }
+
+        return $refs;
+    }
+
+    /**
+     * @return list<array{nodeId: string, grants?: list<array<string, mixed>>}>
+     */
+    private function fileRefs(mixed $value): array
+    {
+        $refs = [];
+        foreach (is_array($value) ? $value : [] as $entry) {
+            if (! is_array($entry) || ! is_string($entry['nodeId'] ?? null) || $entry['nodeId'] === '') {
+                continue;
+            }
+            $ref = ['nodeId' => $entry['nodeId']];
+            if (is_array($entry['grants'] ?? null)) {
+                $ref['grants'] = array_values(array_filter($entry['grants'], is_array(...)));
             }
             $refs[] = $ref;
         }
