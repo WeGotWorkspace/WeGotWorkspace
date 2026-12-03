@@ -122,7 +122,14 @@ export function useSettingsProfileForm({
         emailForm.setError("currentPassword", { message: "Current password is incorrect" });
         return;
       }
-      showError(errorMessage(error, "Could not change your email"));
+      const message = errorMessage(error, "Could not change your email");
+      if ((error as { status?: unknown } | null)?.status === 400) {
+        // The only thing this dialog sends is the address (one another account already uses):
+        // show the reason by the field, so the person sees which value to change.
+        emailForm.setError("email", { message });
+        return;
+      }
+      showError(message);
     }
   });
 

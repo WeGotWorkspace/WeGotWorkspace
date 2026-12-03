@@ -74,6 +74,29 @@ describe("useAdminUserMutations", () => {
     expect(showError).toHaveBeenCalledWith("That username is already taken.");
   });
 
+  it("routes only the email-in-use 400 of an update to the email field", async () => {
+    const { ApiError } = await import("@/lib/api/api-error");
+    const inUse = "That email address is already in use.";
+    const lastAdmin = "The last administrator cannot be removed.";
+    const updateUser = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(inUse, 400, "bad_request"))
+      .mockRejectedValueOnce(new ApiError(lastAdmin, 400, "bad_request"));
+    const { result, showError } = renderUsers({ updateUser });
+    const onEmailError = vi.fn();
+    const input = { displayName: "C", email: "c@example.test" };
+    await act(async () => {
+      expect(await result.current.updateUser("carol", input, onEmailError)).toBe(false);
+    });
+    expect(onEmailError).toHaveBeenCalledWith(inUse);
+    onEmailError.mockClear();
+    await act(async () => {
+      expect(await result.current.updateUser("carol", input, onEmailError)).toBe(false);
+    });
+    expect(onEmailError).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenLastCalledWith(lastAdmin);
+  });
+
   it("sends a temporary password through the API", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const data = createAdminAppBootstrap().data;
