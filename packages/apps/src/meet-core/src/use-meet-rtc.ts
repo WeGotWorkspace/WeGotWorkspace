@@ -3,6 +3,7 @@ import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/sign
 import type { RtcPeerDescriptor, RtcSettings } from "@/lib/rtc/types";
 import type { MeetRoomChatMessage } from "@/lib/rtc/session/meet-room-chat";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
+import type { MeetMediaState } from "@/meet-core/src/meet-data-chat";
 import type { MeetEncodingPrefs } from "@/meet-core/src/meet-send-encoding";
 import { MeetRtcSession } from "@/meet-core/src/meet-rtc-session";
 import type { VideoLimits } from "@/meet-core/src/meet-video-sender";
@@ -20,11 +21,13 @@ export type UseMeetRtcOptions = {
   onPeerRemoved: (remoteId: string, name: string, reason: "bye" | "roster") => void;
   onConnectionFailed: (remoteId: string, name: string) => void;
   onPollError: (error: unknown) => void;
-  onPeerConnected: (remoteId: string) => void;
+  onPeerConnected?: (remoteId: string) => void;
   onRelayOutcome?: (remoteId: string, name: string, outcome: RelayRequestOutcome) => void;
   onVideoLimits?: (limits: VideoLimits) => void;
   cameraWanted?: () => boolean;
   onMeetData?: (remoteId: string, data: string) => void;
+  /** This tab's media state for a peer whose call data channel opens (#2542). */
+  mediaState?: () => MeetMediaState | null;
   /** Guest path: read room ICE settings once the join returns a session key. */
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   onRtcSettings?: (settings: RtcSettings) => void;
@@ -53,6 +56,7 @@ function createSession(options: UseMeetRtcOptions): MeetRtcSession {
     onVideoLimits: options.onVideoLimits,
     cameraWanted: options.cameraWanted,
     onMeetData: options.onMeetData,
+    mediaState: () => options.mediaState?.() ?? null,
     refreshRtcSettings: options.refreshRtcSettings,
     onRtcSettings: options.onRtcSettings,
   });

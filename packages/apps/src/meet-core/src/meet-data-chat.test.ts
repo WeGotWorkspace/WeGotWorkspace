@@ -8,7 +8,12 @@ import {
 } from "@/meet-core/src/meet-chat-line";
 import type { ChatMessage } from "@/lib/models/meet-types";
 import { buildMeetControlMessage } from "@/meet-core/src/meet-control-messages";
-import { acceptMeetDataChat } from "@/meet-core/src/meet-data-chat";
+import {
+  acceptMeetDataChat,
+  meetMediaStateFrame,
+  type MeetMediaState,
+} from "@/meet-core/src/meet-data-chat";
+import { parseMeetDcMessage } from "@/lib/rtc/session/meet-data-channel";
 
 const CLIENT_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
@@ -16,6 +21,7 @@ function apply(
   raw: string,
   names: ReadonlyMap<string, string>,
   remoteId = "peer-2",
+  onMediaState?: (remoteId: string, state: MeetMediaState) => void,
 ): MeetChatLine[] {
   let lines: MeetChatLine[] = [];
   acceptMeetDataChat({
@@ -26,6 +32,7 @@ function apply(
     setChatMessages: (value) => {
       lines = typeof value === "function" ? value(lines) : value;
     },
+    onMediaState,
   });
   return lines;
 }
@@ -114,5 +121,67 @@ describe("acceptMeetDataChat", () => {
     );
     expect(admit).toEqual([]);
     expect(mute).toEqual([]);
+  });
+});
+
+describe("media state on the data channel (#2542)", () => {
+  function media(raw: string, remoteId = "peer-2") {
+    const seen: Array<[string, MeetMediaState]> = [];
+    const lines = apply(raw, new Map([["peer-2", "Ada"]]), remoteId, (id, state) =>
+      seen.push([id, state]),
+    );
+    return { seen, lines };
+  }
+
+  function controlFrame(text: string): string {
+    return JSON.stringify({ t: "chat", id: CLIENT_ID, text, ts: 10 });
+  }
+
+  it("builds a chat frame the channel parser accepts, with the media control text", () => {
+    const frame = meetMediaStateFrame({ mic: true, camera: false, screen: true }, 1000);
+    const parsed = parseMeetDcMessage(JSON.stringify(frame));
+    expect(parsed?.ts).toBe(1000);
+    expect(parsed?.text).toBe(
+      buildMeetControlMessage({ kind: "media", mic: true, camera: false, screen: true }),
+    );
+  });
+
+  it("applies media state to the connection it arrived on, never to chat", () => {
+    const { seen, lines } = media(
+      JSON.stringify(meetMediaStateFrame({ mic: false, camera: true, screen: false })),
+    );
+    expect(seen).toEqual([["peer-2", { mic: false, camera: true, screen: false }]]);
+    expect(lines).toEqual([]);
+  });
+
+  it("keeps a media frame without screen free of a screen field", () => {
+    const { seen } = media(
+      controlFrame(buildMeetControlMessage({ kind: "media", mic: true, camera: true })),
+    );
+    expect(seen).toEqual([["peer-2", { mic: true, camera: true }]]);
+  });
+
+  it("ignores control text other than media state", () => {
+    const controls = [
+      buildMeetControlMessage({ kind: "mute", peerId: "self-1" }),
+      buildMeetControlMessage({ kind: "unmute", peerId: "self-1" }),
+      buildMeetControlMessage({ kind: "end", by: "Mallory" }),
+      buildMeetControlMessage({ kind: "admit", peerId: "self-1" }),
+      buildMeetControlMessage({ kind: "deny", peerId: "self-1" }),
+      buildMeetControlMessage({ kind: "knock", peerId: "k-1", name: "Mallory" }),
+    ];
+    for (const text of controls) {
+      const { seen, lines } = media(controlFrame(text));
+      expect(seen).toEqual([]);
+      expect(lines).toEqual([]);
+    }
+  });
+
+  it("drops media state that claims to come from this tab", () => {
+    const { seen } = media(
+      JSON.stringify(meetMediaStateFrame({ mic: true, camera: true })),
+      "self-1",
+    );
+    expect(seen).toEqual([]);
   });
 });
