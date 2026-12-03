@@ -48,6 +48,8 @@ class FakeCheckpointServer {
   requests: FileVersionCheckpointUploadRequest[] = [];
   head = "";
   failNext: Error | null = null;
+  /** Stores the next request that would succeed, then loses its response. */
+  loseNextResponse = false;
   private next = 0;
 
   version(text: string): string {
@@ -82,6 +84,10 @@ class FakeCheckpointServer {
       this.link(body.mergedInto, ids.at(-1)!);
       return ids as string[];
     }
+    // `VersionCheckpoints::alreadyStored`: a partly stored batch is refused.
+    if (ids.some((id) => id !== undefined)) {
+      throw new FileVersionsRequestError("partly stored", 422, "checkpoint_mismatch");
+    }
     const base = this.contents.get(body.baseVersionId);
     if (base === undefined) {
       throw new FileVersionsRequestError("gone", 409, "base_missing", this.head);
@@ -105,6 +111,10 @@ class FakeCheckpointServer {
       previous = text;
     }
     this.link(body.mergedInto, stored.at(-1)!);
+    if (this.loseNextResponse) {
+      this.loseNextResponse = false;
+      throw new TypeError("Failed to fetch");
+    }
     return stored;
   }
 
@@ -343,30 +353,7 @@ describe("offline checkpoints", () => {
     expect(server.contents.get(server.head)).toBe(second);
   });
 
-  it("keeps a run the server answered 413 for, and sends it on the next sync", async () => {
-    await openFromServer(server, "a\n");
-    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "a\nb\n", now: T0 });
-    server.failNext = new FileVersionsRequestError("too large", 413, "payload_too_large");
-    await syncOfflineCheckpoints(server.deps());
-    expect(await versionCheckpointsTable(db()).count()).toBe(1);
-    await syncOfflineCheckpoints(server.deps());
-    expect(server.contents.get(server.head)).toBe("a\nb\n");
-  });
-
-  it("keeps a base from a pin's fallback-markdown read that names the file", async () => {
-    const id = server.version("pinned\n");
-    noteCollabVersionRead(
-      `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs&fallback=markdown&node=${NODE}`,
-      headers(id, await sha256Hex("pinned\n")),
-      "pinned\n",
-    );
-    await settle();
-    expect(
-      await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "pinned\nedit\n", now: T0 }),
-    ).toBe("captured");
-  });
-
-  it("retries a rebased split with the same batches after a lost answer", async () => {
+  it("replans the same batches after a rebased request lost its response", async () => {
     const big = `${"x".repeat(600_000)}\n`;
     const baseId = await openFromServer(server, big);
     const first = `${big}y\n`;
@@ -376,31 +363,33 @@ describe("offline checkpoints", () => {
     server.contents.set(baseId, "changed on the server\n");
     server.version("other\n");
 
+    // The 409, then the first rebased batch is stored but its answer is lost.
+    const fail = server.deps().upload;
+    let calls = 0;
     const deps = server.deps();
-    let uploads = 0;
-    let lost = false;
-    const upload = deps.upload;
     deps.upload = async (body) => {
-      uploads++;
-      const stored = body.checkpoints.filter((c) => server.byCheckpoint.has(c.checkpointId));
-      // Like `alreadyStored`: some, but not all, of the ids are known.
-      if (stored.length > 0 && stored.length < body.checkpoints.length) {
-        throw new FileVersionsRequestError("mismatch", 422, "checkpoint_mismatch");
-      }
-      const ids = await upload(body);
-      // The rebased first batch is stored, but its answer never arrives.
-      if (uploads === 2 && !lost) {
-        lost = true;
-        throw new TypeError("Failed to fetch");
-      }
-      return ids;
+      calls += 1;
+      if (calls === 2) server.loseNextResponse = true;
+      return fail(body);
     };
-
     await syncOfflineCheckpoints(deps);
+    expect(server.byCheckpoint.size).toBe(1);
     expect(await versionCheckpointsTable(db()).count()).toBe(2);
-    await syncOfflineCheckpoints(deps);
-    expect(server.contents.get(server.head)).toBe(second);
+
+    await syncOfflineCheckpoints(server.deps());
     expect(server.byCheckpoint.size).toBe(2);
+    expect(server.contents.get(server.head)).toBe(second);
+    expect(await collabMergeCheckpointFor(URL_GET)).toBe(server.head);
+  });
+
+  it("keeps a run the server answered 413 for, and sends it on the next sync", async () => {
+    await openFromServer(server, "a\n");
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "a\nb\n", now: T0 });
+    server.failNext = new FileVersionsRequestError("too large", 413, "payload_too_large");
+    await syncOfflineCheckpoints(server.deps());
+    expect(await versionCheckpointsTable(db()).count()).toBe(1);
+    await syncOfflineCheckpoints(server.deps());
+    expect(server.contents.get(server.head)).toBe("a\nb\n");
   });
 
   it("keeps no base for a room opened without a file id", async () => {

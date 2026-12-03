@@ -146,7 +146,12 @@ export type YjsSnapshotLoad = {
  * must never be reported as "no snapshot" — a caller that seeds on a token race
  * or a 5xx writes a second copy of the document.
  */
-export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Promise<YjsSnapshot> {
+export async function fetchYjsSnapshot(
+  yjsUrl: string,
+  authToken?: string,
+  /** The FileNode of the room, for a URL without `&node=` (offline version base). */
+  nodeId?: string | null,
+): Promise<YjsSnapshot> {
   const res = await fetch(yjsUrl, {
     headers: withBearerAuth({}, authToken),
   });
@@ -161,10 +166,10 @@ export async function fetchYjsSnapshot(yjsUrl: string, authToken?: string): Prom
 
   if (res.headers.get(COLLAB_FALLBACK_HEADER) === "markdown") {
     const markdown = await readCollabText(res, yjsUrl);
-    noteCollabVersionRead(yjsUrl, res.headers, markdown);
+    noteCollabVersionRead(yjsUrl, res.headers, markdown, nodeId);
     return { update: null, etag: null, externalWrite: false, markdown };
   }
-  noteCollabVersionRead(yjsUrl, res.headers, null);
+  noteCollabVersionRead(yjsUrl, res.headers, null, nodeId);
 
   const update = await gunzipSidecar(new Uint8Array(await res.arrayBuffer()));
   if (update.length === 0) return { update: null, etag: null, externalWrite: false };

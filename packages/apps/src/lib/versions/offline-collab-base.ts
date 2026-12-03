@@ -67,13 +67,19 @@ const basesAwaitingText = new Map<string, { versionId: string; nodeId: string | 
  * `?format=yjs` read, whose text the editor supplies through
  * {@link noteCollabTextReady}.
  */
-export function noteCollabVersionRead(url: string, headers: Headers, text: string | null): void {
+export function noteCollabVersionRead(
+  url: string,
+  headers: Headers,
+  text: string | null,
+  /** The room's FileNode when the URL has no `&node=` (a pinned file's hydrate). */
+  knownNodeId?: string | null,
+): void {
   // Runs a closed tab left behind upload once an editor opens online.
   void syncLeftoverRuns();
   const versionId = headers.get(VERSION_RESPONSE_HEADERS.versionId);
   const room = collabRoomFromUrl(url);
   if (!versionId || !room) return;
-  const nodeId = collabNodeFromUrl(url);
+  const nodeId = collabNodeFromUrl(url) ?? knownNodeId ?? null;
   if (text === null) {
     void serialPerRoom(room, async () => {
       const db = versionsDb();

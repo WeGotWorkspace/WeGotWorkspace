@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { saveDocument } from "@/lib/collab/docs-collab-server-io";
+import { fetchYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
   versionCheckpointBasesTable,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/offline/versions/versions-schema";
 import { setVersionsAccountForTests } from "./offline-checkpoint-store";
 import { readLatestBase } from "./offline-checkpoint-store";
+import { captureOfflineCheckpoint } from "./offline-checkpoint-capture";
 import { sha256Hex } from "./line-diff";
 
 const USER = "ada";
@@ -94,5 +95,36 @@ describe("collab save with offline checkpoints", () => {
     expect(sentHeaders(fetchMock, 1).get("X-Wgw-Merges-Checkpoint")).toBeNull();
     await settle();
     expect(await versionCheckpointBasesTable(db()).where("kind").equals("run").count()).toBe(0);
+  });
+
+  it("keeps a base from a pinned file's hydrate, whose yjs URL has no node", async () => {
+    const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs&fallback=markdown`;
+    const text = "pinned\n";
+    const serve = async () =>
+      new Response(text, {
+        status: 200,
+        headers: {
+          "X-Wgw-Collab-Fallback": "markdown",
+          "X-Wgw-Version-Id": "01JDVPIN000000000000000000",
+          "X-Wgw-Content-Sha256": await sha256Hex(text),
+        },
+      });
+    vi.stubGlobal("fetch", vi.fn(serve));
+
+    await fetchYjsSnapshot(yjsUrl, undefined, "fn-1");
+    await settle();
+    expect(await readLatestBase(db(), ROOM)).toMatchObject({
+      nodeId: "fn-1",
+      baseVersionId: "01JDVPIN000000000000000000",
+    });
+    await expect(
+      captureOfflineCheckpoint({ room: ROOM, nodeId: "fn-1", text: "pinned\nedited\n" }),
+    ).resolves.toBe("captured");
+
+    // Without a known node (Notes, task texts) nothing is kept.
+    await versionCheckpointBasesTable(db()).clear();
+    await fetchYjsSnapshot(yjsUrl);
+    await settle();
+    expect(await readLatestBase(db(), ROOM)).toBeUndefined();
   });
 });

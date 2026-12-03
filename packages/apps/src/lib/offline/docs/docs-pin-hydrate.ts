@@ -121,11 +121,10 @@ export async function hydrateDocsCollabForOffline({
       const snapshot = await loadSnapshotOutcome(
         async () => {
           await beforeRequest?.();
-          // `&node=` lets the offline checkpoint base of this read name its file.
-          const nodeQuery = database.nodeId ? `&node=${encodeURIComponent(database.nodeId)}` : "";
           return fetchYjsSnapshot(
-            `${urls.yjsUrl}&fallback=markdown${nodeQuery}`,
+            `${urls.yjsUrl}&fallback=markdown`,
             resolvedAuthToken,
+            database.nodeId,
           );
         },
         {
