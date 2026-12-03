@@ -3,8 +3,9 @@ import * as Yjs from "yjs";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import { adoptServerSnapshot } from "@/lib/collab/docs-collab-bootstrap";
 import { writeNoteTitle } from "@/lib/collab/docs-collab-document-title";
-import { applyContentSeedToYDoc } from "./docs-collab-editor-surface";
-import { collabShapeOf } from "@/lib/collab/collab-document-shape";
+import { applyContentSeedToYDoc, readContentFromYDoc } from "./docs-collab-editor-surface";
+import { collabShapeOf, shapeHolding } from "@/lib/collab/collab-document-shape";
+import { externalTextRestoreUpdate } from "./docs-collab-identity-restore";
 
 import { seedClientId } from "./docs-collab-seed";
 import { SEED_ORIGIN, SERVER_ORIGIN } from "@/lib/collab/docs-collab-utils";
@@ -60,18 +61,18 @@ export function decideExternalWrite(
 }
 
 /**
- * Drop the stale CRDT and seed a new one from the outside text. The same
- * markdown over the same state produces the same items, so a second client
- * rebuilding it merges instead of duplicating. The state is part of the seed
- * id: outside text equal to the first seed would otherwise map onto items the
- * person has since deleted, and the rebuild would leave the document empty.
- * It is the server sidecar's state vector, never the local one: local edits
- * and IndexedDB history differ per client and would seed different items.
+ * Make the document read as the outside text (#1349, spec § Restore in an open editor).
  *
- * The server state is applied first, so the deletes cover everything a peer
- * may still hold. A quiet rebuild deletes only that history: an item a peer
- * typed after it stays, and the rebuild is safe to publish. `dropLocalWork`
- * is the person's own choice in the prompt and deletes every other item too.
+ * A readable stored state is applied first, then turned into the text by the identity
+ * restore: one minimal-edit update that keeps every unchanged block, word, row and cell, so
+ * a peer's offline edits to them survive. Every client that reads the same text over the
+ * same state computes the same update (`externalTextRestoreUpdate`), so peers merge it once.
+ * `dropLocalWork` is the person's own choice in the prompt: the restore then also replaces
+ * this client's unsaved work.
+ *
+ * Only a stored state no client can read is still rebuilt: every item is deleted and the
+ * text seeded under a salt (`reseedOverUnreadableState`). Text-fields documents (Tasks)
+ * keep their own replacement (#2208).
  */
 export function replaceDocumentWithExternalText(
   ydoc: Y.Doc,
@@ -106,21 +107,51 @@ export function replaceDocumentWithExternalText(
     return;
   }
   Yjs.applyUpdate(ydoc, serverState, SERVER_ORIGIN);
-  const serverStateVector = Yjs.encodeStateVectorFromUpdate(serverState);
+  const shape = shapeHolding(collabShapeOf(ydoc), ydoc);
+  const restore = externalTextRestoreUpdate(ydoc, serverState, markdown, title, format, shape);
+  if (dropLocalWork) {
+    // The person's own choice in the prompt: the text wins over this client's unsaved work
+    // too. Every item the stored state and the restore do not hold is deleted, so two
+    // clients that both choose it still write the same items (the title once).
+    adoptServerSnapshot(ydoc, Yjs.mergeUpdates([serverState, restore]), EXTERNAL_REBUILD_ORIGIN);
+    // This client deleted stored blocks the restore edits in place: the text is not there.
+    // Rebuild it then, as before the identity restore.
+    if (!readsAs(ydoc, markdown, format))
+      rebuildOverLocalWork(ydoc, markdown, title, format, serverState);
+    return;
+  }
+  // The identity restore (#1349): unchanged blocks and rows keep their items, so a peer's
+  // offline edits to them survive the outside write. Every client computes the same update.
+  Yjs.applyUpdate(ydoc, restore, EXTERNAL_REBUILD_ORIGIN);
+}
+
+/** True when the document reads exactly as `text` seeded with its own codec. */
+function readsAs(ydoc: Y.Doc, text: string, format: TextEditorContentFormat): boolean {
   const seeded = new Yjs.Doc();
-  const baseSalt = serverStateVector.join(",");
-  // A quiet rebuild keeps the state-vector salt so peers merge. Dropping local
-  // work deletes the seeded items again, so the salt moves on while this
-  // document already holds either seed id (Yjs never recreates deleted items).
-  const salt = dropLocalWork ? freeSalt(ydoc, markdown, title, format, baseSalt) : baseSalt;
+  try {
+    seedReplacement(ydoc, seeded, text, format, "reads-as");
+    const shape = collabShapeOf(ydoc);
+    const read = (doc: Y.Doc) => (shape ? shape.read(doc) : readContentFromYDoc(doc, format));
+    return read(ydoc) === read(seeded);
+  } finally {
+    seeded.destroy();
+  }
+}
+
+/** The salted rebuild that drops every item but the seed (the person chose the outside text). */
+function rebuildOverLocalWork(
+  ydoc: Y.Doc,
+  markdown: string,
+  title: string | null,
+  format: TextEditorContentFormat,
+  serverState: Uint8Array,
+): void {
+  const base = Yjs.encodeStateVectorFromUpdate(serverState).join(",");
+  const salt = freeSalt(ydoc, markdown, title, format, base);
+  const seeded = new Yjs.Doc();
   seedReplacement(ydoc, seeded, markdown, format, salt);
   writeSeedTitle(seeded, title, salt, markdown);
-  adoptServerSnapshot(
-    ydoc,
-    Yjs.encodeStateAsUpdate(seeded),
-    EXTERNAL_REBUILD_ORIGIN,
-    dropLocalWork ? undefined : Yjs.decodeStateVector(serverStateVector),
-  );
+  adoptServerSnapshot(ydoc, Yjs.encodeStateAsUpdate(seeded), EXTERNAL_REBUILD_ORIGIN);
   seeded.destroy();
 }
 

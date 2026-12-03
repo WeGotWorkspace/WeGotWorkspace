@@ -28,6 +28,7 @@ import type { DocsImageContentFetcher } from "@/text-editor-core/src/text-editor
 import { PageBreak } from "@/text-editor-core/src/text-editor-page-break";
 import { createTextEditorPagination } from "@/text-editor-core/src/text-editor-pagination";
 import type { TextEditorPageSetup } from "@/lib/page-format";
+import { VERSION_RESTORE_ORIGIN } from "@/lib/versions/types";
 
 export { CommentMark };
 export {
@@ -347,7 +348,11 @@ export function createCollaborativeTextEditorExtensions(
       mode: "edit",
     }),
     TrackChangeActiveExtension,
-    Collaboration.configure({ document }),
+    // A version restore is one undo step for the person who restored (Epic #2399).
+    Collaboration.configure({
+      document,
+      yUndoOptions: { trackedOrigins: [VERSION_RESTORE_ORIGIN] },
+    }),
     CollaborationCaret.configure({
       provider: { awareness },
       user,

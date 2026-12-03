@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { collabShapeOf } from "./collab-document-shape";
 import { gunzipSidecar, gzipSidecar } from "./collab-sidecar-gzip";
-import { wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
+import { parseApiErrorJson, wgwErrorMessageFromBody } from "@/lib/api/wgw/http";
 import { parseRetryAfterMs } from "@/lib/offline/core/background-sync-pacer";
 import { encodeFramedPayload } from "@/lib/wire/framed-payload";
 import type { CollabSidecarPrecondition } from "./docs-collab-etag";
@@ -197,6 +197,8 @@ export async function loadYjsSnapshot(
  * Returns the ETag the server assigned to the save, when it reported one.
  * `externalWriteSeen` is the entity tag of the outside text this client
  * showed; without it a save over an outside edit is refused with 409.
+ * `extraHeaders` carries the version headers (Epic #2399: `X-Wgw-Restored-From`,
+ * `X-Wgw-Editors`, `X-Wgw-Merges-Checkpoint`).
  */
 export async function saveDocument(
   documentUrl: string,
@@ -205,6 +207,7 @@ export async function saveDocument(
   authToken?: string,
   precondition: CollabSidecarPrecondition = null,
   externalWriteSeen: string | null = null,
+  extraHeaders: Readonly<Record<string, string>> = {},
 ): Promise<string | null> {
   const documentBytes = textEncoder.encode(markdown);
   const state = Y.encodeStateAsUpdate(ydoc);
@@ -222,7 +225,7 @@ export async function saveDocument(
   );
 
   const headers = withBearerAuth(
-    { "Content-Type": "application/octet-stream", Accept: "application/json" },
+    { ...extraHeaders, "Content-Type": "application/octet-stream", Accept: "application/json" },
     authToken,
   );
   if (precondition) headers[precondition.name] = precondition.value;
@@ -244,9 +247,12 @@ export async function saveDocument(
     text = await res.text();
   }
   if (!res.ok) {
+    const code = parseApiErrorJson(text.trim())?.code;
     throw new CollabHttpError(
       wgwErrorMessageFromBody(text, res.status, res.statusText),
       res.status,
+      null,
+      typeof code === "string" ? code : undefined,
     );
   }
   noteCollabSaved({ url: documentUrl, markdown, body: parseJsonOrNull(text), sentMergeCheckpoint });

@@ -4,7 +4,10 @@ import { reportDocsSyncConflicts } from "@/lib/offline/docs/docs-sync-conflicts"
 import { rememberSidecarEtag, sidecarPrecondition } from "@/lib/collab/docs-collab-etag";
 import { loadYjsSnapshot, saveDocument } from "@/lib/collab/docs-collab-server-io";
 import type { DocsCollabUrls } from "./docs-collab-types";
+import { versionSaveHeaders } from "./docs-collab-version-save";
+import { VERSION_HEADERS } from "@/lib/versions/types";
 import {
+  collabErrorStatus,
   isExternalWriteRefusal,
   isServerDivergenceError,
   SERVER_ORIGIN,
@@ -47,7 +50,9 @@ export async function persistCollabSave(
   const heldOverride = overrideRef?.current ?? null;
   if (heldOverride !== null && overrideRef) overrideRef.current = null;
 
-  const attemptSave = async (body: string): Promise<void> => {
+  // Version headers (Epic #2399): taken once, so a remerge resends the same ones.
+  const version = versionSaveHeaders(input.ydoc);
+  const sendOnce = async (body: string): Promise<void> => {
     const etag = await saveDocument(
       input.urls.documentUrl,
       body,
@@ -55,8 +60,21 @@ export async function persistCollabSave(
       input.authToken,
       sidecarPrecondition(input.room),
       input.externalWriteSeen ?? null,
+      version.headers,
     );
     rememberSidecarEtag(input.room, etag);
+  };
+  const attemptSave = async (body: string): Promise<void> => {
+    try {
+      await sendOnce(body);
+    } catch (error) {
+      // A refused restore header (`version_not_in_file`, a malformed id) rejects the PUT before
+      // anything is written. Retrying it would block every later save: drop it, save the body.
+      if (!(VERSION_HEADERS.restoredFrom in version.headers) || !refusesRestoredFrom(error))
+        throw error;
+      version.dropRestoredFrom();
+      await sendOnce(body);
+    }
   };
 
   let savedMarkdown = input.markdown;
@@ -84,6 +102,7 @@ export async function persistCollabSave(
     }
 
     input.remergeAttempted.current = false;
+    version.landed();
     return { status: "saved", markdown: savedMarkdown };
   } catch (error) {
     if (heldOverride !== null && overrideRef) overrideRef.current = heldOverride;
@@ -94,4 +113,11 @@ export async function persistCollabSave(
     }
     throw error;
   }
+}
+
+/** The server refused the `X-Wgw-Restored-From` header itself (not some other 4xx). */
+function refusesRestoredFrom(error: unknown): boolean {
+  const status = collabErrorStatus(error);
+  const code = (error as { code?: unknown } | null)?.code;
+  return (status === 422 && code === "version_not_in_file") || status === 400;
 }
