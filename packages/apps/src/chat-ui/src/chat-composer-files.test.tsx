@@ -142,6 +142,77 @@ describe("ChatComposer files", () => {
     expect(screen.getByText("Plan.docx")).toBeTruthy();
   });
 
+  it("opens the Team dialog in a Team channel when only personal grants let people in", async () => {
+    const team = { groupSlug: "studio", name: "Studio", missing: true };
+    const { pick, onSend } = renderComposer({
+      result: { nodes: [node({ team, missing: [] })], notFound: [] },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByRole("button", { name: chatUiLabels.fileAccessSend });
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("sends without a question in a Team channel when the Team can already open it", async () => {
+    const team = { groupSlug: "studio", name: "Studio", missing: false };
+    const { pick, onSend } = renderComposer({
+      result: {
+        nodes: [node({ team, missing: [{ username: "a", displayName: "A" }] })],
+        notFound: [],
+      },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onSend).toHaveBeenCalled());
+  });
+
+  it("refuses the Send for a chip that is notFound at Send, keeping text and other chips, no dialog", async () => {
+    const { pick, onSend, onNotice, checkAccess } = renderComposer({
+      result: { nodes: [node(), node({ nodeId: "fn-2", name: "Other.docx" })], notFound: [] },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    pick("fn-2");
+    await screen.findByText("Other.docx");
+    checkAccess.mockResolvedValueOnce({
+      nodes: [
+        node({ missing: [{ username: "c", displayName: "C" }] }),
+        node({ nodeId: "fn-2", name: "Other.docx" }),
+      ],
+      notFound: ["fn-2"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(chatUiLabels.fileNotFound));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: chatUiLabels.fileAccessSend })).toBeNull();
+    expect(screen.getByText("Plan.docx")).toBeTruthy();
+    expect(screen.queryByText("Other.docx")).toBeNull();
+  });
+
+  it("refuses the whole Send, with no dialog, when one chip is refused and another needs a question", async () => {
+    const { pick, onSend, onNotice, checkAccess } = renderComposer({
+      result: { nodes: [node(), node({ nodeId: "fn-2", name: "Other.docx" })], notFound: [] },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    pick("fn-2");
+    await screen.findByText("Other.docx");
+    checkAccess.mockResolvedValueOnce({
+      nodes: [
+        node({ missing: [{ username: "c", displayName: "C" }] }),
+        node({ nodeId: "fn-2", name: "Other.docx", canGrant: false, everyoneCanOpen: false }),
+      ],
+      notFound: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(chatUiLabels.fileRefused));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: chatUiLabels.fileAccessSend })).toBeNull();
+    expect(screen.getByText("Other.docx")).toBeTruthy();
+  });
+
   it("refuses with a message and adds no chip", async () => {
     const { pick, onNotice } = renderComposer({
       result: { nodes: [node({ canGrant: false, everyoneCanOpen: false })], notFound: [] },

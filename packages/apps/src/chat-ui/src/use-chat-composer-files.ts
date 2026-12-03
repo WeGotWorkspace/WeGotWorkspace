@@ -231,7 +231,8 @@ export function useChatComposerFiles(
       setPreparing(false);
     }
     const found = new Set(result.nodes.map((node) => node.nodeId));
-    const gone = current.filter((file) => !found.has(file.nodeId));
+    const lost = new Set(result.notFound);
+    const gone = current.filter((file) => !found.has(file.nodeId) || lost.has(file.nodeId));
     if (gone.length > 0) {
       for (const file of gone) remove(file.nodeId);
       opts.onNotice?.(chatUiLabels.fileNotFound);
