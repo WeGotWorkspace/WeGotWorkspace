@@ -92,6 +92,21 @@ describe("MeshSignalInbox", () => {
     expect(inbox.cursor()).toBe(11);
   });
 
+  it("notes every offer that arrives over PHP, also one the gate refuses", async () => {
+    const noteOffer = vi.fn();
+    const { inbox, ports } = createInbox({ noteOffer, shouldAcceptOffer: (from) => from === "a" });
+    await inbox.applySignals({
+      peers: [],
+      messages: [
+        { id: 1, from: "a", type: "offer", payload: {} },
+        { id: 2, from: "b", type: "offer", payload: {} },
+        { id: 3, from: "a", type: "ice", payload: {} },
+      ],
+    });
+    expect(noteOffer.mock.calls).toEqual([["a"], ["b"]]);
+    expect(ports.handleOffer).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps dispatching after one handler throws", async () => {
     const { ports, inbox } = createInbox({
       handleOffer: vi.fn(async () => {

@@ -1,6 +1,11 @@
 import type { RtcSessionBinding } from "@/lib/rtc/session/bindings";
+import type { PeerLinksOptions, PeerLinkTransport } from "@/lib/rtc/session/peer-link-signal";
 import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
-import type { HttpSignalingClient, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
+import type {
+  HttpSignalingClient,
+  HttpSignalingJoinResult,
+  HttpSignalingPollResult,
+} from "@/lib/rtc/signaling/http-client";
 import type {
   RtcPeerDescriptor,
   RtcPollIntervals,
@@ -33,6 +38,15 @@ export function defaultVisibilityPort(): RtcMeshVisibilityPort | null {
     },
   };
 }
+
+export type RtcMeshJoinResult = {
+  peerId: string;
+  peers: RtcPeerDescriptor[];
+  sessionKey?: string | null;
+  limits?: HttpSignalingJoinResult["rtc"];
+  ticket?: string;
+  superseded?: true;
+};
 
 export type RtcPeerMeshOptions = {
   channel: SignalingChannel;
@@ -83,4 +97,9 @@ export type RtcPeerMeshOptions = {
   refreshRtcSettings?: (input: { sessionKey: string }) => Promise<RtcSettings | null>;
   /** The settings actually in force after a refresh changed them. */
   onRtcSettings?: (settings: RtcSettings) => void;
+  /**
+   * Offer, answer and ICE over the Team presence links where both people have
+   * one (`peer-link-signal.ts`); PHP for every other pair. Off when absent.
+   */
+  peerLinks?: PeerLinksOptions & { links: PeerLinkTransport };
 };

@@ -239,3 +239,54 @@ describe("acceptMeshAnswer closed peer", () => {
     expect(peers.get("peer-z")).toBeUndefined();
   });
 });
+
+describe("acceptMeshOffer repeated offer", () => {
+  it("answers a repeated identical offer with the existing answer, without renegotiating", async () => {
+    const localAnswer = { type: "answer" as const, sdp: "v=0 answer\r\n" };
+    const pc = {
+      signalingState: "stable",
+      remoteDescription: { type: "offer", sdp: offer.sdp },
+      localDescription: localAnswer,
+      setRemoteDescription: vi.fn(async () => undefined),
+      setLocalDescription: vi.fn(async () => undefined),
+      createAnswer: vi.fn(async () => localAnswer),
+    } as unknown as RTCPeerConnection;
+    const entry = { pc, pendingIce: [] } as unknown as MeshPeerEntry;
+    const sendSignal = vi.fn(async () => undefined);
+    const exchange: MeshSdpExchange = {
+      ...exchangeFor("stable", vi.fn(), () => undefined),
+      getPeer: () => entry,
+      createEntry: () => entry,
+      sendSignal,
+    };
+
+    await acceptMeshOffer(exchange, "peer-z", "Zed", offer);
+
+    expect(sendSignal).toHaveBeenCalledWith("peer-z", "answer", localAnswer);
+    expect(pc.setRemoteDescription).not.toHaveBeenCalled();
+    expect(pc.createAnswer).not.toHaveBeenCalled();
+  });
+
+  it("renegotiates when the offer differs (an ICE restart)", async () => {
+    const localAnswer = { type: "answer" as const, sdp: "v=0 answer\r\n" };
+    const pc = {
+      signalingState: "stable",
+      remoteDescription: { type: "offer", sdp: "v=0 old\r\n" },
+      localDescription: localAnswer,
+      setRemoteDescription: vi.fn(async () => undefined),
+      setLocalDescription: vi.fn(async () => undefined),
+      createAnswer: vi.fn(async () => localAnswer),
+    } as unknown as RTCPeerConnection;
+    const entry = { pc, pendingIce: [] } as unknown as MeshPeerEntry;
+    const exchange: MeshSdpExchange = {
+      ...exchangeFor("stable", vi.fn(), () => undefined),
+      getPeer: () => entry,
+      createEntry: () => entry,
+    };
+
+    await acceptMeshOffer(exchange, "peer-z", "Zed", offer);
+
+    expect(pc.setRemoteDescription).toHaveBeenCalledWith(offer);
+    expect(pc.createAnswer).toHaveBeenCalled();
+  });
+});

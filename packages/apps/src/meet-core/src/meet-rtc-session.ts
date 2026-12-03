@@ -123,6 +123,8 @@ export class MeetRtcSession {
       shouldConnectToPeer: this.options.shouldConnectToPeer,
       shouldHandleRtcSignals: this.options.shouldHandleRtcSignals,
       shouldAcceptOffer: this.options.shouldAcceptOffer,
+      // Signaling over the Team presence links, behind the same lobby gate as an HTTP offer.
+      peerLinks: { admit: (from) => this.admitsSignalsFrom(from) },
       onPollData: this.options.onPollData,
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
@@ -144,6 +146,12 @@ export class MeetRtcSession {
         this.options.onLinkChange?.();
       },
     });
+  }
+
+  /** The lobby gate: this tab is admitted and `from` is a roster peer that is not knocking. */
+  private admitsSignalsFrom(from: string): boolean {
+    if (this.options.shouldHandleRtcSignals?.() === false) return false;
+    return this.options.shouldAcceptOffer?.(from) ?? true;
   }
 
   /** True when a selected pair can be read. Re-checked after every ICE restart. */

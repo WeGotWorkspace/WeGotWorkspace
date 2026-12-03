@@ -23,10 +23,7 @@ import {
 } from "@/lib/rtc/session/mesh-room-dial";
 import type { MeshRoomDial } from "@/lib/rtc/session/mesh-room-dial";
 import { collapseStaleIdentityPeers } from "@/lib/rtc/session/stale-identity-peers";
-import type {
-  HttpSignalingJoinResult,
-  HttpSignalingPollResult,
-} from "@/lib/rtc/signaling/http-client";
+import type { HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
 import type { RelayReason } from "@/lib/rtc/session/relay-request";
 import { RoomRelayCredential } from "@/lib/rtc/session/room-relay-credential";
 import { MeshPeerDialer } from "@/lib/rtc/session/mesh-peer-dialer";
@@ -41,9 +38,11 @@ import {
 import { MeshSignalInbox } from "@/lib/rtc/session/mesh-signal-inbox";
 import { isInvalidPeerError, isUnknownPeerError } from "@/lib/rtc/session/mesh-signal-errors";
 import { wirePeerConnectionListeners } from "@/lib/rtc/session/peer-connection-listeners";
+import { PeerLinkSignal } from "@/lib/rtc/session/peer-link-signal";
 import {
   defaultVisibilityPort,
   type InitiatorRule,
+  type RtcMeshJoinResult,
   type RtcMeshVisibilityPort,
   type RtcPeerMeshOptions,
   type RtcPeerMeshPorts,
@@ -83,6 +82,8 @@ export class RtcPeerMesh {
   private readonly inbox: MeshSignalInbox;
 
   private readonly pollLoop: MeshPollLoop;
+
+  private readonly linkSignal: PeerLinkSignal | null;
 
   private rejoinInFlight = false;
 
@@ -150,6 +151,7 @@ export class RtcPeerMesh {
     });
     this.inbox = new MeshSignalInbox({
       shouldAcceptOffer: options.shouldAcceptOffer,
+      noteOffer: (from) => this.linkSignal?.noteHttpOffer(from),
       handleOffer: (from, peerName, payload) =>
         acceptMeshOffer(this.sdpExchange(), from, peerName, payload),
       handleAnswer: (from, payload) => acceptMeshAnswer(this.sdpExchange(), from, payload),
@@ -176,6 +178,7 @@ export class RtcPeerMesh {
       onPoll: (data) => this.onPoll(data),
       pollIntervals: () => this.pollIntervals(),
       cadence: () => this.pollCadenceSnapshot(),
+      onPollRoundTrip: () => this.linkSignal?.onPollCycle(),
       shouldRecover: (error) => Boolean(options.recoverOnUnknownPeer && isUnknownPeerError(error)),
       recover: () => this.recoverUnknownPeer(),
       onPollError: options.onPollError,
@@ -184,6 +187,16 @@ export class RtcPeerMesh {
       scheduleTimeout: this.scheduleTimeout,
       cancelTimeout: this.cancelTimeout,
     });
+    this.linkSignal = options.peerLinks
+      ? new PeerLinkSignal(
+          {
+            ...this.surface(),
+            exchange: () => this.sdpExchange(),
+            signalsEnabled: () => this.rtcSignalsEnabled(),
+          },
+          options.peerLinks,
+        )
+      : null;
   }
 
   private log(event: string, details?: unknown): void {
@@ -200,21 +213,13 @@ export class RtcPeerMesh {
     return rule === "lowerId" ? this.myId < remoteId : this.myId > remoteId;
   }
 
-  private formatInbound(
-    payload: unknown,
-    fallbackType: RTCSdpType,
-  ): RTCSessionDescriptionInit | null {
-    if (this.options.formatInboundDescription) {
-      return this.options.formatInboundDescription(payload, fallbackType);
-    }
-    return toSessionDescriptionPayload(payload, fallbackType);
+  private formatInbound(payload: unknown, type: RTCSdpType): RTCSessionDescriptionInit | null {
+    const format = this.options.formatInboundDescription ?? toSessionDescriptionPayload;
+    return format(payload, type);
   }
 
   private formatOutbound(description: RTCSessionDescriptionInit): RTCSessionDescriptionInit {
-    if (this.options.formatOutboundDescription) {
-      return this.options.formatOutboundDescription(description);
-    }
-    return description;
+    return this.options.formatOutboundDescription?.(description) ?? description;
   }
 
   getMyId(): string | null {
@@ -271,9 +276,13 @@ export class RtcPeerMesh {
     this.log("peer-skipped", { remoteId, reason: "invalid-peer-signal" });
   }
 
+  /** Linked through another channel: collab reuse, or signaling carried by a presence link. */
+  private readonly linkedElsewhere = (id: string): boolean =>
+    this.options.linkedElsewhere?.(id) === true || this.linkSignal?.carries(id) === true;
+
   private notifyLinkChange(): void {
     const linked = (id: string) =>
-      this.peers.linkStateOf(id) === "connected" || this.options.linkedElsewhere?.(id) === true;
+      this.peers.linkStateOf(id) === "connected" || this.linkedElsewhere(id);
     const ids = this.lastRoomPeers.map((peer) => peer.id);
     if (this.rosterClock.noteLinks(ids, linked)) this.schedulePoll(false);
     this.options.onLinkChange?.();
@@ -281,14 +290,16 @@ export class RtcPeerMesh {
 
   private async sendSignal(to: string, type: string, payload: unknown): Promise<void> {
     if (!this.myId) return;
-    const response = await this.options.signaling.send({
-      room: this.options.room,
-      from: this.myId,
-      to,
-      type,
-      payload,
-      sessionKey: this.sessionKey ?? undefined,
-    });
+    const response = this.linkSignal?.trySend(to, type, payload)
+      ? null
+      : await this.options.signaling.send({
+          room: this.options.room,
+          from: this.myId,
+          to,
+          type,
+          payload,
+          sessionKey: this.sessionKey ?? undefined,
+        });
     if (type === "offer" || type === "answer") this.recovery?.onSignaled(to);
     const piggy = piggybackPoll(response);
     if (!piggy || piggy.messages.length === 0) return;
@@ -458,6 +469,7 @@ export class RtcPeerMesh {
     const roomIds = new Set(data.peers.map((peer) => peer.id));
     this.lastRoomPeers = collapsed.keep;
     this.rosterClock.noteRoster(collapsed.keep.map((peer) => peer.id));
+    this.linkSignal?.onRoster();
 
     if (this.rtcSignalsEnabled()) {
       this.dialRoomPeers();
@@ -511,7 +523,7 @@ export class RtcPeerMesh {
       hidden: this.visibility?.getState() === "hidden",
       peerConnectionCount: this.peers.size,
       ...this.rosterClock.cadenceHooks(),
-      linkedElsewhere: this.options.linkedElsewhere,
+      linkedElsewhere: this.linkedElsewhere,
     };
   }
 
@@ -586,14 +598,7 @@ export class RtcPeerMesh {
     }
   }
 
-  join(input: { name: string; peerId?: string }): Promise<{
-    peerId: string;
-    peers: RtcPeerDescriptor[];
-    sessionKey?: string | null;
-    limits?: HttpSignalingJoinResult["rtc"];
-    ticket?: string;
-    superseded?: true;
-  }> {
+  join(input: { name: string; peerId?: string }): Promise<RtcMeshJoinResult> {
     const key = `${this.options.channel}\0${this.options.room}`;
     const queuedLeaveEpoch = this.leaveEpoch;
     return enqueueMeshJoin(key, () => this.joinSerialized(input, queuedLeaveEpoch));
@@ -602,14 +607,7 @@ export class RtcPeerMesh {
   private async joinSerialized(
     input: { name: string; peerId?: string },
     queuedLeaveEpoch: number,
-  ): Promise<{
-    peerId: string;
-    peers: RtcPeerDescriptor[];
-    sessionKey?: string | null;
-    limits?: HttpSignalingJoinResult["rtc"];
-    ticket?: string;
-    superseded?: true;
-  }> {
+  ): Promise<RtcMeshJoinResult> {
     if (queuedLeaveEpoch !== this.leaveEpoch) return { peerId: "", peers: [], superseded: true };
     this.myName = input.name.trim();
     if (!this.myName) throw new Error("Display name is required");
@@ -644,6 +642,7 @@ export class RtcPeerMesh {
     });
     this.visibilityUnsubscribe ??=
       this.visibility?.subscribe(() => this.pollLoop.onVisibilityChange()) ?? null;
+    this.linkSignal?.start();
     this.schedulePoll();
     await this.onPoll({ peers: joined.peers, messages: [], ticket: joined.ticket });
     this.installNetworkRecovery();
@@ -774,6 +773,7 @@ export class RtcPeerMesh {
     this.recovery?.dispose();
     this.visibilityUnsubscribe?.();
     this.visibilityUnsubscribe = null;
+    this.linkSignal?.stop();
     const peerId = this.myId;
     const sessionKey = this.sessionKey;
     this.myId = null;

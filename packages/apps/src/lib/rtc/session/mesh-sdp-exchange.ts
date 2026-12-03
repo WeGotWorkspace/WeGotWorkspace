@@ -75,6 +75,13 @@ export async function acceptMeshOffer(
     }
   }
   const entry = exchange.getPeer(from) ?? exchange.createEntry(from, peerName, false);
+  if (isRepeatedOffer(entry.pc, sdp)) {
+    // The same offer again (a presence link, then PHP after a late answer):
+    // send the answer we already have, do not renegotiate.
+    exchange.log("offer-repeated", { from });
+    await sendAnswer(exchange, from, entry);
+    return;
+  }
   await rollBackIfUnstable(entry.pc);
   await applyRemoteDescription(exchange, from, entry.pc, sdp);
   await flushPendingIce(entry.pc, entry.pendingIce);
@@ -82,6 +89,23 @@ export async function acceptMeshOffer(
   const answer = await entry.pc.createAnswer();
   const formatted = exchange.formatOutbound(answer);
   await entry.pc.setLocalDescription(formatted);
+  await sendAnswer(exchange, from, entry);
+}
+
+function isRepeatedOffer(pc: RTCPeerConnection, offer: RTCSessionDescriptionInit): boolean {
+  return (
+    pc.signalingState === "stable" &&
+    pc.localDescription?.type === "answer" &&
+    offer.sdp !== undefined &&
+    pc.remoteDescription?.sdp === offer.sdp
+  );
+}
+
+async function sendAnswer(
+  exchange: MeshSdpExchange,
+  from: string,
+  entry: MeshPeerEntry,
+): Promise<void> {
   try {
     await exchange.sendSignal(from, "answer", entry.pc.localDescription);
   } catch (error) {
