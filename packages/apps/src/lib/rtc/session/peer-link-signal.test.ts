@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RELAY_ASK_MS, RELAY_ASK_PHP_MS } from "@/lib/rtc/session/ice-recovery";
 import type { RtcSignalEnvelope } from "@/lib/rtc/session/peer-link-signal-envelope";
 import {
   PEER_LINK_ANSWER_WAIT_MS,
@@ -233,6 +234,40 @@ describe("PeerLinkSignal send", () => {
     // The answer wait is cancelled: no resend.
     await vi.advanceTimersByTimeAsync(PEER_LINK_ANSWER_WAIT_MS);
     expect(h.sendSignal).not.toHaveBeenCalled();
+  });
+
+  it("gives a pair on a presence link the 2 s relay wait", async () => {
+    const h = setup();
+    h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });
+    expect(h.signal.relayWaitMs("meet-bob")).toBe(RELAY_ASK_MS);
+    h.signal.trySend("meet-bob", "offer", { type: "offer", sdp: "v=0 offer" });
+    h.registry.receiveSignal("bob", "prin-bob", frame("answer"));
+    await settle();
+    expect(h.signal.relayWaitMs("meet-bob")).toBe(RELAY_ASK_MS);
+  });
+
+  it("gives pairs that signal over PHP the 5 s relay wait: guests, other Teams, fallback", async () => {
+    const h = setup();
+    h.roster.push(
+      { id: "meet-guest", name: "Guest" },
+      { id: "meet-carol", name: "Carol", user: "carol" },
+      { id: "meet-bob", name: "Bob", user: "bob" },
+    );
+    expect(h.signal.relayWaitMs("meet-guest")).toBe(RELAY_ASK_PHP_MS);
+    expect(h.signal.relayWaitMs("meet-carol")).toBe(RELAY_ASK_PHP_MS);
+
+    h.signal.trySend("meet-bob", "offer", { type: "offer", sdp: "v=0 offer" });
+    // No answer yet: room for the answer wait plus the PHP wait, in case it falls back.
+    expect(h.signal.relayWaitMs("meet-bob")).toBe(PEER_LINK_ANSWER_WAIT_MS + RELAY_ASK_PHP_MS);
+    await vi.advanceTimersByTimeAsync(PEER_LINK_ANSWER_WAIT_MS);
+    expect(h.signal.relayWaitMs("meet-bob")).toBe(RELAY_ASK_PHP_MS);
+  });
+
+  it("gives a pair whose offer arrived over PHP the 5 s relay wait", () => {
+    const h = setup();
+    h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });
+    h.signal.noteHttpOffer("meet-bob");
+    expect(h.signal.relayWaitMs("meet-bob")).toBe(RELAY_ASK_PHP_MS);
   });
 
   it("forgets a pair's PHP state when the peer leaves the roster", () => {
