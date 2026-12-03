@@ -11,6 +11,7 @@ import {
   type MeshSdpExchange,
 } from "@/lib/rtc/session/mesh-sdp-exchange";
 import type { MeshSurface } from "@/lib/rtc/session/mesh-connectivity";
+import { RELAY_ASK_MS, RELAY_ASK_PHP_MS } from "@/lib/rtc/session/ice-recovery";
 import type { PrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
 import type { RtcPeerDescriptor, SignalingChannel } from "@/lib/rtc/types";
 
@@ -154,6 +155,16 @@ export class PeerLinkSignal {
     if (this.httpOnly.has(remoteId)) return false;
     const user = this.rosterPeer(remoteId)?.user;
     return user !== undefined && user !== "" && this.links.hasOpenLink(user);
+  }
+
+  /**
+   * Relay wait for this pair (#2543). On a link: the short wait. Waiting for a
+   * link answer: the answer wait plus the PHP wait, in case it falls back. Over
+   * PHP (no link, guest, fallback): the long wait.
+   */
+  relayWaitMs(remoteId: string): number {
+    if (this.answerTimers.has(remoteId)) return PEER_LINK_ANSWER_WAIT_MS + RELAY_ASK_PHP_MS;
+    return this.carries(remoteId) ? RELAY_ASK_MS : RELAY_ASK_PHP_MS;
   }
 
   // ---- send ----

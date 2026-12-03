@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RtcPeerMesh, type RtcPeerMeshOptions } from "@/lib/rtc/session/peer-mesh";
 import type { HttpSignalingClient } from "@/lib/rtc/signaling/http-client";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
+import { RELAY_ASK_MS, RELAY_ASK_PHP_MS } from "@/lib/rtc/session/ice-recovery";
+import { PrincipalLinkRegistry } from "@/lib/rtc/session/principal-link-registry";
 
 vi.mock("@/lib/rtc/log", () => ({ rtcLog: vi.fn() }));
 vi.mock("@/lib/rtc/telemetry/selected-pair", () => ({ logSelectedPairTelemetry: vi.fn() }));
@@ -53,6 +55,7 @@ function meshWith(
     channel?: "meet" | "collab";
     sessionKey?: string | null;
     refreshRtcSettings?: RtcPeerMeshOptions["refreshRtcSettings"];
+    peerLinks?: RtcPeerMeshOptions["peerLinks"];
   },
 ) {
   vi.mocked(netClassForJoin).mockResolvedValue(net);
@@ -90,6 +93,7 @@ function meshWith(
       forceRelay: options?.forceRelay === true,
     },
     refreshRtcSettings: options?.refreshRtcSettings,
+    peerLinks: options?.peerLinks,
     ports: {
       createPeerConnection: (config) => {
         configs.push(config);
@@ -196,5 +200,43 @@ describe("mesh relay requests", () => {
     await Promise.resolve();
     expect(relay).toHaveBeenCalledTimes(1);
     await mesh.leave();
+  });
+
+  it("a Meet pair that signals over PHP waits 5 s before the relay ask", async () => {
+    vi.useFakeTimers();
+    try {
+      // Ada has no presence link to this tab (guest, other Team): the dial runs over PHP.
+      const { mesh, relay, order } = meshWith("unknown", {
+        peerLinks: { admit: () => true, links: new PrincipalLinkRegistry() },
+      });
+      await mesh.join({ name: "Host", peerId: "peer-z" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(order).toContain("offer");
+
+      await vi.advanceTimersByTimeAsync(RELAY_ASK_MS);
+      expect(relay).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(RELAY_ASK_PHP_MS - RELAY_ASK_MS);
+      expect(relay).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "timeout", target: "peer-a" }),
+      );
+      await mesh.leave();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a mesh without peer links keeps the 2 s relay wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const { mesh, relay } = meshWith("unknown", { forceRelay: false });
+      await mesh.join({ name: "Host", peerId: "peer-z" });
+      await vi.advanceTimersByTimeAsync(RELAY_ASK_MS);
+      expect(relay).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "timeout", target: "peer-a" }),
+      );
+      await mesh.leave();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

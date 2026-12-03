@@ -405,9 +405,7 @@ export class RtcPeerMesh {
       formatOutbound: (description) => this.formatOutbound(description),
       sendSignal: (to, type, payload) => this.sendSignal(to, type, payload),
       onSignalError: (id, error) => this.handleRemoteSignalError(id, error),
-      onSignaled: (id) => {
-        this.recovery?.onSignaled(id);
-      },
+      onSignaled: (id) => this.recovery?.onSignaled(id),
       dropPeer: (id) => this.removePeer(id),
       prepareAnswer: (pc) => this.peers.prepareAnswer(pc),
       log: (event, details) => this.log(event, details),
@@ -697,6 +695,7 @@ export class RtcPeerMesh {
       setTurn: (turn) => this.dialer.setTurn(turn),
       restartWithRelay: (id, entry) => this.dialer.restartWithRelay(id, entry),
       onGiveUp: (id, entry) => this.handleConnectionFailed(id, entry),
+      relayWaitMs: (id) => this.linkSignal?.relayWaitMs(id),
       kickPoll: () => this.kickPoll(),
       log: (event, details) => this.log(event, details),
       sessionKey: () => this.sessionKey,

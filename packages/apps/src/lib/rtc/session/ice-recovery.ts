@@ -4,8 +4,17 @@ import { shouldRequestRelay } from "@/lib/rtc/session/relay-policy";
 /** Initiator restarts ICE after the link has been disconnected this long. */
 export const DISCONNECT_RESTART_MS = 2_000;
 
-/** Offer/answer or an ICE restart that is still not `connected` asks for a relay. */
+/**
+ * Offer/answer or an ICE restart that is still not `connected` asks for a relay.
+ * This is the wait for a pair whose signaling rides a presence link (#2543).
+ */
 export const RELAY_ASK_MS = 2_000;
+
+/**
+ * Relay wait for a Meet pair that signals over PHP (guests, other Teams, link
+ * fallback). Its slow start is signaling, not the network, so it waits longer.
+ */
+export const RELAY_ASK_PHP_MS = 5_000;
 
 /** A relay apply that is still not `connected` re-dials relay-only. */
 export const RECOVERY_TIMEOUT_MS = 8_000;
@@ -22,6 +31,9 @@ export type IceRecoveryPorts = {
   restartIce: (remoteId: string) => void;
   requestRelay: (remoteId: string, reason: "timeout" | "failed") => void;
   resetRelayFallback: (remoteId: string) => void;
+  /** Relay wait for this pair; undefined means RELAY_ASK_MS. Read again when the timer fires. */
+  relayWaitMs?: (remoteId: string) => number | undefined;
+  now?: () => number;
   schedule?: typeof setTimeout;
   cancel?: typeof clearTimeout;
 };
@@ -65,7 +77,7 @@ export class IceRecovery {
     );
   }
 
-  /** First offer or answer: give the pair RELAY_ASK_MS before a relay request. */
+  /** First offer or answer: give the pair its relay wait before a relay request. */
   onSignaled(remoteId: string): void {
     if (this.giveUpTimers.has(remoteId)) return;
     this.armGiveUp(remoteId);
@@ -93,13 +105,34 @@ export class IceRecovery {
 
   private armGiveUp(remoteId: string): void {
     this.clear(this.giveUpTimers, remoteId);
+    this.waitUntilDue(remoteId, this.now(), this.relayWait(remoteId));
+  }
+
+  /**
+   * The pair's wait can grow while the timer runs (a link offer that falls back
+   * to PHP), so the wait is read again on fire and the timer re-arms for the rest.
+   */
+  private waitUntilDue(remoteId: string, armedAt: number, delay: number): void {
     this.giveUpTimers.set(
       remoteId,
       this.schedule(() => {
         this.giveUpTimers.delete(remoteId);
+        const rest = armedAt + this.relayWait(remoteId) - this.now();
+        if (rest > 0) {
+          this.waitUntilDue(remoteId, armedAt, rest);
+          return;
+        }
         this.requestIfNeeded(remoteId, "timeout");
-      }, RELAY_ASK_MS),
+      }, delay),
     );
+  }
+
+  private relayWait(remoteId: string): number {
+    return this.ports.relayWaitMs?.(remoteId) ?? RELAY_ASK_MS;
+  }
+
+  private now(): number {
+    return this.ports.now?.() ?? Date.now();
   }
 
   private requestIfNeeded(remoteId: string, reason: "timeout" | "failed"): void {
