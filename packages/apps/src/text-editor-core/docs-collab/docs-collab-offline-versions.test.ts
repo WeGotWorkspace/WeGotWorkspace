@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { offlineAccountKeyFromUsername, offlineDbForAccount } from "@/lib/offline/core/offline-db";
 import {
@@ -8,16 +8,32 @@ import {
 } from "@/lib/offline/versions/versions-schema";
 import { sha256Hex } from "@/lib/versions/line-diff";
 import { resetOfflineCaptureMemoForTests } from "@/lib/versions/offline-checkpoint-capture";
-import { resetOfflineCollabEditsForTests } from "@/lib/versions/offline-checkpoint-edits";
-import { setVersionsAccountForTests } from "@/lib/versions/offline-checkpoint-store";
+import {
+  flushOfflineCollabEdits,
+  resetOfflineCollabEditsForTests,
+} from "@/lib/versions/offline-checkpoint-edits";
+import { setVersionsAccountForTests, versionsDb } from "@/lib/versions/offline-checkpoint-store";
 import {
   noteCollabVersionRead,
   resetOfflineCollabBaseForTests,
 } from "@/lib/versions/offline-collab-base";
 import { listLocalCheckpoints } from "@/lib/versions/offline-file-history";
+import { mockFileVersions } from "@/lib/api/mock/file-versions-fixtures";
+import { cacheVersionContent } from "@/lib/versions/offline-version-cache";
 import { VERSION_RESPONSE_HEADERS } from "@/lib/versions/types";
-import { prepareOfflineRestoreCheckpoint } from "./docs-collab-offline-versions";
+import {
+  markOfflineCollabEdit,
+  prepareOfflineRestoreCheckpoint,
+  readRestoreText,
+  VersionOnlyOnlineError,
+} from "./docs-collab-offline-versions";
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
+
+let online = false;
+vi.mock("@/lib/offline/core/browser-online", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/offline/core/browser-online")>()),
+  getConnectivitySnapshot: () => online,
+}));
 
 const USER = "ada";
 const ROOM = "users/ada/plan.md";
@@ -55,6 +71,7 @@ async function readBase(text: string): Promise<void> {
 
 describe("an offline version restore in the editor", () => {
   beforeEach(async () => {
+    online = false;
     setVersionsAccountForTests(USER);
     await versionCheckpointsTable(db()).clear();
     await versionCheckpointBasesTable(db()).clear();
@@ -79,6 +96,32 @@ describe("an offline version restore in the editor", () => {
     expect(local.map((c) => c.restoredFrom)).toEqual(["01JDVOLD000000000000000000", null]);
   });
 
+  it("keeps no checkpoint for a restore made online", async () => {
+    await readBase("a\n");
+    online = true;
+    let text = "a\nb\n";
+    const prepared = await prepareOfflineRestoreCheckpoint(
+      ROOM,
+      urls(NODE),
+      refsReading(() => text),
+    );
+    text = "a\n";
+    expect(await prepared.afterPending("01JDVOLD000000000000000000")).toBeNull();
+    expect(await versionCheckpointsTable(db()).count()).toBe(0);
+  });
+
+  it("keeps an edit to a file opened by path, with the node id of its base", async () => {
+    await readBase("a\n");
+    markOfflineCollabEdit(
+      ROOM,
+      urls(undefined),
+      refsReading(() => "a\nb\n"),
+      async () => {},
+    );
+    await flushOfflineCollabEdits(ROOM);
+    expect((await listLocalCheckpoints(NODE)).length).toBe(1);
+  });
+
   it("keeps nothing for a document that has no FileNode", async () => {
     await readBase("a\n");
     let text = "a\nb\n";
@@ -90,5 +133,48 @@ describe("an offline version restore in the editor", () => {
     text = "a\n";
     await prepared.afterPending("01JDVOLD000000000000000000");
     expect(await versionCheckpointsTable(db()).count()).toBe(0);
+  });
+});
+
+async function cacheVersion(versionId: string, text: string): Promise<void> {
+  const now = new Date().toISOString();
+  await cacheVersionContent(
+    versionsDb()!,
+    NODE,
+    { ...mockFileVersions[1]!, versionId, effectiveTime: now, sealedAt: now },
+    text,
+  );
+}
+
+describe("the text of a version to restore", () => {
+  beforeEach(() => {
+    online = false;
+    setVersionsAccountForTests(USER);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setVersionsAccountForTests(null);
+  });
+
+  it("comes from the offline cache, or says it is only online", async () => {
+    await expect(
+      readRestoreText(urls(NODE), "01JDVNOTCACHED000000000000", undefined),
+    ).rejects.toBeInstanceOf(VersionOnlyOnlineError);
+    await cacheVersion("01JDVCACHED000000000000000", "cached text\n");
+    await expect(
+      readRestoreText(urls(NODE), "01JDVCACHED000000000000000", undefined),
+    ).resolves.toBe("cached text\n");
+  });
+
+  it("falls back to the cache when the server cannot be reached", async () => {
+    online = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    await cacheVersion("01JDVCACHED000000000000000", "cached text\n");
+    await expect(
+      readRestoreText(urls(NODE), "01JDVCACHED000000000000000", undefined),
+    ).resolves.toBe("cached text\n");
   });
 });

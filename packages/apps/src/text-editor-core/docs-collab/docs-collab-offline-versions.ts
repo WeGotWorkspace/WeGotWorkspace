@@ -1,9 +1,17 @@
+import { isDocsCollabEditablePath } from "@/lib/files/docs-collab-text-files";
 import { noteCollabTextReady } from "@/lib/versions/offline-collab-base";
 import {
   flushOfflineCollabEdits,
   noteOfflineCollabEdit,
 } from "@/lib/versions/offline-checkpoint-edits";
-import { recordOfflineRestoreCheckpoint } from "@/lib/versions/offline-checkpoint-capture";
+import {
+  recordOfflineRestoreCheckpoint,
+  type CaptureResult,
+} from "@/lib/versions/offline-checkpoint-capture";
+import { getConnectivitySnapshot, isFetchNetworkError } from "@/lib/offline/core/browser-online";
+import { versionsDb } from "@/lib/versions/offline-checkpoint-store";
+import { readCachedVersionContent } from "@/lib/versions/offline-version-cache";
+import { fetchVersionContent } from "@/lib/versions/restore-content";
 import { collabSaveBody } from "./docs-collab-save-body";
 import type { DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
 
@@ -19,8 +27,9 @@ function storedText(refs: DocsCollabSessionRefs): string {
 
 /**
  * An edit while offline: marked unsaved as before, and captured as a
- * checkpoint. Only a Drive file opened by its FileNode id has history; a note
- * or a task text has no node id and keeps no checkpoints.
+ * checkpoint. A Drive file opened by path offline has no node id in its route;
+ * the capture takes it from the room's base. A note or a task text is no Drive
+ * file and keeps no checkpoints.
  */
 export function markOfflineCollabEdit(
   room: string,
@@ -29,7 +38,7 @@ export function markOfflineCollabEdit(
   markPendingWhenUnsaved: () => Promise<void>,
 ): void {
   void markPendingWhenUnsaved();
-  if (!urls.nodeId) return;
+  if (!urls.nodeId && !isDocsCollabEditablePath(room)) return;
   noteOfflineCollabEdit({ room, nodeId: urls.nodeId, getText: () => storedText(refs) });
 }
 
@@ -52,9 +61,10 @@ export async function prepareOfflineRestoreCheckpoint(
   room: string,
   urls: DocsCollabUrls,
   refs: DocsCollabSessionRefs,
-): Promise<{ afterPending: (versionId: string) => Promise<void> }> {
+): Promise<{ afterPending: (versionId: string) => Promise<CaptureResult | null> }> {
   const nodeId = urls.nodeId;
-  if (!nodeId) return { afterPending: async () => {} };
+  // Online, the restore reaches the server with its own save: no checkpoint.
+  if (!nodeId || getConnectivitySnapshot()) return { afterPending: async () => null };
   let textBefore: string | null = null;
   try {
     await flushOfflineCollabEdits(room);
@@ -64,9 +74,9 @@ export async function prepareOfflineRestoreCheckpoint(
   }
   return {
     afterPending: async (versionId) => {
-      if (textBefore === null) return;
+      if (textBefore === null) return null;
       try {
-        await recordOfflineRestoreCheckpoint({
+        return await recordOfflineRestoreCheckpoint({
           room,
           nodeId,
           textBefore,
@@ -75,7 +85,38 @@ export async function prepareOfflineRestoreCheckpoint(
         });
       } catch (error) {
         console.warn("[versions] offline restore checkpoint failed", error);
+        return null;
       }
     },
   };
+}
+
+/** Thrown when a version's text is only on the server and the browser is offline. */
+export class VersionOnlyOnlineError extends Error {
+  constructor() {
+    super("This version is available when online.");
+    this.name = "VersionOnlyOnlineError";
+  }
+}
+
+/**
+ * The text of a version to restore (spec § History cache): from the server
+ * online, else from the offline version cache (also on a network error).
+ */
+export async function readRestoreText(
+  urls: DocsCollabUrls,
+  versionId: string,
+  authToken: string | undefined,
+): Promise<string> {
+  if (getConnectivitySnapshot()) {
+    try {
+      return await fetchVersionContent(urls.documentUrl, versionId, authToken);
+    } catch (error) {
+      if (!isFetchNetworkError(error)) throw error;
+    }
+  }
+  const db = versionsDb();
+  const cached = db ? await readCachedVersionContent(db, versionId) : null;
+  if (cached === null) throw new VersionOnlyOnlineError();
+  return cached;
 }

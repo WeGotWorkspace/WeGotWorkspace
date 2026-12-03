@@ -40,6 +40,15 @@ export function markRestoredFrom(ydoc: Y.Doc, versionId: string): void {
   stateOf(ydoc).restoredFrom = versionId;
 }
 
+/**
+ * An offline restore became its own checkpoint (`restored_from` on upload): the
+ * reconnect save must not record it a second time. Only clears `versionId`.
+ */
+export function clearRestoredFrom(ydoc: Y.Doc, versionId: string): void {
+  const state = states.get(ydoc);
+  if (state?.restoredFrom === versionId) state.restoredFrom = null;
+}
+
 /** The version a restore still waits to save, if any. */
 export function pendingRestoredFrom(ydoc: Y.Doc): string | null {
   return states.get(ydoc)?.restoredFrom ?? null;

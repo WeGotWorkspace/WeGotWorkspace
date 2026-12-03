@@ -13,7 +13,7 @@ import {
   noteCollabSaved,
   noteCollabVersionRead,
 } from "@/lib/versions/offline-collab-base";
-import { VERSION_HEADERS } from "@/lib/versions/types";
+import { VERSION_HEADERS, VERSION_RESPONSE_HEADERS } from "@/lib/versions/types";
 
 const textEncoder = new TextEncoder();
 
@@ -124,6 +124,8 @@ export type YjsSnapshot = {
    * against the text only when the text it read has this tag (#2208).
    */
   contentTag?: string | null;
+  /** The document version this sidecar belongs to (`X-Wgw-Version-Id`, Epic #2399). */
+  versionId?: string | null;
   /**
    * Set only for a `&fallback=markdown` request when there is no sidecar: the
    * server sent the markdown in the same response.
@@ -178,6 +180,7 @@ export async function fetchYjsSnapshot(
     etag: res.headers.get("ETag"),
     externalWrite: externalWriteFromHeader(res.headers),
     contentTag: res.headers.get(COLLAB_CONTENT_TAG_HEADER),
+    versionId: res.headers.get(VERSION_RESPONSE_HEADERS.versionId),
   };
 }
 

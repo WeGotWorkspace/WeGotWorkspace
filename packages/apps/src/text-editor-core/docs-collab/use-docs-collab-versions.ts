@@ -6,17 +6,16 @@ import {
   isRemoteUpdateOrigin,
   MESH_ORIGIN,
 } from "@/lib/collab/docs-collab-utils";
-import { fetchVersionContent } from "@/lib/versions/restore-content";
 import {
   useCollabRestoreNotices,
   type CollabRestoreNotices,
 } from "@/lib/versions/use-collab-restore-notices";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { EXTERNAL_REBUILD_ORIGIN } from "./docs-collab-external-write";
-import { prepareOfflineRestoreCheckpoint } from "./docs-collab-offline-versions";
+import { prepareOfflineRestoreCheckpoint, readRestoreText } from "./docs-collab-offline-versions";
 import { EXTERNAL_REPLACE_ORIGIN } from "./docs-collab-text-fields";
 import type { DocsCollabSession, DocsCollabSessionRefs, DocsCollabUrls } from "./docs-collab-types";
-import { versionEditorsOf } from "./docs-collab-version-save";
+import { clearRestoredFrom, versionEditorsOf } from "./docs-collab-version-save";
 import { restoreVersionInEditor, type VersionRestoreResult } from "./docs-collab-version-restore";
 
 export type DocsCollabVersions = {
@@ -69,11 +68,7 @@ export function useDocsCollabVersions({
     async (versionId: string) => {
       const doc = refs.ydocRef.current;
       if (!doc || !self) throw new Error("The document is not open.");
-      const text = await fetchVersionContent(
-        urls.documentUrl,
-        versionId,
-        refs.authTokenRef.current,
-      );
+      const text = await readRestoreText(urls, versionId, refs.authTokenRef.current);
       const offlineCheckpoint = await prepareOfflineRestoreCheckpoint(room, urls, refs);
       const result = await restoreVersionInEditor({
         ydoc: doc,
@@ -89,7 +84,9 @@ export function useDocsCollabVersions({
       });
       // Offline: the restore is its own checkpoint (spec § Offline), uploaded on sync.
       if (result === "pending" && !getConnectivitySnapshot()) {
-        await offlineCheckpoint.afterPending(versionId);
+        const captured = await offlineCheckpoint.afterPending(versionId);
+        // The checkpoint carries the restore; the reconnect save must not record it again.
+        if (captured === "captured") clearRestoredFrom(doc, versionId);
       }
       return result;
     },

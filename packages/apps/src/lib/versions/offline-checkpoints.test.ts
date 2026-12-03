@@ -330,16 +330,30 @@ describe("offline checkpoints", () => {
       null,
       NODE,
     );
-    await noteCollabHydratedText(ROOM, NODE, "pinned\n");
+    await noteCollabHydratedText(ROOM, NODE, id, "pinned\n");
     await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "pinned\nedited\n", now: T0 });
     await syncOfflineCheckpoints(server.deps());
     expect(server.requests[0]!.baseVersionId).toBe(id);
     expect(server.contents.get(server.head)).toBe("pinned\nedited\n");
   });
 
+  it("keeps a sidecar text off a newer read that is waiting for its own text", async () => {
+    const older = server.version("older\n");
+    const newer = server.version("newer\n");
+    const yjsUrl = `/api/v1/files/collaboration?path=${encodeURIComponent(ROOM)}&format=yjs`;
+    noteCollabVersionRead(yjsUrl, headers(older, await sha256Hex("older\n")), null, NODE);
+    noteCollabVersionRead(yjsUrl, headers(newer, await sha256Hex("newer\n")), null, NODE);
+    await noteCollabHydratedText(ROOM, NODE, older, "older\n");
+    noteCollabTextReady(ROOM, NODE, () => "newer\n");
+    await settle();
+    await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "newer\nmore\n", now: T0 });
+    await syncOfflineCheckpoints(server.deps());
+    expect(server.requests[0]!.baseVersionId).toBe(newer);
+  });
+
   it("keeps a sidecar text from replacing an exact base a text read stored", async () => {
     await openFromServer(server, "exact\n");
-    await noteCollabHydratedText(ROOM, NODE, "codec round trip\n");
+    await noteCollabHydratedText(ROOM, NODE, "01JDVOTHER0000000000000000", "codec round trip\n");
     await captureOfflineCheckpoint({ room: ROOM, nodeId: NODE, text: "exact\nmore\n", now: T0 });
     await syncOfflineCheckpoints(server.deps());
     expect(server.contents.get(server.head)).toBe("exact\nmore\n");

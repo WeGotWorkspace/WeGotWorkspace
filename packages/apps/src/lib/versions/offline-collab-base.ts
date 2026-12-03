@@ -126,11 +126,13 @@ export function noteCollabTextReady(
 export function noteCollabHydratedText(
   room: string,
   nodeId: string | null | undefined,
+  /** The version the sidecar belongs to; a newer read waiting meanwhile keeps its own. */
+  versionId: string,
   text: string,
 ): Promise<void> {
   return serialPerRoom(room, async () => {
     const awaiting = basesAwaitingText.get(room);
-    if (!awaiting) return;
+    if (!awaiting || awaiting.versionId !== versionId) return;
     basesAwaitingText.delete(room);
     await writeBase(room, awaiting.nodeId ?? nodeId ?? null, awaiting.versionId, text);
   }).catch(logFailure);
