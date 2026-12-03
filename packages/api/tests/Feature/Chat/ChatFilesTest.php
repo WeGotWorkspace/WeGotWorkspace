@@ -392,6 +392,10 @@ final class ChatFilesTest extends WgwDatabaseTestCase
 
     public function test_a_failed_message_write_leaves_no_grant_share_or_notice(): void
     {
+        if (DB::connection('wgw')->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('The failed message write is forced with a SQLite trigger.');
+        }
+
         $dm = $this->dm('bob', 'carol');
         $nodeId = $this->fileAt('users/bob/plan.txt');
         DB::connection('wgw')->unprepared("CREATE TRIGGER chat_files_boom BEFORE INSERT ON calendarobjects WHEN NEW.componenttype = 'VJOURNAL' BEGIN SELECT RAISE(ABORT, 'boom'); END");
