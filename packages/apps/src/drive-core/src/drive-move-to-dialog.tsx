@@ -14,7 +14,8 @@ import {
 } from "@/drive-core/src/drive-folder-picker-utils";
 import { DrivePickerNewFolderButton } from "@/drive-core/src/drive-picker-new-folder";
 import type { DrivePickerNewFolderControl } from "@/drive-core/src/drive-picker-new-folder-utils";
-import { DriveFolderPicker, type DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker";
+import { DriveFolderPicker } from "@/drive-core/src/drive-folder-picker";
+import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker-utils";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";

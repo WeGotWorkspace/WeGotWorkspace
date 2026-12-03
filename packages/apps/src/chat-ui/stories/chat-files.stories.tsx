@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { ChatComposer } from "@/chat-ui/src/chat-composer";
+import { ChatComposerFileTray } from "@/chat-ui/src/chat-composer-file-tray";
 import { ChatFileAccessDialog } from "@/chat-ui/src/chat-file-access-dialog";
 import { ChatFileCard } from "@/chat-ui/src/chat-file-card";
 import { ChatMessage } from "@/chat-ui/src/chat-message";
@@ -163,6 +164,11 @@ export const ComposerWithFiles: Story = {
       files={{ checkAccess, renderPicker: storyPicker, onNotice: fn() }}
     />
   ),
+};
+
+export const FileTray: Story = {
+  name: "File tray",
+  render: () => <ChatComposerFileTray files={[FILE_DOC, FILE_ZIP]} onRemove={fn()} />,
 };
 
 export const ComposerOffline: Story = {

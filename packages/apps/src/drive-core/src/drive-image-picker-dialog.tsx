@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/button/src/button";
-import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker";
+import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker-utils";
 import { DriveMoveToDialog } from "@/drive-core/src/drive-move-to-dialog";
 import { driveLabels } from "@/drive-core/src/drive-labels";
 import {

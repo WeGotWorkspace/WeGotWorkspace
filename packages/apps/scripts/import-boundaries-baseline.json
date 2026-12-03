@@ -6,6 +6,7 @@
     "apps-home-screen -> wegotworkspace": 1,
     "calendar-core -> contacts-core": 1,
     "chat-ui -> docs-core": 1,
+    "chat-ui -> drive-core": 1,
     "chat-ui -> text-editor-core": 2,
     "lib -> collection-state": 1,
     "lib -> list-sticky-header": 1,
