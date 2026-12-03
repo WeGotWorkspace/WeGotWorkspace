@@ -23,7 +23,8 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 2. **Task 2, screen share through the relay tree:** after Task 1 is merged.
 3. **Task 3, forward share frames without a re-encode:** after Task 2 is merged. Chromium first.
 4. **Task 4, relay tree on by default:** gated on #2466. Starts only once the real-device numbers are posted on #2461 and reviewed.
-5. **Later spikes A and B:** only after Task 1 (the re-encode relay tree) has landed. They are measurements with a prototype, not part of the first build. Each starts with its browser check.
+5. **Task 5, hybrid forwarding for large tiles (#2566):** after Task 1 has landed, and only after a 15-person confirmation on a quiet machine. Spike A is done: three quality lanes were rejected, hybrid was accepted.
+6. **Later spike B:** only after Task 1 has landed. A measurement with a prototype, not part of the first build. It starts with its browser check.
 
 ## Chunks (Task 1)
 
@@ -39,7 +40,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 
 ## Proposed issue texts
 
-The texts below are drafts in the shape of the `epic.yml` and `task.yml` templates. Before filing, re-read those templates and `developer/issue-filing.md` from `origin/main`. After filing, rename this folder to `<epic>-meet-relay-tree` and set `Source:` with the body-hash.
+The texts below are drafts in the shape of the `epic.yml` and `task.yml` templates. They are filed: the Epic is #2561 and this folder is its spec. The texts stay here for reference.
 
 **Milestone:** the Epic and all its Tasks (including the two later spikes) go into the milestone "Meet: video for 10+" when they are filed.
 

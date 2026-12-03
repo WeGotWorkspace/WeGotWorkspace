@@ -3,7 +3,7 @@ Goal: WeGotWorkspace/Product#77
 
 # Meet relay tree for a much-viewed sender
 
-Technical design for a relay tree (cascade) in Meet video. It gets its own Epic under Goal WeGotWorkspace/Product#77, related to Epic #2461 (whose view hints it builds on). The Epic and its Tasks are not filed yet; their proposed texts are in [tasks.md](./tasks.md). Once the Epic is filed, this folder is renamed to `<epic>-meet-relay-tree` and `Source:` points at it with a body-hash.
+Technical design for a relay tree (cascade) in Meet video. It gets its own Epic under Goal WeGotWorkspace/Product#77, related to Epic #2461 (whose view hints it builds on). The Epic is filed as #2561 and this folder is its spec; the issue texts are kept in [tasks.md](./tasks.md).
 
 The design comes from the spike on branch `spike/meet-cascade` (prototype, behind a local flag). It was measured with 6, 10 and 15 people on one machine with fake cameras. The numbers are quoted in [plan.md](./plan.md#what-exists).
 
@@ -31,7 +31,8 @@ In the spike at 10 people (camera, one pinned speaker):
 - Phones or tablets as relays, and relays on a TURN pair.
 - Screen share through the tree (Task "share", later) and encoded-frame forwarding (Task "encoded share", later). Until then, a share stays direct exactly as today.
 - Turning the tree on by default. It stays behind the admin switch until the real-device measurements in #2466 are posted and reviewed (Task "default on").
-- Camera without a re-encode (three quality lanes) and screen share over the data channel with WebCodecs: later spikes A and B in [tasks.md](./tasks.md), after the first build lands.
+- Camera without a re-encode: spike A rejected three quality lanes and accepted hybrid forwarding (large tiles get the uplift stream unchanged, small tiles a re-encode). That is Task 5 (#2566) in [tasks.md](./tasks.md), after Task 1.
+- Screen share over the data channel with WebCodecs: later spike B in [tasks.md](./tasks.md), after the first build lands.
 - Changes to view hints (#2463/#2464), the visible tile limit (#2465), or the screen share target (#2462).
 
 ## Affected packages
