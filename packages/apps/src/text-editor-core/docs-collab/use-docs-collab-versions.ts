@@ -85,7 +85,21 @@ export function useDocsCollabVersions({
     [refs, room, rereadServer, saveNow, self, urls.documentFormat, urls.documentUrl],
   );
 
+  useEffect(() => exposeForE2e(restoreVersion), [restoreVersion]);
+
   return { restoreVersion, restoreNotices };
+}
+
+type E2eWindow = { __wgwRestoreVersion?: DocsCollabVersions["restoreVersion"] };
+
+/** Dev builds only: the live e2e drives a restore before the history panel exists. */
+function exposeForE2e(restoreVersion: DocsCollabVersions["restoreVersion"]): (() => void) | void {
+  if (!import.meta.env.DEV) return;
+  const target = window as unknown as E2eWindow;
+  target.__wgwRestoreVersion = restoreVersion;
+  return () => {
+    if (target.__wgwRestoreVersion === restoreVersion) delete target.__wgwRestoreVersion;
+  };
 }
 
 function trackVersionEditors(
