@@ -508,8 +508,7 @@
 }
 
 /*
- * Small tiles (a phone grid of two columns): tighter chrome so the name has
- * room, and the avatar sits higher so the name never covers it.
+ * Small tiles (a phone grid of two columns): tighter chrome so the name has room.
  */
 @container meet-peer-tile (max-width: 14rem) {
   :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__name {
