@@ -293,6 +293,19 @@ describe("MeetRelayTree sender", () => {
     expect(fake.framesTo("v1", "relay-plan").at(-1)).toMatchObject({ kids: {} });
   });
 
+  it("ignores health from a peer that is not a planned relay", async () => {
+    const fake = await senderWithFive();
+    fake.state.camera = false;
+    await fake.tick();
+    expect(fake.tree.state().relays).toEqual({});
+    // A report still on its way after the empty plan.
+    await fake.frame("v1", { t: "relay-health", lim: "none", enc: 2 });
+    fake.advance(MEET_RELAY_TUNING.healthDropMs + 1);
+    fake.state.camera = true;
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toContain("v1");
+  });
+
   it("drops a relay that forwards to more children than planned", async () => {
     const fake = await senderWithFive();
     await fake.frame("v2", { t: "relay-health", lim: "none", enc: 3 });
@@ -421,13 +434,13 @@ describe("MeetRelayTree relay", () => {
     expect(fake.tree.state().relayingFor).toBeNull();
   });
 
-  it("counts only the planned children's slots in health", async () => {
+  it("counts a stray slot that still forwards a track in health, so a leak shows", async () => {
     const fake = setup(["s", "c1", "stray"]);
     const stray = fake.links.get("stray")?.slot.sender;
     stray?.replaceTrack(fakeTrack("old"));
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
     await fake.tick();
-    expect(fake.framesTo("s", "relay-health").at(-1)).toMatchObject({ enc: 1 });
+    expect(fake.framesTo("s", "relay-health").at(-1)).toMatchObject({ enc: 2 });
   });
 
   it("does not forward to a child on a TURN pair or a link that is down", async () => {

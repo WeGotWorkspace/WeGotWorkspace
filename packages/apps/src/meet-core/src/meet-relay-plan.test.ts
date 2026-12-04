@@ -41,6 +41,30 @@ function relays(plan: RelayPlan): Record<string, string[]> {
   return Object.fromEntries(plan.relays);
 }
 
+describe("planRelayTree children", () => {
+  it("keeps a viewer that never sent relay-cap direct and counts its direct cost", () => {
+    const viewers = [
+      ...["v1", "v2", "v3", "v4", "v5"].map((id) => viewer(id)),
+      viewer("v6", { cap: null, directBps: 1_000_000 }),
+    ];
+    const plan = planRelayTree(input({ viewers }));
+    expect(Object.values(relays(plan)).flat()).not.toContain("v6");
+    expect(plan.direct).toEqual(["v6"]);
+    // Two relays plus v6's direct video do not fit; one relay does.
+    const tight = planRelayTree(input({ viewers, budgetBps: 2 * UP + 999_999 }));
+    expect(tight.relays.size).toBe(1);
+    expect(tight.direct).toContain("v6");
+  });
+
+  it("lets a viewer that may not relay (cap false) be a child", () => {
+    const viewers = [
+      ...["v1", "v2", "v3", "v4"].map((id) => viewer(id)),
+      viewer("v5", { cap: false }),
+    ];
+    expect(Object.values(relays(planRelayTree(input({ viewers })))).flat()).toContain("v5");
+  });
+});
+
 describe("planRelayTree kick-in", () => {
   it("plans nothing with K or fewer viewers showing the camera", () => {
     const four = input({ viewers: ["v1", "v2", "v3", "v4"].map((id) => viewer(id)) });

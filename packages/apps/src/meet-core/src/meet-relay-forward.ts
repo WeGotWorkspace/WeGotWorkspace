@@ -153,7 +153,7 @@ export class MeetRelayForward {
     const pc = this.host.pc(kid);
     const slot = pc ? relaySlotOf(pc) : null;
     if (!pc || !slot) return;
-    let relayed = true;
+    let relayed: boolean;
     try {
       relayed = await this.host.stats.pairRelayed(pc);
     } catch {
@@ -210,10 +210,14 @@ export class MeetRelayForward {
     return (this.fellBackUntil.get(kid) ?? Number.NEGATIVE_INFINITY) <= this.host.clock.now();
   }
 
-  /** Planned children's slots forwarding a track with an active encoding. */
+  /**
+   * Every relay slot forwarding a track with an active encoding, planned or
+   * not: a slot that `clear` failed to empty is the leak the sender's
+   * `enc > planned` check catches.
+   */
   private forwardingSenders(): RTCRtpSender[] {
     const senders: RTCRtpSender[] = [];
-    for (const id of Object.keys(this.kids)) {
+    for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       const sender = pc ? relaySlotOf(pc)?.sender : null;
       if (!sender?.track) continue;
