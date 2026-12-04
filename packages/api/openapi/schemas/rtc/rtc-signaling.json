@@ -71,7 +71,7 @@
       },
       "relayTree": {
         "type": "boolean",
-        "description": "Admin switch \"Relay tree for large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. Older servers omit it; treat a missing value as false."
+        "description": "Admin switch \"Relay tree for large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
       }
     }
   },
