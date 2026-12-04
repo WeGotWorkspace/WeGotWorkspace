@@ -93,6 +93,20 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByText("Needs TURN")).toBeTruthy();
   });
 
+  it("shows the pass-video-on switch under video quality, off by default, and turns it on", () => {
+    render(<RealtimePaneHarness />);
+    const tree = screen.getByLabelText("Pass video on in large calls") as HTMLButtonElement;
+    expect(tree.getAttribute("aria-checked")).toBe("false");
+    expect(tree.disabled).toBe(false);
+    expect(
+      screen.getByText(/fast computers pass video on, so the person everyone watches uploads less/),
+    ).toBeTruthy();
+    fireEvent.click(tree);
+    expect(screen.getByLabelText("Pass video on in large calls").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
   it("enables the forced relay switch when TURN URL and secret are saved", () => {
     render(
       <RealtimePaneHarness

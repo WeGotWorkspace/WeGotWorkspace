@@ -43,13 +43,13 @@ In the spike at 10 people (camera, one pinned speaker):
 
 ## The switch
 
-- **Admin RTC setting "Relay tree for large calls"**, stored like the other RTC flags (`meet_relay_tree`), **default off**.
+- **Admin RTC setting "Pass video on in large calls"** (the relay tree switch; the name avoids "relay", which the TURN row above uses), stored like the other RTC flags (`meet_relay_tree`), **default off**.
 - It is served in the join result as `rtc.limits.relayTree: boolean`, next to `maxPeers`, `maxVideoProfile` and `maxVideoProfileRelay`.
 - A client that does not get `relayTree: true` behaves exactly as today:
   - it adds no relay slot;
   - it sends no relay frames;
   - it ignores relay frames from others.
-- A local `localStorage` override exists only in development builds, for e2e tests. Besides turning the tree on, it:
+- A local `localStorage` override exists only in development builds, for e2e tests. It does **not** turn the tree on: only the admin switch does, so the e2e can prove that the switch alone keeps the tree off. It:
   - makes the browser eligible as a relay whatever its cores, pointer and user agent (CI runners have 4 vCPUs);
   - injects an outgoing budget that fits R = 2.
 
@@ -110,7 +110,7 @@ A viewer is a candidate only when all of these hold:
 - It shows the sender itself (its own hint for the sender is `on: true`). A relay must decode the sender's video anyway, so it should be someone who watches.
 - Its last health report is good (below), and it was not dropped as a relay in the last 30 s. A candidate that is not relaying sends no health report; no report counts as good.
 
-Among the candidates, the sender prefers people already relaying for it (sticky), then the lowest peer id (stable). Children are kept with their current relay where possible. New children go to the relay with the fewest children.
+Among the candidates, the sender prefers people already relaying for it (sticky), then the lowest peer id (stable). Only viewers that sent `relay-cap` on their current connection can be children; an older client stays direct and its direct bitrate counts in the budget. Children are kept with their current relay where possible. New children go to the relay with the fewest children.
 
 ## Wire frames
 
@@ -131,11 +131,13 @@ Each frame has a raw size limit, checked before `JSON.parse`.
 | `relay-slot`   | link initiator → answerer, after the slot is negotiated | `{mid}`                                                      | 64 B  |
 | `relay-plan`   | sender → relay                                          | `{kids: {<peerId>: <view>}, up}`; empty `kids` ends the role | 1 KB  |
 | `relay-via`    | sender → child                                          | `{relay: <peerId> \| null}`                                  | 128 B |
-| `relay-ok`     | child → sender                                          | `{}`                                                         | 32 B  |
-| `relay-direct` | child → sender **and** child → its relay                | `{why: "stall" \| "link" \| "start"}`                        | 64 B  |
+| `relay-ok`     | child → sender                                          | `{relay: <peerId>}`                                          | 128 B |
+| `relay-direct` | child → sender **and** child → its relay                | `{why: "stall" \| "link" \| "start", sender: <peerId>}`      | 128 B |
 | `relay-health` | relay → sender, every 2 s while relaying                | `{lim: "none" \| "cpu" \| "bandwidth" \| "other", enc}`      | 96 B  |
 
 Notes:
+
+- `relay-ok.relay` names the relay the child now plays. The sender acks only when it matches the relay it last named for that child. `relay-direct.sender` names the camera owner whose tree the child left. One tab can be a camera sender and a relay at the same time, so the receiver acts only in the tree the frame names: as the sender when `sender` is itself, as the relay when it relays for `sender`. The sender of a frame is still the connection it arrived on; these fields only say which tree it is about.
 
 - `<view>` in `relay-plan` has the same shape and ranges as the `view` frame body (`on`, `w`, `h`, `dpr`, `feat`). The sender copies the child's last valid view for itself. `up` is the uplift `maxBitrate` the relay may expect.
 - `enc` in `relay-health` is the number of relay slots that are **forwarding a track**: the slot's sender has a track and its encoding is active. A relay slot exists on every link once both sides have sent `relay-cap`, and `replaceTrack(null)` does not clear `active`, so idle slots are never counted. The relay's own camera links are not counted either: in a gallery call the camera goes to everyone who shows the relay.
@@ -174,12 +176,12 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
   - the camera turning on or off.
 - **Sends `relay-plan` and `relay-via` only when they change.**
 - **Uplift on a relay link:** that link's video sender gets the top rung within `maxVideoProfile` at `MEET_RELAY_TUNING.upliftBps`. The admin cap always wins; uplift never raises the rung above it. A relay is never on a TURN pair, so `maxVideoProfileRelay` does not apply to it.
-- **Make before break:** a child's direct link keeps today's parameters until that child sends `relay-ok`. Only then does the sender treat that child's direct link as `on: false` (`active = false`). On `relay-direct`, or when the child leaves the plan, the sender restores that link's own hint at once, then holds the child direct for 30 s.
+- **Make before break:** a child's direct link keeps today's parameters until that child sends `relay-ok`. Only then does the sender treat that child's direct link as `on: false` (`active = false`). On `relay-direct`, the sender restores that link's own hint at once, then holds the child direct for 30 s. When the child leaves the plan for another reason (camera off, a share, four or fewer viewers, a budget miss), the sender restores the hint at once with no hold, matching the child's own rule for `relay-via {relay: null}`; the next plan may include the child again.
 - **Relay health:** the sender drops a relay from the plan when it sees either of these for more than 5 s:
   - `lim` is `cpu`;
   - `enc` (slots forwarding a track) is more than the number of children the sender planned for that relay (a leaked forward). Idle relay slots do not count.
 
-  A dropped relay's children are re-planned to the other relay if it has room, else they go direct. A dropped relay is not picked again for 30 s.
+  A dropped relay's children are re-planned to the other relay if it has room, else they go direct. On the tick that drops a relay, no new relay is picked. A dropped relay is not picked again for 30 s.
 
 - **A relay leaves or turns relayed:** re-plan at once. Its children see their own stall timer fire first in most cases.
 - **The sender's camera turns off:** an empty `relay-plan` to every relay and `relay-via {relay: null}` to every child.

@@ -1,3 +1,4 @@
+import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { CAMERA_MAX_FRAMERATE, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
 import {
@@ -23,11 +24,14 @@ export type ScreenOptimize = "text" | "video";
 export type VideoLimits = {
   maxVideoProfile: VideoProfile;
   maxVideoProfileRelay: VideoProfile;
+  /** Admin switch "Pass video on in large calls" (#2562 relay tree). Missing means off. */
+  relayTree?: boolean;
 };
 
 export const DEFAULT_VIDEO_LIMITS: VideoLimits = {
   maxVideoProfile: "p720",
   maxVideoProfileRelay: "p360",
+  relayTree: false,
 };
 
 /** Instance ceiling `audio` means this client must not send a camera. */
@@ -38,11 +42,14 @@ export function cameraMaxProfileIsAudio(limits: VideoLimits): boolean {
 export function videoLimitsFromJoin(value: unknown): VideoLimits {
   if (!value || typeof value !== "object") return DEFAULT_VIDEO_LIMITS;
   const limits = (
-    value as { limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown } }
+    value as {
+      limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown; relayTree?: unknown };
+    }
   ).limits;
   return {
     maxVideoProfile: normalizeVideoProfile(limits?.maxVideoProfile, "p720"),
     maxVideoProfileRelay: normalizeVideoProfile(limits?.maxVideoProfileRelay, "p360"),
+    relayTree: limits?.relayTree === true,
   };
 }
 
@@ -126,6 +133,8 @@ export type SenderApply = {
   cameraBlocked?: boolean;
   /** This link's last valid view hint (#2463). Absent or null: today's parameters. */
   view?: MeetDcView | null;
+  /** Relay link (#2562): the camera's `maxBitrate`; the rung still follows the ceiling. */
+  upliftBps?: number;
 };
 
 export { selectedPairIsRelay } from "@/lib/rtc/stats";
@@ -164,7 +173,7 @@ function applyCameraEncoding(
   if (apply.view) {
     const hinted = hintEncodingForView(apply.view, apply.profile);
     if (hinted === "paused") return false;
-    encoding.maxBitrate = hinted.maxBitrate;
+    encoding.maxBitrate = apply.upliftBps ?? hinted.maxBitrate;
     encoding.maxFramerate = hinted.maxFramerate;
     encoding.scaleResolutionDownBy = downscale(screenCaptureHeight(track), hinted.height);
     return true;
@@ -237,10 +246,12 @@ export async function applyPeerVideoSenders(
   pc: RTCPeerConnection,
   input: Omit<SenderApply, "screen"> & { screenTrackId?: string | null },
 ): Promise<void> {
+  // The relay slot carries a forwarded camera with per-child parameters (#2562).
+  const relay = relaySlotOf(pc)?.sender;
   await Promise.all(
     pc
       .getSenders()
-      .filter((sender) => sender.track?.kind === "video")
+      .filter((sender) => sender.track?.kind === "video" && sender !== relay)
       .map((sender) =>
         applyVideoSender(sender, {
           ...input,

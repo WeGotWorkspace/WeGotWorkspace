@@ -53,7 +53,7 @@
   "RtcRoomLimits": {
     "type": "object",
     "description": "Server-side ceilings for the room, advertised on the meeting join response.",
-    "required": ["maxPeers", "maxVideoProfile", "maxVideoProfileRelay"],
+    "required": ["maxPeers", "maxVideoProfile", "maxVideoProfileRelay", "relayTree"],
     "properties": {
       "maxPeers": {
         "type": "integer",
@@ -68,6 +68,10 @@
         "type": "string",
         "enum": ["p720", "p360", "p270", "p180", "audio"],
         "description": "Highest camera profile a sender may use while its selected candidate pair is relayed. Clamped to maxVideoProfile."
+      },
+      "relayTree": {
+        "type": "boolean",
+        "description": "Admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
       }
     }
   },

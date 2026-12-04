@@ -32,6 +32,19 @@ export type StoredViewHint = { pc: RTCPeerConnection; view: MeetDcView };
 export type MeetViewHints = Map<string, StoredViewHint>;
 
 /**
+ * Relay tree overrides for this tab as a sender (#2562): relay links get the
+ * uplift (top rung within the admin cap, at `uplift` bps); children that
+ * confirmed relayed frames are paused on their direct link.
+ */
+export type MeetSendTree = {
+  paused: ReadonlySet<string>;
+  uplift: ReadonlyMap<string, number>;
+};
+
+/** The view a relay link is sized for: a featured 720p tile, so the admin cap alone clamps it. */
+const UPLIFT_VIEW: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
+
+/**
  * The hint for this link, or null. A hint that came in on another connection
  * (one that was replaced, or one that is not current yet) does not apply.
  */
@@ -57,6 +70,7 @@ export async function applyMeetSendEncodings(
   prefs: MeetEncodingPrefs,
   cameraOn = false,
   hints: ReadonlyMap<string, StoredViewHint> = new Map(),
+  tree: MeetSendTree | null = null,
 ): Promise<void> {
   const cameraBlocked = cameraMaxProfileIsAudio(limits);
   await Promise.all(
@@ -69,7 +83,10 @@ export async function applyMeetSendEncodings(
         relayed = false;
       }
       const ceilings = { limits, relayed, lowData: prefs.lowData };
-      const view = viewHintForLink(link, hints);
+      const upliftBps = tree?.uplift.get(link.remoteId);
+      let view = viewHintForLink(link, hints);
+      if (tree?.paused.has(link.remoteId)) view = { on: false };
+      else if (upliftBps !== undefined) view = UPLIFT_VIEW;
       await applyPeerVideoSenders(pc, {
         // A featured link is ceilinged as if it were the only remote person (#2464).
         profile: effectiveSendProfile({
@@ -83,6 +100,7 @@ export async function applyMeetSendEncodings(
         cameraOn,
         cameraBlocked,
         view,
+        upliftBps,
       });
     }),
   );

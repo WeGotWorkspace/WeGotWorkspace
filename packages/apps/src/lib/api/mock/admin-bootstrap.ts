@@ -82,6 +82,7 @@ const DEFAULT_DATA: AdminUIData = {
     maxPeersDefault: 12,
     maxVideoProfile: "p720",
     maxVideoProfileRelay: "p360",
+    relayTree: false,
     debugLogging: false,
     forceRelay: false,
   },

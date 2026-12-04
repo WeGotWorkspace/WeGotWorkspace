@@ -48,6 +48,7 @@ export type AdminSettingsFormState = {
   maxPeersDefault: number;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
+  relayTree: boolean;
   rtcDebugLogging: boolean;
   rtcForceRelay: boolean;
   calendars: boolean;
@@ -108,6 +109,7 @@ export function buildAdminSettingsFormState(
     maxPeersDefault: data.rtc.maxPeersDefault ?? MEET_MAX_PEERS_DEFAULT,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
+    relayTree: data.rtc.relayTree,
     rtcDebugLogging: data.rtc.debugLogging,
     rtcForceRelay: data.rtc.forceRelay,
     calendars: data.apps.calendars,
@@ -146,6 +148,7 @@ export function adminSettingsFormToMap(
     meet_max_peers: state.maxPeers,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
+    meet_relay_tree: state.relayTree,
     rtc_debug_logging: state.rtcDebugLogging,
     rtc_force_relay: state.rtcForceRelay,
     calendar_enabled: state.calendars,

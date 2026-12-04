@@ -92,6 +92,21 @@ describe("adminSettingsFormToMap", () => {
     expect(values.rtc_force_relay).toBe(true);
   });
 
+  it("round-trips the relay tree switch, off by default", () => {
+    const off = buildAdminSettingsFormState(createAdminAppBootstrap().data);
+    expect(off.relayTree).toBe(false);
+    expect(adminSettingsFormToMap(off).meet_relay_tree).toBe(false);
+    const { data } = createAdminAppBootstrap({
+      data: {
+        ...createAdminAppBootstrap().data,
+        rtc: { ...createAdminAppBootstrap().data.rtc, relayTree: true },
+      },
+    });
+    const form = buildAdminSettingsFormState(data);
+    expect(form.relayTree).toBe(true);
+    expect(adminSettingsFormToMap(form).meet_relay_tree).toBe(true);
+  });
+
   it("round-trips external invitation caps", () => {
     const { data } = createAdminAppBootstrap({
       data: {

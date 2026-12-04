@@ -827,6 +827,10 @@
                         "type": "boolean",
                         "description": "Stored switch. Served to clients only while a TURN relay is configured."
                     },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call."
+                    },
                     "linkPreviewsExternalEnabled": {
                         "type": "boolean",
                         "description": "Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true."
@@ -842,7 +846,8 @@
                     "maxVideoProfile",
                     "maxVideoProfileRelay",
                     "debugLogging",
-                    "forceRelay"
+                    "forceRelay",
+                    "relayTree"
                 ]
             },
             "AdminAppsSettings": {
@@ -11352,7 +11357,8 @@
                 "required": [
                     "maxPeers",
                     "maxVideoProfile",
-                    "maxVideoProfileRelay"
+                    "maxVideoProfileRelay",
+                    "relayTree"
                 ],
                 "properties": {
                     "maxPeers": {
@@ -11380,6 +11386,10 @@
                             "audio"
                         ],
                         "description": "Highest camera profile a sender may use while its selected candidate pair is relayed. Clamped to maxVideoProfile."
+                    },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
                     }
                 }
             },

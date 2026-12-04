@@ -30,6 +30,7 @@ export function useAdminAPI(source?: AdminApiSource) {
         maxPeersDefault: MEET_MAX_PEERS_DEFAULT,
         maxVideoProfile: "p720",
         maxVideoProfileRelay: "p360",
+        relayTree: false,
         debugLogging: false,
         forceRelay: false,
       },
