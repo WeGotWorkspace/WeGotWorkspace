@@ -33,7 +33,7 @@ function stripTaskListMarkers(markdown: string): string {
 
 /**
  * Strips the markdown hard-break marker (a backslash at the end of a line, which the
- * editor writes for Shift+Enter) so it does not show up as a literal `\\` in previews.
+ * editor writes for Shift+Enter) so it does not show up as a literal `\` in previews.
  */
 function stripHardBreakBackslashes(markdown: string): string {
   return markdown.replace(/\\(?=[ \t]*(?:\r?\n|$))/g, "");
