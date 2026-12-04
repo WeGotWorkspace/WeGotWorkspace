@@ -17,8 +17,8 @@
  *   encodes the carrier, so an own frame is never sent as it is.
  * - `resync`: the child lost a frame; own frames are dropped until the
  *   sender's next keyframe.
- * - `leaving`: back to re-encoding; forwarded frames go on until the slot's
- *   own encoder makes a keyframe.
+ * - `leaving`: back to re-encoding; the slot's own encoder is asked for a
+ *   keyframe, and forwarded frames go on until it makes one.
  */
 
 export type HybridFrame = {
@@ -35,12 +35,14 @@ export type HybridIo = {
   requestKey: (src: string) => void;
   /** Make the carrier for `src` produce one own frame now. */
   tick: (src: string) => void;
+  /** Ask the slot towards `kid` to encode a keyframe of its own. */
+  ownKey: (kid: string) => void;
   /** A message to the main thread. */
   post: (message: HybridEvent) => void;
 };
 
 export type HybridEvent =
-  | { type: "started"; kid: string }
+  | { type: "started"; kid: string; seq: number }
   | { type: "left"; kid: string }
   /** The sender's codec differs from the slot's: this child is only re-encoded. */
   | { type: "codec"; kid: string };
@@ -54,8 +56,16 @@ export const HYBRID_TUNING = {
   lagMs: 300,
   /** At most one catch-up keyframe request per sender this often. */
   lagKeyGapMs: 2000,
-  /** A child leaving forwarding passes own frames after this long without an own keyframe. */
-  leaveTimeoutMs: 1000,
+  /**
+   * A child leaving forwarding passes own frames after this long without an
+   * own keyframe. Until then the forwarded stream goes on, so the child keeps
+   * a picture it can decode.
+   */
+  leaveTimeoutMs: 2000,
+  /** While arming, ask the sender for a keyframe again this often (a request can get lost). */
+  armRetryMs: 1000,
+  /** Mode changes kept for the e2e and the measurement, newest last. */
+  logSize: 40,
   /** At most one extra carrier frame per sender this often, to drain a backlog. */
   extraTickMs: 8,
 } as const;
@@ -68,8 +78,13 @@ type Kid = {
   queue: Item[];
   modeAt: number;
   lagSince: number | null;
+  askedAt: number;
+  /** The main thread's number for the request that armed this child, echoed in `started`. */
+  seq: number;
   stats: HybridKidStats;
 };
+
+export type HybridLogEntry = { at: number; kid: string; mode: HybridKidMode };
 
 export type HybridKidStats = {
   forwarded: number;
@@ -97,6 +112,7 @@ export class HybridCore {
   private readonly lastLagKey = new Map<string, number>();
   private readonly lastExtraTick = new Map<string, number>();
   private readonly inFrames = new Map<string, number>();
+  private readonly log: HybridLogEntry[] = [];
 
   constructor(private readonly io: HybridIo) {}
 
@@ -115,7 +131,7 @@ export class HybridCore {
   }
 
   /** Forward `src` to `kid` unchanged (`fw`), or re-encode for it. */
-  setKid(kid: string, src: string, fw: boolean): void {
+  setKid(kid: string, src: string, fw: boolean, seq = 0): void {
     const now = this.io.now();
     let state = this.kids.get(kid);
     if (state && state.src !== src) {
@@ -129,6 +145,8 @@ export class HybridCore {
         queue: [],
         modeAt: now,
         lagSince: null,
+        askedAt: Number.NEGATIVE_INFINITY,
+        seq,
         stats: {
           forwarded: 0,
           dropped: 0,
@@ -143,13 +161,17 @@ export class HybridCore {
     }
     if (fw && (state.mode === "pass" || state.mode === "leaving")) {
       // From `leaving` the slot still sends forwarded frames: wait for a keyframe again.
-      this.setMode(state, "arming", now);
+      this.setMode(state, "arming", now, kid);
+      state.seq = seq;
       state.stats.firstMs = null;
       this.askKey(state);
+    } else if (fw && state.mode === "arming") {
+      state.seq = seq;
     } else if (!fw && state.mode === "arming") {
-      this.setMode(state, "pass", now);
+      this.setMode(state, "pass", now, kid);
     } else if (!fw && (state.mode === "fwd" || state.mode === "resync")) {
-      this.setMode(state, "leaving", now);
+      this.setMode(state, "leaving", now, kid);
+      this.io.ownKey(kid);
     }
   }
 
@@ -167,7 +189,7 @@ export class HybridCore {
     if (!state) return;
     state.stats.plis += 1;
     if (state.mode !== "fwd" && state.mode !== "resync") return;
-    this.setMode(state, "resync", this.io.now());
+    this.setMode(state, "resync", this.io.now(), kid);
     this.askKey(state);
   }
 
@@ -177,14 +199,18 @@ export class HybridCore {
     if (src === undefined) return;
     this.inFrames.set(src, (this.inFrames.get(src) ?? 0) + 1);
     const key = frame.type === "key";
+    const now = this.io.now();
     let item: Item | null = null;
     let carried = false;
     for (const [kid, state] of this.kids) {
       if (state.src !== src || state.mode === "pass") continue;
       if (state.mode === "arming" || state.mode === "resync") {
-        if (!key) continue;
-        if (state.mode === "arming") this.io.post({ type: "started", kid });
-        this.setMode(state, "fwd", this.io.now());
+        if (!key) {
+          if (now - state.askedAt >= HYBRID_TUNING.armRetryMs) this.askKey(state);
+          continue;
+        }
+        if (state.mode === "arming") this.io.post({ type: "started", kid, seq: state.seq });
+        this.setMode(state, "fwd", now, kid);
       }
       if (key && state.queue.length > 0) {
         // Catch up: the carrier makes one frame per forwarded frame, so a
@@ -197,7 +223,7 @@ export class HybridCore {
       if (state.queue.length > HYBRID_TUNING.maxQueue) {
         state.queue.length = 0;
         state.stats.overflows += 1;
-        this.setMode(state, "resync", this.io.now());
+        this.setMode(state, "resync", now, kid);
         this.askKey(state);
         continue;
       }
@@ -220,7 +246,7 @@ export class HybridCore {
     }
     if (state.mode === "leaving") {
       if (own.type === "key" || now - state.modeAt > HYBRID_TUNING.leaveTimeoutMs) {
-        this.setMode(state, "pass", now);
+        this.setMode(state, "pass", now, kid);
         state.queue.length = 0;
         this.io.post({ type: "left", kid });
         return own;
@@ -234,7 +260,7 @@ export class HybridCore {
     const ownMime = mimeOf(own);
     if (item.mime && ownMime && item.mime !== ownMime) {
       // Only reachable while the slot still re-encodes: a carrier frame is never sent as is.
-      this.setMode(state, "pass", now);
+      this.setMode(state, "pass", now, kid);
       state.queue.length = 0;
       this.io.post({ type: "codec", kid });
       return own;
@@ -250,16 +276,21 @@ export class HybridCore {
   stats(): {
     kids: Record<string, HybridKidStats & { mode: HybridKidMode; queue: number }>;
     inFrames: Record<string, number>;
+    log: HybridLogEntry[];
   } {
     const kids: Record<string, HybridKidStats & { mode: HybridKidMode; queue: number }> =
       Object.create(null);
     for (const [kid, state] of this.kids) {
       kids[kid] = { ...state.stats, mode: state.mode, queue: state.queue.length };
     }
-    return { kids, inFrames: Object.fromEntries(this.inFrames) };
+    return { kids, inFrames: Object.fromEntries(this.inFrames), log: [...this.log] };
   }
 
-  private setMode(state: Kid, mode: HybridKidMode, now: number): void {
+  private setMode(state: Kid, mode: HybridKidMode, now: number, kid: string): void {
+    if (state.mode !== mode) {
+      this.log.push({ at: Math.round(now), kid, mode });
+      if (this.log.length > HYBRID_TUNING.logSize) this.log.shift();
+    }
     if (mode !== "leaving" && mode !== "fwd") state.queue.length = 0;
     // `firstMs` counts from asking to forward, not from the keyframe that started it.
     if (mode !== "fwd" || state.mode === "resync") state.modeAt = now;
@@ -268,6 +299,7 @@ export class HybridCore {
   }
 
   private askKey(state: Kid): void {
+    state.askedAt = this.io.now();
     state.stats.keyRequests += 1;
     this.io.requestKey(state.src);
   }

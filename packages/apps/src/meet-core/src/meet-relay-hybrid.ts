@@ -40,6 +40,8 @@ export type HybridKidState = "re-encode" | "arming" | "forwarding";
 type WorkerStats = {
   kids: Record<string, HybridKidStats & { mode: string; queue: number }>;
   inFrames: Record<string, number>;
+  /** The worker's last mode changes, newest last. */
+  log?: Array<{ at: number; kid: string; mode: string }>;
   /** Transforms that ran and frames each role saw, bound or not. */
   seen?: Record<string, number>;
 };
@@ -112,7 +114,8 @@ export class MeetRelayHybrid {
   private readonly boundIn = new Map<string, string>();
   private readonly boundOut = new Map<string, string>();
   /** Per child: the sender and whether it should be forwarded, as last told to the worker. */
-  private readonly kids = new Map<string, { src: string; fw: boolean }>();
+  private readonly kids = new Map<string, { src: string; fw: boolean; seq: number }>();
+  private seq = 0;
   private readonly started = new Set<string>();
   /** Children whose slot uses another codec than the sender's stream: re-encode only. */
   private readonly codecMismatch = new Set<string>();
@@ -153,10 +156,13 @@ export class MeetRelayHybrid {
     this.bind("bindOut", sender, kid, this.boundOut);
     const known = this.kids.get(kid);
     if (!known || known.src !== src || known.fw !== fw) {
-      // Forwarding starts again only at the worker's next `started`.
+      // Forwarding starts again only at the worker's next `started` for this request.
       this.started.delete(kid);
-      this.kids.set(kid, { src, fw });
-      this.post({ type: "kid", kid, src, fw });
+      // PLIs counted while the child was re-encoded are not new once it is forwarded again.
+      this.keySeen.delete(kid);
+      this.seq += 1;
+      this.kids.set(kid, { src, fw, seq: this.seq });
+      this.post({ type: "kid", kid, src, fw, seq: this.seq });
     }
     if (!fw) return "re-encode";
     return this.started.has(kid) ? "forwarding" : "arming";
@@ -270,10 +276,14 @@ export class MeetRelayHybrid {
 
   private onWorker(message: HybridEvent | ({ type: "stats" } & WorkerStats)): void {
     switch (message.type) {
-      case "started":
-        if (this.kids.get(message.kid)?.fw) this.started.add(message.kid);
+      case "started": {
+        // A start for an older request (fw turned off and on since) is stale.
+        const known = this.kids.get(message.kid);
+        if (!known?.fw || known.seq !== message.seq) return;
+        this.started.add(message.kid);
         this.deps.onChange();
         return;
+      }
       case "left":
         return;
       case "codec":
@@ -282,7 +292,12 @@ export class MeetRelayHybrid {
         this.deps.onChange();
         return;
       case "stats":
-        this.latest = { kids: message.kids, inFrames: message.inFrames, seen: message.seen };
+        this.latest = {
+          kids: message.kids,
+          inFrames: message.inFrames,
+          seen: message.seen,
+          log: message.log,
+        };
         return;
     }
   }

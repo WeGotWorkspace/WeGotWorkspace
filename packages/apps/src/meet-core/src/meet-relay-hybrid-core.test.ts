@@ -22,11 +22,13 @@ function setup() {
   let now = 1000;
   const keys: string[] = [];
   const ticks: string[] = [];
+  const ownKeys: string[] = [];
   const events: HybridEvent[] = [];
   const core = new HybridCore({
     now: () => now,
     requestKey: (src) => keys.push(src),
     tick: (src) => ticks.push(src),
+    ownKey: (kid) => ownKeys.push(kid),
     post: (event) => events.push(event),
   });
   core.bindIn("in1", "speaker");
@@ -35,6 +37,7 @@ function setup() {
     core,
     keys,
     ticks,
+    ownKeys,
     events,
     advance: (ms: number) => {
       now += ms;
@@ -67,7 +70,7 @@ describe("HybridCore forwarding", () => {
     core.onIn("in1", frame(1));
     expect(byteOf(core.onOut("out1", own()))).toBe(0);
     core.onIn("in1", frame(2, "key"));
-    expect(events).toEqual([{ type: "started", kid: "kid" }]);
+    expect(events).toEqual([{ type: "started", kid: "kid", seq: 0 }]);
     expect(core.mode("kid")).toBe("fwd");
     // The arrival makes the carrier tick, so the own frame follows at once.
     expect(ticks).toEqual(["speaker"]);
@@ -182,13 +185,14 @@ describe("HybridCore keyframe requests from the child", () => {
 });
 
 describe("HybridCore switching back to re-encoding", () => {
-  it("forwards until the slot's own keyframe, then passes own frames", () => {
-    const { core, events } = setup();
+  it("asks the slot for its own keyframe and forwards until it comes, then passes own frames", () => {
+    const { core, events, ownKeys } = setup();
     core.setKid("kid", "speaker", true);
     core.onIn("in1", frame(1, "key"));
     core.onOut("out1", own());
     core.setKid("kid", "speaker", false);
     expect(core.mode("kid")).toBe("leaving");
+    expect(ownKeys).toEqual(["kid"]);
     core.onIn("in1", frame(2));
     expect(byteOf(core.onOut("out1", own("delta")))).toBe(2);
     const key = own("key");
@@ -233,7 +237,38 @@ describe("HybridCore switching back to re-encoding", () => {
   });
 });
 
+describe("HybridCore keyframe retries", () => {
+  it("asks the sender again every second while it waits for a keyframe", () => {
+    const { core, keys, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    expect(keys).toEqual(["speaker"]);
+    core.onIn("in1", frame(1));
+    expect(keys).toHaveLength(1);
+    advance(HYBRID_TUNING.armRetryMs);
+    core.onIn("in1", frame(2));
+    expect(keys).toEqual(["speaker", "speaker"]);
+    core.onIn("in1", frame(3));
+    expect(keys).toHaveLength(2);
+  });
+
+  it("echoes the request number of the arming that started", () => {
+    const { core, events } = setup();
+    core.setKid("kid", "speaker", true, 7);
+    core.setKid("kid", "speaker", true, 8);
+    core.onIn("in1", frame(1, "key"));
+    expect(events).toEqual([{ type: "started", kid: "kid", seq: 8 }]);
+  });
+});
+
 describe("HybridCore stats", () => {
+  it("keeps the last mode changes per child", () => {
+    const { core, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    advance(10);
+    core.onIn("in1", frame(1, "key"));
+    expect(core.stats().log.map((entry) => entry.mode)).toEqual(["arming", "fwd"]);
+  });
+
   it("reports the time from asking to forward to the first forwarded frame", () => {
     const { core, advance } = setup();
     core.setKid("kid", "speaker", true);

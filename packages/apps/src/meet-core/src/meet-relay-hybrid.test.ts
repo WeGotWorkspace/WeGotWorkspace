@@ -120,25 +120,51 @@ describe("MeetRelayHybrid children", () => {
     expect(posted).toEqual([
       { type: "bindIn", tok: "1", src: "speaker" },
       { type: "bindOut", tok: "2", kid: "kid" },
-      { type: "kid", kid: "kid", src: "speaker", fw: true },
+      { type: "kid", kid: "kid", src: "speaker", fw: true, seq: 1 },
     ]);
   });
 
   it("forwards only after the worker says it started, and starts over on every change", () => {
     const { hybrid, rx, tx, fromWorker, onChange } = attached();
     hybrid.setKid("kid", "speaker", rx, tx, true);
-    fromWorker({ type: "started", kid: "kid" });
+    fromWorker({ type: "started", kid: "kid", seq: 1 });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(hybrid.setKid("kid", "speaker", rx, tx, true)).toBe("forwarding");
     expect(hybrid.setKid("kid", "speaker", rx, tx, false)).toBe("re-encode");
     expect(hybrid.setKid("kid", "speaker", rx, tx, true)).toBe("arming");
   });
 
+  it("ignores a start for an older request after forwarding was turned off and on", () => {
+    const { hybrid, rx, tx, fromWorker } = attached();
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    hybrid.setKid("kid", "speaker", rx, tx, false);
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    fromWorker({ type: "started", kid: "kid", seq: 1 });
+    expect(hybrid.setKid("kid", "speaker", rx, tx, true)).toBe("arming");
+    fromWorker({ type: "started", kid: "kid", seq: 3 });
+    expect(hybrid.setKid("kid", "speaker", rx, tx, true)).toBe("forwarding");
+  });
+
+  it("forgets a child's PLI count when it stops being forwarded", async () => {
+    const { hybrid, rx, tx, fromWorker, keyCounts, posted } = attached();
+    const forwarding = new Map([["kid", tx]]);
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    fromWorker({ type: "started", kid: "kid", seq: 1 });
+    keyCounts.set(tx, 1);
+    await hybrid.checkKeyRequests(forwarding);
+    hybrid.setKid("kid", "speaker", rx, tx, false);
+    keyCounts.set(tx, 5);
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    fromWorker({ type: "started", kid: "kid", seq: 3 });
+    await hybrid.checkKeyRequests(forwarding);
+    expect(posted.filter((m) => m.type === "pli")).toEqual([]);
+  });
+
   it("ignores a start for a child that no longer wants forwarding", () => {
     const { hybrid, rx, tx, fromWorker } = attached();
     hybrid.setKid("kid", "speaker", rx, tx, true);
     hybrid.setKid("kid", "speaker", rx, tx, false);
-    fromWorker({ type: "started", kid: "kid" });
+    fromWorker({ type: "started", kid: "kid", seq: 1 });
     expect(hybrid.setKid("kid", "speaker", rx, tx, false)).toBe("re-encode");
   });
 
@@ -162,7 +188,7 @@ describe("MeetRelayHybrid children", () => {
   it("turns a forwarded child's new PLI or FIR into a keyframe request", async () => {
     const { hybrid, rx, tx, fromWorker, keyCounts, posted } = attached();
     hybrid.setKid("kid", "speaker", rx, tx, true);
-    fromWorker({ type: "started", kid: "kid" });
+    fromWorker({ type: "started", kid: "kid", seq: 1 });
     const forwarding = new Map([["kid", tx]]);
     keyCounts.set(tx, 3);
     await hybrid.checkKeyRequests(forwarding);

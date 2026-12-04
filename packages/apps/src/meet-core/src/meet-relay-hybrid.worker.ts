@@ -18,6 +18,7 @@ type Transformer = {
   writable: WritableStream<HybridFrame>;
   options?: { role?: string; tok?: string };
   sendKeyFrameRequest?: () => Promise<void>;
+  generateKeyFrame?: () => Promise<unknown>;
 };
 
 type WorkerScope = {
@@ -34,6 +35,9 @@ const CARRIER_H = 36;
 const STATS_MS = 1000;
 
 const inTransformers = new Map<string, Transformer>();
+const outTransformers = new Map<string, Transformer>();
+/** Child → token of its relay slot sender's transform. */
+const kidToken = new Map<string, string>();
 const srcToken = new Map<string, string>();
 const carriers = new Map<string, WritableStreamDefaultWriter<VideoFrame>>();
 const carrierPixels = new Uint8Array((CARRIER_W * CARRIER_H * 3) / 2).fill(128);
@@ -49,6 +53,11 @@ const core = new HybridCore({
     void transformer?.sendKeyFrameRequest?.().catch(() => {});
   },
   tick: (src) => writeCarrierFrame(src),
+  ownKey: (kid) => {
+    const tok = kidToken.get(kid);
+    const transformer = tok === undefined ? undefined : outTransformers.get(tok);
+    void transformer?.generateKeyFrame?.().catch(() => {});
+  },
   post: (message) => scope.postMessage(message),
 });
 
@@ -98,6 +107,7 @@ function runIn(transformer: Transformer, tok: string): void {
 
 function runOut(transformer: Transformer, tok: string): void {
   seen.outTransforms += 1;
+  outTransformers.set(tok, transformer);
   const reader = transformer.readable.getReader();
   const writer = transformer.writable.getWriter();
   void (async () => {
@@ -113,6 +123,7 @@ function runOut(transformer: Transformer, tok: string): void {
       }
       if (out) await writer.write(out).catch(() => {});
     }
+    outTransformers.delete(tok);
   })();
 }
 
@@ -136,11 +147,21 @@ scope.onmessage = (event) => {
       core.bindIn(tok, src);
       break;
     }
-    case "bindOut":
-      core.bindOut(String(message.tok), typeof message.kid === "string" ? message.kid : null);
+    case "bindOut": {
+      const tok = String(message.tok);
+      const kid = typeof message.kid === "string" ? message.kid : null;
+      for (const [other, token] of kidToken) if (token === tok) kidToken.delete(other);
+      if (kid !== null) kidToken.set(kid, tok);
+      core.bindOut(tok, kid);
       break;
+    }
     case "kid":
-      core.setKid(String(message.kid), String(message.src), message.fw === true);
+      core.setKid(
+        String(message.kid),
+        String(message.src),
+        message.fw === true,
+        Number(message.seq ?? 0),
+      );
       break;
     case "dropKid":
       core.dropKid(String(message.kid));

@@ -650,6 +650,11 @@ function fakeHybrid() {
       onChange = fn;
     },
     fromWorker: (data: unknown) => worker.onmessage?.({ data } as MessageEvent),
+    /** The worker started forwarding to `kid`, for the latest request it got. */
+    started: (kid: string) => {
+      const seq = posted.filter((m) => m.type === "kid" && m.kid === kid).at(-1)?.seq;
+      worker.onmessage?.({ data: { type: "started", kid, seq } } as MessageEvent);
+    },
   };
 }
 
@@ -685,13 +690,15 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
     await vi.waitFor(() => expect(c2?.setParameters).toHaveBeenCalled());
     // Waiting for the keyframe: still the re-encoded camera, sized for the child.
     expect(c2?.track).toBe(source.track);
-    expect(h.posted).toContainEqual({ type: "kid", kid: "c2", src: "s", fw: true });
+    expect(h.posted).toContainEqual(
+      expect.objectContaining({ type: "kid", kid: "c2", src: "s", fw: true }),
+    );
     expect(fake.tree.state().hybrid).toEqual({ c1: "re-encode", c2: "arming" });
     // c1 has no transform on its slot: it is only ever re-encoded, and the worker never hears of it.
     expect(c1?.track).toBe(source.track);
     expect(h.posted.some((m) => m.kid === "c1")).toBe(false);
 
-    h.fromWorker({ type: "started", kid: "c2" });
+    h.started("c2");
     await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
     await vi.waitFor(() =>
       expect(c2?.params().encodings[0]).toMatchObject({
@@ -707,11 +714,11 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
   it("goes back to the re-encoded camera when the tile shrinks", async () => {
     const { h, fake, source, c2 } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
-    h.fromWorker({ type: "started", kid: "c2" });
+    h.started("c2");
     await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
     await fake.frame("s", { t: "relay-plan", kids: { c2: SHOWN }, up: 1_500_000 });
     await vi.waitFor(() => expect(c2?.track).toBe(source.track));
-    expect(h.posted.at(-1)).toEqual({ type: "kid", kid: "c2", src: "s", fw: false });
+    expect(h.posted.at(-1)).toMatchObject({ type: "kid", kid: "c2", src: "s", fw: false });
     const small = hintEncodingForView(SHOWN, "p360") as HintEncoding;
     await vi.waitFor(() =>
       expect(c2?.params().encodings[0]).toMatchObject({ maxBitrate: small.maxBitrate }),
@@ -721,7 +728,7 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
   it("passes a forwarded child's keyframe request on to the sender", async () => {
     const { h, fake, c2 } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
-    h.fromWorker({ type: "started", kid: "c2" });
+    h.started("c2");
     await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
     await fake.tree.forward.checkKeyRequests();
     h.keyCounts.set(c2 as unknown as RTCRtpSender, 1);
