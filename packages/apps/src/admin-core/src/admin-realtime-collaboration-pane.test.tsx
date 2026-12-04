@@ -83,6 +83,18 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByText("Needs TURN")).toBeTruthy();
   });
 
+  it("shows the relay tree switch under video quality, off by default, and turns it on", () => {
+    render(<RealtimePaneHarness />);
+    const tree = screen.getByLabelText("Relay tree for large calls") as HTMLButtonElement;
+    expect(tree.getAttribute("aria-checked")).toBe("false");
+    expect(tree.disabled).toBe(false);
+    expect(screen.getByText(/fast computers pass a camera on/)).toBeTruthy();
+    fireEvent.click(tree);
+    expect(screen.getByLabelText("Relay tree for large calls").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
   it("enables the forced relay switch when TURN URL and secret are saved", () => {
     render(
       <RealtimePaneHarness
