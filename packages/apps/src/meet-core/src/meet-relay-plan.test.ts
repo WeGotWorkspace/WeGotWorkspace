@@ -189,7 +189,7 @@ describe("planRelayTree children", () => {
     const plan = planRelayTree(
       input({
         viewers: ["v1", "v2", "v3", "v4", "v5"].map((id) => viewer(id)),
-        childHoldUntil: new Map(["v3", "v4", "v5"].map((id) => [id, 200_000])),
+        childHoldUntil: new Map(["v2", "v3", "v4", "v5"].map((id) => [id, 200_000])),
       }),
     );
     expect(relays(plan)).toEqual({});
