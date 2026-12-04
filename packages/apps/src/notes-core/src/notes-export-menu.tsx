@@ -1,12 +1,16 @@
-import { Download } from "lucide-react";
+import { SquareArrowOutUpRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { docsLabels } from "@/docs-core/src/docs-labels";
 import { menuItemEntries } from "@/docs-core/src/docs-header-actions";
 import { docsShareMenuItems } from "@/docs-core/src/docs-share-menu-action";
-import { useDocsDownload } from "@/docs-core/src/use-docs-download";
+import { useAppToast } from "@/hooks/use-app-toast";
+import { downloadNoteAsMarkdown } from "@/notes-core/src/notes-markdown-export";
 import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import type { Editor } from "@tiptap/core";
+
+/** A note's editor has no sheet padding of its own, so the paper margin is set here. */
+const NOTE_PRINT_PAGE_MARGIN = "0.75in";
 
 /**
  * Print and Markdown download for the open note: the Docs Share menu without Invite,
@@ -15,22 +19,28 @@ import type { Editor } from "@tiptap/core";
 export function NotesExportMenu({
   editor,
   title,
+  tags,
   label,
 }: {
   /** The note's bound editor; null until it is ready, which disables the menu. */
   editor: Editor | null;
   title: string;
+  tags: readonly string[];
   label: string;
 }) {
-  const download = useDocsDownload(editor, title.trim() || "Untitled note", "markdown");
+  const toast = useAppToast();
+  const downloadMarkdown = () => {
+    if (!editor) return;
+    try {
+      downloadNoteAsMarkdown(editor, title, tags);
+    } catch {
+      toast.showError(docsLabels.downloadFailed);
+    }
+  };
   const items = docsShareMenuItems({
     labels: docsLabels,
-    download: {
-      busy: download.busy,
-      downloadMarkdown: download.downloadMarkdown,
-      downloadWord: download.downloadWord,
-    },
-    onPrint: () => printTextEditorSheet(editor),
+    download: { busy: false, downloadMarkdown, downloadWord: () => {} },
+    onPrint: () => printTextEditorSheet(editor, { title, pageMargin: NOTE_PRINT_PAGE_MARGIN }),
     contentUnavailable: !editor,
   }).filter((item) => item.type === "separator" || item.id !== "download-word");
   return (
@@ -43,7 +53,7 @@ export function NotesExportMenu({
       trigger={
         <IconButton
           label={label}
-          icon={<Download />}
+          icon={<SquareArrowOutUpRight />}
           size="md"
           variant="ghost"
           disabled={!editor}

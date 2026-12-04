@@ -34,7 +34,11 @@ function ExportMenuDemo() {
   });
   return (
     <div className="flex min-h-[20rem] flex-col">
-      <ActionBar rightLeading={<NotesExportMenu editor={editor} title="Quote" label="Export" />} />
+      <ActionBar
+        rightLeading={
+          <NotesExportMenu editor={editor} title="Quote" tags={["ideas"]} label="Export" />
+        }
+      />
       <TextEditorSheet editor={editor} variant="sheet" />
     </div>
   );

@@ -81,6 +81,7 @@ export function NotesDetailActionBar({
             <NotesExportMenu
               editor={editor}
               title={active.title ?? ""}
+              tags={active.tags}
               label={labels.toolbarExport}
             />
           </>

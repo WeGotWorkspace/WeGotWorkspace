@@ -10,10 +10,10 @@ const downloadMarkdown = vi.fn();
 let boundEditor: unknown = editor;
 
 vi.mock("@/text-editor-core/src/text-editor-print", () => ({
-  printTextEditorSheet: (e: unknown) => print(e),
+  printTextEditorSheet: (...a: unknown[]) => print(...a),
 }));
-vi.mock("@/docs-core/src/use-docs-download", () => ({
-  useDocsDownload: () => ({ busy: false, downloadMarkdown, downloadWord: vi.fn() }),
+vi.mock("@/notes-core/src/notes-markdown-export", () => ({
+  downloadNoteAsMarkdown: (...args: unknown[]) => downloadMarkdown(...args),
 }));
 
 beforeAll(() => {
@@ -35,7 +35,7 @@ afterEach(() => {
 function renderMenu() {
   render(
     <TooltipProvider>
-      <NotesExportMenu editor={boundEditor as never} title="Quote" label="Export" />
+      <NotesExportMenu editor={boundEditor as never} title="Quote" tags={[]} label="Export" />
     </TooltipProvider>,
   );
 }
@@ -58,17 +58,17 @@ describe("NotesExportMenu", () => {
     renderMenu();
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Print" }));
-    expect(print).toHaveBeenCalledWith(editor);
+    expect(print).toHaveBeenCalledWith(editor, { title: "Quote", pageMargin: "0.75in" });
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: /Download Markdown/ }));
-    expect(downloadMarkdown).toHaveBeenCalled();
+    expect(downloadMarkdown).toHaveBeenCalledWith(editor, "Quote", []);
   });
 
   it("is disabled until the editor is bound", () => {
     boundEditor = null;
     render(
       <TooltipProvider>
-        <NotesExportMenu editor={boundEditor as never} title="Quote" label="Export" />
+        <NotesExportMenu editor={boundEditor as never} title="Quote" tags={[]} label="Export" />
       </TooltipProvider>,
     );
     expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(

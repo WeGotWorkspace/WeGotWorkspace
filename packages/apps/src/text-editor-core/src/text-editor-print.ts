@@ -24,6 +24,17 @@ function findPrintSurface(editor: Editor): HTMLElement | null {
   return editorRoot.querySelector<HTMLElement>(".text-editor-sheet__surface");
 }
 
+/** Set the `@page` margin directly, for a host whose editor carries no sheet padding. */
+function syncPrintPageMarginValue(value: string): () => void {
+  const root = document.documentElement;
+  const previous = root.style.getPropertyValue(PRINT_PAGE_MARGIN_VAR);
+  root.style.setProperty(PRINT_PAGE_MARGIN_VAR, value);
+  return () => {
+    if (previous) root.style.setProperty(PRINT_PAGE_MARGIN_VAR, previous);
+    else root.style.removeProperty(PRINT_PAGE_MARGIN_VAR);
+  };
+}
+
 /** Mirror `--text-editor-sheet-padding` onto `html` for `@page` margin scope. */
 function syncPrintPageMarginToken(editorRoot: Element | null): () => void {
   const root = document.documentElement;
@@ -109,7 +120,10 @@ function printAfterLayout(cancelled: () => boolean): void {
  * Uses print-only CSS on `body` (see `text-editor.css`) — no iframe. Waits for Drive
  * images that are still loading, so no page prints without them.
  */
-export function printTextEditorSheet(editor: Editor | null) {
+export function printTextEditorSheet(
+  editor: Editor | null,
+  options?: { title?: string; pageMargin?: string },
+) {
   if (!editor) return;
 
   const surface = findPrintSurface(editor);
@@ -127,8 +141,21 @@ export function printTextEditorSheet(editor: Editor | null) {
   surface.classList.add(PRINT_SURFACE_CLASS);
   editorRoot?.classList.add(TEXT_EDITOR_PRINT_FORMATTED_CLASS);
 
+  // A title kept outside the editor (a note's) prints as the first line of the sheet.
+  const titleText = options?.title?.trim();
+  let titleEl: HTMLElement | null = null;
+  if (titleText) {
+    titleEl = document.createElement("h1");
+    titleEl.className = "text-editor-print-title";
+    titleEl.textContent = titleText;
+    titleEl.style.cssText = "font-size:2em;font-weight:700;line-height:1.2;margin:0 0 0.6em;";
+    surface.prepend(titleEl);
+  }
+
   const restores = [
-    syncPrintPageMarginToken(editorRoot),
+    options?.pageMargin
+      ? syncPrintPageMarginValue(options.pageMargin)
+      : syncPrintPageMarginToken(editorRoot),
     syncPrintProseFontToken(editorRoot),
     printInLightTheme(root),
   ];
@@ -138,6 +165,7 @@ export function printTextEditorSheet(editor: Editor | null) {
     if (cleanedUp) return;
     cleanedUp = true;
     for (const restore of restores) restore();
+    titleEl?.remove();
     root.classList.remove(PRINT_BODY_CLASS);
     body.classList.remove(PRINT_BODY_CLASS);
     surface.classList.remove(PRINT_SURFACE_CLASS);
