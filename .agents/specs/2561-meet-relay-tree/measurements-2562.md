@@ -94,8 +94,8 @@ Tree off at 10 people had direct p50 / p95 of 100 / 326 ms and 86 / 213 ms.
 
 - The 10-person numbers are bound by the host. One Mac runs all ten browsers and their encoders, and freezes show up even in good runs. A start-time load gate does not help once the call is running. In a real call each person has their own computer.
 - Run 1: the tree-on call started straight after the tree-off call, while the machine was still overloaded. Relays spent 1232 ms/s encoding.
-- ### Repeat A relays fell behind, children stalled for more than 1 s and fell back to direct, and the plan shrank to one relay. That is the safety valve working. The call ended close to tree off (direct p95 205 ms against 213–326 ms with the tree off), so it was no worse than having no tree.
-- Tree off at 10 people has a worse p95 (326 and 213 ms) than every tree-on run except repeat A.
+- Repeat A: relays fell behind, children stalled for more than 1 s and fell back to direct, and the plan shrank to one relay. That is the safety valve working. The call ended close to tree off (direct p95 205 ms against 213–326 ms with the tree off), so it was no worse than having no tree.
+- Tree off at 10 people has a worse p95 than the tree-on call measured right after it (326 vs 238 ms relayed in run 1, 213 vs 67 ms relayed in the repeat).
 - **The 6-person numbers are the clean signal:** relayed p95 48 ms, direct p95 31–45 ms, no freezes.
 - The real check for 10 or more people is #2466, a call on real devices. Whether the switch turns on by default is decided in #2565.
 
