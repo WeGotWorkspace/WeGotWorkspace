@@ -32,7 +32,9 @@ const scope = self as unknown as WorkerScope;
 /** Carrier picture: tiny, so its own encode costs almost nothing. */
 const CARRIER_W = 64;
 const CARRIER_H = 36;
-const STATS_MS = 1000;
+/** Watchdog tick; every fourth one also posts stats. */
+const CHECK_MS = 250;
+const STATS_EVERY = 4;
 
 const inTransformers = new Map<string, Transformer>();
 const outTransformers = new Map<string, Transformer>();
@@ -166,6 +168,9 @@ scope.onmessage = (event) => {
     case "dropKid":
       core.dropKid(String(message.kid));
       break;
+    case "camera":
+      core.cameraOn(String(message.kid));
+      break;
     case "pli":
       core.pli(String(message.kid));
       break;
@@ -180,4 +185,9 @@ scope.onmessage = (event) => {
   }
 };
 
-setInterval(() => scope.postMessage({ type: "stats", ...core.stats(), seen }), STATS_MS);
+let checks = 0;
+setInterval(() => {
+  core.check();
+  checks += 1;
+  if (checks % STATS_EVERY === 0) scope.postMessage({ type: "stats", ...core.stats(), seen });
+}, CHECK_MS);

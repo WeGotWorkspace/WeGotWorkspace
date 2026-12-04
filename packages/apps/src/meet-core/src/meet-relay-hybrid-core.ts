@@ -18,7 +18,11 @@
  * - `resync`: the child lost a frame; own frames are dropped until the
  *   sender's next keyframe.
  * - `leaving`: back to re-encoding; the slot's own encoder is asked for a
- *   keyframe, and forwarded frames go on until it makes one.
+ *   keyframe, and forwarded frames go on until it makes one with the camera
+ *   on the slot again (a keyframe of the carrier would show a grey frame).
+ *
+ * Watchdog: a child in `fwd` or `resync` that got no forwarded frame for a
+ * while is reported `stalled`; the main thread sends it back to re-encoding.
  */
 
 export type HybridFrame = {
@@ -44,6 +48,8 @@ export type HybridIo = {
 export type HybridEvent =
   | { type: "started"; kid: string; seq: number }
   | { type: "left"; kid: string }
+  /** No forwarded frame went to this child for `watchdogMs`. */
+  | { type: "stalled"; kid: string }
   /** The sender's codec differs from the slot's: this child is only re-encoded. */
   | { type: "codec"; kid: string };
 
@@ -66,6 +72,8 @@ export const HYBRID_TUNING = {
   armRetryMs: 1000,
   /** Mode changes kept for the e2e and the measurement, newest last. */
   logSize: 40,
+  /** A forwarded child that got no frame this long is reported stalled. */
+  watchdogMs: 600,
   /** At most one extra carrier frame per sender this often, to drain a backlog. */
   extraTickMs: 8,
 } as const;
@@ -81,6 +89,12 @@ type Kid = {
   askedAt: number;
   /** The main thread's number for the request that armed this child, echoed in `started`. */
   seq: number;
+  /** Last forwarded frame out, or the start of forwarding. */
+  outAt: number;
+  /** The stall was reported; reset when the child forwards again. */
+  stallSent: boolean;
+  /** While leaving: the slot encodes the camera again, so its own keyframe is a real one. */
+  cameraOn: boolean;
   stats: HybridKidStats;
 };
 
@@ -147,6 +161,9 @@ export class HybridCore {
         lagSince: null,
         askedAt: Number.NEGATIVE_INFINITY,
         seq,
+        outAt: now,
+        stallSent: false,
+        cameraOn: false,
         stats: {
           forwarded: 0,
           dropped: 0,
@@ -171,7 +188,27 @@ export class HybridCore {
       this.setMode(state, "pass", now, kid);
     } else if (!fw && (state.mode === "fwd" || state.mode === "resync")) {
       this.setMode(state, "leaving", now, kid);
+      state.cameraOn = false;
       this.io.ownKey(kid);
+    }
+  }
+
+  /** The slot towards a leaving `kid` encodes the camera again. */
+  cameraOn(kid: string): void {
+    const state = this.kids.get(kid);
+    if (state?.mode !== "leaving" || state.cameraOn) return;
+    state.cameraOn = true;
+    this.io.ownKey(kid);
+  }
+
+  /** Watchdog, run every few hundred ms: report forwarded children that got no frame. */
+  check(): void {
+    const now = this.io.now();
+    for (const [kid, state] of this.kids) {
+      if (state.mode !== "fwd" && state.mode !== "resync") continue;
+      if (state.stallSent || now - state.outAt < HYBRID_TUNING.watchdogMs) continue;
+      state.stallSent = true;
+      this.io.post({ type: "stalled", kid });
     }
   }
 
@@ -245,7 +282,8 @@ export class HybridCore {
       return null;
     }
     if (state.mode === "leaving") {
-      if (own.type === "key" || now - state.modeAt > HYBRID_TUNING.leaveTimeoutMs) {
+      const ownKey = own.type === "key" && state.cameraOn;
+      if (ownKey || now - state.modeAt > HYBRID_TUNING.leaveTimeoutMs) {
         this.setMode(state, "pass", now, kid);
         state.queue.length = 0;
         this.io.post({ type: "left", kid });
@@ -267,6 +305,7 @@ export class HybridCore {
     }
     own.data = item.data.slice(0);
     state.stats.forwarded += 1;
+    state.outAt = now;
     if (state.stats.firstMs === null) state.stats.firstMs = Math.round(now - state.modeAt);
     if (state.queue.length > 0) this.extraTick(state.src, now);
     this.noteLag(state);
@@ -294,6 +333,10 @@ export class HybridCore {
     if (mode !== "leaving" && mode !== "fwd") state.queue.length = 0;
     // `firstMs` counts from asking to forward, not from the keyframe that started it.
     if (mode !== "fwd" || state.mode === "resync") state.modeAt = now;
+    if (mode === "fwd" && state.mode === "arming") {
+      state.outAt = now;
+      state.stallSent = false;
+    }
     state.mode = mode;
     state.lagSince = null;
   }

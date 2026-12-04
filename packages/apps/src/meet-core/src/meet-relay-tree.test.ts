@@ -3,6 +3,7 @@ import { addRelaySlot, relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import type { MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
 import { HYBRID_CARRIER_ENCODING, MeetRelayHybrid } from "@/meet-core/src/meet-relay-hybrid";
+import { HYBRID_GATE_TUNING } from "@/meet-core/src/meet-relay-hybrid-gate";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
 import { type HintEncoding, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
@@ -681,7 +682,15 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
     // As the call does when the camera receiver and the slot are created.
     h.hybrid.attachReceiver(source);
     h.hybrid.attachSender(c2 as unknown as RTCRtpSender);
-    return { h, fake, source, c1: fake.links.get("c1")?.slot.sender, c2 };
+    // The link to each child: room for the forwarded stream unless a test says otherwise.
+    const link = { bps: 3_000_000 as number | null };
+    fake.host.stats.outgoingBitrate = async () => link.bps;
+    /** The link kept its room long enough: the gate lets the child be forwarded. */
+    const linkConfirmed = async () => {
+      fake.advance(HYBRID_GATE_TUNING.confirmMs);
+      await fake.tick();
+    };
+    return { h, fake, source, link, linkConfirmed, c1: fake.links.get("c1")?.slot.sender, c2 };
   }
 
   it("announces that it can forward, with its measured upload", async () => {
@@ -691,7 +700,7 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
   });
 
   it("re-encodes a forwarded child until the sender's keyframe, then sends the carrier", async () => {
-    const { h, fake, source, c1, c2 } = await relayWithHybrid();
+    const { h, fake, source, c1, c2, linkConfirmed } = await relayWithHybrid();
     await fake.frame("s", {
       t: "relay-plan",
       kids: { c1: SHOWN, c2: BIG },
@@ -699,6 +708,11 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
       fw: ["c2"],
     });
     await vi.waitFor(() => expect(c2?.setParameters).toHaveBeenCalled());
+    // First the link probes up: re-encoded, with a raised ceiling, and the worker not told yet.
+    expect(fake.tree.state().hybrid.c2).toBe("re-encode");
+    expect(c2?.params().encodings[0]?.maxBitrate).toBe(HYBRID_GATE_TUNING.probeBps);
+    expect(h.posted.some((m) => m.type === "kid" && m.fw === true)).toBe(false);
+    await linkConfirmed();
     // Waiting for the keyframe: still the re-encoded camera, sized for the child.
     expect(c2?.track).toBe(source.track);
     expect(h.posted).toContainEqual(
@@ -723,13 +737,15 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
   });
 
   it("goes back to the re-encoded camera when the tile shrinks", async () => {
-    const { h, fake, source, c2 } = await relayWithHybrid();
+    const { h, fake, source, c2, linkConfirmed } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
     h.started("c2");
     await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
     await fake.frame("s", { t: "relay-plan", kids: { c2: SHOWN }, up: 1_500_000 });
     await vi.waitFor(() => expect(c2?.track).toBe(source.track));
-    expect(h.posted.at(-1)).toMatchObject({ type: "kid", kid: "c2", src: "s", fw: false });
+    expect(h.posted.at(-2)).toMatchObject({ type: "kid", kid: "c2", src: "s", fw: false });
+    expect(h.posted.at(-1)).toEqual({ type: "camera", kid: "c2" });
     const small = hintEncodingForView(SHOWN, "p360") as HintEncoding;
     await vi.waitFor(() =>
       expect(c2?.params().encodings[0]).toMatchObject({ maxBitrate: small.maxBitrate }),
@@ -737,14 +753,57 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
   });
 
   it("passes a forwarded child's keyframe request on to the sender", async () => {
-    const { h, fake, c2 } = await relayWithHybrid();
+    const { h, fake, c2, linkConfirmed } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
     h.started("c2");
     await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
     await fake.tree.forward.checkKeyRequests();
     h.keyCounts.set(c2 as unknown as RTCRtpSender, 1);
     await fake.tree.forward.checkKeyRequests();
     expect(h.posted.filter((m) => m.type === "pli")).toEqual([{ type: "pli", kid: "c2" }]);
+  });
+
+  it("does not forward while the link cannot carry the stream", async () => {
+    const { h, fake, link, linkConfirmed, c2, source } = await relayWithHybrid();
+    link.bps = MEET_RELAY_TUNING.upliftBps;
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
+    await linkConfirmed();
+    expect(fake.tree.state().hybrid.c2).toBe("re-encode");
+    expect(c2?.track).toBe(source.track);
+    expect(h.posted.some((m) => m.type === "kid" && m.fw === true)).toBe(false);
+  });
+
+  it("hands a forwarded child back to re-encoding when its link drops", async () => {
+    const { h, fake, link, linkConfirmed, c2, source } = await relayWithHybrid();
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
+    h.started("c2");
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+    link.bps = 800_000;
+    await fake.tick();
+    fake.advance(HYBRID_GATE_TUNING.dropMs);
+    await fake.tick();
+    await vi.waitFor(() => expect(c2?.track).toBe(source.track));
+    expect(h.posted).toContainEqual(expect.objectContaining({ type: "kid", kid: "c2", fw: false }));
+    // The slot encodes the camera again: the worker may switch at its own keyframe.
+    expect(h.posted.at(-1)).toEqual({ type: "camera", kid: "c2" });
+  });
+
+  it("re-encodes for a child the watchdog reports, not direct", async () => {
+    const { h, fake, linkConfirmed, c2, source } = await relayWithHybrid();
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
+    h.started("c2");
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+    h.fromWorker({ type: "stalled", kid: "c2" });
+    await vi.waitFor(() => expect(c2?.track).toBe(source.track));
+    expect(fake.tree.state().hybrid.c2).toBe("re-encode");
+    expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+    // And it stays re-encoded for a while, though the link has room.
+    await linkConfirmed();
+    expect(fake.tree.state().hybrid.c2).toBe("re-encode");
   });
 
   it("drops the child and the carrier when the plan ends", async () => {

@@ -168,6 +168,27 @@ describe("MeetRelayHybrid children", () => {
     expect(hybrid.setKid("kid", "speaker", rx, tx, false)).toBe("re-encode");
   });
 
+  it("hands on a watchdog report once, for a child still forwarded", () => {
+    const { hybrid, rx, tx, fromWorker, onChange } = attached();
+    fromWorker({ type: "stalled", kid: "kid" });
+    expect(hybrid.takeStalled("kid")).toBe(false);
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    fromWorker({ type: "stalled", kid: "kid" });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(hybrid.takeStalled("kid")).toBe(true);
+    expect(hybrid.takeStalled("kid")).toBe(false);
+  });
+
+  it("tells the worker once that a leaving child's slot encodes the camera again", () => {
+    const { hybrid, rx, tx, posted } = attached();
+    hybrid.cameraOn("kid");
+    hybrid.setKid("kid", "speaker", rx, tx, true);
+    hybrid.setKid("kid", "speaker", rx, tx, false);
+    hybrid.cameraOn("kid");
+    hybrid.cameraOn("kid");
+    expect(posted.filter((m) => m.type === "camera")).toEqual([{ type: "camera", kid: "kid" }]);
+  });
+
   it("keeps a child with another codec on re-encoding", () => {
     const { hybrid, rx, tx, fromWorker } = attached();
     hybrid.setKid("kid", "speaker", rx, tx, true);

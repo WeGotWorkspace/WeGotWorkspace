@@ -195,10 +195,24 @@ describe("HybridCore switching back to re-encoding", () => {
     expect(ownKeys).toEqual(["kid"]);
     core.onIn("in1", frame(2));
     expect(byteOf(core.onOut("out1", own("delta")))).toBe(2);
+    core.cameraOn("kid");
+    expect(ownKeys).toEqual(["kid", "kid"]);
     const key = own("key");
     expect(core.onOut("out1", key)).toBe(key);
     expect(core.mode("kid")).toBe("pass");
     expect(events.at(-1)).toEqual({ type: "left", kid: "kid" });
+  });
+
+  it("does not switch at a keyframe of the carrier, before the camera is back on the slot", () => {
+    const { core } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    core.onOut("out1", own());
+    core.setKid("kid", "speaker", false);
+    core.onIn("in1", frame(2));
+    // The carrier's own keyframe takes the forwarded frame, as any carrier frame does.
+    expect(byteOf(core.onOut("out1", own("key")))).toBe(2);
+    expect(core.mode("kid")).toBe("leaving");
   });
 
   it("passes own frames after the leave timeout even without an own keyframe", () => {
@@ -234,6 +248,44 @@ describe("HybridCore switching back to re-encoding", () => {
     core.setKid("kid", "other", true);
     expect(core.mode("kid")).toBe("arming");
     expect(core.stats().kids.kid?.forwarded).toBe(0);
+  });
+});
+
+describe("HybridCore watchdog", () => {
+  it("reports a forwarded child that got no frame for a while, once", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    core.onOut("out1", own());
+    advance(HYBRID_TUNING.watchdogMs - 1);
+    core.check();
+    expect(events.filter((e) => e.type === "stalled")).toEqual([]);
+    advance(1);
+    core.check();
+    core.check();
+    expect(events.filter((e) => e.type === "stalled")).toEqual([{ type: "stalled", kid: "kid" }]);
+  });
+
+  it("counts from the last forwarded frame", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    for (let i = 0; i < 5; i += 1) {
+      advance(HYBRID_TUNING.watchdogMs / 2);
+      core.onIn("in1", frame(2));
+      core.onOut("out1", own());
+      core.check();
+    }
+    expect(events.some((e) => e.type === "stalled")).toBe(false);
+  });
+
+  it("leaves re-encoded and arming children alone", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    advance(HYBRID_TUNING.watchdogMs * 3);
+    core.check();
+    expect(core.mode("kid")).toBe("arming");
+    expect(events.some((e) => e.type === "stalled")).toBe(false);
   });
 });
 

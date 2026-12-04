@@ -121,6 +121,10 @@ export class MeetRelayHybrid {
   private readonly codecMismatch = new Set<string>();
   private readonly carriers = new Map<string, TrackGenerator>();
   private readonly keySeen = new Map<string, number>();
+  /** Children the worker's watchdog reported, not yet taken by the relay. */
+  private readonly stalledKids = new Set<string>();
+  /** Children leaving forwarding whose slot does not yet encode the camera again. */
+  private readonly awaitingCamera = new Set<string>();
   private latest: WorkerStats | null = null;
 
   constructor(private readonly deps: MeetRelayHybridDeps) {}
@@ -160,6 +164,8 @@ export class MeetRelayHybrid {
       this.started.delete(kid);
       // PLIs counted while the child was re-encoded are not new once it is forwarded again.
       this.keySeen.delete(kid);
+      if (known?.fw && !fw) this.awaitingCamera.add(kid);
+      if (fw) this.awaitingCamera.delete(kid);
       this.seq += 1;
       this.kids.set(kid, { src, fw, seq: this.seq });
       this.post({ type: "kid", kid, src, fw, seq: this.seq });
@@ -173,7 +179,22 @@ export class MeetRelayHybrid {
     if (!this.kids.delete(kid)) return;
     this.started.delete(kid);
     this.keySeen.delete(kid);
+    this.stalledKids.delete(kid);
+    this.awaitingCamera.delete(kid);
     this.post({ type: "dropKid", kid });
+  }
+
+  /** Whether the watchdog reported `kid` since the last call. */
+  takeStalled(kid: string): boolean {
+    return this.stalledKids.delete(kid);
+  }
+
+  /**
+   * The slot towards `kid` encodes the camera again: a child leaving
+   * forwarding may now switch at the slot's own keyframe.
+   */
+  cameraOn(kid: string): void {
+    if (this.awaitingCamera.delete(kid)) this.post({ type: "camera", kid });
   }
 
   /** The cheap track a forwarding slot encodes for `src`: frames follow forwarded frames. */
@@ -285,6 +306,11 @@ export class MeetRelayHybrid {
         return;
       }
       case "left":
+        return;
+      case "stalled":
+        if (!this.kids.get(message.kid)?.fw) return;
+        this.stalledKids.add(message.kid);
+        this.deps.onChange();
         return;
       case "codec":
         this.codecMismatch.add(message.kid);

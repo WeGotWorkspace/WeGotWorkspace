@@ -3,6 +3,7 @@ import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { meetRelayFrame, type MeetRelayLimitation } from "@/lib/rtc/session/meet-relay-frames";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import { HYBRID_CARRIER_ENCODING, type HybridKidState } from "@/meet-core/src/meet-relay-hybrid";
+import { HYBRID_GATE_TUNING, HybridLinkGate } from "@/meet-core/src/meet-relay-hybrid-gate";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
 import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
@@ -17,7 +18,8 @@ const SOURCE_HEIGHT_FALLBACK = 720;
  * else is dropped while a plan from the current sender stands.
  *
  * Hybrid (#2566): children the plan names in `fw` get the sender's stream
- * unchanged where this tab can forward. Each starts re-encoded and switches
+ * unchanged where this tab can forward. Each starts re-encoded, with a raised
+ * bitrate so its link probes up; once the link carries the stream it switches
  * at the sender's next keyframe, when the slot moves to the carrier.
  */
 export class MeetRelayForward {
@@ -28,6 +30,8 @@ export class MeetRelayForward {
   private fw = new Set<string>();
   /** Where each child stands in hybrid forwarding, as last applied. */
   private readonly modes = new Map<string, HybridKidState>();
+  /** Per child: does its link carry the forwarded stream (#2566)? */
+  private readonly gate = new HybridLinkGate();
   /** Bumped whenever the plan, the source or a child's hold changes; an older apply stops. */
   private generation = 0;
   /** Last applied parameters per child, so a tick does not repeat `setParameters`. */
@@ -91,6 +95,7 @@ export class MeetRelayForward {
       delete this.kids[remoteId];
       this.applied.delete(remoteId);
     }
+    this.gate.drop(remoteId);
     this.fellBackUntil.delete(remoteId);
   }
 
@@ -142,6 +147,7 @@ export class MeetRelayForward {
   private clear(kid: string): void {
     this.applied.delete(kid);
     this.modes.delete(kid);
+    this.gate.drop(kid);
     this.host.hybrid()?.dropKid(kid);
     const pc = this.host.pc(kid);
     const slot = pc ? relaySlotOf(pc) : null;
@@ -201,6 +207,7 @@ export class MeetRelayForward {
     kid: string,
     receiver: RTCRtpReceiver,
     sender: RTCRtpSender,
+    forward: boolean,
   ): { state: HybridKidState; track: MediaStreamTrack | null } {
     const track = receiver.track;
     const hybrid = this.host.hybrid();
@@ -208,7 +215,7 @@ export class MeetRelayForward {
     if (!hybrid || source === null || !hybrid.canForward(kid, receiver, sender)) {
       return { state: "re-encode", track };
     }
-    const state = hybrid.setKid(kid, source, receiver, sender, this.fw.has(kid));
+    const state = hybrid.setKid(kid, source, receiver, sender, forward);
     if (state !== "forwarding") return { state, track };
     const carrier = hybrid.carrier(source);
     if (carrier) return { state, track: carrier };
@@ -240,7 +247,9 @@ export class MeetRelayForward {
       this.clear(kid);
       return;
     }
-    const { state, track } = this.hybridTrack(kid, receiver, slot.sender);
+    const { forward, probe } = await this.gateKid(kid, pc, receiver, slot.sender);
+    if (generation !== this.generation) return;
+    const { state, track } = this.hybridTrack(kid, receiver, slot.sender, forward);
     this.modes.set(kid, state);
     if (!track) return;
     if (slot.sender.track !== track) {
@@ -250,6 +259,8 @@ export class MeetRelayForward {
         return;
       }
     }
+    // A child leaving forwarding switches at the slot's next own keyframe of the camera.
+    if (track === receiver.track) this.host.hybrid()?.cameraOn(kid);
     const limits = this.host.limits();
     const remotePeers = this.host.peerIds().length;
     const ceiling = effectiveSendProfile({
@@ -260,7 +271,7 @@ export class MeetRelayForward {
     });
     const encoding = hintEncodingForView(view, ceiling);
     const forwarding = state === "forwarding";
-    const sig = forwarding ? "forward" : `${sourceHeight}|${JSON.stringify(encoding)}`;
+    const sig = forwarding ? "forward" : `${sourceHeight}|${probe}|${JSON.stringify(encoding)}`;
     if (this.applied.get(kid) === sig) return;
     const params = slot.sender.getParameters();
     if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
@@ -275,7 +286,10 @@ export class MeetRelayForward {
       target.active = false;
     } else {
       target.active = true;
-      target.maxBitrate = encoding.maxBitrate;
+      // Waiting to forward: a higher ceiling makes the link probe for the stream's room.
+      target.maxBitrate = probe
+        ? Math.max(encoding.maxBitrate, HYBRID_GATE_TUNING.probeBps)
+        : encoding.maxBitrate;
       target.maxFramerate = encoding.maxFramerate;
       target.scaleResolutionDownBy = Math.max(1, sourceHeight / encoding.height);
     }
@@ -285,6 +299,30 @@ export class MeetRelayForward {
     } catch {
       // Applied again on the next tick.
     }
+  }
+
+  /**
+   * Whether `kid` is forwarded now, or re-encoded while its link probes up.
+   * Only a child the plan wants forwarded costs a `getStats` call.
+   */
+  private async gateKid(
+    kid: string,
+    pc: RTCPeerConnection,
+    receiver: RTCRtpReceiver,
+    sender: RTCRtpSender,
+  ): Promise<{ forward: boolean; probe: boolean }> {
+    const hybrid = this.host.hybrid();
+    const want = Boolean(this.fw.has(kid) && hybrid?.canForward(kid, receiver, sender));
+    if (hybrid?.takeStalled(kid)) this.gate.stalled(kid, this.host.clock.now());
+    let linkBps: number | null = null;
+    if (want) {
+      try {
+        linkBps = await this.host.stats.outgoingBitrate(pc);
+      } catch {
+        linkBps = null;
+      }
+    }
+    return this.gate.decide(kid, want, linkBps, this.host.clock.now());
   }
 
   /** The current source still sends to `kid`, and `kid` is not held direct. */
