@@ -203,6 +203,8 @@ export const WithTypography: Story = {
     const article = canvasElement.querySelector(".note-detail-view") as HTMLElement;
     await expect(article).toHaveAttribute("data-body-font", "we-got-serif");
     await expect(article).toHaveAttribute("data-body-leading", "relaxed");
+    const title = within(canvasElement).getByRole("textbox", { name: "Title" });
+    await expect(getComputedStyle(title).fontFamily).toContain("We Got Serif");
     await expect(
       getComputedStyle(article).getPropertyValue("--text-editor-prose-line-height").trim(),
     ).toBe("1.8");
