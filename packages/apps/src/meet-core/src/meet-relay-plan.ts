@@ -203,9 +203,10 @@ function rebalance(
 
 /**
  * Hybrid (#2566): per relay that can forward and has a measured upload,
- * children with a large tile get the sender's stream unchanged (it costs the uplift bitrate) while the
- * relay's upload covers it. Children forwarded last time go first, so they are
- * the ones kept when room is short. The rest are re-encoded.
+ * children with a large tile get the sender's stream unchanged (it costs the
+ * uplift bitrate) while the relay's upload covers it. Children forwarded last
+ * time go first and keep their place up to the full upload; a new one needs
+ * the start margin free. The rest are re-encoded.
  */
 function forwardedChildren(
   relays: ReadonlyMap<string, string[]>,
