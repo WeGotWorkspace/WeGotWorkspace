@@ -49,9 +49,9 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
       ]),
     );
     const largest: MeetRelayFrame[] = [
-      { t: "relay-cap", ok: false },
+      { t: "relay-cap", ok: false, fw: false, up: 1_000_000_000 },
       { t: "relay-slot", mid: "m".repeat(16) },
-      { t: "relay-plan", kids, up: 10_000_000 },
+      { t: "relay-plan", kids, up: 10_000_000, fw: Object.keys(kids) },
       { t: "relay-via", relay: longId },
       { t: "relay-ok", relay: longId },
       { t: "relay-direct", why: "start", sender: longId },
@@ -69,8 +69,8 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
   it("drops a frame over its raw byte limit before parsing", () => {
     const padded = wire({ t: "relay-ok", relay: "bob", pad: "x".repeat(140) });
     expect(parseMeetRelayFrame(padded)).toBeNull();
-    const multiByte = wire({ t: "relay-cap", ok: true, pad: "é".repeat(20) });
-    expect(multiByte.length).toBeLessThanOrEqual(64);
+    const multiByte = wire({ t: "relay-cap", ok: true, pad: "é".repeat(30) });
+    expect(multiByte.length).toBeLessThanOrEqual(96);
     expect(parseMeetRelayFrame(multiByte)).toBeNull();
   });
 
@@ -209,5 +209,50 @@ describe("relay frames never reach chat", () => {
         ),
       ).toBeNull();
     }
+  });
+
+  it("reads hybrid fields: forward capability and upload on relay-cap (#2566)", () => {
+    expect(
+      parseMeetRelayFrame(wire({ t: "relay-cap", ok: true, fw: true, up: 8_000_000 })),
+    ).toEqual({
+      t: "relay-cap",
+      ok: true,
+      fw: true,
+      up: 8_000_000,
+    });
+    for (const bad of [
+      { t: "relay-cap", ok: true, fw: "yes" },
+      { t: "relay-cap", ok: true, up: -1 },
+      { t: "relay-cap", ok: true, up: 1.5 },
+      { t: "relay-cap", ok: true, up: 1_000_000_001 },
+    ]) {
+      expect(parseMeetRelayFrame(wire(bad))).toBeNull();
+    }
+  });
+
+  it("keeps only forwarded children that are valid children of the plan (#2566)", () => {
+    const parsed = parseMeetRelayFrame(
+      wire({
+        t: "relay-plan",
+        kids: { carol: SHOWN, dave: { on: true, w: 0, h: 1, dpr: 1 } },
+        up: 1_500_000,
+        fw: ["carol", "dave", "erin", "carol"],
+      }),
+    );
+    expect(parsed).toEqual({
+      t: "relay-plan",
+      kids: { carol: SHOWN },
+      up: 1_500_000,
+      fw: ["carol"],
+    });
+    for (const fw of ["carol", ["bad id"], Array.from({ length: 7 }, (_, i) => `k${i}`)]) {
+      expect(parseMeetRelayFrame(wire({ t: "relay-plan", kids: {}, up: 1, fw }))).toBeNull();
+    }
+    // An older sender's plan has no fw: every child is re-encoded.
+    expect(parseMeetRelayFrame(wire({ t: "relay-plan", kids: {}, up: 1 }))).toEqual({
+      t: "relay-plan",
+      kids: {},
+      up: 1,
+    });
   });
 });

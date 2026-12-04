@@ -6,6 +6,7 @@ import {
   type RelayPlan,
   type RelayPlanInput,
   type RelayViewer,
+  viewWantsForward,
 } from "@/meet-core/src/meet-relay-plan";
 
 const SHOWN = { on: true, w: 320, h: 180, dpr: 1, feat: false } as const;
@@ -185,6 +186,7 @@ describe("planRelayTree children", () => {
       ]),
       direct: [],
       drops: [],
+      forwarded: new Set(),
     };
     const plan = planRelayTree(input({ previous }));
     expect(relays(plan)).toEqual({ v4: ["v1", "v2"], v5: ["v3"] });
@@ -198,6 +200,7 @@ describe("planRelayTree children", () => {
       ]),
       direct: [],
       drops: [],
+      forwarded: new Set(),
     };
     const plan = planRelayTree(input({ previous, viewers: [...input().viewers, viewer("v6")] }));
     expect(relays(plan)).toEqual({ v1: ["v3", "v4"], v2: ["v5", "v6"] });
@@ -237,6 +240,7 @@ describe("planRelayTree health", () => {
     ]),
     direct: [],
     drops: [],
+    forwarded: new Set(),
   };
 
   it("drops a relay that is bad for more than 5 s and moves its children", () => {
@@ -251,7 +255,12 @@ describe("planRelayTree health", () => {
   });
 
   it("sends a dropped relay's children direct when no other relay is left", () => {
-    const only: RelayPlan = { relays: new Map([["v1", ["v2", "v3"]]]), direct: [], drops: [] };
+    const only: RelayPlan = {
+      relays: new Map([["v1", ["v2", "v3"]]]),
+      direct: [],
+      drops: [],
+      forwarded: new Set(),
+    };
     const health = new Map([["v1", { lim: "cpu" as const, enc: 2, badSince: 94_999 }]]);
     const plan = planRelayTree(input({ previous: only, health }));
     expect(plan.drops).toEqual(["v1"]);
@@ -277,5 +286,111 @@ describe("planRelayTree health", () => {
     expect(relayHealthBad({ lim: "none", enc: 3 }, 2)).toBe(true);
     expect(relayHealthBad({ lim: "bandwidth", enc: 2 }, 2)).toBe(false);
     expect(relayHealthBad({ lim: "none", enc: 0 }, 2)).toBe(false);
+  });
+});
+
+const LARGE = { on: true, w: 1280, h: 720, dpr: 1, feat: true } as const;
+
+describe("planRelayTree hybrid (#2566)", () => {
+  function hybridViewers(
+    over: Record<string, Partial<RelayViewer>> = {},
+    upBps: number | null = 10_000_000,
+  ): RelayViewer[] {
+    return ["v1", "v2", "v3", "v4", "v5", "v6"].map((id) =>
+      viewer(id, { view: LARGE, forward: true, upBps, ...over[id] }),
+    );
+  }
+
+  it("picks the relays with the most measured upload", () => {
+    const viewers = hybridViewers({
+      v1: { upBps: 2_000_000 },
+      v2: { upBps: 2_000_000 },
+      v5: { upBps: 20_000_000 },
+      v6: { upBps: 12_000_000 },
+    });
+    const plan = planRelayTree(input({ viewers }));
+    expect([...plan.relays.keys()].sort()).toEqual(["v5", "v6"]);
+  });
+
+  it("forwards large tiles while the relay's upload covers the uplift stream per child", () => {
+    const plan = planRelayTree(input({ viewers: hybridViewers() }));
+    const children = [...plan.relays.values()].flat();
+    expect(children).toHaveLength(4);
+    expect([...plan.forwarded].sort()).toEqual([...children].sort());
+  });
+
+  it("re-encodes the children that do not fit the relay's upload", () => {
+    // Two children re-encoded cost 500 kbps; each forward adds 1.25 Mbps over that.
+    const up = 2 * 250_000 + MEET_RELAY_TUNING.forwardBps - 250_000;
+    const plan = planRelayTree(input({ viewers: hybridViewers({}, up) }));
+    expect(plan.relays.size).toBe(2);
+    for (const kids of plan.relays.values()) {
+      expect(kids).toHaveLength(2);
+      expect(kids.filter((kid) => plan.forwarded.has(kid))).toHaveLength(1);
+    }
+  });
+
+  it("re-encodes small tiles", () => {
+    const viewers = hybridViewers({ v3: { view: SHOWN }, v4: { view: SHOWN } });
+    const plan = planRelayTree(input({ viewers }));
+    expect(plan.forwarded.has("v3")).toBe(false);
+    expect(plan.forwarded.has("v4")).toBe(false);
+    expect(plan.forwarded.size).toBe(2);
+  });
+
+  it("never forwards through a relay that cannot, or has no measurement yet", () => {
+    const none = planRelayTree(input({ viewers: hybridViewers({ v1: { forward: false } }) }));
+    expect(none.relays.get("v1")?.some((kid) => none.forwarded.has(kid))).toBe(false);
+    const unmeasured = planRelayTree(input({ viewers: hybridViewers({}, null) }));
+    expect(unmeasured.relays.size).toBe(2);
+    expect(unmeasured.forwarded.size).toBe(0);
+  });
+
+  it("keeps children forwarded last time ahead of new ones", () => {
+    // Room for one forward per relay: two re-encodes plus one forward.
+    const up = 2 * 250_000 + MEET_RELAY_TUNING.forwardBps - 250_000;
+    const viewers = hybridViewers({}, up);
+    const first = planRelayTree(input({ viewers }));
+    const [ahead, behind] = first.relays.get("v1") ?? [];
+    expect(first.forwarded.has(ahead as string)).toBe(true);
+    // Last time the second child on v1 was the forwarded one: it keeps that.
+    const forwarded = new Set([...first.forwarded].filter((kid) => kid !== ahead));
+    forwarded.add(behind as string);
+    const next = planRelayTree(input({ viewers, previous: { ...first, forwarded } }));
+    expect(next.forwarded.has(behind as string)).toBe(true);
+    expect(next.forwarded.has(ahead as string)).toBe(false);
+  });
+
+  it("gives children back to re-encoding when a relay's upload drops", () => {
+    const first = planRelayTree(input({ viewers: hybridViewers() }));
+    expect(first.forwarded.size).toBe(4);
+    const viewers = hybridViewers({ v1: { upBps: 1_000_000 } });
+    const next = planRelayTree(input({ viewers, previous: first }));
+    expect(next.relays.get("v1")?.some((kid) => next.forwarded.has(kid))).toBe(false);
+    expect(next.relays.get("v2")?.every((kid) => next.forwarded.has(kid))).toBe(true);
+  });
+
+  it("moves children to another relay when a relay's upload no longer covers re-encoding", () => {
+    const first = planRelayTree(input({ viewers: hybridViewers() }));
+    const onV1 = first.relays.get("v1") ?? [];
+    expect(onV1).toHaveLength(2);
+    const viewers = hybridViewers({ v1: { upBps: 250_000 } });
+    const next = planRelayTree(input({ viewers, previous: first }));
+    expect(next.relays.get("v1")).toHaveLength(1);
+    expect(next.relays.get("v2")).toHaveLength(3);
+  });
+
+  it("forwards nothing without a tree", () => {
+    const plan = planRelayTree(input({ viewers: hybridViewers(), cameraOn: false }));
+    expect(plan.forwarded.size).toBe(0);
+  });
+});
+
+describe("viewWantsForward", () => {
+  it("asks for the sender's stream from the 540p rung up", () => {
+    expect(viewWantsForward(LARGE)).toBe(true);
+    expect(viewWantsForward({ on: true, w: 960, h: 540, dpr: 1, feat: false })).toBe(true);
+    expect(viewWantsForward(SHOWN)).toBe(false);
+    expect(viewWantsForward({ on: false })).toBe(false);
   });
 });

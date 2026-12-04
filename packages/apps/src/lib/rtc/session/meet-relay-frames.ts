@@ -12,9 +12,9 @@ import { parseMeetDcViewBody, type MeetDcView } from "@/lib/rtc/session/meet-dat
 export const MEET_RELAY_MAX_KIDS = 6;
 
 export const MEET_RELAY_FRAME_LIMITS = {
-  "relay-cap": 64,
+  "relay-cap": 96,
   "relay-slot": 64,
-  "relay-plan": 1024,
+  "relay-plan": 1536,
   "relay-via": 128,
   "relay-ok": 128,
   "relay-direct": 128,
@@ -28,9 +28,15 @@ export type MeetRelayDirectWhy = "stall" | "link" | "start";
 export type MeetRelayLimitation = "none" | "cpu" | "bandwidth" | "other";
 
 export type MeetRelayFrame =
-  | { t: "relay-cap"; ok: boolean }
+  /**
+   * `fw`: this browser can pass a sender's stream on unchanged (#2566).
+   * `up`: its measured upload in bps, once it has one. Both optional: older
+   * clients send neither and only re-encode.
+   */
+  | { t: "relay-cap"; ok: boolean; fw?: boolean; up?: number }
   | { t: "relay-slot"; mid: string }
-  | { t: "relay-plan"; kids: Record<string, MeetDcView>; up: number }
+  /** `fw`: the children (all in `kids`) that get the sender's stream unchanged (#2566). */
+  | { t: "relay-plan"; kids: Record<string, MeetDcView>; up: number; fw?: string[] }
   | { t: "relay-via"; relay: string | null }
   /** A child receives `relay`'s frames for this sender. */
   | { t: "relay-ok"; relay: string }
@@ -40,6 +46,9 @@ export type MeetRelayFrame =
 
 /** Highest `enc` a health report may carry: one slot per link, with room to spare. */
 const MEET_RELAY_HEALTH_ENC_MAX = 64;
+
+/** Highest upload a `relay-cap` may report, in bits per second. */
+const MEET_RELAY_CAP_UP_MAX = 1_000_000_000;
 
 /** Uplift a plan may announce, in bits per second. */
 const MEET_RELAY_UP_MIN = 1;
@@ -105,13 +114,38 @@ function parseKids(value: unknown, selfId: string | undefined): Record<string, M
   return kids;
 }
 
+/**
+ * Forwarded children: peer ids, at most F, no repeats. An id that is not a
+ * valid child in `kids` (dropped there, or never named) is left out.
+ */
+function parseForwarded(value: unknown, kids: Record<string, MeetDcView>): string[] | null {
+  if (!Array.isArray(value) || value.length > MEET_RELAY_MAX_KIDS) return null;
+  const ids: string[] = [];
+  for (const id of value) {
+    if (!isPeerId(id)) return null;
+    if (Object.hasOwn(kids, id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
 function parseBody(
   record: Record<string, unknown>,
   selfId: string | undefined,
 ): MeetRelayFrame | null {
   switch (record.t) {
-    case "relay-cap":
-      return typeof record.ok === "boolean" ? { t: "relay-cap", ok: record.ok } : null;
+    case "relay-cap": {
+      if (typeof record.ok !== "boolean") return null;
+      const cap: Extract<MeetRelayFrame, { t: "relay-cap" }> = { t: "relay-cap", ok: record.ok };
+      if (record.fw !== undefined) {
+        if (typeof record.fw !== "boolean") return null;
+        cap.fw = record.fw;
+      }
+      if (record.up !== undefined) {
+        if (!isInteger(record.up, 0, MEET_RELAY_CAP_UP_MAX)) return null;
+        cap.up = record.up;
+      }
+      return cap;
+    }
     case "relay-slot":
       return typeof record.mid === "string" && MID.test(record.mid)
         ? { t: "relay-slot", mid: record.mid }
@@ -119,7 +153,18 @@ function parseBody(
     case "relay-plan": {
       if (!isInteger(record.up, MEET_RELAY_UP_MIN, MEET_RELAY_UP_MAX)) return null;
       const kids = parseKids(record.kids, selfId);
-      return kids ? { t: "relay-plan", kids, up: record.up } : null;
+      if (!kids) return null;
+      const plan: Extract<MeetRelayFrame, { t: "relay-plan" }> = {
+        t: "relay-plan",
+        kids,
+        up: record.up,
+      };
+      if (record.fw !== undefined) {
+        const fw = parseForwarded(record.fw, kids);
+        if (!fw) return null;
+        plan.fw = fw;
+      }
+      return plan;
     }
     case "relay-via":
       if (record.relay === null) return { t: "relay-via", relay: null };
