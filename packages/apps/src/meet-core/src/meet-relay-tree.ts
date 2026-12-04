@@ -26,7 +26,7 @@ type Cap = { ok: boolean; pc: RTCPeerConnection };
 
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
- * admin switch (or the development override) is on. It runs three roles at
+ * admin switch is on. It runs three roles at
  * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
  * and child (`MeetRelayChild`). Audio is never touched.
  */
