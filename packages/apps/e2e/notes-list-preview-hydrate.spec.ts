@@ -54,8 +54,6 @@ test.describe("Notes list preview (live app)", () => {
       p.locator(".list-item__button").filter({ hasText: `E2E ${token}` });
     await expect(rowIn(other).locator(".list-item__body")).toContainText(token);
 
-    // List dates have one-second resolution: clear later than the note was made.
-    await page.waitForTimeout(2500);
     await page.locator(NOTE_EDITOR).click();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Delete");
