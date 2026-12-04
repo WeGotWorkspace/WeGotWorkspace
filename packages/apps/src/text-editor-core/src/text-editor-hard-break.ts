@@ -11,7 +11,8 @@ type BreakState = { write: (text: string) => void; inTable?: boolean };
  * (or a run of them) lost its height on the next load and the lines below moved up. A break
  * with text after it is `\` + newline. A break at the very end of a block, which `\` cannot
  * express (it reads back as a literal backslash), is `<br>` where the editor reads inline HTML
- * (`html`) and is dropped where it does not; the same goes for a break inside a table cell.
+ * (`html`) and is dropped where it does not. A break inside a table cell is `<br>` with `html`, and
+ * without it a space (or nothing at the end of the cell), so the row stays on one line.
  */
 export function createHardBreak(options: { html: boolean }) {
   return HardBreak.extend({
