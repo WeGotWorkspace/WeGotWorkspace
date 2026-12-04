@@ -5,12 +5,13 @@
 // the wall clock drawn as a barcode over its top-left quarter on every frame
 // (32 bits of `Date.now()` and an 8-bit checksum, 8 × 5 cells). The rest of
 // the picture keeps the usual encoder load.
-// A viewer decodes the barcode on each frame its tile presents
+// A viewer decodes the barcode on every third frame its tile presents
 // (`requestVideoFrameCallback`), so one sample is the time from drawing to
 // display. The speaker's microphone is a tone that sounds for 80 ms at every
-// whole second; a viewer marks when it arrives in the speaker's audio track.
-// Audio time is taken where Web Audio sees it, without the sound card's own
-// output delay. Lip sync is a viewer's video delay minus its audio delay.
+// whole second; a viewer reads the speaker's audio track every 10 ms and marks
+// each beep. Audio time is taken where Web Audio sees it, without the sound
+// card's own output delay. Lip sync is a viewer's video delay minus its audio
+// delay: below zero, video arrives before audio.
 import type { BrowserContext, Page } from "@playwright/test";
 
 const COLS = 8;
@@ -115,24 +116,35 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
         if (sum !== bytes[4]) return null;
         return ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
       };
-      // Video: one sample per presented frame. A tile re-render swaps the element, so re-arm.
+      // Video: a sample on every third presented frame (a readback per frame in ten tabs
+      // would load the machine being measured). A tile re-render swaps the element, so
+      // re-arm; an older chain stops when a newer one starts.
       let armed: HTMLVideoElement | null = null;
       let lastCallback = 0;
+      let chain = 0;
+      let frame = 0;
       const arm = () => {
         const video = tileVideo();
         if (!video || probe.stop) return;
         armed = video;
-        video.requestVideoFrameCallback((_now, meta) => {
-          lastCallback = Date.now();
-          if (probe.stop) return;
-          const shownAt = performance.timeOrigin + meta.expectedDisplayTime;
-          const ts = decode(video);
-          if (ts !== null) {
-            const delay = ((Math.round(shownAt) >>> 0) - ts) >>> 0;
-            if (delay < 5000) samples.video.push(delay);
-          }
-          arm();
-        });
+        chain += 1;
+        const mine = chain;
+        const next = () =>
+          video.requestVideoFrameCallback((_now, meta) => {
+            if (probe.stop || mine !== chain) return;
+            lastCallback = Date.now();
+            frame += 1;
+            if (frame % 3 === 0) {
+              const shownAt = performance.timeOrigin + meta.expectedDisplayTime;
+              const ts = decode(video);
+              if (ts !== null) {
+                const delay = ((Math.round(shownAt) >>> 0) - ts) >>> 0;
+                if (delay < 5000) samples.video.push(delay);
+              }
+            }
+            next();
+          });
+        next();
       };
       arm();
       const watchdog = setInterval(() => {
@@ -163,7 +175,7 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
         // An onset is the first loud read after 400 ms of quiet; the beep left at the whole second.
         if (now - loudAt > 400) samples.audio.push(now % 1000);
         loudAt = now;
-      }, 3);
+      }, 10);
     },
     { who: name, cols: COLS, rows: ROWS },
   );
