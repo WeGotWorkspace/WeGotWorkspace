@@ -22,6 +22,11 @@ export async function setRelaySwitch(on: boolean): Promise<void> {
   }
 }
 
+/** Remove a Team a spec made; ignores one that is already gone. */
+export async function deleteTeam(group: string): Promise<void> {
+  await api(OWNER, "DELETE", `/admin/groups/${group}`).catch(() => {});
+}
+
 /** The room cap (an admin setting, 2 to 15); "" restores the default. */
 export async function setRoomCap(value: string): Promise<void> {
   const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: value } });

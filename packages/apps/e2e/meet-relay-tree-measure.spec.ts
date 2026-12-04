@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, resetApiBudgetAfterSetup, test } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
@@ -12,6 +12,7 @@ import {
 } from "./helpers/meet-video-stats";
 import {
   cameraOff,
+  deleteTeam,
   pinTile,
   relayTreeInit,
   relayFramesSent,
@@ -113,7 +114,10 @@ async function measure(
   // The default room cap is below 10 on older servers; this call needs room for everyone.
   await setRoomCap(String(Math.max(people, 6)));
   const users = [OWNER, ...(await hintUsers(people - 1))];
-  const channelId = await teamChannel(`e2e-relay-measure-${Date.now().toString(36)}`, users);
+  const group = `e2e-relay-measure-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(group, users);
+  // Setup and the calls before this one spend the admin account's budget; the call starts fresh.
+  resetApiBudgetAfterSetup();
   const tabs: CallTab[] = [];
   try {
     for (const user of users) {
@@ -124,7 +128,16 @@ async function measure(
         }),
       );
     }
-    await startCall(tabs);
+    await startCall(tabs).catch(async (error: unknown) => {
+      // Keep what every tab showed, for the next run.
+      fs.mkdirSync(OUT, { recursive: true });
+      for (const [index, tab] of tabs.entries()) {
+        await tab.page
+          .screenshot({ path: path.join(OUT, `join-fail-${people}-${tree}-${index}.png`) })
+          .catch(() => {});
+      }
+      throw error;
+    });
     const speaker = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== speaker);
     for (const viewer of viewers) await cameraOff(viewer.page);
@@ -183,6 +196,8 @@ async function measure(
     for (const tab of tabs) await tab.context.close().catch(() => {});
     await setRelaySwitch(false);
     await setRoomCap("");
+    // Each tab joins a presence room per Team: old Teams would load the next call.
+    await deleteTeam(group);
   }
 }
 

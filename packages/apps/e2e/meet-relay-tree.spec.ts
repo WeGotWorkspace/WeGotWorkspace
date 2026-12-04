@@ -11,6 +11,7 @@ import {
 } from "./helpers/meet-video-stats";
 import {
   cameraOff,
+  deleteTeam,
   maxVideoTransceivers,
   pinTile,
   relayFramesSent,
@@ -40,13 +41,21 @@ const VIEWPORT = { width: 1280, height: 800 };
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 test.describe.configure({ mode: "serial" });
 
+/** Teams this file made. Each tab joins a presence room per Team, so they go after each test. */
+const groups: string[] = [];
+test.afterEach(async () => {
+  for (const group of groups.splice(0)) await deleteTeam(group);
+});
+
 /** Six tabs in one call: the speaker's camera on, everyone else's off and pinned to the speaker. */
 async function sixInACall(
   browser: Parameters<typeof openCallTab>[0],
   override: boolean,
 ): Promise<{ tabs: CallTab[]; speaker: CallTab; viewers: CallTab[] }> {
   const users = [OWNER, ...(await hintUsers(5))];
-  const channelId = await teamChannel(`e2e-relay-${Date.now().toString(36)}`, users);
+  const group = `e2e-relay-${Date.now().toString(36)}`;
+  groups.push(group);
+  const channelId = await teamChannel(group, users);
   const tabs: CallTab[] = [];
   for (const user of users) {
     tabs.push(
