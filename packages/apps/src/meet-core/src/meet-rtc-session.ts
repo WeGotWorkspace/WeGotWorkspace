@@ -6,6 +6,11 @@ import {
   parseMeetDcView,
   type MeetDcView,
 } from "@/lib/rtc/session/meet-data-channel";
+import {
+  meetRelayFrameType,
+  parseMeetRelayFrame,
+  type MeetRelayFrame,
+} from "@/lib/rtc/session/meet-relay-frames";
 import { createMeshMeetRoomChat, type MeetRoomChatMessage } from "@/lib/rtc/session/meet-room-chat";
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
@@ -37,6 +42,11 @@ import type { RelayRequestOutcome } from "@/lib/rtc/session/relay-request";
 
 /** How often a published share is checked for a capture size change. */
 const SCREEN_WATCH_MS = 1000;
+
+/** Where relay frames go (#2562). The sender is the connection the frame arrived on. */
+export type MeetRelayFrameSink = {
+  handleFrame: (remoteId: string, frame: MeetRelayFrame, pc: RTCPeerConnection) => void;
+};
 
 export type MeetRtcSessionOptions = {
   rtcSettings: RtcSettings;
@@ -70,6 +80,8 @@ export type MeetRtcSessionOptions = {
   onRtcSettings?: (settings: RtcSettings) => void;
   /** Where this page's tiles report what they show (#2463). Tests inject their own. */
   viewRegistry?: MeetViewRegistry;
+  /** Relay tree frames (#2562). Without one, relay frames are dropped. Tests inject their own. */
+  relayTree?: MeetRelayFrameSink;
 };
 
 export class MeetRtcSession {
@@ -192,10 +204,16 @@ export class MeetRtcSession {
   }
 
   /**
-   * View frames are applied here, never routed to chat. Everything else goes
-   * to the caller's router (chat and poke).
+   * View and relay frames are handled here, never routed to chat. Everything
+   * else goes to the caller's router (chat and poke).
    */
   private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
+    if (meetRelayFrameType(data)) {
+      // A relay-typed frame never reaches chat, valid or not.
+      const relay = parseMeetRelayFrame(data, { selfId: this.getMyId() ?? undefined });
+      if (relay) this.options.relayTree?.handleFrame(remoteId, relay, pc);
+      return;
+    }
     const view = parseMeetDcView(data);
     if (!view) {
       this.options.onMeetData?.(remoteId, data);

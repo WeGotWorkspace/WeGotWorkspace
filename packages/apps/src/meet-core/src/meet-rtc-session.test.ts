@@ -183,6 +183,77 @@ describe("MeetRtcSession view hints", () => {
     await session.leave();
   });
 
+  it("routes relay frames to the relay tree with the connection, never to chat", async () => {
+    const ada = videoPc();
+    meshStub.current = () => ({
+      join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+      getPeerIds: () => ["ada"],
+      getPeerConnection: () => ada.pc,
+      getMyId: () => "me",
+      sendJsonTo: vi.fn(),
+      leave: vi.fn(async () => {}),
+      sendByeToAll: vi.fn(async () => {}),
+    });
+    const onMeetData = vi.fn();
+    const handleFrame = vi.fn();
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      getLocalStream: () => null,
+      onMeetData,
+      relayTree: { handleFrame },
+    });
+    await session.join({ room: "room", peerId: "me", name: "Me" });
+    const options = meshOptions.at(-1);
+
+    options?.onMeetData?.("ada", JSON.stringify({ t: "relay-cap", v: 1, ok: true }), ada.pc);
+    expect(handleFrame).toHaveBeenCalledWith("ada", { t: "relay-cap", ok: true }, ada.pc);
+
+    // An invalid relay frame is dropped: it reaches neither the tree nor chat.
+    options?.onMeetData?.("ada", JSON.stringify({ t: "relay-cap", v: 2, ok: true }), ada.pc);
+    options?.onMeetData?.("ada", JSON.stringify({ t: "relay-via", v: 1, relay: 7 }), ada.pc);
+    expect(handleFrame).toHaveBeenCalledTimes(1);
+    expect(onMeetData).not.toHaveBeenCalled();
+
+    // Chat that quotes a relay type is still chat.
+    const chat = JSON.stringify({
+      t: "chat",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      text: '{"t":"relay-ok","v":1}',
+      ts: 1,
+    });
+    options?.onMeetData?.("ada", chat, ada.pc);
+    expect(onMeetData).toHaveBeenCalledWith("ada", chat);
+    expect(handleFrame).toHaveBeenCalledTimes(1);
+
+    meshStub.current = null;
+    await session.leave();
+  });
+
+  it("drops relay frames when no relay tree runs (switch off)", async () => {
+    const ada = videoPc();
+    meshStub.current = () => ({
+      join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+      getPeerIds: () => ["ada"],
+      getPeerConnection: () => ada.pc,
+      getMyId: () => "me",
+      sendJsonTo: vi.fn(),
+      leave: vi.fn(async () => {}),
+      sendByeToAll: vi.fn(async () => {}),
+    });
+    const onMeetData = vi.fn();
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      getLocalStream: () => null,
+      onMeetData,
+    });
+    await session.join({ room: "room", peerId: "me", name: "Me" });
+    meshOptions.at(-1)?.onMeetData?.("ada", JSON.stringify({ t: "relay-ok", v: 1 }), ada.pc);
+    expect(onMeetData).not.toHaveBeenCalled();
+
+    meshStub.current = null;
+    await session.leave();
+  });
+
   it("applies a burst of view frames at most four times a second per link", async () => {
     vi.useFakeTimers();
     try {
