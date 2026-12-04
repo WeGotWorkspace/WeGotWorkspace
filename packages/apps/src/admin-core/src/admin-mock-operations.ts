@@ -69,6 +69,8 @@ function applySettingsMap(
     data.rtc.turnSecretSet = true;
     data.rtc.turnStaticCredentialsPresent = false;
   }
+  const maxPeers = readString("meet_max_peers");
+  if (maxPeers !== undefined) data.rtc.maxPeers = maxPeers === "" ? null : Number(maxPeers);
 
   const calendars = readBool("calendar_enabled");
   if (calendars !== undefined) data.apps.calendars = calendars;
