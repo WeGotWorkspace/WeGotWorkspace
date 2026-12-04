@@ -101,12 +101,14 @@ export class MeetRelayTree {
 
   /** For tests and the e2e. */
   state(): {
+    me: string | null;
     relays: Record<string, string[]>;
     acked: Record<string, string>;
     relayingFor: string | null;
     served: Record<string, { relay: string; swapped: boolean }>;
   } {
     return {
+      me: this.host.myId(),
       relays: Object.fromEntries(this.plan.relays),
       acked: Object.fromEntries(this.acked),
       relayingFor: this.forward.relayingFor(),
