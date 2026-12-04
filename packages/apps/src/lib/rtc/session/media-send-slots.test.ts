@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  addRelaySlot,
+  adoptRelaySlot,
   mediaSenderFor,
   openIdleMediaSendSlots,
+  RELAY_SLOT_STREAM_ID,
+  relaySlotOf,
   reserveMediaSendSlots,
+  withRelaySlotStream,
 } from "@/lib/rtc/session/media-send-slots";
 
 type Kind = "audio" | "video";
@@ -97,5 +102,83 @@ describe("mediaSenderFor", () => {
 
   it("returns null when the only slot cannot send", () => {
     expect(mediaSenderFor(pcWith([transceiver("video", "recvonly")]), "video")).toBeNull();
+  });
+});
+
+describe("relay slot", () => {
+  it("adds one send-receive video transceiver and knows it as the slot", () => {
+    const slot = transceiver("video", "sendrecv");
+    const addTransceiver = vi.fn(() => slot);
+    const pc = { addTransceiver, getTransceivers: () => [slot] } as unknown as RTCPeerConnection;
+    expect(relaySlotOf(pc)).toBeNull();
+    expect(addRelaySlot(pc)).toBe(slot);
+    expect(addTransceiver).toHaveBeenCalledWith("video", {
+      direction: "sendrecv",
+      streams: [expect.anything()],
+    });
+    expect(relaySlotOf(pc)).toBe(slot);
+    // A second call keeps the one slot.
+    expect(addRelaySlot(pc)).toBe(slot);
+    expect(addTransceiver).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a replaced connection without a slot", () => {
+    const slot = transceiver("video", "sendrecv");
+    const first = { addTransceiver: () => slot } as unknown as RTCPeerConnection;
+    addRelaySlot(first);
+    const second = { addTransceiver: vi.fn() } as unknown as RTCPeerConnection;
+    expect(relaySlotOf(first)).toBe(slot);
+    expect(relaySlotOf(second)).toBeNull();
+  });
+
+  it("adopts the slot on the answering side by mid", () => {
+    const camera = { ...transceiver("video", "sendrecv"), mid: "1" } as RTCRtpTransceiver;
+    const slot = { ...transceiver("video", "sendrecv"), mid: "3" } as RTCRtpTransceiver;
+    const pc = pcWith([camera, slot]);
+    expect(adoptRelaySlot(pc, "9")).toBeNull();
+    expect(adoptRelaySlot(pc, "3")).toBe(slot);
+    expect(relaySlotOf(pc)).toBe(slot);
+    // A later frame with another mid never moves the slot.
+    expect(adoptRelaySlot(pc, "1")).toBeNull();
+    expect(relaySlotOf(pc)).toBe(slot);
+  });
+
+  it("is never returned by mediaSenderFor, empty or forwarding", () => {
+    const slot = transceiver("video", "sendrecv");
+    const camera = transceiver("video", "sendrecv");
+    const pc = {
+      addTransceiver: () => slot,
+      getTransceivers: () => [slot, camera],
+      getSenders: () => [slot.sender, camera.sender],
+    } as unknown as RTCPeerConnection;
+    addRelaySlot(pc);
+    expect(mediaSenderFor(pc, "video")).toBe(camera.sender);
+    (slot.sender as { track: MediaStreamTrack | null }).track = track("video");
+    expect(mediaSenderFor(pc, "video")).toBe(camera.sender);
+  });
+
+  it("names the slot's stream wgw-relay in the signaled offer only", () => {
+    const sdp = [
+      "v=0",
+      "m=audio 9 UDP/TLS/RTP/SAVPF 111",
+      "a=mid:0",
+      "a=msid:camstream audiotrack",
+      "m=video 9 UDP/TLS/RTP/SAVPF 96",
+      "a=mid:1",
+      "a=msid:camstream videotrack",
+      "a=ssrc:111 msid:camstream videotrack",
+      "m=video 9 UDP/TLS/RTP/SAVPF 96",
+      "a=mid:2",
+      "a=msid:{random-id} slottrack",
+      "a=ssrc:222 msid:{random-id} slottrack",
+      "",
+    ].join("\r\n");
+    const out = withRelaySlotStream({ type: "offer", sdp }, "2");
+    expect(out.type).toBe("offer");
+    expect(out.sdp).toContain(`a=msid:${RELAY_SLOT_STREAM_ID} slottrack`);
+    expect(out.sdp).toContain(`a=ssrc:222 msid:${RELAY_SLOT_STREAM_ID} slottrack`);
+    expect(out.sdp).toContain("a=msid:camstream videotrack");
+    expect(out.sdp).toContain("a=ssrc:111 msid:camstream videotrack");
+    expect(out.sdp).toContain("a=msid:camstream audiotrack");
   });
 });
