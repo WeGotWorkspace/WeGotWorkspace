@@ -34,7 +34,7 @@ export async function setRoomCap(value: string): Promise<void> {
 }
 
 /**
- * Before the page opens: turn the development override on or off, and record
+ * Before the page opens: turn the development override (eligibility and budget, not the tree) on or off, and record
  * every relay frame this tab sends on a data channel.
  */
 export function relayTreeInit(override: boolean) {
@@ -47,8 +47,12 @@ export function relayTreeInit(override: boolean) {
         (window as unknown as { __relayFrames: string[] }).__relayFrames = sent;
         const send = RTCDataChannel.prototype.send;
         RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-          const text: unknown = data;
-          if (typeof text === "string" && text.includes('"t":"relay-')) sent.push(text);
+          const payload: unknown = data;
+          let text = "";
+          if (typeof payload === "string") text = payload;
+          else if (payload instanceof ArrayBuffer) text = new TextDecoder().decode(payload);
+          else if (ArrayBuffer.isView(payload)) text = new TextDecoder().decode(payload);
+          if (text.includes('"t":"relay-')) sent.push(text);
           return send.call(this, data);
         };
       },

@@ -59,7 +59,8 @@ export const browserRelayStats: MeetRelayStats = {
 };
 
 /**
- * Development builds only, for the multi-browser e2e: turns the tree on,
+ * Development builds only, for the multi-browser e2e: exposes the running
+ * tree on `window` (the admin switch still decides whether one runs),
  * makes this browser eligible as a relay whatever its cores, pointer and user
  * agent, and injects an outgoing budget that fits two relays. Fake devices on
  * CI runners often report no `availableOutgoingBitrate`.

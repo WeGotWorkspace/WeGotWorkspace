@@ -456,7 +456,7 @@ export class MeetRtcSession {
     this.limits = videoLimitsFromJoin(joined.limits);
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
-    if (this.limits.relayTree || meetRelayDevOverride()) this.startRelayTree();
+    if (this.limits.relayTree) this.startRelayTree();
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     announceMeetJoin(input.room, joined.peers);

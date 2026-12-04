@@ -31,7 +31,8 @@ import {
  * back to direct video within 3 s. With the switch off, nothing changes.
  *
  * The development override (`wgw.dev.meetRelayTree`) makes every browser here
- * eligible and fixes the outgoing budget, because the live-tier runner has
+ * eligible and fixes the outgoing budget; it does not start the tree, only the
+ * admin switch does. It is needed because the live-tier runner has
  * 4 vCPUs and fake devices that often report no `availableOutgoingBitrate`.
  */
 
@@ -121,11 +122,11 @@ test("the speaker relays through two browsers and children recover from a closed
     // 2 and 3. Children play relayed frames; a direct link is paused only once acked.
     const deadline = Date.now() + 45_000;
     for (;;) {
-      const state = (await treeState(speaker.page)) as RelayTreeState;
       let swapped = 0;
       for (const child of children) {
         const childId = [...ids].find(([, tab]) => tab === child)?.[0] as string;
         if (await directPaused(speaker, child)) {
+          const state = (await treeState(speaker.page)) as RelayTreeState;
           expect(state.acked[childId], "paused only after relay-ok").toBeDefined();
         }
         if ((await treeState(child.page))?.served[speakerId]?.swapped) swapped += 1;
@@ -159,7 +160,8 @@ test("the speaker relays through two browsers and children recover from a closed
     }
 
     // 4. Close one relay's page: its children are back on direct video within 3 s.
-    const [relayId, kidIds] = Object.entries(plan.relays).find(([, kids]) => kids.length > 0)!;
+    const current = (await treeState(speaker.page)) as RelayTreeState;
+    const [relayId, kidIds] = Object.entries(current.relays).find(([, kids]) => kids.length > 0)!;
     const relayTab = ids.get(relayId)!;
     const orphans = kidIds.map((id) => ids.get(id)!);
     const closedAt = Date.now();
@@ -196,12 +198,12 @@ test("with the switch off there is no relay slot and no relay frame", async ({ b
   await setRelaySwitch(false);
   let tabs: CallTab[] = [];
   try {
-    const call = await sixInACall(browser, false);
+    const call = await sixInACall(browser, true);
     tabs = call.tabs;
     // Give a tree that should not exist time to plan, add slots and send frames.
     await call.speaker.page.waitForTimeout(10_000);
     for (const tab of tabs) {
-      expect(await treeState(tab.page), `${tab.user} runs no tree`).toBeNull();
+      expect(await treeState(tab.page), `${tab.user} runs no tree (switch off)`).toBeNull();
       expect(await maxVideoTransceivers(tab.page), `${tab.user} video slots per link`).toBe(1);
       expect(await relayFramesSent(tab.page), `${tab.user} relay frames`).toEqual([]);
     }
