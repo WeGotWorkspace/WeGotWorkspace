@@ -84,6 +84,18 @@ describe("addPeerRelaySlot", () => {
     expect(sendOffer).not.toHaveBeenCalled();
   });
 
+  it("offers again after a failed first offer", async () => {
+    const link = fakePc();
+    const { host, sendOffer } = hostFor(link.pc, true);
+    link.raw.setLocalDescription.mockRejectedValueOnce(new Error("boom"));
+    await expect(addPeerRelaySlot(host, "bob")).resolves.toBeNull();
+    const second = addPeerRelaySlot(host, "bob");
+    await vi.waitFor(() => expect(sendOffer).toHaveBeenCalledTimes(1));
+    link.answer();
+    await expect(second).resolves.toBe("2");
+    expect(link.raw.addTransceiver).toHaveBeenCalledTimes(1);
+  });
+
   it("re-offers only once per connection", async () => {
     const link = fakePc();
     const { host, sendOffer } = hostFor(link.pc, true);

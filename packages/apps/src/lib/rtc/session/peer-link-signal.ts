@@ -93,6 +93,9 @@ export class PeerLinkSignal {
   /** ICE sent over the link since the last offer, per pair, for the fallback. */
   private readonly sentIce = new Map<string, unknown[]>();
 
+  /** The offer payload sent over the link, per pair: the fallback resends exactly it. */
+  private readonly sentOffer = new Map<string, unknown>();
+
   private readonly answerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Frames from senders not on the roster yet. */
@@ -154,6 +157,7 @@ export class PeerLinkSignal {
     this.answerTimers.clear();
     this.waiting.clear();
     this.sentIce.clear();
+    this.sentOffer.clear();
     this.httpOnly.clear();
     this.chains.clear();
   }
@@ -209,6 +213,7 @@ export class PeerLinkSignal {
     if (this.links.sendSignal(user, envelope) === 0) return false;
     if (type === "offer") {
       this.sentIce.set(to, []);
+      this.sentOffer.set(to, payload);
       this.armAnswerWait(to);
     } else if (type === "ice") {
       this.sentIce.get(to)?.push(envelope.payload);
@@ -244,12 +249,14 @@ export class PeerLinkSignal {
   private async fallBack(to: string): Promise<void> {
     const ice = this.sentIce.get(to) ?? [];
     this.sentIce.delete(to);
+    const offer = this.sentOffer.get(to);
+    this.sentOffer.delete(to);
     const pc = this.host.peerConnection(to);
     if (!pc || pc.signalingState !== "have-local-offer" || !pc.localDescription) return;
     this.httpOnly.add(to);
     this.host.log("peer-link-signal-fallback", { to, ice: ice.length });
     try {
-      await this.host.sendSignal(to, "offer", pc.localDescription);
+      await this.host.sendSignal(to, "offer", offer ?? pc.localDescription);
       for (const batch of ice) await this.host.sendSignal(to, "ice", batch);
     } catch (error) {
       this.host.log("peer-link-signal-fallback-failed", { to, error });
@@ -336,6 +343,7 @@ export class PeerLinkSignal {
     }
     for (const id of [...this.httpOnly]) if (!ids.has(id)) this.httpOnly.delete(id);
     for (const id of [...this.sentIce.keys()]) if (!ids.has(id)) this.sentIce.delete(id);
+    for (const id of [...this.sentOffer.keys()]) if (!ids.has(id)) this.sentOffer.delete(id);
     for (const id of [...this.answerTimers.keys()]) if (!ids.has(id)) this.clearAnswerWait(id);
   }
 
@@ -371,6 +379,7 @@ export class PeerLinkSignal {
       } else if (item.type === "answer") {
         this.clearAnswerWait(from);
         this.sentIce.delete(from);
+        this.sentOffer.delete(from);
         if (this.relayWaitMs(from) === RELAY_ASK_MS) this.host.onLinkAnswer?.(from);
         await acceptMeshAnswer(exchange, from, item.payload);
       } else {
