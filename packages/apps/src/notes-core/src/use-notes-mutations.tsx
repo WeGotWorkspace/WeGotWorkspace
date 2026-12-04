@@ -28,6 +28,7 @@ import {
   notesViewForCreate,
   persistBestEffort,
 } from "./notes-note-utils";
+import { selectionMarkdownAction } from "./notes-selection-export";
 import { noteAfterNotebookMove } from "@/lib/models/note-list-model";
 import { useNotesCreateTarget } from "./use-notes-create-target";
 import { changedNoteMetadataFields, createNoteSaveDebouncer } from "./notes-save-debouncer";
@@ -701,6 +702,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
             },
           ]
         : []),
+      ...selectionMarkdownAction(L.selectionDownloadMarkdown, selectedRows),
       ...(showSelectionArchive
         ? [
             {
@@ -752,6 +754,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
       L.swipeUnarchive,
       L.selectionArchive,
       L.selectionMoveToNotebook,
+      L.selectionDownloadMarkdown,
       L.selectionDeletePermanently,
     ],
   );

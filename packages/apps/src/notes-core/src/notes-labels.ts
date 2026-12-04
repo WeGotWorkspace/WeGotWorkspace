@@ -90,6 +90,8 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   selectionStar: string;
   selectionArchive: string;
   selectionMoveToNotebook: string;
+  /** Multi-select bar: one .md per note, a ZIP for several. */
+  selectionDownloadMarkdown: string;
   selectionDeletePermanently: string;
   selectionDone: string;
   swipeStar: string;
@@ -232,6 +234,7 @@ export const defaultNotesLabels: NotesUILabels = {
   selectionStar: "Star",
   selectionArchive: "Archive",
   selectionMoveToNotebook: "Change notebook",
+  selectionDownloadMarkdown: "Download Markdown (.md)",
   selectionDeletePermanently: "Delete permanently",
   selectionDone: workspaceLabels.dialog.done,
   swipeStar: "Star",
