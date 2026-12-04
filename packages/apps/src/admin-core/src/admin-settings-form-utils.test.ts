@@ -61,6 +61,18 @@ describe("adminSettingsFormToMap", () => {
     expect(values.mcp_enabled).toBe(false);
   });
 
+  it("keeps following the default cap until the admin picks a number", () => {
+    const { data } = createAdminAppBootstrap();
+    const form = buildAdminSettingsFormState(data);
+    expect(form.maxPeers).toBe("");
+    expect(form.maxPeersDefault).toBe(12);
+    expect(adminSettingsFormToMap(form).meet_max_peers).toBe("");
+
+    const chosen = buildAdminSettingsFormState({ ...data, rtc: { ...data.rtc, maxPeers: 6 } });
+    expect(chosen.maxPeers).toBe("6");
+    expect(adminSettingsFormToMap(chosen).meet_max_peers).toBe("6");
+  });
+
   it("round-trips rtc diagnostics switches", () => {
     const { data } = createAdminAppBootstrap({
       data: {

@@ -30,6 +30,7 @@ import {
   STORY_MEET_DEVICES,
   STORY_MEET_MICROPHONES,
   STORY_MEET_PEERS,
+  STORY_MEET_ROOM_PEERS,
   STORY_MEET_SPEAKERS,
 } from "@/meet-core/stories/meet-pane-stories.fixtures";
 import { MeetStoryScope } from "@/meet-core/stories/meet-story-scope";
@@ -270,10 +271,8 @@ export function MeetCallStageStoryHarness({
   useEffect(() => {
     setChatOpen(defaultChatOpen ?? defaultMeetWorkspacePanelOpen());
   }, [defaultChatOpen]);
-  const peers = STORY_MEET_PEERS.slice(
-    0,
-    Math.max(0, Math.min(peerCount, STORY_MEET_PEERS.length)),
-  );
+  const peerPool = peerCount > STORY_MEET_PEERS.length ? STORY_MEET_ROOM_PEERS : STORY_MEET_PEERS;
+  const peers = peerPool.slice(0, Math.max(0, Math.min(peerCount, peerPool.length)));
   const room = buildStoryRoomSlice(
     localVideoRef,
     activeCamera,
