@@ -224,7 +224,10 @@ export function ChatComposer({
         // The composer was frozen since Send, so this is the draft that was checked.
         const now = readDraft();
         const attachments = now.pending.attachments;
-        if (!now.body && attachments.length === 0 && files.length === 0) return;
+        if (!now.body && attachments.length === 0 && files.length === 0) {
+          unfreeze();
+          return;
+        }
         const previews = linkPreviewStateRef.current.take();
         const sent = onSendRef.current({
           body: now.body,
@@ -332,7 +335,8 @@ export function ChatComposer({
   });
   editorRef.current = editor;
   useEffect(() => {
-    editor?.setEditable(!disabled && !frozen);
+    // No `update` event: a stored body nobody touched must not count as edited.
+    editor?.setEditable(!disabled && !frozen, false);
   }, [editor, disabled, frozen]);
 
   const mentions = useChatComposerMentions(editor, principals);

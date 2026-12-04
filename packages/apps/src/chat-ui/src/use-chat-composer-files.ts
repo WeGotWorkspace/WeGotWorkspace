@@ -299,7 +299,9 @@ export function useChatComposerFiles(
       return null;
     }
     settle(result.nodes, []);
-    const sendable = filesRef.current.map(({ loading: _loading, ...file }) => file);
+    const sendable = settleChips(current, result.nodes, []).map(
+      ({ loading: _loading, ...file }) => file,
+    );
     const asks = result.nodes.filter((node) => chatFileVerdict(node) === "ask");
     if (asks.length === 0) return sendable;
     return new Promise((resolve) => {
@@ -312,6 +314,10 @@ export function useChatComposerFiles(
   // comes back is exactly the set that was checked.
   const prepare = useCallback((): Promise<ChatSendFile[] | null> => {
     preparingRef.current = true;
+    // Checks from picks and pastes are superseded by the Send-time check: their handlers
+    // return when aborted, so they cannot drop a chip meanwhile.
+    for (const check of checksRef.current) check.controller.abort();
+    checksRef.current.clear();
     const settled = prepareChecked();
     const release = () => {
       preparingRef.current = false;

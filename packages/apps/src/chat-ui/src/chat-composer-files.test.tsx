@@ -414,6 +414,35 @@ describe("ChatComposer files", () => {
     );
   });
 
+  it("sends the file when the first check fails after Send and the Send-time check passes", async () => {
+    const pending: Array<{
+      resolve: (result: ChatFileAccessResult) => void;
+      reject: (error: Error) => void;
+    }> = [];
+    const onSend = vi.fn();
+    const { pick } = renderComposer({
+      result: { nodes: [], notFound: [] },
+      onSend,
+      checkImpl: () =>
+        new Promise((resolve, reject) => {
+          pending.push({ resolve, reject });
+        }),
+    });
+    pick("fn-1");
+    expect(screen.getByText(chatUiLabels.fileChecking)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[0].reject(new Error("offline"));
+      pending[1].resolve({ nodes: [node()], notFound: [] });
+    });
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith(
+        expect.objectContaining({ files: [expect.objectContaining({ nodeId: "fn-1" })] }),
+      ),
+    );
+  });
+
   it("says so when the file is not found", async () => {
     const { pick, onNotice } = renderComposer({ result: { nodes: [], notFound: ["fn-1"] } });
     pick("fn-1");

@@ -130,5 +130,23 @@ describe("ChatComposer chrome focus", () => {
 
       expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ body: stored }));
     });
+
+    it("sends a body that does not round-trip as stored, with no typing signal", async () => {
+      const raw = "* one\n* two\n\n__bold__";
+      const onSend = vi.fn();
+      const onTypingChange = vi.fn();
+      renderComposer({
+        initialContent: raw,
+        allow: CHAT_COMPOSER_BASIC,
+        onSend,
+        onTypingChange,
+      });
+      const prose = await waitForEditor();
+
+      fireEvent.keyDown(prose, { key: "Enter" });
+
+      expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ body: raw }));
+      expect(onTypingChange).not.toHaveBeenCalledWith(true);
+    });
   });
 });
