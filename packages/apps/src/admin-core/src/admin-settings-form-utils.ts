@@ -7,6 +7,12 @@ export const IMIP_HOURLY_LIMIT_DEFAULT = 100;
 /** Matches CalendarImipService::DAILY_LIMIT_DEFAULT. The server applies the same fallback. */
 export const IMIP_DAILY_LIMIT_DEFAULT = 300;
 
+/** Matches RtcSettingsService::DEFAULT_MEET_MAX_PEERS; the server serves its own as `maxPeersDefault`. */
+export const MEET_MAX_PEERS_DEFAULT = 12;
+
+/** Matches RtcSettingsService::MIN_MEET_MAX_PEERS and MAX_MEET_MAX_PEERS. */
+export const MEET_MAX_PEERS_RANGE = { min: 2, max: 15 } as const;
+
 /** Older settings may separate urls with commas, newlines, or both. */
 export function splitIceUrlRows(value: string): string[] {
   if (value.trim() === "") return [];
@@ -37,6 +43,9 @@ export type AdminSettingsFormState = {
   turnSecret: string;
   turnSecretSet: boolean;
   turnStaticCredentialsPresent: boolean;
+  /** People per call: "" follows the server default, otherwise the admin's number. */
+  maxPeers: string;
+  maxPeersDefault: number;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
   rtcDebugLogging: boolean;
@@ -95,6 +104,8 @@ export function buildAdminSettingsFormState(
     turnSecret: "",
     turnSecretSet: data.rtc.turnSecretSet,
     turnStaticCredentialsPresent: data.rtc.turnStaticCredentialsPresent,
+    maxPeers: data.rtc.maxPeers == null ? "" : String(data.rtc.maxPeers),
+    maxPeersDefault: data.rtc.maxPeersDefault ?? MEET_MAX_PEERS_DEFAULT,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
     rtcDebugLogging: data.rtc.debugLogging,
@@ -131,6 +142,8 @@ export function adminSettingsFormToMap(
   const values: Record<string, string | number | boolean> = {
     rtc_stun_url: state.stunUrls,
     rtc_turn_url: state.turnUrls,
+    // "" keeps following the default, so a later default reaches this install too.
+    meet_max_peers: state.maxPeers,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
     rtc_debug_logging: state.rtcDebugLogging,
