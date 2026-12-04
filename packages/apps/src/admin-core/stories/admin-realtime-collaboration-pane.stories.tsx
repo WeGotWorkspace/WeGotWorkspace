@@ -34,7 +34,7 @@ export const Default: Story = {
   render: () => <RealtimeCollaborationPaneHarness />,
 };
 
-/** The relay tree switch (#2562) turned on. */
+/** "Pass video on in large calls" (#2562, the relay tree) turned on. */
 export const RelayTreeOn: Story = {
   render: () => <RealtimeCollaborationPaneHarness dataOverride={{ rtc: { relayTree: true } }} />,
 };

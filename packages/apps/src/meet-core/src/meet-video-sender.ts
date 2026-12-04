@@ -23,7 +23,7 @@ export type ScreenOptimize = "text" | "video";
 export type VideoLimits = {
   maxVideoProfile: VideoProfile;
   maxVideoProfileRelay: VideoProfile;
-  /** Admin switch "Relay tree for large calls" (#2562). Missing means off. */
+  /** Admin switch "Pass video on in large calls" (#2562 relay tree). Missing means off. */
   relayTree?: boolean;
 };
 

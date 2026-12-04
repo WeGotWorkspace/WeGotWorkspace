@@ -60,7 +60,7 @@ final class SettingKeys
     public const RTC_FORCE_RELAY = 'rtc_force_relay';
 
     /**
-     * Admin switch "Relay tree for large calls" (#2562): a camera that many
+     * Admin switch "Pass video on in large calls" (#2562 relay tree): a camera that many
      * people show is passed on by up to two desktops in the call. Default off.
      */
     public const MEET_RELAY_TREE = 'meet_relay_tree';

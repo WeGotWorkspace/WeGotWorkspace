@@ -42,7 +42,7 @@
       },
       "relayTree": {
         "type": "boolean",
-        "description": "Relay tree for large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call."
+        "description": "Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call."
       },
       "linkPreviewsExternalEnabled": {
         "type": "boolean",

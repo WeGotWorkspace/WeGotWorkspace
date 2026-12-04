@@ -199,8 +199,8 @@ export function AdminRealtimeCollaborationPane({
           />
         </FieldLabelRow>
         <FeatureRow
-          label="Relay tree for large calls"
-          desc="With more than four people, fast computers pass a camera on. Saves upload."
+          label="Pass video on in large calls"
+          desc="With more than four people, fast computers pass the speaker's video on, so the speaker uploads less."
           value={form.relayTree}
           onChange={(next) => choose({ relayTree: next })}
         />
