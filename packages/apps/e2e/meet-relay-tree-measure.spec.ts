@@ -25,6 +25,7 @@ import {
   tileSource,
   treeState,
   unpinTile,
+  videoLinks,
 } from "./helpers/meet-relay-tree";
 import {
   latencyInit,
@@ -203,6 +204,7 @@ async function measure(
   // Setup and the calls before this one spend the admin account's budget; the call starts fresh.
   resetApiBudgetAfterSetup();
   const tabs: CallTab[] = [];
+  let sampling = false;
   try {
     for (const [index, user] of users.entries()) {
       tabs.push(
@@ -228,6 +230,23 @@ async function measure(
       throw error;
     });
     const speaker = tabs[1] as CallTab;
+    // Diagnostics: each tab's relay slot inbound, every second, from here to the end.
+    const slotSamples: Array<{ at: number; user: string; slots: unknown[] }> = [];
+    sampling = true;
+    const sampler = (async () => {
+      while (sampling) {
+        await Promise.all(
+          tabs.map(async (tab) => {
+            const links = await videoLinks(tab.page).catch(() => []);
+            const slots = links
+              .filter((link) => link.slot.in)
+              .map((link) => ({ remote: link.remote, ...link.slot.in }));
+            if (slots.length) slotSamples.push({ at: Date.now(), user: tab.user, slots });
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    })();
     const viewers = tabs.filter((tab) => tab !== speaker);
     for (const [index, viewer] of viewers.entries()) {
       await cameraOff(viewer.page).catch(async (error: unknown) => {
@@ -309,6 +328,8 @@ async function measure(
       .filter((frame) => frame.includes('"t":"relay-direct"'))
       .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?");
 
+    sampling = false;
+    await sampler;
     // Every tab's tree state and relay frames, to explain a fallback afterwards.
     fs.mkdirSync(OUT, { recursive: true });
     fs.writeFileSync(
@@ -319,6 +340,7 @@ async function measure(
             user: tab.user,
             state: await treeState(tab.page),
             frames: await relayFramesSent(tab.page),
+            slotSamples: slotSamples.filter((sample) => sample.user === tab.user),
             frameTimes: await tab.page.evaluate(
               () => (window as unknown as { __relayFrameTimes?: number[] }).__relayFrameTimes ?? [],
             ),
@@ -388,6 +410,7 @@ async function measure(
       ),
     };
   } finally {
+    sampling = false;
     for (const tab of tabs) await tab.context.close().catch(() => {});
     await setRelaySwitch(false);
     // Each tab joins a presence room per Team: old Teams would load the next call.
