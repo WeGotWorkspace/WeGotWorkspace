@@ -109,6 +109,7 @@ function candidates(
   shown: readonly RelayViewer[],
   drops: string[],
 ): string[] {
+  const sticky = new Set(input.previous?.relays.keys() ?? []);
   const eligible = shown
     .filter(
       (viewer) =>
@@ -116,10 +117,12 @@ function candidates(
         viewer.link.connected &&
         !viewer.link.relayed &&
         !drops.includes(viewer.id) &&
-        !held(input.relayHoldUntil, viewer.id, input.now),
+        !held(input.relayHoldUntil, viewer.id, input.now) &&
+        !held(input.childHoldUntil, viewer.id, input.now) &&
+        // A bad report rules a viewer out; a current relay keeps its place until the drop.
+        (sticky.has(viewer.id) || (input.health.get(viewer.id)?.badSince ?? null) === null),
     )
     .map((viewer) => viewer.id);
-  const sticky = new Set(input.previous?.relays.keys() ?? []);
   return eligible.sort((a, b) => Number(sticky.has(b)) - Number(sticky.has(a)) || byId(a, b));
 }
 
@@ -162,8 +165,12 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const drops = healthDrops(input);
   const shown = input.viewers.filter((viewer) => viewer.view.on);
   const allDirect = shown.map((viewer) => viewer.id).sort(byId);
-  if (!input.cameraOn || input.sharing) return { relays: new Map(), direct: allDirect, drops };
-  if (shown.length <= MEET_RELAY_TUNING.kickInViewers || input.budgetBps === null) {
+  if (
+    !input.cameraOn ||
+    input.sharing ||
+    shown.length <= MEET_RELAY_TUNING.kickInViewers ||
+    input.budgetBps === null
+  ) {
     return { relays: new Map(), direct: allDirect, drops };
   }
   const picks = candidates(input, shown, drops);
