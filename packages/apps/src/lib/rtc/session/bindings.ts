@@ -11,6 +11,14 @@ export type MediaBindingOptions = {
   onRemoteStream?: (remoteId: string, stream: MediaStream) => void;
   /** A track on the relay slot (#2562). It never joins the person's remote stream. */
   onRelaySlotTrack?: (remoteId: string, track: MediaStreamTrack) => void;
+  /**
+   * The relay slot on the answering side, and every other video receiver, as
+   * each transceiver is created (#2566). Chromium runs an encoded transform
+   * only when it is set in the same turn its transceiver is created; one the
+   * remote offer creates is first seen in `ontrack`, before the answer.
+   */
+  onRelaySlot?: (slot: RTCRtpTransceiver) => void;
+  onRemoteVideo?: (receiver: RTCRtpReceiver) => void;
 };
 
 export function createMediaBinding(options: MediaBindingOptions) {
@@ -26,13 +34,24 @@ export function createMediaBinding(options: MediaBindingOptions) {
       // The answerer opens its slots in `prepareAnswer`: an offer only reuses
       // transceivers that `addTrack` created.
       if (initiator) reserveMediaSendSlots(pc, localStream);
+      // Transceivers made here (own tracks, reserved slots) carry the far side's video later.
+      if (options.onRemoteVideo && typeof pc.getTransceivers === "function") {
+        for (const transceiver of pc.getTransceivers()) {
+          if (transceiver.receiver.track?.kind === "video") {
+            options.onRemoteVideo(transceiver.receiver);
+          }
+        }
+      }
       const remoteStream = new MediaStream();
       pc.ontrack = (event) => {
         const track = event.track;
         if (adoptRelaySlotFromTrack(pc, event)) {
+          options.onRelaySlot?.(event.transceiver);
           options.onRelaySlotTrack?.(remoteId, track);
           return;
         }
+        // A transceiver the remote offer created: this is the first moment it is seen.
+        if (track?.kind === "video" && event.receiver) options.onRemoteVideo?.(event.receiver);
         if (track && !remoteStream.getTracks().includes(track)) {
           remoteStream.addTrack(track);
         }

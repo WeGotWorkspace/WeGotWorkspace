@@ -39,6 +39,13 @@ export const MEET_RELAY_TUNING = {
    * sender's uplift stream unchanged; smaller tiles are re-encoded.
    */
   forwardMinHeight: 540,
+  /**
+   * A child starts being forwarded only while the relay's measured upload
+   * keeps this share free after it; one already forwarded stays until the
+   * upload no longer covers it. Without this margin a wobbling measurement
+   * switches children back and forth, and each switch risks a freeze.
+   */
+  forwardStartShare: 0.8,
 } as const;
 
 /** One remote that shows (or hid) the sender, as the sender sees it. */
@@ -196,9 +203,10 @@ function rebalance(
 
 /**
  * Hybrid (#2566): per relay that can forward and has a measured upload,
- * children with a large tile get the sender's stream unchanged (it costs the uplift bitrate) while the
- * relay's upload covers it. Children forwarded last time go first, so they are
- * the ones kept when room is short. The rest are re-encoded.
+ * children with a large tile get the sender's stream unchanged (it costs the
+ * uplift bitrate) while the relay's upload covers it. Children forwarded last
+ * time go first and keep their place up to the full upload; a new one needs
+ * the start margin free. The rest are re-encoded.
  */
 function forwardedChildren(
   relays: ReadonlyMap<string, string[]>,
@@ -219,7 +227,8 @@ function forwardedChildren(
     wanted.sort((a, b) => Number(before.has(b)) - Number(before.has(a)));
     for (const kid of wanted) {
       const extra = MEET_RELAY_TUNING.upliftBps - (byViewer.get(kid)?.directBps ?? 0);
-      if (spent + extra > budget) continue;
+      const room = before.has(kid) ? budget : budget * MEET_RELAY_TUNING.forwardStartShare;
+      if (spent + extra > room) continue;
       spent += extra;
       forwarded.add(kid);
     }

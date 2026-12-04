@@ -3,6 +3,7 @@ import { meetRelayFrame, type MeetRelayFrame } from "@/lib/rtc/session/meet-rela
 import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
 import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
+import type { MeetRelayHybrid } from "@/meet-core/src/meet-relay-hybrid";
 import {
   EMPTY_RELAY_PLAN,
   MEET_RELAY_TUNING,
@@ -22,10 +23,16 @@ export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 /** The child role checks for stalls this often. */
 const CHILD_TICK_MS = 200;
 
-/** Highest `up` a `relay-cap` may carry; a bigger value would drop the whole frame. */
-const CAP_UP_MAX = 1_000_000_000;
+/** A relay reads forwarded children's keyframe requests this often (#2566). */
+const KEY_REQUEST_TICK_MS = 250;
 
-type Cap = { ok: boolean; up: number | null; pc: RTCPeerConnection };
+type Cap = { ok: boolean; pc: RTCPeerConnection; fw: boolean; up: number | null };
+
+/** A relay reports its upload in these steps, so a small wobble sends no new `relay-cap`. */
+const UP_STEP_BPS = 250_000;
+
+/** Highest `up` a `relay-cap` may carry (`MEET_RELAY_CAP_UP_MAX` in the parser). */
+const CAP_UP_MAX = 1_000_000_000;
 
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
@@ -80,6 +87,7 @@ export class MeetRelayTree {
     this.timers.push(
       clock.setInterval(() => void this.tick(), MEET_RELAY_TUNING.replanIntervalMs),
       clock.setInterval(() => void this.child.tick(), CHILD_TICK_MS),
+      clock.setInterval(() => void this.forward.checkKeyRequests(), KEY_REQUEST_TICK_MS),
     );
     this.syncCaps();
   }
@@ -106,16 +114,22 @@ export class MeetRelayTree {
   state(): {
     me: string | null;
     relays: Record<string, string[]>;
+    forwarded: string[];
     acked: Record<string, string>;
     relayingFor: string | null;
     served: Record<string, { relay: string; swapped: boolean }>;
+    hybrid: Record<string, string>;
+    hybridStats: ReturnType<MeetRelayHybrid["stats"]>;
   } {
     return {
       me: this.host.myId(),
       relays: Object.fromEntries(this.plan.relays),
+      forwarded: [...this.plan.forwarded].sort(),
       acked: Object.fromEntries(this.acked),
       relayingFor: this.forward.relayingFor(),
       served: this.child.served(),
+      hybrid: this.forward.hybridModes(),
+      hybridStats: this.host.hybrid()?.stats() ?? null,
     };
   }
 
@@ -143,14 +157,14 @@ export class MeetRelayTree {
   handleFrame(from: string, frame: MeetRelayFrame, pc: RTCPeerConnection): void {
     switch (frame.t) {
       case "relay-cap":
-        this.caps.set(from, { ok: frame.ok, up: frame.up ?? null, pc });
+        this.caps.set(from, { ok: frame.ok, pc, fw: frame.fw === true, up: frame.up ?? null });
         this.slots.capReceived(from, pc);
         break;
       case "relay-slot":
         this.slots.slotNamed(from, frame.mid, pc);
         return;
       case "relay-plan":
-        this.forward.onPlan(from, frame.kids);
+        this.forward.onPlan(from, frame.kids, frame.fw ?? []);
         return;
       case "relay-via":
         this.child.onVia(from, frame.relay);
@@ -193,23 +207,42 @@ export class MeetRelayTree {
     await this.forward.tick();
   }
 
-  /** `relay-cap` to every remote whose value or connection changed. */
+  /**
+   * `relay-cap` to every remote whose value or connection changed. A tab that
+   * may relay also says whether it can forward unchanged (#2566) and its
+   * measured upload, in steps of 250 kbps.
+   */
   private syncCaps(): void {
     const relayingFor = this.forward.relayingFor();
     const mayRelay = this.host.mayRelay() && !this.host.lowData() && !this.host.sharing();
-    const measured = this.budgetBps();
-    const up = measured === null ? null : Math.min(CAP_UP_MAX, Math.max(0, Math.round(measured)));
+    const fw = mayRelay && this.host.hybrid() !== null;
+    const measured = mayRelay ? this.budgetBps() : null;
+    // Clamped: a value the parser rejects would drop the whole cap, `ok` included.
+    const up =
+      measured === null
+        ? null
+        : Math.min(CAP_UP_MAX, Math.max(0, Math.floor(measured / UP_STEP_BPS) * UP_STEP_BPS));
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!pc) continue;
       const ok = mayRelay && (relayingFor === null || relayingFor === id);
+      // `fw` and `up` go out only with `ok`: compare what is sent, not what was measured.
+      const sendFw = ok && fw;
+      const sendUp = ok ? up : null;
       const sent = this.sentCaps.get(id);
-      if (sent && sent.pc === pc && sent.ok === ok && sent.up === up) continue;
-      this.host.send(
-        id,
-        meetRelayFrame(up === null ? { t: "relay-cap", ok } : { t: "relay-cap", ok, up }),
-      );
-      this.sentCaps.set(id, { ok, up, pc });
+      if (sent && sent.pc === pc && sent.ok === ok && sent.fw === sendFw && sent.up === sendUp) {
+        continue;
+      }
+      const frame: { t: "relay-cap"; ok: boolean; fw?: boolean; up?: number } = {
+        t: "relay-cap",
+        ok,
+      };
+      if (ok) {
+        frame.fw = fw;
+        if (up !== null) frame.up = up;
+      }
+      this.host.send(id, meetRelayFrame(frame));
+      this.sentCaps.set(id, { ok, pc, fw: sendFw, up: sendUp });
       this.slots.capSent(id);
     }
   }
@@ -296,7 +329,8 @@ export class MeetRelayTree {
         cap: cap && cap.pc === pc ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
         directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
-        upBps: cap && cap.pc === pc ? cap.up : null,
+        forward: cap?.pc === pc && cap.ok && cap.fw,
+        upBps: cap?.pc === pc && cap.ok ? cap.up : null,
       });
     }
     return viewers;
@@ -342,15 +376,21 @@ export class MeetRelayTree {
     const hints = this.host.hints();
     for (const relay of new Set([...this.sentPlans.keys(), ...next.relays.keys()])) {
       const kids = Object.create(null) as Record<string, MeetDcView>;
+      const fw: string[] = [];
       for (const kid of next.relays.get(relay) ?? []) {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
+        if (next.forwarded.has(kid)) fw.push(kid);
       }
-      const sig = JSON.stringify(kids);
+      const sig = JSON.stringify([kids, fw]);
       if (this.sentPlans.get(relay) === sig) continue;
-      this.host.send(
-        relay,
-        meetRelayFrame({ t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps }),
-      );
+      const plan: Extract<MeetRelayFrame, { t: "relay-plan" }> = {
+        t: "relay-plan",
+        kids,
+        up: MEET_RELAY_TUNING.upliftBps,
+      };
+      // Only a plan that forwards names it, so an older relay sees the #2562 frame.
+      if (fw.length > 0) plan.fw = fw;
+      this.host.send(relay, meetRelayFrame(plan));
       if (next.relays.has(relay)) {
         this.sentPlans.set(relay, sig);
       } else {

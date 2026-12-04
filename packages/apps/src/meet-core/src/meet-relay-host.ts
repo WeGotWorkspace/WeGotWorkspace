@@ -1,3 +1,4 @@
+import type { MeetRelayHybrid } from "@/meet-core/src/meet-relay-hybrid";
 import type { StoredViewHint } from "@/meet-core/src/meet-send-encoding";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
 import type { VideoLimits } from "@/meet-core/src/meet-video-sender";
@@ -37,6 +38,8 @@ export type MeetRelayTreeHost = {
   mayRelay: () => boolean;
   /** An injected outgoing budget (development override), else null: measure it. */
   fixedBudgetBps: () => number | null;
+  /** Hybrid forwarding (#2566), or null where this tab only re-encodes. */
+  hybrid: () => MeetRelayHybrid | null;
 };
 
 export function linkConnected(pc: RTCPeerConnection | null): boolean {

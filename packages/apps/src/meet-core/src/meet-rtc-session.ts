@@ -27,6 +27,7 @@ import {
   type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
+import { browserHybridDeps, MeetRelayHybrid } from "@/meet-core/src/meet-relay-hybrid";
 import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
 import {
   browserMayRelay,
@@ -119,6 +120,9 @@ export class MeetRtcSession {
   /** Relay tree (#2562): only while the admin switch or the development override is on. */
   private tree: MeetRelayTree | null = null;
 
+  /** Hybrid forwarding (#2566): a relay-capable Chromium tab while the relay tree switch is on. */
+  private hybrid: MeetRelayHybrid | null = null;
+
   private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
 
   /** Last valid view hint per remote, with the connection it arrived on. */
@@ -148,6 +152,8 @@ export class MeetRtcSession {
     const binding = createMediaBinding({
       getLocalStream: this.options.getLocalStream,
       onRemoteStream: () => this.options.onLinkChange?.(),
+      onRelaySlot: (slot) => this.hybrid?.attachSender(slot.sender),
+      onRemoteVideo: (receiver) => this.hybrid?.attachReceiver(receiver),
     });
 
     return createRtcSession({
@@ -183,6 +189,7 @@ export class MeetRtcSession {
       },
       onRelayOutcome: this.options.onRelayOutcome,
       onMeetData: (remoteId, data, pc) => this.handleMeetData(remoteId, data, pc),
+      onJoinLimits: (limits) => this.armHybrid(videoLimitsFromJoin(limits)),
       onMeetDataOpen: (remoteId) => {
         this.viewRegistry.channelOpened(remoteId);
         this.sendMediaStateTo(remoteId);
@@ -476,6 +483,18 @@ export class MeetRtcSession {
     this.tree?.replanSoon();
   }
 
+  /**
+   * Before the first dial: links get their transforms as they are created,
+   * so the hybrid layer must exist first. Only where this tab may relay.
+   */
+  private armHybrid(limits: VideoLimits): void {
+    this.hybrid?.stop();
+    this.hybrid = null;
+    if (!limits.relayTree || !browserMayRelay()) return;
+    const deps = browserHybridDeps(() => this.tree?.forward.applySoon());
+    if (deps) this.hybrid = new MeetRelayHybrid(deps);
+  }
+
   private startRelayTree(): void {
     this.tree?.stop();
     const override = meetRelayDevOverride();
@@ -497,7 +516,10 @@ export class MeetRtcSession {
       lowData: () => this.encoding.lowData,
       limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
-      addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
+      addRelaySlot: (id) =>
+        this.mesh?.addRelaySlot(id, (slot) => this.hybrid?.attachSender(slot.sender)) ??
+        Promise.resolve(null),
+      hybrid: () => this.hybrid,
       offers: (id) => this.mesh?.isInitiator(id) ?? false,
       rebind: rebindVideoElements,
       mayRelay: browserMayRelay,
@@ -516,6 +538,8 @@ export class MeetRtcSession {
       (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
     }
     this.tree = null;
+    this.hybrid?.stop();
+    this.hybrid = null;
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);
     for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {

@@ -88,10 +88,7 @@ export class RtcPeerMesh {
 
   private rejoinInFlight = false;
 
-  /**
-   * Bumped on every join and leave. An in-flight join from a StrictMode
-   * cleanup must not dial after `leave` has moved the epoch.
-   */
+  /** Bumped on every join and leave: a StrictMode join must not dial after `leave`. */
   private sessionEpoch = 0;
   private leaveEpoch = 0;
   private activeEpoch = 0;
@@ -629,6 +626,7 @@ export class RtcPeerMesh {
     await this.adoptSessionKey(joined.sessionKey);
     await this.prepareRelay();
     if (epoch !== this.sessionEpoch) return { peerId: this.myId, peers: [], superseded: true };
+    this.options.onJoinLimits?.(joined.rtc);
     this.lastRosterSig = null;
     this.log("join-response", {
       peerId: this.myId,
@@ -756,9 +754,9 @@ export class RtcPeerMesh {
     await this.peers.replaceSenderTrack("video", track);
   }
 
-  /** Relay slot (#2562): offering side adds it with one re-offer; resolves its mid or null. */
-  addRelaySlot(remoteId: string): Promise<string | null> {
-    return addPeerRelaySlot(hostFromSurface(this.surface()), remoteId);
+  /** Relay slot (#2562): one re-offer; `onSlot` sees the new slot before it (#2566). */
+  addRelaySlot(remoteId: string, onSlot?: (slot: RTCRtpTransceiver) => void) {
+    return addPeerRelaySlot(hostFromSurface(this.surface()), remoteId, onSlot);
   }
 
   async leave(): Promise<void> {

@@ -51,6 +51,7 @@ export type CreateRtcSessionOptions = {
   onSendFailed?: RtcPeerMeshOptions["onSendFailed"];
   onMeetData?: RtcPeerMeshOptions["onMeetData"];
   onMeetDataOpen?: RtcPeerMeshOptions["onMeetDataOpen"];
+  onJoinLimits?: RtcPeerMeshOptions["onJoinLimits"];
   /**
    * Turn on offer, answer and ICE over the Team presence links
    * (`peer-link-signal.ts`). `admit` is the app's admission rule; `links`
@@ -107,6 +108,7 @@ export function createRtcSession(options: CreateRtcSessionOptions): RtcPeerMesh 
     onSendFailed: options.onSendFailed,
     onMeetData: options.onMeetData,
     onMeetDataOpen: options.onMeetDataOpen,
+    onJoinLimits: options.onJoinLimits,
     peerLinks: options.peerLinks && {
       admit: options.peerLinks.admit,
       links: options.peerLinks.links ?? getPrincipalLinkRegistry(),

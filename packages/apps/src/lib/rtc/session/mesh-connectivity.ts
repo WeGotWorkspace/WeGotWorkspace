@@ -258,6 +258,8 @@ function waitForStable(
 export async function addPeerRelaySlot(
   host: MeshConnectivityHost,
   remoteId: string,
+  /** Runs once when the slot is created, before the offer (Chromium's encoded transforms, #2566). */
+  onSlot?: (slot: RTCRtpTransceiver) => void,
 ): Promise<string | null> {
   const entry = host.peerEntry(remoteId);
   if (!entry || !host.isInitiator(remoteId)) return null;
@@ -265,7 +267,9 @@ export async function addPeerRelaySlot(
   const known = relaySlotOf(pc);
   if (known?.mid && pc.signalingState === "stable") return known.mid;
   if (pc.signalingState !== "stable") return null;
+  const created = !relaySlotOf(pc);
   const slot = addRelaySlot(pc);
+  if (created) onSlot?.(slot);
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(host.formatOutbound(offer));

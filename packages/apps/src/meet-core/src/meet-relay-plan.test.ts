@@ -292,6 +292,9 @@ describe("planRelayTree health", () => {
 const LARGE = { on: true, w: 1280, h: 720, dpr: 1, feat: true } as const;
 
 describe("planRelayTree hybrid (#2566)", () => {
+  /** Two re-encoded children plus one of them forwarded instead. */
+  const ONE_FORWARD_ROOM = 2 * 250_000 + MEET_RELAY_TUNING.upliftBps - 250_000;
+
   function hybridViewers(
     over: Record<string, Partial<RelayViewer>> = {},
     upBps: number | null = 10_000_000,
@@ -320,8 +323,9 @@ describe("planRelayTree hybrid (#2566)", () => {
   });
 
   it("re-encodes the children that do not fit the relay's upload", () => {
-    // Two children re-encoded cost 500 kbps; each forward adds 1.25 Mbps over that.
-    const up = 2 * 250_000 + MEET_RELAY_TUNING.upliftBps - 250_000;
+    // Two children re-encoded cost 500 kbps; each forward adds 1.25 Mbps over that,
+    // and a new forward must leave the start margin free.
+    const up = ONE_FORWARD_ROOM / MEET_RELAY_TUNING.forwardStartShare;
     const plan = planRelayTree(input({ viewers: hybridViewers({}, up) }));
     expect(plan.relays.size).toBe(2);
     for (const kids of plan.relays.values()) {
@@ -348,7 +352,7 @@ describe("planRelayTree hybrid (#2566)", () => {
 
   it("keeps children forwarded last time ahead of new ones", () => {
     // Room for one forward per relay: two re-encodes plus one forward.
-    const up = 2 * 250_000 + MEET_RELAY_TUNING.upliftBps - 250_000;
+    const up = ONE_FORWARD_ROOM / MEET_RELAY_TUNING.forwardStartShare;
     const viewers = hybridViewers({}, up);
     const first = planRelayTree(input({ viewers }));
     const [ahead, behind] = first.relays.get("v1") ?? [];
@@ -359,6 +363,18 @@ describe("planRelayTree hybrid (#2566)", () => {
     const next = planRelayTree(input({ viewers, previous: { ...first, forwarded } }));
     expect(next.forwarded.has(behind as string)).toBe(true);
     expect(next.forwarded.has(ahead as string)).toBe(false);
+  });
+
+  it("keeps a forwarded child inside the start margin, but starts no new one there", () => {
+    // Upload covers one forward exactly: too tight to start one, enough to keep one.
+    const viewers = hybridViewers({}, ONE_FORWARD_ROOM);
+    const first = planRelayTree(input({ viewers }));
+    expect(first.forwarded.size).toBe(0);
+    const [kid] = first.relays.get("v1") ?? [];
+    const kept = planRelayTree(
+      input({ viewers, previous: { ...first, forwarded: new Set([kid as string]) } }),
+    );
+    expect([...kept.forwarded]).toEqual([kid]);
   });
 
   it("gives children back to re-encoding when a relay's upload drops", () => {

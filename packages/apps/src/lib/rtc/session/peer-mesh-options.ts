@@ -89,6 +89,11 @@ export type RtcPeerMeshOptions = {
   /** The Meet data channel to this peer opened (first connect or a reconnect). */
   onMeetDataOpen?: (remoteId: string) => void;
   /**
+   * The join's RTC limits, before the first dial: Meet attaches encoded
+   * transforms as links are created when the relay tree switch is on (#2566).
+   */
+  onJoinLimits?: (limits: HttpSignalingJoinResult["rtc"]) => void;
+  /**
    * Called once a join has produced a session key, before relay prep and the
    * first dial. Guest Meet uses it to read the room configuration an anonymous
    * bootstrap could not reach (#1219). Returning null keeps the current
