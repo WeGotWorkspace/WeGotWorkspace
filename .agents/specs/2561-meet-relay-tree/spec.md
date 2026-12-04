@@ -43,7 +43,7 @@ In the spike at 10 people (camera, one pinned speaker):
 
 ## The switch
 
-- **Admin RTC setting "Relay tree for large calls"**, stored like the other RTC flags (`meet_relay_tree`), **default off**.
+- **Admin RTC setting "Pass video on in large calls"** (the relay tree switch; the name avoids "relay", which the TURN row above uses), stored like the other RTC flags (`meet_relay_tree`), **default off**.
 - It is served in the join result as `rtc.limits.relayTree: boolean`, next to `maxPeers`, `maxVideoProfile` and `maxVideoProfileRelay`.
 - A client that does not get `relayTree: true` behaves exactly as today:
   - it adds no relay slot;

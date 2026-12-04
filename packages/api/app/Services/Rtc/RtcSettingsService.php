@@ -57,7 +57,7 @@ final class RtcSettingsService
         return $this->storedFlag(SettingKeys::RTC_FORCE_RELAY) && $this->turnAvailable();
     }
 
-    /** Admin switch "Relay tree for large calls" (#2562), off by default. */
+    /** Admin switch "Pass video on in large calls" (#2562 relay tree), off by default. */
     public function relayTree(): bool
     {
         return $this->storedFlag(SettingKeys::MEET_RELAY_TREE);

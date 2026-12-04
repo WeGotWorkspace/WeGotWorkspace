@@ -174,6 +174,7 @@ export function mapWgwAdminStateToUI(
       maxPeersDefault: state.rtc.maxPeersDefault,
       maxVideoProfile: state.rtc.maxVideoProfile,
       maxVideoProfileRelay: state.rtc.maxVideoProfileRelay,
+      relayTree: state.rtc.relayTree === true,
       debugLogging: state.rtc.debugLogging,
       forceRelay: state.rtc.forceRelay,
     },
