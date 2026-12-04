@@ -126,6 +126,7 @@ test("the speaker relays through two browsers and children recover from a closed
       for (const child of children) {
         const childId = [...ids].find(([, tab]) => tab === child)?.[0] as string;
         if (await directPaused(speaker, child)) {
+          // Read after the pause shows: an ack that landed during the stats calls counts.
           const state = (await treeState(speaker.page)) as RelayTreeState;
           expect(state.acked[childId], "paused only after relay-ok").toBeDefined();
         }
