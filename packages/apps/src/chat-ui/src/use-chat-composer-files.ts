@@ -118,6 +118,38 @@ function questionFor(nodes: ChatFileAccessNode[]): ChatComposerFileQuestion {
   };
 }
 
+function pendingChip(nodeId: string, picked?: ChatPickedFileInfo): ChatComposerFile {
+  if (!picked) return { nodeId, name: "", size: 0, loading: true };
+  return {
+    nodeId,
+    name: picked.name,
+    size: picked.size ?? 0,
+    ...(picked.type ? { type: picked.type } : {}),
+  };
+}
+
+function grantsForChoice(
+  asked: ChatComposerFileQuestion,
+  choice: Parameters<ChatComposerFiles["answer"]>[0],
+): Map<string, ChatFileGrant[]> {
+  const grantsByNode = new Map<string, ChatFileGrant[]>();
+  for (const node of asked.nodes) {
+    if ("team" in choice && node.team) {
+      grantsByNode.set(node.nodeId, [{ groupSlug: node.team.groupSlug, access: choice.team }]);
+      continue;
+    }
+    const people = "people" in choice ? choice.people : {};
+    grantsByNode.set(
+      node.nodeId,
+      (node.missing ?? []).map((person) => ({
+        username: person.username,
+        access: people[person.username] ?? "view",
+      })),
+    );
+  }
+  return grantsByNode;
+}
+
 /**
  * Drive files waiting in a composer. A pick or a pasted file link is checked first; what
  * everyone can open joins at once, what someone cannot open asks for access, and what the
@@ -180,18 +212,7 @@ export function useChatComposerFiles(
       // The chip is there before the check answers: a picked file shows what the picker
       // knows, a pasted link a loading chip.
       const picked = ids.length === 1 ? info : undefined;
-      addFiles(
-        ids.map((nodeId) =>
-          picked
-            ? {
-                nodeId,
-                name: picked.name,
-                size: picked.size ?? 0,
-                ...(picked.type ? { type: picked.type } : {}),
-              }
-            : { nodeId, name: "", size: 0, loading: true },
-        ),
-      );
+      addFiles(ids.map((nodeId) => pendingChip(nodeId, picked)));
       const controller = new AbortController();
       const check = { controller, ids };
       checksRef.current.add(check);
@@ -246,21 +267,7 @@ export function useChatComposerFiles(
     (choice) => {
       const asked = questionRef.current;
       if (!asked) return;
-      const grantsByNode = new Map<string, ChatFileGrant[]>();
-      for (const node of asked.nodes) {
-        if ("team" in choice && node.team) {
-          grantsByNode.set(node.nodeId, [{ groupSlug: node.team.groupSlug, access: choice.team }]);
-          continue;
-        }
-        const people = "people" in choice ? choice.people : {};
-        grantsByNode.set(
-          node.nodeId,
-          (node.missing ?? []).map((person) => ({
-            username: person.username,
-            access: people[person.username] ?? "view",
-          })),
-        );
-      }
+      const grantsByNode = grantsForChoice(asked, choice);
       finishQuestion(
         filesRef.current.map((file) => {
           const grants = grantsByNode.get(file.nodeId);
