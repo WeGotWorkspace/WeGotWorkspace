@@ -12,6 +12,7 @@ import {
 } from "./helpers/meet-video-stats";
 import {
   cameraOff,
+  closeCallChat,
   deleteTeam,
   pinTile,
   relayTreeInit,
@@ -46,7 +47,7 @@ const SETTLE_MS = Number(process.env.WGW_MEET_MEASURE_SETTLE_S ?? 20) * 1000;
 const WINDOW_MS = Number(process.env.WGW_MEET_MEASURE_WINDOW_S ?? 20) * 1000;
 const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-relay-tree");
 const SPEAKER = "Hint 1";
-const VIEWPORT = { width: 1280, height: 800 };
+const VIEWPORT = { width: 1440, height: 900 };
 
 test.skip(!MEASURE, "manual measurement: set WGW_MEET_MEASURE=1");
 test.describe.configure({ mode: "serial" });
@@ -141,6 +142,8 @@ async function measure(
     const speaker = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== speaker);
     for (const viewer of viewers) await cameraOff(viewer.page);
+    // With the chat open the stage is narrow and fewer tiles get video.
+    for (const tab of tabs) await closeCallChat(tab.page);
     // Pin first: with ten people the speaker's tile can start out of view, and
     // a tile out of view gets no video.
     for (const [index, viewer] of viewers.entries()) {

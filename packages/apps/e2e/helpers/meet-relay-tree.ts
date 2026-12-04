@@ -157,6 +157,12 @@ export async function pinTile(page: Page, name: string): Promise<void> {
   throw new Error(`could not pin ${name}`);
 }
 
+/** Close the call's chat panel, so the stage has room for every tile. */
+export async function closeCallChat(page: Page): Promise<void> {
+  const close = page.getByRole("button", { name: "Close chat" }).filter({ visible: true });
+  if (await close.count()) await close.first().click();
+}
+
 /** Turn this tab's camera off in the call. */
 export async function cameraOff(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Disable video" }).click();
