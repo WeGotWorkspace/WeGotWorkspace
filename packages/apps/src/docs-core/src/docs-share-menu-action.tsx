@@ -18,16 +18,16 @@ export type DocsShareMenuActionInput = {
 };
 
 /**
- * The menu rows, in three groups: Invite others, the downloads, Print. Without `invite`
- * (Notes shares per notebook, not per note) the first group is left out.
+ * The Doc header's Share menu, in three groups: Invite others, the downloads, Print.
+ * Wide screens show the label next to the icon. PDF (#1617) adds its download after Word.
  */
-export function docsShareMenuItems({
+export function docsShareMenuHeaderAction({
   labels,
   invite,
   download,
   onPrint,
   contentUnavailable,
-}: DocsShareMenuActionInput): DocsHeaderMenuItem[] {
+}: DocsShareMenuActionInput): DocsHeaderAction {
   const contentDisabled = contentUnavailable || Boolean(download?.busy);
   const groups: DocsHeaderMenuItem[][] = [
     invite
@@ -72,21 +72,11 @@ export function docsShareMenuItems({
       },
     ],
   ];
-  return groups
+  const items = groups
     .filter((group) => group.length > 0)
     .flatMap((group, index) =>
       index === 0 ? group : [{ type: "separator" as const, id: `group-${index}` }, ...group],
     );
-}
-
-/**
- * The Doc header's Share menu, in three groups: Invite others, the downloads, Print.
- * Wide screens show the label next to the icon. PDF (#1617) adds its download after Word.
- */
-export function docsShareMenuHeaderAction(input: DocsShareMenuActionInput): DocsHeaderAction {
-  const { labels, invite, download, contentUnavailable } = input;
-  const contentDisabled = contentUnavailable || Boolean(download?.busy);
-  const items = docsShareMenuItems(input);
   return {
     id: "share",
     label: invite?.label ?? labels.share,
