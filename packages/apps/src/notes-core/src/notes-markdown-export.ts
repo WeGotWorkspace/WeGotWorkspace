@@ -6,7 +6,12 @@ import { noteBodyToMarkdown } from "@/lib/models/note-body-markdown";
 import { triggerBrowserBlobDownload } from "@/lib/offline/docs/docs-offline-download";
 
 function quote(value: string): string {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  const escaped = value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
+  return `"${escaped}"`;
 }
 
 /**

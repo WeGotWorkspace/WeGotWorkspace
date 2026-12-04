@@ -16,6 +16,12 @@ describe("noteMarkdownFile", () => {
     expect(body.trim()).toBe("Body text");
   });
 
+  it("round-trips a title that contains newlines", () => {
+    const title = 'line one\nline "two"\r\\n end';
+    const { frontMatter } = splitFrontMatter(noteMarkdownFile(title, [], "Body"));
+    expect(frontMatter.title).toBe(title);
+  });
+
   it("is just the body for an untitled, untagged note", () => {
     expect(noteMarkdownFile("  ", [], "Body")).toBe("Body");
   });

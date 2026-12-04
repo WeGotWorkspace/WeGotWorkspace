@@ -748,7 +748,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
       showSelectionArchive,
       someSelectedArchived,
       showSelectionDelete,
-      selectedRows.length,
+      selectedRows,
       L.swipeUnstar,
       L.selectionStar,
       L.swipeUnarchive,
