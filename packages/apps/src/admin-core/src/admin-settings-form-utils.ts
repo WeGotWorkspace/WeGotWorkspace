@@ -41,6 +41,7 @@ export type AdminSettingsFormState = {
   maxVideoProfileRelay: string;
   rtcDebugLogging: boolean;
   rtcForceRelay: boolean;
+  rtcRelayTree: boolean;
   calendars: boolean;
   contacts: boolean;
   imipExternalEnabled: boolean;
@@ -99,6 +100,7 @@ export function buildAdminSettingsFormState(
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
     rtcDebugLogging: data.rtc.debugLogging,
     rtcForceRelay: data.rtc.forceRelay,
+    rtcRelayTree: data.rtc.relayTree === true,
     calendars: data.apps.calendars,
     contacts: data.apps.contacts,
     imipExternalEnabled: data.apps.imipExternalEnabled,
@@ -135,6 +137,7 @@ export function adminSettingsFormToMap(
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
     rtc_debug_logging: state.rtcDebugLogging,
     rtc_force_relay: state.rtcForceRelay,
+    meet_relay_tree: state.rtcRelayTree,
     calendar_enabled: state.calendars,
     contacts_enabled: state.contacts,
     imip_external_enabled: state.imipExternalEnabled,

@@ -174,6 +174,7 @@ export function mapWgwAdminStateToUI(
       maxVideoProfileRelay: state.rtc.maxVideoProfileRelay,
       debugLogging: state.rtc.debugLogging,
       forceRelay: state.rtc.forceRelay,
+      relayTree: state.rtc.relayTree === true,
     },
     apps: {
       calendars: state.apps.calendars,

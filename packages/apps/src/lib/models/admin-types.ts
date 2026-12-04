@@ -103,6 +103,8 @@ export type AdminRtcSettings = {
   debugLogging: boolean;
   /** Stored switch; served only while a TURN relay is configured. */
   forceRelay: boolean;
+  /** Stored switch for relaying large calls through participants. */
+  relayTree: boolean;
 };
 
 export type AdminAppsSettings = {

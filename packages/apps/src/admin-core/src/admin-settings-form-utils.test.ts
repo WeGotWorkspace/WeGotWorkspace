@@ -69,15 +69,18 @@ describe("adminSettingsFormToMap", () => {
           ...createAdminAppBootstrap().data.rtc,
           debugLogging: true,
           forceRelay: true,
+          relayTree: true,
         },
       },
     });
     const form = buildAdminSettingsFormState(data);
     expect(form.rtcDebugLogging).toBe(true);
     expect(form.rtcForceRelay).toBe(true);
+    expect(form.rtcRelayTree).toBe(true);
     const values = adminSettingsFormToMap(form);
     expect(values.rtc_debug_logging).toBe(true);
     expect(values.rtc_force_relay).toBe(true);
+    expect(values.meet_relay_tree).toBe(true);
   });
 
   it("round-trips external invitation caps", () => {

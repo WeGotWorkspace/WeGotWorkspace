@@ -64,6 +64,14 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByText(/TURN username and password from an older release/)).toBeTruthy();
   });
 
+  it("shows the relay tree switch off by default and toggles it", () => {
+    render(<RealtimePaneHarness form={{ rtcRelayTree: false }} />);
+    const sw = screen.getByLabelText("Relay tree for large calls");
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(sw);
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("shows forced relay off and disabled without TURN", () => {
     render(
       <RealtimePaneHarness
