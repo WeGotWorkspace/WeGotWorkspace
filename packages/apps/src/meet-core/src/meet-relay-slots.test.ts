@@ -66,9 +66,10 @@ describe("MeetRelaySlots", () => {
     slots.capSent("bob");
     slots.capReceived("bob", pc);
     await vi.waitFor(() => expect(fake.addRelaySlot).toHaveBeenCalledTimes(1));
-    await Promise.resolve();
-    slots.sync("bob");
-    await vi.waitFor(() => expect(fake.send).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => {
+      slots.sync("bob");
+      expect(fake.send).toHaveBeenCalledTimes(1);
+    });
     expect(fake.addRelaySlot).toHaveBeenCalledTimes(2);
   });
 

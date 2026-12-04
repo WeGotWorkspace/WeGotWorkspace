@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addRelaySlot,
   adoptRelaySlot,
@@ -106,6 +106,19 @@ describe("mediaSenderFor", () => {
 });
 
 describe("relay slot", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "MediaStream",
+      class {
+        id = "random";
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("adds one send-receive video transceiver and knows it as the slot", () => {
     const slot = transceiver("video", "sendrecv");
     const addTransceiver = vi.fn(() => slot);

@@ -1,3 +1,4 @@
+import { addRelaySlot, relaySlotOf, withRelaySlotStream } from "@/lib/rtc/session/media-send-slots";
 import type { NetClass } from "@/lib/rtc/net-probe";
 import { resetNetClass } from "@/lib/rtc/net-probe";
 import { netClassForJoin } from "@/lib/rtc/net-probe-session";
@@ -29,7 +30,7 @@ export type MeshConnectivityHost = {
   peerConnection: (remoteId: string) => RTCPeerConnection | null;
   isInitiator: (remoteId: string) => boolean;
   sendIce: (remoteId: string, payload: unknown) => void;
-  sendOffer: (remoteId: string, description: RTCSessionDescription | null) => Promise<void>;
+  sendOffer: (remoteId: string, description: RTCSessionDescriptionInit | null) => Promise<void>;
   formatOutbound: (description: RTCSessionDescriptionInit) => RTCSessionDescriptionInit;
   setTurn: (turn: ReturnType<MeshRelay["credentials"]>) => void;
   relayCredentials: () => ReturnType<MeshRelay["credentials"]>;
@@ -222,4 +223,60 @@ export function bindNetworkRecovery(host: MeshConnectivityHost, recovery: IceRec
     window.removeEventListener("online", onChange);
     connection?.removeEventListener("change", onChange);
   };
+}
+
+/** How long the relay slot's re-offer waits for the answer before the caller retries. */
+const RELAY_SLOT_ANSWER_MS = 10_000;
+
+function waitForStable(
+  host: MeshConnectivityHost,
+  pc: RTCPeerConnection,
+  ms: number,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (stable: boolean) => {
+      pc.removeEventListener("signalingstatechange", onChange);
+      host.cancel(timer);
+      resolve(stable);
+    };
+    const onChange = () => {
+      if (pc.signalingState === "stable") done(true);
+      else if (pc.signalingState === "closed") done(false);
+    };
+    const timer = host.schedule(() => done(false), ms);
+    pc.addEventListener("signalingstatechange", onChange);
+  });
+}
+
+/**
+ * Relay slot (#2562), offering side only: add the slot and make one new offer
+ * on the live connection (no ICE restart, no new connection), then wait for
+ * the answer. Returns the slot's `mid`, or null when this side does not offer,
+ * the connection is mid-negotiation, or the answer did not come; the caller
+ * tries again later. A slot that is already negotiated returns its `mid`.
+ */
+export async function addPeerRelaySlot(
+  host: MeshConnectivityHost,
+  remoteId: string,
+): Promise<string | null> {
+  const entry = host.peerEntry(remoteId);
+  if (!entry || !host.isInitiator(remoteId)) return null;
+  const { pc } = entry;
+  const known = relaySlotOf(pc);
+  if (known?.mid && pc.signalingState === "stable") return known.mid;
+  if (known || pc.signalingState !== "stable") return null;
+  const slot = addRelaySlot(pc);
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(host.formatOutbound(offer));
+  } catch (error) {
+    host.log("relay-slot-offer-failed", { remoteId, message: String(error) });
+    return null;
+  }
+  const mid = slot.mid;
+  if (!mid || !pc.localDescription) return null;
+  const answered = waitForStable(host, pc, RELAY_SLOT_ANSWER_MS);
+  await host.sendOffer(remoteId, withRelaySlotStream(pc.localDescription, mid));
+  host.log("relay-slot-offered", { remoteId, mid });
+  return (await answered) ? mid : null;
 }

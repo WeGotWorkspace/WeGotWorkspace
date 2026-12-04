@@ -6,6 +6,7 @@ import { netClassForJoin } from "@/lib/rtc/net-probe-session";
 import type { IceOutbound } from "@/lib/rtc/session/ice-batch";
 import type { IceRecovery } from "@/lib/rtc/session/ice-recovery";
 import {
+  addPeerRelaySlot,
   bindNetworkRecovery,
   buildMeshConnectivity,
   hostFromSurface,
@@ -92,9 +93,7 @@ export class RtcPeerMesh {
    * cleanup must not dial after `leave` has moved the epoch.
    */
   private sessionEpoch = 0;
-
   private leaveEpoch = 0;
-
   private activeEpoch = 0;
 
   private localNet: NetClass | undefined;
@@ -107,13 +106,9 @@ export class RtcPeerMesh {
   private networkUnsubscribe: (() => void) | null = null;
 
   private readonly scheduleTimeout: typeof setTimeout;
-
   private readonly cancelTimeout: typeof clearTimeout;
-
   private readonly visibility: RtcMeshVisibilityPort | null;
-
   private visibilityUnsubscribe: (() => void) | null = null;
-
   private readonly settings: MeshRtcSettings;
   private readonly options: RtcPeerMeshOptions;
 
@@ -759,6 +754,11 @@ export class RtcPeerMesh {
 
   async replaceVideoTrack(track: MediaStreamTrack): Promise<void> {
     await this.peers.replaceSenderTrack("video", track);
+  }
+
+  /** Relay slot (#2562): offering side adds it with one re-offer; resolves its mid or null. */
+  addRelaySlot(remoteId: string): Promise<string | null> {
+    return addPeerRelaySlot(hostFromSurface(this.surface()), remoteId);
   }
 
   async leave(): Promise<void> {
