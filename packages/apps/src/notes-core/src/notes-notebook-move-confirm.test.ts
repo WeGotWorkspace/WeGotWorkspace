@@ -28,6 +28,18 @@ describe("moveChangesWhoCanSee", () => {
     const shared = { id: "s1", ...personal, shareWith: { alice: { mayReadItems: true } } };
     expect(moveChangesWhoCanSee(shared as never, { id: "p1", ...personal })).toBe(true);
   });
+  it("is true from a Team notebook shared outside the Team to an unshared one", () => {
+    const shared = { id: "a1", ...teamA, shareWith: { carol: { mayReadItems: true } } };
+    expect(moveChangesWhoCanSee(shared as never, { id: "a2", ...teamA })).toBe(true);
+    expect(moveChangesWhoCanSee({ id: "a2", ...teamA }, shared as never)).toBe(true);
+  });
+  it("is true from an inbound share of a Team notebook to an unshared Project", () => {
+    const inbound = { id: "a1", ...teamA, isSharee: true };
+    expect(moveChangesWhoCanSee(inbound, { id: "a2", ...teamA })).toBe(true);
+  });
+  it("is false between two unshared Projects of one Team", () => {
+    expect(moveChangesWhoCanSee({ id: "a1", ...teamA }, { id: "a2", ...teamA })).toBe(false);
+  });
 });
 
 describe("moveNeedsConfirm", () => {
