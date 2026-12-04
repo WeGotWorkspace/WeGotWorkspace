@@ -558,6 +558,7 @@ export function NotesWorkspace({
               toggleArchive={toggleArchive}
               canArchive={noteCanArchive}
               presence={collabSessionActive ? <NoteCollabChrome variant="header" /> : undefined}
+              withExportMenu={collabSessionActive}
             />
           ) : c.detailOpenMobile ? (
             <ActionBar onBack={closeMobileDetail} backLabel={viewLabel} />

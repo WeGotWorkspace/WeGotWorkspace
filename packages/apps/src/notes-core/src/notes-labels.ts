@@ -104,6 +104,8 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   moveNoteDescription: (notebookName: string) => string;
   moveNoteConfirm: string;
   toolbarStar: string;
+  /** Detail action bar: the menu with Print and the Markdown download. */
+  toolbarExport: string;
   toolbarArchive: string;
   toolbarUnarchive: string;
   dialogEmptyArchiveTitle: string;
@@ -242,6 +244,7 @@ export const defaultNotesLabels: NotesUILabels = {
   moveNoteDescription: (notebookName) => `Move this note to “${notebookName}”?`,
   moveNoteConfirm: workspaceLabels.dialog.move,
   toolbarStar: "Star",
+  toolbarExport: "Export",
   toolbarArchive: "Archive",
   toolbarUnarchive: "Unarchive",
   dialogEmptyArchiveTitle: "Empty archive?",

@@ -33,7 +33,7 @@ export type DocsHeaderAction = ActionBarAction & {
   placement?: "end";
 };
 
-function menuItemEntries(items: readonly DocsHeaderMenuItem[]): DropdownMenuEntry[] {
+export function menuItemEntries(items: readonly DocsHeaderMenuItem[]): DropdownMenuEntry[] {
   return items.map((item) =>
     item.type === "separator"
       ? item

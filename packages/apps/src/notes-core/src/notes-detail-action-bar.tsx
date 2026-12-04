@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Archive, ArchiveRestore, MoreHorizontal, Star } from "lucide-react";
 import { ActionBar } from "@/action-bar/src/action-bar";
+import { useNoteCollabEditor } from "@/note-detail-view/src/note-text-editor-body";
+import { NotesExportMenu } from "@/notes-core/src/notes-export-menu";
 import type { Note } from "@/lib/models/note";
 import type { NotesUILabels } from "@/notes-core/src/notes-labels";
 
@@ -21,6 +23,8 @@ type NotesDetailActionBarProps = {
   canArchive?: boolean;
   /** Collaborators on this note, before Star / Archive (like the Docs header). */
   presence?: ReactNode;
+  /** Print + Markdown download: needs the note's collab session around the bar. */
+  withExportMenu?: boolean;
 };
 
 export function NotesDetailActionBar({
@@ -34,7 +38,11 @@ export function NotesDetailActionBar({
   toggleArchive,
   canArchive = true,
   presence,
+  withExportMenu = false,
 }: NotesDetailActionBarProps) {
+  // Null outside a collab session (then `withExportMenu` stays off).
+  const editor = useNoteCollabEditor();
+
   // Empty / deselected detail: caller must omit this bar. Never render a
   // back-only ActionBar — that regressed as chrome when no note is selected.
   if (!active) {
@@ -66,7 +74,20 @@ export function NotesDetailActionBar({
     <ActionBar
       onBack={closeMobileDetail}
       backLabel={backLabel}
-      rightLeading={presence}
+      rightLeading={
+        withExportMenu ? (
+          <>
+            {presence}
+            <NotesExportMenu
+              editor={editor}
+              title={active.title ?? ""}
+              label={labels.toolbarExport}
+            />
+          </>
+        ) : (
+          presence
+        )
+      }
       rightActions={rightActions}
       rightMenuLabel="More actions"
       rightMenuIcon={<MoreHorizontal />}
