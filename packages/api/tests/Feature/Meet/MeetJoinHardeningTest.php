@@ -126,6 +126,24 @@ final class MeetJoinHardeningTest extends WgwDatabaseTestCase
             ->assertJsonPath('rtc.limits.maxVideoProfileRelay', 'p360');
     }
 
+    public function test_join_serves_the_relay_tree_switch_off_by_default(): void
+    {
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'alice-peer',
+            'name' => 'Alice',
+        ])->assertOk()->assertJsonPath('rtc.limits.relayTree', false);
+    }
+
+    public function test_join_serves_the_relay_tree_switch_when_the_admin_turned_it_on(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
+
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'alice-peer',
+            'name' => 'Alice',
+        ])->assertOk()->assertJsonPath('rtc.limits.relayTree', true);
+    }
+
     public function test_join_clamps_the_relay_ceiling_to_the_instance_ceiling(): void
     {
         $this->setAppSettings([

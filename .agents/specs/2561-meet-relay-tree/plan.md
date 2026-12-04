@@ -204,7 +204,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
 - **Skill:** apps-ui
 - **Inputs:** RTC pane rows — `path: packages/apps/src/admin-core/src/admin-realtime-collaboration-pane.tsx:144`
 - **Done when:**
-  - The RTC settings pane has one switch row, "Relay tree for large calls", with a one-line description, following the dialog norm (label and description | control, autosave).
+  - The RTC settings pane has one switch row, "Pass video on in large calls", with the description "With more than four people, fast computers pass video on, so the person everyone watches uploads less.", following the dialog norm (label and description | control, autosave).
   - It reads and writes `relayTree`, and is off by default.
   - Mock bootstrap and stories include it.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/admin-core` and the pane's Storybook story

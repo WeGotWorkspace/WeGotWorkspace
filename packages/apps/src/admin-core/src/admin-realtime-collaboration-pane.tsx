@@ -1,8 +1,8 @@
-import { Bug, Network, Video } from "lucide-react";
+import { Bug, Network, Users, Video } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { Callout } from "@/callout/src/callout";
 import { AdminIceUrlList } from "@/admin-core/src/admin-ice-url-list";
-import { splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
+import { MEET_MAX_PEERS_RANGE, splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
 import { AdminStunUrlsField } from "@/admin-core/src/admin-stun-urls-field";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
@@ -35,6 +35,41 @@ function VideoProfileSelect({
         {VIDEO_PROFILES_RANKED.map((profile) => (
           <SelectItem key={profile} value={profile}>
             {VIDEO_PROFILE_LABELS[profile]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Radix Select needs a non-empty value; this one stands for "follow the default". */
+const DEFAULT_CAP = "default";
+
+const CAP_CHOICES = Array.from(
+  { length: MEET_MAX_PEERS_RANGE.max - MEET_MAX_PEERS_RANGE.min + 1 },
+  (_, index) => String(MEET_MAX_PEERS_RANGE.min + index),
+);
+
+function MaxPeersSelect({
+  value,
+  fallback,
+  onChange,
+}: {
+  value: string;
+  fallback: number;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Select
+      value={value === "" ? DEFAULT_CAP : value}
+      onValueChange={(next) => onChange(next === DEFAULT_CAP ? "" : next)}
+    >
+      <CollectionGhostSelectTrigger id="admin-realtime-max-peers" label={<SelectValue />} />
+      <SelectContent align="end">
+        <SelectItem value={DEFAULT_CAP}>{`Default (${fallback})`}</SelectItem>
+        {CAP_CHOICES.map((choice) => (
+          <SelectItem key={choice} value={choice}>
+            {choice}
           </SelectItem>
         ))}
       </SelectContent>
@@ -117,6 +152,24 @@ export function AdminRealtimeCollaborationPane({
         </FieldLabelRow>
       </WorkspacePageSection>
 
+      <WorkspacePageSection title="Calls" icon={<Users aria-hidden />}>
+        <p className="workspace-page-section__lead">
+          Shared hosts often block a browser that sends more than 60 requests a minute.
+        </p>
+        <FieldLabelRow
+          layout="inline"
+          label="People per call"
+          description="Each Team member who joins costs everyone in the call about 2 requests, each guest about 5."
+          htmlFor="admin-realtime-max-peers"
+        >
+          <MaxPeersSelect
+            value={form.maxPeers}
+            fallback={form.maxPeersDefault}
+            onChange={(maxPeers) => choose({ maxPeers })}
+          />
+        </FieldLabelRow>
+      </WorkspacePageSection>
+
       <WorkspacePageSection title="Video quality" icon={<Video aria-hidden />}>
         <p className="workspace-page-section__lead">
           Caps for video only. Each call picks its own quality, up to these.
@@ -145,6 +198,12 @@ export function AdminRealtimeCollaborationPane({
             onChange={(value) => choose({ maxVideoProfileRelay: value })}
           />
         </FieldLabelRow>
+        <FeatureRow
+          label="Pass video on in large calls"
+          desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."
+          value={form.relayTree}
+          onChange={(next) => choose({ relayTree: next })}
+        />
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Troubleshooting" icon={<Bug aria-hidden />}>

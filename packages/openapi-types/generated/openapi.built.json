@@ -784,6 +784,19 @@
                         "type": "boolean",
                         "description": "Whether credentials from the removed static TURN username and password settings still exist."
                     },
+                    "maxPeers": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 2,
+                        "maximum": 15,
+                        "description": "People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default."
+                    },
+                    "maxPeersDefault": {
+                        "type": "integer",
+                        "description": "The cap a call gets while maxPeers is null."
+                    },
                     "maxVideoProfile": {
                         "type": "string",
                         "enum": [
@@ -814,6 +827,10 @@
                         "type": "boolean",
                         "description": "Stored switch. Served to clients only while a TURN relay is configured."
                     },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call."
+                    },
                     "linkPreviewsExternalEnabled": {
                         "type": "boolean",
                         "description": "Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true."
@@ -824,10 +841,13 @@
                     "turnUrls",
                     "turnSecretSet",
                     "turnStaticCredentialsPresent",
+                    "maxPeers",
+                    "maxPeersDefault",
                     "maxVideoProfile",
                     "maxVideoProfileRelay",
                     "debugLogging",
-                    "forceRelay"
+                    "forceRelay",
+                    "relayTree"
                 ]
             },
             "AdminAppsSettings": {
@@ -11337,12 +11357,13 @@
                 "required": [
                     "maxPeers",
                     "maxVideoProfile",
-                    "maxVideoProfileRelay"
+                    "maxVideoProfileRelay",
+                    "relayTree"
                 ],
                 "properties": {
                     "maxPeers": {
                         "type": "integer",
-                        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 6, clamped 2-15)."
+                        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15)."
                     },
                     "maxVideoProfile": {
                         "type": "string",
@@ -11365,6 +11386,10 @@
                             "audio"
                         ],
                         "description": "Highest camera profile a sender may use while its selected candidate pair is relayed. Clamped to maxVideoProfile."
+                    },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
                     }
                 }
             },

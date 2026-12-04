@@ -12131,6 +12131,10 @@ export interface components {
             turnSecretSet: boolean;
             /** @description Whether credentials from the removed static TURN username and password settings still exist. */
             turnStaticCredentialsPresent: boolean;
+            /** @description People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default. */
+            maxPeers: number | null;
+            /** @description The cap a call gets while maxPeers is null. */
+            maxPeersDefault: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
              * @enum {string}
@@ -12145,6 +12149,8 @@ export interface components {
             debugLogging: boolean;
             /** @description Stored switch. Served to clients only while a TURN relay is configured. */
             forceRelay: boolean;
+            /** @description Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call. */
+            relayTree: boolean;
             /** @description Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true. */
             linkPreviewsExternalEnabled?: boolean;
         };
@@ -15606,7 +15612,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room (`MEET_MAX_PEERS`, default 6, clamped 2-15). */
+            /** @description Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15). */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
@@ -15618,6 +15624,8 @@ export interface components {
              * @enum {string}
              */
             maxVideoProfileRelay: "p720" | "p360" | "p270" | "p180" | "audio";
+            /** @description Admin switch "Pass video on in large calls" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. */
+            relayTree: boolean;
         };
         /** @description Short-lived relay credentials in the TURN REST convention (coturn `use-auth-secret`). Issued only by the relay request, never at join and never by the room configuration endpoint. */
         RtcTurnCredentials: {

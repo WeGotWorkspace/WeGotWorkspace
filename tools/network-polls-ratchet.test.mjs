@@ -150,6 +150,8 @@ const ALLOWED = {
     "no network: redraws a time stamp",
   "lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts::setInterval":
     "no network: moves the now line",
+  "meet-core/src/meet-relay-tree.ts::setInterval":
+    "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
   "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
   "meet-core/src/use-meet-speech-levels.ts::setInterval":
     "no network: audio level sampling",

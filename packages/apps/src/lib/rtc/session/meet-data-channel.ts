@@ -124,6 +124,14 @@ export function parseMeetDcView(raw: string): MeetDcView | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
   if (record.t !== MEET_DC_VIEW_TYPE || record.v !== 1) return null;
+  return parseMeetDcViewBody(record);
+}
+
+/**
+ * The fields of one view (`on`, `w`, `h`, `dpr`, `feat`), without type or
+ * version. Shared by the `view` frame and frames that carry views (#2562).
+ */
+export function parseMeetDcViewBody(record: Record<string, unknown>): MeetDcView | null {
   if (record.on === false) return { on: false };
   if (record.on !== true) return null;
   if (!isViewSize(record.w) || !isViewSize(record.h) || !isViewDpr(record.dpr)) return null;

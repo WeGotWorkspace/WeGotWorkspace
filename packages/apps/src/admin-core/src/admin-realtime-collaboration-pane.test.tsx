@@ -41,6 +41,16 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByDisplayValue("typed-secret")).toBeTruthy();
   });
 
+  it("explains what the call cap costs, with the default first", () => {
+    render(<RealtimePaneHarness form={{ maxPeers: "", maxPeersDefault: 12 }} />);
+    expect(screen.getByText("People per call")).toBeTruthy();
+    expect(screen.getByText(/each guest about/)).toBeTruthy();
+    expect(screen.getByText(/more than 60 requests a minute/)).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toContain(
+      "Default (12)",
+    );
+  });
+
   it("reports whether a secret is stored without ever showing it", () => {
     const { unmount } = render(<RealtimePaneHarness form={{ turnSecretSet: false }} />);
     expect(screen.getByText("The use-auth-secret of your TURN server.")).toBeTruthy();
@@ -81,6 +91,20 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect((relay as HTMLButtonElement).disabled).toBe(true);
     expect((relay as HTMLButtonElement).getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText("Needs TURN")).toBeTruthy();
+  });
+
+  it("shows the pass-video-on switch under video quality, off by default, and turns it on", () => {
+    render(<RealtimePaneHarness />);
+    const tree = screen.getByLabelText("Pass video on in large calls") as HTMLButtonElement;
+    expect(tree.getAttribute("aria-checked")).toBe("false");
+    expect(tree.disabled).toBe(false);
+    expect(
+      screen.getByText(/fast computers pass video on, so the person everyone watches uploads less/),
+    ).toBeTruthy();
+    fireEvent.click(tree);
+    expect(screen.getByLabelText("Pass video on in large calls").getAttribute("aria-checked")).toBe(
+      "true",
+    );
   });
 
   it("enables the forced relay switch when TURN URL and secret are saved", () => {
