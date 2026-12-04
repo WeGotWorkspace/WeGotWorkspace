@@ -53,6 +53,9 @@ import {
  * and a call that starts right after another measures the leftover load), and
  * `WGW_MEET_MEASURE_OUT` for the JSON report (default
  * `test-results/meet-relay-tree`).
+ *
+ * The results from building #2562 are in
+ * `.agents/specs/2561-meet-relay-tree/measurements-2562.md`.
  */
 
 const MEASURE = process.env.WGW_MEET_MEASURE === "1";
