@@ -6,6 +6,9 @@
  *   ("out") transform, each with a token made when it was created. Chromium
  *   never runs a transform that was set later, so every one is set up front
  *   and bound to a person afterwards.
+ * - Camera receivers pipe their frames on natively (`pipeTo`), and are read
+ *   frame by frame only while a child of their sender is forwarded or waits
+ *   to be, so a tab that forwards nothing pays almost nothing.
  * - Carrier clock: per sender a `MediaStreamTrackGenerator` writable from the
  *   main thread. A tiny frame is written whenever a forwarded frame arrives,
  *   so the carrier's own frame follows at once, with no page timer and no
@@ -86,9 +89,38 @@ function writeCarrierFrame(src: string): void {
   });
 }
 
+/** Camera receivers piped natively, with the switch that stops each pipe. */
+const nativePipes = new Map<string, AbortController>();
+
 function runIn(transformer: Transformer, tok: string): void {
   seen.inTransforms += 1;
   inTransformers.set(tok, transformer);
+  pipeNative(transformer, tok);
+}
+
+/** Frames go straight from the receiver to its decoder, until `readIn` is needed. */
+function pipeNative(transformer: Transformer, tok: string): void {
+  const stop = new AbortController();
+  nativePipes.set(tok, stop);
+  transformer.readable
+    .pipeTo(transformer.writable, {
+      signal: stop.signal,
+      preventAbort: true,
+      preventCancel: true,
+      preventClose: true,
+    })
+    .then(
+      () => inTransformers.delete(tok),
+      () => {
+        if (nativePipes.get(tok) === stop) nativePipes.delete(tok);
+        if (stop.signal.aborted) readIn(transformer, tok);
+        else inTransformers.delete(tok);
+      },
+    );
+}
+
+/** Read each frame for forwarding; back to the native pipe once no child needs them. */
+function readIn(transformer: Transformer, tok: string): void {
   const reader = transformer.readable.getReader();
   const writer = transformer.writable.getWriter();
   void (async () => {
@@ -102,9 +134,25 @@ function runIn(transformer: Transformer, tok: string): void {
         // Forwarding never stops the relay's own picture.
       }
       await writer.write(value).catch(() => {});
+      if (!core.needsIn(tok)) {
+        reader.releaseLock();
+        writer.releaseLock();
+        pipeNative(transformer, tok);
+        return;
+      }
     }
     inTransformers.delete(tok);
   })();
+}
+
+/** A child's mode or a binding changed: read the receivers that are needed now. */
+function syncPipes(): void {
+  for (const [tok, stop] of nativePipes) {
+    if (core.needsIn(tok)) {
+      nativePipes.delete(tok);
+      stop.abort();
+    }
+  }
 }
 
 function runOut(transformer: Transformer, tok: string): void {
@@ -147,6 +195,7 @@ scope.onmessage = (event) => {
       for (const [other, token] of srcToken) if (token === tok) srcToken.delete(other);
       if (src !== null) srcToken.set(src, tok);
       core.bindIn(tok, src);
+      syncPipes();
       break;
     }
     case "bindOut": {
@@ -164,6 +213,7 @@ scope.onmessage = (event) => {
         message.fw === true,
         Number(message.seq ?? 0),
       );
+      syncPipes();
       break;
     case "dropKid":
       core.dropKid(String(message.kid));

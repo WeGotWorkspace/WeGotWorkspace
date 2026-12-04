@@ -251,6 +251,27 @@ describe("HybridCore switching back to re-encoding", () => {
   });
 });
 
+describe("HybridCore receiver reading", () => {
+  it("needs a receiver's frames only while a child of its sender is forwarded or waits", () => {
+    const { core, advance } = setup();
+    core.bindIn("in2", "other");
+    expect(core.needsIn("in1")).toBe(false);
+    core.setKid("kid", "speaker", false);
+    expect(core.needsIn("in1")).toBe(false);
+    core.setKid("kid", "speaker", true);
+    expect(core.needsIn("in1")).toBe(true);
+    expect(core.needsIn("in2")).toBe(false);
+    expect(core.needsIn("unbound")).toBe(false);
+    core.onIn("in1", frame(1, "key"));
+    core.setKid("kid", "speaker", false);
+    // Leaving still forwards until the slot's own keyframe.
+    expect(core.needsIn("in1")).toBe(true);
+    advance(HYBRID_TUNING.leaveTimeoutMs + 1);
+    core.onOut("out1", own());
+    expect(core.needsIn("in1")).toBe(false);
+  });
+});
+
 describe("HybridCore watchdog", () => {
   it("reports a forwarded child that got no frame for a while, once", () => {
     const { core, events, advance } = setup();

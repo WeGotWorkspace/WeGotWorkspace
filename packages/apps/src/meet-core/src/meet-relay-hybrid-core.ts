@@ -230,6 +230,19 @@ export class HybridCore {
     this.askKey(state);
   }
 
+  /**
+   * Whether a camera receiver's frames are needed here: a child of its sender
+   * is forwarded or waits to be. Otherwise the worker pipes them straight on.
+   */
+  needsIn(tok: string): boolean {
+    const src = this.inSrc.get(tok);
+    if (src === undefined) return false;
+    for (const state of this.kids.values()) {
+      if (state.src === src && state.mode !== "pass") return true;
+    }
+    return false;
+  }
+
   /** A frame from a camera receiver; the caller writes it through to the decoder. */
   onIn(tok: string, frame: HybridFrame): void {
     const src = this.inSrc.get(tok);
