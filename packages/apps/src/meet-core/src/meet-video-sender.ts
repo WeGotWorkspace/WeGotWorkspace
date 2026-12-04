@@ -1,3 +1,4 @@
+import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { CAMERA_MAX_FRAMERATE, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
 import {
@@ -243,10 +244,12 @@ export async function applyPeerVideoSenders(
   pc: RTCPeerConnection,
   input: Omit<SenderApply, "screen"> & { screenTrackId?: string | null },
 ): Promise<void> {
+  // The relay slot carries a forwarded camera with per-child parameters (#2562).
+  const relay = relaySlotOf(pc)?.sender;
   await Promise.all(
     pc
       .getSenders()
-      .filter((sender) => sender.track?.kind === "video")
+      .filter((sender) => sender.track?.kind === "video" && sender !== relay)
       .map((sender) =>
         applyVideoSender(sender, {
           ...input,
