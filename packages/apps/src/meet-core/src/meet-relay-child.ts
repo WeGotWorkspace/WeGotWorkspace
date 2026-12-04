@@ -135,7 +135,7 @@ export class MeetRelayChild {
     state.swapped = true;
     state.lastProgressAt = this.host.clock.now();
     this.host.rebind(stream);
-    this.host.send(sender, meetRelayFrame({ t: "relay-ok" }));
+    this.host.send(sender, meetRelayFrame({ t: "relay-ok", relay: state.relay }));
   }
 
   /** The sender's own camera receiver, when the swap kept no reference. */
@@ -164,7 +164,7 @@ export class MeetRelayChild {
     this.swapBack(sender, state);
     this.states.delete(sender);
     this.holdUntil.set(sender, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
-    const frame = meetRelayFrame({ t: "relay-direct", why });
+    const frame = meetRelayFrame({ t: "relay-direct", why, sender });
     this.host.send(sender, frame);
     this.host.send(state.relay, frame);
   }

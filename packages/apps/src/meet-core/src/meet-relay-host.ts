@@ -29,6 +29,8 @@ export type MeetRelayTreeHost = {
   limits: () => VideoLimits;
   refreshEncodings: () => void;
   addRelaySlot: (remoteId: string) => Promise<string | null>;
+  /** This side makes the offers on the link to `remoteId` (the mesh initiator). */
+  offers: (remoteId: string) => boolean;
   /** Re-bind the video elements that show `stream` after a track swap. */
   rebind: (stream: MediaStream) => void;
   /** This browser may relay (desktop, 8 cores; or the development override). */

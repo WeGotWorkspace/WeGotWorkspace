@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
 
-function host(pcs: Record<string, RTCPeerConnection>) {
+function host(pcs: Record<string, RTCPeerConnection>, offers = true) {
   const send = vi.fn();
   const addRelaySlot = vi.fn(async (_id: string) => "4" as string | null);
   return {
-    host: { pc: (id: string) => pcs[id] ?? null, addRelaySlot, send },
+    host: { pc: (id: string) => pcs[id] ?? null, offers: () => offers, addRelaySlot, send },
     send,
     addRelaySlot,
   };
@@ -92,8 +92,16 @@ describe("MeetRelaySlots", () => {
   it("adopts the slot named by relay-slot on the answering side", () => {
     const slot = { mid: "4" } as RTCRtpTransceiver;
     const pc = { getTransceivers: () => [slot] } as unknown as RTCPeerConnection;
-    const slots = new MeetRelaySlots(host({ bob: pc }).host);
+    const slots = new MeetRelaySlots(host({ bob: pc }, false).host);
     slots.slotNamed("bob", "4", pc);
     expect(relaySlotOf(pc)).toBe(slot);
+  });
+
+  it("ignores relay-slot on the offering side, which names its own slot", () => {
+    const camera = { mid: "1" } as RTCRtpTransceiver;
+    const pc = { getTransceivers: () => [camera] } as unknown as RTCPeerConnection;
+    const slots = new MeetRelaySlots(host({ bob: pc }, true).host);
+    slots.slotNamed("bob", "1", pc);
+    expect(relaySlotOf(pc)).toBeNull();
   });
 });

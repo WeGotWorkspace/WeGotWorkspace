@@ -756,6 +756,11 @@ export class RtcPeerMesh {
     await this.peers.replaceSenderTrack("video", track);
   }
 
+  /** This side makes the offers on the link to `remoteId` (#2562 relay slot naming). */
+  offersTo(remoteId: string): boolean {
+    return this.isInitiator(remoteId);
+  }
+
   /** Relay slot (#2562): offering side adds it with one re-offer; resolves its mid or null. */
   addRelaySlot(remoteId: string): Promise<string | null> {
     return addPeerRelaySlot(hostFromSurface(this.surface()), remoteId);

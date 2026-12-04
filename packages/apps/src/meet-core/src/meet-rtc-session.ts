@@ -6,7 +6,11 @@ import {
   parseMeetDcView,
   type MeetDcView,
 } from "@/lib/rtc/session/meet-data-channel";
-import { parseMeetRelayFrame, type MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
+import {
+  meetRelayFrameType,
+  parseMeetRelayFrame,
+  type MeetRelayFrame,
+} from "@/lib/rtc/session/meet-relay-frames";
 import { createMeshMeetRoomChat, type MeetRoomChatMessage } from "@/lib/rtc/session/meet-room-chat";
 import type { RtcPeerMesh } from "@/lib/rtc/session/peer-mesh";
 import type { HttpSignalingFetch, HttpSignalingPollResult } from "@/lib/rtc/signaling/http-client";
@@ -98,16 +102,6 @@ function rebindVideoElements(stream: MediaStream): void {
     if (element.srcObject !== stream) continue;
     element.srcObject = stream;
     void element.play().catch(() => {});
-  }
-}
-
-/** A frame whose own type is a relay type: dropped when invalid, never passed to chat. */
-function isRelayFrameType(data: string): boolean {
-  try {
-    const value = JSON.parse(data) as { t?: unknown } | null;
-    return typeof value?.t === "string" && value.t.startsWith("relay-");
-  } catch {
-    return false;
   }
 }
 
@@ -241,10 +235,11 @@ export class MeetRtcSession {
    * else goes to the caller's router (chat and poke).
    */
   private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
-    if (data.includes('"relay-')) {
+    if (meetRelayFrameType(data)) {
+      // A relay-typed frame never reaches chat, valid or not.
       const relay = parseMeetRelayFrame(data, { selfId: this.getMyId() ?? undefined });
       if (relay) (this.options.relayTree ?? this.tree)?.handleFrame(remoteId, relay, pc);
-      if (relay || isRelayFrameType(data)) return;
+      return;
     }
     const view = parseMeetDcView(data);
     if (!view) {
@@ -481,11 +476,6 @@ export class MeetRtcSession {
     this.tree?.replanSoon();
   }
 
-  /** The relay tree's state, for the e2e (development builds expose it on `window`). */
-  relayTreeState(): ReturnType<MeetRelayTree["state"]> | null {
-    return this.tree?.state() ?? null;
-  }
-
   private startRelayTree(): void {
     this.tree?.stop();
     const override = meetRelayDevOverride();
@@ -508,17 +498,23 @@ export class MeetRtcSession {
       limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
       addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
+      offers: (id) => this.mesh?.offersTo(id) ?? false,
       rebind: rebindVideoElements,
       mayRelay: browserMayRelay,
       fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
     });
     this.tree.start();
-    if (override) (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
+    // Development builds expose the running tree for the e2e.
+    if (import.meta.env.DEV)
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
     this.stopScreenWatch();
     this.tree?.stop();
+    if (import.meta.env.DEV && this.tree) {
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
+    }
     this.tree = null;
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);

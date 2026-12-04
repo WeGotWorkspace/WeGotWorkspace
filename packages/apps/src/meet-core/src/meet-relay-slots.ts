@@ -11,6 +11,8 @@ import { meetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
  */
 export type MeetRelaySlotsHost = {
   pc: (remoteId: string) => RTCPeerConnection | null;
+  /** This side makes the offers on the link (the mesh initiator). */
+  offers: (remoteId: string) => boolean;
   /** Offering side: add the slot and re-offer. Null when this side does not offer or not now. */
   addRelaySlot: (remoteId: string) => Promise<string | null>;
   send: (remoteId: string, frame: object) => void;
@@ -46,8 +48,13 @@ export class MeetRelaySlots {
     this.sync(remoteId);
   }
 
-  /** The far side named the slot (`relay-slot {mid}`) on `pc`. */
-  slotNamed(_remoteId: string, mid: string, pc: RTCPeerConnection): void {
+  /**
+   * The far side named the slot (`relay-slot {mid}`) on `pc`. Only the
+   * answering side takes it: the offering side added its own slot, and a
+   * name from the far side could point at the camera transceiver.
+   */
+  slotNamed(remoteId: string, mid: string, pc: RTCPeerConnection): void {
+    if (this.host.offers(remoteId)) return;
     adoptRelaySlot(pc, mid);
   }
 
