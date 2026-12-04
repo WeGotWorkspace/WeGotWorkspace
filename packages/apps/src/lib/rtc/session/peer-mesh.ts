@@ -203,7 +203,7 @@ export class RtcPeerMesh {
     return this.options.pollIntervals ?? DEFAULT_RTC_POLL_INTERVALS;
   }
 
-  private isInitiator(remoteId: string): boolean {
+  isInitiator(remoteId: string): boolean {
     if (!this.myId) return false;
     const rule = this.options.initiatorRule ?? "lowerId";
     return rule === "lowerId" ? this.myId < remoteId : this.myId > remoteId;
