@@ -1,9 +1,4 @@
-import {
-  MEET_DC_VIEW_DPR_MAX,
-  MEET_DC_VIEW_DPR_MIN,
-  MEET_DC_VIEW_SIZE_MAX,
-  type MeetDcView,
-} from "@/lib/rtc/session/meet-data-channel";
+import { parseMeetDcViewBody, type MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 
 /**
  * Relay tree frames on the Meet data channel (#2562, spec
@@ -21,8 +16,8 @@ export const MEET_RELAY_FRAME_LIMITS = {
   "relay-slot": 64,
   "relay-plan": 1024,
   "relay-via": 128,
-  "relay-ok": 32,
-  "relay-direct": 64,
+  "relay-ok": 128,
+  "relay-direct": 128,
   "relay-health": 96,
 } as const;
 
@@ -37,8 +32,10 @@ export type MeetRelayFrame =
   | { t: "relay-slot"; mid: string }
   | { t: "relay-plan"; kids: Record<string, MeetDcView>; up: number }
   | { t: "relay-via"; relay: string | null }
-  | { t: "relay-ok" }
-  | { t: "relay-direct"; why: MeetRelayDirectWhy }
+  /** A child receives `relay`'s frames for this sender. */
+  | { t: "relay-ok"; relay: string }
+  /** A child went back to direct video from `sender` (the tree's camera owner). */
+  | { t: "relay-direct"; why: MeetRelayDirectWhy; sender: string }
   | { t: "relay-health"; lim: MeetRelayLimitation; enc: number };
 
 /** Highest `enc` a health report may carry: one slot per link, with room to spare. */
@@ -64,10 +61,15 @@ export function meetRelayFrame(frame: MeetRelayFrame): MeetRelayFrame & { v: 1 }
   return { ...frame, v: 1 };
 }
 
-function frameLimit(raw: string): number | null {
+/**
+ * The relay type named in the text, without parsing it: a frame of this type
+ * is dropped when invalid and never passed to chat. A quote inside a JSON
+ * string is escaped, so chat text cannot name a type here.
+ */
+export function meetRelayFrameType(raw: string): MeetRelayFrameType | null {
   const type = RELAY_TYPE.exec(raw)?.[1];
-  if (!type || !(type in MEET_RELAY_FRAME_LIMITS)) return null;
-  return MEET_RELAY_FRAME_LIMITS[type as MeetRelayFrameType];
+  if (!type || !Object.hasOwn(MEET_RELAY_FRAME_LIMITS, type)) return null;
+  return type as MeetRelayFrameType;
 }
 
 function withinBytes(raw: string, limit: number): boolean {
@@ -79,27 +81,22 @@ function isInteger(value: unknown, min: number, max: number): value is number {
   return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
 }
 
-/** One child view, with the `view` frame's own ranges. */
-function parseKidView(value: unknown): MeetDcView | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (record.on === false) return { on: false };
-  if (record.on !== true) return null;
-  const { w, h, dpr, feat } = record;
-  if (!isInteger(w, 1, MEET_DC_VIEW_SIZE_MAX) || !isInteger(h, 1, MEET_DC_VIEW_SIZE_MAX)) {
-    return null;
-  }
-  if (typeof dpr !== "number" || !Number.isFinite(dpr)) return null;
-  if (dpr < MEET_DC_VIEW_DPR_MIN || dpr > MEET_DC_VIEW_DPR_MAX) return null;
-  if (feat !== undefined && typeof feat !== "boolean") return null;
-  return { on: true, w, h, dpr, feat: feat === true };
+function isPeerId(value: unknown): value is string {
+  return typeof value === "string" && PEER_ID.test(value);
 }
 
+/** One child view, with the `view` frame's own rules. */
+function parseKidView(value: unknown): MeetDcView | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return parseMeetDcViewBody(value as Record<string, unknown>);
+}
+
+/** Children keyed by peer id, on an object without a prototype, so any id is an own key. */
 function parseKids(value: unknown, selfId: string | undefined): Record<string, MeetDcView> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > MEET_RELAY_MAX_KIDS) return null;
-  const kids: Record<string, MeetDcView> = {};
+  const kids = Object.create(null) as Record<string, MeetDcView>;
   for (const [id, raw] of entries) {
     if (!PEER_ID.test(id) || id === selfId) continue;
     const view = parseKidView(raw);
@@ -126,14 +123,13 @@ function parseBody(
     }
     case "relay-via":
       if (record.relay === null) return { t: "relay-via", relay: null };
-      return typeof record.relay === "string" && PEER_ID.test(record.relay)
-        ? { t: "relay-via", relay: record.relay }
-        : null;
+      return isPeerId(record.relay) ? { t: "relay-via", relay: record.relay } : null;
     case "relay-ok":
-      return { t: "relay-ok" };
+      return isPeerId(record.relay) ? { t: "relay-ok", relay: record.relay } : null;
     case "relay-direct":
+      if (!isPeerId(record.sender)) return null;
       return typeof record.why === "string" && DIRECT_WHY.has(record.why)
-        ? { t: "relay-direct", why: record.why as MeetRelayDirectWhy }
+        ? { t: "relay-direct", why: record.why as MeetRelayDirectWhy, sender: record.sender }
         : null;
     case "relay-health":
       if (typeof record.lim !== "string" || !LIMITATIONS.has(record.lim)) return null;
@@ -153,8 +149,8 @@ export function parseMeetRelayFrame(
   raw: string,
   opts?: { selfId?: string },
 ): MeetRelayFrame | null {
-  const limit = frameLimit(raw);
-  if (limit === null || !withinBytes(raw, limit)) return null;
+  const type = meetRelayFrameType(raw);
+  if (type === null || !withinBytes(raw, MEET_RELAY_FRAME_LIMITS[type])) return null;
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -165,7 +161,7 @@ export function parseMeetRelayFrame(
   const record = value as Record<string, unknown>;
   if (record.v !== 1 || typeof record.t !== "string") return null;
   // The pre-parse limit came from the first `t` in the text; hold the parsed type to its own.
-  if (!(record.t in MEET_RELAY_FRAME_LIMITS)) return null;
+  if (!Object.hasOwn(MEET_RELAY_FRAME_LIMITS, record.t)) return null;
   if (!withinBytes(raw, MEET_RELAY_FRAME_LIMITS[record.t as MeetRelayFrameType])) return null;
   return parseBody(record, opts?.selfId);
 }
