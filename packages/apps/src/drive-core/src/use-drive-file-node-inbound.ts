@@ -11,9 +11,9 @@ import {
   syncDriveInboundFromFileNodes,
   type DriveInboundSyncResult,
 } from "@/lib/offline/drive/drive-inbound-sync";
+import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 const PUSH_TYPES = ["FileNode"] as const;
-const NO_TYPES: readonly string[] = [];
 
 function shownPaths(paths: readonly string[]): string {
   return paths.map((path) => (path.startsWith("/") ? path : `/${path}`)).join(", ");
@@ -75,7 +75,7 @@ export function useDriveFileNodeInbound(
     };
   }, [owner, refreshKey, showKept]);
 
-  useJmapStateChange(owner ? PUSH_TYPES : NO_TYPES, (states) =>
+  useJmapStateChange(owner ? PUSH_TYPES : NO_PUSH_TYPES, (states) =>
     owner ? syncDriveFileNodesIfStale(owner, states, showKept) : true,
   );
 }

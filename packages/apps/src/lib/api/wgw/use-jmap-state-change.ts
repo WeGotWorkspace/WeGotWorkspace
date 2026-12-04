@@ -36,9 +36,11 @@ export function useJmapStateChange(
 }
 
 /**
- * True while this browser's push stream is connected. Polls that push
- * replaces slow down while it is true and return to their normal interval
- * when push is down (rate-limited, unavailable, offline).
+ * True while this browser's push stream is healthy: it answered in the last
+ * two push rounds (one failed round does not count as down, the second in a
+ * row does; `429`, `501` and offline do at once). Polls that push replaces
+ * slow down or stop while it is true and return to their normal interval
+ * when push is down (#2296). This is the one name for push health.
  */
 export function useJmapPushConnected(hub: JmapPushHubLike | null = defaultJmapPushHub()): boolean {
   const subscribe = useCallback(
@@ -47,17 +49,6 @@ export function useJmapPushConnected(hub: JmapPushHubLike | null = defaultJmapPu
   );
   const snapshot = useCallback(() => hub?.connected ?? false, [hub]);
   return useSyncExternalStore(subscribe, snapshot, () => false);
-}
-
-/**
- * True while this browser's push stream is healthy: it answered in the last
- * two push rounds (one failed round does not count as down, the second in a
- * row does; `429`, `501` and offline do at once). Backup polls and the
- * reachability probe run only while it is false (#2296). Same signal as
- * {@link useJmapPushConnected}, named for what the polls use it for.
- */
-export function useJmapPushHealthy(hub: JmapPushHubLike | null = defaultJmapPushHub()): boolean {
-  return useJmapPushConnected(hub);
 }
 
 /**

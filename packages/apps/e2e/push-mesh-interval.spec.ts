@@ -106,7 +106,7 @@ for (const mesh of ["up", "blocked"] as const) {
         const title = `app ${round} ${id}`;
         let sentAt = Date.now();
         await writerCreatesTask(writer, listId, title);
-        await expect(observer.locator(".tasks-main-view__title", { hasText: title })).toBeVisible({
+        await expect(observer.locator(".list-item__title", { hasText: title })).toBeVisible({
           timeout: mesh === "up" ? MESH_BOUND_MS : intervalMs + SYNC_MS,
         });
         inSuiteMs.push(Date.now() - sentAt);
@@ -115,9 +115,9 @@ for (const mesh of ["up", "blocked"] as const) {
         const davTitle = `dav ${round} ${id}`;
         sentAt = Date.now();
         await putTodo(listId, `${id}-${round}`, davTitle);
-        await expect(
-          observer.locator(".tasks-main-view__title", { hasText: davTitle }),
-        ).toBeVisible({ timeout: intervalMs + SYNC_MS });
+        await expect(observer.locator(".list-item__title", { hasText: davTitle })).toBeVisible({
+          timeout: intervalMs + SYNC_MS,
+        });
         davMs.push(Date.now() - sentAt);
       }
 

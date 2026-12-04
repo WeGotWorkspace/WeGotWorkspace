@@ -74,7 +74,7 @@ const ALLOWED = {
   "meet-core/src/use-meet-channel-call-activity.ts::setInterval":
     "call activity backup poll at MEET_CALL_ACTIVITY_POLL_MS, only while push is down",
   "meet-core/src/use-meet-room-state.ts::setInterval":
-    "Meet room state refresh while a room is open",
+    "local call clock: ticks the elapsed-seconds display once a second, no network",
   "meet-core/src/use-meet-invite-probe.ts::setInterval":
     "Meet invite probe while the invite page waits",
   "meet-core/src/use-meet-inbound-media-hints.ts::setInterval":
