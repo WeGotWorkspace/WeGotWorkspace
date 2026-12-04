@@ -154,8 +154,8 @@ function setup(ids: string[], over: Partial<MeetRelayTreeHost> = {}) {
   };
 }
 
-/** Five viewers that show this tab and may relay. */
-async function senderWithFive() {
+/** Five viewers that show this tab and may relay; both relays took the plan (first health). */
+async function senderWithFive(opts: { accept?: boolean } = {}) {
   const ids = ["v1", "v2", "v3", "v4", "v5"];
   const fake = setup(ids);
   for (const id of ids) {
@@ -163,6 +163,11 @@ async function senderWithFive() {
     await fake.frame(id, { t: "relay-cap", ok: true });
   }
   await fake.tick();
+  if (opts.accept !== false) {
+    for (const relay of ["v1", "v2"]) {
+      await fake.frame(relay, { t: "relay-health", lim: "none", enc: 0 });
+    }
+  }
   return fake;
 }
 
@@ -198,13 +203,25 @@ describe("MeetRelayTree sender", () => {
     expect(fake.framesTo("v1", "relay-plan")).toHaveLength(1);
   });
 
+  it("names a relay to its children only after that relay reports health for this plan", async () => {
+    const fake = await senderWithFive({ accept: false });
+    expect(fake.tree.state().relays).toEqual({ v1: ["v3", "v5"], v2: ["v4"] });
+    expect(fake.framesTo("v3", "relay-via")).toEqual([]);
+    expect(fake.framesTo("v4", "relay-via")).toEqual([]);
+    // Only a relay that took this sender's plan reports health to it.
+    await fake.frame("v1", { t: "relay-health", lim: "none", enc: 0 });
+    expect(fake.framesTo("v3", "relay-via")).toEqual([{ t: "relay-via", relay: "v1", v: 1 }]);
+    expect(fake.framesTo("v5", "relay-via")).toEqual([{ t: "relay-via", relay: "v1", v: 1 }]);
+    expect(fake.framesTo("v4", "relay-via")).toEqual([]);
+  });
+
   it("pauses a child's direct link only after relay-ok and restores it at once on relay-direct", async () => {
     const fake = await senderWithFive();
     expect(fake.tree.sendTree().paused.has("v3")).toBe(false);
-    await fake.frame("v3", { t: "relay-ok" });
+    await fake.frame("v3", { t: "relay-ok", relay: "v1" });
     expect(fake.tree.sendTree().paused.has("v3")).toBe(true);
     fake.refreshEncodings.mockClear();
-    await fake.frame("v3", { t: "relay-direct", why: "stall" });
+    await fake.frame("v3", { t: "relay-direct", why: "stall", sender: "me" });
     expect(fake.tree.sendTree().paused.has("v3")).toBe(false);
     expect(fake.refreshEncodings).toHaveBeenCalled();
     // Held direct for 30 s: it leaves the plan.
@@ -217,8 +234,36 @@ describe("MeetRelayTree sender", () => {
 
   it("ignores relay-ok from a viewer that is not a planned child", async () => {
     const fake = await senderWithFive();
-    await fake.frame("v1", { t: "relay-ok" });
+    await fake.frame("v1", { t: "relay-ok", relay: "v2" });
     expect(fake.tree.sendTree().paused.size).toBe(0);
+  });
+
+  it("ignores relay-ok that names another relay than the child's current one", async () => {
+    const fake = await senderWithFive();
+    await fake.frame("v3", { t: "relay-ok", relay: "v2" });
+    expect(fake.tree.sendTree().paused.has("v3")).toBe(false);
+  });
+
+  it("ignores relay-direct about another sender's tree", async () => {
+    const fake = await senderWithFive();
+    await fake.frame("v3", { t: "relay-ok", relay: "v1" });
+    await fake.frame("v3", { t: "relay-direct", why: "stall", sender: "someone-else" });
+    expect(fake.tree.sendTree().paused.has("v3")).toBe(true);
+  });
+
+  it("plans an acked child again at once after a clean relay-via null", async () => {
+    const fake = await senderWithFive();
+    await fake.frame("v3", { t: "relay-ok", relay: "v1" });
+    fake.state.camera = false;
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via").at(-1)).toEqual({ t: "relay-via", relay: null, v: 1 });
+    expect(fake.tree.sendTree().paused.has("v3")).toBe(false);
+    fake.state.camera = true;
+    await fake.tick();
+    for (const relay of ["v1", "v2"]) {
+      await fake.frame(relay, { t: "relay-health", lim: "none", enc: 0 });
+    }
+    expect(fake.framesTo("v3", "relay-via").at(-1)).toMatchObject({ relay: expect.any(String) });
   });
 
   it("ends the tree when the camera turns off or a share starts", async () => {
@@ -262,6 +307,26 @@ describe("MeetRelayTree sender", () => {
     fake.tree.peerLeft("v1");
     await fake.tick();
     expect(Object.keys(fake.tree.state().relays)).not.toContain("v1");
+  });
+
+  it("keeps the budget through one tick without a sample", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    let bps: number | null = 10_000_000;
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    fake.host.stats.outgoingBitrate = async () => bps;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+    bps = null;
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
   it("plans nothing without a budget median", async () => {
@@ -324,11 +389,44 @@ describe("MeetRelayTree relay", () => {
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
     const slot = fake.links.get("c1")?.slot.sender;
     await vi.waitFor(() => expect(slot?.track).not.toBeNull());
-    await fake.frame("c1", { t: "relay-direct", why: "stall" });
+    await fake.frame("c1", { t: "relay-direct", why: "stall", sender: "s" });
     expect(slot?.replaceTrack).toHaveBeenLastCalledWith(null);
     // A re-apply before the sender's new plan does not refill it.
     await fake.tick();
     expect(slot?.track).toBeNull();
+  });
+
+  it("keeps a child's slot on relay-direct about another sender's tree", async () => {
+    const fake = setup(["s", "c1"]);
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    const slot = fake.links.get("c1")?.slot.sender;
+    await vi.waitFor(() => expect(slot?.track).not.toBeNull());
+    await fake.frame("c1", { t: "relay-direct", why: "stall", sender: "other" });
+    expect(slot?.track).not.toBeNull();
+  });
+
+  it("does not refill a slot when the plan ends while a child is being applied", async () => {
+    const fake = setup(["s", "c1"]);
+    let release: (value: boolean) => void = () => {};
+    fake.host.stats.pairRelayed = () =>
+      new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
+    release(false);
+    await fake.tick();
+    expect(fake.links.get("c1")?.slot.sender.track).toBeNull();
+    expect(fake.tree.state().relayingFor).toBeNull();
+  });
+
+  it("counts only the planned children's slots in health", async () => {
+    const fake = setup(["s", "c1", "stray"]);
+    const stray = fake.links.get("stray")?.slot.sender;
+    stray?.replaceTrack(fakeTrack("old"));
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    await fake.tick();
+    expect(fake.framesTo("s", "relay-health").at(-1)).toMatchObject({ enc: 1 });
   });
 
   it("does not forward to a child on a TURN pair or a link that is down", async () => {
@@ -386,7 +484,7 @@ describe("MeetRelayTree child", () => {
     expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
     expect(stream.getTracks()).not.toContain(direct);
     expect(fake.rebind).toHaveBeenCalledWith(stream);
-    expect(fake.framesTo("s", "relay-ok")).toHaveLength(1);
+    expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
   });
 
   it("falls back after 1 s without a relayed frame and stays direct for 30 s", async () => {
@@ -397,8 +495,12 @@ describe("MeetRelayTree child", () => {
     await fake.childTick();
     const stream = fake.links.get("s")?.stream as MediaStream;
     expect(stream.getVideoTracks()).toEqual([fake.links.get("s")?.camera.receiver.track]);
-    expect(fake.framesTo("s", "relay-direct")).toEqual([{ t: "relay-direct", why: "stall", v: 1 }]);
-    expect(fake.framesTo("r", "relay-direct")).toEqual([{ t: "relay-direct", why: "stall", v: 1 }]);
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+    ]);
+    expect(fake.framesTo("r", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+    ]);
     await fake.frame("s", { t: "relay-via", relay: "r" });
     expect(fake.tree.state().served).toEqual({});
     fake.advance(MEET_RELAY_TUNING.holdMs);
@@ -412,14 +514,18 @@ describe("MeetRelayTree child", () => {
     await fake.childTick();
     (fake.links.get("r") as Link).pc.connectionState = "failed";
     await fake.childTick();
-    expect(fake.framesTo("s", "relay-direct")).toEqual([{ t: "relay-direct", why: "link", v: 1 }]);
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "link", sender: "s", v: 1 },
+    ]);
   });
 
   it("falls back when nothing arrives within 5 s of relay-via", async () => {
     const { fake } = await childOf();
     fake.advance(MEET_RELAY_TUNING.startTimeoutMs + 1);
     await fake.childTick();
-    expect(fake.framesTo("s", "relay-direct")).toEqual([{ t: "relay-direct", why: "start", v: 1 }]);
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
   });
 
   it("falls back at once when the relay leaves the call", async () => {
@@ -427,7 +533,9 @@ describe("MeetRelayTree child", () => {
     fake.frames.set(receiver, 3);
     await fake.childTick();
     fake.tree.peerLeft("r");
-    expect(fake.framesTo("s", "relay-direct")).toEqual([{ t: "relay-direct", why: "link", v: 1 }]);
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "link", sender: "s", v: 1 },
+    ]);
   });
 
   it("swaps back without a hold on relay-via null", async () => {
