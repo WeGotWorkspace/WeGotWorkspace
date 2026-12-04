@@ -39,8 +39,6 @@ const ALLOWED = {
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
   "lib/live/use-push-backup-poll.ts::setInterval":
     "the one backup poll of every inbound sync, armed only while push is not healthy (#2296)",
-  "lib/live/use-push-pulled-list.ts::setInterval":
-    "the shared backup pull of the doorbell pattern, armed only while push is down",
   "notes-core/src/use-notes-live-inbound.ts::NOTES_CHANGES_POLL_MS":
     "Notes /changes backup poll, only while push is not healthy",
   "notes-core/src/use-notes-api.ts::setInterval":
@@ -71,8 +69,6 @@ const ALLOWED = {
     "update status check on the admin page, once a minute",
   "meet-core/src/use-meet-channel-call-activity.ts::MEET_CALL_ACTIVITY_POLL_MS":
     "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
-  "meet-core/src/use-meet-channel-call-activity.ts::setInterval":
-    "call activity backup poll at MEET_CALL_ACTIVITY_POLL_MS, only while push is down",
   "meet-core/src/use-meet-room-state.ts::setInterval":
     "Meet room state refresh while a room is open",
   "meet-core/src/use-meet-invite-probe.ts::setInterval":
