@@ -8,6 +8,7 @@ import {
 } from "@/lib/offline/core/background-sync-pacer";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { eitherSignal } from "@/lib/offline/core/either-signal";
+import { WakeableWorker } from "@/lib/offline/core/wakeable-worker";
 import {
   DRIVE_UPLOAD_MAX_RETRY_DELAY_MS,
   DRIVE_UPLOAD_RETRY_DELAY_MS,
@@ -85,85 +86,31 @@ export type ImporterOptions = {
  * importer simply asks for the next `Import/step`. The file goes up with
  * Drive's chunked upload, so it resumes from the next part.
  */
-export class Importer {
+export class Importer extends WakeableWorker {
   private readonly lock: WithCrossTabLock;
   private readonly client: ImportClient;
   private readonly send: NonNullable<ImporterOptions["send"]>;
   private readonly session: NonNullable<ImporterOptions["session"]>;
   private readonly pacerOverride: ImporterOptions["pacer"];
-  private readonly stopController = new AbortController();
-  private active = false;
-  private running: Promise<void> = Promise.resolve();
-  private dirty = false;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
-  private idleWaiters: Array<() => void> = [];
-  private readonly cleanups: Array<() => void> = [];
 
   constructor(
     readonly username: string,
     options: ImporterOptions = {},
   ) {
+    super("import");
     this.lock = options.lock ?? withCrossTabLock;
     this.client = options.client ?? createJmapImportClient();
     this.send = options.send ?? sendDriveUploadBytes;
     this.session = options.session ?? driveJmapSession;
     this.pacerOverride = options.pacer;
     this.cleanups.push(onImportQueueChanged(username, () => this.wake()));
-    if (typeof window !== "undefined") {
-      const onWakeEvent = () => this.wake();
-      for (const name of ["online", "pageshow"] as const) {
-        // `pageshow`: a page restored from the back-forward cache does not remount,
-        // and its fallback lock was released on `pagehide`, so it wakes itself.
-        window.addEventListener(name, onWakeEvent);
-        this.cleanups.push(() => window.removeEventListener(name, onWakeEvent));
-      }
-    }
   }
 
   private get pacer() {
     return this.pacerOverride ?? backgroundSyncPacer();
   }
 
-  wake(): void {
-    if (this.stopController.signal.aborted) return;
-    if (this.active) {
-      this.dirty = true;
-      return;
-    }
-    this.active = true;
-    this.running = this.cycle()
-      .catch((error: unknown) => console.warn("[import] importer cycle failed", error))
-      .finally(() => {
-        this.active = false;
-        if (this.dirty && !this.stopController.signal.aborted) {
-          this.dirty = false;
-          this.wake();
-          return;
-        }
-        this.resolveIdle();
-      });
-  }
-
-  /** Resolves once the importer has nothing left to do. For tests and diagnostics. */
-  whenIdle(): Promise<void> {
-    if (!this.active) return Promise.resolve();
-    return new Promise((resolve) => this.idleWaiters.push(resolve));
-  }
-
-  /** Settles once the cycle in flight has made its last IndexedDB write. */
-  async stop(): Promise<void> {
-    this.stopController.abort();
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    for (const cleanup of this.cleanups.splice(0)) cleanup();
-    await this.running;
-    this.resolveIdle();
-  }
-
-  private resolveIdle(): void {
-    for (const resolve of this.idleWaiters.splice(0)) resolve();
-  }
-
-  private async cycle(): Promise<void> {
+  protected override async cycle(): Promise<void> {
     if (!readBrowserOnline()) return;
     const now = Date.now();
     if ((await listStartableImportJobs(this.username, now)).length > 0) {
@@ -171,21 +118,7 @@ export class Importer {
         signal: this.stopController.signal,
       });
     }
-    await this.scheduleRetryWake(now);
-  }
-
-  /** Every tab wakes when the next waiting job is due: this one may close before then. */
-  private async scheduleRetryWake(now: number): Promise<void> {
-    const due = await nextImportRetryAt(this.username, now);
-    if (due === null || this.stopController.signal.aborted) return;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(
-      () => {
-        this.retryTimer = null;
-        this.wake();
-      },
-      Math.max(0, due - Date.now()),
-    );
+    this.wakeAt(await nextImportRetryAt(this.username, now));
   }
 
   private async drain(lockSignal: AbortSignal): Promise<void> {

@@ -7,6 +7,7 @@ import { driveJmapSession } from "@/lib/api/wgw/drive-jmap";
 import { withCrossTabLock, type WithCrossTabLock } from "@/lib/cross-tab/cross-tab-lock";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { eitherSignal } from "@/lib/offline/core/either-signal";
+import { WakeableWorker } from "@/lib/offline/core/wakeable-worker";
 import { onDriveUploadQueueChanged } from "@/lib/offline/drive/upload/drive-upload-events";
 import { classifyDriveUploadFailure } from "@/lib/offline/drive/upload/drive-upload-failure";
 import { createDriveUploadFolder } from "@/lib/offline/drive/upload/drive-upload-folder-create";
@@ -85,76 +86,25 @@ export type DriveUploaderOptions = {
  * tab closes. Uploads run only while a tab is open; `startDriveUploader` on
  * app start picks up whatever is left.
  */
-export class DriveUploader {
+export class DriveUploader extends WakeableWorker {
   private readonly lock: WithCrossTabLock;
-  private readonly stopController = new AbortController();
-  private active = false;
-  private running: Promise<void> = Promise.resolve();
-  private dirty = false;
-  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private spaceTimer: ReturnType<typeof setTimeout> | null = null;
   private outboxMigrated = false;
-  private idleWaiters: Array<() => void> = [];
-  private readonly cleanups: Array<() => void> = [];
 
   constructor(
     readonly username: string,
     options: DriveUploaderOptions = {},
   ) {
+    super("drive-upload");
     this.lock = options.lock ?? withCrossTabLock;
     this.cleanups.push(onDriveUploadQueueChanged(username, () => this.wake()));
-    if (typeof window !== "undefined") {
-      const onWakeEvent = () => this.wake();
-      window.addEventListener("online", onWakeEvent);
-      this.cleanups.push(() => window.removeEventListener("online", onWakeEvent));
-      // A page restored from the back-forward cache does not remount, and its
-      // fallback lock was released on `pagehide`, so it must wake itself.
-      window.addEventListener("pageshow", onWakeEvent);
-      this.cleanups.push(() => window.removeEventListener("pageshow", onWakeEvent));
-    }
   }
 
-  wake(): void {
-    if (this.stopController.signal.aborted) return;
-    if (this.active) {
-      this.dirty = true;
-      return;
-    }
-    this.active = true;
-    this.running = this.cycle()
-      .catch((error: unknown) => console.warn("[drive-upload] uploader cycle failed", error))
-      .finally(() => {
-        this.active = false;
-        if (this.dirty && !this.stopController.signal.aborted) {
-          this.dirty = false;
-          this.wake();
-          return;
-        }
-        this.resolveIdle();
-      });
-  }
-
-  /** Resolves once the uploader has nothing left to do. For tests and diagnostics. */
-  whenIdle(): Promise<void> {
-    if (!this.active) return Promise.resolve();
-    return new Promise((resolve) => this.idleWaiters.push(resolve));
-  }
-
-  /** Settles once the cycle in flight has made its last IndexedDB write. */
-  async stop(): Promise<void> {
-    this.stopController.abort();
-    if (this.retryTimer) clearTimeout(this.retryTimer);
+  protected override clearTimers(): void {
     if (this.spaceTimer) clearTimeout(this.spaceTimer);
-    for (const cleanup of this.cleanups.splice(0)) cleanup();
-    await this.running;
-    this.resolveIdle();
   }
 
-  private resolveIdle(): void {
-    for (const resolve of this.idleWaiters.splice(0)) resolve();
-  }
-
-  private async cycle(): Promise<void> {
+  protected override async cycle(): Promise<void> {
     await this.migrateOutboxOnce();
     if (!readBrowserOnline()) return;
     if (await this.waitForServerSpace()) return;
@@ -164,24 +114,7 @@ export class DriveUploader {
         signal: this.stopController.signal,
       });
     }
-    await this.scheduleRetryWake(now);
-  }
-
-  /**
-   * Every tab, not just the one that saw the hiccup, wakes when the next
-   * waiting item is due: that tab may close before then.
-   */
-  private async scheduleRetryWake(now: number): Promise<void> {
-    const due = await nextDriveUploadRetryAt(this.username, now);
-    if (due === null || this.stopController.signal.aborted) return;
-    if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(
-      () => {
-        this.retryTimer = null;
-        this.wake();
-      },
-      Math.max(0, due - Date.now()),
-    );
+    this.wakeAt(await nextDriveUploadRetryAt(this.username, now));
   }
 
   /**

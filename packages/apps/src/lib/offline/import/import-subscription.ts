@@ -1,3 +1,4 @@
+import { subscribeQueueSnapshot } from "@/lib/offline/core/queue-snapshot-subscription";
 import { readBrowserOnline } from "@/lib/offline/core/browser-online";
 import { onImportQueueChanged } from "@/lib/offline/import/import-events";
 import type { OfflineImportJobRow } from "@/lib/offline/import/import-schema";
@@ -43,44 +44,10 @@ export function subscribeImportQueue(
   username: string,
   listener: (snapshot: ImportQueueSnapshot) => void,
 ): () => void {
-  let closed = false;
-  let reading = false;
-  let again = false;
-
-  const refresh = async () => {
-    if (closed) return;
-    if (reading) {
-      again = true;
-      return;
-    }
-    reading = true;
-    try {
-      do {
-        again = false;
-        const snapshot = await readImportQueueSnapshot(username);
-        if (!closed) listener(snapshot);
-      } while (again && !closed);
-    } catch (error) {
-      console.warn("[import] queue read failed", error);
-    } finally {
-      reading = false;
-    }
-  };
-
-  const stopChanges = onImportQueueChanged(username, () => void refresh());
-  const onConnectivity = () => void refresh();
-  if (typeof window !== "undefined") {
-    window.addEventListener("online", onConnectivity);
-    window.addEventListener("offline", onConnectivity);
-  }
-  void refresh();
-
-  return () => {
-    closed = true;
-    stopChanges();
-    if (typeof window !== "undefined") {
-      window.removeEventListener("online", onConnectivity);
-      window.removeEventListener("offline", onConnectivity);
-    }
-  };
+  return subscribeQueueSnapshot({
+    label: "import",
+    read: () => readImportQueueSnapshot(username),
+    onChanged: (onChange) => onImportQueueChanged(username, onChange),
+    listener,
+  });
 }
