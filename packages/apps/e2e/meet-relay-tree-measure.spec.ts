@@ -18,8 +18,16 @@ import {
   relayFramesSent,
   setRelaySwitch,
   tilePlays,
+  tileSource,
   treeState,
 } from "./helpers/meet-relay-tree";
+import {
+  latencyInit,
+  percentile,
+  startLatencyProbe,
+  stopLatencyProbe,
+  type LatencySamples,
+} from "./helpers/meet-latency";
 
 /**
  * Manual measurement for #2562, skipped unless `WGW_MEET_MEASURE=1`: one
@@ -27,6 +35,9 @@ import {
  * 10 people, the relay tree off and on. Per call it reports the speaker's
  * upload and encode time, the relays' upload and encode time, the height and
  * freezes the viewers see, and how many relays and children were planned.
+ * It also reports the delay from the speaker's camera to each viewer's
+ * screen (p50 and p95, direct and relayed) and how far video runs behind the
+ * speaker's audio there; see `helpers/meet-latency.ts` for the method.
  *
  *   WGW_MEET_MEASURE=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
@@ -98,7 +109,41 @@ type Row = {
   viewerFreezes: number;
   /** `relay-direct` frames children sent over the whole call (each one is a fallback). */
   fallbacks: string[];
+  /** Camera-to-screen delay in ms over every frame, by how the viewer received it. */
+  delay: Record<"direct" | "relayed", Delay | null>;
 };
+
+type Delay = {
+  p50: number | null;
+  p95: number | null;
+  frames: number;
+  viewers: number;
+  /** Audio arrival p50 over the same viewers, in ms. */
+  audioP50: number | null;
+  /** Median over these viewers of (video p50 − audio p50): video behind audio, in ms. */
+  lipSync: number | null;
+};
+
+function delayOf(samples: LatencySamples[]): Delay | null {
+  if (samples.length === 0) return null;
+  const video = samples.flatMap((s) => s.video);
+  const audio = samples.flatMap((s) => s.audio);
+  const offsets = samples
+    .map((s) => {
+      const v = percentile(s.video, 50);
+      const a = percentile(s.audio, 50);
+      return v === null || a === null ? null : v - a;
+    })
+    .filter((value): value is number => value !== null);
+  return {
+    p50: percentile(video, 50),
+    p95: percentile(video, 95),
+    frames: video.length,
+    viewers: samples.length,
+    audioP50: percentile(audio, 50),
+    lipSync: percentile(offsets, 50),
+  };
+}
 
 const mean = (values: number[]) =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
@@ -117,11 +162,15 @@ async function measure(
   resetApiBudgetAfterSetup();
   const tabs: CallTab[] = [];
   try {
-    for (const user of users) {
+    for (const [index, user] of users.entries()) {
       tabs.push(
         await openCallTab(browser, user, channelId, {
           viewport: VIEWPORT,
-          beforeOpen: relayTreeInit(tree === "on"),
+          beforeOpen: async (context) => {
+            await relayTreeInit(tree === "on")(context);
+            // users[1] is "Hint 1", the speaker.
+            await latencyInit(index === 1)(context);
+          },
         }),
       );
     }
@@ -166,10 +215,17 @@ async function measure(
     const ids = await Promise.all(tabs.map(async (tab) => (await treeState(tab.page))?.me ?? ""));
     const isRelay = (index: number) => relayIds.has(ids[index] ?? "");
 
+    for (const viewer of viewers) await startLatencyProbe(viewer.page, SPEAKER);
     const before = await Promise.all(tabs.map((tab) => tabTotals(tab.page)));
     const startedAt = Date.now();
     await speaker.page.waitForTimeout(WINDOW_MS);
     const after = await Promise.all(tabs.map((tab) => tabTotals(tab.page)));
+    const latency = await Promise.all(viewers.map((viewer) => stopLatencyProbe(viewer.page)));
+    const sources = await Promise.all(
+      viewers.map(async (viewer) => (await tileSource(viewer.page, SPEAKER)).source),
+    );
+    const by = (source: "direct" | "relayed") =>
+      delayOf(latency.filter((_, index) => sources[index] === source));
     const seconds = (Date.now() - startedAt) / 1000;
     const rate = (index: number, pick: (totals: TabTotals) => number) =>
       (pick(after[index] as TabTotals) - pick(before[index] as TabTotals)) / seconds;
@@ -194,6 +250,7 @@ async function measure(
         .flat()
         .filter((frame) => frame.includes('"t":"relay-direct"'))
         .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?"),
+      delay: { direct: by("direct"), relayed: by("relayed") },
       viewerFreezes: viewerIndexes.reduce(
         (total, i) => total + ((after[i]?.freezes ?? 0) - (before[i]?.freezes ?? 0)),
         0,
@@ -227,7 +284,25 @@ test("relay tree off vs on, 6 and 10 people", async ({ browser }) => {
         `| ${r.people} | ${r.tree} | ${r.relays} / ${r.children} | ${r.speakerOutKbps} | ${r.speakerEncodeMsPerS} | ${r.relayOutKbps || "–"} | ${r.relayEncodeMsPerS || "–"} | ${r.viewerInKbps} | ${r.viewerHeights.join(" ")} | ${r.viewerFreezes} | ${r.fallbacks.join(" ") || "0"} |`,
     ),
   ].join("\n");
-  fs.writeFileSync(path.join(OUT, "table.md"), `${table}\n`);
+  const ms = (value: number | null | undefined) =>
+    value === null || value === undefined ? "–" : `${value}`;
+  const delayRows = rows.flatMap((r) =>
+    (["direct", "relayed"] as const).flatMap((source) => {
+      const d = r.delay[source];
+      if (!d) return [];
+      return [
+        `| ${r.people} | ${r.tree} | ${source} | ${d.viewers} | ${ms(d.p50)} | ${ms(d.p95)} | ${d.frames} | ${ms(d.audioP50)} | ${ms(d.lipSync)} |`,
+      ];
+    }),
+  );
+  const delayTable = [
+    "| people | tree | video | viewers | delay p50 ms | delay p95 ms | frames | audio p50 ms | video behind audio ms |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...delayRows,
+  ].join("\n");
+  fs.writeFileSync(path.join(OUT, "table.md"), `${table}\n\n${delayTable}\n`);
   console.log(table);
+  console.log(delayTable);
   test.info().annotations.push({ type: "table", description: table });
+  test.info().annotations.push({ type: "delay", description: delayTable });
 });
