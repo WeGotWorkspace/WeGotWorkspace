@@ -80,9 +80,7 @@ export function parseDocsFontsOverride(value: unknown): DocsFontsOverride | unde
 export const docsFontLabels = {
   settingsTypography: "Typography",
   settingsHeadingFont: "Heading font",
-  settingsHeadingFontDescription: "The face headings read in, in every document",
   settingsBodyFont: "Body font",
-  settingsBodyFontDescription: "The face text reads in, in every document",
   settingsBodyLineHeight: "Body line height",
   settingsBodyLineHeightDescription: "How much air there is between lines of text",
   fontJakarta: "Plus Jakarta Sans",
