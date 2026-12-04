@@ -58,15 +58,38 @@ const PATTERN_SCRIPT = `window.__wgwPattern = function (g, ts, w, h) {
 
 /**
  * Before the page opens. The speaker gets the barcode camera and the beep
- * microphone; with `pattern`, its camera shows the test picture.
+ * microphone; with `pattern`, its camera shows the test picture. With
+ * `quietViewers`, everyone else gets a still, tiny camera: viewers turn their
+ * camera off once they are in, and at 15 people the joins alone (every
+ * camera sent to every peer) would overload one machine.
  */
-export function latencyInit(speaker: boolean, options: { pattern?: boolean } = {}) {
+export function latencyInit(
+  speaker: boolean,
+  options: { pattern?: boolean; quietViewers?: boolean } = {},
+) {
   return async (context: BrowserContext): Promise<void> => {
     if (options.pattern) await context.addInitScript({ content: PATTERN_SCRIPT });
     await context.addInitScript(
-      ({ isSpeaker, cols, rows, pattern }) => {
-        if (!isSpeaker) return;
+      ({ isSpeaker, cols, rows, pattern, quietViewers }) => {
         const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        if (!isSpeaker) {
+          if (!quietViewers) return;
+          navigator.mediaDevices.getUserMedia = async (constraints) => {
+            if (!constraints?.video) return original(constraints);
+            const stream = constraints.audio
+              ? await original({ audio: constraints.audio })
+              : new MediaStream();
+            const still = document.createElement("canvas");
+            still.width = 160;
+            still.height = 90;
+            const g = still.getContext("2d") as CanvasRenderingContext2D;
+            g.fillStyle = "#345";
+            g.fillRect(0, 0, still.width, still.height);
+            for (const track of still.captureStream(1).getVideoTracks()) stream.addTrack(track);
+            return stream;
+          };
+          return;
+        }
         navigator.mediaDevices.getUserMedia = async (constraints) => {
           const stream = new MediaStream();
           if (constraints?.video) {
@@ -133,7 +156,13 @@ export function latencyInit(speaker: boolean, options: { pattern?: boolean } = {
           return stream;
         };
       },
-      { isSpeaker: speaker, cols: COLS, rows: ROWS, pattern: options.pattern === true },
+      {
+        isSpeaker: speaker,
+        cols: COLS,
+        rows: ROWS,
+        pattern: options.pattern === true,
+        quietViewers: options.quietViewers === true,
+      },
     );
   };
 }

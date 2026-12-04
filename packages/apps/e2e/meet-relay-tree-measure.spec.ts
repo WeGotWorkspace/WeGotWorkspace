@@ -71,6 +71,8 @@ const SETTLE_MS = Number(process.env.WGW_MEET_MEASURE_SETTLE_S ?? 20) * 1000;
 const WINDOW_MS = Number(process.env.WGW_MEET_MEASURE_WINDOW_S ?? 20) * 1000;
 type Mode = "off" | "reencode" | "hybrid";
 const MODES = (process.env.WGW_MEET_MEASURE_MODES ?? "off,reencode,hybrid").split(",") as Mode[];
+/** Viewers join with a still, tiny camera (`WGW_MEET_MEASURE_QUIET_VIEWERS=1`); see `latencyInit`. */
+const QUIET = process.env.WGW_MEET_MEASURE_QUIET_VIEWERS === "1";
 const MAX_LOAD = Number(process.env.WGW_MEET_MEASURE_MAX_LOAD ?? 0);
 const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-relay-tree");
 const SPEAKER = "Hint 1";
@@ -210,7 +212,7 @@ async function measure(
             await relayTreeInit(tree)(context);
             await hybridInit(mode === "reencode")(context);
             // users[1] is "Hint 1", the speaker.
-            await latencyInit(index === 1, { pattern: true })(context);
+            await latencyInit(index === 1, { pattern: true, quietViewers: QUIET })(context);
           },
         }),
       );
