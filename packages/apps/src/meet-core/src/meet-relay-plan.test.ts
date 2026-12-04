@@ -220,8 +220,19 @@ describe("planRelayTree health", () => {
     const plan = planRelayTree(input({ previous, health }));
     expect(plan.drops).toEqual(["v1"]);
     expect(plan.relays.has("v1")).toBe(false);
-    // The dropped place goes to the next candidate (v3, a former child).
-    expect(relays(plan)).toEqual({ v2: ["v4", "v5"], v3: ["v1"] });
+    // Spec: a dropped relay's children go to the other relay while it has room.
+    // No new relay is picked on the drop tick.
+    expect(relays(plan)).toEqual({ v2: ["v4", "v1", "v3", "v5"] });
+    expect(plan.direct).toEqual([]);
+  });
+
+  it("sends a dropped relay's children direct when no other relay is left", () => {
+    const only: RelayPlan = { relays: new Map([["v1", ["v2", "v3"]]]), direct: [], drops: [] };
+    const health = new Map([["v1", { lim: "cpu" as const, enc: 2, badSince: 94_999 }]]);
+    const plan = planRelayTree(input({ previous: only, health }));
+    expect(plan.drops).toEqual(["v1"]);
+    expect(relays(plan)).toEqual({});
+    expect(plan.direct).toEqual(["v1", "v2", "v3", "v4", "v5"]);
   });
 
   it("never picks a viewer with a bad report as a new relay", () => {

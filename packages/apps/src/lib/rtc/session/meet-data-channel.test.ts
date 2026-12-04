@@ -14,6 +14,7 @@ import {
   openMeetDataChannel,
   parseMeetDcMessage,
   parseMeetDcView,
+  parseMeetDcViewBody,
 } from "@/lib/rtc/session/meet-data-channel";
 
 const CLIENT_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
@@ -44,6 +45,23 @@ describe("parseMeetDcMessage", () => {
 
   it("does not treat a poke frame as chat", () => {
     expect(parseMeetDcMessage(JSON.stringify(meetDcPokeFrame()))).toBeNull();
+  });
+});
+
+describe("parseMeetDcViewBody", () => {
+  it("checks a view body without type or version, for frames that carry views", () => {
+    expect(parseMeetDcViewBody({ on: true, w: 306, h: 191, dpr: 2 })).toEqual({
+      on: true,
+      w: 306,
+      h: 191,
+      dpr: 2,
+      feat: false,
+    });
+    expect(parseMeetDcViewBody({ on: false, w: 1 })).toEqual({ on: false });
+    expect(parseMeetDcViewBody({ on: true, w: 0, h: 1, dpr: 1 })).toBeNull();
+    expect(parseMeetDcViewBody({ on: true, w: 1, h: 1, dpr: 9 })).toBeNull();
+    expect(parseMeetDcViewBody({ on: true, w: 1, h: 1, dpr: 1, feat: "yes" })).toBeNull();
+    expect(parseMeetDcViewBody({ on: "yes" })).toBeNull();
   });
 });
 
