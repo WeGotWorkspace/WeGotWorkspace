@@ -104,7 +104,7 @@ The texts below are drafts in the shape of the `epic.yml` and `task.yml` templat
 
 **Acceptance criteria**
 
-- [ ] An admin RTC setting "Relay tree for large calls" exists, is off by default, and is served to clients when they join a call. OpenAPI is updated.
+- [ ] An admin RTC setting "Pass video on in large calls" (the relay tree switch) exists, is off by default, and is served to clients when they join a call. OpenAPI is updated.
 - [ ] With the switch off, or with an older client on either side of a link, nothing changes on that link: no extra video slot, no relay messages.
 - [ ] With the switch on and more than 4 people showing a sender's camera:
   - the sender picks up to 2 relays;
