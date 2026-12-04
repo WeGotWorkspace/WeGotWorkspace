@@ -168,7 +168,9 @@ export class MeetRelayTree {
         if (frame.sender === this.host.myId()) this.childFellBack(from);
         break;
       case "relay-health":
-        if (this.plan.relays.has(from)) this.accepted.add(from);
+        // Only a planned relay's report counts; one still on its way after the plan ended does not.
+        if (!this.plan.relays.has(from)) return;
+        this.accepted.add(from);
         this.noteHealth(from, frame.lim, frame.enc);
         break;
     }
@@ -273,7 +275,7 @@ export class MeetRelayTree {
       const pc = this.host.pc(id);
       const stored = hints.get(id);
       if (!pc || !stored || stored.pc !== pc) continue;
-      let relayed = true;
+      let relayed: boolean;
       try {
         relayed = await this.host.stats.pairRelayed(pc);
       } catch {
@@ -326,6 +328,7 @@ export class MeetRelayTree {
       this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
       this.health.delete(dropped);
     }
+    for (const id of [...this.health.keys()]) if (!next.relays.has(id)) this.health.delete(id);
     this.plan = next;
     const hints = this.host.hints();
     for (const relay of new Set([...this.sentPlans.keys(), ...next.relays.keys()])) {

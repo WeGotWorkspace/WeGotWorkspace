@@ -174,11 +174,16 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const wanted = input.cameraOn && !input.sharing && shown.length > MEET_RELAY_TUNING.kickInViewers;
   if (wanted && budget !== null) {
     const picks = candidates(input, shown, drops);
+    // A viewer that never sent relay-cap (an older client) gets no relay frames: it stays direct.
+    const capable = new Set(
+      shown.filter((viewer) => viewer.cap !== null).map((viewer) => viewer.id),
+    );
     const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
     for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
       const relayIds = picks.slice(0, count);
       const children = allDirect.filter(
-        (id) => !relayIds.includes(id) && !held(input.childHoldUntil, id, input.now),
+        (id) =>
+          capable.has(id) && !relayIds.includes(id) && !held(input.childHoldUntil, id, input.now),
       );
       const placed = placeChildren(relayIds, children, input.previous);
       for (const [id, kids] of placed.relays) if (kids.length === 0) placed.relays.delete(id);
