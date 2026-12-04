@@ -41,6 +41,8 @@ export type HttpSignalingVideoLimits = {
   maxPeers?: number;
   maxVideoProfile?: string;
   maxVideoProfileRelay?: string;
+  /** Admin switch "Relay tree for large calls" (#2562). Older servers omit it. */
+  relayTree?: boolean;
 };
 
 export type HttpSignalingJoinResult = {

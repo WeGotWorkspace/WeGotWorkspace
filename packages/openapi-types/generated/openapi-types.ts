@@ -12149,6 +12149,8 @@ export interface components {
             debugLogging: boolean;
             /** @description Stored switch. Served to clients only while a TURN relay is configured. */
             forceRelay: boolean;
+            /** @description Relay tree for large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call. */
+            relayTree: boolean;
             /** @description Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true. */
             linkPreviewsExternalEnabled?: boolean;
         };
@@ -15622,6 +15624,8 @@ export interface components {
              * @enum {string}
              */
             maxVideoProfileRelay: "p720" | "p360" | "p270" | "p180" | "audio";
+            /** @description Admin switch "Relay tree for large calls" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. */
+            relayTree: boolean;
         };
         /** @description Short-lived relay credentials in the TURN REST convention (coturn `use-auth-secret`). Issued only by the relay request, never at join and never by the room configuration endpoint. */
         RtcTurnCredentials: {

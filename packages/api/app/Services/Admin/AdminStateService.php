@@ -138,7 +138,7 @@ final class AdminStateService
      * set. Leftover static credentials from an older install no longer relay
      * anything, so they are reported as a warning instead.
      *
-     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersDefault: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, linkPreviewsExternalEnabled: bool}
+     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersDefault: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
      */
     private function rtcSettings(): array
     {
@@ -175,6 +175,7 @@ final class AdminStateService
             'debugLogging' => $this->rtcSettings->storedFlag(SettingKeys::RTC_DEBUG_LOGGING),
             // The stored switch, not the served one: admin edits what it set.
             'forceRelay' => $this->rtcSettings->storedFlag(SettingKeys::RTC_FORCE_RELAY),
+            'relayTree' => $this->rtcSettings->relayTree(),
             // Meet chat, listed with the other Meet options (#2492).
             'linkPreviewsExternalEnabled' => LinkPreviewService::enabled(),
         ];

@@ -23,11 +23,14 @@ export type ScreenOptimize = "text" | "video";
 export type VideoLimits = {
   maxVideoProfile: VideoProfile;
   maxVideoProfileRelay: VideoProfile;
+  /** Admin switch "Relay tree for large calls" (#2562). Missing means off. */
+  relayTree?: boolean;
 };
 
 export const DEFAULT_VIDEO_LIMITS: VideoLimits = {
   maxVideoProfile: "p720",
   maxVideoProfileRelay: "p360",
+  relayTree: false,
 };
 
 /** Instance ceiling `audio` means this client must not send a camera. */
@@ -38,11 +41,14 @@ export function cameraMaxProfileIsAudio(limits: VideoLimits): boolean {
 export function videoLimitsFromJoin(value: unknown): VideoLimits {
   if (!value || typeof value !== "object") return DEFAULT_VIDEO_LIMITS;
   const limits = (
-    value as { limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown } }
+    value as {
+      limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown; relayTree?: unknown };
+    }
   ).limits;
   return {
     maxVideoProfile: normalizeVideoProfile(limits?.maxVideoProfile, "p720"),
     maxVideoProfileRelay: normalizeVideoProfile(limits?.maxVideoProfileRelay, "p360"),
+    relayTree: limits?.relayTree === true,
   };
 }
 
