@@ -20,6 +20,14 @@ describe("moveChangesWhoCanSee", () => {
   it("is false between personal notebooks", () => {
     expect(moveChangesWhoCanSee(personal, personal)).toBe(false);
   });
+  it("is true from a private personal notebook to an inbound share", () => {
+    const inbound = { id: "bob", scope: "personal", groupSlug: null, isSharee: true } as const;
+    expect(moveChangesWhoCanSee({ id: "drafts", ...personal }, inbound)).toBe(true);
+  });
+  it("is true from a notebook shared with others to a private one", () => {
+    const shared = { id: "s1", ...personal, shareWith: { alice: { mayReadItems: true } } };
+    expect(moveChangesWhoCanSee(shared as never, { id: "p1", ...personal })).toBe(true);
+  });
 });
 
 describe("moveNeedsConfirm", () => {

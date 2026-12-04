@@ -3,12 +3,18 @@ import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 
 /**
  * Who can see a notebook is decided by its Team (ACL); a Project is only a filter.
- * A Team notebook is keyed by its group slug, every personal notebook shares one key.
+ * A Team notebook is keyed by its group slug. Unshared personal notebooks share one key;
+ * a shared personal notebook (inbound or outbound) has its own audience, so its own key.
  */
-type NotebookPlace = Pick<NotesNotebookCollection, "scope" | "groupSlug">;
+type NotebookPlace = Pick<NotesNotebookCollection, "scope" | "groupSlug"> &
+  Partial<Pick<NotesNotebookCollection, "id" | "isSharee" | "shareWith">>;
 
 function teamKey(place: NotebookPlace | null | undefined): string {
-  return place?.scope === "group" && place.groupSlug ? `team:${place.groupSlug}` : "personal";
+  if (place?.scope === "group" && place.groupSlug) return `team:${place.groupSlug}`;
+  const shared =
+    place?.isSharee === true ||
+    Object.values(place?.shareWith ?? {}).some((grant) => grant != null);
+  return shared && place?.id ? `notebook:${place.id}` : "personal";
 }
 
 /**
