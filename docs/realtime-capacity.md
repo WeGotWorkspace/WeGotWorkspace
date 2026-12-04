@@ -26,7 +26,7 @@ Presence has one room per own Team (#1921). With more than two Teams, each room'
 
 - N presence peers in one Team room `p_groups.capacity` (default N = 8). Presence has one room per Team (#1921); a user in several Teams polls each of their rooms.
 - two Docs rooms, two peers each
-- one 6-person call (the default Meet cap)
+- one 6-person call (the Meet cap before #2545; the default is 12 now, see [Meet join budget per newcomer](#meet-join-budget-per-newcomer-2545))
 - a join burst of 10 peers
 - a later iteration where a 10th participant joins the call
 
@@ -213,6 +213,31 @@ What this meets and does not meet:
 - Spread recovery (#2482, Epic #2284; three runs each, main `ff7be2467` against the change, one Mac, Vite dev, SQLite, tiny data): connection drop per minute before 22 / 64 / 36, 38 / 58 / 36, 36 / 32 / 74 (busiest 10 s: 36, 35, 37), after 36 / 47 / 34, 33 / 35 / 45, 40 / 44 / 36 (busiest 10 s: 24, 23, 23). Hidden tabs now take turns 8 s apart to come back online (the tab the user looks at is back at once), every backup poll starts at a random point of its first interval, and the inbox poll stays quiet while the tab is offline: inbox polls fell from about 40 to 8 per run. The recovery's total volume (about 55 catch-up requests) is not smaller, so a rolling minute around the recovery still reaches about 70 (before: 71–75); only the 10 s peak is inside the budget.
 - With the service-worker governor (PR #2364, head `3d067ed93`, based on `main` of 2026-11-24; the API had no budget header, so the `shared` defaults applied; one run each): cold start 186 / 29 / 28 (busiest 10 s: 85), five idle tabs 40 / 23 / 30 (12), connection drop 40 / 23 / 30 (12; 24 attempts failed while blocked, against 79 without it). In the 8-minute idle run it also settles at 11 a minute. The five-tab and connection-drop runs gave the same per-minute counts although their timelines differ; they are probably the governor's token buckets, which was not checked.
 - Not measured: photos, several Teams, a second user, a window longer than 3 minutes, a production build, a real host.
+
+### Meet join budget per newcomer (#2545)
+
+The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) is 12 by default, range 2 to 15. A stored admin value is kept; an empty value follows the default. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
+
+| Who joins                             | Costs each person in the call, in their join minute | Why                                                                                                                                                                                          |
+| ------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Team member                         | about 2 requests                                    | offer, answer and ICE ride the presence link both already hold (#2541); media state goes over the call's own data channel (#2542). PHP sees the join, a roster poll or two and the doorbell. |
+| A guest, or someone from another Team | about 5 requests                                    | no presence link, so that pair signals over PHP as before #2540.                                                                                                                             |
+
+So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. The maximum of 15 is for calls of Team members on a host with room to spare. With many cameras on, the sender's upload and CPU run out before the request budget does (spec `.agents/specs/2540-peer-link-signaling/`).
+
+Measured 2026-12-03 on main with #2541 to #2544 (`e1b854e69`) plus this change, `e2e/meet-join-budget-measure.spec.ts` (skipped unless `WGW_MEET_MEASURE=1`): own stack on one Mac (Apache, php-fpm, MariaDB in Docker, production build), every member a browser context in one headless Chromium, fresh accounts in one Team and no other, everyone's presence links up before the first join, audio only, joins 3 s apart. "Join minute" = every API request one browser sends in the 60 s after its own Join click, service worker fetches included.
+
+| People | Run | Join minute per browser (median / max) | Busiest 60 s (max) | Offer, answer and ICE sent to PHP | Every pair connected     |
+| ------ | --- | -------------------------------------- | ------------------ | --------------------------------- | ------------------------ |
+| 6      | 1   | 27 / 39                                | 39                 | not counted                       | yes (5 call links each)  |
+| 6      | 2   | 35 / 49                                | 49                 | 0                                 | yes                      |
+| 12     | 1   | 32 / 51                                | 51                 | not counted                       | yes (11 call links each) |
+| 12     | 2   | 37 / 53                                | 53                 | 0                                 | yes                      |
+| 12     | 3   | 30 / 46                                | 46                 | 0                                 | yes                      |
+
+The Apache access log, counted per account over the same windows, gave the same numbers as the browser in runs 2 and 3 (12 people: 37 / 53 and 30 / 46). Run 1 counted offer, answer and ICE from page open, which mixes in the presence mesh's own dials; the spec now counts the call room after the join only.
+
+The first to join is the busiest: its join minute holds every later join. The spike before #2540 measured 57 / 94 (max at 6 / 12) on the same kind of run with PHP signaling, and 29 / 48 with the prototype (spec, "Measured numbers"); per newcomer that was about 6 before; the runs above give about 1 to 2 after (the first joiner's max goes from 39–49 at 6 to 46–53 at 12). Not measured here: guests in the call (they take the PHP path the spike measured as "today"), separate machines, real phones (#2466), a real shared host.
 
 ### Cold start on a large tree (#2063)
 

@@ -170,6 +170,8 @@ export function mapWgwAdminStateToUI(
       turnUrls: state.rtc.turnUrls,
       turnSecretSet: state.rtc.turnSecretSet,
       turnStaticCredentialsPresent: state.rtc.turnStaticCredentialsPresent,
+      maxPeers: state.rtc.maxPeers,
+      maxPeersDefault: state.rtc.maxPeersDefault,
       maxVideoProfile: state.rtc.maxVideoProfile,
       maxVideoProfileRelay: state.rtc.maxVideoProfileRelay,
       relayTree: state.rtc.relayTree === true,

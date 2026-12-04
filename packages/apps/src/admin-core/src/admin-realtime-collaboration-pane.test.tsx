@@ -41,6 +41,16 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByDisplayValue("typed-secret")).toBeTruthy();
   });
 
+  it("explains what the call cap costs, with the default first", () => {
+    render(<RealtimePaneHarness form={{ maxPeers: "", maxPeersDefault: 12 }} />);
+    expect(screen.getByText("People per call")).toBeTruthy();
+    expect(screen.getByText(/each guest about/)).toBeTruthy();
+    expect(screen.getByText(/more than 60 requests a minute/)).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toContain(
+      "Default (12)",
+    );
+  });
+
   it("reports whether a secret is stored without ever showing it", () => {
     const { unmount } = render(<RealtimePaneHarness form={{ turnSecretSet: false }} />);
     expect(screen.getByText("The use-auth-secret of your TURN server.")).toBeTruthy();
