@@ -418,6 +418,17 @@ describe("MeetRelayTree relay", () => {
     expect(fake.tree.state().relayingFor).toBe("s");
   });
 
+  it("sends no new cap to a peer it cannot relay for when only the upload changes", async () => {
+    let budget = 10_000_000;
+    const fake = setup(["s", "t", "c1"], { fixedBudgetBps: () => budget });
+    await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
+    const before = fake.framesTo("t", "relay-cap").length;
+    budget = 5_000_000;
+    await fake.tick();
+    expect(fake.framesTo("t", "relay-cap")).toHaveLength(before);
+    expect(fake.framesTo("s", "relay-cap").at(-1)).toMatchObject({ ok: true, up: 5_000_000 });
+  });
+
   it("relays for one sender at a time and tells everyone else it cannot relay", async () => {
     const fake = setup(["s", "t", "c1"]);
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });

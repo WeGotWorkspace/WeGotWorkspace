@@ -31,6 +31,9 @@ type Cap = { ok: boolean; pc: RTCPeerConnection; fw: boolean; up: number | null 
 /** A relay reports its upload in these steps, so a small wobble sends no new `relay-cap`. */
 const UP_STEP_BPS = 250_000;
 
+/** Highest `up` a `relay-cap` may carry (`MEET_RELAY_CAP_UP_MAX` in the parser). */
+const CAP_UP_MAX = 1_000_000_000;
+
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
  * admin switch is on. It runs three roles at
@@ -214,13 +217,22 @@ export class MeetRelayTree {
     const mayRelay = this.host.mayRelay() && !this.host.lowData() && !this.host.sharing();
     const fw = mayRelay && this.host.hybrid() !== null;
     const measured = mayRelay ? this.budgetBps() : null;
-    const up = measured === null ? null : Math.floor(measured / UP_STEP_BPS) * UP_STEP_BPS;
+    // Clamped: a value the parser rejects would drop the whole cap, `ok` included.
+    const up =
+      measured === null
+        ? null
+        : Math.min(CAP_UP_MAX, Math.max(0, Math.floor(measured / UP_STEP_BPS) * UP_STEP_BPS));
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!pc) continue;
       const ok = mayRelay && (relayingFor === null || relayingFor === id);
+      // `fw` and `up` go out only with `ok`: compare what is sent, not what was measured.
+      const sendFw = ok && fw;
+      const sendUp = ok ? up : null;
       const sent = this.sentCaps.get(id);
-      if (sent && sent.pc === pc && sent.ok === ok && sent.fw === fw && sent.up === up) continue;
+      if (sent && sent.pc === pc && sent.ok === ok && sent.fw === sendFw && sent.up === sendUp) {
+        continue;
+      }
       const frame: { t: "relay-cap"; ok: boolean; fw?: boolean; up?: number } = {
         t: "relay-cap",
         ok,
@@ -230,7 +242,7 @@ export class MeetRelayTree {
         if (up !== null) frame.up = up;
       }
       this.host.send(id, meetRelayFrame(frame));
-      this.sentCaps.set(id, { ok, pc, fw, up });
+      this.sentCaps.set(id, { ok, pc, fw: sendFw, up: sendUp });
       this.slots.capSent(id);
     }
   }
