@@ -99,7 +99,7 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(tree.getAttribute("aria-checked")).toBe("false");
     expect(tree.disabled).toBe(false);
     expect(
-      screen.getByText(/fast computers pass the speaker's video on, so the speaker uploads less/),
+      screen.getByText(/fast computers pass video on, so the person everyone watches uploads less/),
     ).toBeTruthy();
     fireEvent.click(tree);
     expect(screen.getByLabelText("Pass video on in large calls").getAttribute("aria-checked")).toBe(
