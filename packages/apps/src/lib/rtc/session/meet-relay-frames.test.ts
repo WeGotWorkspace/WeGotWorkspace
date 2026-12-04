@@ -49,7 +49,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     );
     const largest: MeetRelayFrame[] = [
       { t: "relay-cap", ok: false },
-      { t: "relay-slot", mid: "m".repeat(32) },
+      { t: "relay-slot", mid: "m".repeat(16) },
       { t: "relay-plan", kids, up: 10_000_000 },
       { t: "relay-via", relay: longId },
       { t: "relay-ok" },
@@ -73,6 +73,16 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     expect(parseMeetRelayFrame(multiByte)).toBeNull();
   });
 
+  it("holds the parsed type to its own limit when a nested field names a larger type", () => {
+    const sneaky = JSON.stringify({
+      x: { t: "relay-plan" },
+      t: "relay-ok",
+      v: 1,
+      pad: "y".repeat(40),
+    });
+    expect(parseMeetRelayFrame(sneaky)).toBeNull();
+  });
+
   it("ignores any version other than 1", () => {
     expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-ok", v: 2 }))).toBeNull();
     expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-ok" }))).toBeNull();
@@ -92,7 +102,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
       t: "relay-cap",
       ok: true,
     });
-    expect(parseMeetRelayFrame(wire({ t: "relay-ok", relay: "eve" }))).toEqual({ t: "relay-ok" });
+    expect(parseMeetRelayFrame(wire({ t: "relay-ok", x: 1 }))).toEqual({ t: "relay-ok" });
   });
 
   it("validates each body", () => {

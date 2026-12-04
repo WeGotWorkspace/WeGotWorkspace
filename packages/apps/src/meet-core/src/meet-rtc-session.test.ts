@@ -214,6 +214,17 @@ describe("MeetRtcSession view hints", () => {
     expect(handleFrame).toHaveBeenCalledTimes(1);
     expect(onMeetData).not.toHaveBeenCalled();
 
+    // Chat that quotes a relay type is still chat.
+    const chat = JSON.stringify({
+      t: "chat",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      text: '{"t":"relay-ok","v":1}',
+      ts: 1,
+    });
+    options?.onMeetData?.("ada", chat, ada.pc);
+    expect(onMeetData).toHaveBeenCalledWith("ada", chat);
+    expect(handleFrame).toHaveBeenCalledTimes(1);
+
     meshStub.current = null;
     await session.leave();
   });
