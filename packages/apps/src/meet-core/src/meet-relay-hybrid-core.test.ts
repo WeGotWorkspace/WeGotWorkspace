@@ -322,6 +322,24 @@ describe("HybridCore watchdog", () => {
     expect(events.some((e) => e.type === "stalled")).toBe(false);
   });
 
+  it("counts a keyframe that ends a resync from the keyframe, not the last swap", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    core.onOut("out1", own());
+    core.pli("kid");
+    advance(HYBRID_TUNING.watchdogMs);
+    core.onIn("in1", frame(2));
+    core.onIn("in1", frame(3, "key"));
+    expect(core.mode("kid")).toBe("fwd");
+    core.check();
+    expect(events.some((e) => e.type === "stalled")).toBe(false);
+    expect(core.onOut("out1", own())).not.toBeNull();
+    advance(HYBRID_TUNING.watchdogMs);
+    core.check();
+    expect(events.filter((e) => e.type === "stalled")).toEqual([{ type: "stalled", kid: "kid" }]);
+  });
+
   it("leaves re-encoded and arming children alone", () => {
     const { core, events, advance } = setup();
     core.setKid("kid", "speaker", true);

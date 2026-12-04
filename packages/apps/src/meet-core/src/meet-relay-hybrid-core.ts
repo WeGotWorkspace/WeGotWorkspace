@@ -207,7 +207,7 @@ export class HybridCore {
     for (const [kid, state] of this.kids) {
       // `resync` drops own frames on purpose until the keyframe, and before the
       // first forwarded frame the carrier may not exist yet: neither is a stall.
-      if (state.mode !== "fwd" || state.stats.forwarded === 0) continue;
+      if (state.mode !== "fwd" || state.stats.firstMs === null) continue;
       if (state.stallSent || now - state.outAt < HYBRID_TUNING.watchdogMs) continue;
       state.stallSent = true;
       this.io.post({ type: "stalled", kid });
@@ -348,7 +348,7 @@ export class HybridCore {
     if (mode !== "leaving" && mode !== "fwd") state.queue.length = 0;
     // `firstMs` counts from asking to forward, not from the keyframe that started it.
     if (mode !== "fwd" || state.mode === "resync") state.modeAt = now;
-    if (mode === "fwd" && state.mode === "arming") {
+    if (mode === "fwd" && state.mode !== "fwd") {
       state.outAt = now;
       state.stallSent = false;
     }
