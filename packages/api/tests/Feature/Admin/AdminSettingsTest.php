@@ -246,4 +246,33 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->assertOk()
             ->assertJsonPath('mcp.enabled', true);
     }
+
+    public function test_meet_max_peers_follows_the_default_until_an_admin_chooses(): void
+    {
+        $token = $this->adminBearerToken();
+
+        $this->withBearer($token)
+            ->getJson('/api/v1/admin/state')
+            ->assertOk()
+            ->assertJsonPath('rtc.maxPeers', null)
+            ->assertJsonPath('rtc.maxPeersDefault', 12);
+
+        // An explicit choice is kept and clamped to 2-15.
+        $this->withBearer($token)
+            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => 6]])
+            ->assertOk();
+        $this->assertSame('6', (string) AppSetting::getValue(SettingKeys::MEET_MAX_PEERS));
+        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 6);
+
+        $this->withBearer($token)
+            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => '40']])
+            ->assertOk();
+        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', 15);
+
+        // Empty goes back to the default.
+        $this->withBearer($token)
+            ->putJson('/api/v1/admin/settings', ['values' => [SettingKeys::MEET_MAX_PEERS => '']])
+            ->assertOk();
+        $this->withBearer($token)->getJson('/api/v1/admin/state')->assertJsonPath('rtc.maxPeers', null);
+    }
 }

@@ -784,6 +784,19 @@
                         "type": "boolean",
                         "description": "Whether credentials from the removed static TURN username and password settings still exist."
                     },
+                    "maxPeers": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 2,
+                        "maximum": 15,
+                        "description": "People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default."
+                    },
+                    "maxPeersDefault": {
+                        "type": "integer",
+                        "description": "The cap a call gets while maxPeers is null."
+                    },
                     "maxVideoProfile": {
                         "type": "string",
                         "enum": [
@@ -824,6 +837,8 @@
                     "turnUrls",
                     "turnSecretSet",
                     "turnStaticCredentialsPresent",
+                    "maxPeers",
+                    "maxPeersDefault",
                     "maxVideoProfile",
                     "maxVideoProfileRelay",
                     "debugLogging",
@@ -11342,7 +11357,7 @@
                 "properties": {
                     "maxPeers": {
                         "type": "integer",
-                        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 6, clamped 2-15)."
+                        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15)."
                     },
                     "maxVideoProfile": {
                         "type": "string",

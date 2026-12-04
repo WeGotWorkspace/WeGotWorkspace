@@ -95,6 +95,10 @@ export type AdminRtcSettings = {
   turnSecretSet: boolean;
   /** Credentials left over from the removed static TURN fields. */
   turnStaticCredentialsPresent: boolean;
+  /** People per call as the admin set it, or null while the default applies. */
+  maxPeers: number | null;
+  /** The cap a call gets while `maxPeers` is null. */
+  maxPeersDefault: number;
   /** Highest video profile any client on this instance may send. */
   maxVideoProfile: string;
   /** Highest video profile a sender may use while its pair is relayed. */

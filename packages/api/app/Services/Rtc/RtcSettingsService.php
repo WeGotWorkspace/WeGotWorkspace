@@ -20,7 +20,12 @@ final class RtcSettingsService
 
     private const LEGACY_TURN_CREDENTIAL_KEY = 'rtc_turn_credential';
 
-    public const DEFAULT_MEET_MAX_PEERS = 6;
+    /**
+     * 12 since #2545: Team members set a call up over their presence links, so a
+     * newcomer costs each member about 2 requests in the join minute. A guest
+     * still signals over PHP and costs each member about 5 (docs/realtime-capacity.md).
+     */
+    public const DEFAULT_MEET_MAX_PEERS = 12;
 
     public const MIN_MEET_MAX_PEERS = 2;
 
@@ -73,17 +78,30 @@ final class RtcSettingsService
 
     /**
      * Peers allowed in one meeting room. Clamped: below the floor a call is
-     * pointless, above the ceiling a full mesh stops being viable.
+     * pointless, above the ceiling a full mesh stops being viable. No stored
+     * value means the default, so a new default reaches installs that never chose.
      */
     public function meetMaxPeers(): int
     {
-        $raw = AppSetting::getValue(SettingKeys::MEET_MAX_PEERS, '');
-        $value = is_numeric($raw) ? (int) $raw : self::DEFAULT_MEET_MAX_PEERS;
-        if ($value <= 0) {
-            $value = self::DEFAULT_MEET_MAX_PEERS;
+        return $this->storedMeetMaxPeers() ?? self::DEFAULT_MEET_MAX_PEERS;
+    }
+
+    /** The admin's own choice, clamped, or null when the default applies. */
+    public function storedMeetMaxPeers(): ?int
+    {
+        $value = self::normalizeMeetMaxPeers(AppSetting::getValue(SettingKeys::MEET_MAX_PEERS, ''));
+
+        return $value === '' ? null : (int) $value;
+    }
+
+    /** What admin stores: a clamped whole number, or '' for "use the default". */
+    public static function normalizeMeetMaxPeers(mixed $raw): string
+    {
+        if (! is_numeric($raw) || (int) $raw <= 0) {
+            return '';
         }
 
-        return max(self::MIN_MEET_MAX_PEERS, min(self::MAX_MEET_MAX_PEERS, $value));
+        return (string) max(self::MIN_MEET_MAX_PEERS, min(self::MAX_MEET_MAX_PEERS, (int) $raw));
     }
 
     /**
