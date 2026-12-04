@@ -4,6 +4,7 @@ import {
   MEET_RELAY_FRAME_LIMITS,
   MEET_RELAY_MAX_KIDS,
   meetRelayFrame,
+  meetRelayFrameType,
   parseMeetRelayFrame,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
@@ -23,10 +24,10 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-plan", kids: {}, up: 1_500_000 },
     { t: "relay-via", relay: "bob" },
     { t: "relay-via", relay: null },
-    { t: "relay-ok" },
-    { t: "relay-direct", why: "stall" },
-    { t: "relay-direct", why: "link" },
-    { t: "relay-direct", why: "start" },
+    { t: "relay-ok", relay: "bob" },
+    { t: "relay-direct", why: "stall", sender: "alice" },
+    { t: "relay-direct", why: "link", sender: "alice" },
+    { t: "relay-direct", why: "start", sender: "alice" },
     { t: "relay-health", lim: "cpu", enc: 3 },
     { t: "relay-health", lim: "none", enc: 0 },
   ];
@@ -52,8 +53,8 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
       { t: "relay-slot", mid: "m".repeat(16) },
       { t: "relay-plan", kids, up: 10_000_000 },
       { t: "relay-via", relay: longId },
-      { t: "relay-ok" },
-      { t: "relay-direct", why: "start" },
+      { t: "relay-ok", relay: longId },
+      { t: "relay-direct", why: "start", sender: longId },
       { t: "relay-health", lim: "bandwidth", enc: 64 },
     ];
     for (const frame of largest) {
@@ -66,7 +67,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
   });
 
   it("drops a frame over its raw byte limit before parsing", () => {
-    const padded = wire({ t: "relay-ok", pad: "x".repeat(40) });
+    const padded = wire({ t: "relay-ok", relay: "bob", pad: "x".repeat(140) });
     expect(parseMeetRelayFrame(padded)).toBeNull();
     const multiByte = wire({ t: "relay-cap", ok: true, pad: "é".repeat(20) });
     expect(multiByte.length).toBeLessThanOrEqual(64);
@@ -77,32 +78,37 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     const sneaky = JSON.stringify({
       x: { t: "relay-plan" },
       t: "relay-ok",
+      relay: "bob",
       v: 1,
-      pad: "y".repeat(40),
+      pad: "y".repeat(140),
     });
     expect(parseMeetRelayFrame(sneaky)).toBeNull();
   });
 
   it("ignores any version other than 1", () => {
-    expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-ok", v: 2 }))).toBeNull();
-    expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-ok" }))).toBeNull();
-    expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-ok", v: "1" }))).toBeNull();
+    const ok = { t: "relay-ok", relay: "bob" };
+    expect(parseMeetRelayFrame(JSON.stringify({ ...ok, v: 2 }))).toBeNull();
+    expect(parseMeetRelayFrame(JSON.stringify(ok))).toBeNull();
+    expect(parseMeetRelayFrame(JSON.stringify({ ...ok, v: "1" }))).toBeNull();
   });
 
   it("returns null for non-relay frames, arrays and broken JSON", () => {
     expect(parseMeetRelayFrame(JSON.stringify({ t: "view", v: 1, on: false }))).toBeNull();
     expect(parseMeetRelayFrame(JSON.stringify({ t: "relay-nope", v: 1 }))).toBeNull();
-    expect(parseMeetRelayFrame('{"t":"relay-ok","v":1')).toBeNull();
-    expect(parseMeetRelayFrame(JSON.stringify([{ t: "relay-ok", v: 1 }]))).toBeNull();
+    expect(parseMeetRelayFrame('{"t":"relay-ok","relay":"bob","v":1')).toBeNull();
+    expect(parseMeetRelayFrame(JSON.stringify([{ t: "relay-ok", relay: "bob", v: 1 }]))).toBeNull();
     expect(parseMeetRelayFrame("not-json")).toBeNull();
   });
 
-  it("drops unknown fields and never reads a sender field", () => {
+  it("drops unknown fields and never reads a from field", () => {
     expect(parseMeetRelayFrame(wire({ t: "relay-cap", ok: true, from: "eve", src: "x" }))).toEqual({
       t: "relay-cap",
       ok: true,
     });
-    expect(parseMeetRelayFrame(wire({ t: "relay-ok", x: 1 }))).toEqual({ t: "relay-ok" });
+    expect(parseMeetRelayFrame(wire({ t: "relay-ok", relay: "bob", x: 1 }))).toEqual({
+      t: "relay-ok",
+      relay: "bob",
+    });
   });
 
   it("validates each body", () => {
@@ -118,7 +124,12 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
       { t: "relay-via", relay: "" },
       { t: "relay-via", relay: "bad id" },
       { t: "relay-via" },
-      { t: "relay-direct", why: "bored" },
+      { t: "relay-ok" },
+      { t: "relay-ok", relay: "bad id" },
+      { t: "relay-ok", relay: null },
+      { t: "relay-direct", why: "bored", sender: "alice" },
+      { t: "relay-direct", why: "stall" },
+      { t: "relay-direct", why: "stall", sender: "" },
       { t: "relay-health", lim: "gpu", enc: 1 },
       { t: "relay-health", lim: "cpu", enc: -1 },
       { t: "relay-health", lim: "cpu", enc: 1.5 },
@@ -150,6 +161,16 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     expect(parseMeetDcView(JSON.stringify({ t: "view", v: 1, ...SHOWN }))).toEqual(SHOWN);
   });
 
+  it("keeps a child named __proto__ as its own entry, never as the prototype", () => {
+    const raw = `{"v":1,"t":"relay-plan","up":1500000,"kids":{"__proto__":{"on":false},"carol":${JSON.stringify(SHOWN)}}}`;
+    const parsed = parseMeetRelayFrame(raw);
+    expect(parsed?.t).toBe("relay-plan");
+    const kids = (parsed as Extract<MeetRelayFrame, { t: "relay-plan" }>).kids;
+    expect(Object.keys(kids).sort()).toEqual(["__proto__", "carol"]);
+    expect(Object.hasOwn(kids, "__proto__")).toBe(true);
+    expect((kids as Record<string, unknown>).feat).toBeUndefined();
+  });
+
   it("drops a plan that names more than F children", () => {
     const kids = Object.fromEntries(
       Array.from({ length: MEET_RELAY_MAX_KIDS + 1 }, (_, index) => [`kid${index}`, SHOWN]),
@@ -166,6 +187,16 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
         },
       ),
     ).toEqual({ t: "relay-plan", kids: { carol: SHOWN }, up: 1_500_000 });
+  });
+});
+
+describe("meetRelayFrameType", () => {
+  it("names the relay type from the text without parsing", () => {
+    expect(meetRelayFrameType('{"v":1,"t":"relay-ok","relay":"bob"}')).toBe("relay-ok");
+    expect(meetRelayFrameType('{"t" : "relay-plan", broken')).toBe("relay-plan");
+    expect(meetRelayFrameType('{"t":"relay-nope","v":1}')).toBeNull();
+    expect(meetRelayFrameType('{"t":"chat","text":"\\"t\\":\\"relay-ok\\""}')).toBeNull();
+    expect(meetRelayFrameType('{"t":"view","v":1,"on":false}')).toBeNull();
   });
 });
 
