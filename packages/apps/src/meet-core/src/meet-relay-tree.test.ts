@@ -775,6 +775,15 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
     expect(h.posted.some((m) => m.type === "kid" && m.fw === true)).toBe(false);
   });
 
+  it("uses the injected budget when the link reports no rate", async () => {
+    const { h, fake, link, linkConfirmed, c2 } = await relayWithHybrid();
+    link.bps = null;
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
+    h.started("c2");
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+  });
+
   it("hands a forwarded child back to re-encoding when its link drops", async () => {
     const { h, fake, link, linkConfirmed, c2, source } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });

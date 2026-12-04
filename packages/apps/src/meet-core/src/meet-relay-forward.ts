@@ -322,6 +322,8 @@ export class MeetRelayForward {
       } catch {
         linkBps = null;
       }
+      // The live-tier runner's fake devices often report no rate: use the injected budget.
+      if (linkBps === null) linkBps = this.host.fixedBudgetBps();
     }
     return this.gate.decide(kid, want, linkBps, this.host.clock.now());
   }

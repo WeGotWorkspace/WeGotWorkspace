@@ -21,7 +21,7 @@
  *   keyframe, and forwarded frames go on until it makes one with the camera
  *   on the slot again (a keyframe of the carrier would show a grey frame).
  *
- * Watchdog: a child in `fwd` or `resync` that got no forwarded frame for a
+ * Watchdog: a child in `fwd` that got no forwarded frame for a
  * while is reported `stalled`; the main thread sends it back to re-encoding.
  */
 
@@ -205,7 +205,9 @@ export class HybridCore {
   check(): void {
     const now = this.io.now();
     for (const [kid, state] of this.kids) {
-      if (state.mode !== "fwd" && state.mode !== "resync") continue;
+      // `resync` drops own frames on purpose until the keyframe, and before the
+      // first forwarded frame the carrier may not exist yet: neither is a stall.
+      if (state.mode !== "fwd" || state.stats.forwarded === 0) continue;
       if (state.stallSent || now - state.outAt < HYBRID_TUNING.watchdogMs) continue;
       state.stallSent = true;
       this.io.post({ type: "stalled", kid });

@@ -300,6 +300,28 @@ describe("HybridCore watchdog", () => {
     expect(events.some((e) => e.type === "stalled")).toBe(false);
   });
 
+  it("waits for the first forwarded frame before it watches", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    advance(HYBRID_TUNING.watchdogMs * 3);
+    core.check();
+    expect(events.some((e) => e.type === "stalled")).toBe(false);
+  });
+
+  it("leaves a child that waits for a keyframe after a PLI to the retry", () => {
+    const { core, events, advance } = setup();
+    core.setKid("kid", "speaker", true);
+    core.onIn("in1", frame(1, "key"));
+    core.onOut("out1", own());
+    core.pli("kid");
+    expect(core.mode("kid")).toBe("resync");
+    advance(HYBRID_TUNING.watchdogMs * 2);
+    core.onIn("in1", frame(2));
+    core.check();
+    expect(events.some((e) => e.type === "stalled")).toBe(false);
+  });
+
   it("leaves re-encoded and arming children alone", () => {
     const { core, events, advance } = setup();
     core.setKid("kid", "speaker", true);
