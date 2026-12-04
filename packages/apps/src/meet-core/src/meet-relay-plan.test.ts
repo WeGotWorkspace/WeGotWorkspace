@@ -185,6 +185,14 @@ describe("planRelayTree children", () => {
     expect(plan.direct).toEqual(["v3"]);
   });
 
+  it("keeps a held child on direct video instead of making it a relay", () => {
+    const plan = planRelayTree(input({ childHoldUntil: new Map([["v1", 100_001]]) }));
+    expect(relays(plan)).toEqual({ v2: ["v4"], v3: ["v5"] });
+    expect(plan.direct).toEqual(["v1"]);
+    const over = planRelayTree(input({ childHoldUntil: new Map([["v1", 100_000]]) }));
+    expect(over.relays.has("v1")).toBe(true);
+  });
+
   it("leaves out a relay that ends up with no children", () => {
     const plan = planRelayTree(
       input({
@@ -212,9 +220,14 @@ describe("planRelayTree health", () => {
     const plan = planRelayTree(input({ previous, health }));
     expect(plan.drops).toEqual(["v1"]);
     expect(plan.relays.has("v1")).toBe(false);
-    // The other relay takes the children while it has room; a third candidate fills in.
-    expect(plan.relays.get("v2")).toEqual(expect.arrayContaining(["v4"]));
-    expect([...plan.relays.keys()]).not.toContain("v1");
+    // The dropped place goes to the next candidate (v3, a former child).
+    expect(relays(plan)).toEqual({ v2: ["v4", "v5"], v3: ["v1"] });
+  });
+
+  it("never picks a viewer with a bad report as a new relay", () => {
+    const health = new Map([["v1", { lim: "cpu" as const, enc: 0, badSince: 90_000 }]]);
+    const plan = planRelayTree(input({ health }));
+    expect(relays(plan)).toEqual({ v2: ["v1", "v5"], v3: ["v4"] });
   });
 
   it("keeps a relay that has been bad for 5 s or less", () => {
