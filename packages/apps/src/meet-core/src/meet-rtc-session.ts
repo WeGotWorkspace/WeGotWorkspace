@@ -498,7 +498,7 @@ export class MeetRtcSession {
       limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
       addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
-      offers: (id) => this.mesh?.offersTo(id) ?? false,
+      offers: (id) => this.mesh?.isInitiator(id) ?? false,
       rebind: rebindVideoElements,
       mayRelay: browserMayRelay,
       fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
