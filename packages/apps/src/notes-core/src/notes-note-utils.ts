@@ -284,8 +284,12 @@ export function mapNotesWithBodyMarkdown(
   options?: { editedAt?: string; bumpDate?: boolean },
 ): { notes: Note[]; updated: Note | undefined } {
   let updated: Note | undefined;
+  // A hydrate report from a doc that has not synced yet reads as empty. It must
+  // not blank the preview of a note that has a body; the real text follows.
+  const blankHydrate = options?.bumpDate === false && !markdown.trim();
   const nextNotes = notes.map((note) => {
     if (note.id !== id) return note;
+    if (blankHydrate && noteHasListableBody(note)) return note;
     const next = applyNoteBodyMarkdown(note, markdown, options);
     if (next !== note) updated = next;
     return next;
