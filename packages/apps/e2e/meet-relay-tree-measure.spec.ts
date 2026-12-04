@@ -14,13 +14,17 @@ import {
   cameraOff,
   closeCallChat,
   deleteTeam,
+  hybridInit,
   pinTile,
   relayTreeInit,
   relayFramesSent,
   setRelaySwitch,
+  startFrameGaps,
+  stopFrameGaps,
   tilePlays,
   tileSource,
   treeState,
+  unpinTile,
 } from "./helpers/meet-relay-tree";
 import {
   latencyInit,
@@ -31,14 +35,20 @@ import {
 } from "./helpers/meet-latency";
 
 /**
- * Manual measurement for #2562, skipped unless `WGW_MEET_MEASURE=1`: one
- * speaker ("Hint 1", the only camera on) pinned by everyone else, with 6 and
- * 10 people, the relay tree off and on. Per call it reports the speaker's
- * upload and encode time, the relays' upload and encode time, the height and
- * freezes the viewers see, and how many relays and children were planned.
- * It also reports the delay from the speaker's camera to each viewer's
- * screen (p50 and p95, direct and relayed) and how far video runs behind the
- * speaker's audio there; see `helpers/meet-latency.ts` for the method.
+ * Manual measurement for #2562 and #2566, skipped unless `WGW_MEET_MEASURE=1`:
+ * one speaker ("Hint 1", the only camera on) pinned by everyone else. Modes:
+ * `off` (no relay tree), `reencode` (tree on, every child re-encoded) and
+ * `hybrid` (tree on, large tiles get the speaker's stream unchanged; Chromium).
+ * Per call it reports the speaker's upload and encode time, the relays'
+ * upload, encode and decode time, the height and freezes the viewers see, and
+ * how many relays, children and forwarded children were planned. It also
+ * reports the delay from the speaker's camera to each viewer's screen (p50
+ * and p95; direct, re-encoded and forwarded), how far video runs behind the
+ * speaker's audio there, and picture quality (PSNR against the test picture);
+ * see `helpers/meet-latency.ts` for the method. With the tree on, it then
+ * unpins and pins one relayed child's tile and reports the longest gap
+ * without a new frame, and the time from asking to forward to the first
+ * forwarded frame.
  *
  *   WGW_MEET_MEASURE=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
  *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
@@ -47,7 +57,7 @@ import {
  * "On" uses the development override, so the app must be a development build
  * (`vite dev`). Optional: `WGW_MEET_MEASURE_PEOPLE` (default `6,10`),
  * `WGW_MEET_MEASURE_SETTLE_S` (default 20), `WGW_MEET_MEASURE_WINDOW_S`
- * (default 20), `WGW_MEET_MEASURE_TREES` (default `off,on`),
+ * (default 20), `WGW_MEET_MEASURE_MODES` (default `off,reencode,hybrid`),
  * `WGW_MEET_MEASURE_MAX_LOAD` (wait before each call until this machine's
  * 1-minute load average is below it; ten browsers on one machine overload it,
  * and a call that starts right after another measures the leftover load), and
@@ -59,7 +69,8 @@ const MEASURE = process.env.WGW_MEET_MEASURE === "1";
 const PEOPLE = (process.env.WGW_MEET_MEASURE_PEOPLE ?? "6,10").split(",").map(Number);
 const SETTLE_MS = Number(process.env.WGW_MEET_MEASURE_SETTLE_S ?? 20) * 1000;
 const WINDOW_MS = Number(process.env.WGW_MEET_MEASURE_WINDOW_S ?? 20) * 1000;
-const TREES = (process.env.WGW_MEET_MEASURE_TREES ?? "off,on").split(",") as ("off" | "on")[];
+type Mode = "off" | "reencode" | "hybrid";
+const MODES = (process.env.WGW_MEET_MEASURE_MODES ?? "off,reencode,hybrid").split(",") as Mode[];
 const MAX_LOAD = Number(process.env.WGW_MEET_MEASURE_MAX_LOAD ?? 0);
 const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-relay-tree");
 const SPEAKER = "Hint 1";
@@ -72,6 +83,7 @@ test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
 type TabTotals = {
   outBytes: number;
   encodeTime: number;
+  decodeTime: number;
   inBytes: number;
   freezes: number;
   /** Height of the largest picture this tab receives. */
@@ -82,7 +94,14 @@ type TabTotals = {
 async function tabTotals(page: Page): Promise<TabTotals> {
   return page.evaluate(async () => {
     const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
-    const totals = { outBytes: 0, encodeTime: 0, inBytes: 0, freezes: 0, inHeight: 0 };
+    const totals = {
+      outBytes: 0,
+      encodeTime: 0,
+      decodeTime: 0,
+      inBytes: 0,
+      freezes: 0,
+      inHeight: 0,
+    };
     for (const pc of all) {
       if (pc.connectionState === "closed") continue;
       (await pc.getStats()).forEach((r: Record<string, unknown>) => {
@@ -93,6 +112,7 @@ async function tabTotals(page: Page): Promise<TabTotals> {
         }
         if (r.type === "inbound-rtp") {
           totals.inBytes += Number(r.bytesReceived ?? 0);
+          totals.decodeTime += Number(r.totalDecodeTime ?? 0);
           totals.freezes += Number(r.freezeCount ?? 0);
           totals.inHeight = Math.max(totals.inHeight, Number(r.frameHeight ?? 0));
         }
@@ -102,22 +122,34 @@ async function tabTotals(page: Page): Promise<TabTotals> {
   });
 }
 
+/** How a viewer got the speaker's video. */
+type Path = "direct" | "reencoded" | "forwarded";
+const PATHS: Path[] = ["direct", "reencoded", "forwarded"];
+
 type Row = {
-  tree: "off" | "on";
+  mode: Mode;
   people: number;
   relays: number;
   children: number;
+  forwarded: number;
   speakerOutKbps: number;
   speakerEncodeMsPerS: number;
   relayOutKbps: number;
   relayEncodeMsPerS: number;
+  relayDecodeMsPerS: number;
   viewerInKbps: number;
   viewerHeights: number[];
   viewerFreezes: number;
   /** `relay-direct` frames children sent over the whole call (each one is a fallback). */
   fallbacks: string[];
   /** Camera-to-screen delay in ms over every frame, by how the viewer received it. */
-  delay: Record<"direct" | "relayed", Delay | null>;
+  delay: Record<Path, Delay | null>;
+  /** Luma PSNR (dB) of the tile's lower half against the test picture, by path. */
+  psnr: Record<Path, { p50: number | null; p5: number | null; samples: number } | null>;
+  /** On relays: ms from asking to forward to each child's first forwarded frame. */
+  firstForwardMs: number[];
+  /** One relayed child unpins and pins the speaker: longest time without a new frame. */
+  tileSwitch: { path: Path; shrinkGapMs: number; growGapMs: number } | null;
 };
 
 type Delay = {
@@ -159,9 +191,10 @@ const round = (value: number) => Math.round(value * 10) / 10;
 async function measure(
   browser: Parameters<typeof openCallTab>[0],
   people: number,
-  tree: "off" | "on",
+  mode: Mode,
 ): Promise<Row> {
-  await setRelaySwitch(tree === "on");
+  const tree = mode !== "off";
+  await setRelaySwitch(tree);
   const users = [OWNER, ...(await hintUsers(people - 1))];
   const group = `e2e-relay-measure-${Date.now().toString(36)}`;
   const channelId = await teamChannel(group, users);
@@ -174,9 +207,10 @@ async function measure(
         await openCallTab(browser, user, channelId, {
           viewport: VIEWPORT,
           beforeOpen: async (context) => {
-            await relayTreeInit(tree === "on")(context);
+            await relayTreeInit(tree)(context);
+            await hybridInit(mode === "reencode")(context);
             // users[1] is "Hint 1", the speaker.
-            await latencyInit(index === 1)(context);
+            await latencyInit(index === 1, { pattern: true })(context);
           },
         }),
       );
@@ -186,7 +220,7 @@ async function measure(
       fs.mkdirSync(OUT, { recursive: true });
       for (const [index, tab] of tabs.entries()) {
         await tab.page
-          .screenshot({ path: path.join(OUT, `join-fail-${people}-${tree}-${index}.png`) })
+          .screenshot({ path: path.join(OUT, `join-fail-${people}-${mode}-${index}.png`) })
           .catch(() => {});
       }
       throw error;
@@ -202,7 +236,7 @@ async function measure(
       await pinTile(viewer.page, SPEAKER).catch(async (error: unknown) => {
         fs.mkdirSync(OUT, { recursive: true });
         await viewer.page
-          .screenshot({ path: path.join(OUT, `pin-fail-${people}-${tree}-${index}.png`) })
+          .screenshot({ path: path.join(OUT, `pin-fail-${people}-${mode}-${index}.png`) })
           .catch(() => {});
         throw error;
       });
@@ -217,12 +251,13 @@ async function measure(
     }
     await speaker.page.waitForTimeout(SETTLE_MS);
 
-    const plan = tree === "on" ? await treeState(speaker.page) : null;
+    const plan = tree ? await treeState(speaker.page) : null;
+    const forwarded = new Set(plan?.forwarded ?? []);
     const relayIds = new Set(Object.keys(plan?.relays ?? {}));
     const ids = await Promise.all(tabs.map(async (tab) => (await treeState(tab.page))?.me ?? ""));
     const isRelay = (index: number) => relayIds.has(ids[index] ?? "");
 
-    for (const viewer of viewers) await startLatencyProbe(viewer.page, SPEAKER);
+    for (const viewer of viewers) await startLatencyProbe(viewer.page, SPEAKER, { psnr: true });
     const before = await Promise.all(tabs.map((tab) => tabTotals(tab.page)));
     const startedAt = Date.now();
     await speaker.page.waitForTimeout(WINDOW_MS);
@@ -231,33 +266,101 @@ async function measure(
     const sources = await Promise.all(
       viewers.map(async (viewer) => (await tileSource(viewer.page, SPEAKER)).source),
     );
-    const by = (source: "direct" | "relayed") =>
-      delayOf(latency.filter((_, index) => sources[index] === source));
+    const viewerIds = await Promise.all(
+      viewers.map(async (viewer) => (await treeState(viewer.page))?.me ?? ""),
+    );
+    const pathOf = (index: number): Path =>
+      sources[index] !== "relayed"
+        ? "direct"
+        : forwarded.has(viewerIds[index] ?? "")
+          ? "forwarded"
+          : "reencoded";
+    const by = (path: Path) => delayOf(latency.filter((_, index) => pathOf(index) === path));
+    const psnrBy = (path: Path) => {
+      const values = latency.filter((_, index) => pathOf(index) === path).flatMap((s) => s.psnr);
+      if (values.length === 0) return null;
+      return { p50: percentile(values, 50), p5: percentile(values, 5), samples: values.length };
+    };
     const seconds = (Date.now() - startedAt) / 1000;
     const rate = (index: number, pick: (totals: TabTotals) => number) =>
       (pick(after[index] as TabTotals) - pick(before[index] as TabTotals)) / seconds;
     const kbps = (index: number, pick: (totals: TabTotals) => number) =>
       (rate(index, pick) * 8) / 1000;
 
+    const firstForwardMs = (
+      await Promise.all(tabs.filter((_, index) => isRelay(index)).map((tab) => treeState(tab.page)))
+    ).flatMap((state) =>
+      Object.values(state?.hybridStats?.kids ?? {})
+        .map((kid) => kid.firstMs)
+        .filter((ms): ms is number => typeof ms === "number"),
+    );
+    const fallbacks = (await Promise.all(viewers.map((viewer) => relayFramesSent(viewer.page))))
+      .flat()
+      .filter((frame) => frame.includes('"t":"relay-direct"'))
+      .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?");
+
+    // Every tab's tree state and relay frames, to explain a fallback afterwards.
+    fs.mkdirSync(OUT, { recursive: true });
+    fs.writeFileSync(
+      path.join(OUT, `states-${people}-${mode}.json`),
+      JSON.stringify(
+        await Promise.all(
+          tabs.map(async (tab) => ({
+            user: tab.user,
+            state: await treeState(tab.page),
+            frames: await relayFramesSent(tab.page),
+          })),
+        ),
+        null,
+        2,
+      ),
+    );
+
+    // Tile size change: one relayed child (forwarded where there is one) shrinks and grows.
+    let tileSwitch: Row["tileSwitch"] = null;
+    const order = viewers
+      .map((_, index) => index)
+      .filter((index) => pathOf(index) !== "direct")
+      .sort((a, b) => Number(pathOf(b) === "forwarded") - Number(pathOf(a) === "forwarded"));
+    const switchIndex = order[0];
+    if (switchIndex !== undefined) {
+      const child = viewers[switchIndex] as CallTab;
+      await startFrameGaps(child.page, SPEAKER);
+      await unpinTile(child.page, SPEAKER);
+      await child.page.waitForTimeout(5_000);
+      const shrinkGapMs = await stopFrameGaps(child.page);
+      await startFrameGaps(child.page, SPEAKER);
+      await pinTile(child.page, SPEAKER);
+      await child.page.waitForTimeout(5_000);
+      const growGapMs = await stopFrameGaps(child.page);
+      tileSwitch = { path: pathOf(switchIndex), shrinkGapMs, growGapMs };
+    }
+
     const speakerIndex = 1;
     const viewerIndexes = tabs.map((_, index) => index).filter((index) => index !== speakerIndex);
     const relayIndexes = viewerIndexes.filter(isRelay);
     return {
-      tree,
+      mode,
       people,
       relays: relayIds.size,
       children: Object.values(plan?.relays ?? {}).flat().length,
+      forwarded: forwarded.size,
       speakerOutKbps: round(kbps(speakerIndex, (t) => t.outBytes)),
       speakerEncodeMsPerS: round(rate(speakerIndex, (t) => t.encodeTime) * 1000),
       relayOutKbps: round(mean(relayIndexes.map((i) => kbps(i, (t) => t.outBytes)))),
       relayEncodeMsPerS: round(mean(relayIndexes.map((i) => rate(i, (t) => t.encodeTime) * 1000))),
+      relayDecodeMsPerS: round(mean(relayIndexes.map((i) => rate(i, (t) => t.decodeTime) * 1000))),
       viewerInKbps: round(mean(viewerIndexes.map((i) => kbps(i, (t) => t.inBytes)))),
       viewerHeights: viewerIndexes.map((i) => after[i]?.inHeight ?? 0),
-      fallbacks: (await Promise.all(viewers.map((viewer) => relayFramesSent(viewer.page))))
-        .flat()
-        .filter((frame) => frame.includes('"t":"relay-direct"'))
-        .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?"),
-      delay: { direct: by("direct"), relayed: by("relayed") },
+      fallbacks,
+      delay: { direct: by("direct"), reencoded: by("reencoded"), forwarded: by("forwarded") },
+      psnr: {
+        direct: psnrBy("direct"),
+        reencoded: psnrBy("reencoded"),
+        forwarded: psnrBy("forwarded"),
+      },
+      firstForwardMs,
+      tileSwitch,
       viewerFreezes: viewerIndexes.reduce(
         (total, i) => total + ((after[i]?.freezes ?? 0) - (before[i]?.freezes ?? 0)),
         0,
@@ -271,48 +374,61 @@ async function measure(
   }
 }
 
-test("relay tree off vs on, 6 and 10 people", async ({ browser }) => {
-  test.setTimeout(PEOPLE.length * TREES.length * 600_000);
+test("relay tree: off, re-encoded and hybrid", async ({ browser }) => {
+  test.setTimeout(PEOPLE.length * MODES.length * 600_000);
   const rows: Row[] = [];
   for (const people of PEOPLE) {
-    for (const tree of TREES) {
+    for (const mode of MODES) {
       while (MAX_LOAD > 0 && (os.loadavg()[0] ?? 0) >= MAX_LOAD) {
         await new Promise((resolve) => setTimeout(resolve, 5_000));
       }
-      const row = await measure(browser, people, tree);
+      const load = Math.round((os.loadavg()[0] ?? 0) * 10) / 10;
+      const row = await measure(browser, people, mode);
       rows.push(row);
-      console.log(JSON.stringify(row));
+      console.log(JSON.stringify({ load, ...row }));
     }
   }
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "rows.json"), JSON.stringify(rows, null, 2));
-  const table = [
-    "| people | tree | relays / children | speaker up kbps | speaker encode ms/s | relay up kbps | relay encode ms/s | viewer in kbps | viewer heights | freezes | fallbacks |",
-    "|---|---|---|---|---|---|---|---|---|---|---|",
-    ...rows.map(
-      (r) =>
-        `| ${r.people} | ${r.tree} | ${r.relays} / ${r.children} | ${r.speakerOutKbps} | ${r.speakerEncodeMsPerS} | ${r.relayOutKbps || "–"} | ${r.relayEncodeMsPerS || "–"} | ${r.viewerInKbps} | ${r.viewerHeights.join(" ")} | ${r.viewerFreezes} | ${r.fallbacks.join(" ") || "0"} |`,
-    ),
-  ].join("\n");
   const ms = (value: number | null | undefined) =>
     value === null || value === undefined ? "–" : `${value}`;
-  const delayRows = rows.flatMap((r) =>
-    (["direct", "relayed"] as const).flatMap((source) => {
-      const d = r.delay[source];
-      if (!d) return [];
-      return [
-        `| ${r.people} | ${r.tree} | ${source} | ${d.viewers} | ${ms(d.p50)} | ${ms(d.p95)} | ${d.frames} | ${ms(d.audioP50)} | ${ms(d.lipSync)} |`,
-      ];
-    }),
-  );
-  const delayTable = [
-    "| people | tree | video | viewers | delay p50 ms | delay p95 ms | frames | audio p50 ms | video behind audio ms |",
-    "|---|---|---|---|---|---|---|---|---|",
-    ...delayRows,
+  const table = [
+    "| people | mode | relays / children / forwarded | speaker up kbps | speaker encode ms/s | relay up kbps | relay encode ms/s | relay decode ms/s | viewer in kbps | viewer heights | freezes | fallbacks |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.map(
+      (r) =>
+        `| ${r.people} | ${r.mode} | ${r.relays} / ${r.children} / ${r.forwarded} | ${r.speakerOutKbps} | ${r.speakerEncodeMsPerS} | ${r.relayOutKbps || "–"} | ${r.relayEncodeMsPerS || "–"} | ${r.relayDecodeMsPerS || "–"} | ${r.viewerInKbps} | ${r.viewerHeights.join(" ")} | ${r.viewerFreezes} | ${r.fallbacks.join(" ") || "0"} |`,
+    ),
   ].join("\n");
-  fs.writeFileSync(path.join(OUT, "table.md"), `${table}\n\n${delayTable}\n`);
+  const delayTable = [
+    "| people | mode | path | viewers | delay p50 ms | delay p95 ms | frames | audio p50 ms | video behind audio ms | PSNR p50 dB | PSNR p5 dB |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.flatMap((r) =>
+      PATHS.flatMap((p) => {
+        const d = r.delay[p];
+        const q = r.psnr[p];
+        if (!d && !q) return [];
+        return [
+          `| ${r.people} | ${r.mode} | ${p} | ${d?.viewers ?? 0} | ${ms(d?.p50)} | ${ms(d?.p95)} | ${d?.frames ?? 0} | ${ms(d?.audioP50)} | ${ms(d?.lipSync)} | ${ms(q?.p50)} | ${ms(q?.p5)} |`,
+        ];
+      }),
+    ),
+  ].join("\n");
+  const switchTable = [
+    "| people | mode | first forwarded frame ms (relays) | tile switch path | shrink gap ms | grow gap ms |",
+    "|---|---|---|---|---|---|",
+    ...rows
+      .filter((r) => r.mode !== "off")
+      .map(
+        (r) =>
+          `| ${r.people} | ${r.mode} | ${r.firstForwardMs.join(" ") || "–"} | ${r.tileSwitch?.path ?? "–"} | ${ms(r.tileSwitch?.shrinkGapMs)} | ${ms(r.tileSwitch?.growGapMs)} |`,
+      ),
+  ].join("\n");
+  fs.writeFileSync(path.join(OUT, "table.md"), `${table}\n\n${delayTable}\n\n${switchTable}\n`);
   console.log(table);
   console.log(delayTable);
+  console.log(switchTable);
   test.info().annotations.push({ type: "table", description: table });
   test.info().annotations.push({ type: "delay", description: delayTable });
+  test.info().annotations.push({ type: "switch", description: switchTable });
 });
