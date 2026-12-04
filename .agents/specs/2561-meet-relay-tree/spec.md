@@ -110,7 +110,7 @@ A viewer is a candidate only when all of these hold:
 - It shows the sender itself (its own hint for the sender is `on: true`). A relay must decode the sender's video anyway, so it should be someone who watches.
 - Its last health report is good (below), and it was not dropped as a relay in the last 30 s. A candidate that is not relaying sends no health report; no report counts as good.
 
-Among the candidates, the sender prefers people already relaying for it (sticky), then the lowest peer id (stable). Only viewers that sent `relay-cap` on their current connection can be children; an older client stays direct and its direct bitrate counts in the budget. Children are kept with their current relay where possible. New children go to the relay with the fewest children.
+Among the candidates, the sender prefers people already relaying for it (sticky), then the most measured upload (`relay-cap.up`, #2566), then the lowest peer id (stable). A viewer without a measurement counts as the least upload. Only viewers that sent `relay-cap` on their current connection can be children; an older client stays direct and its direct bitrate counts in the budget. Children are kept with their current relay where possible. New children go to the relay with the fewest children. When a relay's measured upload no longer covers its children's re-encoded streams, its last children move to another relay with room; they stay where they are when none has room. A relay left with no children is dropped from the plan and counts as direct.
 
 ## Wire frames
 
@@ -125,18 +125,20 @@ The same rules apply as for `view`:
 
 Each frame has a raw size limit, checked before `JSON.parse`.
 
-| Frame          | Direction                                               | Body                                                         | Limit |
-| -------------- | ------------------------------------------------------- | ------------------------------------------------------------ | ----- |
-| `relay-cap`    | everyone → everyone, on channel open and on change      | `{ok}`                                                       | 64 B  |
-| `relay-slot`   | link initiator → answerer, after the slot is negotiated | `{mid}`                                                      | 64 B  |
-| `relay-plan`   | sender → relay                                          | `{kids: {<peerId>: <view>}, up}`; empty `kids` ends the role | 1 KB  |
-| `relay-via`    | sender → child                                          | `{relay: <peerId> \| null}`                                  | 128 B |
-| `relay-ok`     | child → sender                                          | `{relay: <peerId>}`                                          | 128 B |
-| `relay-direct` | child → sender **and** child → its relay                | `{why: "stall" \| "link" \| "start", sender: <peerId>}`      | 128 B |
-| `relay-health` | relay → sender, every 2 s while relaying                | `{lim: "none" \| "cpu" \| "bandwidth" \| "other", enc}`      | 96 B  |
+| Frame          | Direction                                               | Body                                                              | Limit  |
+| -------------- | ------------------------------------------------------- | ----------------------------------------------------------------- | ------ |
+| `relay-cap`    | everyone → everyone, on channel open and on change      | `{ok, fw?, up?}`                                                  | 96 B   |
+| `relay-slot`   | link initiator → answerer, after the slot is negotiated | `{mid}`                                                           | 64 B   |
+| `relay-plan`   | sender → relay                                          | `{kids: {<peerId>: <view>}, up, fw?}`; empty `kids` ends the role | 1536 B |
+| `relay-via`    | sender → child                                          | `{relay: <peerId> \| null}`                                       | 128 B  |
+| `relay-ok`     | child → sender                                          | `{relay: <peerId>}`                                               | 128 B  |
+| `relay-direct` | child → sender **and** child → its relay                | `{why: "stall" \| "link" \| "start", sender: <peerId>}`           | 128 B  |
+| `relay-health` | relay → sender, every 2 s while relaying                | `{lim: "none" \| "cpu" \| "bandwidth" \| "other", enc}`           | 96 B   |
 
 Notes:
 
+- `relay-cap.fw` (#2566): this tab can forward the sender's stream unchanged (Chromium with encoded transforms and the relay tree on). `relay-cap.up`: its measured upload in bits per second, rounded down to 250 kbps steps, an integer from 0 to 1 000 000 000. Both go out only with `ok: true`, and `up` only once there is a measurement. Older clients ignore both.
+- `relay-plan.fw` (#2566): the children this relay forwards unchanged; at most 6 peer ids, each a child in `kids`. Unknown ids and duplicates are dropped. Left out when empty.
 - `relay-ok.relay` names the relay the child now plays. The sender acks only when it matches the relay it last named for that child. `relay-direct.sender` names the camera owner whose tree the child left. One tab can be a camera sender and a relay at the same time, so the receiver acts only in the tree the frame names: as the sender when `sender` is itself, as the relay when it relays for `sender`. The sender of a frame is still the connection it arrived on; these fields only say which tree it is about.
 
 - `<view>` in `relay-plan` has the same shape and ranges as the `view` frame body (`on`, `w`, `h`, `dpr`, `feat`). The sender copies the child's last valid view for itself. `up` is the uplift `maxBitrate` the relay may expect.

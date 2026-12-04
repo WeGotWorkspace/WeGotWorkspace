@@ -56,7 +56,12 @@ export function relayTreeInit(override: boolean) {
           if (typeof payload === "string") text = payload;
           else if (payload instanceof ArrayBuffer) text = new TextDecoder().decode(payload);
           else if (ArrayBuffer.isView(payload)) text = new TextDecoder().decode(payload);
-          if (text.includes('"t":"relay-')) sent.push(text);
+          if (text.includes('"t":"relay-')) {
+            sent.push(text);
+            // Wall clock, to line frames up with the forwarding worker's gaps.
+            const w = window as unknown as { __relayFrameTimes?: number[] };
+            (w.__relayFrameTimes ??= []).push(Date.now());
+          }
           return send.call(this, data);
         };
       },

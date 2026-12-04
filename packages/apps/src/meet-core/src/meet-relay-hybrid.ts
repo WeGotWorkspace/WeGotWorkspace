@@ -42,6 +42,8 @@ type WorkerStats = {
   inFrames: Record<string, number>;
   /** The worker's last mode changes, newest last. */
   log?: Array<{ at: number; kid: string; mode: string }>;
+  /** Frame gaps over 400 ms per transform (wall clock), newest last. */
+  gaps?: Array<{ at: number; role: string; tok: string; ms: number }>;
   /** Transforms that ran and frames each role saw, bound or not. */
   seen?: Record<string, number>;
 };
@@ -323,6 +325,7 @@ export class MeetRelayHybrid {
           inFrames: message.inFrames,
           seen: message.seen,
           log: message.log,
+          gaps: message.gaps,
         };
         return;
     }

@@ -162,7 +162,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
     - a candidate that announced `relay-cap {ok: false}` to this sender (because it relays for someone else) is not eligible;
     - a candidate with no health report yet counts as healthy;
     - F;
-    - sticky relays and children, then the lowest id;
+    - sticky relays and children, then the most measured upload (#2566), then the lowest id;
     - fewest-children placement;
     - the 30 s holds;
     - the health drop after 5 s of `cpu` or too many encodings.

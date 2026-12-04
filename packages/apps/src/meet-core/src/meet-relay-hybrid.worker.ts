@@ -49,6 +49,18 @@ const carrierPixels = new Uint8Array((CARRIER_W * CARRIER_H * 3) / 2).fill(128);
 let lastTimestamp = 0;
 /** For the e2e: transforms that ran, and frames each role saw, bound or not. */
 const seen = { inTransforms: 0, outTransforms: 0, inFrames: 0, outFrames: 0, carrierFrames: 0 };
+/** For the measurement: frame gaps over 400 ms per transform (wall clock ms), newest last. */
+const gaps: Array<{ at: number; role: string; tok: string; ms: number }> = [];
+const lastFrameAt = new Map<string, number>();
+function noteFrame(role: string, tok: string): void {
+  const now = Date.now();
+  const key = `${role}:${tok}`;
+  const last = lastFrameAt.get(key);
+  lastFrameAt.set(key, now);
+  if (last === undefined || now - last < 400) return;
+  gaps.push({ at: now, role, tok, ms: now - last });
+  if (gaps.length > 60) gaps.shift();
+}
 
 const core = new HybridCore({
   now: () => performance.now(),
@@ -128,6 +140,7 @@ function readIn(transformer: Transformer, tok: string): void {
       const { value, done } = await reader.read();
       if (done) break;
       seen.inFrames += 1;
+      noteFrame("in", tok);
       try {
         core.onIn(tok, value);
       } catch {
@@ -165,6 +178,7 @@ function runOut(transformer: Transformer, tok: string): void {
       const { value, done } = await reader.read();
       if (done) break;
       seen.outFrames += 1;
+      noteFrame("out", tok);
       let out: HybridFrame | null = value;
       try {
         out = core.onOut(tok, value);
@@ -239,5 +253,5 @@ let checks = 0;
 setInterval(() => {
   core.check();
   checks += 1;
-  if (checks % STATS_EVERY === 0) scope.postMessage({ type: "stats", ...core.stats(), seen });
+  if (checks % STATS_EVERY === 0) scope.postMessage({ type: "stats", ...core.stats(), seen, gaps });
 }, CHECK_MS);

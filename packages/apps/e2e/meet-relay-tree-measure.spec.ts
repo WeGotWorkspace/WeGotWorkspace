@@ -229,7 +229,15 @@ async function measure(
     });
     const speaker = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== speaker);
-    for (const viewer of viewers) await cameraOff(viewer.page);
+    for (const [index, viewer] of viewers.entries()) {
+      await cameraOff(viewer.page).catch(async (error: unknown) => {
+        fs.mkdirSync(OUT, { recursive: true });
+        await viewer.page
+          .screenshot({ path: path.join(OUT, `camera-fail-${people}-${mode}-${index}.png`) })
+          .catch(() => {});
+        throw error;
+      });
+    }
     // With the chat open the stage is narrow and fewer tiles get video.
     for (const tab of tabs) await closeCallChat(tab.page);
     // Pin first: with ten people the speaker's tile can start out of view, and
@@ -311,6 +319,17 @@ async function measure(
             user: tab.user,
             state: await treeState(tab.page),
             frames: await relayFramesSent(tab.page),
+            frameTimes: await tab.page.evaluate(
+              () => (window as unknown as { __relayFrameTimes?: number[] }).__relayFrameTimes ?? [],
+            ),
+            hybridOwn: await tab.page.evaluate(() => {
+              const tree = (
+                window as unknown as {
+                  __wgwRelayTree?: { host: { hybrid: () => { stats: () => unknown } | null } };
+                }
+              ).__wgwRelayTree;
+              return tree?.host.hybrid()?.stats() ?? null;
+            }),
           })),
         ),
         null,
