@@ -52,6 +52,12 @@ final class RtcSettingsService
         return $this->storedFlag(SettingKeys::RTC_FORCE_RELAY) && $this->turnAvailable();
     }
 
+    /** Admin switch "Relay tree for large calls" (#2562), off by default. */
+    public function relayTree(): bool
+    {
+        return $this->storedFlag(SettingKeys::MEET_RELAY_TREE);
+    }
+
     /** The stored admin value of a boolean RTC switch. */
     public function storedFlag(string $key): bool
     {
@@ -115,13 +121,14 @@ final class RtcSettingsService
     /**
      * The `rtc.limits` block of the Meet join response.
      *
-     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string}
+     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool}
      */
     public function videoLimits(): array
     {
         return [
             'maxVideoProfile' => $this->maxVideoProfile(),
             'maxVideoProfileRelay' => $this->maxVideoProfileRelay(),
+            'relayTree' => $this->relayTree(),
         ];
     }
 
