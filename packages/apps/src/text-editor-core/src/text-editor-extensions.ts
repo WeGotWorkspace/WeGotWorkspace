@@ -25,6 +25,7 @@ import type * as Y from "yjs";
 import type { TextEditorContentFormat } from "@/text-editor-core/src/text-editor-content";
 import { PlainTextPaste } from "@/text-editor-core/src/text-editor-plain-paste";
 import type { DocsImageContentFetcher } from "@/text-editor-core/src/text-editor-image-content";
+import { createHardBreak } from "@/text-editor-core/src/text-editor-hard-break";
 import { PageBreak } from "@/text-editor-core/src/text-editor-page-break";
 import { createTextEditorPagination } from "@/text-editor-core/src/text-editor-pagination";
 import type { TextEditorPageSetup } from "@/lib/page-format";
@@ -139,7 +140,8 @@ export function createTextEditorExtensions(
 
   const extensions: Extensions = [
     // Keep Link/Underline explicitly configured below without duplicating StarterKit marks.
-    StarterKit.configure({ link: false, underline: false }),
+    StarterKit.configure({ link: false, underline: false, hardBreak: false }),
+    createHardBreak({ html: true }),
     Underline,
     linkExtension(options),
     Placeholder.configure({ placeholder }),
@@ -267,6 +269,7 @@ function createRestrictedExtensions(
     StarterKit.configure({
       link: false,
       underline: false,
+      hardBreak: false,
       heading: false,
       horizontalRule: false,
       bold: on("bold") ? {} : false,
@@ -280,6 +283,7 @@ function createRestrictedExtensions(
       blockquote: on("blockquote") ? {} : false,
       codeBlock: on("codeBlock") ? {} : false,
     }),
+    createHardBreak({ html: false }),
     Placeholder.configure({ placeholder }),
   ];
   if (on("link")) extensions.push(linkExtension(options));
@@ -341,7 +345,7 @@ export function createCollaborativeTextEditorExtensions(
   const base = createTextEditorExtensions(editorOptions).filter((ext) => ext.name !== "starterKit");
 
   return [
-    StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+    StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
     ...base,
     DocsTrackChangesExtension.configure({
       author: createTrackChangesSessionAuthor(trackChangesUserKey),
