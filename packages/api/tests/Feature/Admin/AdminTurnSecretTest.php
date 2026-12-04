@@ -47,6 +47,8 @@ final class AdminTurnSecretTest extends WgwDatabaseTestCase
                 'turnUrls',
                 'turnSecretSet',
                 'turnStaticCredentialsPresent',
+                'maxPeers',
+                'maxPeersDefault',
                 'maxVideoProfile',
                 'maxVideoProfileRelay',
                 'debugLogging',
