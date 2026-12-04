@@ -373,6 +373,47 @@ describe("ChatComposer files", () => {
     expect(screen.getByText("Plan.docx")).toBeTruthy();
   });
 
+  it("keeps text typed after Send when the save resolves", async () => {
+    let finishSave: () => void = () => undefined;
+    const onSend = vi.fn(() => new Promise<void>((resolve) => (finishSave = resolve)));
+    const { pick } = renderComposer({ result: { nodes: [node()], notFound: [] }, onSend });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(onSend).toHaveBeenCalled());
+    expect(document.querySelector(".ProseMirror")?.getAttribute("contenteditable")).toBe("false");
+    await act(async () => {
+      finishSave();
+    });
+    await waitFor(() => expect(screen.queryByText("Plan.docx")).toBeNull());
+    expect(document.querySelector(".ProseMirror")?.getAttribute("contenteditable")).toBe("true");
+  });
+
+  it("does not send a file added while the Send-time check runs", async () => {
+    const { pick, onSend, checkAccess } = renderComposer({
+      result: { nodes: [node()], notFound: [] },
+    });
+    pick("fn-1");
+    await screen.findByText("Plan.docx");
+    let release: (result: ChatFileAccessResult) => void = () => undefined;
+    checkAccess.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    checkAccess.mockClear();
+    pick("fn-2", { name: "Late.docx", size: 1 });
+    expect(screen.queryByText("Late.docx")).toBeNull();
+    expect(checkAccess).not.toHaveBeenCalled();
+    await act(async () => {
+      release({ nodes: [node()], notFound: [] });
+    });
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          files: [expect.objectContaining({ nodeId: "fn-1" })],
+        }),
+      ),
+    );
+  });
+
   it("says so when the file is not found", async () => {
     const { pick, onNotice } = renderComposer({ result: { nodes: [], notFound: ["fn-1"] } });
     pick("fn-1");

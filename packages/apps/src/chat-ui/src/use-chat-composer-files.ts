@@ -147,6 +147,9 @@ export function useChatComposerFiles(
     [],
   );
 
+  const [preparing, setPreparing] = useState(false);
+  const preparingRef = useRef(false);
+
   const addFiles = useCallback((next: ChatComposerFile[]) => {
     if (next.length === 0) return;
     const known = new Set(filesRef.current.map((file) => file.nodeId));
@@ -163,6 +166,8 @@ export function useChatComposerFiles(
     (nodeIds: string[], source: "picker" | "paste", info?: ChatPickedFileInfo) => {
       const opts = optionsRef.current;
       if (!opts || opts.disabledReason) return;
+      // The Send-time check covers the tray as it was; nothing joins until it is settled.
+      if (preparingRef.current) return;
       const known = new Set(filesRef.current.map((file) => file.nodeId));
       const fresh = [...new Set(nodeIds)].filter((id) => !known.has(id));
       const room = Math.max(
@@ -229,7 +234,6 @@ export function useChatComposerFiles(
     setFiles(filesRef.current);
   }, []);
 
-  const [preparing, setPreparing] = useState(false);
   const resolverRef = useRef<((files: ChatSendFile[] | null) => void) | null>(null);
 
   const finishQuestion = useCallback((files: ChatSendFile[] | null) => {
@@ -267,7 +271,7 @@ export function useChatComposerFiles(
     [finishQuestion],
   );
 
-  const prepare = useCallback(async (): Promise<ChatSendFile[] | null> => {
+  const prepareChecked = useCallback(async (): Promise<ChatSendFile[] | null> => {
     const opts = optionsRef.current;
     const current = filesRef.current;
     if (!opts || current.length === 0) return [];
@@ -303,6 +307,18 @@ export function useChatComposerFiles(
       setQuestion(questionFor(asks));
     });
   }, [remove, settle]);
+
+  // The tray is frozen from Send until the check (and the question) is settled, so what
+  // comes back is exactly the set that was checked.
+  const prepare = useCallback((): Promise<ChatSendFile[] | null> => {
+    preparingRef.current = true;
+    const settled = prepareChecked();
+    const release = () => {
+      preparingRef.current = false;
+    };
+    settled.then(release, release);
+    return settled;
+  }, [prepareChecked]);
 
   const clear = useCallback(() => {
     filesRef.current = [];

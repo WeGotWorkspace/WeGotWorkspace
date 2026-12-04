@@ -482,6 +482,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: chat 1`]
     "Give access to these files",
   ],
   "fileCheckFailed": "Could not check that file. Try again.",
+  "fileChecking": "Checking file…",
   "fileNotFound": "That file isn't available.",
   "fileOpen": [
     "Open 0",

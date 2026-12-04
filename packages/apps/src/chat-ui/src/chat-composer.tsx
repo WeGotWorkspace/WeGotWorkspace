@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type DragEvent,
@@ -142,13 +143,18 @@ export function ChatComposer({
   const fileOptionsRef = useRef(fileOptions);
   fileOptionsRef.current = fileOptions;
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
-  const imagesEnabled = Boolean(images) && !images?.disabledReason && !disabled;
+  const [sending, setSending] = useState(false);
+  const frozen = sending || fileState.preparing;
+  const frozenRef = useRef(frozen);
+  frozenRef.current = frozen;
+  const imagesEnabled = Boolean(images) && !images?.disabledReason && !disabled && !frozen;
   const imagesEnabledRef = useRef(imagesEnabled);
   imagesEnabledRef.current = imagesEnabled;
   /** Adds what it can from `files`; true when the event carried any file. */
   const addImageFiles = useCallback((files: File[], total: number): boolean => {
     if (total === 0) return false;
-    if (!imagesEnabledRef.current) return true;
+    // Frozen from Send until the save settles: what was checked is what goes out.
+    if (!imagesEnabledRef.current || frozenRef.current) return true;
     const { skipped } = imageStateRef.current.add(files);
     const notSkipped = files.length - skipped;
     const left = total - notSkipped;
@@ -210,13 +216,14 @@ export function ChatComposer({
         return;
       }
       if (fileStateRef.current.preparing || sendingRef.current) return;
-      const finish = (prepared: ChatSendFile[]) => {
+      const unfreeze = () => {
+        sendingRef.current = false;
+        setSending(false);
+      };
+      const finish = (files: ChatSendFile[]) => {
+        // The composer was frozen since Send, so this is the draft that was checked.
         const now = readDraft();
         const attachments = now.pending.attachments;
-        // The chips as they are now, with the grants the question gave them.
-        const files = now.files.map(
-          (file) => prepared.find((p) => p.nodeId === file.nodeId) ?? file,
-        );
         if (!now.body && attachments.length === 0 && files.length === 0) return;
         const previews = linkPreviewStateRef.current.take();
         const sent = onSendRef.current({
@@ -235,27 +242,27 @@ export function ChatComposer({
         // A send with files is not queued: text and chips stay until the save resolves,
         // and come back untouched when it fails.
         if (files.length === 0 || !sent) {
+          unfreeze();
           // The caller reports a failure; text without files falls back to the outbox.
           void Promise.resolve(sent).catch(() => undefined);
           clearAll();
           return;
         }
-        sendingRef.current = true;
-        sent
-          .then(clearAll, () => undefined)
-          .finally(() => {
-            sendingRef.current = false;
-          });
+        sent.then(clearAll, () => undefined).finally(unfreeze);
       };
       if (sendFiles.length === 0) {
         finish([]);
         return;
       }
+      sendingRef.current = true;
+      setSending(true);
+
       // Access is checked now, not when the chip went in: if someone cannot open a file,
       // the question comes first. Null (refused or cancelled) leaves text and chips alone.
       void fileStateRef.current.prepare().then((prepared) => {
         if (prepared) finish(prepared);
-      });
+        else unfreeze();
+      }, unfreeze);
     },
     [principals],
   );
@@ -292,7 +299,7 @@ export function ChatComposer({
           const text = event.clipboardData?.getData("text/plain") ?? "";
           linkPreviewStateRef.current.onPasteText(text);
           // A link to a file on this instance also becomes a file chip; the text pastes as usual.
-          fileStateRef.current.onPasteText(text);
+          if (!frozenRef.current) fileStateRef.current.onPasteText(text);
           return false;
         }
         return addImageFiles(chatImageFilesFromTransfer(event.clipboardData), files.length);
@@ -324,6 +331,9 @@ export function ChatComposer({
     },
   });
   editorRef.current = editor;
+  useEffect(() => {
+    editor?.setEditable(!disabled && !frozen);
+  }, [editor, disabled, frozen]);
 
   const mentions = useChatComposerMentions(editor, principals);
   mentionKeyRef.current = mentions.onMenuKeyDown;
@@ -369,7 +379,9 @@ export function ChatComposer({
           >
             <ChatComposerImageTray
               images={imageState.images}
-              onRemove={imageState.remove}
+              onRemove={(key) => {
+                if (!frozen) imageState.remove(key);
+              }}
               onRetry={imageState.retry}
             />
             {fileOptions ? (
@@ -383,7 +395,9 @@ export function ChatComposer({
                     ...(type ? { type } : {}),
                   }),
                 )}
-                onRemove={fileState.remove}
+                onRemove={(nodeId) => {
+                  if (!frozen) fileState.remove(nodeId);
+                }}
               />
             ) : null}
             {shownLinkPreviews.length > 0 ? (
@@ -441,7 +455,7 @@ export function ChatComposer({
                   size="md"
                   variant="ghost"
                   onClick={() => setFilePickerOpen(true)}
-                  disabled={disabled || Boolean(fileOptions.disabledReason)}
+                  disabled={disabled || frozen || Boolean(fileOptions.disabledReason)}
                 />
               ) : null}
               {onCancel ? (
