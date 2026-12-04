@@ -33,3 +33,8 @@ type Story = StoryObj<typeof AdminRealtimeCollaborationPane>;
 export const Default: Story = {
   render: () => <RealtimeCollaborationPaneHarness />,
 };
+
+/** The relay tree switch (#2562) turned on. */
+export const RelayTreeOn: Story = {
+  render: () => <RealtimeCollaborationPaneHarness dataOverride={{ rtc: { relayTree: true } }} />,
+};

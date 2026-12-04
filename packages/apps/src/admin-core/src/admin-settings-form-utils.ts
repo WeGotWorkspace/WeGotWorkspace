@@ -39,6 +39,7 @@ export type AdminSettingsFormState = {
   turnStaticCredentialsPresent: boolean;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
+  relayTree: boolean;
   rtcDebugLogging: boolean;
   rtcForceRelay: boolean;
   calendars: boolean;
@@ -97,6 +98,7 @@ export function buildAdminSettingsFormState(
     turnStaticCredentialsPresent: data.rtc.turnStaticCredentialsPresent,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
+    relayTree: data.rtc.relayTree,
     rtcDebugLogging: data.rtc.debugLogging,
     rtcForceRelay: data.rtc.forceRelay,
     calendars: data.apps.calendars,
@@ -133,6 +135,7 @@ export function adminSettingsFormToMap(
     rtc_turn_url: state.turnUrls,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,
+    meet_relay_tree: state.relayTree,
     rtc_debug_logging: state.rtcDebugLogging,
     rtc_force_relay: state.rtcForceRelay,
     calendar_enabled: state.calendars,

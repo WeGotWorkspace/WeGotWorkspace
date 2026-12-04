@@ -80,6 +80,7 @@ const DEFAULT_DATA: AdminUIData = {
     turnStaticCredentialsPresent: false,
     maxVideoProfile: "p720",
     maxVideoProfileRelay: "p360",
+    relayTree: false,
     debugLogging: false,
     forceRelay: false,
   },

@@ -145,6 +145,12 @@ export function AdminRealtimeCollaborationPane({
             onChange={(value) => choose({ maxVideoProfileRelay: value })}
           />
         </FieldLabelRow>
+        <FeatureRow
+          label="Relay tree for large calls"
+          desc="With more than four people, fast computers pass a camera on. Saves upload."
+          value={form.relayTree}
+          onChange={(next) => choose({ relayTree: next })}
+        />
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Troubleshooting" icon={<Bug aria-hidden />}>

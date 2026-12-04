@@ -99,6 +99,8 @@ export type AdminRtcSettings = {
   maxVideoProfile: string;
   /** Highest video profile a sender may use while its pair is relayed. */
   maxVideoProfileRelay: string;
+  /** Strong browsers pass a camera on in large calls (#2562). Off by default. */
+  relayTree: boolean;
   /** Browsers write detailed RTC logs after a reload. */
   debugLogging: boolean;
   /** Stored switch; served only while a TURN relay is configured. */

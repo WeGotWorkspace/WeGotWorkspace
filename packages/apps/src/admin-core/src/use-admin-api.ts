@@ -27,6 +27,7 @@ export function useAdminAPI(source?: AdminApiSource) {
         turnStaticCredentialsPresent: false,
         maxVideoProfile: "p720",
         maxVideoProfileRelay: "p360",
+        relayTree: false,
         debugLogging: false,
         forceRelay: false,
       },
