@@ -232,8 +232,7 @@ export function mergeBootstrapNotesPreservingOptimistic(
     const preserveArchived =
       localNewer && local.archived !== undefined && local.archived !== server.archived;
     const preserveNotebook = localNewer && !!local.notebook && local.notebook !== server.notebook;
-    const preserveBody =
-      noteHasListableBody(local) && (localNewer || !noteHasListableBody(server));
+    const preserveBody = noteHasListableBody(local) && (!noteHasListableBody(server) || localNewer);
     const localTitle = local.title?.trim();
     const serverTitle = server.title?.trim();
     const preserveTitle =
