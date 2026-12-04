@@ -84,6 +84,42 @@ describe("createMediaBinding", () => {
     expect(relaySlotOf(pc)).toBe(slot);
   });
 
+  it("hands the relay slot and every other remote video receiver to their hooks (#2566)", () => {
+    const onRelaySlot = vi.fn();
+    const onRemoteVideo = vi.fn();
+    const binding = createMediaBinding({ getLocalStream: () => null, onRelaySlot, onRemoteVideo });
+    const pc = {
+      addTrack: vi.fn(),
+      ontrack: null as RTCPeerConnection["ontrack"],
+    } as unknown as RTCPeerConnection;
+    binding.attach(pc, "REMOTE1");
+    const relayStream = { id: "wgw-relay", getTracks: () => [] } as unknown as MediaStream;
+    const slot = { mid: "2" } as RTCRtpTransceiver;
+    const video = { kind: "video" } as MediaStreamTrack;
+    const audio = { kind: "audio" } as MediaStreamTrack;
+    const camera = { receiver: { track: video } } as unknown as RTCRtpTransceiver;
+    pc.ontrack?.({
+      track: video,
+      streams: [relayStream],
+      transceiver: slot,
+    } as unknown as RTCTrackEvent);
+    pc.ontrack?.({
+      track: video,
+      streams: [],
+      transceiver: camera,
+      receiver: camera.receiver,
+    } as unknown as RTCTrackEvent);
+    pc.ontrack?.({
+      track: audio,
+      streams: [],
+      transceiver: {},
+      receiver: {},
+    } as unknown as RTCTrackEvent);
+    expect(onRelaySlot).toHaveBeenCalledWith(slot);
+    expect(onRemoteVideo).toHaveBeenCalledTimes(1);
+    expect(onRemoteVideo).toHaveBeenCalledWith(camera.receiver);
+  });
+
   it("delivers a wgw-relay track nowhere without a relay slot handler", () => {
     const binding = createMediaBinding({ getLocalStream: () => null });
     const pc = {

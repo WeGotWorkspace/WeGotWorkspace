@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { addRelaySlot, relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import type { MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
+import { HYBRID_CARRIER_ENCODING, MeetRelayHybrid } from "@/meet-core/src/meet-relay-hybrid";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 import type { MeetRelayStats } from "@/meet-core/src/meet-relay-stats";
 import { type HintEncoding, hintEncodingForView } from "@/meet-core/src/meet-video-hints";
 import { MeetRelayTree, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-tree";
 import type { StoredViewHint } from "@/meet-core/src/meet-send-encoding";
+
+/** A tab that may relay: no hybrid here, and the injected 10 Mbps budget as its upload. */
+const CAP_OK = { t: "relay-cap", ok: true, fw: false, up: 10_000_000, v: 1 };
 
 const SHOWN: MeetDcView = { on: true, w: 320, h: 180, dpr: 1, feat: false };
 
@@ -113,6 +117,7 @@ function setup(ids: string[], over: Partial<MeetRelayTreeHost> = {}) {
     rebind,
     mayRelay: () => true,
     fixedBudgetBps: () => 10_000_000,
+    hybrid: () => null,
     ...over,
   };
   const tree = new MeetRelayTree(host);
@@ -175,9 +180,7 @@ async function senderWithFive(opts: { accept?: boolean } = {}) {
 describe("MeetRelayTree relay-cap", () => {
   it("announces relay-cap to every remote once, and again after a channel reopens", async () => {
     const fake = setup(["a", "b"]);
-    expect(fake.framesTo("a", "relay-cap")).toEqual([
-      { t: "relay-cap", ok: true, up: 10_000_000, v: 1 },
-    ]);
+    expect(fake.framesTo("a", "relay-cap")).toEqual([CAP_OK]);
     await fake.tick();
     expect(fake.framesTo("a", "relay-cap")).toHaveLength(1);
     fake.tree.channelOpened("a");
@@ -186,9 +189,7 @@ describe("MeetRelayTree relay-cap", () => {
 
   it("announces ok false when this browser may not relay", () => {
     const fake = setup(["a"], { mayRelay: () => false });
-    expect(fake.framesTo("a", "relay-cap")).toEqual([
-      { t: "relay-cap", ok: false, up: 10_000_000, v: 1 },
-    ]);
+    expect(fake.framesTo("a", "relay-cap")).toEqual([{ t: "relay-cap", ok: false, v: 1 }]);
   });
 });
 
@@ -420,35 +421,15 @@ describe("MeetRelayTree relay", () => {
   it("relays for one sender at a time and tells everyone else it cannot relay", async () => {
     const fake = setup(["s", "t", "c1"]);
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
-    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({
-      t: "relay-cap",
-      ok: false,
-      up: 10_000_000,
-      v: 1,
-    });
-    expect(fake.framesTo("c1", "relay-cap").at(-1)).toEqual({
-      t: "relay-cap",
-      ok: false,
-      up: 10_000_000,
-      v: 1,
-    });
-    expect(fake.framesTo("s", "relay-cap").at(-1)).toEqual({
-      t: "relay-cap",
-      ok: true,
-      up: 10_000_000,
-      v: 1,
-    });
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: false, v: 1 });
+    expect(fake.framesTo("c1", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: false, v: 1 });
+    expect(fake.framesTo("s", "relay-cap").at(-1)).toEqual(CAP_OK);
     await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
     expect(fake.tree.state().relayingFor).toBe("s");
     // An empty plan from S ends the role and restores the caps.
     await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
     expect(fake.tree.state().relayingFor).toBeNull();
-    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({
-      t: "relay-cap",
-      ok: true,
-      up: 10_000_000,
-      v: 1,
-    });
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual(CAP_OK);
     expect(fake.links.get("c1")?.slot.sender.track).toBeNull();
   });
 
@@ -635,5 +616,157 @@ describe("MeetRelayTree child", () => {
     expect(relaySlotOf(fake.links.get("r")?.pc as RTCPeerConnection)?.receiver.track?.kind).toBe(
       "video",
     );
+  });
+});
+
+/** The real hybrid layer over a fake worker, transform and track generator. */
+function fakeHybrid() {
+  const posted: Array<Record<string, unknown>> = [];
+  const worker = {
+    postMessage: (message: unknown) => posted.push(message as Record<string, unknown>),
+    terminate: () => {},
+    onmessage: null as ((event: MessageEvent) => void) | null,
+  };
+  const keyCounts = new Map<RTCRtpSender, number>();
+  let onChange = () => {};
+  const hybrid = new MeetRelayHybrid({
+    createWorker: () => worker,
+    Transform: class {} as never,
+    Generator: class {
+      readonly kind = "video";
+      readonly readyState = "live";
+      readonly id = "carrier";
+      readonly writable = {};
+      stop() {}
+    } as never,
+    keyRequests: async (sender) => keyCounts.get(sender) ?? 0,
+    onChange: () => onChange(),
+  });
+  return {
+    hybrid,
+    posted,
+    keyCounts,
+    setOnChange: (fn: () => void) => {
+      onChange = fn;
+    },
+    fromWorker: (data: unknown) => worker.onmessage?.({ data } as MessageEvent),
+  };
+}
+
+describe("MeetRelayTree hybrid relay (#2566)", () => {
+  const BIG: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
+
+  async function relayWithHybrid() {
+    const h = fakeHybrid();
+    const fake = setup(["s", "c1", "c2"], { hybrid: () => h.hybrid });
+    h.setOnChange(() => fake.tree.forward.applySoon());
+    const source = fake.links.get("s")?.camera.receiver as unknown as RTCRtpReceiver;
+    const c2 = fake.links.get("c2")?.slot.sender;
+    // As the call does when the camera receiver and the slot are created.
+    h.hybrid.attachReceiver(source);
+    h.hybrid.attachSender(c2 as unknown as RTCRtpSender);
+    return { h, fake, source, c1: fake.links.get("c1")?.slot.sender, c2 };
+  }
+
+  it("announces that it can forward, with its measured upload", async () => {
+    const h = fakeHybrid();
+    const fake = setup(["a"], { hybrid: () => h.hybrid });
+    expect(fake.framesTo("a", "relay-cap")).toEqual([{ ...CAP_OK, fw: true }]);
+  });
+
+  it("re-encodes a forwarded child until the sender's keyframe, then sends the carrier", async () => {
+    const { h, fake, source, c1, c2 } = await relayWithHybrid();
+    await fake.frame("s", {
+      t: "relay-plan",
+      kids: { c1: SHOWN, c2: BIG },
+      up: MEET_RELAY_TUNING.upliftBps,
+      fw: ["c2"],
+    });
+    await vi.waitFor(() => expect(c2?.setParameters).toHaveBeenCalled());
+    // Waiting for the keyframe: still the re-encoded camera, sized for the child.
+    expect(c2?.track).toBe(source.track);
+    expect(h.posted).toContainEqual({ type: "kid", kid: "c2", src: "s", fw: true });
+    expect(fake.tree.state().hybrid).toEqual({ c1: "re-encode", c2: "arming" });
+    // c1 has no transform on its slot: it is only ever re-encoded, and the worker never hears of it.
+    expect(c1?.track).toBe(source.track);
+    expect(h.posted.some((m) => m.kid === "c1")).toBe(false);
+
+    h.fromWorker({ type: "started", kid: "c2" });
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+    await vi.waitFor(() =>
+      expect(c2?.params().encodings[0]).toMatchObject({
+        active: true,
+        maxBitrate: HYBRID_CARRIER_ENCODING.maxBitrate,
+        maxFramerate: HYBRID_CARRIER_ENCODING.maxFramerate,
+        scaleResolutionDownBy: 1,
+      }),
+    );
+    expect(fake.tree.state().hybrid.c2).toBe("forwarding");
+  });
+
+  it("goes back to the re-encoded camera when the tile shrinks", async () => {
+    const { h, fake, source, c2 } = await relayWithHybrid();
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    h.fromWorker({ type: "started", kid: "c2" });
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+    await fake.frame("s", { t: "relay-plan", kids: { c2: SHOWN }, up: 1_500_000 });
+    await vi.waitFor(() => expect(c2?.track).toBe(source.track));
+    expect(h.posted.at(-1)).toEqual({ type: "kid", kid: "c2", src: "s", fw: false });
+    const small = hintEncodingForView(SHOWN, "p360") as HintEncoding;
+    await vi.waitFor(() =>
+      expect(c2?.params().encodings[0]).toMatchObject({ maxBitrate: small.maxBitrate }),
+    );
+  });
+
+  it("passes a forwarded child's keyframe request on to the sender", async () => {
+    const { h, fake, c2 } = await relayWithHybrid();
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    h.fromWorker({ type: "started", kid: "c2" });
+    await vi.waitFor(() => expect(c2?.track?.id).toBe("carrier"));
+    await fake.tree.forward.checkKeyRequests();
+    h.keyCounts.set(c2 as unknown as RTCRtpSender, 1);
+    await fake.tree.forward.checkKeyRequests();
+    expect(h.posted.filter((m) => m.type === "pli")).toEqual([{ type: "pli", kid: "c2" }]);
+  });
+
+  it("drops the child and the carrier when the plan ends", async () => {
+    const { h, fake, c2 } = await relayWithHybrid();
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await vi.waitFor(() => expect(c2?.setParameters).toHaveBeenCalled());
+    h.hybrid.carrier("s");
+    await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
+    expect(h.posted).toContainEqual({ type: "dropKid", kid: "c2" });
+    expect(h.posted.at(-1)).toEqual({ type: "carrier", src: "s" });
+  });
+});
+
+describe("MeetRelayTree hybrid sender (#2566)", () => {
+  const BIG: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: true };
+
+  async function fiveLarge(cap: Extract<MeetRelayFrame, { t: "relay-cap" }>) {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids);
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: BIG });
+      await fake.frame(id, cap);
+    }
+    await fake.tick();
+    return fake;
+  }
+
+  it("names the large tiles a relay forwards in its plan", async () => {
+    const fake = await fiveLarge({ t: "relay-cap", ok: true, fw: true, up: 10_000_000 });
+    const plans = ["v1", "v2"].map((relay) => fake.framesTo(relay, "relay-plan").at(-1));
+    for (const plan of plans) {
+      const kids = Object.keys((plan as { kids: object }).kids);
+      expect((plan as { fw?: string[] }).fw).toEqual(kids);
+    }
+    expect(fake.tree.state().forwarded).toEqual(["v3", "v4", "v5"]);
+  });
+
+  it("sends the #2562 plan to a relay that cannot forward", async () => {
+    const fake = await fiveLarge({ t: "relay-cap", ok: true, up: 10_000_000 });
+    expect(fake.framesTo("v1", "relay-plan").at(-1)).not.toHaveProperty("fw");
+    expect(fake.tree.state().forwarded).toEqual([]);
   });
 });

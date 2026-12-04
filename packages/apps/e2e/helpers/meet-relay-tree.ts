@@ -9,9 +9,18 @@ const OVERRIDE_KEY = "wgw.dev.meetRelayTree";
 export type RelayTreeState = {
   me: string | null;
   relays: Record<string, string[]>;
+  /** Children the sender's plan forwards unchanged (#2566). */
+  forwarded: string[];
   acked: Record<string, string>;
   relayingFor: string | null;
   served: Record<string, { relay: string; swapped: boolean }>;
+  /** On a relay: each child's hybrid state (`re-encode`, `arming`, `forwarding`). */
+  hybrid: Record<string, string>;
+  /** On a relay: the forwarding worker's last per-child counts. */
+  hybridStats: {
+    kids: Record<string, { mode: string; forwarded: number; plis: number; firstMs: number | null }>;
+    inFrames: Record<string, number>;
+  } | null;
 };
 
 /** The admin switch "Relay tree for large calls". */
@@ -166,4 +175,176 @@ export async function closeCallChat(page: Page): Promise<void> {
 export async function cameraOff(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Disable video" }).click();
   await page.getByRole("button", { name: "Enable video" }).waitFor({ timeout: 15_000 });
+}
+
+export type SlotVideo = {
+  height: number;
+  frames: number;
+  fps: number;
+  keyFrames: number;
+  /** PLI and FIR the far side sent (outbound) or this side sent (inbound). */
+  keyRequests: number;
+  freezes: number;
+};
+
+export type VideoLink = {
+  local: string;
+  remote: string;
+  /** The person's own camera transceiver, and the relay slot (#2562), per direction. */
+  camera: { out: SlotVideo | null; in: SlotVideo | null };
+  slot: { out: SlotVideo | null; in: SlotVideo | null };
+};
+
+/** Per live link: camera and relay slot stats, each read from its own sender and receiver. */
+export async function videoLinks(page: Page): Promise<VideoLink[]> {
+  return page.evaluate(async () => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    const ufrag = (sdp: string | undefined) => /a=ice-ufrag:(\S+)/.exec(sdp ?? "")?.[1] ?? "";
+    const read = async (
+      endpoint: RTCRtpSender | RTCRtpReceiver,
+      type: "outbound-rtp" | "inbound-rtp",
+    ): Promise<SlotVideo | null> => {
+      let found: SlotVideo | null = null;
+      (await endpoint.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type !== type || r.kind !== "video") return;
+        found = {
+          height: Number(r.frameHeight ?? 0),
+          frames: Number((type === "outbound-rtp" ? r.framesEncoded : r.framesDecoded) ?? 0),
+          fps: Number(r.framesPerSecond ?? 0),
+          keyFrames: Number(
+            (type === "outbound-rtp" ? r.keyFramesEncoded : r.keyFramesDecoded) ?? 0,
+          ),
+          keyRequests: Number(r.pliCount ?? 0) + Number(r.firCount ?? 0),
+          freezes: Number(r.freezeCount ?? 0),
+        };
+      });
+      return found;
+    };
+    const links: VideoLink[] = [];
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      const video = pc
+        .getTransceivers()
+        .filter((t) => t.receiver.track?.kind === "video" && t.currentDirection !== "stopped")
+        .sort((a, b) => Number(a.mid ?? 99) - Number(b.mid ?? 99));
+      if (video.length === 0) continue;
+      const [camera, slot] = video;
+      links.push({
+        local: ufrag(pc.localDescription?.sdp),
+        remote: ufrag(pc.remoteDescription?.sdp),
+        camera: {
+          out: camera ? await read(camera.sender, "outbound-rtp") : null,
+          in: camera ? await read(camera.receiver, "inbound-rtp") : null,
+        },
+        slot: {
+          out: slot ? await read(slot.sender, "outbound-rtp") : null,
+          in: slot ? await read(slot.receiver, "inbound-rtp") : null,
+        },
+      });
+    }
+    return links;
+  });
+}
+
+/** The link on `from` whose other end is on `to`, as `videoLinks` reads them. */
+export function videoLinkBetween(
+  from: VideoLink[],
+  to: VideoLink[],
+): { here: VideoLink; there: VideoLink } | null {
+  for (const here of from) {
+    const there = to.find((link) => link.local === here.remote && link.remote === here.local);
+    if (there) return { here, there };
+  }
+  return null;
+}
+
+/**
+ * Start counting the frames `name`'s tile presents, every 20 ms, across
+ * element swaps: `stopFrameGaps` returns the longest time without a new frame.
+ */
+export async function startFrameGaps(page: Page, name: string): Promise<void> {
+  await page.evaluate((who) => {
+    const w = window as unknown as { __gaps?: { timer: number; last: number; max: number } };
+    if (w.__gaps) clearInterval(w.__gaps.timer);
+    let element: HTMLVideoElement | null = null;
+    let frames = 0;
+    const state = { timer: 0, last: performance.now(), max: 0 };
+    state.timer = window.setInterval(() => {
+      const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
+        (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+      );
+      const video =
+        tile?.querySelector<HTMLVideoElement>(".meet-peer-tile__media:not(.sr-only) video") ?? null;
+      const now = performance.now();
+      const count = video?.getVideoPlaybackQuality().totalVideoFrames ?? 0;
+      if (video && (video !== element || count > frames)) {
+        state.max = Math.max(state.max, now - state.last);
+        state.last = now;
+      }
+      element = video;
+      frames = count;
+    }, 20);
+    w.__gaps = state;
+  }, name);
+}
+
+export async function stopFrameGaps(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __gaps?: { timer: number; last: number; max: number } };
+    const state = w.__gaps;
+    if (!state) return -1;
+    clearInterval(state.timer);
+    delete w.__gaps;
+    return Math.round(Math.max(state.max, performance.now() - state.last));
+  });
+}
+
+/**
+ * Clamp this page's new timers to once a second and stop animation frames,
+ * the way Chromium throttles a tab in the background. Playwright cannot hide a
+ * Chromium page (see `setTabHidden`), so the clamp stands in for it.
+ */
+export async function throttleLikeBackground(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const clamp = (ms: number | undefined) => Math.max(1000, ms ?? 0);
+    const setI = window.setInterval.bind(window);
+    const setT = window.setTimeout.bind(window);
+    window.setInterval = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) =>
+      setI(fn, clamp(ms), ...rest)) as typeof window.setInterval;
+    window.setTimeout = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) =>
+      setT(fn, clamp(ms), ...rest)) as typeof window.setTimeout;
+    window.requestAnimationFrame = () => 0;
+  });
+}
+
+/**
+ * On a relay: hand the forwarding worker a keyframe request from `kid`, as
+ * the relay does when that child's slot reports a new PLI. A real child only
+ * sends one after loss, which a local run does not have.
+ */
+export async function childAsksKeyframe(relay: Page, kid: string): Promise<void> {
+  await relay.evaluate((id) => {
+    const tree = (
+      window as unknown as {
+        __wgwRelayTree?: { host: { hybrid: () => { post: (m: object) => void } | null } };
+      }
+    ).__wgwRelayTree;
+    tree?.host.hybrid()?.post({ type: "pli", kid: id });
+  }, kid);
+}
+
+/** Senders and receivers on this tab's live links that carry an encoded transform (#2566). */
+export async function transformsAttached(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    let count = 0;
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      for (const t of pc.getTransceivers()) {
+        if ((t.sender as { transform?: unknown }).transform) count += 1;
+        if ((t.receiver as { transform?: unknown }).transform) count += 1;
+      }
+    }
+    return count;
+  });
 }
