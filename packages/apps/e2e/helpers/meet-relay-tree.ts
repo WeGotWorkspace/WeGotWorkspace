@@ -201,9 +201,13 @@ export async function closeCallChat(page: Page): Promise<void> {
   if (await close.count()) await close.first().click();
 }
 
-/** Turn this tab's camera off in the call. */
+/** Turn this tab's camera off in the call (a tab whose camera is already off stays so). */
 export async function cameraOff(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Disable video" }).click();
+  const enable = page.getByRole("button", { name: "Enable video" });
+  const disable = page.getByRole("button", { name: "Disable video" });
+  await enable.or(disable).first().waitFor({ timeout: 30_000 });
+  if (await enable.count()) return;
+  await disable.click();
   await page.getByRole("button", { name: "Enable video" }).waitFor({ timeout: 15_000 });
 }
 
