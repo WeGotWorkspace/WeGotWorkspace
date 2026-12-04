@@ -321,7 +321,7 @@ describe("planRelayTree hybrid (#2566)", () => {
 
   it("re-encodes the children that do not fit the relay's upload", () => {
     // Two children re-encoded cost 500 kbps; each forward adds 1.25 Mbps over that.
-    const up = 2 * 250_000 + MEET_RELAY_TUNING.forwardBps - 250_000;
+    const up = 2 * 250_000 + MEET_RELAY_TUNING.upliftBps - 250_000;
     const plan = planRelayTree(input({ viewers: hybridViewers({}, up) }));
     expect(plan.relays.size).toBe(2);
     for (const kids of plan.relays.values()) {
@@ -348,7 +348,7 @@ describe("planRelayTree hybrid (#2566)", () => {
 
   it("keeps children forwarded last time ahead of new ones", () => {
     // Room for one forward per relay: two re-encodes plus one forward.
-    const up = 2 * 250_000 + MEET_RELAY_TUNING.forwardBps - 250_000;
+    const up = 2 * 250_000 + MEET_RELAY_TUNING.upliftBps - 250_000;
     const viewers = hybridViewers({}, up);
     const first = planRelayTree(input({ viewers }));
     const [ahead, behind] = first.relays.get("v1") ?? [];
@@ -378,6 +378,16 @@ describe("planRelayTree hybrid (#2566)", () => {
     const next = planRelayTree(input({ viewers, previous: first }));
     expect(next.relays.get("v1")).toHaveLength(1);
     expect(next.relays.get("v2")).toHaveLength(3);
+  });
+
+  it("drops a relay that lost all its children and sends them direct-counted", () => {
+    const first = planRelayTree(input({ viewers: hybridViewers() }));
+    const onV1 = first.relays.get("v1") ?? [];
+    const viewers = hybridViewers({ v1: { upBps: 0 } });
+    const next = planRelayTree(input({ viewers, previous: first }));
+    expect(next.relays.has("v1")).toBe(false);
+    expect(next.direct).toContain("v1");
+    for (const kid of onV1) expect(next.relays.get("v2")).toContain(kid);
   });
 
   it("forwards nothing without a tree", () => {

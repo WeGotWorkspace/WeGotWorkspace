@@ -39,8 +39,6 @@ export const MEET_RELAY_TUNING = {
    * sender's uplift stream unchanged; smaller tiles are re-encoded.
    */
   forwardMinHeight: 540,
-  /** What one forwarded child costs its relay's upload: the uplift stream (spike: 1.2–1.3 Mbps). */
-  forwardBps: 1_500_000,
 } as const;
 
 /** One remote that shows (or hid) the sender, as the sender sees it. */
@@ -129,9 +127,9 @@ export function viewWantsForward(view: MeetDcView): boolean {
 
 /**
  * Sticky relays first, then the most measured upload, then the lowest id. On
- * a tick that drops a relay only
- * the other current relays stay candidates: the spec moves the dropped
- * relay's children to them while they have room, else direct.
+ * a tick that drops a relay only the other current relays stay candidates:
+ * the spec moves the dropped relay's children to them while they have room,
+ * else direct.
  */
 function candidates(
   input: RelayPlanInput,
@@ -157,7 +155,7 @@ function candidates(
   return eligible.sort(
     (a, b) =>
       Number(sticky.has(b)) - Number(sticky.has(a)) ||
-      (upload.get(b) ?? -1) - (upload.get(a) ?? -1) ||
+      (upload.get(b) as number) - (upload.get(a) as number) ||
       byId(a, b),
   );
 }
@@ -198,9 +196,9 @@ function rebalance(
 
 /**
  * Hybrid (#2566): per relay that can forward and has a measured upload,
- * children with a large tile get the sender's stream unchanged while the
- * relay's upload covers it. Children forwarded last time go first, so a small
- * change in the measurement does not flip them. The rest are re-encoded.
+ * children with a large tile get the sender's stream unchanged (it costs the uplift bitrate) while the
+ * relay's upload covers it. Children forwarded last time go first, so they are
+ * the ones kept when room is short. The rest are re-encoded.
  */
 function forwardedChildren(
   relays: ReadonlyMap<string, string[]>,
@@ -220,7 +218,7 @@ function forwardedChildren(
     const before = previous?.forwarded ?? new Set<string>();
     wanted.sort((a, b) => Number(before.has(b)) - Number(before.has(a)));
     for (const kid of wanted) {
-      const extra = MEET_RELAY_TUNING.forwardBps - (byViewer.get(kid)?.directBps ?? 0);
+      const extra = MEET_RELAY_TUNING.upliftBps - (byViewer.get(kid)?.directBps ?? 0);
       if (spent + extra > budget) continue;
       spent += extra;
       forwarded.add(kid);
@@ -292,8 +290,20 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
       if (placed.relays.size * MEET_RELAY_TUNING.upliftBps + directCost <= budget) {
         const byViewer = new Map(shown.map((viewer) => [viewer.id, viewer]));
         rebalance(placed.relays, byViewer);
+        // A relay that lost every child pays no uplift and is not a relay any more.
+        const emptied: string[] = [];
+        for (const [id, kids] of placed.relays) {
+          if (kids.length > 0) continue;
+          placed.relays.delete(id);
+          emptied.push(id);
+        }
         const forwarded = forwardedChildren(placed.relays, byViewer, input.previous);
-        return { relays: placed.relays, direct, drops, forwarded };
+        return {
+          relays: placed.relays,
+          direct: [...direct, ...emptied].sort(byId),
+          drops,
+          forwarded,
+        };
       }
     }
   }

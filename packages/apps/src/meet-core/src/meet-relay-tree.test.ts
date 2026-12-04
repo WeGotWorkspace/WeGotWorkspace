@@ -175,7 +175,9 @@ async function senderWithFive(opts: { accept?: boolean } = {}) {
 describe("MeetRelayTree relay-cap", () => {
   it("announces relay-cap to every remote once, and again after a channel reopens", async () => {
     const fake = setup(["a", "b"]);
-    expect(fake.framesTo("a", "relay-cap")).toEqual([{ t: "relay-cap", ok: true, v: 1 }]);
+    expect(fake.framesTo("a", "relay-cap")).toEqual([
+      { t: "relay-cap", ok: true, up: 10_000_000, v: 1 },
+    ]);
     await fake.tick();
     expect(fake.framesTo("a", "relay-cap")).toHaveLength(1);
     fake.tree.channelOpened("a");
@@ -184,7 +186,9 @@ describe("MeetRelayTree relay-cap", () => {
 
   it("announces ok false when this browser may not relay", () => {
     const fake = setup(["a"], { mayRelay: () => false });
-    expect(fake.framesTo("a", "relay-cap")).toEqual([{ t: "relay-cap", ok: false, v: 1 }]);
+    expect(fake.framesTo("a", "relay-cap")).toEqual([
+      { t: "relay-cap", ok: false, up: 10_000_000, v: 1 },
+    ]);
   });
 });
 
@@ -343,6 +347,36 @@ describe("MeetRelayTree sender", () => {
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
+  it("picks the relays with the most upload and moves a child when it falls below the cost", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5", "v6"];
+    const fake = setup(ids);
+    const ups: Record<string, number> = {
+      v1: 1_000_000,
+      v2: 2_000_000,
+      v5: 9_000_000,
+      v6: 8_000_000,
+    };
+    const pcOf = (id: string) => fake.links.get(id)?.pc as RTCPeerConnection;
+    const cap = (id: string, up: number) => fake.frame(id, { t: "relay-cap", ok: true, up });
+    // Hidden until every cap is in, so no early plan makes a relay sticky.
+    for (const id of ids) fake.hints.set(id, { pc: pcOf(id), view: { ...SHOWN, on: false } });
+    for (const id of ids) await cap(id, ups[id] ?? 1_000_000);
+    for (const id of ids) fake.hints.set(id, { pc: pcOf(id), view: SHOWN });
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays).sort()).toEqual(["v5", "v6"]);
+    for (const relay of ["v5", "v6"]) {
+      await fake.frame(relay, { t: "relay-health", lim: "none", enc: 0 });
+    }
+    const before = fake.tree.state().relays;
+    expect(before.v5).toHaveLength(2);
+    // v5's upload no longer covers re-encoding its two children.
+    await cap("v5", 100_000);
+    await fake.tick();
+    const after = fake.tree.state().relays;
+    expect(after.v5?.length ?? 0).toBeLessThan(2);
+    expect(after.v6?.length).toBeGreaterThan(2);
+  });
+
   it("plans nothing without a budget median", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5"];
     const fake = setup(ids, { fixedBudgetBps: () => null });
@@ -386,15 +420,35 @@ describe("MeetRelayTree relay", () => {
   it("relays for one sender at a time and tells everyone else it cannot relay", async () => {
     const fake = setup(["s", "t", "c1"]);
     await fake.frame("s", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
-    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: false, v: 1 });
-    expect(fake.framesTo("c1", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: false, v: 1 });
-    expect(fake.framesTo("s", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: true, v: 1 });
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({
+      t: "relay-cap",
+      ok: false,
+      up: 10_000_000,
+      v: 1,
+    });
+    expect(fake.framesTo("c1", "relay-cap").at(-1)).toEqual({
+      t: "relay-cap",
+      ok: false,
+      up: 10_000_000,
+      v: 1,
+    });
+    expect(fake.framesTo("s", "relay-cap").at(-1)).toEqual({
+      t: "relay-cap",
+      ok: true,
+      up: 10_000_000,
+      v: 1,
+    });
     await fake.frame("t", { t: "relay-plan", kids: { c1: SHOWN }, up: 1_500_000 });
     expect(fake.tree.state().relayingFor).toBe("s");
     // An empty plan from S ends the role and restores the caps.
     await fake.frame("s", { t: "relay-plan", kids: {}, up: 1_500_000 });
     expect(fake.tree.state().relayingFor).toBeNull();
-    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({ t: "relay-cap", ok: true, v: 1 });
+    expect(fake.framesTo("t", "relay-cap").at(-1)).toEqual({
+      t: "relay-cap",
+      ok: true,
+      up: 10_000_000,
+      v: 1,
+    });
     expect(fake.links.get("c1")?.slot.sender.track).toBeNull();
   });
 

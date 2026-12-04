@@ -22,7 +22,10 @@ export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 /** The child role checks for stalls this often. */
 const CHILD_TICK_MS = 200;
 
-type Cap = { ok: boolean; pc: RTCPeerConnection };
+/** Highest `up` a `relay-cap` may carry; a bigger value would drop the whole frame. */
+const CAP_UP_MAX = 1_000_000_000;
+
+type Cap = { ok: boolean; up: number | null; pc: RTCPeerConnection };
 
 /**
  * Relay tree runtime (#2562): one object per call, created only when the
@@ -140,7 +143,7 @@ export class MeetRelayTree {
   handleFrame(from: string, frame: MeetRelayFrame, pc: RTCPeerConnection): void {
     switch (frame.t) {
       case "relay-cap":
-        this.caps.set(from, { ok: frame.ok, pc });
+        this.caps.set(from, { ok: frame.ok, up: frame.up ?? null, pc });
         this.slots.capReceived(from, pc);
         break;
       case "relay-slot":
@@ -194,14 +197,19 @@ export class MeetRelayTree {
   private syncCaps(): void {
     const relayingFor = this.forward.relayingFor();
     const mayRelay = this.host.mayRelay() && !this.host.lowData() && !this.host.sharing();
+    const measured = this.budgetBps();
+    const up = measured === null ? null : Math.min(CAP_UP_MAX, Math.max(0, Math.round(measured)));
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!pc) continue;
       const ok = mayRelay && (relayingFor === null || relayingFor === id);
       const sent = this.sentCaps.get(id);
-      if (sent && sent.pc === pc && sent.ok === ok) continue;
-      this.host.send(id, meetRelayFrame({ t: "relay-cap", ok }));
-      this.sentCaps.set(id, { ok, pc });
+      if (sent && sent.pc === pc && sent.ok === ok && sent.up === up) continue;
+      this.host.send(
+        id,
+        meetRelayFrame(up === null ? { t: "relay-cap", ok } : { t: "relay-cap", ok, up }),
+      );
+      this.sentCaps.set(id, { ok, up, pc });
       this.slots.capSent(id);
     }
   }
@@ -288,6 +296,7 @@ export class MeetRelayTree {
         cap: cap && cap.pc === pc ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
         directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
+        upBps: cap && cap.pc === pc ? cap.up : null,
       });
     }
     return viewers;
