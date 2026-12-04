@@ -806,6 +806,23 @@ describe("MeetRelayTree hybrid relay (#2566)", () => {
     expect(fake.tree.state().hybrid.c2).toBe("re-encode");
   });
 
+  it("does not ask the sender for keyframes on every apply when no carrier can be made", async () => {
+    const { h, fake, linkConfirmed, c2, source } = await relayWithHybrid();
+    vi.spyOn(h.hybrid, "carrier").mockReturnValue(null);
+    await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });
+    await linkConfirmed();
+    h.started("c2");
+    await vi.waitFor(() =>
+      expect(h.posted).toContainEqual(expect.objectContaining({ type: "kid", fw: false })),
+    );
+    const arms = () => h.posted.filter((m) => m.type === "kid" && m.fw === true).length;
+    const before = arms();
+    await linkConfirmed();
+    await linkConfirmed();
+    expect(arms()).toBe(before);
+    expect(c2?.track).toBe(source.track);
+  });
+
   it("drops the child and the carrier when the plan ends", async () => {
     const { h, fake, c2 } = await relayWithHybrid();
     await fake.frame("s", { t: "relay-plan", kids: { c2: BIG }, up: 1_500_000, fw: ["c2"] });

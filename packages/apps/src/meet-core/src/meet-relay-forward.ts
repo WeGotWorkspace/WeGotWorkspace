@@ -219,7 +219,8 @@ export class MeetRelayForward {
     if (state !== "forwarding") return { state, track };
     const carrier = hybrid.carrier(source);
     if (carrier) return { state, track: carrier };
-    // No carrier: this child stays re-encoded.
+    // No carrier: this child stays re-encoded, and the gate waits before it asks the sender again.
+    this.gate.stalled(kid, this.host.clock.now());
     return { state: hybrid.setKid(kid, source, receiver, sender, false), track };
   }
 
