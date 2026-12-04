@@ -232,11 +232,8 @@ export function mergeBootstrapNotesPreservingOptimistic(
     const preserveArchived =
       localNewer && local.archived !== undefined && local.archived !== server.archived;
     const preserveNotebook = localNewer && !!local.notebook && local.notebook !== server.notebook;
-    // A server row newer than ours with an empty body is a real clear (another
-    // tab or client emptied the note), not a stale list payload.
-    const serverNewer = noteDisplayTimestampMs(server) > noteDisplayTimestampMs(local);
     const preserveBody =
-      noteHasListableBody(local) && (localNewer || (!noteHasListableBody(server) && !serverNewer));
+      noteHasListableBody(local) && (localNewer || !noteHasListableBody(server));
     const localTitle = local.title?.trim();
     const serverTitle = server.title?.trim();
     const preserveTitle =
