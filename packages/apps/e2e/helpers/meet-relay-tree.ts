@@ -22,6 +22,12 @@ export async function setRelaySwitch(on: boolean): Promise<void> {
   }
 }
 
+/** The room cap (an admin setting, 2 to 15); "" restores the default. */
+export async function setRoomCap(value: string): Promise<void> {
+  const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: value } });
+  if (res.status >= 300) throw new Error(`room cap ${res.status} ${JSON.stringify(res.json)}`);
+}
+
 /**
  * Before the page opens: turn the development override on or off, and record
  * every relay frame this tab sends on a data channel.

@@ -15,6 +15,7 @@ import {
   pinTile,
   relayTreeInit,
   setRelaySwitch,
+  setRoomCap,
   tilePlays,
   treeState,
 } from "./helpers/meet-relay-tree";
@@ -106,6 +107,8 @@ async function measure(
   tree: "off" | "on",
 ): Promise<Row> {
   await setRelaySwitch(tree === "on");
+  // The default room cap is below 10 on older servers; this call needs room for everyone.
+  await setRoomCap(String(Math.max(people, 6)));
   const users = [OWNER, ...(await hintUsers(people - 1))];
   const channelId = await teamChannel(`e2e-relay-measure-${Date.now().toString(36)}`, users);
   const tabs: CallTab[] = [];
@@ -167,6 +170,7 @@ async function measure(
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
     await setRelaySwitch(false);
+    await setRoomCap("");
   }
 }
 
