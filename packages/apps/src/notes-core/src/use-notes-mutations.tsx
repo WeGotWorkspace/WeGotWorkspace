@@ -28,7 +28,7 @@ import {
   notesViewForCreate,
   persistBestEffort,
 } from "./notes-note-utils";
-import { noteAfterNotebookMove } from "@/lib/models/note-list-model";
+import { noteAfterNotebookMove, noteHasListableBody } from "@/lib/models/note-list-model";
 import { useNotesCreateTarget } from "./use-notes-create-target";
 import { changedNoteMetadataFields, createNoteSaveDebouncer } from "./notes-save-debouncer";
 import type { NoteMetadataField } from "@/lib/models/notes-types";
@@ -581,7 +581,15 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
    */
   const applyLocalBodyMarkdown = useCallback(
     (id: string, markdown: string, options?: { bumpDate?: boolean }) => {
+      // A hydrate report from a doc that has not synced yet reads as empty. It
+      // must not blank the preview of a note that has a body; the real text
+      // arrives with the next hydrate report.
+      const blankHydrate = options?.bumpDate === false && !markdown.trim();
       setNotes((prev) => {
+        if (blankHydrate) {
+          const current = prev.find((note) => note.id === id);
+          if (current && noteHasListableBody(current)) return prev;
+        }
         const result = mapNotesWithBodyMarkdown(prev, id, markdown, options);
         if (!result.updated) return prev;
         // Persist inside the updater so a deferred setState cannot skip Dexie.
