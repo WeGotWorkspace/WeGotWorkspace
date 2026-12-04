@@ -72,7 +72,6 @@ import {
 import { INBOX_SHARE_WAIT_MS } from "@/notifications-core/src/use-notifications-inbox-push";
 import {
   NOTIFICATIONS_INBOX_POLL_MS,
-  NOTIFICATIONS_INBOX_PUSH_POLL_MS,
   NotificationsProvider,
   useNotificationsInbox,
 } from "@/notifications-core/src/notifications-provider";
@@ -442,7 +441,7 @@ describe("notification inbox on push", () => {
 
     setPushConnected(true);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(NOTIFICATIONS_INBOX_PUSH_POLL_MS * 3);
+      await vi.advanceTimersByTimeAsync(NOTIFICATIONS_INBOX_POLL_MS * 20);
     });
     expect(listCalls()).toBe(2);
 
@@ -474,21 +473,21 @@ describe("notification inbox on push", () => {
 
   it("while push is connected neither the stream tab nor the others poll (#2287)", async () => {
     await mountConnected();
-    await advance(NOTIFICATIONS_INBOX_PUSH_POLL_MS * 3);
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
     expect(listCalls()).toBe(1);
 
     cleanup();
     vi.mocked(listNotifications).mockClear();
     hub.state.leading = false;
     await mountConnected();
-    await advance(NOTIFICATIONS_INBOX_PUSH_POLL_MS * 3);
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
     expect(listCalls()).toBe(1);
   });
 
   it("a tab without the stream polls again as soon as push is down", async () => {
     hub.state.leading = false;
     await mountConnected();
-    await advance(NOTIFICATIONS_INBOX_PUSH_POLL_MS);
+    await advance(NOTIFICATIONS_INBOX_POLL_MS);
     expect(listCalls()).toBe(1);
 
     setPushConnected(false);
@@ -496,7 +495,7 @@ describe("notification inbox on push", () => {
     expect(listCalls()).toBe(2);
   });
 
-  it("a tab still retries a failed read ack on its tick while push is connected", async () => {
+  it("a failed read ack is retried on its own backoff while push is connected, with no tick behind it (#2582)", async () => {
     hub.state.leading = false;
     vi.mocked(listNotifications).mockResolvedValue({ list: [row], unreadCount: 1 });
     vi.mocked(ackNotifications).mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
@@ -505,21 +504,13 @@ describe("notification inbox on push", () => {
     await act(async () => {
       await probe.inbox?.onMarkAllRead();
     });
-    // The ack's own retries (2 s, 10 s, 30 s) end before the first poll tick.
-    await advance(NOTIFICATIONS_INBOX_PUSH_POLL_MS - 1);
-    const beforeTick = vi.mocked(ackNotifications).mock.calls.length;
-    expect(beforeTick).toBe(4);
-
-    vi.mocked(ackNotifications).mockResolvedValue(undefined);
-    await advance(1);
-
-    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(beforeTick + 1);
-    expect(vi.mocked(ackNotifications).mock.lastCall).toEqual([["n1"]]);
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
+    // First try plus the three backoff retries; no further beat.
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(4);
     expect(listCalls()).toBe(1);
   });
 
   it("keeps the fallback poll below the 20 s local-ack grace", () => {
     expect(NOTIFICATIONS_INBOX_POLL_MS).toBeLessThan(20_000);
-    expect(NOTIFICATIONS_INBOX_PUSH_POLL_MS).toBeGreaterThan(NOTIFICATIONS_INBOX_POLL_MS);
   });
 });

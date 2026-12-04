@@ -62,14 +62,6 @@ export {
 export const NOTIFICATIONS_INBOX_POLL_MS = 15_000;
 
 /**
- * Tick while the JMAP push stream is connected. A `Notification` push fetches
- * the inbox, and a failed fetch leaves that state unconfirmed so the hub offers
- * it again, so this tick sends no inbox GET (#2287): it only resends a read ack
- * that failed.
- */
-export const NOTIFICATIONS_INBOX_PUSH_POLL_MS = 60_000;
-
-/**
  * After a mesh `check-now` while push is down, re-GET again shortly in case the
  * first response raced an in-flight poll or a momentarily empty replica view.
  * Kept short so the bell still feels instant.
@@ -266,7 +258,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   );
 
   const pushConnected = useNotificationsInboxPush({ signedIn, fetchForPush, apply: applyShared });
-  const pollMs = pushConnected ? NOTIFICATIONS_INBOX_PUSH_POLL_MS : NOTIFICATIONS_INBOX_POLL_MS;
+  const pollMs = NOTIFICATIONS_INBOX_POLL_MS;
 
   const refreshFromCheckNow = useCallback(() => {
     for (const timer of hintRetryTimersRef.current) {
@@ -282,18 +274,16 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   }, [refresh]);
 
   useEffect(() => {
+    // The backup poll: armed only while push is down. While push is connected
+    // the `Notification` state is the doorbell for the inbox, so no timer runs
+    // (#2582). A read ack that failed retries on its own backoff and on the
+    // next inbox refresh, so it needs no beat either.
+    if (pushConnected) return;
     const tick = () => {
-      // With push down every tab polls, as the safety net. While push is
-      // connected the `Notification` state is the doorbell for the inbox, so
-      // no tab polls (#2287); a read ack that failed is still sent again.
-      if (!pushConnected) {
-        // Offline the poll cannot arrive; the reachability probe brings the tab
-        // back, so a lost connection is not five polls every 15 s (#2284).
-        if (!getConnectivitySnapshot()) return;
-        void refresh();
-        return;
-      }
-      readAck.retryUnconfirmed();
+      // Offline the poll cannot arrive; the reachability probe brings the tab
+      // back, so a lost connection is not five polls every 15 s (#2284).
+      if (!getConnectivitySnapshot()) return;
+      void refresh();
     };
     // Tabs share the moment push goes down: spread the first poll over one interval (#2284).
     let timer: number | undefined;
@@ -313,7 +303,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       if (start !== undefined) window.clearTimeout(start);
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [refresh, pollMs, pushConnected, readAck]);
+  }, [refresh, pollMs, pushConnected]);
 
   useEffect(() => {
     void refresh();
