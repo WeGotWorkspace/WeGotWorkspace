@@ -212,7 +212,12 @@ describe("reading a Doc that still has the old attributes", () => {
     const legacy = track(
       new Editor({
         extensions: [
-          StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+          StarterKit.configure({
+            undoRedo: false,
+            link: false,
+            underline: false,
+            hardBreak: false,
+          }),
           Collaboration.configure({ document: legacyDoc }),
           ...createTextEditorExtensions({ format: "markdown" }).filter(
             (ext) => ext.name !== "starterKit",

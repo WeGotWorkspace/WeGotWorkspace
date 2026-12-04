@@ -7,12 +7,11 @@ type BreakState = { write: (text: string) => void; inTable?: boolean };
 /**
  * Soft newline (Shift+Enter) that survives the Markdown round trip.
  *
- * tiptap-markdown writes only the last break of a run and none at the end of a block, so a
- * line that ends in a break, or two breaks in a row (a blank line inside a paragraph), lost
- * their height on the next load and the lines below moved up. Every break now gets its own
- * `\` + newline; a break at the very end of a block, which `\` cannot express (it reads back
- * as a literal backslash), is `<br>` where the editor reads inline HTML (`html`) and is
- * dropped where it does not.
+ * tiptap-markdown drops a break that has only breaks after it, so a line that ends in a break
+ * (or a run of them) lost its height on the next load and the lines below moved up. A break
+ * with text after it is `\` + newline. A break at the very end of a block, which `\` cannot
+ * express (it reads back as a literal backslash), is `<br>` where the editor reads inline HTML
+ * (`html`) and is dropped where it does not; the same goes for a break inside a table cell.
  */
 export function createHardBreak(options: { html: boolean }) {
   return HardBreak.extend({
@@ -27,7 +26,7 @@ export function createHardBreak(options: { html: boolean }) {
                 break;
               }
             }
-            if (state.inTable || (trailing && options.html)) {
+            if (options.html && (state.inTable || trailing)) {
               state.write("<br>");
               return;
             }

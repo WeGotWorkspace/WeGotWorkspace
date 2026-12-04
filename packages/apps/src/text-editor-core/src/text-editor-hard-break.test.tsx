@@ -2,6 +2,7 @@
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTextEditorExtensions } from "./text-editor-extensions";
+import { escapeMarkdownHtml } from "@/lib/markdown-escape-html";
 import { getTextEditorContent, setTextEditorContent } from "./text-editor-content";
 
 const editors: Editor[] = [];
@@ -65,5 +66,22 @@ describe("soft newline (Shift+Enter) round trip", () => {
       setTextEditorContent(editor, getTextEditorContent(editor, "markdown"), "markdown");
     }
     expect(editor.getHTML()).toBe("<p>a<br><br>b<br></p>");
+  });
+
+  it("writes no raw tag for a thread comment edit, so the comment shows no <br>", () => {
+    const editor = new Editor({
+      extensions: createTextEditorExtensions({
+        format: "markdown",
+        links: { linkify: true, openOnClick: false },
+        hardBreakHtml: false,
+      }),
+      content: "",
+    });
+    editors.push(editor);
+    editor.commands.setContent("<p>a<br></p><p>b</p><p>c<br>d</p>");
+    const shown = escapeMarkdownHtml(getTextEditorContent(editor, "markdown"));
+    expect(shown).not.toContain("<br>");
+    expect(shown).not.toMatch(/a\\/);
+    expect(shown).toContain("c\\\nd");
   });
 });

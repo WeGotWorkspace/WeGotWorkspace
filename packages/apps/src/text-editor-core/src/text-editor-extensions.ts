@@ -127,6 +127,11 @@ export type CreateTextEditorExtensionsOptions = {
   pagination?: { setup: TextEditorPageSetup; enabled: boolean };
   /** App nodes on top of the shared schema (e.g. the chat composer's mention chip). */
   extraExtensions?: Extensions;
+  /**
+   * Full schema only: write a trailing or in-table soft newline as raw `<br>` (default). Turn it
+   * off where the saved Markdown is shown with its HTML as text (thread comments).
+   */
+  hardBreakHtml?: boolean;
 };
 
 export function createTextEditorExtensions(
@@ -141,7 +146,7 @@ export function createTextEditorExtensions(
   const extensions: Extensions = [
     // Keep Link/Underline explicitly configured below without duplicating StarterKit marks.
     StarterKit.configure({ link: false, underline: false, hardBreak: false }),
-    createHardBreak({ html: true }),
+    createHardBreak({ html: options.hardBreakHtml ?? true }),
     Underline,
     linkExtension(options),
     Placeholder.configure({ placeholder }),
