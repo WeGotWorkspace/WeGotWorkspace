@@ -44,6 +44,12 @@ export class MeetRelayTree {
   private plan: RelayPlan = EMPTY_RELAY_PLAN;
   private readonly sentPlans = new Map<string, string>();
   private readonly sentVia = new Map<string, string>();
+  /**
+   * Relays that took this tab's current plan: a relay reports health only to
+   * the sender it relays for. Children hear of a relay only after that, so a
+   * relay that serves someone else never gets this sender's children.
+   */
+  private readonly accepted = new Set<string>();
   /** Children that confirmed relayed frames: their direct link is paused. */
   private readonly acked = new Map<string, string>();
   private budget: { at: number; bps: number }[] = [];
@@ -57,6 +63,7 @@ export class MeetRelayTree {
   constructor(private readonly host: MeetRelayTreeHost) {
     this.slots = new MeetRelaySlots({
       pc: (id) => host.pc(id),
+      offers: (id) => host.offers(id),
       addRelaySlot: (id) => host.addRelaySlot(id),
       send: (id, frame) => host.send(id, frame),
     });
@@ -79,6 +86,7 @@ export class MeetRelayTree {
     this.timers = [];
     this.plan = EMPTY_RELAY_PLAN;
     this.acked.clear();
+    this.accepted.clear();
     this.sentTreeSig = "";
     this.forward.stop();
     this.child.stop();
@@ -116,6 +124,7 @@ export class MeetRelayTree {
     this.caps.delete(remoteId);
     this.sentCaps.delete(remoteId);
     this.health.delete(remoteId);
+    this.accepted.delete(remoteId);
     this.acked.delete(remoteId);
     this.sentPlans.delete(remoteId);
     this.sentVia.delete(remoteId);
@@ -142,16 +151,22 @@ export class MeetRelayTree {
         this.child.onVia(from, frame.relay);
         return;
       case "relay-ok":
-        if (this.plan.relays.has(this.sentVia.get(from) ?? "")) {
-          this.acked.set(from, this.sentVia.get(from) as string);
+        // Only an ok for the relay this child was last told to use, and that still serves it.
+        if (
+          frame.relay === this.sentVia.get(from) &&
+          this.plan.relays.get(frame.relay)?.includes(from)
+        ) {
+          this.acked.set(from, frame.relay);
           this.refreshIfChanged();
         }
         return;
       case "relay-direct":
-        this.forward.onChildDirect(from);
-        this.childFellBack(from);
+        // The same frame goes to the sender and the relay: act only in the tree it names.
+        if (frame.sender === this.forward.relayingFor()) this.forward.onChildDirect(from);
+        if (frame.sender === this.host.myId()) this.childFellBack(from);
         break;
       case "relay-health":
+        if (this.plan.relays.has(from)) this.accepted.add(from);
         this.noteHealth(from, frame.lim, frame.enc);
         break;
     }
@@ -223,10 +238,11 @@ export class MeetRelayTree {
       sampled = true;
     }
     if (sampled && this.budgetSince === null) this.budgetSince = now;
-    if (!sampled) this.budgetSince = null;
     this.budget = this.budget.filter(
       (sample) => now - sample.at <= MEET_RELAY_TUNING.budgetWindowMs,
     );
+    // One tick without a sample keeps the window; it starts over only once it is empty.
+    if (this.budget.length === 0) this.budgetSince = null;
   }
 
   /** The median over the last 5 s, once samples have covered the whole window. */
@@ -311,7 +327,7 @@ export class MeetRelayTree {
     this.plan = next;
     const hints = this.host.hints();
     for (const relay of new Set([...this.sentPlans.keys(), ...next.relays.keys()])) {
-      const kids: Record<string, MeetDcView> = {};
+      const kids = Object.create(null) as Record<string, MeetDcView>;
       for (const kid of next.relays.get(relay) ?? []) {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
       }
@@ -321,21 +337,27 @@ export class MeetRelayTree {
         relay,
         meetRelayFrame({ t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps }),
       );
-      if (next.relays.has(relay)) this.sentPlans.set(relay, sig);
-      else this.sentPlans.delete(relay);
+      if (next.relays.has(relay)) {
+        this.sentPlans.set(relay, sig);
+      } else {
+        this.sentPlans.delete(relay);
+        this.accepted.delete(relay);
+      }
     }
     const via = new Map<string, string>();
-    for (const [relay, kids] of next.relays) for (const kid of kids) via.set(kid, relay);
+    for (const [relay, kids] of next.relays) {
+      if (!this.accepted.has(relay)) continue;
+      for (const kid of kids) via.set(kid, relay);
+    }
     for (const kid of new Set([...this.sentVia.keys(), ...via.keys()])) {
       const relay = via.get(kid) ?? null;
       if ((this.sentVia.get(kid) ?? null) === relay) continue;
       this.host.send(kid, meetRelayFrame({ t: "relay-via", relay }));
       if (relay === null) {
         this.sentVia.delete(kid);
-        // Make before break, undone at once: the child's own hint applies again.
-        if (this.acked.delete(kid)) {
-          this.childHoldUntil.set(kid, now + MEET_RELAY_TUNING.holdMs);
-        }
+        // Make before break, undone at once: the child's own hint applies again. No hold:
+        // a clean end (camera, share, budget) may plan the child again on the next tick.
+        this.acked.delete(kid);
       } else {
         this.sentVia.set(kid, relay);
         if (this.acked.get(kid) !== relay) this.acked.delete(kid);

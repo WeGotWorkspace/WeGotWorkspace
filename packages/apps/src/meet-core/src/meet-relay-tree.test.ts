@@ -109,6 +109,7 @@ function setup(ids: string[], over: Partial<MeetRelayTreeHost> = {}) {
     limits: () => ({ maxVideoProfile: "p720", maxVideoProfileRelay: "p360", relayTree: true }),
     refreshEncodings,
     addRelaySlot: async () => null,
+    offers: () => true,
     rebind,
     mayRelay: () => true,
     fixedBudgetBps: () => 10_000_000,

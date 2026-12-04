@@ -59,10 +59,11 @@ export const browserRelayStats: MeetRelayStats = {
 };
 
 /**
- * Development builds only, for the multi-browser e2e: turns the tree on,
- * makes this browser eligible as a relay whatever its cores, pointer and user
- * agent, and injects an outgoing budget that fits two relays. Fake devices on
- * CI runners often report no `availableOutgoingBitrate`.
+ * Development builds only, for the multi-browser e2e: makes this browser
+ * eligible as a relay whatever its cores, pointer and user agent, and injects
+ * an outgoing budget that fits two relays. Fake devices on CI runners often
+ * report no `availableOutgoingBitrate`. It does not turn the tree on: only the
+ * admin switch does, so the e2e can prove the switch keeps it off.
  */
 export const MEET_RELAY_DEV_OVERRIDE_KEY = "wgw.dev.meetRelayTree";
 

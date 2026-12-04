@@ -451,7 +451,7 @@ export class MeetRtcSession {
     this.limits = videoLimitsFromJoin(joined.limits);
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
-    if (this.limits.relayTree || meetRelayDevOverride()) this.startRelayTree();
+    if (this.limits.relayTree) this.startRelayTree();
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     announceMeetJoin(input.room, joined.peers);
@@ -476,11 +476,6 @@ export class MeetRtcSession {
     this.tree?.replanSoon();
   }
 
-  /** The relay tree's state, for the e2e (development builds expose it on `window`). */
-  relayTreeState(): ReturnType<MeetRelayTree["state"]> | null {
-    return this.tree?.state() ?? null;
-  }
-
   private startRelayTree(): void {
     this.tree?.stop();
     const override = meetRelayDevOverride();
@@ -503,17 +498,23 @@ export class MeetRtcSession {
       limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
       refreshEncodings: () => this.scheduleEncodingRefresh(),
       addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
+      offers: (id) => this.mesh?.offersTo(id) ?? false,
       rebind: rebindVideoElements,
       mayRelay: browserMayRelay,
       fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
     });
     this.tree.start();
-    if (override) (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
+    // Development builds expose the running tree for the e2e.
+    if (import.meta.env.DEV)
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
     this.stopScreenWatch();
     this.tree?.stop();
+    if (import.meta.env.DEV && this.tree) {
+      (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
+    }
     this.tree = null;
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);

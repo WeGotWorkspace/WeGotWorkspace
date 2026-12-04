@@ -18,7 +18,9 @@ const SOURCE_HEIGHT_FALLBACK = 720;
 export class MeetRelayForward {
   /** The sender this tab relays for, or null. */
   private source: string | null = null;
-  private kids: Record<string, MeetDcView> = {};
+  private kids: Record<string, MeetDcView> = Object.create(null);
+  /** Bumped whenever the plan, the source or a child's hold changes; an older apply stops. */
+  private generation = 0;
   /** Last applied parameters per child, so a tick does not repeat `setParameters`. */
   private readonly applied = new Map<string, string>();
   /** Children that fell back: their slot stays empty until this time. */
@@ -45,12 +47,13 @@ export class MeetRelayForward {
     if (this.source !== null && this.source !== from) return false;
     const roster = new Set(this.host.peerIds());
     const me = this.host.myId();
-    const next: Record<string, MeetDcView> = {};
+    const next = Object.create(null) as Record<string, MeetDcView>;
     for (const [id, view] of Object.entries(kids)) {
       if (id !== from && id !== me && roster.has(id)) next[id] = view;
     }
     for (const id of Object.keys(this.kids)) if (!(id in next)) this.clear(id);
     const changed = this.source !== from;
+    this.generation += 1;
     this.source = from;
     this.kids = next;
     if (changed) this.onSourceChange();
@@ -61,6 +64,7 @@ export class MeetRelayForward {
   /** A child fell back: empty its slot at once, without waiting for a new plan. */
   onChildDirect(from: string): void {
     if (!(from in this.kids)) return;
+    this.generation += 1;
     this.fellBackUntil.set(from, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
     this.clear(from);
   }
@@ -71,6 +75,7 @@ export class MeetRelayForward {
       return;
     }
     if (remoteId in this.kids) {
+      this.generation += 1;
       delete this.kids[remoteId];
       this.applied.delete(remoteId);
     }
@@ -78,8 +83,9 @@ export class MeetRelayForward {
   }
 
   stop(): void {
+    this.generation += 1;
     for (const id of Object.keys(this.kids)) this.clear(id);
-    this.kids = {};
+    this.kids = Object.create(null);
     const had = this.source !== null;
     this.source = null;
     if (had) this.onSourceChange();
@@ -123,12 +129,14 @@ export class MeetRelayForward {
     if (this.applying || this.source === null) return;
     this.applying = true;
     try {
+      const generation = this.generation;
       const receiver = this.sourceReceiver();
       const track = receiver?.track ?? null;
       const height =
         (receiver ? await this.host.stats.frameHeight(receiver) : null) ?? SOURCE_HEIGHT_FALLBACK;
       for (const [kid, view] of Object.entries(this.kids)) {
-        await this.applyKid(kid, view, track, height);
+        if (generation !== this.generation) return;
+        await this.applyKid(kid, view, track, height, generation);
       }
     } finally {
       this.applying = false;
@@ -140,23 +148,32 @@ export class MeetRelayForward {
     view: MeetDcView,
     track: MediaStreamTrack | null,
     sourceHeight: number,
+    generation: number,
   ): Promise<void> {
     const pc = this.host.pc(kid);
     const slot = pc ? relaySlotOf(pc) : null;
     if (!pc || !slot) return;
-    const held = (this.fellBackUntil.get(kid) ?? Number.NEGATIVE_INFINITY) > this.host.clock.now();
     let relayed = true;
     try {
       relayed = await this.host.stats.pairRelayed(pc);
     } catch {
       relayed = true;
     }
+    // The plan, source or hold changed while this waited: that change already cleared the slot.
+    if (generation !== this.generation) return;
+    const held = (this.fellBackUntil.get(kid) ?? Number.NEGATIVE_INFINITY) > this.host.clock.now();
     // A child on a down or TURN link gets nothing: it falls back through its start timeout.
     if (held || !track || !linkConnected(pc) || relayed) {
       this.clear(kid);
       return;
     }
-    if (slot.sender.track !== track) await slot.sender.replaceTrack(track);
+    if (slot.sender.track !== track) {
+      await slot.sender.replaceTrack(track);
+      if (generation !== this.generation && !this.serves(kid)) {
+        this.clear(kid);
+        return;
+      }
+    }
     const limits = this.host.limits();
     const remotePeers = this.host.peerIds().length;
     const ceiling = effectiveSendProfile({
@@ -187,10 +204,16 @@ export class MeetRelayForward {
     }
   }
 
-  /** Slots forwarding a track with an active encoding; idle slots are not counted. */
+  /** The current source still sends to `kid`, and `kid` is not held direct. */
+  private serves(kid: string): boolean {
+    if (this.source === null || !(kid in this.kids)) return false;
+    return (this.fellBackUntil.get(kid) ?? Number.NEGATIVE_INFINITY) <= this.host.clock.now();
+  }
+
+  /** Planned children's slots forwarding a track with an active encoding. */
   private forwardingSenders(): RTCRtpSender[] {
     const senders: RTCRtpSender[] = [];
-    for (const id of this.host.peerIds()) {
+    for (const id of Object.keys(this.kids)) {
       const pc = this.host.pc(id);
       const sender = pc ? relaySlotOf(pc)?.sender : null;
       if (!sender?.track) continue;
