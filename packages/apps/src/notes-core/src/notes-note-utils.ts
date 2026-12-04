@@ -232,7 +232,11 @@ export function mergeBootstrapNotesPreservingOptimistic(
     const preserveArchived =
       localNewer && local.archived !== undefined && local.archived !== server.archived;
     const preserveNotebook = localNewer && !!local.notebook && local.notebook !== server.notebook;
-    const preserveBody = noteHasListableBody(local) && (!noteHasListableBody(server) || localNewer);
+    // A server row newer than ours with an empty body is a real clear (another
+    // tab or client emptied the note), not a stale list payload.
+    const serverNewer = noteDisplayTimestampMs(server) > noteDisplayTimestampMs(local);
+    const preserveBody =
+      noteHasListableBody(local) && (localNewer || (!noteHasListableBody(server) && !serverNewer));
     const localTitle = local.title?.trim();
     const serverTitle = server.title?.trim();
     const preserveTitle =
@@ -284,12 +288,8 @@ export function mapNotesWithBodyMarkdown(
   options?: { editedAt?: string; bumpDate?: boolean },
 ): { notes: Note[]; updated: Note | undefined } {
   let updated: Note | undefined;
-  // A hydrate report from a doc that has not synced yet reads as empty. It must
-  // not blank the preview of a note that has a body; the real text follows.
-  const blankHydrate = options?.bumpDate === false && !markdown.trim();
   const nextNotes = notes.map((note) => {
     if (note.id !== id) return note;
-    if (blankHydrate && noteHasListableBody(note)) return note;
     const next = applyNoteBodyMarkdown(note, markdown, options);
     if (next !== note) updated = next;
     return next;

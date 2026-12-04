@@ -130,22 +130,6 @@ describe("applyLocalBodyMarkdown Dexie pendingSync", () => {
     expect(await listPendingNoteIds(username)).toEqual([]);
   });
 
-  it("keeps the list preview when a not-yet-synced doc reports an empty hydrate", async () => {
-    await upsertNoteInCache(username, syncedNote, false);
-    const data: NotesUIData = { notes: [syncedNote], notebooks: ["Drafts"], tags: [] };
-    const { result } = renderHook(() =>
-      useNotesController({ data, listLoading: false, operations: mockOperations() }),
-    );
-
-    act(() => {
-      result.current.applyLocalBodyMarkdown(syncedNote.id, "", { bumpDate: false });
-    });
-
-    const note = result.current.notes.find((n) => n.id === syncedNote.id);
-    expect(note?.body).toEqual(["Synced body"]);
-    expect(note?.excerpt).toBe("Synced body");
-  });
-
   it("still clears the preview when the user deletes the whole body", async () => {
     await upsertNoteInCache(username, syncedNote, false);
     const data: NotesUIData = { notes: [syncedNote], notebooks: ["Drafts"], tags: [] };

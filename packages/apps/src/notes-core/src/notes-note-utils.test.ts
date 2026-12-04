@@ -370,6 +370,23 @@ describe("notes-note-utils", () => {
     expect(merged[0]?.date).toBe("2026-08-06T12:00:00.000Z");
   });
 
+  it("adopts an empty body from a newer server row, keeps it from an equal-dated one", () => {
+    const local: Note = {
+      ...sampleNote,
+      id: "n-clear",
+      body: ["Old body"],
+      date: "2026-08-10T12:00:00.000Z",
+    };
+    const cleared: Note = { ...local, body: [""], date: "2026-08-10T12:05:00.000Z" };
+    expect(
+      noteHasListableBody(mergeBootstrapNotesPreservingOptimistic([cleared], [local])[0]!),
+    ).toBe(false);
+    const sameDate: Note = { ...cleared, date: local.date };
+    expect(
+      noteHasListableBody(mergeBootstrapNotesPreservingOptimistic([sameDate], [local])[0]!),
+    ).toBe(true);
+  });
+
   it("adopts server tags and archived when timestamps are equal", () => {
     const local: Note = {
       ...sampleNote,

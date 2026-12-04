@@ -25,11 +25,14 @@ const HYDRATE_PREVIEW_DEBOUNCE_MS = 50;
 export function useNoteBodyPreviewSync(
   ydoc: Y.Doc | null | undefined,
   onBodyMarkdownChange: NoteBodyPreviewListener | undefined,
+  awaitingContent = false,
 ) {
   const listenerRef = useRef(onBodyMarkdownChange);
   listenerRef.current = onBodyMarkdownChange;
   const ydocRef = useRef(ydoc);
   if (ydoc) ydocRef.current = ydoc;
+  const awaitingContentRef = useRef(awaitingContent);
+  awaitingContentRef.current = awaitingContent;
   const getMarkdownRef = useRef<(() => string) | null>(null);
   const lastNotifiedRef = useRef<string | null>(null);
   const localTimerRef = useRef<number | undefined>(undefined);
@@ -52,6 +55,10 @@ export function useNoteBodyPreviewSync(
         return;
       }
     }
+    // While the session waits for its first content the doc reads as empty.
+    // Hold that read back (and do not record it) so it cannot blank the list
+    // preview; the release effect below notifies once the doc has settled.
+    if (awaitingContentRef.current && !markdown.trim()) return;
     // TipTap/Yjs can emit many updates for the same document; skip duplicates so
     // list setState does not loop (Maximum update depth exceeded).
     if (lastNotifiedRef.current === markdown) return;
@@ -93,6 +100,10 @@ export function useNoteBodyPreviewSync(
     },
     [notifyIfChanged],
   );
+
+  useEffect(() => {
+    if (!awaitingContent) notifyIfChanged("hydrate");
+  }, [awaitingContent, notifyIfChanged]);
 
   useEffect(() => {
     // New collab session → allow one hydrate notify for the freshly loaded doc.
