@@ -687,8 +687,6 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
   const someSelectedArchived = selectedRows.some((note) => !!archived[note.id]);
   const allSelectedAllowStructure =
     selectedRows.length > 0 && selectedRows.every((note) => noteAllowsStructureManage(note));
-  const showSelectionArchive = allSelectedAllowStructure;
-  const showSelectionDelete = allSelectedAllowStructure && view === "archive";
 
   const selectionActionButtons = useMemo(
     () => [
@@ -703,7 +701,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
           ]
         : []),
       ...selectionMarkdownAction(L.selectionDownloadMarkdown, selectedRows),
-      ...(showSelectionArchive
+      ...(allSelectedAllowStructure
         ? [
             {
               label: allSelectedArchived ? L.swipeUnarchive : L.selectionArchive,
@@ -727,7 +725,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
               onClick: () => setMoveDialog({ ids: selectedIds }),
             },
           ]),
-      ...(showSelectionDelete
+      ...(allSelectedAllowStructure && view === "archive"
         ? [
             {
               label: L.selectionDeletePermanently,
@@ -739,15 +737,15 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
         : []),
     ],
     [
+      allSelectedAllowStructure,
       allSelectedArchived,
       allSelectedStarred,
       batchArchive,
       batchStar,
       requestDeleteSelected,
       selectedIds,
-      showSelectionArchive,
       someSelectedArchived,
-      showSelectionDelete,
+      view,
       selectedRows,
       L.swipeUnstar,
       L.selectionStar,
