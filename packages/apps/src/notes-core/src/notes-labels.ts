@@ -100,8 +100,6 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   /** Confirm notebook assignment in the change-notebook dialog (draft until clicked). */
   changeNotebookConfirm: string;
   /** Detail action-bar confirm before moving the open note (Contacts address-book pattern). */
-  moveNoteTitle: string;
-  moveNoteDescription: (notebookName: string) => string;
   moveNoteConfirm: string;
   moveNotesTitle: (count: number) => string;
   moveNotesDescription: (count: number, notebookName: string) => string;
@@ -240,8 +238,6 @@ export const defaultNotesLabels: NotesUILabels = {
   swipeUnarchive: "Unarchive",
   toolbarMoveToNotebook: "Change notebook",
   changeNotebookConfirm: "Change",
-  moveNoteTitle: "Move note?",
-  moveNoteDescription: (notebookName) => `Move this note to “${notebookName}”?`,
   moveNoteConfirm: workspaceLabels.dialog.move,
   moveNotesTitle: (count) => (count === 1 ? "Move note?" : `Move ${count} notes?`),
   moveNotesDescription: (count, notebookName) =>

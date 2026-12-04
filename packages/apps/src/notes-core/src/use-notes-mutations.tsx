@@ -1,5 +1,5 @@
-import { resolveNotebookDest } from "@/notes-core/src/notes-notebook-move-confirm";
-import { useNotesMoveRequests } from "@/notes-core/src/use-notes-move-requests";
+import { resolveNotebookDest } from "./notes-notebook-move-confirm";
+import { useNotesMoveRequests } from "./use-notes-move-requests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import {
