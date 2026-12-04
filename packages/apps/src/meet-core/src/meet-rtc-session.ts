@@ -23,6 +23,13 @@ import {
   type MeetViewHints,
 } from "@/meet-core/src/meet-send-encoding";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
+import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
+import {
+  browserMayRelay,
+  browserRelayStats,
+  MEET_RELAY_DEV_BUDGET_BPS,
+  meetRelayDevOverride,
+} from "@/meet-core/src/meet-relay-stats";
 import {
   meetViewRegistry,
   type MeetViewRegistry,
@@ -80,6 +87,20 @@ export type MeetRtcSessionOptions = {
   relayTree?: MeetRelayFrameSink;
 };
 
+/**
+ * After a track swap inside a remote stream (relay tree child), re-assign the
+ * stream to every video element that shows it: script track changes fire no
+ * event the element reacts to.
+ */
+function rebindVideoElements(stream: MediaStream): void {
+  if (typeof document === "undefined") return;
+  for (const element of Array.from(document.querySelectorAll("video"))) {
+    if (element.srcObject !== stream) continue;
+    element.srcObject = stream;
+    void element.play().catch(() => {});
+  }
+}
+
 /** A frame whose own type is a relay type: dropped when invalid, never passed to chat. */
 function isRelayFrameType(data: string): boolean {
   try {
@@ -100,6 +121,9 @@ export class MeetRtcSession {
   private encodingRunning = false;
 
   private encodingDirty = false;
+
+  /** Relay tree (#2562): only while the admin switch or the development override is on. */
+  private tree: MeetRelayTree | null = null;
 
   private screenWatch: { timer: ReturnType<typeof setInterval>; trackId: string } | null = null;
 
@@ -153,6 +177,7 @@ export class MeetRtcSession {
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
         this.viewRegistry.peerLeft(remoteId);
+        this.tree?.peerLeft(remoteId);
         this.options.onPeerRemoved?.(remoteId, name, reason);
       },
       onConnectionFailed: this.options.onConnectionFailed,
@@ -167,9 +192,11 @@ export class MeetRtcSession {
       onMeetDataOpen: (remoteId) => {
         this.viewRegistry.channelOpened(remoteId);
         this.sendMediaStateTo(remoteId);
+        this.tree?.channelOpened(remoteId);
       },
       onLinkChange: () => {
         if (this.iceSettled()) this.scheduleEncodingRefresh();
+        this.tree?.replanSoon();
         this.options.onLinkChange?.();
       },
     });
@@ -216,7 +243,7 @@ export class MeetRtcSession {
   private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
     if (data.includes('"relay-')) {
       const relay = parseMeetRelayFrame(data, { selfId: this.getMyId() ?? undefined });
-      if (relay) this.options.relayTree?.handleFrame(remoteId, relay, pc);
+      if (relay) (this.options.relayTree ?? this.tree)?.handleFrame(remoteId, relay, pc);
       if (relay || isRelayFrameType(data)) return;
     }
     const view = parseMeetDcView(data);
@@ -234,6 +261,7 @@ export class MeetRtcSession {
    */
   private acceptViewHint(remoteId: string, pc: RTCPeerConnection, view: MeetDcView): void {
     this.viewHints.set(remoteId, { pc, view });
+    this.tree?.replanSoon();
     if (this.hintTimers.has(remoteId)) return;
     const last = this.hintApplyAt.get(remoteId) ?? Number.NEGATIVE_INFINITY;
     const wait = last + VIEW_HINT_TUNING.minIntervalMs - Date.now();
@@ -299,6 +327,7 @@ export class MeetRtcSession {
             this.encoding,
             this.options.cameraWanted?.() ?? false,
             this.viewHints,
+            this.tree?.sendTree() ?? null,
           );
         } catch {
           // A sender that is not ready yet is applied again on the next connect.
@@ -315,6 +344,7 @@ export class MeetRtcSession {
     this.disableLocalCameraIfRequired();
     this.syncScreenWatch();
     this.scheduleEncodingRefresh();
+    this.tree?.replanSoon();
   }
 
   /**
@@ -426,6 +456,7 @@ export class MeetRtcSession {
     this.limits = videoLimitsFromJoin(joined.limits);
     this.disableLocalCameraIfRequired();
     this.options.onVideoLimits?.(this.limits);
+    if (this.limits.relayTree || meetRelayDevOverride()) this.startRelayTree();
     this.scheduleEncodingRefresh();
     this.viewRegistry.callChanged();
     announceMeetJoin(input.room, joined.peers);
@@ -447,10 +478,48 @@ export class MeetRtcSession {
   async replaceVideoTrack(track: MediaStreamTrack): Promise<void> {
     await this.mesh?.replaceVideoTrack(track);
     this.scheduleEncodingRefresh();
+    this.tree?.replanSoon();
+  }
+
+  /** The relay tree's state, for the e2e (development builds expose it on `window`). */
+  relayTreeState(): ReturnType<MeetRelayTree["state"]> | null {
+    return this.tree?.state() ?? null;
+  }
+
+  private startRelayTree(): void {
+    this.tree?.stop();
+    const override = meetRelayDevOverride();
+    this.tree = new MeetRelayTree({
+      clock: {
+        now: () => Date.now(),
+        setInterval: (fn, ms) => setInterval(fn, ms),
+        clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+      },
+      stats: browserRelayStats,
+      myId: () => this.getMyId(),
+      peerIds: () => this.getPeerIds().filter((id) => id !== this.getMyId()),
+      pc: (id) => this.getPeerConnection(id),
+      remoteStream: (id) => this.getRemoteStream(id),
+      send: (id, frame) => this.mesh?.sendJsonTo(id, frame),
+      hints: () => this.viewHints,
+      cameraOn: () => (this.options.cameraWanted?.() ?? false) && !this.isCameraSendingDisabled(),
+      sharing: () => Boolean(this.encoding.screenTrackId),
+      lowData: () => this.encoding.lowData,
+      limits: () => this.limits ?? DEFAULT_VIDEO_LIMITS,
+      refreshEncodings: () => this.scheduleEncodingRefresh(),
+      addRelaySlot: (id) => this.mesh?.addRelaySlot(id) ?? Promise.resolve(null),
+      rebind: rebindVideoElements,
+      mayRelay: browserMayRelay,
+      fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+    });
+    this.tree.start();
+    if (override) (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = this.tree;
   }
 
   async leave(opts?: { sendBye?: boolean }): Promise<void> {
     this.stopScreenWatch();
+    this.tree?.stop();
+    this.tree = null;
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);
     for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {

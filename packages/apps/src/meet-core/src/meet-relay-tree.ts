@@ -1,0 +1,374 @@
+import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
+import { meetRelayFrame, type MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
+import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
+import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
+import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
+import {
+  EMPTY_RELAY_PLAN,
+  MEET_RELAY_TUNING,
+  planRelayTree,
+  relayHealthBad,
+  type RelayHealth,
+  type RelayPlan,
+  type RelayViewer,
+} from "@/meet-core/src/meet-relay-plan";
+import { MeetRelaySlots } from "@/meet-core/src/meet-relay-slots";
+import type { MeetSendTree } from "@/meet-core/src/meet-send-encoding";
+import { hintEncodingForView, hintPeerCount } from "@/meet-core/src/meet-video-hints";
+import { effectiveSendProfile } from "@/meet-core/src/meet-video-sender";
+
+export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
+
+/** The child role checks for stalls this often. */
+const CHILD_TICK_MS = 200;
+
+type Cap = { ok: boolean; pc: RTCPeerConnection };
+
+/**
+ * Relay tree runtime (#2562): one object per call, created only when the
+ * admin switch (or the development override) is on. It runs three roles at
+ * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
+ * and child (`MeetRelayChild`). Audio is never touched.
+ */
+export class MeetRelayTree {
+  readonly slots: MeetRelaySlots;
+  readonly forward: MeetRelayForward;
+  readonly child: MeetRelayChild;
+
+  private readonly caps = new Map<string, Cap>();
+  /** The `relay-cap` value last sent per remote, and on which connection. */
+  private readonly sentCaps = new Map<string, Cap>();
+  private readonly health = new Map<string, RelayHealth>();
+  private readonly relayHoldUntil = new Map<string, number>();
+  private readonly childHoldUntil = new Map<string, number>();
+  private plan: RelayPlan = EMPTY_RELAY_PLAN;
+  private readonly sentPlans = new Map<string, string>();
+  private readonly sentVia = new Map<string, string>();
+  /** Children that confirmed relayed frames: their direct link is paused. */
+  private readonly acked = new Map<string, string>();
+  private budget: { at: number; bps: number }[] = [];
+  private budgetSince: number | null = null;
+  private timers: unknown[] = [];
+  private planning = false;
+  /** The send overrides last handed to the encoder, so an unchanged plan applies nothing. */
+  private sentTreeSig = "";
+  private planAgain = false;
+
+  constructor(private readonly host: MeetRelayTreeHost) {
+    this.slots = new MeetRelaySlots({
+      pc: (id) => host.pc(id),
+      addRelaySlot: (id) => host.addRelaySlot(id),
+      send: (id, frame) => host.send(id, frame),
+    });
+    this.forward = new MeetRelayForward(host, () => this.syncCaps());
+    this.child = new MeetRelayChild(host);
+  }
+
+  start(): void {
+    if (this.timers.length > 0) return;
+    const { clock } = this.host;
+    this.timers.push(
+      clock.setInterval(() => void this.tick(), MEET_RELAY_TUNING.replanIntervalMs),
+      clock.setInterval(() => void this.child.tick(), CHILD_TICK_MS),
+    );
+    this.syncCaps();
+  }
+
+  stop(): void {
+    for (const timer of this.timers) this.host.clock.clearInterval(timer);
+    this.timers = [];
+    this.plan = EMPTY_RELAY_PLAN;
+    this.acked.clear();
+    this.sentTreeSig = "";
+    this.forward.stop();
+    this.child.stop();
+  }
+
+  /** The per-link overrides `applyMeetSendEncodings` applies for this tab as a sender. */
+  sendTree(): MeetSendTree {
+    const uplift = new Map<string, number>();
+    for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
+    return { paused: new Set(this.acked.keys()), uplift };
+  }
+
+  /** For tests and the e2e. */
+  state(): {
+    relays: Record<string, string[]>;
+    acked: Record<string, string>;
+    relayingFor: string | null;
+    served: Record<string, { relay: string; swapped: boolean }>;
+  } {
+    return {
+      relays: Object.fromEntries(this.plan.relays),
+      acked: Object.fromEntries(this.acked),
+      relayingFor: this.forward.relayingFor(),
+      served: this.child.served(),
+    };
+  }
+
+  /** The Meet data channel to `remoteId` opened (also after a reconnect). */
+  channelOpened(remoteId: string): void {
+    this.sentCaps.delete(remoteId);
+    this.syncCaps();
+  }
+
+  peerLeft(remoteId: string): void {
+    this.caps.delete(remoteId);
+    this.sentCaps.delete(remoteId);
+    this.health.delete(remoteId);
+    this.acked.delete(remoteId);
+    this.sentPlans.delete(remoteId);
+    this.sentVia.delete(remoteId);
+    for (const [kid, relay] of [...this.acked]) if (relay === remoteId) this.acked.delete(kid);
+    this.forward.peerLeft(remoteId);
+    this.child.peerLeft(remoteId);
+    this.refreshIfChanged();
+    this.replanSoon();
+  }
+
+  handleFrame(from: string, frame: MeetRelayFrame, pc: RTCPeerConnection): void {
+    switch (frame.t) {
+      case "relay-cap":
+        this.caps.set(from, { ok: frame.ok, pc });
+        this.slots.capReceived(from, pc);
+        break;
+      case "relay-slot":
+        this.slots.slotNamed(from, frame.mid, pc);
+        return;
+      case "relay-plan":
+        this.forward.onPlan(from, frame.kids);
+        return;
+      case "relay-via":
+        this.child.onVia(from, frame.relay);
+        return;
+      case "relay-ok":
+        if (this.plan.relays.has(this.sentVia.get(from) ?? "")) {
+          this.acked.set(from, this.sentVia.get(from) as string);
+          this.refreshIfChanged();
+        }
+        return;
+      case "relay-direct":
+        this.forward.onChildDirect(from);
+        this.childFellBack(from);
+        break;
+      case "relay-health":
+        this.noteHealth(from, frame.lim, frame.enc);
+        break;
+    }
+    this.replanSoon();
+  }
+
+  /** Re-plan now (a view, a pair turning relayed, the camera or share changing). */
+  replanSoon(): void {
+    void this.replan();
+  }
+
+  private async tick(): Promise<void> {
+    this.syncCaps();
+    for (const id of this.host.peerIds()) this.slots.sync(id);
+    await this.sampleBudget();
+    await this.replan();
+    await this.forward.tick();
+  }
+
+  /** `relay-cap` to every remote whose value or connection changed. */
+  private syncCaps(): void {
+    const relayingFor = this.forward.relayingFor();
+    const mayRelay = this.host.mayRelay() && !this.host.lowData() && !this.host.sharing();
+    for (const id of this.host.peerIds()) {
+      const pc = this.host.pc(id);
+      if (!pc) continue;
+      const ok = mayRelay && (relayingFor === null || relayingFor === id);
+      const sent = this.sentCaps.get(id);
+      if (sent && sent.pc === pc && sent.ok === ok) continue;
+      this.host.send(id, meetRelayFrame({ t: "relay-cap", ok }));
+      this.sentCaps.set(id, { ok, pc });
+      this.slots.capSent(id);
+    }
+  }
+
+  private childFellBack(kid: string): void {
+    if (!this.sentVia.has(kid)) return;
+    this.acked.delete(kid);
+    this.childHoldUntil.set(kid, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
+    this.refreshIfChanged();
+  }
+
+  private noteHealth(relay: string, lim: RelayHealth["lim"], enc: number): void {
+    const planned = this.plan.relays.get(relay)?.length ?? 0;
+    const bad = relayHealthBad({ lim, enc }, planned);
+    const before = this.health.get(relay)?.badSince ?? null;
+    this.health.set(relay, {
+      lim,
+      enc,
+      badSince: bad ? (before ?? this.host.clock.now()) : null,
+    });
+  }
+
+  private async sampleBudget(): Promise<void> {
+    if (this.host.fixedBudgetBps() !== null) return;
+    const now = this.host.clock.now();
+    let sampled = false;
+    for (const id of this.host.peerIds()) {
+      const pc = this.host.pc(id);
+      if (!linkConnected(pc)) continue;
+      let bps: number | null = null;
+      try {
+        bps = await this.host.stats.outgoingBitrate(pc as RTCPeerConnection);
+      } catch {
+        bps = null;
+      }
+      if (bps === null) continue;
+      this.budget.push({ at: now, bps });
+      sampled = true;
+    }
+    if (sampled && this.budgetSince === null) this.budgetSince = now;
+    if (!sampled) this.budgetSince = null;
+    this.budget = this.budget.filter(
+      (sample) => now - sample.at <= MEET_RELAY_TUNING.budgetWindowMs,
+    );
+  }
+
+  /** The median over the last 5 s, once samples have covered the whole window. */
+  private budgetBps(): number | null {
+    const fixed = this.host.fixedBudgetBps();
+    if (fixed !== null) return fixed;
+    const now = this.host.clock.now();
+    if (this.budgetSince === null || now - this.budgetSince < MEET_RELAY_TUNING.budgetWindowMs) {
+      return null;
+    }
+    const values = this.budget.map((sample) => sample.bps).sort((a, b) => a - b);
+    if (values.length === 0) return null;
+    const mid = Math.floor(values.length / 2);
+    return values.length % 2
+      ? (values[mid] as number)
+      : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
+  }
+
+  private async viewers(): Promise<RelayViewer[]> {
+    const hints = this.host.hints();
+    const limits = this.host.limits();
+    const remotePeers = this.host.peerIds().length;
+    const lowData = this.host.lowData();
+    const viewers: RelayViewer[] = [];
+    for (const id of this.host.peerIds()) {
+      const pc = this.host.pc(id);
+      const stored = hints.get(id);
+      if (!pc || !stored || stored.pc !== pc) continue;
+      let relayed = true;
+      try {
+        relayed = await this.host.stats.pairRelayed(pc);
+      } catch {
+        relayed = true;
+      }
+      const cap = this.caps.get(id);
+      viewers.push({
+        id,
+        view: stored.view,
+        cap: cap && cap.pc === pc ? cap.ok : null,
+        link: { connected: linkConnected(pc), relayed },
+        directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
+      });
+    }
+    return viewers;
+  }
+
+  private async replan(): Promise<void> {
+    if (this.planning) {
+      this.planAgain = true;
+      return;
+    }
+    this.planning = true;
+    try {
+      do {
+        this.planAgain = false;
+        const viewers = await this.viewers();
+        const next = planRelayTree({
+          now: this.host.clock.now(),
+          cameraOn: this.host.cameraOn(),
+          sharing: this.host.sharing(),
+          viewers,
+          budgetBps: this.budgetBps(),
+          health: this.health,
+          relayHoldUntil: this.relayHoldUntil,
+          childHoldUntil: this.childHoldUntil,
+          previous: this.plan,
+        });
+        this.adopt(next);
+      } while (this.planAgain);
+    } finally {
+      this.planning = false;
+    }
+  }
+
+  /** Send only what changed: plans to relays, `relay-via` to children. */
+  private adopt(next: RelayPlan): void {
+    const now = this.host.clock.now();
+    for (const dropped of next.drops) {
+      this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
+      this.health.delete(dropped);
+    }
+    this.plan = next;
+    const hints = this.host.hints();
+    for (const relay of new Set([...this.sentPlans.keys(), ...next.relays.keys()])) {
+      const kids: Record<string, MeetDcView> = {};
+      for (const kid of next.relays.get(relay) ?? []) {
+        kids[kid] = hints.get(kid)?.view ?? { on: false };
+      }
+      const sig = JSON.stringify(kids);
+      if (this.sentPlans.get(relay) === sig) continue;
+      this.host.send(
+        relay,
+        meetRelayFrame({ t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps }),
+      );
+      if (next.relays.has(relay)) this.sentPlans.set(relay, sig);
+      else this.sentPlans.delete(relay);
+    }
+    const via = new Map<string, string>();
+    for (const [relay, kids] of next.relays) for (const kid of kids) via.set(kid, relay);
+    for (const kid of new Set([...this.sentVia.keys(), ...via.keys()])) {
+      const relay = via.get(kid) ?? null;
+      if ((this.sentVia.get(kid) ?? null) === relay) continue;
+      this.host.send(kid, meetRelayFrame({ t: "relay-via", relay }));
+      if (relay === null) {
+        this.sentVia.delete(kid);
+        // Make before break, undone at once: the child's own hint applies again.
+        if (this.acked.delete(kid)) {
+          this.childHoldUntil.set(kid, now + MEET_RELAY_TUNING.holdMs);
+        }
+      } else {
+        this.sentVia.set(kid, relay);
+        if (this.acked.get(kid) !== relay) this.acked.delete(kid);
+      }
+    }
+    this.refreshIfChanged();
+  }
+
+  private refreshIfChanged(): void {
+    const tree = this.sendTree();
+    const sig = JSON.stringify([[...tree.uplift.keys()].sort(), [...tree.paused].sort()]);
+    if (sig === this.sentTreeSig) return;
+    this.sentTreeSig = sig;
+    this.host.refreshEncodings();
+  }
+}
+
+/** What a viewer's direct link sends today: its hint within today's ceiling. */
+function directBps(
+  view: MeetDcView,
+  call: {
+    remotePeers: number;
+    limits: ReturnType<MeetRelayTreeHost["limits"]>;
+    relayed: boolean;
+    lowData: boolean;
+  },
+): number {
+  const profile = effectiveSendProfile({
+    remotePeers: hintPeerCount(view, call.remotePeers),
+    limits: call.limits,
+    relayed: call.relayed,
+    lowData: call.lowData,
+  });
+  const encoding = hintEncodingForView(view, profile);
+  return encoding === "paused" ? 0 : encoding.maxBitrate;
+}

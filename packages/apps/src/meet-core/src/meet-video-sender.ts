@@ -133,6 +133,8 @@ export type SenderApply = {
   cameraBlocked?: boolean;
   /** This link's last valid view hint (#2463). Absent or null: today's parameters. */
   view?: MeetDcView | null;
+  /** Relay link (#2562): the camera's `maxBitrate`; the rung still follows the ceiling. */
+  upliftBps?: number;
 };
 
 export { selectedPairIsRelay } from "@/lib/rtc/stats";
@@ -171,7 +173,7 @@ function applyCameraEncoding(
   if (apply.view) {
     const hinted = hintEncodingForView(apply.view, apply.profile);
     if (hinted === "paused") return false;
-    encoding.maxBitrate = hinted.maxBitrate;
+    encoding.maxBitrate = apply.upliftBps ?? hinted.maxBitrate;
     encoding.maxFramerate = hinted.maxFramerate;
     encoding.scaleResolutionDownBy = downscale(screenCaptureHeight(track), hinted.height);
     return true;
