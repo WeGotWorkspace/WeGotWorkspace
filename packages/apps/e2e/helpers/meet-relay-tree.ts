@@ -134,22 +134,27 @@ export async function tilePlays(
   return matches(after.source) && after.frames > before.frames;
 }
 
-/** Pin `name`'s tile, as a mouse user does: the pin shows once the pointer is over the tile. */
+/**
+ * Pin `name`'s tile. The pin shows once the pointer is over the tile; with ten
+ * tiles the grid keeps reflowing while cameras turn off, so a click by position
+ * can land on a neighbour's pin. Hover, then click that exact button.
+ */
 export async function pinTile(page: Page, name: string): Promise<void> {
-  const pin = page.getByRole("button", { name: `Pin ${name}` }).first();
-  const tile = pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]");
-  await tile.waitFor({ state: "visible", timeout: 60_000 });
-  // With ten tiles the grid keeps reflowing while cameras turn off, so the tile
-  // is never "stable": scroll it in and hover without that check.
-  await tile.evaluate((node) => node.scrollIntoView({ block: "center" }));
-  await tile.hover({ force: true });
-  const box = await pin.boundingBox();
-  if (!box) throw new Error(`no pin button for ${name}`);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page
-    .getByRole("button", { name: `Unpin ${name}` })
-    .first()
-    .waitFor({ timeout: 15_000 });
+  const unpin = page.getByRole("button", { name: `Unpin ${name}` }).first();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const pin = page.getByRole("button", { name: `Pin ${name}` }).first();
+    const tile = pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]");
+    await tile.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await tile.hover({ force: true });
+    await pin.evaluate((button) => (button as HTMLButtonElement).click());
+    try {
+      await unpin.waitFor({ state: "attached", timeout: 5_000 });
+      return;
+    } catch {
+      // The tile moved before the click; try again.
+    }
+  }
+  throw new Error(`could not pin ${name}`);
 }
 
 /** Turn this tab's camera off in the call. */

@@ -143,7 +143,15 @@ async function measure(
     for (const viewer of viewers) await cameraOff(viewer.page);
     // Pin first: with ten people the speaker's tile can start out of view, and
     // a tile out of view gets no video.
-    for (const viewer of viewers) await pinTile(viewer.page, SPEAKER);
+    for (const [index, viewer] of viewers.entries()) {
+      await pinTile(viewer.page, SPEAKER).catch(async (error: unknown) => {
+        fs.mkdirSync(OUT, { recursive: true });
+        await viewer.page
+          .screenshot({ path: path.join(OUT, `pin-fail-${people}-${tree}-${index}.png`) })
+          .catch(() => {});
+        throw error;
+      });
+    }
     for (const viewer of viewers) {
       await expect
         .poll(() => tilePlays(viewer.page, SPEAKER, "any"), {
