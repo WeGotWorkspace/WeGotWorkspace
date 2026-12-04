@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect, resetApiBudgetAfterSetup, test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
@@ -46,7 +47,11 @@ import {
  * "On" uses the development override, so the app must be a development build
  * (`vite dev`). Optional: `WGW_MEET_MEASURE_PEOPLE` (default `6,10`),
  * `WGW_MEET_MEASURE_SETTLE_S` (default 20), `WGW_MEET_MEASURE_WINDOW_S`
- * (default 20), and `WGW_MEET_MEASURE_OUT` for the JSON report (default
+ * (default 20), `WGW_MEET_MEASURE_TREES` (default `off,on`),
+ * `WGW_MEET_MEASURE_MAX_LOAD` (wait before each call until this machine's
+ * 1-minute load average is below it; ten browsers on one machine overload it,
+ * and a call that starts right after another measures the leftover load), and
+ * `WGW_MEET_MEASURE_OUT` for the JSON report (default
  * `test-results/meet-relay-tree`).
  */
 
@@ -54,6 +59,8 @@ const MEASURE = process.env.WGW_MEET_MEASURE === "1";
 const PEOPLE = (process.env.WGW_MEET_MEASURE_PEOPLE ?? "6,10").split(",").map(Number);
 const SETTLE_MS = Number(process.env.WGW_MEET_MEASURE_SETTLE_S ?? 20) * 1000;
 const WINDOW_MS = Number(process.env.WGW_MEET_MEASURE_WINDOW_S ?? 20) * 1000;
+const TREES = (process.env.WGW_MEET_MEASURE_TREES ?? "off,on").split(",") as ("off" | "on")[];
+const MAX_LOAD = Number(process.env.WGW_MEET_MEASURE_MAX_LOAD ?? 0);
 const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-relay-tree");
 const SPEAKER = "Hint 1";
 const VIEWPORT = { width: 1440, height: 900 };
@@ -265,10 +272,13 @@ async function measure(
 }
 
 test("relay tree off vs on, 6 and 10 people", async ({ browser }) => {
-  test.setTimeout(PEOPLE.length * 2 * 360_000);
+  test.setTimeout(PEOPLE.length * TREES.length * 600_000);
   const rows: Row[] = [];
   for (const people of PEOPLE) {
-    for (const tree of ["off", "on"] as const) {
+    for (const tree of TREES) {
+      while (MAX_LOAD > 0 && (os.loadavg()[0] ?? 0) >= MAX_LOAD) {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      }
       const row = await measure(browser, people, tree);
       rows.push(row);
       console.log(JSON.stringify(row));
