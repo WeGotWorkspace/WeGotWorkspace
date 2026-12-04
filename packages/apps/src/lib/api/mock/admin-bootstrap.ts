@@ -82,7 +82,6 @@ const DEFAULT_DATA: AdminUIData = {
     maxVideoProfileRelay: "p360",
     debugLogging: false,
     forceRelay: false,
-    relayTree: false,
   },
   apps: {
     calendars: true,

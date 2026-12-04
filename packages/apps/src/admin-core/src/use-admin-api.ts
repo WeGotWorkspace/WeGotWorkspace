@@ -29,7 +29,6 @@ export function useAdminAPI(source?: AdminApiSource) {
         maxVideoProfileRelay: "p360",
         debugLogging: false,
         forceRelay: false,
-        relayTree: false,
       },
       apps: {
         calendars: true,
