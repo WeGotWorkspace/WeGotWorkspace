@@ -34,8 +34,9 @@ export async function setRoomCap(value: string): Promise<void> {
 }
 
 /**
- * Before the page opens: turn the development override (eligibility and budget, not the tree) on or off, and record
- * every relay frame this tab sends on a data channel.
+ * Before the page opens: turn the development override (eligibility and
+ * budget, not the tree) on or off, and record every relay frame this tab
+ * sends on a data channel.
  */
 export function relayTreeInit(override: boolean) {
   return async (context: BrowserContext): Promise<void> => {
