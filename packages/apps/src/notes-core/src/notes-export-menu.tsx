@@ -1,10 +1,8 @@
-import { SquareArrowOutUpRight } from "lucide-react";
+import { FileCode, Printer, SquareArrowOutUpRight } from "lucide-react";
 import { IconButton } from "@/button/src/button";
-import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
-import { docsLabels } from "@/docs-core/src/docs-labels";
-import { menuItemEntries } from "@/docs-core/src/docs-header-actions";
-import { docsShareMenuItems } from "@/docs-core/src/docs-share-menu-action";
+import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { useAppToast } from "@/hooks/use-app-toast";
+import { defaultNotesLabels } from "@/notes-core/src/notes-labels";
 import { downloadNoteAsMarkdown } from "@/notes-core/src/notes-markdown-export";
 import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import type { Editor } from "@tiptap/core";
@@ -13,8 +11,8 @@ import type { Editor } from "@tiptap/core";
 const NOTE_PRINT_PAGE_MARGIN = "0.75in";
 
 /**
- * Print and Markdown download for the open note: the Docs Share menu without Invite,
- * because Notes shares per notebook. Word stays out: a note is plain Markdown.
+ * Print and Markdown download for the open note. No Invite (Notes shares per notebook)
+ * and no Word: a note is plain Markdown.
  */
 export function NotesExportMenu({
   editor,
@@ -34,21 +32,30 @@ export function NotesExportMenu({
     try {
       downloadNoteAsMarkdown(editor, title, tags);
     } catch {
-      toast.showError(docsLabels.downloadFailed);
+      toast.showError(defaultNotesLabels.toolbarDownloadFailed);
     }
   };
-  const items = docsShareMenuItems({
-    labels: docsLabels,
-    download: { busy: false, downloadMarkdown, downloadWord: () => {} },
-    onPrint: () => printTextEditorSheet(editor, { title, pageMargin: NOTE_PRINT_PAGE_MARGIN }),
-    contentUnavailable: !editor,
-  }).filter((item) => item.type === "separator" || item.id !== "download-word");
+  const items: DropdownMenuEntry[] = [
+    {
+      id: "download-markdown",
+      label: defaultNotesLabels.selectionDownloadMarkdown,
+      icon: <FileCode className="size-4" />,
+      onClick: downloadMarkdown,
+    },
+    { type: "separator", id: "group-1" },
+    {
+      id: "print",
+      label: defaultNotesLabels.toolbarPrint,
+      icon: <Printer className="size-4" />,
+      onClick: () => printTextEditorSheet(editor, { title, pageMargin: NOTE_PRINT_PAGE_MARGIN }),
+    },
+  ];
   return (
     <DropdownMenu
       align="end"
       sideOffset={10}
       disabled={!editor}
-      items={menuItemEntries(items)}
+      items={items}
       contentClassName="min-w-[11rem] p-1.5"
       trigger={
         <IconButton

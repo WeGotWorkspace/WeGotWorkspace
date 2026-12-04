@@ -108,6 +108,10 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   toolbarStar: string;
   /** Detail action bar: the menu with Print and the Markdown download. */
   toolbarExport: string;
+  /** Export menu: print the open note. */
+  toolbarPrint: string;
+  /** Export menu: toast when the Markdown download fails. */
+  toolbarDownloadFailed: string;
   toolbarArchive: string;
   toolbarUnarchive: string;
   dialogEmptyArchiveTitle: string;
@@ -248,6 +252,8 @@ export const defaultNotesLabels: NotesUILabels = {
   moveNoteConfirm: workspaceLabels.dialog.move,
   toolbarStar: "Star",
   toolbarExport: "Export",
+  toolbarPrint: "Print",
+  toolbarDownloadFailed: "Could not download this note.",
   toolbarArchive: "Archive",
   toolbarUnarchive: "Unarchive",
   dialogEmptyArchiveTitle: "Empty archive?",
