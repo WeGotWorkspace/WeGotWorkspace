@@ -495,7 +495,7 @@ describe("notification inbox on push", () => {
     expect(listCalls()).toBe(2);
   });
 
-  it("a failed read ack is retried on its own backoff while push is connected, with no tick behind it (#2582)", async () => {
+  it("a failed read ack is retried until the server confirms it while push is connected, with no inbox poll behind it (#2582)", async () => {
     hub.state.leading = false;
     vi.mocked(listNotifications).mockResolvedValue({ list: [row], unreadCount: 1 });
     vi.mocked(ackNotifications).mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
@@ -504,9 +504,17 @@ describe("notification inbox on push", () => {
     await act(async () => {
       await probe.inbox?.onMarkAllRead();
     });
-    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
-    // First try plus the three backoff retries; no further beat.
+    await advance(2_000 + 10_000 + 30_000);
+    // First try plus the three backoff retries.
     expect(vi.mocked(ackNotifications).mock.calls.length).toBe(4);
+
+    vi.mocked(ackNotifications).mockReset().mockResolvedValue(undefined);
+    await advance(30_000);
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(1);
+    expect(vi.mocked(ackNotifications).mock.lastCall).toEqual([["n1"]]);
+
+    await advance(NOTIFICATIONS_INBOX_POLL_MS * 20);
+    expect(vi.mocked(ackNotifications).mock.calls.length).toBe(1);
     expect(listCalls()).toBe(1);
   });
 

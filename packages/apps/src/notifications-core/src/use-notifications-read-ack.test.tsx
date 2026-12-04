@@ -140,7 +140,7 @@ describe("useNotificationsReadAck", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("after the backoff runs out, the next inbox refresh retries", async () => {
+  it("after the backoff runs out, the last delay repeats until the server confirms", async () => {
     send.mockRejectedValue(new TypeError("Failed to fetch"));
     const result = mount();
 
@@ -152,18 +152,23 @@ describe("useNotificationsReadAck", () => {
     }
     const tries = send.mock.calls.length;
     expect(tries).toBe(READ_ACK_RETRY_MS.length + 1);
+
+    const last = READ_ACK_RETRY_MS[READ_ACK_RETRY_MS.length - 1];
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600_000);
+      await vi.advanceTimersByTimeAsync(last);
     });
-    expect(send).toHaveBeenCalledTimes(tries);
+    expect(send).toHaveBeenCalledTimes(tries + 1);
 
     send.mockResolvedValue(undefined);
     await act(async () => {
-      result.current.retryUnconfirmed();
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(last);
     });
+    expect(send).toHaveBeenCalledTimes(tries + 2);
 
-    expect(send).toHaveBeenCalledTimes(tries + 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000);
+    });
+    expect(send).toHaveBeenCalledTimes(tries + 2);
   });
 
   it("drops rows the server refuses for good instead of retrying them", async () => {

@@ -236,6 +236,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
    */
   const fetchForPush = useCallback(async (): Promise<NotificationInboxList | null> => {
     if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) return null;
+    readAck.retryUnconfirmed();
     const seq = ++fetchSeqRef.current;
     try {
       const payload = await listNotifications({ unread: true });
@@ -244,7 +245,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     } catch {
       return null;
     }
-  }, [show]);
+  }, [show, readAck]);
 
   /** Rows the stream tab fetched on push: newer than any GET still in flight here. */
   const applyShared = useCallback(
@@ -258,7 +259,6 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   );
 
   const pushConnected = useNotificationsInboxPush({ signedIn, fetchForPush, apply: applyShared });
-  const pollMs = NOTIFICATIONS_INBOX_POLL_MS;
 
   const refreshFromCheckNow = useCallback(() => {
     for (const timer of hintRetryTimersRef.current) {
@@ -276,8 +276,8 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   useEffect(() => {
     // The backup poll: armed only while push is down. While push is connected
     // the `Notification` state is the doorbell for the inbox, so no timer runs
-    // (#2582). A read ack that failed retries on its own backoff and on the
-    // next inbox refresh, so it needs no beat either.
+    // (#2582). A read ack that failed keeps retrying on its own timer until the
+    // server confirms it, so it needs no beat either.
     if (pushConnected) return;
     const tick = () => {
       // Offline the poll cannot arrive; the reachability probe brings the tab
@@ -288,9 +288,9 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     // Tabs share the moment push goes down: spread the first poll over one interval (#2284).
     let timer: number | undefined;
     const begin = () => {
-      timer = window.setInterval(tick, pollMs);
+      timer = window.setInterval(tick, NOTIFICATIONS_INBOX_POLL_MS);
     };
-    const wait = randomSpreadMs(pollMs);
+    const wait = randomSpreadMs(NOTIFICATIONS_INBOX_POLL_MS);
     const start =
       wait > 0
         ? window.setTimeout(() => {
@@ -303,7 +303,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
       if (start !== undefined) window.clearTimeout(start);
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [refresh, pollMs, pushConnected]);
+  }, [refresh, pushConnected]);
 
   useEffect(() => {
     void refresh();
