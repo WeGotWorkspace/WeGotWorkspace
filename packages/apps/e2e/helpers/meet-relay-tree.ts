@@ -65,6 +65,26 @@ export function relayTreeInit(override: boolean) {
   };
 }
 
+/** Same key as `MEET_RELAY_HYBRID_DEV_KEY` in `meet-relay-hybrid.ts`. */
+const HYBRID_OFF_KEY = "wgw.dev.meetRelayHybrid";
+
+/**
+ * Before the page opens: with `off`, a development build keeps the relay
+ * tree on but re-encodes for every child (#2566), so the measurement can
+ * compare both.
+ */
+export function hybridInit(off: boolean) {
+  return async (context: BrowserContext): Promise<void> => {
+    await context.addInitScript(
+      ({ key, isOff }) => {
+        if (isOff) localStorage.setItem(key, "0");
+        else localStorage.removeItem(key);
+      },
+      { key: HYBRID_OFF_KEY, isOff: off },
+    );
+  };
+}
+
 /** The tree's state on this tab, or null when no tree runs (switch off). */
 export async function treeState(page: Page): Promise<RelayTreeState | null> {
   return page.evaluate(
@@ -163,6 +183,16 @@ export async function pinTile(page: Page, name: string): Promise<void> {
     }
   }
   throw new Error(`could not pin ${name}`);
+}
+
+/** Unpin `name`'s tile, so it shrinks back into the grid. */
+export async function unpinTile(page: Page, name: string): Promise<void> {
+  const unpin = page.getByRole("button", { name: `Unpin ${name}` }).first();
+  await unpin.evaluate((button) => (button as HTMLButtonElement).click());
+  await page
+    .getByRole("button", { name: `Pin ${name}` })
+    .first()
+    .waitFor({ state: "attached" });
 }
 
 /** Close the call's chat panel, so the stage has room for every tile. */

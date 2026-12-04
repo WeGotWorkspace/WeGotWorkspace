@@ -25,6 +25,7 @@ import {
   tilePlays,
   transformsAttached,
   treeState,
+  unpinTile,
   videoLinkBetween,
   videoLinks,
   type RelayTreeState,
@@ -233,16 +234,6 @@ test("with the switch off there is no relay slot and no relay frame", async ({ b
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }
 });
-
-/** Unpin `name`'s tile (hover first: the button shows on hover). */
-async function unpinTile(page: CallTab["page"], name: string): Promise<void> {
-  const unpin = page.getByRole("button", { name: `Unpin ${name}` }).first();
-  await unpin.evaluate((button) => (button as HTMLButtonElement).click());
-  await page
-    .getByRole("button", { name: `Pin ${name}` })
-    .first()
-    .waitFor({ state: "attached" });
-}
 
 test("large tiles get the speaker's stream unchanged from a hybrid relay", async ({ browser }) => {
   test.setTimeout(480_000);
