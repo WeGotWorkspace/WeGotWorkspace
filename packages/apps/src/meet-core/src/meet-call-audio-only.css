@@ -42,10 +42,9 @@
   @apply flex items-center;
 }
 
-/* Overlapping stack; each avatar keeps a ring in the tile colour. */
-.meet-audio-only__avatar {
+/* Overlapping stack; each mark keeps a ring in the tile colour, in its own shape. */
+.meet-audio-only__avatar .user-avatar__mark {
   box-shadow: 0 0 0 2px var(--workspace-surface);
-  border-radius: 999px;
 }
 
 .meet-audio-only__avatar + .meet-audio-only__avatar {
