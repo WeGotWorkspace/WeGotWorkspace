@@ -1,0 +1,143 @@
+// Shared by the relay tree specs (#2562): the development override, a tap on
+// relay frames, the tree's own state, and which track a tile plays.
+import type { BrowserContext, Page } from "@playwright/test";
+import { api, OWNER } from "./live-matrix";
+
+/** Same key as `MEET_RELAY_DEV_OVERRIDE_KEY` in `meet-relay-stats.ts`. */
+const OVERRIDE_KEY = "wgw.dev.meetRelayTree";
+
+export type RelayTreeState = {
+  me: string | null;
+  relays: Record<string, string[]>;
+  acked: Record<string, string>;
+  relayingFor: string | null;
+  served: Record<string, { relay: string; swapped: boolean }>;
+};
+
+/** The admin switch "Relay tree for large calls". */
+export async function setRelaySwitch(on: boolean): Promise<void> {
+  const res = await api(OWNER, "PUT", "/admin/settings", { values: { meet_relay_tree: on } });
+  if (res.status !== 200 && res.status !== 204) {
+    throw new Error(`set meet_relay_tree: ${res.status} ${JSON.stringify(res.json)}`);
+  }
+}
+
+/**
+ * Before the page opens: turn the development override on or off, and record
+ * every relay frame this tab sends on a data channel.
+ */
+export function relayTreeInit(override: boolean) {
+  return async (context: BrowserContext): Promise<void> => {
+    await context.addInitScript(
+      ({ key, on }) => {
+        if (on) localStorage.setItem(key, "1");
+        else localStorage.removeItem(key);
+        const sent: string[] = [];
+        (window as unknown as { __relayFrames: string[] }).__relayFrames = sent;
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+          const text: unknown = data;
+          if (typeof text === "string" && text.includes('"t":"relay-')) sent.push(text);
+          return send.call(this, data);
+        };
+      },
+      { key: OVERRIDE_KEY, on: override },
+    );
+  };
+}
+
+/** The tree's state on this tab, or null when no tree runs (switch off). */
+export async function treeState(page: Page): Promise<RelayTreeState | null> {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as { __wgwRelayTree?: { state: () => RelayTreeState } }
+      ).__wgwRelayTree?.state() ?? null,
+  );
+}
+
+/** Relay frames this tab has sent. */
+export async function relayFramesSent(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __relayFrames?: string[] }).__relayFrames ?? [],
+  );
+}
+
+/** Most video transceivers on any one live connection: 1 today, 2 with a relay slot. */
+export async function maxVideoTransceivers(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    let most = 0;
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      const video = pc
+        .getTransceivers()
+        .filter((t) => t.receiver.track?.kind === "video" && t.currentDirection !== "stopped");
+      most = Math.max(most, video.length);
+    }
+    return most;
+  });
+}
+
+export type TileSource = {
+  /** `direct`: the first video receiver of a connection; `relayed`: a later one (the relay slot). */
+  source: "direct" | "relayed" | "none";
+  frames: number;
+};
+
+/** Where the video in `name`'s tile comes from, and how many frames it has shown. */
+export async function tileSource(page: Page, name: string): Promise<TileSource> {
+  return page.evaluate((who) => {
+    const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+    );
+    const video = tile?.querySelector<HTMLVideoElement>(
+      ".meet-peer-tile__media:not(.sr-only) video",
+    );
+    const track = (video?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+    if (!video || !track) return { source: "none" as const, frames: 0 };
+    const frames = video.getVideoPlaybackQuality().totalVideoFrames;
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    for (const pc of all) {
+      const video = pc.getTransceivers().filter((t) => t.receiver.track?.kind === "video");
+      const index = video.findIndex((t) => t.receiver.track === track);
+      if (index === 0) return { source: "direct" as const, frames };
+      if (index > 0) return { source: "relayed" as const, frames };
+    }
+    return { source: "none" as const, frames };
+  }, name);
+}
+
+/** The tile plays `source` video (`any`: direct or relayed) and shows new frames within 600 ms. */
+export async function tilePlays(
+  page: Page,
+  name: string,
+  source: "direct" | "relayed" | "any",
+): Promise<boolean> {
+  const matches = (found: TileSource["source"]) =>
+    source === "any" ? found !== "none" : found === source;
+  const before = await tileSource(page, name);
+  if (!matches(before.source)) return false;
+  await page.waitForTimeout(600);
+  const after = await tileSource(page, name);
+  return matches(after.source) && after.frames > before.frames;
+}
+
+/** Pin `name`'s tile, as a mouse user does: the pin shows once the pointer is over the tile. */
+export async function pinTile(page: Page, name: string): Promise<void> {
+  const pin = page.getByRole("button", { name: `Pin ${name}` }).first();
+  await pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]").hover();
+  const box = await pin.boundingBox();
+  if (!box) throw new Error(`no pin button for ${name}`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page
+    .getByRole("button", { name: `Unpin ${name}` })
+    .first()
+    .waitFor({ timeout: 15_000 });
+}
+
+/** Turn this tab's camera off in the call. */
+export async function cameraOff(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Disable video" }).click();
+  await page.getByRole("button", { name: "Enable video" }).waitFor({ timeout: 15_000 });
+}
