@@ -230,8 +230,8 @@ async function measure(
       throw error;
     });
     const speaker = tabs[1] as CallTab;
-    // Diagnostics: each tab's relay slot inbound, every second, from here to the end.
-    const slotSamples: Array<{ at: number; user: string; slots: unknown[] }> = [];
+    // Diagnostics: each tab's relay slot, both ways, and this machine's load, every second.
+    const slotSamples: Array<{ at: number; user: string; load: number; slots: unknown[] }> = [];
     sampling = true;
     const sampler = (async () => {
       while (sampling) {
@@ -239,9 +239,15 @@ async function measure(
           tabs.map(async (tab) => {
             const links = await videoLinks(tab.page).catch(() => []);
             const slots = links
-              .filter((link) => link.slot.in)
-              .map((link) => ({ remote: link.remote, ...link.slot.in }));
-            if (slots.length) slotSamples.push({ at: Date.now(), user: tab.user, slots });
+              .filter((link) => link.slot.in || link.slot.out?.frames)
+              .map((link) => ({
+                remote: link.remote,
+                in: link.slot.in,
+                out: link.slot.out,
+                linkBps: link.linkBps,
+              }));
+            const load = Math.round((os.loadavg()[0] ?? 0) * 10) / 10;
+            if (slots.length) slotSamples.push({ at: Date.now(), user: tab.user, load, slots });
           }),
         );
         await new Promise((resolve) => setTimeout(resolve, 1000));

@@ -224,6 +224,11 @@ export type SlotVideo = {
   /** PLI and FIR the far side sent (outbound) or this side sent (inbound). */
   keyRequests: number;
   freezes: number;
+  /** Outbound only, for the stall diagnostics: why the encoder holds back, and what went out. */
+  limitation?: string;
+  sent?: number;
+  bytes?: number;
+  target?: number;
 };
 
 export type VideoLink = {
@@ -232,6 +237,8 @@ export type VideoLink = {
   /** The person's own camera transceiver, and the relay slot (#2562), per direction. */
   camera: { out: SlotVideo | null; in: SlotVideo | null };
   slot: { out: SlotVideo | null; in: SlotVideo | null };
+  /** The selected candidate pair's available outgoing bitrate, or null. */
+  linkBps?: number | null;
 };
 
 /** Per live link: camera and relay slot stats, each read from its own sender and receiver. */
@@ -255,6 +262,14 @@ export async function videoLinks(page: Page): Promise<VideoLink[]> {
           ),
           keyRequests: Number(r.pliCount ?? 0) + Number(r.firCount ?? 0),
           freezes: Number(r.freezeCount ?? 0),
+          ...(type === "outbound-rtp"
+            ? {
+                limitation: String(r.qualityLimitationReason ?? ""),
+                sent: Number(r.framesSent ?? 0),
+                bytes: Number(r.bytesSent ?? 0),
+                target: Number(r.targetBitrate ?? 0),
+              }
+            : {}),
         };
       });
       return found;
@@ -268,7 +283,14 @@ export async function videoLinks(page: Page): Promise<VideoLink[]> {
         .sort((a, b) => Number(a.mid ?? 99) - Number(b.mid ?? 99));
       if (video.length === 0) continue;
       const [camera, slot] = video;
+      let linkBps: number | null = null;
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") {
+          linkBps = Number(r.availableOutgoingBitrate ?? 0) || null;
+        }
+      });
       links.push({
+        linkBps,
         local: ufrag(pc.localDescription?.sdp),
         remote: ufrag(pc.remoteDescription?.sdp),
         camera: {
