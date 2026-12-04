@@ -62,8 +62,8 @@ export class MeetRelaySlots {
       .addRelaySlot(remoteId)
       .then((mid) => {
         if (!mid || this.host.pc(remoteId) !== pc) return;
-        caps.named = true;
         this.host.send(remoteId, meetRelayFrame({ t: "relay-slot", mid }));
+        caps.named = true;
       })
       .catch(() => {})
       .finally(() => {
