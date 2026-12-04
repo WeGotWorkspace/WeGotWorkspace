@@ -103,7 +103,11 @@ function healthDrops(input: RelayPlanInput): string[] {
   return drops.sort(byId);
 }
 
-/** Sticky relays first, then the lowest id. */
+/**
+ * Sticky relays first, then the lowest id. On a tick that drops a relay only
+ * the other current relays stay candidates: the spec moves the dropped
+ * relay's children to them while they have room, else direct.
+ */
 function candidates(
   input: RelayPlanInput,
   shown: readonly RelayViewer[],
@@ -117,6 +121,7 @@ function candidates(
         viewer.link.connected &&
         !viewer.link.relayed &&
         !drops.includes(viewer.id) &&
+        (drops.length === 0 || sticky.has(viewer.id)) &&
         !held(input.relayHoldUntil, viewer.id, input.now) &&
         !held(input.childHoldUntil, viewer.id, input.now) &&
         // A bad report rules a viewer out; a current relay keeps its place until the drop.
@@ -165,29 +170,25 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const drops = healthDrops(input);
   const shown = input.viewers.filter((viewer) => viewer.view.on);
   const allDirect = shown.map((viewer) => viewer.id).sort(byId);
-  if (
-    !input.cameraOn ||
-    input.sharing ||
-    shown.length <= MEET_RELAY_TUNING.kickInViewers ||
-    input.budgetBps === null
-  ) {
-    return { relays: new Map(), direct: allDirect, drops };
-  }
-  const picks = candidates(input, shown, drops);
-  const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
-  for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
-    const relayIds = picks.slice(0, count);
-    const children = allDirect.filter(
-      (id) => !relayIds.includes(id) && !held(input.childHoldUntil, id, input.now),
-    );
-    const placed = placeChildren(relayIds, children, input.previous);
-    for (const [id, kids] of placed.relays) if (kids.length === 0) placed.relays.delete(id);
-    if (placed.relays.size === 0) continue;
-    const served = new Set([...placed.relays.keys(), ...[...placed.relays.values()].flat()]);
-    const direct = allDirect.filter((id) => !served.has(id));
-    const directCost = direct.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
-    if (placed.relays.size * MEET_RELAY_TUNING.upliftBps + directCost <= input.budgetBps) {
-      return { relays: placed.relays, direct, drops };
+  const budget = input.budgetBps;
+  const wanted = input.cameraOn && !input.sharing && shown.length > MEET_RELAY_TUNING.kickInViewers;
+  if (wanted && budget !== null) {
+    const picks = candidates(input, shown, drops);
+    const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
+    for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
+      const relayIds = picks.slice(0, count);
+      const children = allDirect.filter(
+        (id) => !relayIds.includes(id) && !held(input.childHoldUntil, id, input.now),
+      );
+      const placed = placeChildren(relayIds, children, input.previous);
+      for (const [id, kids] of placed.relays) if (kids.length === 0) placed.relays.delete(id);
+      if (placed.relays.size === 0) continue;
+      const served = new Set([...placed.relays.keys(), ...[...placed.relays.values()].flat()]);
+      const direct = allDirect.filter((id) => !served.has(id));
+      const directCost = direct.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
+      if (placed.relays.size * MEET_RELAY_TUNING.upliftBps + directCost <= budget) {
+        return { relays: placed.relays, direct, drops };
+      }
     }
   }
   return { relays: new Map(), direct: allDirect, drops };
