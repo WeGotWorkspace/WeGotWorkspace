@@ -203,7 +203,7 @@ export class RtcPeerMesh {
     return this.options.pollIntervals ?? DEFAULT_RTC_POLL_INTERVALS;
   }
 
-  private isInitiator(remoteId: string): boolean {
+  isInitiator(remoteId: string): boolean {
     if (!this.myId) return false;
     const rule = this.options.initiatorRule ?? "lowerId";
     return rule === "lowerId" ? this.myId < remoteId : this.myId > remoteId;
@@ -754,11 +754,6 @@ export class RtcPeerMesh {
 
   async replaceVideoTrack(track: MediaStreamTrack): Promise<void> {
     await this.peers.replaceSenderTrack("video", track);
-  }
-
-  /** This side makes the offers on the link to `remoteId` (#2562 relay slot naming). */
-  offersTo(remoteId: string): boolean {
-    return this.isInitiator(remoteId);
   }
 
   /** Relay slot (#2562): offering side adds it with one re-offer; resolves its mid or null. */
