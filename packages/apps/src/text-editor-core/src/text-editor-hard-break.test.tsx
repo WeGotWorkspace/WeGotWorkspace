@@ -84,4 +84,28 @@ describe("soft newline (Shift+Enter) round trip", () => {
     expect(shown).not.toMatch(/a\\/);
     expect(shown).toContain("c\\\nd");
   });
+
+  it("keeps a table row on one line when a cell holds a break and html is off", () => {
+    const editor = new Editor({
+      extensions: createTextEditorExtensions({
+        format: "markdown",
+        links: { linkify: true, openOnClick: false },
+        hardBreakHtml: false,
+      }),
+      content: "",
+    });
+    editors.push(editor);
+    editor.commands.setContent(
+      "<table><tbody><tr><th><p>h1</p></th><th><p>h2</p></th></tr>" +
+        "<tr><td><p>a<br>b</p></td><td><p>c</p></td></tr></tbody></table>",
+    );
+    const saved = getTextEditorContent(editor, "markdown");
+    expect(saved).not.toContain("<br>");
+    expect(saved).not.toContain("\\");
+    setTextEditorContent(editor, saved, "markdown");
+    const html = editor.getHTML();
+    expect(html).toContain("a b");
+    expect(html).toContain("<p>c</p>");
+    expect(html.match(/<td/g)).toHaveLength(2);
+  });
 });

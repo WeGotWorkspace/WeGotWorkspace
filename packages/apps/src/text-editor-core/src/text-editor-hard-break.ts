@@ -26,11 +26,12 @@ export function createHardBreak(options: { html: boolean }) {
                 break;
               }
             }
-            if (options.html && (state.inTable || trailing)) {
-              state.write("<br>");
+            if (state.inTable || trailing) {
+              if (options.html) state.write("<br>");
+              else if (state.inTable && !trailing) state.write(" ");
               return;
             }
-            if (!trailing) state.write("\\\n");
+            state.write("\\\n");
           },
           parse: {},
         },
