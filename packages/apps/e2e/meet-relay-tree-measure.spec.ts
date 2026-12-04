@@ -14,6 +14,7 @@ import {
   cameraOff,
   pinTile,
   relayTreeInit,
+  relayFramesSent,
   setRelaySwitch,
   setRoomCap,
   tilePlays,
@@ -95,6 +96,8 @@ type Row = {
   viewerInKbps: number;
   viewerHeights: number[];
   viewerFreezes: number;
+  /** `relay-direct` frames children sent over the whole call (each one is a fallback). */
+  fallbacks: string[];
 };
 
 const mean = (values: number[]) =>
@@ -125,11 +128,16 @@ async function measure(
     const speaker = tabs[1] as CallTab;
     const viewers = tabs.filter((tab) => tab !== speaker);
     for (const viewer of viewers) await cameraOff(viewer.page);
+    // Pin first: with ten people the speaker's tile can start out of view, and
+    // a tile out of view gets no video.
+    for (const viewer of viewers) await pinTile(viewer.page, SPEAKER);
     for (const viewer of viewers) {
       await expect
-        .poll(() => tilePlays(viewer.page, SPEAKER, "any"), { timeout: 120_000 })
+        .poll(() => tilePlays(viewer.page, SPEAKER, "any"), {
+          timeout: 120_000,
+          message: `${viewer.user} plays the speaker`,
+        })
         .toBe(true);
-      await pinTile(viewer.page, SPEAKER);
     }
     await speaker.page.waitForTimeout(SETTLE_MS);
 
@@ -162,6 +170,10 @@ async function measure(
       relayEncodeMsPerS: round(mean(relayIndexes.map((i) => rate(i, (t) => t.encodeTime) * 1000))),
       viewerInKbps: round(mean(viewerIndexes.map((i) => kbps(i, (t) => t.inBytes)))),
       viewerHeights: viewerIndexes.map((i) => after[i]?.inHeight ?? 0),
+      fallbacks: (await Promise.all(viewers.map((viewer) => relayFramesSent(viewer.page))))
+        .flat()
+        .filter((frame) => frame.includes('"t":"relay-direct"'))
+        .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?"),
       viewerFreezes: viewerIndexes.reduce(
         (total, i) => total + ((after[i]?.freezes ?? 0) - (before[i]?.freezes ?? 0)),
         0,
@@ -187,11 +199,11 @@ test("relay tree off vs on, 6 and 10 people", async ({ browser }) => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, "rows.json"), JSON.stringify(rows, null, 2));
   const table = [
-    "| people | tree | relays / children | speaker up kbps | speaker encode ms/s | relay up kbps | relay encode ms/s | viewer in kbps | viewer heights | freezes |",
-    "|---|---|---|---|---|---|---|---|---|---|",
+    "| people | tree | relays / children | speaker up kbps | speaker encode ms/s | relay up kbps | relay encode ms/s | viewer in kbps | viewer heights | freezes | fallbacks |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
     ...rows.map(
       (r) =>
-        `| ${r.people} | ${r.tree} | ${r.relays} / ${r.children} | ${r.speakerOutKbps} | ${r.speakerEncodeMsPerS} | ${r.relayOutKbps || "–"} | ${r.relayEncodeMsPerS || "–"} | ${r.viewerInKbps} | ${r.viewerHeights.join(" ")} | ${r.viewerFreezes} |`,
+        `| ${r.people} | ${r.tree} | ${r.relays} / ${r.children} | ${r.speakerOutKbps} | ${r.speakerEncodeMsPerS} | ${r.relayOutKbps || "–"} | ${r.relayEncodeMsPerS || "–"} | ${r.viewerInKbps} | ${r.viewerHeights.join(" ")} | ${r.viewerFreezes} | ${r.fallbacks.join(" ") || "0"} |`,
     ),
   ].join("\n");
   fs.writeFileSync(path.join(OUT, "table.md"), `${table}\n`);
