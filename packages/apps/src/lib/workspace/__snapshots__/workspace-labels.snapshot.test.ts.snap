@@ -2637,28 +2637,6 @@ exports[`workspace label snapshot > resolved labels match the snapshot: notes 1`
     "Move Alpha notes?",
     "Move Alpha notes?",
   ],
-<<<<<<< HEAD
-  "moveNoteTitle": "Move note?",
-  "moveNotesDescription": [
-    "Move these 0 notes to “0”?",
-    "Move this note to “1”?",
-    "Move these 2 notes to “3”?",
-    "Move these Alpha notes to “Beta”?",
-    "Move these Alpha notes to “gone”?",
-    "Move these Alpha notes to “readOnly”?",
-    "Move these Alpha notes to “notSaved”?",
-  ],
-  "moveNotesTitle": [
-    "Move 0 notes?",
-    "Move note?",
-    "Move 2 notes?",
-    "Move Alpha notes?",
-    "Move Alpha notes?",
-    "Move Alpha notes?",
-    "Move Alpha notes?",
-  ],
-=======
->>>>>>> 2ef03f435 (fix(notes): shared personal notebooks keep the move confirm; update label snapshot)
   "newNote": "New note",
   "newNoteCategory": "Note",
   "newNoteMenu": "More create options",
