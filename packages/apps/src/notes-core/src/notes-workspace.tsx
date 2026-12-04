@@ -203,6 +203,7 @@ export function NotesWorkspace({
     setSearchQuery,
     setMoveDialog,
     moveToNotebook,
+    requestMoveToNotebook,
     moveActiveNoteToNotebook,
     assignTagToNotes,
     renameTag,
@@ -282,7 +283,7 @@ export function NotesWorkspace({
     tags,
     selectView: selectViewClearingTitleFocus,
     sidebarDropZoneProps,
-    moveToNotebook,
+    moveToNotebook: requestMoveToNotebook,
     assignTagToNotes,
   });
 
@@ -475,7 +476,7 @@ export function NotesWorkspace({
                   }
                   onEdit={openEditNotebookDialog}
                   sidebarDropZoneProps={sidebarDropZoneProps}
-                  moveToNotebook={moveToNotebook}
+                  moveToNotebook={requestMoveToNotebook}
                 />
               </SidebarSection>
             ) : null}
@@ -493,7 +494,7 @@ export function NotesWorkspace({
                   }
                   onEdit={openEditNotebookDialog}
                   sidebarDropZoneProps={sidebarDropZoneProps}
-                  moveToNotebook={moveToNotebook}
+                  moveToNotebook={requestMoveToNotebook}
                 />
               </SidebarSection>
             ) : null}

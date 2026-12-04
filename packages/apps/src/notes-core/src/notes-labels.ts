@@ -103,6 +103,8 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   moveNoteTitle: string;
   moveNoteDescription: (notebookName: string) => string;
   moveNoteConfirm: string;
+  moveNotesTitle: (count: number) => string;
+  moveNotesDescription: (count: number, notebookName: string) => string;
   toolbarStar: string;
   toolbarArchive: string;
   toolbarUnarchive: string;
@@ -241,6 +243,11 @@ export const defaultNotesLabels: NotesUILabels = {
   moveNoteTitle: "Move note?",
   moveNoteDescription: (notebookName) => `Move this note to “${notebookName}”?`,
   moveNoteConfirm: workspaceLabels.dialog.move,
+  moveNotesTitle: (count) => (count === 1 ? "Move note?" : `Move ${count} notes?`),
+  moveNotesDescription: (count, notebookName) =>
+    count === 1
+      ? `Move this note to “${notebookName}”?`
+      : `Move these ${count} notes to “${notebookName}”?`,
   toolbarStar: "Star",
   toolbarArchive: "Archive",
   toolbarUnarchive: "Unarchive",
