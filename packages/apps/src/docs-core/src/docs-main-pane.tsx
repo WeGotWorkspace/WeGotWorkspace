@@ -62,6 +62,7 @@ export function DocsMainPane({
   return (
     <div
       className="docs-workspace__editor"
+      data-typography
       data-heading-font={docFonts.fonts.headings}
       data-body-font={docFonts.fonts.body}
       data-body-leading={docFonts.fonts.bodyLineHeight}

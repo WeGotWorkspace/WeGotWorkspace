@@ -113,70 +113,85 @@ export function docsLineHeightLabel(value: DocsLineHeight): string {
   return LINE_LABELS[value];
 }
 
+/**
+ * One app's device default: stored on this browser, live across editors and tabs. Docs and
+ * Notes each keep their own, under their own key.
+ */
+export function createFontsStore(storageKey: string, changeEvent: string) {
+  let unsavedRaw: string | undefined;
+
+  /** Raw stored default (or this tab's unsaved choice): a stable `useSyncExternalStore` snapshot. */
+  function readRaw(): string | null {
+    if (unsavedRaw !== undefined) return unsavedRaw;
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
+  }
+
+  function parse(raw: string | null): DocsFonts {
+    if (!raw) return DEFAULT_DOCS_FONTS;
+    try {
+      const record = JSON.parse(raw) as Record<string, unknown> | null;
+      return { ...DEFAULT_DOCS_FONTS, ...(record ? pick(record) : {}) };
+    } catch {
+      return DEFAULT_DOCS_FONTS;
+    }
+  }
+
+  /** Returns false when storage rejects the write; this tab keeps following the value. */
+  function write(next: DocsFonts): boolean {
+    if (typeof window === "undefined") return false;
+    const raw = JSON.stringify(next);
+    let saved = false;
+    try {
+      window.localStorage.setItem(storageKey, raw);
+      saved = true;
+    } catch {
+      // Private mode can reject the write.
+    }
+    unsavedRaw = saved ? undefined : raw;
+    window.dispatchEvent(new Event(changeEvent));
+    return saved;
+  }
+
+  /** This tab (change event) and other tabs (`storage` event). */
+  function subscribe(listener: () => void): () => void {
+    if (typeof window === "undefined") return () => {};
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== storageKey) return;
+      unsavedRaw = undefined;
+      listener();
+    };
+    window.addEventListener(changeEvent, listener);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(changeEvent, listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  }
+
+  return {
+    readRaw,
+    parse,
+    read: (): DocsFonts => parse(readRaw()),
+    write,
+    subscribe,
+    /** The device default, live across editors and tabs. */
+    useRaw: (): string | null => useSyncExternalStore(subscribe, readRaw, () => null),
+  };
+}
+
 /** The device default (Docs settings). A document's own choice lives with its page setup. */
 export const DOCS_FONTS_STORAGE_KEY = "wgw.ui.docs.fonts";
-const CHANGE_EVENT = "wgw:docs-fonts";
 
-let unsavedRaw: string | undefined;
+const docsFontsStore = createFontsStore(DOCS_FONTS_STORAGE_KEY, "wgw:docs-fonts");
 
-/** Raw stored default (or this tab's unsaved choice): a stable `useSyncExternalStore` snapshot. */
-export function readDocsFontsRaw(): string | null {
-  if (unsavedRaw !== undefined) return unsavedRaw;
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(DOCS_FONTS_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function parseDocsFonts(raw: string | null): DocsFonts {
-  if (!raw) return DEFAULT_DOCS_FONTS;
-  try {
-    const record = JSON.parse(raw) as Record<string, unknown> | null;
-    return { ...DEFAULT_DOCS_FONTS, ...(record ? pick(record) : {}) };
-  } catch {
-    return DEFAULT_DOCS_FONTS;
-  }
-}
-
-export function readDocsFonts(): DocsFonts {
-  return parseDocsFonts(readDocsFontsRaw());
-}
-
-/** Returns false when storage rejects the write; this tab keeps following the value. */
-export function writeDocsFonts(next: DocsFonts): boolean {
-  if (typeof window === "undefined") return false;
-  const raw = JSON.stringify(next);
-  let saved = false;
-  try {
-    window.localStorage.setItem(DOCS_FONTS_STORAGE_KEY, raw);
-    saved = true;
-  } catch {
-    // Private mode can reject the write.
-  }
-  unsavedRaw = saved ? undefined : raw;
-  window.dispatchEvent(new Event(CHANGE_EVENT));
-  return saved;
-}
-
-/** This tab (change event) and other tabs (`storage` event). */
-export function subscribeDocsFonts(listener: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== null && event.key !== DOCS_FONTS_STORAGE_KEY) return;
-    unsavedRaw = undefined;
-    listener();
-  };
-  window.addEventListener(CHANGE_EVENT, listener);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-/** The device default, live across editors and tabs. */
-export function useDocsFontsDefaultRaw(): string | null {
-  return useSyncExternalStore(subscribeDocsFonts, readDocsFontsRaw, () => null);
-}
+export const readDocsFontsRaw = docsFontsStore.readRaw;
+export const parseDocsFonts = docsFontsStore.parse;
+export const readDocsFonts = docsFontsStore.read;
+export const writeDocsFonts = docsFontsStore.write;
+export const subscribeDocsFonts = docsFontsStore.subscribe;
+export const useDocsFontsDefaultRaw = docsFontsStore.useRaw;

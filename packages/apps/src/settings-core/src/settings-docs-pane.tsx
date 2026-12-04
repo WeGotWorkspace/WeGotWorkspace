@@ -3,60 +3,15 @@ import {
   docsPageSetupLabels as labels,
   docsPaperLabel,
 } from "@/lib/docs-page-setup-labels";
-import {
-  DOCS_FONTS,
-  docsFontLabel,
-  docsFontLabels,
-  isDocsFont,
-  isDocsLineHeight,
-} from "@/lib/docs-fonts";
-import type { Control } from "react-hook-form";
 import { isDocsFormatBarPlacement } from "@/lib/docs-format-bar-placement";
 import { isTextEditorPageOrientation, isTextEditorPaperChoice } from "@/lib/page-format";
-import {
-  type SettingsDocsFormValues,
-  useSettingsDocsForm,
-} from "@/settings-core/src/use-settings-docs-form";
+import { SettingsTypographyCard } from "@/settings-core/src/settings-typography-card";
+import { useSettingsDocsForm } from "@/settings-core/src/use-settings-docs-form";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Form, FormField } from "@/ui/form";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
-
-type DocsFontFieldProps = {
-  control: Control<SettingsDocsFormValues>;
-  name: "headingFont" | "bodyFont";
-  label: string;
-  description: string;
-};
-
-function DocsFontField({ control, name, label, description }: DocsFontFieldProps) {
-  return (
-    <FormField
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <FieldLabelRow layout="inline" label={label} description={description}>
-          <Select
-            value={field.value}
-            onValueChange={(value) => {
-              if (isDocsFont(value)) field.onChange(value);
-            }}
-          >
-            <CollectionGhostSelectTrigger aria-label={label} label={<SelectValue />} />
-            <SelectContent align="end">
-              {DOCS_FONTS.map((font) => (
-                <SelectItem key={font} value={font}>
-                  {docsFontLabel(font)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FieldLabelRow>
-      )}
-    />
-  );
-}
 
 /**
  * Docs default page setup: the paper and orientation new documents start with. Stored on
@@ -156,48 +111,7 @@ export function SettingsDocsPane() {
           )}
         />
       </SettingsPaneCard>
-      <SettingsPaneCard title={docsFontLabels.settingsTypography}>
-        <DocsFontField
-          control={form.control}
-          name="headingFont"
-          label={docsFontLabels.settingsHeadingFont}
-          description={docsFontLabels.settingsHeadingFontDescription}
-        />
-        <DocsFontField
-          control={form.control}
-          name="bodyFont"
-          label={docsFontLabels.settingsBodyFont}
-          description={docsFontLabels.settingsBodyFontDescription}
-        />
-        <FormField
-          control={form.control}
-          name="bodyLineHeight"
-          render={({ field }) => (
-            <FieldLabelRow
-              layout="inline"
-              label={docsFontLabels.settingsBodyLineHeight}
-              description={docsFontLabels.settingsBodyLineHeightDescription}
-            >
-              <Select
-                value={field.value}
-                onValueChange={(value) => {
-                  if (isDocsLineHeight(value)) field.onChange(value);
-                }}
-              >
-                <CollectionGhostSelectTrigger
-                  aria-label={docsFontLabels.settingsBodyLineHeight}
-                  label={<SelectValue />}
-                />
-                <SelectContent align="end">
-                  <SelectItem value="compact">{docsFontLabels.lineCompact}</SelectItem>
-                  <SelectItem value="comfortable">{docsFontLabels.lineComfortable}</SelectItem>
-                  <SelectItem value="relaxed">{docsFontLabels.lineRelaxed}</SelectItem>
-                </SelectContent>
-              </Select>
-            </FieldLabelRow>
-          )}
-        />
-      </SettingsPaneCard>
+      <SettingsTypographyCard control={form.control} />
     </Form>
   );
 }
