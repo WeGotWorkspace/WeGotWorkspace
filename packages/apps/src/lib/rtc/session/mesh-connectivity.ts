@@ -264,7 +264,7 @@ export async function addPeerRelaySlot(
   const { pc } = entry;
   const known = relaySlotOf(pc);
   if (known?.mid && pc.signalingState === "stable") return known.mid;
-  if (known || pc.signalingState !== "stable") return null;
+  if (pc.signalingState !== "stable") return null;
   const slot = addRelaySlot(pc);
   try {
     const offer = await pc.createOffer();

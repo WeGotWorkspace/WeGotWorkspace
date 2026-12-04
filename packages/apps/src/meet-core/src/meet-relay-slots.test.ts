@@ -73,6 +73,22 @@ describe("MeetRelaySlots", () => {
     expect(fake.addRelaySlot).toHaveBeenCalledTimes(2);
   });
 
+  it("sends relay-slot on a later sync when send threw", async () => {
+    const pc = {} as RTCPeerConnection;
+    const fake = host({ bob: pc });
+    fake.send.mockImplementationOnce(() => {
+      throw new Error("down");
+    });
+    const slots = new MeetRelaySlots(fake.host);
+    slots.capSent("bob");
+    slots.capReceived("bob", pc);
+    await vi.waitFor(() => expect(fake.send).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => {
+      slots.sync("bob");
+      expect(fake.send).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("adopts the slot named by relay-slot on the answering side", () => {
     const slot = { mid: "4" } as RTCRtpTransceiver;
     const pc = { getTransceivers: () => [slot] } as unknown as RTCPeerConnection;
