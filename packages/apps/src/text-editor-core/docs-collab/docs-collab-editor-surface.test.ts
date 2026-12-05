@@ -234,7 +234,7 @@ describe("readContentFromYDoc with suggestions (#1610)", () => {
     const doc = new Y.Doc();
     const legacy = new Editor({
       extensions: [
-        StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+        StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
         Collaboration.configure({ document: doc }),
         ...createTextEditorExtensions({ format: "markdown" }).filter(
           (ext) => ext.name !== "starterKit",
