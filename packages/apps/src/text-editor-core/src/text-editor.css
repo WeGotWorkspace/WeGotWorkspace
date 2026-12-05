@@ -1115,6 +1115,7 @@
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: #fff !important;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -1215,6 +1216,12 @@
     background: transparent !important;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+  }
+
+  /* The ancestors the print frame copies are page chrome (panes, paper fill): no fill on paper. */
+  body.text-editor-print-active [data-print-shell] {
+    background: transparent !important;
+    box-shadow: none !important;
   }
 
   /* A host's own title (a note's), put above the body by `printTextEditorSheet`. */

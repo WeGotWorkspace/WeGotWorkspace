@@ -87,6 +87,8 @@ function copyStyles(from: Document, into: Document): Promise<void>[] {
 function shallowCopy(source: Element, into: Document): HTMLElement {
   const copy = into.createElement("div");
   copy.className = source.className;
+  // Marks the copy as page chrome: print CSS drops its fill, so the paper stays white.
+  copy.dataset.printShell = "";
   for (const attr of Array.from(source.attributes)) {
     if (attr.name.startsWith("data-")) copy.setAttribute(attr.name, attr.value);
   }
