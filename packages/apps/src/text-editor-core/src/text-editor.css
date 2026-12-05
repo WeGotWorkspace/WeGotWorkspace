@@ -1227,10 +1227,20 @@
 
   /* A host's own title (a note's), put above the body by `printTextEditorSheet`. */
   body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-print-title {
+    font-family: var(--text-editor-prose-heading-font, inherit);
+    font-size-adjust: var(--text-editor-prose-heading-adjust, none);
     font-size: 2em;
     font-weight: 700;
     line-height: 1.2;
     margin: 0 0 0.6em;
+  }
+
+  /* The serif ships one weight; keep the title at 400 like its headings. */
+  body.text-editor-print-active
+    [data-heading-font="we-got-serif"]
+    .text-editor-sheet__surface--print
+    .text-editor-print-title {
+    font-weight: 400;
   }
 
   body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-prose {
