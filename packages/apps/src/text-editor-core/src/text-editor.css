@@ -1217,6 +1217,14 @@
     text-size-adjust: 100%;
   }
 
+  /* A host's own title (a note's), put above the body by `printTextEditorSheet`. */
+  body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-print-title {
+    font-size: 2em;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 0 0 0.6em;
+  }
+
   body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-prose {
     font-size: var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size));
     line-height: var(--text-editor-prose-line-height);
@@ -1229,25 +1237,6 @@
   body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-prose * {
     orphans: 1;
     widows: 1;
-  }
-
-  /*
-   * View-source: portrait/narrow hides the formatted pane on screen — force it
-   * visible for print and keep the source pane out of the output entirely.
-   */
-  body.text-editor-print-active
-    .text-editor--print-formatted.text-editor--view-source
-    .text-editor__formatted {
-    display: flex !important;
-    flex: 1 1 auto !important;
-    width: 100% !important;
-    overflow: visible !important;
-  }
-
-  body.text-editor-print-active
-    .text-editor--print-formatted.text-editor--view-source
-    .text-editor__source {
-    display: none !important;
   }
 
   body.text-editor-print-active

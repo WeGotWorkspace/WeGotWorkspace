@@ -700,7 +700,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
             },
           ]
         : []),
-      ...selectionMarkdownAction(L.selectionDownloadMarkdown, selectedRows),
+      ...selectionMarkdownAction(L, selectedRows, showMutationError),
       ...(allSelectedAllowStructure
         ? [
             {
@@ -747,13 +747,8 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
       someSelectedArchived,
       view,
       selectedRows,
-      L.swipeUnstar,
-      L.selectionStar,
-      L.swipeUnarchive,
-      L.selectionArchive,
-      L.selectionMoveToNotebook,
-      L.selectionDownloadMarkdown,
-      L.selectionDeletePermanently,
+      showMutationError,
+      L,
     ],
   );
   const { selectionBarButtons, selectionBar } = useWorkspaceSelectionPresentation({
