@@ -21,6 +21,7 @@ import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { TagSidebarSection } from "@/tag/src/tag-sidebar-section";
 import { ChangeNotebookDialog } from "@/project-dialog/src/change-notebook-dialog";
 import { NotesRenameTagDialog } from "@/notes-core/src/notes-rename-tag-dialog";
+import { useNotesFonts } from "@/lib/notes-fonts";
 import { NoteDetailView } from "@/note-detail-view/src/note-detail-view";
 import { NoteCollabChrome, NoteCollabSession } from "@/note-detail-view/src/note-text-editor-body";
 import { MultiSelectionView } from "@/multi-selection-view/src/multi-selection-view";
@@ -364,6 +365,7 @@ export function NotesWorkspace({
   const detailMode = noteDetailMode(selectedIds, active?.id);
   const showSingleNoteDetail = detailMode !== "empty";
   const noteInputLocked = noteReadOnly || detailMode === "opening";
+  const notesFonts = useNotesFonts();
   const notesDetailTint =
     showSingleNoteDetail && active ? notebookDisplayColor(active, notebookCollections) : undefined;
   const collabSessionActive = showSingleNoteDetail && noteBodyCollab != null;
@@ -596,6 +598,7 @@ export function NotesWorkspace({
               ) : null}
               <NoteDetailView
                 noteId={active.id}
+                typography={notesFonts}
                 contentRevision={formatNoteDateForList(active.date)}
                 title={active.title ?? ""}
                 storedTitle={active.title ?? null}
