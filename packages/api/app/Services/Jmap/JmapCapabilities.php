@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap;
 
+use App\Services\Import\ImportAdapterRegistry;
+use App\Services\Import\ImportJobService;
 use App\Services\Jmap\Blobs\JmapBlobLimits;
 
 /**
@@ -79,6 +81,13 @@ final class JmapCapabilities
      * standard client never meets a half mail capability; the move is a rename.
      */
     public const MAIL = 'urn:wgw:jmap:mail';
+
+    /**
+     * Vendor import queue (#2388): Import/set, Import/get and Import/step. One
+     * resumable job per account imports an uploaded file (a blob) into a
+     * collection in steps within the step budget.
+     */
+    public const IMPORT = 'urn:wgw:jmap:import';
 
     /**
      * Session document version, used as the prefix of the derived session
@@ -258,6 +267,25 @@ final class JmapCapabilities
             'maxDataSources' => JmapBlobLimits::maxDataSources(),
             'supportedTypeNames' => [],
             'supportedDigestAlgorithms' => [],
+        ];
+    }
+
+    /**
+     * Vendor import account-level capability. Session-level value is the empty
+     * object.
+     *
+     * @return array<string, mixed>
+     */
+    public static function importAccountCapability(): array
+    {
+        return [
+            // Formats Import/set accepts as `kind`.
+            'kinds' => ImportAdapterRegistry::kindNames(),
+            'maxItemsPerJob' => ImportJobService::MAX_ITEMS,
+            // The job is swept when nobody steps it for this long.
+            'jobTtlSeconds' => JmapBlobLimits::assemblyTtlSeconds(),
+            // The budget one Import/step works within.
+            'stepMaxSeconds' => JmapBlobLimits::stepMaxSeconds(),
         ];
     }
 

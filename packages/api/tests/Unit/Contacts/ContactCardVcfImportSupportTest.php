@@ -102,4 +102,21 @@ VCARD;
         $this->assertArrayNotHasKey('memberCardIds', $payload);
         $this->assertSame('urn:uuid:contact-1', $payload['uid']);
     }
+
+    public function test_seed_uid_ignores_prodid_rev_line_endings_and_folding(): void
+    {
+        $first = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Tool A//EN\r\nFN:Jane Doe\r\nNOTE:one two\r\nREV:20260101T000000Z\r\nEND:VCARD\r\n";
+        $later = "BEGIN:VCARD\nVERSION:3.0\nREV:20261201T120000Z\nFN:Jane Doe\nNOTE:one\n  two\nPRODID:-//Tool B//EN\nEND:VCARD\n";
+
+        $this->assertSame(ContactCardVcfImportSupport::seedUid($first), ContactCardVcfImportSupport::seedUid($later));
+        $this->assertMatchesRegularExpression('/^urn:uuid:[0-9a-f-]{36}$/', ContactCardVcfImportSupport::seedUid($first));
+    }
+
+    public function test_seed_uid_differs_for_different_contacts(): void
+    {
+        $jane = "BEGIN:VCARD\nVERSION:3.0\nFN:Jane Doe\nEND:VCARD\n";
+        $joe = "BEGIN:VCARD\nVERSION:3.0\nFN:Joe Example\nEND:VCARD\n";
+
+        $this->assertNotSame(ContactCardVcfImportSupport::seedUid($jane), ContactCardVcfImportSupport::seedUid($joe));
+    }
 }
