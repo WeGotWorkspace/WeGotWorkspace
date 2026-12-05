@@ -1116,7 +1116,7 @@
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: #fff !important;
+    background: var(--scheme-letter) !important;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
