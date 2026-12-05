@@ -42,6 +42,9 @@ use App\Services\Jmap\Methods\FileNodeQueryChangesMethod;
 use App\Services\Jmap\Methods\FileNodeQueryMethod;
 use App\Services\Jmap\Methods\FileNodeSetMethod;
 use App\Services\Jmap\Methods\FileNodeTagsMethod;
+use App\Services\Jmap\Methods\ImportGetMethod;
+use App\Services\Jmap\Methods\ImportSetMethod;
+use App\Services\Jmap\Methods\ImportStepMethod;
 use App\Services\Jmap\Methods\JmapMethodInterface;
 use App\Services\Jmap\Methods\MailboxGetMethod;
 use App\Services\Jmap\Methods\NotebookChangesMethod;
@@ -134,6 +137,10 @@ final class JmapMethodDispatcher
         TeamMemberGetAvailabilityMethod::class,
         // urn:wgw:jmap:mail (vendor; Mailboxes of the connected IMAP mailbox)
         MailboxGetMethod::class,
+        // urn:wgw:jmap:import (vendor import queue, #2388)
+        ImportSetMethod::class,
+        ImportGetMethod::class,
+        ImportStepMethod::class,
         // urn:ietf:params:jmap:quota (RFC 9425; one Drive quota per writable root)
         QuotaGetMethod::class,
         QuotaChangesMethod::class,

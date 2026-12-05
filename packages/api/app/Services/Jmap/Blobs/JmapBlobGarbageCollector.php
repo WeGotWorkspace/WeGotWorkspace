@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Blobs;
 
 use App\Models\JmapBlob;
+use App\Services\Import\ImportBlobChecker;
 use App\Services\Jmap\Assembly\BlobAssemblyClaimChecker;
 use App\Services\Jmap\FileNodes\FileNodeAttachChecker;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,7 @@ final class JmapBlobGarbageCollector
     public const CHECKERS = [
         BlobAssemblyClaimChecker::class,
         FileNodeAttachChecker::class,
+        ImportBlobChecker::class,
     ];
 
     public function __construct(

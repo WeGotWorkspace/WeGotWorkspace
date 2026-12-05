@@ -178,7 +178,7 @@ final class ContactCardRepository
 
         foreach ($chunks as $index => $chunk) {
             try {
-                $card = $this->vcardConverter->cardFromVCard($chunk);
+                $card = ContactCardVcfImportSupport::withSeededUid($this->vcardConverter->cardFromVCard($chunk), $chunk);
                 if (ContactCardVcfImportSupport::isGroupCard($card)) {
                     $groups[$index] = $card;
                 } else {

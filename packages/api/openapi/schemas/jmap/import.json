@@ -1,0 +1,81 @@
+{
+  "JmapImportAccountCapability": {
+    "type": "object",
+    "description": "Account object of `urn:wgw:jmap:import` (#2388). The session-level value is the empty object.",
+    "required": ["kinds", "maxItemsPerJob", "jobTtlSeconds", "stepMaxSeconds"],
+    "properties": {
+      "kinds": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "The `kind` values Import/set accepts. `vcard` imports `.vcf` cards into an address book."
+      },
+      "maxItemsPerJob": { "type": "integer", "description": "Import/set answers the SetError `tooLarge` for a file with more importable items." },
+      "jobTtlSeconds": { "type": "integer", "description": "A job nobody steps for this long is swept; the next Import/step answers `notFound`." },
+      "stepMaxSeconds": { "type": "number", "description": "The wall-time budget of one Import/step." }
+    }
+  },
+  "JmapImportCounts": {
+    "type": "object",
+    "required": ["created", "alreadyThere", "tooLarge", "failed"],
+    "properties": {
+      "created": { "type": "integer" },
+      "alreadyThere": { "type": "integer", "description": "Items whose UID is already in the target collection; the existing item stays." },
+      "tooLarge": { "type": "integer", "description": "Items over a per-item limit (#162); their siblings continue." },
+      "failed": { "type": "integer" }
+    }
+  },
+  "JmapImportError": {
+    "type": "object",
+    "required": ["index", "code", "message"],
+    "properties": {
+      "index": { "type": "integer", "description": "Zero-based position of the item in the file." },
+      "code": { "type": "string", "description": "`tooLarge`, or the failure code of the item." },
+      "message": { "type": "string" }
+    }
+  },
+  "JmapImportJob": {
+    "type": "object",
+    "description": "The principal's import job (#2388, urn:wgw:jmap:import). There is one job per principal; Import/set replaces it. The server cursor is the truth: a client that lost an answer asks Import/get or repeats Import/step.",
+    "required": ["id", "kind", "targetId", "blobId", "status", "itemCount", "cursor", "counts", "errors"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^ij-[0-9a-f]{32}$" },
+      "kind": { "type": "string", "enum": ["vcard"] },
+      "targetId": { "type": "string", "description": "The collection the items go to (an address book id as ContactCard addressBookIds uses it)." },
+      "blobId": { "type": "string", "description": "The uploaded file. An open job keeps it alive; a finished or swept job releases it." },
+      "status": { "type": "string", "enum": ["open", "done"] },
+      "itemCount": { "type": "integer", "description": "Importable items found by the one scan in Import/set." },
+      "cursor": { "type": "integer", "description": "Items handled so far (0..itemCount). `status` is `done` when it reaches itemCount." },
+      "counts": { "$ref": "#/components/schemas/JmapImportCounts" },
+      "errors": {
+        "type": "array",
+        "maxItems": 20,
+        "items": { "$ref": "#/components/schemas/JmapImportError" },
+        "description": "The first failures, in file order."
+      }
+    }
+  },
+  "JmapImportStepResponse": {
+    "description": "Arguments of an `Import/step` response: the job as Import/get returns it, plus `accountId` and `stepped`.",
+    "allOf": [
+      { "$ref": "#/components/schemas/JmapImportJob" },
+      {
+        "type": "object",
+        "required": ["accountId", "stepped"],
+        "properties": {
+          "accountId": { "type": "string" },
+          "stepped": { "type": "integer", "description": "Items this call handled; 0 when the job was already done." }
+        }
+      }
+    ]
+  },
+  "JmapImportSetCreate": {
+    "type": "object",
+    "description": "`create` entry of Import/set. SetErrors: `invalidProperties`, `forbidden` (the collection is read-only for the caller), `targetNotFound`, `blobNotFound`, `noImportableItems` (a file with nothing to import creates no job), `tooLarge`. At most one entry per call.",
+    "required": ["kind", "blobId", "targetId"],
+    "properties": {
+      "kind": { "type": "string", "enum": ["vcard"] },
+      "blobId": { "type": "string", "description": "A `jb-` blob id, uploaded with the chunked upload (BlobAssembly) or Blob/upload." },
+      "targetId": { "type": "string" }
+    }
+  }
+}

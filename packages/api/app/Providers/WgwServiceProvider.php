@@ -13,6 +13,7 @@ use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
 use App\Services\Calendars\Imip\ImapSocketTransport;
 use App\Services\Calendars\Imip\ImapTransport;
 use App\Services\Drive\DriveShareOwnerReach;
+use App\Services\Import\ImportAdapterRegistry;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
@@ -186,6 +187,12 @@ final class WgwServiceProvider extends ServiceProvider
             JmapBlobReferenceGuard::class,
             fn ($app): JmapBlobReferenceGuard => new JmapBlobReferenceGuard(
                 array_map($app->make(...), JmapBlobGarbageCollector::CHECKERS),
+            ),
+        );
+        $this->app->singleton(
+            ImportAdapterRegistry::class,
+            fn ($app): ImportAdapterRegistry => new ImportAdapterRegistry(
+                array_map($app->make(...), ImportAdapterRegistry::ADAPTERS),
             ),
         );
         // Thread subject types (#2173). Another app with threads registers here.
