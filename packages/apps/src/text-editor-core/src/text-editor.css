@@ -1263,9 +1263,7 @@
   }
 
   /* The portrait/narrow screen rule hides the formatted pane in source view. */
-  body.text-editor-print-active
-    .text-editor--view-source
-    .text-editor__formatted {
+  body.text-editor-print-active .text-editor--view-source .text-editor__formatted {
     display: flex !important;
   }
 
