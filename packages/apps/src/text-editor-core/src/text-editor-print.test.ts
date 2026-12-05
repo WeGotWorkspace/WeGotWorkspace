@@ -1,12 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { Editor } from "@tiptap/react";
-import {
-  printTextEditorSheet,
-  PRINT_IMAGE_WAIT_MS,
-  TEXT_EDITOR_PRINT_FORMATTED_CLASS,
-  waitForSheetImages,
-} from "./text-editor-print";
+import { printTextEditorSheet, PRINT_IMAGE_WAIT_MS, waitForSheetImages } from "./text-editor-print";
 
 function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): Editor {
   const dom = proseMirror ?? editorRoot.querySelector(".ProseMirror") ?? editorRoot;
@@ -57,91 +52,117 @@ function cn(...parts: Array<string | false | undefined>) {
 }
 
 describe("printTextEditorSheet", () => {
+  let printSpy: ReturnType<typeof vi.fn>;
+
   // Printing waits for images and two frames, so it finishes later. Fake timers and
-  // instant frames keep each test's print inside that test; `afterEach` runs what is left.
+  // instant frames keep each test's print inside that test.
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);
       return 0;
     });
+    printSpy = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(
+      window.HTMLIFrameElement.prototype,
+      "contentWindow",
+    )!;
+    vi.spyOn(window.HTMLIFrameElement.prototype, "contentWindow", "get").mockImplementation(
+      function (this: HTMLIFrameElement) {
+        const w = original.get!.call(this) as Window | null;
+        if (w) (w as unknown as { print: unknown }).print = printSpy;
+        return w;
+      },
+    );
     vi.spyOn(window, "print").mockImplementation(() => {});
   });
 
   afterEach(async () => {
     await vi.runAllTimersAsync();
+    document.querySelectorAll("iframe").forEach((f) => f.remove());
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    document.documentElement.classList.remove("text-editor-print-active");
-    document.documentElement.style.removeProperty("--text-editor-print-page-margin");
-    document.documentElement.style.removeProperty("--text-editor-print-prose-font-size");
-    document.body.classList.remove("text-editor-print-active");
-    document
-      .querySelectorAll(`.${TEXT_EDITOR_PRINT_FORMATTED_CLASS}`)
-      .forEach((node) => node.classList.remove(TEXT_EDITOR_PRINT_FORMATTED_CLASS));
   });
 
-  it("activates print classes and mirrors margin tokens", () => {
-    const surface = document.createElement("div");
-    surface.className = "text-editor-sheet__surface";
-    const editorRoot = document.createElement("div");
-    editorRoot.className = "text-editor";
-    editorRoot.appendChild(surface);
-    document.body.appendChild(editorRoot);
+  const printFrame = () => document.querySelector("iframe") as HTMLIFrameElement | null;
 
-    printTextEditorSheet(createMockEditor(editorRoot));
-
-    expect(document.documentElement.classList.contains("text-editor-print-active")).toBe(true);
-    expect(document.documentElement.style.getPropertyValue("--text-editor-print-page-margin")).toBe(
-      "0.75in",
-    );
-    expect(
-      document.documentElement.style.getPropertyValue("--text-editor-print-prose-font-size"),
-    ).toBe("16px");
-
-    editorRoot.remove();
-  });
-
-  it("prints the formatted sheet in view-source split layout", () => {
-    const { editorRoot, surface, source, prose } = buildEditorDom({ viewSource: true });
-
-    printTextEditorSheet(createMockEditor(editorRoot, prose));
-
-    expect(surface.classList.contains("text-editor-sheet__surface--print")).toBe(true);
-    expect(editorRoot.classList.contains(TEXT_EDITOR_PRINT_FORMATTED_CLASS)).toBe(true);
-    expect(source.classList.contains("text-editor-sheet__surface--print")).toBe(false);
-
-    editorRoot.remove();
-  });
-
-  it("finds the formatted sheet when the formatted pane is display:none (portrait source view)", () => {
-    const { editorRoot, surface, prose } = buildEditorDom({
-      viewSource: true,
-      hideFormatted: true,
-    });
-
-    printTextEditorSheet(createMockEditor(editorRoot, prose));
-
-    expect(surface.classList.contains("text-editor-sheet__surface--print")).toBe(true);
-    expect(editorRoot.classList.contains(TEXT_EDITOR_PRINT_FORMATTED_CLASS)).toBe(true);
-
-    editorRoot.remove();
-  });
-
-  it("prints in the light theme and puts dark mode back afterwards", () => {
+  it("prints a copy of the sheet from a hidden frame and leaves the page alone", async () => {
     document.documentElement.dataset.theme = "dark";
     const { editorRoot, prose } = buildEditorDom();
     try {
       printTextEditorSheet(createMockEditor(editorRoot, prose));
-      // Paper is white: dark mode's light text would print grey.
-      expect(document.documentElement.dataset.theme).toBe("light");
-      window.dispatchEvent(new Event("afterprint"));
+      await vi.advanceTimersByTimeAsync(300);
+
+      const frame = printFrame()!;
+      expect(frame).toBeTruthy();
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      const doc = frame.contentDocument!;
+      expect(doc.querySelector(".text-editor-sheet__surface--print")?.textContent).toContain(
+        "Formatted document body",
+      );
+      expect(doc.documentElement.classList.contains("text-editor-print-active")).toBe(true);
+      // Paper is white: the frame is light, the page is not touched.
+      expect(doc.documentElement.dataset.theme).toBe("light");
       expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(document.documentElement.classList.contains("text-editor-print-active")).toBe(false);
+      expect(document.body.classList.contains("text-editor-print-active")).toBe(false);
+      expect(doc.documentElement.style.getPropertyValue("--text-editor-print-page-margin")).toBe(
+        "0.75in",
+      );
+      expect(
+        doc.documentElement.style.getPropertyValue("--text-editor-print-prose-font-size"),
+      ).toBe("16px");
+
+      frame.contentWindow!.dispatchEvent(new Event("afterprint"));
+      expect(printFrame()).toBeNull();
     } finally {
       delete document.documentElement.dataset.theme;
       editorRoot.remove();
     }
+  });
+
+  it("copies only the formatted sheet in view-source split layout", async () => {
+    const { editorRoot, prose } = buildEditorDom({ viewSource: true });
+    printTextEditorSheet(createMockEditor(editorRoot, prose));
+    await vi.advanceTimersByTimeAsync(10);
+
+    const text = printFrame()!.contentDocument!.body.textContent;
+    expect(text).toContain("Formatted document body");
+    expect(text).not.toContain("# Markdown source");
+    editorRoot.remove();
+  });
+
+  it("finds the formatted sheet when the formatted pane is display:none (portrait source view)", async () => {
+    const { editorRoot, prose } = buildEditorDom({ viewSource: true, hideFormatted: true });
+    printTextEditorSheet(createMockEditor(editorRoot, prose));
+    await vi.advanceTimersByTimeAsync(10);
+
+    const doc = printFrame()!.contentDocument!;
+    expect(doc.body.textContent).toContain("Formatted document body");
+    // The hidden pane's inline `display:none` is not copied: the copy is visible.
+    expect((doc.querySelector(".text-editor__formatted") as HTMLElement).style.display).toBe("");
+    editorRoot.remove();
+  });
+
+  it("puts a host title first and uses the host's page margin", async () => {
+    const { editorRoot, prose } = buildEditorDom();
+    printTextEditorSheet(createMockEditor(editorRoot, prose), {
+      title: "  My note ",
+      pageMargin: "20mm",
+    });
+    await vi.advanceTimersByTimeAsync(10);
+
+    const doc = printFrame()!.contentDocument!;
+    const surface = doc.querySelector(".text-editor-sheet__surface--print")!;
+    expect(surface.firstElementChild?.tagName).toBe("H1");
+    expect(surface.firstElementChild?.textContent).toBe("My note");
+    expect(doc.documentElement.style.getPropertyValue("--text-editor-print-page-margin")).toBe(
+      "20mm",
+    );
+    // The live sheet has no title added.
+    expect(document.querySelector(".text-editor-print-title")).toBeNull();
+    editorRoot.remove();
   });
 
   it("waits for a Drive image that is still loading before printing", async () => {
@@ -152,36 +173,37 @@ describe("printTextEditorSheet", () => {
 
     printTextEditorSheet(createMockEditor(editorRoot, prose));
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(window.print).not.toHaveBeenCalled();
+    expect(printSpy).not.toHaveBeenCalled();
 
     delete img.dataset.loading;
     await vi.advanceTimersByTimeAsync(200);
-    expect(window.print).toHaveBeenCalledTimes(1);
-
-    window.dispatchEvent(new Event("afterprint"));
+    expect(printSpy).toHaveBeenCalledTimes(1);
     editorRoot.remove();
   });
 
-  it("does not print and restores the page when the editor unmounts while an image loads", async () => {
-    document.documentElement.dataset.theme = "dark";
+  it("does not print when the editor unmounts while an image loads", async () => {
     const { editorRoot, prose } = buildEditorDom();
     const img = document.createElement("img");
     img.dataset.loading = "true";
     prose.appendChild(img);
 
-    try {
-      printTextEditorSheet(createMockEditor(editorRoot, prose));
-      expect(document.documentElement.dataset.theme).toBe("light");
+    printTextEditorSheet(createMockEditor(editorRoot, prose));
+    editorRoot.remove();
+    await vi.advanceTimersByTimeAsync(200);
 
-      editorRoot.remove();
-      await vi.advanceTimersByTimeAsync(200);
+    expect(printSpy).not.toHaveBeenCalled();
+    expect(printFrame()).toBeNull();
+  });
 
-      expect(window.print).not.toHaveBeenCalled();
-      expect(document.documentElement.dataset.theme).toBe("dark");
-      expect(document.body.classList.contains("text-editor-print-active")).toBe(false);
-    } finally {
-      delete document.documentElement.dataset.theme;
-    }
+  it("replaces an earlier print frame instead of stacking them", async () => {
+    const { editorRoot, prose } = buildEditorDom();
+    printTextEditorSheet(createMockEditor(editorRoot, prose));
+    await vi.advanceTimersByTimeAsync(10);
+    printTextEditorSheet(createMockEditor(editorRoot, prose));
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
+    editorRoot.remove();
   });
 });
 
