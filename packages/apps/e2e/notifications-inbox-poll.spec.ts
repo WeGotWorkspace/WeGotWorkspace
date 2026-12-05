@@ -8,18 +8,18 @@ import {
 } from "./helpers/notifications-live";
 
 /**
- * #2252: with push connected, only the tab that holds the push stream runs the
- * 60 s inbox backup poll; the other tab sends no inbox GET and still shows the
- * same rows in its bell. With push down, both tabs poll every 15 s again.
+ * #2252, #2582: with push connected no tab polls the inbox (the `Notification`
+ * state is the doorbell) and both still show the same rows in their bell.
+ * With push down, both tabs poll every 15 s again.
  */
 
-const PUSH_POLL_MS = 60_000;
+const QUIET_WINDOW_MS = 35_000;
 const POLL_MS = 15_000;
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
 
-test("with push up one tab polls the inbox; with push down both do", async ({ browser }) => {
+test("with push up no tab polls the inbox; with push down both do", async ({ browser }) => {
   const adminToken = await tokenFor("admin");
   const memberToken = await tokenFor("member");
   const context = await signedInContext(browser, adminToken);
@@ -61,15 +61,14 @@ test("with push up one tab polls the inbox; with push down both do", async ({ br
     }
     const leader = streamTab as Page | null;
     if (!leader) throw new Error("No tab sent a push request.");
-    const follower = leader === tabA ? tabB : tabA;
 
-    // Let each tab's first load finish, then count over one push poll interval.
+    // Let each tab's first load finish, then count over a window longer than two 15 s polls.
     await leader.waitForTimeout(3_000);
     gets.set(tabA, 0);
     gets.set(tabB, 0);
-    await leader.waitForTimeout(PUSH_POLL_MS + 5_000);
-    expect(gets.get(leader), "inbox GETs of the stream tab").toBeGreaterThanOrEqual(1);
-    expect(gets.get(follower), "inbox GETs of the other tab").toBe(0);
+    await leader.waitForTimeout(QUIET_WINDOW_MS);
+    expect(gets.get(tabA), "inbox GETs of tab A").toBe(0);
+    expect(gets.get(tabB), "inbox GETs of tab B").toBe(0);
 
     // Push down: new stream requests fail, so every tab polls on the short interval.
     await context.route(/\/jmap\/events\//, (route) => route.abort());
