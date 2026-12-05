@@ -1,5 +1,6 @@
 @import "../../styles.css" reference;
 @import "../../ui/checkbox.css";
+@import "./text-editor-typography.css";
 
 /* Parent-scoped tokens for the text editor workspace */
 :root {

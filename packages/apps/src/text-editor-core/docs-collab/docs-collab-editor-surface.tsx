@@ -41,7 +41,7 @@ export function applyContentSeedToYDoc(
   temp.clientID = seedClientId(format, content, seedBase);
   const tempEditor = new Editor({
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+      StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
       Collaboration.configure({ document: temp }),
       ...createTextEditorExtensions({ format }).filter((ext) => ext.name !== "starterKit"),
     ],
@@ -63,7 +63,7 @@ export function applyContentSeedToYDoc(
 function createCollabContentEditor(ydoc: Y.Doc, format: TextEditorContentFormat): Editor {
   return new Editor({
     extensions: [
-      StarterKit.configure({ undoRedo: false, link: false, underline: false }),
+      StarterKit.configure({ undoRedo: false, link: false, underline: false, hardBreak: false }),
       Collaboration.configure({ document: ydoc }),
       ...createTextEditorExtensions({ format }).filter((ext) => ext.name !== "starterKit"),
       DocsTrackChangesExtension,

@@ -138,7 +138,7 @@ export function NoteCollabSession({
     noteLocalEdit,
     notifyIfChanged,
     registerMarkdownGetter: registerPreviewGetter,
-  } = useNoteBodyPreviewSync(collab.session?.ydoc, onBodyMarkdownChange);
+  } = useNoteBodyPreviewSync(collab.session?.ydoc, onBodyMarkdownChange, collab.awaitingContent);
 
   const onMarkdownChange = useCallback(
     (getMarkdown: () => string) => {
