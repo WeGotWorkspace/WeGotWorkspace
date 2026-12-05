@@ -1,14 +1,13 @@
 import { useState, type CSSProperties } from "react";
 import { HardDrive } from "lucide-react";
 import type { DriveFile } from "@/lib/files/drive-models";
-import { canBrowserPreviewImage, extensionFromFileName } from "@/lib/files/file-name-utils";
-import { extensionAvatarLabel, extensionHue } from "@/drive-core/src/drive-file-avatar-label";
+import { canBrowserPreviewImage } from "@/lib/files/file-name-utils";
+import { driveFileAvatarVariant } from "@/drive-core/src/drive-file-avatar-variant";
 import { kindIcon } from "@/lib/files/file-kind-icons";
 import { isDrivePickerRootFile } from "@/drive-core/src/drive-folder-picker-utils";
 import type { FilePreviewPayload } from "@/lib/file-preview/file-preview-types";
 import { driveFolderIcon, useProjectFolders } from "@/drive-core/src/drive-project-folder";
 import { cn } from "@/lib/utils";
-import { fileAppIconFor } from "@/lib/files/file-home-kind";
 import { workspaceAppIconUiSrc } from "@/lib/workspace-app-icons";
 import "@/drive-core/src/drive-file-avatar.css";
 
@@ -70,29 +69,26 @@ export function DriveFileAvatar({
     );
   }
 
-  // A file an app of the suite opens shows that app's icon (Docs, Sheets).
-  const appIcon = fileAppIconFor(file.title);
-  if (appIcon) {
+  const variant = driveFileAvatarVariant(file.title, file.kind);
+  if (variant.type === "app") {
     return (
       <span
         className={cn("drive-file-avatar drive-file-avatar--app", sizeClass)}
-        data-app={appIcon}
+        data-app={variant.app}
         aria-hidden="true"
       >
-        <img src={workspaceAppIconUiSrc(appIcon)} alt="" draggable={false} />
+        <img src={workspaceAppIconUiSrc(variant.app)} alt="" draggable={false} />
       </span>
     );
   }
 
-  const extension = extensionFromFileName(file.title);
-  const label = extensionAvatarLabel(file.title);
-  if (!label) {
+  if (variant.type === "kind") {
     return (
       <span
         className={cn("drive-file-avatar drive-file-avatar--kind", sizeClass)}
         aria-hidden="true"
       >
-        {kindIcon[file.kind]}
+        {kindIcon[variant.kind]}
       </span>
     );
   }
@@ -101,14 +97,14 @@ export function DriveFileAvatar({
     <span
       className={cn(
         "drive-file-avatar drive-file-avatar--extension",
-        label.length > 3 && "drive-file-avatar--long",
+        variant.long && "drive-file-avatar--long",
         sizeClass,
       )}
-      style={{ "--file-avatar-hue": extensionHue(extension) } as CSSProperties}
-      data-extension={extension}
+      style={{ "--file-avatar-hue": variant.hue } as CSSProperties}
+      data-extension={variant.extension}
       aria-hidden="true"
     >
-      {label}
+      {variant.label}
     </span>
   );
 }

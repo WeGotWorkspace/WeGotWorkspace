@@ -1,6 +1,8 @@
+import { openChatFileRefs } from "@/lib/files/chat-file-refs";
 import { mapChatPreviews } from "@/lib/meetings/meet-chat-urls";
 import { storeMockChatImage } from "@/lib/api/mock/meet-chat-images";
 import { applyMeetChannelPatch, buildMeetChannel } from "@/lib/meetings/meet-channel-write";
+import type { ChatFileAccessNode, ChatSendFile } from "@/lib/models/chat-types";
 import type {
   ChatMessage,
   MeetChannel,
@@ -33,6 +35,11 @@ export function createMeetChatOperations(seed: {
   messages: ChatMessage[];
   unfurl?: MeetUnfurlMap;
   directory?: CollectionSharePrincipal[];
+  /**
+   * What the access check answers per Drive file node. A node not listed is `notFound`.
+   * Stories use it to show every state: nothing missing, Team row, people, refused.
+   */
+  fileAccess?: ChatFileAccessNode[];
   author: { id: string; displayName: string };
 }): MeetChatOperationsHandle {
   let state: MeetChatState = cloneState({
@@ -69,6 +76,7 @@ export function createMeetChatOperations(seed: {
       messageId?: string;
       mentions?: ChatMessage["mentions"];
       attachments?: ChatMessage["attachments"];
+      files?: ChatSendFile[];
     },
   ): ChatMessage => {
     const parentId = opts?.parentId ?? null;
@@ -88,6 +96,11 @@ export function createMeetChatOperations(seed: {
       mentions: opts?.mentions ?? [],
       previews: mapChatPreviews(body, unfurl),
       ...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+      ...(opts?.files?.length
+        ? {
+            files: openChatFileRefs(opts.files),
+          }
+        : {}),
       parentId,
       threadId: parent?.threadId ?? parent?.id ?? null,
       replyCount: 0,
@@ -100,6 +113,13 @@ export function createMeetChatOperations(seed: {
     sendMessage: async (channelId, body, opts) =>
       upsertMessage(buildMessage(channelId, body, opts)),
     uploadImage: async (_channelId, file) => storeMockChatImage(file),
+    checkFileAccess: async (_channelId, nodeIds) => {
+      const known = seed.fileAccess ?? [];
+      return {
+        nodes: known.filter((node) => nodeIds.includes(node.nodeId)),
+        notFound: nodeIds.filter((id) => !known.some((node) => node.nodeId === id)),
+      };
+    },
     editMessage: async (messageId, body) => {
       const current = state.messages.find((row) => row.id === messageId);
       if (!current) throw new Error(`Unknown message ${messageId}`);

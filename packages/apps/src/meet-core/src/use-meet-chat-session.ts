@@ -1,3 +1,4 @@
+import { openChatFileRefs } from "@/lib/files/chat-file-refs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMentionPrincipal, ChatSendPayload } from "@/lib/models/chat-types";
 import {
@@ -105,6 +106,7 @@ export function useMeetChatSession({
               mentions: payload.mentions,
               ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
               ...(payload.previews?.length ? { previews: payload.previews } : {}),
+              ...(payload.files?.length ? { files: payload.files } : {}),
             })
           : {
               id: messageId,
@@ -117,6 +119,11 @@ export function useMeetChatSession({
               mentions: payload.mentions,
               previews: [],
               ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+              ...(payload.files?.length
+                ? {
+                    files: openChatFileRefs(payload.files),
+                  }
+                : {}),
             };
         applyMessage(row);
         return row;
