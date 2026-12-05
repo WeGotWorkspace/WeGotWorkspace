@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { meetChannelIdForRoom, meetChannelRoomId } from "@/meet-core/src/meet-channel-room";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import {
@@ -179,12 +180,9 @@ export function useMeetChannelCallActivity({
   const pushConnected = useJmapPushConnected(pushHub);
   useJmapStateChange(MEET_CALL_PUSH_TYPES, () => pollRef.current(), pushHub);
 
-  // The interval is only the backup while push is down.
-  useEffect(() => {
-    if (pushConnected) return;
-    const id = window.setInterval(() => void pollRef.current(), pollMs);
-    return () => window.clearInterval(id);
-  }, [pushConnected, pollMs]);
+  // The interval is only the backup while push is down; hidden tabs spread their start.
+  const pollTick = useCallback(() => void pollRef.current(), []);
+  usePushBackupPoll(useIntervalPollTarget(pollTick), pollMs, pushHub);
 
   useEffect(() => {
     if (!pushConnected) return;
