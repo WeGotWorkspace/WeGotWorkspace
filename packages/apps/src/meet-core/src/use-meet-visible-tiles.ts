@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
+  MEET_VISIBLE_TILES_OVERRIDE_EVENT,
   MEET_VISIBLE_TILES_TUNING,
   meetDeviceClassForWidth,
   meetEveryoneFits,
@@ -63,6 +64,13 @@ export function useMeetVisibleTiles(options: {
     const id = window.setInterval(() => setTick((n) => n + 1), MEET_VISIBLE_TILES_TUNING.tickMs);
     return () => window.clearInterval(id);
   }, [overflow]);
+
+  // A real-device tuning override (#2466) applies at once, also while nobody speaks.
+  useEffect(() => {
+    const changed = () => setTick((n) => n + 1);
+    window.addEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+    return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+  }, []);
 
   const remoteKey = remoteIds.join("|");
   const mandatoryKey = mandatory.join("|");
