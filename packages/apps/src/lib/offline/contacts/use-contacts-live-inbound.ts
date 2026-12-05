@@ -14,12 +14,12 @@ import {
 } from "@/lib/offline/contacts/contacts-jmap-inbound";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
+import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /** Backup `/changes` poll while push is not healthy. */
 export const CONTACTS_CHANGES_POLL_MS = 10_000;
 
 const PUSH_TYPES = ["AddressBook", "ContactCard"] as const;
-const NO_TYPES: readonly string[] = [];
 
 type UseContactsLiveInboundArgs = {
   /** Account of the offline cache; null until the bootstrap knows it. */
@@ -103,7 +103,7 @@ export function useContactsLiveInbound({
 
   usePushBackupPoll(adapter, CONTACTS_CHANGES_POLL_MS);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
+  useJmapStateChange(adapter ? PUSH_TYPES : NO_PUSH_TYPES, (states, accountId) =>
     adapter ? adapter.syncIfStale(states, accountId) : true,
   );
 }
