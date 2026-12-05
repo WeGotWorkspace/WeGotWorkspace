@@ -1,11 +1,8 @@
 import { useCallback } from "react";
 import type { Note } from "@/lib/models/note";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
-import type { NotesUILabels } from "@/notes-core/src/notes-labels";
-import {
-  moveNeedsConfirm,
-  resolveNotebookDest,
-} from "@/notes-core/src/notes-notebook-move-confirm";
+import type { NotesUILabels } from "./notes-labels";
+import { moveNeedsConfirm, resolveNotebookDest } from "./notes-notebook-move-confirm";
 import { notebookSelectionEquals } from "@/project-dialog/src/notebook-select";
 
 type ConfirmRequest = {

@@ -1,5 +1,3 @@
-import { resolveNotebookDest } from "./notes-notebook-move-confirm";
-import { useNotesMoveRequests } from "./use-notes-move-requests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import {
@@ -49,6 +47,8 @@ import {
   sendTagDelta,
 } from "./notes-undo-writes";
 import { useNotesBatchActions } from "./use-notes-batch-actions";
+import { resolveNotebookDest } from "./notes-notebook-move-confirm";
+import { useNotesMoveRequests } from "./use-notes-move-requests";
 import type { NotesListState } from "./use-notes-list";
 import type { NotesShellState } from "./use-notes-shell";
 
