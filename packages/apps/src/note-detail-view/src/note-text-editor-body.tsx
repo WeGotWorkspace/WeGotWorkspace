@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Editor, UseEditorOptions } from "@tiptap/react";
 import { cn } from "@/lib/utils";
 import { getAcceptedTextEditorContent } from "@/text-editor-core/src/text-editor-track-changes";
@@ -58,6 +58,9 @@ export type NoteTextEditorBodyProps = {
 };
 
 type NoteCollabContextValue = ReturnType<typeof useDocsCollab> & {
+  /** The note's live editor once it is bound (Print and Markdown export read it). */
+  editor: Editor | null;
+  setEditor: (editor: Editor | null) => void;
   localDisplayName: string;
   trackChangesUserKey: string;
   /** The note's last known body: shown read-only until the collab session is up. */
@@ -65,6 +68,11 @@ type NoteCollabContextValue = ReturnType<typeof useDocsCollab> & {
 };
 
 const NoteCollabContext = createContext<NoteCollabContextValue | null>(null);
+
+/** The note's bound editor, or null outside a session / before it is ready. */
+export function useNoteCollabEditor(): Editor | null {
+  return useContext(NoteCollabContext)?.editor ?? null;
+}
 
 function useNoteCollabContext(): NoteCollabContextValue {
   const value = useContext(NoteCollabContext);
@@ -151,6 +159,8 @@ export function NoteCollabSession({
     [registerSaveGetter, registerPreviewGetter],
   );
 
+  const [editor, setEditor] = useState<Editor | null>(null);
+
   const onOutsideApplied = useCallback(() => notifyIfChanged("hydrate"), [notifyIfChanged]);
   const externalWrite = useDocsExternalWritePrompt({
     request: externalWriteRequest,
@@ -162,6 +172,8 @@ export function NoteCollabSession({
   const value = useMemo(
     () => ({
       ...collab,
+      editor,
+      setEditor,
       localDisplayName,
       trackChangesUserKey: `${userName}:${urls.room ?? ""}`,
       initialMarkdown,
@@ -170,6 +182,7 @@ export function NoteCollabSession({
     }),
     [
       collab,
+      editor,
       localDisplayName,
       userName,
       urls.room,
@@ -245,13 +258,15 @@ export function NoteCollabEditorSurface({
     initialMarkdown,
     onMarkdownChange,
     registerMarkdownGetter,
+    setEditor,
   } = useNoteCollabContext();
 
   const handleEditorReady = useCallback(
     (editor: Editor | null) => {
+      setEditor(editor);
       if (editor) registerMarkdownGetter(() => getAcceptedTextEditorContent(editor, "markdown"));
     },
-    [registerMarkdownGetter],
+    [registerMarkdownGetter, setEditor],
   );
 
   if (!session) {

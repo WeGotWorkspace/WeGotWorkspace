@@ -148,3 +148,22 @@
 .note-detail-view__notes:read-only {
   @apply cursor-default;
 }
+
+/*
+ * Print: only the body (and the title Print adds) goes on paper. The picker, "Edited"
+ * line, title field and tags are hidden by the print rules but would still reserve
+ * space, leaving a large gap at the top; drop them and the article padding.
+ */
+@media print {
+  body.text-editor-print-active .note-detail-view {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+  }
+
+  body.text-editor-print-active
+    .note-detail-view
+    > :not(.text-editor-print-title):not(.note-text-editor-body) {
+    display: none !important;
+  }
+}

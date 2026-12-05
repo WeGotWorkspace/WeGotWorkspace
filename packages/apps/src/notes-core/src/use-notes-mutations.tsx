@@ -28,6 +28,7 @@ import {
   notesViewForCreate,
   persistBestEffort,
 } from "./notes-note-utils";
+import { selectionMarkdownAction } from "./notes-selection-export";
 import { noteAfterNotebookMove } from "@/lib/models/note-list-model";
 import { useNotesCreateTarget } from "./use-notes-create-target";
 import { changedNoteMetadataFields, createNoteSaveDebouncer } from "./notes-save-debouncer";
@@ -686,8 +687,6 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
   const someSelectedArchived = selectedRows.some((note) => !!archived[note.id]);
   const allSelectedAllowStructure =
     selectedRows.length > 0 && selectedRows.every((note) => noteAllowsStructureManage(note));
-  const showSelectionArchive = allSelectedAllowStructure;
-  const showSelectionDelete = allSelectedAllowStructure && view === "archive";
 
   const selectionActionButtons = useMemo(
     () => [
@@ -701,7 +700,8 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
             },
           ]
         : []),
-      ...(showSelectionArchive
+      ...selectionMarkdownAction(L.selectionDownloadMarkdown, selectedRows),
+      ...(allSelectedAllowStructure
         ? [
             {
               label: allSelectedArchived ? L.swipeUnarchive : L.selectionArchive,
@@ -725,7 +725,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
               onClick: () => setMoveDialog({ ids: selectedIds }),
             },
           ]),
-      ...(showSelectionDelete
+      ...(allSelectedAllowStructure && view === "archive"
         ? [
             {
               label: L.selectionDeletePermanently,
@@ -737,21 +737,22 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
         : []),
     ],
     [
+      allSelectedAllowStructure,
       allSelectedArchived,
       allSelectedStarred,
       batchArchive,
       batchStar,
       requestDeleteSelected,
       selectedIds,
-      showSelectionArchive,
       someSelectedArchived,
-      showSelectionDelete,
-      selectedRows.length,
+      view,
+      selectedRows,
       L.swipeUnstar,
       L.selectionStar,
       L.swipeUnarchive,
       L.selectionArchive,
       L.selectionMoveToNotebook,
+      L.selectionDownloadMarkdown,
       L.selectionDeletePermanently,
     ],
   );

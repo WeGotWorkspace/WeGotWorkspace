@@ -90,6 +90,8 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   selectionStar: string;
   selectionArchive: string;
   selectionMoveToNotebook: string;
+  /** Multi-select bar: one .md per note, a ZIP for several. */
+  selectionDownloadMarkdown: string;
   selectionDeletePermanently: string;
   selectionDone: string;
   swipeStar: string;
@@ -104,6 +106,12 @@ export type NotesUILabels = WorkspaceDestructiveDialogLabels & {
   moveNoteDescription: (notebookName: string) => string;
   moveNoteConfirm: string;
   toolbarStar: string;
+  /** Detail action bar: the menu with Print and the Markdown download. */
+  toolbarExport: string;
+  /** Export menu: print the open note. */
+  toolbarPrint: string;
+  /** Export menu: toast when the Markdown download fails. */
+  toolbarDownloadFailed: string;
   toolbarArchive: string;
   toolbarUnarchive: string;
   dialogEmptyArchiveTitle: string;
@@ -230,6 +238,7 @@ export const defaultNotesLabels: NotesUILabels = {
   selectionStar: "Star",
   selectionArchive: "Archive",
   selectionMoveToNotebook: "Change notebook",
+  selectionDownloadMarkdown: "Download Markdown (.md)",
   selectionDeletePermanently: "Delete permanently",
   selectionDone: workspaceLabels.dialog.done,
   swipeStar: "Star",
@@ -242,6 +251,9 @@ export const defaultNotesLabels: NotesUILabels = {
   moveNoteDescription: (notebookName) => `Move this note to “${notebookName}”?`,
   moveNoteConfirm: workspaceLabels.dialog.move,
   toolbarStar: "Star",
+  toolbarExport: "Export",
+  toolbarPrint: "Print",
+  toolbarDownloadFailed: "Could not download this note.",
   toolbarArchive: "Archive",
   toolbarUnarchive: "Unarchive",
   dialogEmptyArchiveTitle: "Empty archive?",
