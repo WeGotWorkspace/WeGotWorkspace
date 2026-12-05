@@ -1262,6 +1262,13 @@
     display: none !important;
   }
 
+  /* The portrait/narrow screen rule hides the formatted pane in source view. */
+  body.text-editor-print-active
+    .text-editor--view-source
+    .text-editor__formatted {
+    display: flex !important;
+  }
+
   /*
    * Task list checkboxes: checked state uses filled primary + light checkmark.
    * Browsers strip background colors in print unless color-adjust is exact; without

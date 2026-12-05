@@ -156,7 +156,7 @@
 }
 
 /*
- * Print: only the body  goes on paper. The picker, "Edited"
+ * Print: only the body goes on paper. The picker, "Edited"
  * line, title field and tags are hidden by the print rules but would still reserve
  * space, leaving a large gap at the top; drop them and the article padding.
  */
