@@ -122,6 +122,8 @@ export function pushConnected(context: BrowserContext): Promise<unknown> {
 export function recordPushRequests(context: BrowserContext): number[] {
   const starts: number[] = [];
   context.on("request", (request) => {
+    // The service worker's own fetch of the same request is a second event; count the page's.
+    if (request.serviceWorker()) return;
     if (/\/jmap\/events\//.test(request.url())) starts.push(Date.now());
   });
   return starts;

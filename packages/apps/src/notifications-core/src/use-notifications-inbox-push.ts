@@ -3,9 +3,9 @@ import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 import { defaultInboxFanOut, isOlderInboxState } from "@/notifications-core/src/inbox-fan-out";
 import type { NotificationInboxList } from "@/lib/models/notifications-types";
+import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 const PUSH_TYPES = ["Notification"] as const;
-const NO_TYPES: readonly string[] = [];
 
 /**
  * How long a tab that does not hold the push stream waits for the rows the
@@ -57,7 +57,7 @@ export function useNotificationsInboxPush(options: {
     });
   }, [signedIn]);
 
-  useJmapStateChange(signedIn ? PUSH_TYPES : NO_TYPES, async (states) => {
+  useJmapStateChange(signedIn ? PUSH_TYPES : NO_PUSH_TYPES, async (states) => {
     const state = states.Notification;
     if (!state) return true;
     const fanOut = defaultInboxFanOut();

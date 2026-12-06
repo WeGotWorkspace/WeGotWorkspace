@@ -16,7 +16,7 @@ final class JmapPushEventId
 {
     public const VERSION = 'v1';
 
-    /** `Last-Event-ID` longer than this is malformed: 12 types are ~550 bytes. */
+    /** `Last-Event-ID` longer than this is malformed: 16 types are ~730 bytes. */
     public const MAX_LENGTH = 2048;
 
     private const HASH_PATTERN = '/^[0-9a-f]{32}$/';
