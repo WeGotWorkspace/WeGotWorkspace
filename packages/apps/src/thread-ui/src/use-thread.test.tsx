@@ -303,3 +303,39 @@ describe("useThread", () => {
     }
   });
 });
+
+describe("useThread requests with one open thread", () => {
+  function hubOf(connected: boolean) {
+    return {
+      connected,
+      subscribe: () => () => undefined,
+      subscribeStatus: () => () => undefined,
+    };
+  }
+
+  async function changesInFiveMinutes(connected: boolean): Promise<number> {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const client = createThreadMemoryClient(alice, [alice, bob]);
+      const changes = vi.spyOn(client, "changes");
+      const { result } = renderHook(() => useThread(client, adapter, hubOf(connected)));
+      // `waitFor` polls on setInterval, which is faked here: wait on a real timer.
+      for (let tries = 0; tries < 50 && result.current.status !== "ready"; tries += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      }
+      expect(result.current.status).toBe("ready");
+      changes.mockClear();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      return changes.mock.calls.length;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("asks /changes 4 times a minute only while push is down, never while it works", async () => {
+    expect(await changesInFiveMinutes(true)).toBe(0);
+    expect(await changesInFiveMinutes(false)).toBe(20);
+  });
+});

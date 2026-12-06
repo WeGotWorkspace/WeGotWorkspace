@@ -6,6 +6,8 @@ import {
   type ThreadPage,
   type ThreadSubjectAdapter,
 } from "@/lib/models/thread-types";
+import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
+import type { JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { readThreadCache, writeThreadCache } from "@/lib/offline/threads/thread-cache";
 import {
   groupThread,
@@ -13,10 +15,10 @@ import {
   type ThreadStatus,
   type ThreadViewEntry,
 } from "@/thread-ui/src/thread-view";
+import { useThreadLive } from "@/thread-ui/src/use-thread-live";
 import { useThreadWrites } from "@/thread-ui/src/use-thread-writes";
 
-/** How often an open thread asks `/changes`, until the `ThreadEntry` push type lands (chunk C). */
-export const THREAD_POLL_MS = 15_000;
+export { THREAD_POLL_MS } from "@/thread-ui/src/use-thread-live";
 
 export type { ThreadSendFailure, ThreadStatus, ThreadViewEntry } from "@/thread-ui/src/thread-view";
 export { failureOf } from "@/thread-ui/src/thread-view";
@@ -49,7 +51,11 @@ export type UseThreadResult = {
  * posts, edits, deletes and reacts. A new comment shows at once as
  * "Sending…" under its client ULID, so a retry can never make a second copy.
  */
-export function useThread(client: ThreadClient, adapter: ThreadSubjectAdapter): UseThreadResult {
+export function useThread(
+  client: ThreadClient,
+  adapter: ThreadSubjectAdapter,
+  pushHub?: JmapPushHubLike | null,
+): UseThreadResult {
   const { subject } = adapter;
   const subjectKey = `${subject.type}:${subject.id}`;
   const [entries, setEntries] = useState<Map<string, ThreadViewEntry>>(() => new Map());
@@ -197,17 +203,17 @@ export function useThread(client: ThreadClient, adapter: ThreadSubjectAdapter): 
     return () => controller.abort();
   }, [load, subjectKey]);
 
-  // Fresh while on screen: a poll while the page is visible, and on focus.
+  // Fresh while on screen: the `ThreadEntry` doorbell and, only while push is down, a backup
+  // poll; and on focus or when the tab becomes visible again.
+  useThreadLive(refresh, subjectKey, pushHub === undefined ? defaultJmapPushHub() : pushHub);
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
     const tick = () => {
       if (document.visibilityState === "visible") void refresh();
     };
-    const timer = setInterval(tick, THREAD_POLL_MS);
     window.addEventListener("focus", tick);
     document.addEventListener("visibilitychange", tick);
     return () => {
-      clearInterval(timer);
       window.removeEventListener("focus", tick);
       document.removeEventListener("visibilitychange", tick);
     };

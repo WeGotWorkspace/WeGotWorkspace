@@ -104,10 +104,8 @@ const ALLOWED = {
     "Yjs HTTP fallback poll in idle mode",
   "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval":
     "Yjs HTTP resync of due documents",
-  "thread-ui/src/use-thread.ts::THREAD_POLL_MS":
-    "open comment thread refresh in the thread UI",
-  "thread-ui/src/use-thread.ts::setInterval":
-    "thread refresh at THREAD_POLL_MS",
+  "thread-ui/src/use-thread-live.ts::THREAD_POLL_MS":
+    "push-down: open comment thread backup poll, armed only while push is down; `ThreadEntry` rings it otherwise (#2581)",
   "lib/offline/drive/upload/drive-upload-runner.ts::DRIVE_UPLOAD_SPACE_POLL_MS":
     "storage space probe while an upload is blocked on quota",
   "lib/offline/drive/upload/drive-upload-leave-warning.ts::setInterval":
