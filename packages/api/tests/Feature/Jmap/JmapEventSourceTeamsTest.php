@@ -9,7 +9,7 @@ use App\Models\Principal;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Chat\ChatCollectionUris;
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Services\Jmap\Push\PushSourceRegistry;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
@@ -203,7 +203,7 @@ final class JmapEventSourceTeamsTest extends WgwDatabaseTestCase
         $changed = $this->changedStates($this->readEventSource($this->issueBearerTokenFor($username), '*', $id), $username);
         $this->assertSame($types, array_keys($changed));
         $this->assertSame(
-            array_values(array_intersect(JmapPushStateResolver::TYPES, $types)),
+            array_values(array_intersect(app(PushSourceRegistry::class)->types(), $types)),
             array_keys($changed),
         );
     }

@@ -27,6 +27,19 @@ use App\Services\Jmap\Guest\GuestJmapAccounts;
 use App\Services\Jmap\Guest\GuestJmapGateway;
 use App\Services\Jmap\JmapMethodDispatcher;
 use App\Services\Jmap\JmapRequestContext;
+use App\Services\Jmap\Push\PushSourceRegistry;
+use App\Services\Jmap\Push\PushStateSource;
+use App\Services\Jmap\Push\Sources\CalendarsPushSource;
+use App\Services\Jmap\Push\Sources\ChatPushSource;
+use App\Services\Jmap\Push\Sources\ContactsPushSource;
+use App\Services\Jmap\Push\Sources\DocThreadsPushSource;
+use App\Services\Jmap\Push\Sources\FilesPushSource;
+use App\Services\Jmap\Push\Sources\InboxPushSource;
+use App\Services\Jmap\Push\Sources\MeetCallsPushSource;
+use App\Services\Jmap\Push\Sources\NotesPushSource;
+use App\Services\Jmap\Push\Sources\ProjectsPushSource;
+use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
+use App\Services\Jmap\Push\Sources\TasksPushSource;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
 use App\Services\Projects\ProjectRegistry;
@@ -50,6 +63,21 @@ use Illuminate\Support\ServiceProvider;
 
 final class WgwServiceProvider extends ServiceProvider
 {
+    /** @var list<class-string<PushStateSource>> */
+    private const PUSH_SOURCES = [
+        NotesPushSource::class,
+        CalendarsPushSource::class,
+        ContactsPushSource::class,
+        ChatPushSource::class,
+        FilesPushSource::class,
+        TasksPushSource::class,
+        InboxPushSource::class,
+        DocThreadsPushSource::class,
+        RtcRoomsPushSource::class,
+        ProjectsPushSource::class,
+        MeetCallsPushSource::class,
+    ];
+
     public function register(): void
     {
         $this->app->singleton(WgwInstallConfig::class);
@@ -187,6 +215,12 @@ final class WgwServiceProvider extends ServiceProvider
             fn ($app): JmapBlobReferenceGuard => new JmapBlobReferenceGuard(
                 array_map($app->make(...), JmapBlobGarbageCollector::CHECKERS),
             ),
+        );
+        // Push sources (Epic #2525): the one list of what can wake a browser. The order is the order of the
+        // types in the event id. The resolver, the OpenAPI type list and the types table in the docs follow it.
+        $this->app->singleton(
+            PushSourceRegistry::class,
+            fn ($app): PushSourceRegistry => new PushSourceRegistry(array_map($app->make(...), self::PUSH_SOURCES)),
         );
         // Thread subject types (#2173). Another app with threads registers here.
         $this->app->singleton(ThreadSubjectRegistry::class, function ($app): ThreadSubjectRegistry {
