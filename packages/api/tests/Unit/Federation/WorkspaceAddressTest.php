@@ -68,7 +68,7 @@ final class WorkspaceAddressTest extends TestCase
 
     public function test_an_origin_that_does_not_fit_the_columns_is_refused(): void
     {
-        // 250 characters: a valid host, but "https://" pushes the origin past 255.
+        // 251 characters: a valid host, but "https://" pushes the origin past 255.
         $host = str_repeat(str_repeat('a', 60).'.', 4).'com';
         $this->assertSame(247, strlen($host));
         $host = 'a'.$host.'bbb';
