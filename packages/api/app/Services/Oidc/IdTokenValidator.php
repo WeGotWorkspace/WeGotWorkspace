@@ -100,9 +100,6 @@ final class IdTokenValidator
      */
     private function parse(string $jwt): UnencryptedToken
     {
-        if ($jwt === '') {
-            throw new OidcException(OidcException::TOKEN_MALFORMED);
-        }
         try {
             $token = (new Parser(new JoseEncoder))->parse($jwt);
         } catch (Throwable $e) {

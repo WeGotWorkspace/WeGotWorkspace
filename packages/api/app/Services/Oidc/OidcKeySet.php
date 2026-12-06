@@ -46,7 +46,7 @@ final class OidcKeySet implements OidcKeyResolver
             try {
                 $keys = $this->fetch($row, $metadata);
             } catch (OidcException $e) {
-                if ($keys === [] || ! isset($keys[$kid])) {
+                if (! isset($keys[$kid])) {
                     throw $e;
                 }
             }
