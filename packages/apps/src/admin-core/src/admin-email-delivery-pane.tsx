@@ -29,6 +29,7 @@ import {
 } from "@/admin-core/src/admin-smtp-account-dialog";
 import { SECURITY_OPTIONS } from "@/admin-core/src/admin-workspace-utils";
 import type { AdminControllerState } from "@/admin-core/src/use-admin-controller";
+import { useAdminSettingsEditor } from "@/admin-core/src/use-admin-settings-autosave";
 
 const TRANSPORT_LABELS: Record<string, string> = {
   smtp: "SMTP",
@@ -45,6 +46,7 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
   const capability = delivery.capability;
   const config = delivery.config;
   const form = controller.settingsForm;
+  const { run } = useAdminSettingsEditor();
   const [accountOpen, setAccountOpen] = useState(false);
   const [testSendOpen, setTestSendOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -76,7 +78,7 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
       mailDeliveryFrom: draft.from,
     };
     controller.setSettingsForm(next);
-    const ok = await controller.actions.autosaveSettings(next);
+    const ok = await run(() => controller.actions.autosaveSettings(next));
     if (!ok) controller.setSettingsForm(form);
     return ok;
   };
@@ -90,7 +92,7 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
     };
     controller.setSettingsForm(next);
     try {
-      await controller.actions.clearMailDeliverySmtpPassword(next);
+      await run(() => controller.actions.clearMailDeliverySmtpPassword(next));
     } catch {
       // The action already reported the error.
       controller.setSettingsForm(form);

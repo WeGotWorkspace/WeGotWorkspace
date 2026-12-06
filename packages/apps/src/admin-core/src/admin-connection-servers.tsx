@@ -31,6 +31,7 @@ import { splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
 import { MAX_ICE_URLS_PER_KIND, parseUrlList } from "@/lib/rtc/config";
 import { DEFAULT_PUBLIC_STUN_URLS, DEFAULT_PUBLIC_STUN_URLS_CSV } from "@/lib/rtc/default-stun";
 import type { AdminControllerState } from "@/admin-core/src/use-admin-controller";
+import { useAdminSettingsEditor } from "@/admin-core/src/use-admin-settings-autosave";
 
 /** `stun:host:443` reads as `host:443`; a `turns:` url keeps its scheme (it is TLS). */
 function shortUrl(url: string): string {
@@ -54,6 +55,7 @@ export type AdminConnectionServersProps = {
 export function AdminConnectionServers({ controller }: AdminConnectionServersProps) {
   const form = controller.settingsForm;
   const save = controller.actions.autosaveSettings;
+  const { run } = useAdminSettingsEditor();
   const [stunEdit, setStunEdit] = useState<StunEdit>(null);
   const [stunRemove, setStunRemove] = useState<number | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -73,7 +75,7 @@ export function AdminConnectionServers({ controller }: AdminConnectionServersPro
   const store = async (patch: Partial<typeof form>): Promise<boolean> => {
     const next = { ...form, ...patch };
     controller.setSettingsForm(next);
-    const ok = await save(next);
+    const ok = await run(() => save(next));
     if (!ok) controller.setSettingsForm(form);
     return ok;
   };
@@ -84,7 +86,7 @@ export function AdminConnectionServers({ controller }: AdminConnectionServersPro
     const next = { ...form, turnUrls: "" };
     controller.setSettingsForm(next);
     try {
-      await controller.actions.clearTurnSecret(next);
+      await run(() => controller.actions.clearTurnSecret(next));
     } catch {
       // The action already reported the error.
       controller.setSettingsForm(form);
