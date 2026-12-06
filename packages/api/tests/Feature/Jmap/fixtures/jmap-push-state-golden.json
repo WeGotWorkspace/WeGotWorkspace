@@ -1,0 +1,4058 @@
+{
+    "01 fresh": {
+        "bob": {
+            "Note": {
+                "state": "1:group-team:1",
+                "hash": "9fcf455c64ee92461f5190d5b7042327"
+            },
+            "Notebook": {
+                "state": "1:group-team:1",
+                "hash": "40a175ba7408fb8781804b7c511c7dd2"
+            },
+            "CalendarEvent": {
+                "state": "2:default:1,group-team:1",
+                "hash": "aa50a231d143706f4d35653a81a285a8"
+            },
+            "Calendar": {
+                "state": "2:default:1,group-team:1",
+                "hash": "5b0be05c7605c4cdab7de6ff0a1b6ccc"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "02 calendar event": {
+        "bob": {
+            "Note": {
+                "state": "1:group-team:1",
+                "hash": "9fcf455c64ee92461f5190d5b7042327"
+            },
+            "Notebook": {
+                "state": "1:group-team:1",
+                "hash": "40a175ba7408fb8781804b7c511c7dd2"
+            },
+            "CalendarEvent": {
+                "state": "2:default:2,group-team:1",
+                "hash": "0bf56710e674509fff39c7fed6e24055"
+            },
+            "Calendar": {
+                "state": "2:default:2,group-team:1",
+                "hash": "975b5ceb48f7e7a5bd64773551934d15"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "03 second calendar": {
+        "bob": {
+            "Note": {
+                "state": "1:group-team:1",
+                "hash": "9fcf455c64ee92461f5190d5b7042327"
+            },
+            "Notebook": {
+                "state": "1:group-team:1",
+                "hash": "40a175ba7408fb8781804b7c511c7dd2"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "04 notebook": {
+        "bob": {
+            "Note": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "79393b305dedb41e432e641e8c998d1c"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "3ff4859af4ca026c4702f55d941a4b4d"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "05 task list": {
+        "bob": {
+            "Note": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "79393b305dedb41e432e641e8c998d1c"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "3ff4859af4ca026c4702f55d941a4b4d"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "06 address book": {
+        "bob": {
+            "Note": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "79393b305dedb41e432e641e8c998d1c"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "3ff4859af4ca026c4702f55d941a4b4d"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "f9ea9fa8fdfb8b13da1b8157ddd87b01"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "0ea16b7b6c87eba935ae91d89a273c5c"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "07 direct message": {
+        "bob": {
+            "Note": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "79393b305dedb41e432e641e8c998d1c"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,ideas:1",
+                "hash": "3ff4859af4ca026c4702f55d941a4b4d"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "08 second notebook": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "09 notification": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "10 second notification": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "0.c615fb68c452cd4334486102e8214b04",
+                "hash": "e32192bf43b4f9b0756d54a487bc65c1"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "0.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "0.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "11 drive folder": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "2.c615fb68c452cd4334486102e8214b04",
+                "hash": "19e832b03094e4043345779a2f5a8410"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "2.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "2.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "12 drive file": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "3.c615fb68c452cd4334486102e8214b04",
+                "hash": "99f5a585588c6ceac3f685c99dc3d600"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "3.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "3.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "1759dff094e52d63ffe17513f0044282"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "13 write in a root bob cannot read": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "5.c615fb68c452cd4334486102e8214b04",
+                "hash": "99f5a585588c6ceac3f685c99dc3d600"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "5.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e3a62bf3b95b8e34dec858daefbacfb"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "5.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "4cc831cfbb149bc239f85c53475026ad"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "14 team folder file": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "7.c615fb68c452cd4334486102e8214b04",
+                "hash": "ce703384100ad6c60e737edd6e0335d3"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "7.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e427bfc81f643c3de985d0e4e0f6fe9"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "7.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "4cc831cfbb149bc239f85c53475026ad"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "15 carol joins the team": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "7.c615fb68c452cd4334486102e8214b04",
+                "hash": "ce703384100ad6c60e737edd6e0335d3"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "7.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "6e427bfc81f643c3de985d0e4e0f6fe9"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "0:",
+                "hash": "207d67d25a48422cecedbfa30a1985d0"
+            },
+            "Notebook": {
+                "state": "0:",
+                "hash": "55a1d13236c60462be84517529b706b2"
+            },
+            "CalendarEvent": {
+                "state": "1:default:1",
+                "hash": "6107a2d728fa7c6f7af7af54b3be6960"
+            },
+            "Calendar": {
+                "state": "1:default:1",
+                "hash": "dd8fc038d6ecd33a930abaa095241d29"
+            },
+            "ContactCard": {
+                "state": "1:default:1",
+                "hash": "e2ab79ca1630e643edee98abbd4fce73"
+            },
+            "AddressBook": {
+                "state": "1:default:1",
+                "hash": "3bab0d431463a145127c2f2a665212a8"
+            },
+            "ChatMessage": {
+                "state": "0:",
+                "hash": "23901b94a27f9a43cbf64ca53303f00f"
+            },
+            "ChatChannel": {
+                "state": "0:",
+                "hash": "e81fb16579ff4c0e5edaa2811b2f7250"
+            },
+            "FileNode": {
+                "state": "7.101fc4aa5975b138c0dc1f4e73e3b289",
+                "hash": "4cc831cfbb149bc239f85c53475026ad"
+            },
+            "Task": {
+                "state": "0:",
+                "hash": "65d2459b92dc70b1b02f7c84c2131b54"
+            },
+            "TaskList": {
+                "state": "0:",
+                "hash": "91c552374dc7b4e05e63baa380b7e118"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "e3b0c44298fc1c14",
+                "hash": "29fc36ad06392d436952d454ccd026a2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "16 share with carol": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "10.c615fb68c452cd4334486102e8214b04",
+                "hash": "ce703384100ad6c60e737edd6e0335d3"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "10.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "d1e32babb2ffb33bd54210ecc39c2d55"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "1:group-team:1",
+                "hash": "9fcf455c64ee92461f5190d5b7042327"
+            },
+            "Notebook": {
+                "state": "1:group-team:1",
+                "hash": "40a175ba7408fb8781804b7c511c7dd2"
+            },
+            "CalendarEvent": {
+                "state": "2:default:1,group-team:1",
+                "hash": "aa50a231d143706f4d35653a81a285a8"
+            },
+            "Calendar": {
+                "state": "2:default:1,group-team:1",
+                "hash": "5b0be05c7605c4cdab7de6ff0a1b6ccc"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "10.e16a24ebd105e92ffb5ab8d3137d9caa",
+                "hash": "ad2b8fc38e7bb669c27abac676cc561a"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "17 share revoked": {
+        "bob": {
+            "Note": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "8b681100889f7307e25414bf9abeeab8"
+            },
+            "Notebook": {
+                "state": "3:group-team:1,ideas:1,journal:1",
+                "hash": "f00e89bd7f59327e1a5ab1e8c6aa2f9c"
+            },
+            "CalendarEvent": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "06bbbc7de38660a7be37e51053b5262b"
+            },
+            "Calendar": {
+                "state": "3:default:2,group-team:1,work:1",
+                "hash": "ce03033cd607352f1071ea46d50ee2b9"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "d895dbceb93b8b02b05184b0ebdc9f36"
+            },
+            "ChatChannel": {
+                "state": "2:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "12c638bd6b4a73ad9546016359e24615"
+            },
+            "FileNode": {
+                "state": "11.c615fb68c452cd4334486102e8214b04",
+                "hash": "ce703384100ad6c60e737edd6e0335d3"
+            },
+            "Task": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "8a86e7d8a9a5e886165240bd2b0492fa"
+            },
+            "TaskList": {
+                "state": "2:chores:1,group-team:1",
+                "hash": "9f06ae100dd1867753f8615a45e89655"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "0f54a2bbac701201c5fce93dd60e3b53"
+            },
+            "Notebook": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "5b3ce7ba46a21db48629d8553c3238c7"
+            },
+            "CalendarEvent": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "d5a5d4e78bcf774457d892900f150305"
+            },
+            "Calendar": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "1d195c6296fed6cab4ad3b2b4842829f"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "ChatMessage": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "cdff7ebc1cc54d18c84e3f1a3f446796"
+            },
+            "ChatChannel": {
+                "state": "3:chat-grp-52bcbc2b508d5541f97b437d7d19d4d0936296ca:1,chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1,dm-1cb15457d1ddab60e205c0fe3ca2f65d1e27e1b0:1",
+                "hash": "4dab18895fdc6bde97c8723cdea2aaa0"
+            },
+            "FileNode": {
+                "state": "11.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "f5a1c118585c73a7b7a1fd18cecbd394"
+            },
+            "Task": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "7f90031af6b268c04a09a9ee7c69dcb2"
+            },
+            "TaskList": {
+                "state": "2:group-administrators:1,group-team:1",
+                "hash": "6db77c62df23090db8b989a88103fbf4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "43d23208c5f7b0c7",
+                "hash": "25fe0e8b1bf0dfb51b29001a4960a533"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "1:group-team:1",
+                "hash": "9fcf455c64ee92461f5190d5b7042327"
+            },
+            "Notebook": {
+                "state": "1:group-team:1",
+                "hash": "40a175ba7408fb8781804b7c511c7dd2"
+            },
+            "CalendarEvent": {
+                "state": "2:default:1,group-team:1",
+                "hash": "aa50a231d143706f4d35653a81a285a8"
+            },
+            "Calendar": {
+                "state": "2:default:1,group-team:1",
+                "hash": "5b0be05c7605c4cdab7de6ff0a1b6ccc"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "ChatMessage": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "a7e8fd38a5c330327e5ee4f57c24b977"
+            },
+            "ChatChannel": {
+                "state": "1:chat-grp-6b62bbc013250b6a48fa4cc213a73422965a95ab:1",
+                "hash": "c9eb8f82f6dcfc210fbdcfb27af3aadf"
+            },
+            "FileNode": {
+                "state": "11.c173f349c672f350477fea84394ec64f",
+                "hash": "53710f964a71c10efa76d751ff53b5d6"
+            },
+            "Task": {
+                "state": "1:group-team:1",
+                "hash": "0e38670f18ed489221da0d17c4458f68"
+            },
+            "TaskList": {
+                "state": "1:group-team:1",
+                "hash": "15b385eba6394f29d25118e8976d9ad2"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "b38bd6c30be5e41a",
+                "hash": "4843a4521868e7725c41ca199b58ab23"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "18 project": {
+        "bob": {
+            "Note": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "5430a9500e4349470083c51748118ad0"
+            },
+            "Notebook": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "a866d3743cd1788afb7910c95eca6e71"
+            },
+            "CalendarEvent": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "88206e4e543d43471ebb8bf43d72280a"
+            },
+            "Calendar": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "634f6f154b0790d5828d01e1f301877d"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c615fb68c452cd4334486102e8214b04",
+                "hash": "92a1a5925e04c24371bd64b38e695219"
+            },
+            "Task": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "c93ea4aa3e55546cb4e312b7c6d66462"
+            },
+            "TaskList": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "3893b52742c560154fd2992a91bbaec9"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "02a5f7bbcd1ae5d3376f751e45d52f9f"
+            },
+            "Notebook": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "1a82b9071f7ea3cb83ebea9b1ab6fe1a"
+            },
+            "CalendarEvent": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "21f8ee81abc10f2eda3e77bf5ffd7478"
+            },
+            "Calendar": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "8e3cc3214aff9e789e1c21e054296531"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "FileNode": {
+                "state": "12.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "135e6711887ea066eac22ad14bb57d1b"
+            },
+            "Task": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "cbe623be18f2faf6d1b26adc7d322057"
+            },
+            "TaskList": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "081d0706152a8efd4875da851fbeded1"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "39d1142c213eb69a",
+                "hash": "76ec1699a26fc59b4be9e84fe37941ae"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "efbb3cac4e54fc0aba4508df65ab84f2"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "43b64c0835cf866b195c6bd81a8d780b"
+            },
+            "CalendarEvent": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "1ac09664ba4fb94237531dddd650a9fa"
+            },
+            "Calendar": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "f72b6cad295d9864be76daefa7675841"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c173f349c672f350477fea84394ec64f",
+                "hash": "fd97f06c08918a9a2435b26ebd35a0b4"
+            },
+            "Task": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "3f9607eb4f168789339e94c2e8d0a3a8"
+            },
+            "TaskList": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "77334b5321890a5da6f3b13157d6c1cf"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "19 tasks app disabled": {
+        "bob": {
+            "Note": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "5430a9500e4349470083c51748118ad0"
+            },
+            "Notebook": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "a866d3743cd1788afb7910c95eca6e71"
+            },
+            "CalendarEvent": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "88206e4e543d43471ebb8bf43d72280a"
+            },
+            "Calendar": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "634f6f154b0790d5828d01e1f301877d"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c615fb68c452cd4334486102e8214b04",
+                "hash": "92a1a5925e04c24371bd64b38e695219"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "02a5f7bbcd1ae5d3376f751e45d52f9f"
+            },
+            "Notebook": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "1a82b9071f7ea3cb83ebea9b1ab6fe1a"
+            },
+            "CalendarEvent": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "21f8ee81abc10f2eda3e77bf5ffd7478"
+            },
+            "Calendar": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "8e3cc3214aff9e789e1c21e054296531"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "FileNode": {
+                "state": "12.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "135e6711887ea066eac22ad14bb57d1b"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "39d1142c213eb69a",
+                "hash": "76ec1699a26fc59b4be9e84fe37941ae"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "efbb3cac4e54fc0aba4508df65ab84f2"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "43b64c0835cf866b195c6bd81a8d780b"
+            },
+            "CalendarEvent": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "1ac09664ba4fb94237531dddd650a9fa"
+            },
+            "Calendar": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "f72b6cad295d9864be76daefa7675841"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c173f349c672f350477fea84394ec64f",
+                "hash": "fd97f06c08918a9a2435b26ebd35a0b4"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "20 contacts app disabled": {
+        "bob": {
+            "Note": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "5430a9500e4349470083c51748118ad0"
+            },
+            "Notebook": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "a866d3743cd1788afb7910c95eca6e71"
+            },
+            "CalendarEvent": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "88206e4e543d43471ebb8bf43d72280a"
+            },
+            "Calendar": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:1",
+                "hash": "634f6f154b0790d5828d01e1f301877d"
+            },
+            "FileNode": {
+                "state": "12.c615fb68c452cd4334486102e8214b04",
+                "hash": "92a1a5925e04c24371bd64b38e695219"
+            },
+            "Task": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "c93ea4aa3e55546cb4e312b7c6d66462"
+            },
+            "TaskList": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "3893b52742c560154fd2992a91bbaec9"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "02a5f7bbcd1ae5d3376f751e45d52f9f"
+            },
+            "Notebook": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "1a82b9071f7ea3cb83ebea9b1ab6fe1a"
+            },
+            "CalendarEvent": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "21f8ee81abc10f2eda3e77bf5ffd7478"
+            },
+            "Calendar": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "8e3cc3214aff9e789e1c21e054296531"
+            },
+            "FileNode": {
+                "state": "12.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "135e6711887ea066eac22ad14bb57d1b"
+            },
+            "Task": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "cbe623be18f2faf6d1b26adc7d322057"
+            },
+            "TaskList": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "081d0706152a8efd4875da851fbeded1"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "39d1142c213eb69a",
+                "hash": "76ec1699a26fc59b4be9e84fe37941ae"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "efbb3cac4e54fc0aba4508df65ab84f2"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "43b64c0835cf866b195c6bd81a8d780b"
+            },
+            "CalendarEvent": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "1ac09664ba4fb94237531dddd650a9fa"
+            },
+            "Calendar": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "f72b6cad295d9864be76daefa7675841"
+            },
+            "FileNode": {
+                "state": "12.c173f349c672f350477fea84394ec64f",
+                "hash": "fd97f06c08918a9a2435b26ebd35a0b4"
+            },
+            "Task": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "3f9607eb4f168789339e94c2e8d0a3a8"
+            },
+            "TaskList": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "77334b5321890a5da6f3b13157d6c1cf"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    },
+    "21 event in the second calendar": {
+        "bob": {
+            "Note": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "5430a9500e4349470083c51748118ad0"
+            },
+            "Notebook": {
+                "state": "4:group-team:1,ideas:1,journal:1,prj-launch-notes:1",
+                "hash": "a866d3743cd1788afb7910c95eca6e71"
+            },
+            "CalendarEvent": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:2",
+                "hash": "8bcb8c9f42a697631606e1df57aed79b"
+            },
+            "Calendar": {
+                "state": "4:default:2,group-team:1,prj-launch:1,work:2",
+                "hash": "0b1da95369e253df8b43e3be0395efab"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c615fb68c452cd4334486102e8214b04",
+                "hash": "92a1a5925e04c24371bd64b38e695219"
+            },
+            "Task": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "c93ea4aa3e55546cb4e312b7c6d66462"
+            },
+            "TaskList": {
+                "state": "3:chores:1,group-team:1,prj-launch-tasks:1",
+                "hash": "3893b52742c560154fd2992a91bbaec9"
+            },
+            "Notification": {
+                "state": "0",
+                "hash": "31ea61a538ac8bf80af9f1d357952851"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "alice": {
+            "Note": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "02a5f7bbcd1ae5d3376f751e45d52f9f"
+            },
+            "Notebook": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-notes:1",
+                "hash": "1a82b9071f7ea3cb83ebea9b1ab6fe1a"
+            },
+            "CalendarEvent": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "21f8ee81abc10f2eda3e77bf5ffd7478"
+            },
+            "Calendar": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch:1",
+                "hash": "8e3cc3214aff9e789e1c21e054296531"
+            },
+            "ContactCard": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "1e3fce4c9ae17329d5fb3cf64cbf9d53"
+            },
+            "AddressBook": {
+                "state": "3:default:1,group-administrators:1,group-team:1",
+                "hash": "6ac9562dc02b63fc56da9584b1293624"
+            },
+            "FileNode": {
+                "state": "12.83e8e91601a9f2fe33b6ba059a305417",
+                "hash": "135e6711887ea066eac22ad14bb57d1b"
+            },
+            "Task": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "cbe623be18f2faf6d1b26adc7d322057"
+            },
+            "TaskList": {
+                "state": "3:group-administrators:1,group-team:1,prj-launch-tasks:1",
+                "hash": "081d0706152a8efd4875da851fbeded1"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "39d1142c213eb69a",
+                "hash": "76ec1699a26fc59b4be9e84fe37941ae"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        },
+        "carol": {
+            "Note": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "efbb3cac4e54fc0aba4508df65ab84f2"
+            },
+            "Notebook": {
+                "state": "2:group-team:1,prj-launch-notes:1",
+                "hash": "43b64c0835cf866b195c6bd81a8d780b"
+            },
+            "CalendarEvent": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "1ac09664ba4fb94237531dddd650a9fa"
+            },
+            "Calendar": {
+                "state": "3:default:1,group-team:1,prj-launch:1",
+                "hash": "f72b6cad295d9864be76daefa7675841"
+            },
+            "ContactCard": {
+                "state": "2:default:1,group-team:1",
+                "hash": "c056a4b4db620fd19a40693a0dc90853"
+            },
+            "AddressBook": {
+                "state": "2:default:1,group-team:1",
+                "hash": "a56c73673947456d003ce1311559daae"
+            },
+            "FileNode": {
+                "state": "12.c173f349c672f350477fea84394ec64f",
+                "hash": "fd97f06c08918a9a2435b26ebd35a0b4"
+            },
+            "Task": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "3f9607eb4f168789339e94c2e8d0a3a8"
+            },
+            "TaskList": {
+                "state": "2:group-team:1,prj-launch-tasks:1",
+                "hash": "77334b5321890a5da6f3b13157d6c1cf"
+            },
+            "Notification": {
+                "state": "1",
+                "hash": "c9b303e9d5d8b5dbde3ef86954cdc7e0"
+            },
+            "DocThread": {
+                "state": "0:",
+                "hash": "2da7602e7b6358da900b96a9a866331a"
+            },
+            "RtcRoom": {
+                "state": "0",
+                "hash": "d89d1675fb593d22f9855847c998a83c"
+            },
+            "Project": {
+                "state": "ab59817bd86048fb",
+                "hash": "3ad97af89efd36ce31131e464445c5d2"
+            },
+            "MeetCall": {
+                "state": "0",
+                "hash": "80284a62f73dda87a80037d8d8e89875"
+            }
+        }
+    }
+}
