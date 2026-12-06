@@ -18,7 +18,7 @@ function EmailDeliveryHarness({
 }
 
 const meta = {
-  title: "Features/Admin/Panes/Email delivery",
+  title: "Features/Admin/Panes/System email",
   component: AdminEmailDeliveryPane,
   parameters: {
     layout: "fullscreen",
