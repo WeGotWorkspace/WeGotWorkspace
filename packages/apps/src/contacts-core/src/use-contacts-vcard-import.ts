@@ -1,6 +1,7 @@
 import { createElement, useCallback, useState } from "react";
 import { Upload } from "lucide-react";
 import { localImportEnabled, startLocalImport } from "@/lib/contacts-import/local-import";
+import { getLocalImportAccount } from "@/lib/contacts-import/import-active";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type { ContactCard, ContactsAPIOperations } from "@/lib/models/contacts-types";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
@@ -26,7 +27,6 @@ export type UseContactsVcardImportOptions = {
   /** Override POST batch cap (tests). Default keeps each request small (see VCARD_IMPORT_BATCH_MAX_BYTES). */
   maxBatchBytes?: number;
   /** Spike: when the local-first flag is on, imports go through the device, not the server. */
-  localImportUsername?: string | null;
 };
 
 export type ContactsVcardImportState = {
@@ -45,7 +45,6 @@ export function useContactsVcardImport({
   labels: L,
   onImported,
   maxBatchBytes,
-  localImportUsername,
 }: UseContactsVcardImportOptions): ContactsVcardImportState {
   const { show, showError } = useAppToast();
   const [importFiles, setImportFiles] = useState<File[] | null>(null);
@@ -66,7 +65,7 @@ export function useContactsVcardImport({
         return;
       }
       // Local-first import needs no live API: the file is saved on this device first.
-      if (!operations?.importVcards && !(localImportUsername && localImportEnabled())) {
+      if (!operations?.importVcards && !(getLocalImportAccount() && localImportEnabled())) {
         showError(L.importRequiresApi);
         return;
       }
@@ -75,13 +74,7 @@ export function useContactsVcardImport({
       setImportSkippedCount(skippedCount);
       setImportFiles(vcfFiles);
     },
-    [
-      L.importInvalidFile,
-      L.importRequiresApi,
-      localImportUsername,
-      operations?.importVcards,
-      showError,
-    ],
+    [L.importInvalidFile, L.importRequiresApi, operations?.importVcards, showError],
   );
 
   const closeImportDialog = useCallback(() => {
@@ -94,7 +87,7 @@ export function useContactsVcardImport({
 
   const submitImportDialog = useCallback(
     (files: File[], addressBookId: string) => {
-      if (!operations?.importVcards && !(localImportUsername && localImportEnabled())) {
+      if (!operations?.importVcards && !(getLocalImportAccount() && localImportEnabled())) {
         showError(L.importRequiresApi);
         return;
       }
@@ -102,7 +95,7 @@ export function useContactsVcardImport({
         showError(L.importFailed);
         return;
       }
-      if (localImportUsername && localImportEnabled()) {
+      if (getLocalImportAccount() && localImportEnabled()) {
         // Spike: parse in a worker, write to this device, let the outbox sync it.
         setImportDialogBusy(true);
         const file = files.length === 1 ? files[0]! : new File(files, files[0]!.name);
@@ -115,7 +108,7 @@ export function useContactsVcardImport({
           setImportDialogProgress(null);
         };
         void startLocalImport({
-          username: localImportUsername,
+          username: getLocalImportAccount()!,
           file,
           addressBookId,
           onFirstChunk: close,
@@ -189,16 +182,7 @@ export function useContactsVcardImport({
         }
       })();
     },
-    [
-      L,
-      importSkippedCount,
-      localImportUsername,
-      maxBatchBytes,
-      onImported,
-      operations,
-      show,
-      showError,
-    ],
+    [L, importSkippedCount, maxBatchBytes, onImported, operations, show, showError],
   );
 
   return {

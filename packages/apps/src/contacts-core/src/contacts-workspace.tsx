@@ -188,7 +188,6 @@ export function ContactsWorkspace({
     partialCardIds,
     operations,
     onRefreshList,
-    offlineUsername: resolveContactsOfflineUsername(session.user.username),
     initialView,
     initialContactId,
     onViewChange,

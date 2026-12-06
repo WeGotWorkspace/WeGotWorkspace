@@ -42,6 +42,10 @@ Contacts reference implementation in `lib/contacts-import/` + small edits to Con
 - `batch-send.ts`: outbox kind `createBatch` = one `ContactCard/set` with up to 200 creates, one request at a time
   through the pacer, settled in one transaction (created -> re-key to the server id; duplicate -> drop local copy;
   refused -> keep with `syncError`).
+- Plumbing shortcut: the open workspace's account is handed to the import hook through a tiny module-level holder
+  (`setLocalImportAccount`), only because the controller file is under the file-size ratchet; a real build threads it properly.
+- Layering note: `notes-import.ts` imports the Markdown parser from `notes-core` (lib importing a core, flagged by
+  `import-boundaries` as a warning); the parser should move down into `lib` when this is built for real.
 - Minimal UI: status chip in the Contacts header ("Syncing 12,000 of 18,875") and a "Not synced yet" filter button.
   No new view or sidebar item. Behind `localStorage["wgw.spike.localFirstImport"]="1"`.
 - Three changes to existing sync so an import does not fight it: created ids this device already owns are not

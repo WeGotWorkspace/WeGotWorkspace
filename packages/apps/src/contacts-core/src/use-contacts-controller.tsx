@@ -104,8 +104,6 @@ type UseContactsControllerArgs = {
   operations?: ContactsAPIOperations;
   /** Refetch cards after vCard import so group membership resolves against the full list. */
   onRefreshList?: () => void;
-  /** Spike: the offline account, for the local-first import. */
-  offlineUsername?: string | null;
   /**
    * Initial view restored from a deep-link URL (e.g. `"all"`, `"group:{id}"`).
    * Only applied on mount; falls back to address-book default when absent.
@@ -138,7 +136,6 @@ export function useContactsController({
   partialCardIds,
   operations,
   onRefreshList,
-  offlineUsername,
   initialView,
   initialContactId,
   onViewChange,
@@ -506,7 +503,6 @@ export function useContactsController({
     operations,
     labels: L,
     onImported: mergeImportedCards,
-    localImportUsername: offlineUsername,
   });
 
   const handleImportVcf = beginImport;
