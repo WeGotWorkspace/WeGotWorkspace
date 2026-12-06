@@ -444,3 +444,53 @@
 .admin-workspace .admin-storage-meter__fill {
   background-color: var(--workspace-icon-surface);
 }
+
+/* Email delivery: the SMTP account as one row (icon, host, details; Edit and menu at the end). */
+.admin-workspace .admin-account-row {
+  @apply flex items-start gap-4 rounded-xl border p-4;
+  border-color: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
+}
+
+.admin-workspace .admin-account-row__icon {
+  @apply flex size-10 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4;
+  background-color: color-mix(in oklab, var(--workspace-foreground) 6%, transparent);
+}
+
+.admin-workspace .admin-account-row__body {
+  @apply flex min-w-0 flex-1 flex-col gap-1;
+}
+
+.admin-workspace .admin-account-row__head {
+  @apply flex flex-wrap items-baseline gap-x-2;
+}
+
+.admin-workspace .admin-account-row__title {
+  @apply font-medium;
+}
+
+.admin-workspace .admin-account-row__meta,
+.admin-workspace .admin-account-row__detail,
+.admin-workspace .admin-account-row__test {
+  @apply text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}
+
+.admin-workspace .admin-account-row__test[data-accepted="true"]::before {
+  content: "\2713  ";
+  color: var(--color-success, #84cc16);
+}
+
+/* The stored-password marker in the SMTP dialog. */
+.admin-dialog-surface .admin-smtp-secret {
+  @apply flex-1 text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 60%, transparent);
+}
+
+:is(.admin-workspace, .admin-dialog-surface) .admin-value-control {
+  @apply flex w-full min-w-0 items-center gap-2;
+}
+
+/* Port and security share one dialog row: the dropdown keeps room for its label. */
+.admin-dialog-surface .admin-row-actions .collection-ghost-select {
+  @apply min-w-32;
+}

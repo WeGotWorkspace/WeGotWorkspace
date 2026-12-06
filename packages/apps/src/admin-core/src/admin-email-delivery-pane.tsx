@@ -1,28 +1,38 @@
 import { useState } from "react";
-import { Mail, Send, Server } from "lucide-react";
+import { EllipsisVertical, Mail, Send } from "lucide-react";
 import { Button } from "@/button/src/button";
-import { Tag } from "@/tag/src/tag";
-import { FieldLabelRow } from "@/ui/field-label-row";
-import { Input } from "@/ui/input";
-import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
-import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
-import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
+import { IconButton } from "@/button/src/icon-button";
 import {
-  lastTestSendLabel,
-  MAIL_DELIVERY_PLACEHOLDER_FROM,
-} from "@/lib/models/admin-mail-delivery";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/ui/dropdown-menu";
+import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
+import { formatListDateTime } from "@/lib/datetime/format-list-date";
 import { MailDeliveryTestDialog } from "@/admin-core/src/mail-delivery-test-dialog";
+import {
+  AdminSmtpAccountDialog,
+  type SmtpAccountDraft,
+} from "@/admin-core/src/admin-smtp-account-dialog";
 import { SECURITY_OPTIONS } from "@/admin-core/src/admin-workspace-utils";
-import { FeatureRow } from "@/admin-core/src/admin-workspace-widgets";
-import { useAdminSettingsEditor } from "@/admin-core/src/use-admin-settings-autosave";
 import type { AdminControllerState } from "@/admin-core/src/use-admin-controller";
 
-const TRANSPORT_OPTIONS = [
-  { value: "auto", label: "Auto" },
-  { value: "smtp", label: "SMTP" },
-  { value: "php", label: "PHP mail()" },
-  { value: "sendmail", label: "Sendmail" },
-] as const;
+const TRANSPORT_LABELS: Record<string, string> = {
+  smtp: "SMTP",
+  php: "PHP mail()",
+  sendmail: "Sendmail",
+};
 
 export type AdminEmailDeliveryPaneProps = {
   controller: AdminControllerState;
@@ -31,209 +41,164 @@ export type AdminEmailDeliveryPaneProps = {
 export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPaneProps) {
   const delivery = controller.mailDelivery;
   const capability = delivery.capability;
+  const config = delivery.config;
   const form = controller.settingsForm;
+  const [accountOpen, setAccountOpen] = useState(false);
   const [testSendOpen, setTestSendOpen] = useState(false);
-  const { choose, type, clear } = useAdminSettingsEditor();
+  const [removeOpen, setRemoveOpen] = useState(false);
   const lastTest = delivery.lastTestSend;
-  const usesPlaceholderFrom = capability.canSubmit && !capability.probes.fromConfigured;
+  const hasSmtp = config.smtpHost.trim() !== "";
+  const securityLabel =
+    SECURITY_OPTIONS.find((option) => option.value === config.smtpSecurity)?.label ??
+    config.smtpSecurity;
+  const fallbackTransport =
+    TRANSPORT_LABELS[capability.selectedTransport ?? ""] ?? "Server default";
+
+  const saveAccount = (draft: SmtpAccountDraft) =>
+    controller.actions.autosaveSettings({
+      ...form,
+      mailDeliveryTransport: "auto",
+      mailDeliverySmtpHost: draft.host,
+      mailDeliverySmtpPort: draft.port,
+      mailDeliverySmtpSecurity: draft.security,
+      mailDeliverySmtpUsername: draft.username,
+      mailDeliverySmtpPassword: draft.password,
+      mailDeliveryFrom: draft.from,
+    });
+
+  const removeAccount = async () => {
+    try {
+      await controller.actions.clearMailDeliverySmtpPassword({
+        ...form,
+        mailDeliveryTransport: "auto",
+        mailDeliverySmtpHost: "",
+        mailDeliverySmtpUsername: "",
+      });
+    } catch {
+      // The action already reported the error.
+    }
+  };
 
   return (
     <>
       <WorkspacePageSection title="Sending" icon={<Send aria-hidden />}>
-        {capability.canSubmit ? null : (
-          <FieldLabelRow
-            layout="inline"
-            label="Delivery"
-            description="Choose a transport that works here. Until then, “Forgot password?” stays hidden."
-          >
-            <Tag label="Cannot send" tone="warning" dot />
-          </FieldLabelRow>
-        )}
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="From address"
-          description={
-            usesPlaceholderFrom
-              ? `Empty: mail comes from ${MAIL_DELIVERY_PLACEHOLDER_FROM} and may land in spam.`
-              : "Used for password resets and invitations."
-          }
-          htmlFor="admin-mail-delivery-from"
-        >
-          <Input
-            id="admin-mail-delivery-from"
-            type="email"
-            placeholder={MAIL_DELIVERY_PLACEHOLDER_FROM}
-            value={form.mailDeliveryFrom}
-            onChange={(event) => type({ mailDeliveryFrom: event.target.value })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          label="Transport"
-          description="Auto uses SMTP when a host is set."
-          htmlFor="admin-mail-delivery-transport"
-        >
-          <Select
-            value={form.mailDeliveryTransport || "auto"}
-            onValueChange={(value) => choose({ mailDeliveryTransport: value })}
-          >
-            <CollectionGhostSelectTrigger
-              id="admin-mail-delivery-transport"
-              aria-label="Transport"
-              label={<SelectValue />}
-            />
-            <SelectContent align="end">
-              {TRANSPORT_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FieldLabelRow>
-        <FieldLabelRow layout="inline" label="Test email" description={lastTestSendLabel(lastTest)}>
-          <span className="admin-row-actions">
+        <div className="admin-account-row">
+          <span className="admin-account-row__icon">
+            <Mail aria-hidden />
+          </span>
+          <div className="admin-account-row__body">
+            <div className="admin-account-row__head">
+              <span className="admin-account-row__title">
+                {hasSmtp ? config.smtpHost : fallbackTransport}
+              </span>
+              {hasSmtp ? (
+                <span className="admin-account-row__meta">
+                  {`Port ${config.smtpPort} · ${securityLabel}`}
+                </span>
+              ) : null}
+            </div>
+            <span className="admin-account-row__detail">
+              {hasSmtp
+                ? [
+                    config.smtpUsername ? `Signed in as ${config.smtpUsername}` : null,
+                    config.from ? `From ${config.from}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No sign-in"
+                : "No SMTP account. Mail goes out through the server's own transport."}
+            </span>
             {lastTest ? (
-              <Tag
-                label={lastTest.accepted ? "Accepted" : "Not accepted"}
-                tone={lastTest.accepted ? "success" : "warning"}
-                dot
-              />
+              <span
+                className="admin-account-row__test"
+                data-accepted={lastTest.accepted ? "true" : "false"}
+              >
+                {lastTest.accepted ? "Test accepted" : "Test not accepted"}
+                {` · ${formatListDateTime(lastTest.at)}`}
+              </span>
             ) : null}
+          </div>
+          <span className="admin-row-actions">
             <Button
-              label="Send test email"
-              variant="outline"
+              label={hasSmtp ? "Edit" : "Set up SMTP"}
+              variant={hasSmtp ? "ghost" : "outline"}
               size="sm"
-              disabled={!capability.canSubmit}
-              onClick={() => setTestSendOpen(true)}
+              onClick={() => setAccountOpen(true)}
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  label="More options: SMTP account"
+                  icon={<EllipsisVertical aria-hidden />}
+                />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={!capability.canSubmit}
+                  onSelect={() => setTestSendOpen(true)}
+                >
+                  Send test email
+                </DropdownMenuItem>
+                {hasSmtp ? (
+                  <DropdownMenuItem
+                    className="menu-item--severity-danger menu-item--interactive"
+                    onSelect={() => setRemoveOpen(true)}
+                  >
+                    Remove account
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </span>
-        </FieldLabelRow>
+        </div>
+        {capability.canSubmit ? null : (
+          <p className="workspace-page-section__lead">
+            Set up an SMTP account that works here. Until then, “Forgot password?” stays hidden.
+          </p>
+        )}
       </WorkspacePageSection>
 
-      <WorkspacePageSection title="SMTP" icon={<Server aria-hidden />}>
-        <p className="workspace-page-section__lead">
-          Optional. Only for a mail provider or your own mail server.
-        </p>
-        <FieldLabelRow layout="inline" fill label="Host" htmlFor="admin-mail-delivery-smtp-host">
-          <Input
-            id="admin-mail-delivery-smtp-host"
-            placeholder="smtp.example.com"
-            value={form.mailDeliverySmtpHost}
-            onChange={(event) => type({ mailDeliverySmtpHost: event.target.value })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow layout="inline" label="Port" htmlFor="admin-mail-delivery-smtp-port">
-          <Input
-            id="admin-mail-delivery-smtp-port"
-            type="number"
-            className="admin-number-input"
-            value={String(form.mailDeliverySmtpPort)}
-            onChange={(event) => type({ mailDeliverySmtpPort: Number(event.target.value) || 0 })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow layout="inline" label="Security" htmlFor="admin-mail-delivery-smtp-security">
-          <Select
-            value={form.mailDeliverySmtpSecurity || "starttls"}
-            onValueChange={(value) => choose({ mailDeliverySmtpSecurity: value })}
-          >
-            <CollectionGhostSelectTrigger
-              id="admin-mail-delivery-smtp-security"
-              aria-label="Security"
-              label={<SelectValue />}
-            />
-            <SelectContent align="end">
-              {SECURITY_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="Username"
-          description="Empty for a local relay."
-          htmlFor="admin-mail-delivery-smtp-username"
-        >
-          <Input
-            id="admin-mail-delivery-smtp-username"
-            value={form.mailDeliverySmtpUsername}
-            onChange={(event) => type({ mailDeliverySmtpUsername: event.target.value })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="Password"
-          description={delivery.config.smtpPasswordSet ? "Saved. Empty keeps it." : undefined}
-          htmlFor="admin-mail-delivery-smtp-password"
-        >
-          <span className="admin-value-control">
-            <Input
-              id="admin-mail-delivery-smtp-password"
-              variant="password"
-              autoComplete="new-password"
-              value={form.mailDeliverySmtpPassword}
-              onChange={(event) => type({ mailDeliverySmtpPassword: event.target.value })}
-            />
-            {delivery.config.smtpPasswordSet ? (
+      <AdminSmtpAccountDialog
+        open={accountOpen}
+        onOpenChange={setAccountOpen}
+        initial={{
+          host: config.smtpHost,
+          port: hasSmtp ? config.smtpPort : 587,
+          security: hasSmtp ? config.smtpSecurity || "starttls" : "starttls",
+          username: config.smtpUsername,
+          from: config.from,
+        }}
+        passwordSet={config.smtpPasswordSet}
+        onSave={saveAccount}
+      />
+
+      <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
+        <AlertDialogContent className="admin-dialog-surface">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove the SMTP account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The host, sign-in and stored password are removed. Mail then goes out through the
+              server's own transport, if it has one.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction asChild>
               <Button
-                label="Clear"
-                variant="ghost"
-                onClick={() =>
-                  clear(
-                    "mailDeliverySmtpPassword",
-                    controller.actions.clearMailDeliverySmtpPassword,
-                  )
-                }
-              />
-            ) : null}
-          </span>
-        </FieldLabelRow>
-      </WorkspacePageSection>
-
-      <WorkspacePageSection title="Invitations" icon={<Mail aria-hidden />}>
-        <FeatureRow
-          label="Invite people outside this server"
-          desc="Email invitations to outside addresses. Updates and replies always send."
-          value={form.imipExternalEnabled}
-          onChange={(next) => choose({ imipExternalEnabled: next })}
-        />
-        <FieldLabelRow
-          layout="inline"
-          label="Per hour"
-          description="Per person."
-          htmlFor="admin-email-delivery-imip-hourly-limit"
-        >
-          <Input
-            id="admin-email-delivery-imip-hourly-limit"
-            type="number"
-            min={1}
-            className="admin-number-input"
-            value={form.imipHourlyLimit}
-            onChange={(event) => type({ imipHourlyLimit: event.target.value })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          label="Per day"
-          description="Per person."
-          htmlFor="admin-email-delivery-imip-daily-limit"
-        >
-          <Input
-            id="admin-email-delivery-imip-daily-limit"
-            type="number"
-            min={1}
-            className="admin-number-input"
-            value={form.imipDailyLimit}
-            onChange={(event) => type({ imipDailyLimit: event.target.value })}
-          />
-        </FieldLabelRow>
-      </WorkspacePageSection>
+                variant="outline"
+                severity="danger"
+                onClick={() => {
+                  setRemoveOpen(false);
+                  void removeAccount();
+                }}
+              >
+                Remove
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <MailDeliveryTestDialog
         open={testSendOpen}
