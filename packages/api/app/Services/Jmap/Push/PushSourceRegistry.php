@@ -65,15 +65,4 @@ final class PushSourceRegistry
     {
         return $this->byType[$type] ?? throw new \LogicException('Unknown push type '.$type);
     }
-
-    public function source(string $name): PushStateSource
-    {
-        foreach ($this->sources as $source) {
-            if ($source->name() === $name) {
-                return $source;
-            }
-        }
-
-        throw new \LogicException('Unknown push state source '.$name);
-    }
 }

@@ -160,7 +160,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     }
 
     /**
-     * Every enabled push type for bob and carol, cold (a fresh resolver each time).
+     * Every enabled push type for bob, alice and carol, cold (a fresh resolver each time).
      */
     private function dump(string $name): void
     {
