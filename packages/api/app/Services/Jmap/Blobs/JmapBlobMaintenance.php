@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Blobs;
 
 use App\Models\JmapContentHashJob;
+use App\Services\Import\ImportJobService;
 use App\Services\Jmap\Assembly\BlobAssemblyService;
 use App\Services\Jmap\Download\DownloadTicketService;
 use App\Services\Jmap\FileNodes\FileNodeBlobAttacher;
@@ -42,6 +43,7 @@ final class JmapBlobMaintenance
         private readonly FileNodeBlobAttacher $attacher,
         private readonly FileNodeHashJobRunner $hashJobs,
         private readonly DownloadTicketService $tickets,
+        private readonly ImportJobService $imports,
         private readonly WgwStorage $storage,
     ) {}
 
@@ -102,6 +104,8 @@ final class JmapBlobMaintenance
     private function run(int $assemblyLimit, ?int $blobLimit, int $tempLimit, int $stepBudget, int $hashSeconds): array
     {
         $assemblies = $this->assemblies->expire($assemblyLimit);
+        // Import jobs nobody stepped for the assembly TTL release their blob.
+        $this->imports->sweep(min($assemblyLimit, 1000));
         $blobs = $this->collector->collect(limit: $blobLimit);
         $staging = $this->attacher->expireStaging($tempLimit);
         $temp = $this->sweepTempFiles($tempLimit);

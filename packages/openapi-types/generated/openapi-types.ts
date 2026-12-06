@@ -14926,7 +14926,7 @@ export interface components {
         };
         /** @description JMAP Session resource (RFC 8620 §2). One account per authenticated principal; accountId is the raw username. All URLs are absolute. */
         JmapSession: {
-            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. Feature-gated-off domains are absent. */
+            /** @description Session-level capabilities. `urn:ietf:params:jmap:core` carries the limits object; `urn:ietf:params:jmap:calendars` (draft-ietf-jmap-calendars-27 §1.5.1), `urn:ietf:params:jmap:contacts` (RFC 9610 §1.3), and `urn:ietf:params:jmap:filenode` (draft-ietf-jmap-filenode-14 §2.1) are empty objects — their capability objects live per account in accountCapabilities. The vendor envelopes `urn:wgw:jmap:notes` (Notes over CalDAV VJOURNAL) and `urn:wgw:jmap:chat` (Meet chat channels/messages over CalDAV VJOURNAL; ChatChannel get+changes and ChatMessage get+changes+query, mutations stay on REST /chat/*) follow the same shape. The vendor capability `urn:wgw:jmap:availability` (Team availability: TeamMember/get and TeamMember/getAvailability, schemas CalendarAvailabilityTeamMember* and CalendarAvailabilityGet*) is an empty object here; its account object is CalendarAvailabilityAccountCapability. It is advertised while calendars are enabled. The vendor capability `urn:wgw:jmap:import` (#2388; Import/set, Import/get, Import/step; schemas JmapImportJob, JmapImportSetCreate, JmapImportStepResponse) is an empty object here; its account object is JmapImportAccountCapability. One resumable import job per account imports an uploaded blob (kind `vcard`) into a collection: Import/set scans the blob once into item byte ranges and checks write access to the target; Import/step imports items within the step budget and commits each item together with the cursor; every step checks write access again. Method errors of Import/step: `notFound` (no such job, or swept), `forbidden` and `targetNotFound` (the share was revoked or the collection is gone: the job stops, created items stay), `blobNotFound` (the file expired). The REST import endpoints are unchanged. Feature-gated-off domains are absent. */
             capabilities: {
                 [key: string]: Record<string, never>;
             };
@@ -16594,6 +16594,65 @@ export interface components {
             nodes: components["schemas"]["ChatFileAccessNode"][];
             /** @description A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable. */
             notFound: components["schemas"]["JmapId"][];
+        };
+        /** @description Account object of `urn:wgw:jmap:import` (#2388). The session-level value is the empty object. */
+        JmapImportAccountCapability: {
+            /** @description The `kind` values Import/set accepts. `vcard` imports `.vcf` cards into an address book. */
+            kinds: string[];
+            /** @description Import/set answers the SetError `tooLarge` for a file with more importable items. */
+            maxItemsPerJob: number;
+            /** @description A job nobody steps for this long is swept; the next Import/step answers `notFound`. */
+            jobTtlSeconds: number;
+            /** @description The wall-time budget of one Import/step. */
+            stepMaxSeconds: number;
+        };
+        JmapImportCounts: {
+            created: number;
+            /** @description Items whose UID is already in the target collection; the existing item stays. */
+            alreadyThere: number;
+            /** @description Items over a per-item limit (#162); their siblings continue. */
+            tooLarge: number;
+            failed: number;
+        };
+        JmapImportError: {
+            /** @description Zero-based position of the item in the file. */
+            index: number;
+            /** @description `tooLarge`, or the failure code of the item. */
+            code: string;
+            message: string;
+        };
+        /** @description The principal's import job (#2388, urn:wgw:jmap:import). There is one job per principal; Import/set replaces it. The server cursor is the truth: a client that lost an answer asks Import/get or repeats Import/step. */
+        JmapImportJob: {
+            id: string;
+            /** @enum {string} */
+            kind: "vcard";
+            /** @description The collection the items go to (an address book id as ContactCard addressBookIds uses it). */
+            targetId: string;
+            /** @description The uploaded file. An open job keeps it alive; a finished or swept job releases it. */
+            blobId: string;
+            /** @enum {string} */
+            status: "open" | "done";
+            /** @description Importable items found by the one scan in Import/set. */
+            itemCount: number;
+            /** @description Items handled so far (0..itemCount). `status` is `done` when it reaches itemCount. */
+            cursor: number;
+            counts: components["schemas"]["JmapImportCounts"];
+            /** @description The first failures, in file order. */
+            errors: components["schemas"]["JmapImportError"][];
+        };
+        /** @description Arguments of an `Import/step` response: the job as Import/get returns it, plus `accountId` and `stepped`. */
+        JmapImportStepResponse: components["schemas"]["JmapImportJob"] & {
+            accountId: string;
+            /** @description Items this call handled; 0 when the job was already done. */
+            stepped: number;
+        };
+        /** @description `create` entry of Import/set. SetErrors: `invalidProperties`, `forbidden` (the collection is read-only for the caller), `targetNotFound`, `blobNotFound`, `noImportableItems` (a file with nothing to import creates no job), `tooLarge`. At most one entry per call. */
+        JmapImportSetCreate: {
+            /** @enum {string} */
+            kind: "vcard";
+            /** @description A `jb-` blob id, uploaded with the chunked upload (BlobAssembly) or Blob/upload. */
+            blobId: string;
+            targetId: string;
         };
     };
     responses: {
