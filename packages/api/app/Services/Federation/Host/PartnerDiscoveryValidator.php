@@ -14,6 +14,9 @@ final class PartnerDiscoveryValidator
 {
     private const MAX_FIELD_BYTES = 2048;
 
+    /** `partners.issuer` is string(255). */
+    private const MAX_ISSUER_BYTES = 255;
+
     /**
      * @param  array<string, mixed>  $document
      * @return array{issuer: string, authorization_endpoint: string, token_endpoint: string, jwks_uri: string, end_session_endpoint: ?string, authorization_response_iss_parameter_supported: bool, backchannel_logout_supported: bool, backchannel_logout_session_supported: bool, token_endpoint_auth_methods_supported: list<string>}
@@ -26,6 +29,9 @@ final class PartnerDiscoveryValidator
         $issuerOrigin = $this->originOf($issuer);
         if ($issuerOrigin !== $address) {
             throw new PartnerDiscoveryException(PartnerDiscoveryException::INVALID, 'The issuer is not on the workspace address.');
+        }
+        if (strlen($issuer) > self::MAX_ISSUER_BYTES) {
+            throw new PartnerDiscoveryException(PartnerDiscoveryException::INVALID, 'The issuer is too long.');
         }
         if (isset(parse_url($issuer)['query']) || isset(parse_url($issuer)['fragment'])) {
             throw new PartnerDiscoveryException(PartnerDiscoveryException::INVALID, 'The issuer has a query or fragment.');
@@ -50,7 +56,7 @@ final class PartnerDiscoveryValidator
         $this->assertListed($document, 'response_types_supported', 'code');
         $this->assertListed($document, 'code_challenge_methods_supported', 'S256');
         $algorithms = $document['id_token_signing_alg_values_supported'] ?? null;
-        if (is_array($algorithms) && array_intersect($algorithms, ['RS256', 'ES256']) === []) {
+        if (is_array($algorithms) && array_intersect(array_filter($algorithms, 'is_string'), ['RS256', 'ES256']) === []) {
             throw new PartnerDiscoveryException(PartnerDiscoveryException::INVALID, 'No supported signing algorithm.');
         }
 

@@ -64,9 +64,27 @@ final class FederatedIdentityAcceptance
             throw self::refused();
         }
 
-        return DB::connection('wgw')->transaction(function () use ($partner, $invite, $subject, $displayName, $username): FederatedIdentity {
+        $tokenHash = FederationInvites::hashToken($token);
+
+        return DB::connection('wgw')->transaction(function () use ($partner, $invite, $tokenHash, $subject, $displayName, $username): FederatedIdentity {
+            // The objects the caller holds may be stale: decide on the locked rows.
+            $livePartner = Partner::query()->whereKey($partner->id)->lockForUpdate()->first();
+            $invite = FederationInvite::query()->whereKey($invite->id)->lockForUpdate()->first();
+            if (
+                $livePartner === null
+                || ! $livePartner->isApproved()
+                || $invite === null
+                || ! hash_equals((string) $invite->token_hash, $tokenHash)
+                || ! $invite->isOpen()
+            ) {
+                throw self::refused();
+            }
+
             // Blocked stays blocked, whatever the invitation says.
-            $homeAddress = $username.'@'.$partner->displayHost();
+            $homeAddress = $username.'@'.$livePartner->displayHost();
+            if (strlen($homeAddress) > FederatedIdentity::MAX_HOME_ADDRESS_BYTES) {
+                throw self::refused();
+            }
             if (FederatedIdentity::query()
                 ->where('partner_id', $partner->id)
                 ->where('state', FederatedIdentity::BLOCKED)

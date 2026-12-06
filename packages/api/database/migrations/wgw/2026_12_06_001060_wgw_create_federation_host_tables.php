@@ -55,7 +55,7 @@ return new class extends WgwMigration
                 }
                 $table->string('username', 255)->unique();
                 $table->string('state', 16)->default('active');
-                $table->string('home_address', 255)->default('');
+                $table->string('home_address', 320)->default('');
                 $table->string('home_sid', 255)->nullable();
                 $table->text('home_refresh_token')->nullable();
                 $table->timestamp('home_checked_at')->nullable();
