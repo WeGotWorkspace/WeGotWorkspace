@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Federation;
+
+use App\Exceptions\ApiHttpException;
+use App\Models\FederatedIdentity;
+use App\Models\FederationInvite;
+use App\Models\Partner;
+use App\Models\Principal;
+use App\Models\User;
+use App\Services\Federation\Host\FederatedIdentityAcceptance;
+use App\Services\Federation\Host\FederationInvites;
+use App\Services\Federation\Host\PartnerService;
+use App\Services\Settings\GroupDirectoryService;
+use Tests\Support\AdminTestFixtures;
+use Tests\Support\FakePartnerDiscovery;
+use Tests\Support\FederationHostFixtures;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * T14: invitation theft or guess. Plus the lifecycle of an invitation and its Teams.
+ */
+final class FederationInviteTest extends WgwDatabaseTestCase
+{
+    use AdminTestFixtures;
+    use FederationHostFixtures;
+
+    private const BASE = '/api/v1/admin/federation';
+
+    private Partner $partner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpAdminFixtures();
+        $this->setUpFederationHost();
+        $this->partner = $this->approvedPartner();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownAdminFixtures();
+        parent::tearDown();
+    }
+
+    private function invites(): FederationInvites
+    {
+        return $this->app->make(FederationInvites::class);
+    }
+
+    private function acceptance(): FederatedIdentityAcceptance
+    {
+        return $this->app->make(FederatedIdentityAcceptance::class);
+    }
+
+    private function assertRefused(callable $attempt, string $message = ''): void
+    {
+        try {
+            $attempt();
+            $this->fail('Expected the invitation to be refused. '.$message);
+        } catch (ApiHttpException $e) {
+            $this->assertSame(FederatedIdentityAcceptance::REFUSED, $e->errorCode(), $message);
+            $this->assertSame(403, $e->getStatusCode());
+        }
+    }
+
+    public function test_token_is_256_bits_shown_once_and_only_its_hash_is_stored(): void
+    {
+        $response = $this->withBearer($this->adminBearerToken())
+            ->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => ' Anna '])
+            ->assertCreated()
+            ->assertJson(['kind' => 'invitation', 'state' => 'invited', 'homeAddress' => 'anna@home.example']);
+        $token = (string) $response->json('token');
+
+        $this->assertSame(43, strlen($token), '32 random bytes as base64url');
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $token);
+        $this->assertStringEndsWith('/federation/invite/'.$token, (string) $response->json('link'));
+
+        $row = FederationInvite::query()->firstOrFail();
+        $this->assertSame(hash('sha256', $token), $row->token_hash);
+        $this->assertStringNotContainsString($token, (string) json_encode($row->getAttributes()));
+        $this->assertEqualsWithDelta(14 * 86400, $row->expires_at->timestamp - time(), 5);
+        $this->assertSame('anna', $row->home_username);
+
+        // The token is not in any later read.
+        $list = $this->withBearer($this->adminBearerToken())->getJson(self::BASE."/partners/{$this->partner->id}/people");
+        $this->assertStringNotContainsString($token, (string) $list->getContent());
+    }
+
+    public function test_acceptance_needs_the_token_and_the_matching_username(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $token = $created['token'];
+
+        // A valid token with the wrong username, and the right username with a wrong token.
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, 'sub-1', 'mallory', 'Mallory'), 'wrong username');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, 'sub-1', 'anna2', 'X'), 'near-miss username');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, 'x'.substr($token, 1), 'sub-1', 'anna', 'Anna'), 'wrong token');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, '', 'sub-1', 'anna', 'Anna'), 'no token');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, '', 'anna', 'Anna'), 'no subject');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, str_repeat('s', 256), 'anna', 'Anna'), 'subject over 255 bytes');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $token, 'sub-1', '../anna', 'Anna'), 'username outside the rule');
+        $this->assertSame(0, FederatedIdentity::query()->count());
+
+        // None of those spent the token: the rightful person can still use it.
+        $identity = $this->acceptance()->accept($this->partner, $token, 'sub-1', 'ANNA', 'Anna');
+        $this->assertSame('active', $identity->state);
+        $this->assertSame('anna@home.example', $identity->home_address);
+        $this->assertSame('sub-1', $identity->subject);
+    }
+
+    public function test_email_never_matches_an_invitation(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna@home.example', 'Anna'));
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna@example.test', 'Anna'));
+    }
+
+    public function test_a_token_works_once(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', 'Anna');
+
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-2', 'anna', 'Anna'), 'replayed by another subject');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', 'Anna'), 'replayed by the same subject');
+        $this->assertSame(1, FederatedIdentity::query()->count());
+        $this->assertSame('accepted', FederationInvite::query()->firstOrFail()->state);
+        $this->assertNull(FederationInvite::query()->firstOrFail()->pending_username);
+    }
+
+    public function test_an_expired_token_is_refused_and_can_be_replaced(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        FederationInvite::query()->update(['expires_at' => now()->subSecond()]);
+
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', 'Anna'));
+
+        // The lapsed invitation does not hold the person's slot: a new one replaces it.
+        $fresh = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $this->assertNotSame($created['token'], $fresh['token']);
+        $this->assertSame(1, FederationInvite::query()->where('state', 'pending')->count());
+        $this->assertSame(1, FederationInvite::query()->where('state', 'revoked')->count());
+    }
+
+    public function test_a_token_of_one_partner_does_not_work_at_another(): void
+    {
+        $other = $this->approvedPartner('https://other.example');
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+
+        $this->assertRefused(fn () => $this->acceptance()->accept($other, $created['token'], 'sub-1', 'anna', 'Anna'));
+        $this->assertSame(0, FederatedIdentity::query()->count());
+    }
+
+    public function test_an_invitation_of_a_suspended_or_removed_partner_is_void(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $service = $this->app->make(PartnerService::class);
+
+        $service->suspend($this->partner->id);
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner->refresh(), $created['token'], 'sub-1', 'anna', 'Anna'), 'suspended');
+
+        $service->approve($this->partner->id, $this->partner->issuer, 'alice');
+        $service->remove($this->partner->id);
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner->refresh(), $created['token'], 'sub-1', 'anna', 'Anna'), 'removed');
+        $this->assertSame('revoked', FederationInvite::query()->firstOrFail()->state);
+    }
+
+    public function test_a_pending_partner_cannot_invite(): void
+    {
+        $this->discovery->serve('https://new.example', FakePartnerDiscovery::documentFor('https://new.example'));
+        $pending = $this->app->make(PartnerService::class)->add('https://new.example', 'metadata_document', null, null, 'alice');
+
+        $this->withBearer($this->adminBearerToken())
+            ->postJson(self::BASE."/partners/{$pending->id}/invitations", ['username' => 'anna'])
+            ->assertStatus(409)->assertJson(['code' => 'partner_not_approved']);
+    }
+
+    public function test_invitation_refusals_for_the_admin(): void
+    {
+        $token = $this->adminBearerToken();
+        $url = self::BASE."/partners/{$this->partner->id}/invitations";
+
+        $this->withBearer($token)->postJson($url, ['username' => 'bad name'])->assertStatus(400)->assertJson(['code' => 'invalid_home_username']);
+        $this->withBearer($token)->postJson($url, ['username' => 'anna@home.example'])->assertStatus(400);
+        $this->withBearer($token)->postJson($url, ['username' => 'anna', 'teams' => ['no-such-team']])->assertStatus(400)->assertJson(['code' => 'unknown_team']);
+
+        $this->withBearer($token)->postJson($url, ['username' => 'anna'])->assertCreated();
+        $this->withBearer($token)->postJson($url, ['username' => 'ANNA'])->assertStatus(409)->assertJson(['code' => 'invite_exists']);
+        $this->withBearer($token)->postJson(self::BASE.'/partners/99999/invitations', ['username' => 'zed'])->assertNotFound();
+    }
+
+    public function test_a_person_with_active_access_cannot_be_invited_again(): void
+    {
+        $this->federatedPerson($this->partner, 'anna', 'sub-anna');
+
+        $this->withBearer($this->adminBearerToken())
+            ->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => 'anna'])
+            ->assertStatus(409)->assertJson(['code' => 'identity_active']);
+    }
+
+    public function test_the_same_username_at_two_partners_does_not_clash(): void
+    {
+        $other = $this->approvedPartner('https://other.example');
+        $a = $this->federatedPerson($this->partner, 'anna', 'sub-a');
+        $b = $this->federatedPerson($other, 'anna', 'sub-b');
+
+        $this->assertNotSame($a->username, $b->username);
+    }
+
+    public function test_acceptance_joins_exactly_the_invited_teams(): void
+    {
+        $this->seedWgwGroup('principals/groups/design', 'Design');
+        $this->seedWgwGroup('principals/groups/finance', 'Finance');
+
+        $created = $this->invites()->create($this->partner, 'anna', ['design', 'design'], 'alice');
+        $identity = $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', 'Anna');
+
+        $teams = app(GroupDirectoryService::class)->groupsForUser($identity->username);
+        $this->assertSame(['principals/groups/design'], array_column($teams, 'id'));
+        $user = $this->federatedUser($identity);
+        $this->assertFalse($user->is_admin, 'never an org admin');
+    }
+
+    public function test_choosing_teams_does_not_rotate_the_link_but_reissue_does(): void
+    {
+        $this->seedWgwGroup('principals/groups/design', 'Design');
+        $token = $this->adminBearerToken();
+        $created = $this->withBearer($token)->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => 'anna'])->assertCreated();
+        $id = (int) $created->json('id');
+        $hash = FederationInvite::query()->findOrFail($id)->token_hash;
+        $expires = FederationInvite::query()->findOrFail($id)->expires_at->timestamp;
+
+        $this->withBearer($token)->putJson(self::BASE."/invitations/{$id}/teams", ['teams' => ['design']])
+            ->assertOk()->assertJson(['teams' => ['design']]);
+        $this->withBearer($token)->putJson(self::BASE."/invitations/{$id}/teams", ['teams' => ['nope']])->assertStatus(400);
+        $this->assertSame($hash, FederationInvite::query()->findOrFail($id)->token_hash, 'a Teams change leaves the token alone');
+
+        FederationInvite::query()->where('id', $id)->update(['expires_at' => now()->addDay()]);
+        $reissued = $this->withBearer($token)->postJson(self::BASE."/invitations/{$id}/reissue")->assertOk();
+        $row = FederationInvite::query()->findOrFail($id);
+        $this->assertNotSame($hash, $row->token_hash);
+        $this->assertNotSame((string) $created->json('token'), (string) $reissued->json('token'));
+        $this->assertGreaterThan($expires - 5, $row->expires_at->timestamp, 'the expiry moves with the token');
+
+        // The old link is dead, the new one works.
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, (string) $created->json('token'), 'sub-1', 'anna', 'Anna'));
+        $this->acceptance()->accept($this->partner, (string) $reissued->json('token'), 'sub-1', 'anna', 'Anna');
+    }
+
+    public function test_revoke_and_closed_invitations(): void
+    {
+        $token = $this->adminBearerToken();
+        $created = $this->withBearer($token)->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => 'anna'])->assertCreated();
+        $id = (int) $created->json('id');
+
+        $this->withBearer($token)->deleteJson(self::BASE."/invitations/{$id}")->assertOk();
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, (string) $created->json('token'), 'sub-1', 'anna', 'Anna'));
+        $this->withBearer($token)->deleteJson(self::BASE."/invitations/{$id}")->assertStatus(409);
+        $this->withBearer($token)->postJson(self::BASE."/invitations/{$id}/reissue")->assertStatus(409);
+        $this->withBearer($token)->putJson(self::BASE."/invitations/{$id}/teams", ['teams' => []])->assertStatus(409);
+        $this->withBearer($token)->deleteJson(self::BASE.'/invitations/99999')->assertNotFound();
+
+        // The person can be invited again after a revoke.
+        $this->withBearer($token)->postJson(self::BASE."/partners/{$this->partner->id}/invitations", ['username' => 'anna'])->assertCreated();
+    }
+
+    public function test_a_blocked_person_stays_blocked_whatever_a_new_invitation_says(): void
+    {
+        $person = $this->federatedPerson($this->partner, 'anna', 'sub-anna');
+        $this->withBearer($this->adminBearerToken())->postJson(self::BASE."/identities/{$person->id}/block")->assertOk();
+
+        // A token minted before the block (or by a path that skipped the admin check) still does nothing.
+        $created = FederationInvite::query()->create([
+            'partner_id' => $this->partner->id,
+            'home_username' => 'anna',
+            'pending_username' => 'anna',
+            'team_slugs' => '[]',
+            'token_hash' => FederationInvites::hashToken('stale-token'),
+            'state' => 'pending',
+            'created_by' => 'alice',
+            'created_at' => now(),
+            'expires_at' => now()->addDay(),
+        ]);
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, 'stale-token', 'sub-anna', 'anna', 'Anna'), 'same subject');
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, 'stale-token', 'sub-new', 'anna', 'Anna'), 'new subject, same home address');
+        $this->assertSame('pending', $created->refresh()->state, 'a refused acceptance leaves the invitation as it was');
+        $this->assertSame('blocked', $person->refresh()->state);
+        $this->assertSame(1, FederatedIdentity::query()->count());
+    }
+
+    public function test_a_failed_acceptance_commits_nothing(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $this->federatedPerson($this->partner, 'zed', 'sub-1');
+        $users = User::query()->count();
+
+        // The subject already has a row at this partner: refused, and nothing is left behind.
+        $this->assertRefused(fn () => $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', 'Anna'));
+        $this->assertSame($users, User::query()->count());
+        $this->assertSame('pending', FederationInvite::query()->where('home_username', 'anna')->firstOrFail()->state);
+    }
+
+    public function test_display_name_from_the_home_is_cleaned(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $identity = $this->acceptance()->accept($this->partner, $created['token'], 'sub-1', 'anna', "  <b>An\x00na</b>\n".str_repeat('x', 400));
+
+        $name = (string) Principal::forUsername($identity->username)?->displayname;
+        $this->assertLessThanOrEqual(255, strlen($name));
+        $this->assertDoesNotMatchRegularExpression('/[\x00-\x1f]/', $name);
+        $this->assertSame('anna', FederatedIdentityAcceptance::cleanDisplayName('   ', 'anna'));
+    }
+}

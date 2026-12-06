@@ -13,6 +13,8 @@ use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
 use App\Services\Calendars\Imip\ImapSocketTransport;
 use App\Services\Calendars\Imip\ImapTransport;
 use App\Services\Drive\DriveShareOwnerReach;
+use App\Services\Federation\Host\HttpPartnerDiscovery;
+use App\Services\Federation\Host\PartnerDiscovery;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
@@ -58,6 +60,7 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(StoragePaths::class);
         $this->app->singleton(WgwStorage::class);
         $this->app->bind(ImapTransport::class, ImapSocketTransport::class);
+        $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
         $this->app->scoped(FileNodeContentHasher::class);

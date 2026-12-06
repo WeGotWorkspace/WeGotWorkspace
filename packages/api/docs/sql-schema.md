@@ -21,7 +21,7 @@ Larastan only reads `Schema::create` and `Schema::table`. Tables created through
 
 | Table | Model | Notes |
 |-------|--------|--------|
-| `users` | `App\Models\User` | Sabre HTTP Basic (`digest` bcrypt) |
+| `users` | `App\Models\User` | Sabre HTTP Basic (`digest` bcrypt). `origin` is `local` (default) or `federated`: a person who signs in from another workspace (Epic #2569). A federated row is named `fed-` plus 16 random characters, has no password that verifies and no email, and the local password paths treat it as an unknown user. |
 | `principals` | `App\Models\Principal` | DAV principals, profile `email` / `displayname` |
 | `groupmembers` | `App\Models\GroupMember` | Group membership join |
 | `app_settings` | `App\Models\AppSetting` | Key/value site settings (string PK `name`) |
@@ -75,6 +75,9 @@ Larastan only reads `Schema::create` and `Schema::table`. Tables created through
 | `jmap_attach_staging` | `App\Models\JmapAttachStaging` | Attach copies split across `FileNode/set` calls (`target_hash` = sha256 of the target key for the unique index; `copied_bytes`) |
 | `jmap_download_tickets` | `App\Models\JmapDownloadTicket` | Download tickets: `secret_hash` (sha256), bound `username` + `blob_id` + `session_family`, sliding `last_seen_at`, `absolute_expires_at` |
 | `link_preview_images` | `App\Models\LinkPreviewImage` | Outside link preview images and site icons (#2492). `id` is the hex SHA-256 of the bytes and names the file `link-preview-images/{id[0..2]}/{id}` on the data disk. Every write takes a cache lock, reads `SUM(bytes)` and evicts rows until the new image fits under 1 GB: rows with no `embedded_at` first, then embedded ones, oldest `last_used_at` first within each. `last_used_at` is set on store and bumped when a sent message embeds the image; `embedded_at` is set the first time one does; `wgw:link-previews:prune` deletes rows unused for 180 days. |
+| `partners` | `App\Models\Partner` | The host's record of one trusted home workspace (Epic #2569). `address` is the origin; `live_address` equals it until the partner is `removed`, then NULL, so the unique index lets the same address be added again as a new row. `status`: `pending`, `approved`, `suspended`, `removed`. `registration`: `metadata_document` or `manual` (then `client_id` and the encrypted `client_secret_encrypted`). `discovery` is the validated subset of the home's discovery document, fetched once when the admin adds the address. |
+| `federated_identities` | `App\Models\FederatedIdentity` | One person at one partner, unique on `(partner_id, subject)` with a case-sensitive `subject` (the home's `sub`). `username` is the local `fed-` user, unique. `state`: `active`, `suspended`, `ended`, `blocked` (`invited` is only listed from open invitations). `home_address` is display only and never used for sign-in. `home_refresh_token` is encrypted. |
+| `federation_invites` | `App\Models\FederationInvite` | An admin's invitation for `home_username` at a partner, with the Team slugs to join. Only `token_hash` (sha256 of a 256-bit token) is stored; the token works once, for 14 days. `pending_username` equals `home_username` while open and is NULL afterwards, so there is at most one open invitation per person and partner. |
 
 Sabre-owned tables (`locks`, `propertystorage`, `calendarchanges`, …) have no app models yet; access them through Sabre backends or add models when a domain needs direct queries.
 
