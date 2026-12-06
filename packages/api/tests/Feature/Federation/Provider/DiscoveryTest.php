@@ -29,8 +29,8 @@ final class DiscoveryTest extends ProviderTestCase
         $this->assertSame(['pairwise'], $doc['subject_types_supported']);
         $this->assertSame(['none', 'client_secret_basic', 'client_secret_post'], $doc['token_endpoint_auth_methods_supported']);
         $this->assertSame(['authorization_code', 'refresh_token'], $doc['grant_types_supported']);
-        $this->assertTrue($doc['backchannel_logout_supported']);
-        $this->assertTrue($doc['backchannel_logout_session_supported']);
+        $this->assertFalse($doc['backchannel_logout_supported'], 'Chunk E flips this together with the sender.');
+        $this->assertFalse($doc['backchannel_logout_session_supported']);
         $this->assertTrue($doc['authorization_response_iss_parameter_supported']);
         $this->assertFalse($doc['request_parameter_supported']);
         $this->assertArrayNotHasKey('userinfo_endpoint', $doc);

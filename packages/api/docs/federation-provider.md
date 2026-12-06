@@ -1,6 +1,6 @@
 # Workspace sign-in: this workspace as identity provider
 
-Epic #2569, chunk B. Spec: `.agents/specs/2569-federation/`. A person with an account here (the **home**) can sign in to another workspace or to any standard OIDC relying party (Nextcloud's `user_oidc`). Standard OIDC only: Core, Discovery, PKCE (RFC 7636), RFC 9207 `iss`, Back-Channel Logout 1.0 (advertised; the sender is chunk E).
+Epic #2569, chunk B. Spec: `.agents/specs/2569-federation/`. A person with an account here (the **home**) can sign in to another workspace or to any standard OIDC relying party (Nextcloud's `user_oidc`). Standard OIDC only: Core, Discovery, PKCE (RFC 7636), RFC 9207 `iss`, Back-Channel Logout 1.0 (client registration accepted; not advertised until chunk E adds the sender).
 
 The admin switch is **off by default**. While it is off every endpoint below answers `404 {"error":"not_enabled"}`.
 
@@ -8,7 +8,7 @@ The admin switch is **off by default**. While it is off every endpoint below ans
 
 | Path | Notes |
 |------|-------|
-| `GET /.well-known/openid-configuration` | Provider metadata. Registered outside the `routes/web.php` catch-all. Advertises what is implemented; the back-channel logout flags are true ahead of the sender (chunk E) so relying parties can register. |
+| `GET /.well-known/openid-configuration` | Provider metadata. Registered outside the `routes/web.php` catch-all. Advertises exactly what is implemented. The back-channel logout flags are false until chunk E adds the sender. |
 | `GET /api/v1/.well-known/jwks.json` | Existing key set (active and previous key). |
 | `GET /oidc/authorize` | Browser step. Needs a web session; sends the person through the existing `/oauth/session` sign-in (second step included). |
 | `GET /oidc/consent?request=…` | JSON for chunk G's screen: `client_name`, `host_origin`, `username`, `scopes`, `offline_access`. Web session required. |

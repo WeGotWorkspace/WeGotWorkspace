@@ -36,8 +36,8 @@ final class ProviderDiscovery
             'request_parameter_supported' => false,
             'request_uri_parameter_supported' => false,
             'authorization_response_iss_parameter_supported' => true,
-            'backchannel_logout_supported' => true,
-            'backchannel_logout_session_supported' => true,
+            'backchannel_logout_supported' => false,
+            'backchannel_logout_session_supported' => false,
         ];
         if ($this->settings->allowedOrigins() !== []) {
             $doc['client_id_metadata_document_supported'] = true;
