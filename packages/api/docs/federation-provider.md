@@ -8,7 +8,7 @@ The admin switch is **off by default**. While it is off every endpoint below ans
 
 | Path | Notes |
 |------|-------|
-| `GET /.well-known/openid-configuration` | Provider metadata. Registered outside the `routes/web.php` catch-all. Advertises exactly what is implemented. |
+| `GET /.well-known/openid-configuration` | Provider metadata. Registered outside the `routes/web.php` catch-all. Advertises what is implemented; the back-channel logout flags are true ahead of the sender (chunk E) so relying parties can register. |
 | `GET /api/v1/.well-known/jwks.json` | Existing key set (active and previous key). |
 | `GET /oidc/authorize` | Browser step. Needs a web session; sends the person through the existing `/oauth/session` sign-in (second step included). |
 | `GET /oidc/consent?request=…` | JSON for chunk G's screen: `client_name`, `host_origin`, `username`, `scopes`, `offline_access`. Web session required. |
