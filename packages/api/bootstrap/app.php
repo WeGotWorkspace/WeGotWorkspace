@@ -44,6 +44,7 @@ use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -58,6 +59,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             require __DIR__.'/../routes/docs.php';
             require __DIR__.'/../routes/ai.php';
+            Route::prefix('api/v1')->middleware('api')->group(__DIR__.'/../routes/oidc.php');
         },
     )
     ->withSchedule(function (Schedule $schedule): void {
