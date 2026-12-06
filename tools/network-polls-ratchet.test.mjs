@@ -50,7 +50,7 @@ const ALLOWED = {
   "calendar-core/src/calendar-refresh.ts::CALENDAR_PUSH_POLL_MS":
     "Calendar invitations safety poll while push is connected",
   "lib/activity/use-idle-gated-interval.ts::setInterval":
-    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by Calendar invitations (rests only while push is connected) and team availability (#2284)",
+    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by Calendar invitations (rests only while push is connected); team availability moved to the backup poll in #2520",
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
     "Contacts /changes backup poll while push is down",
   "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":

@@ -32,3 +32,4 @@ Spike reference: branch `perf/traffic-governor-spike` holds a working version of
 - Chunk ids match `plan.md`.
 - The harness hardcodes ports 9080/5173: run one stack at a time.
 - On scope change: update #2284 first, then re-sync these files and the body-hash in `spec.md`.
+- Colleagues' availability moved from a 60 s timer to the `TeamAvailability` push type (#2520): see `.agents/specs/2520-availability-bell/spec.md`, Build record.

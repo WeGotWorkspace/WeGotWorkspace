@@ -210,3 +210,14 @@ Reuse, do not copy (Wouter: shared by default):
 ## Open questions for Wouter (not decided here)
 
 See plan.md, "Open decisions" (Q1 to Q5; Q5 is decided, the follow-up choice between the two mentions designs is open). Nothing in this spec depends on an answer except the proposed defaults named there.
+
+## Build record (2026-12-06)
+
+What was built, where it differs from the design above, and the measured numbers.
+
+- **Server:** `TeamAvailabilityPushState` (`app/Services/Calendars/Availability/`), one self-contained class; the resolver has one entry in `TYPES`, `SOURCE_OF_TYPE`, `SOURCE_URN`, one constructor dependency and one `match` arm, so the server registry refactor (#2583) can move it as it is. The session names the type as `pushType` on the availability account capability.
+- **Client:** `src/lib/live/pull-coalescer.ts` and `use-coalesced-doorbell.ts` are the thin local version of the coalescer and live-source wrapper (to move into #2525 chunk 5); `calendar-core/src/use-team-availability-refresh.ts` holds the availability rules. The idle-gated timer and its ratchet text are gone; the timer is the backup poll through `usePushBackupPoll`.
+- **Decided:** tolerance 90 s (60 s coalescer gap, 10 s slow bell, margin); the state stays precise (no rounding); the cross-Team write-timing signal in section 4 is an accepted trade-off.
+- **Difference:** the pull on mount is kept (one per Calendar open, not only with an empty cache) and does not count towards the gap, so the first ring after opening pulls at once. Pulls from the backup timer and the "push just broke" pull do count.
+- **Measured, API** (`JmapPushTeamAvailabilityBenchTest`, `WGW_PUSH_BENCH=1`, in-memory SQLite, 50 colleagues x 3 calendars, median of 15, request with every type): before 1.52 ms and 25 queries; after 4.48 ms and 34 queries (+9). Budget 25 ms. MariaDB `EXPLAIN` was not run.
+- **Measured, browser** (own stack, two accounts in a Team, Calendar untouched): the colleague's appointment showed as a Busy block after 2.5 s, with exactly one `TeamMember/get` for the ring; with push healthy and nobody writing, no `TeamMember/get` in the next 70 s. Before (read from the code, not measured): one `TeamMember/get` plus one to two `getAvailability` calls every 60 s while the tab was in use, resting while idle.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Jmap\Push;
 
 use App\Models\CalendarInstance;
+use App\Services\Calendars\Availability\TeamAvailabilityPushState;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Calendars\CalendarRepository;
 use App\Services\Calendars\CollectionKind;
@@ -49,6 +50,10 @@ use Illuminate\Database\Eloquent\Collection;
  * `MeetCall` (#2295) is the doorbell for "a call is running in a channel of the caller"
  * ({@see MeetCallPushState}): the set of channels (and DMs) whose room has a joinable peer.
  *
+ * `TeamAvailability` (#2520) is the doorbell for "a colleague's availability may have changed"
+ * ({@see TeamAvailabilityPushState}): an opaque hash over the people the user may see free/busy of and
+ * the calendars that count towards their busy time, not over collections the user can open.
+ *
  * `FileNode` is the exception in what is hashed: the pushed value is the
  * global sequence `FileNode/changes` expects, but the hash covers the sorted
  * `root → marker` pairs of the user's roots, so another user's write elsewhere
@@ -74,6 +79,7 @@ final class JmapPushStateResolver
         'RtcRoom',
         'Project',
         'MeetCall',
+        'TeamAvailability',
     ];
 
     /** Types that share one state source are resolved once. */
@@ -94,6 +100,7 @@ final class JmapPushStateResolver
         'RtcRoom' => 'rtcrooms',
         'Project' => 'projects',
         'MeetCall' => 'meetcalls',
+        'TeamAvailability' => 'teamavailability',
     ];
 
     /** Sources whose state is a composite over CalDAV collections of one kind. */
@@ -114,6 +121,7 @@ final class JmapPushStateResolver
         'meetcalls' => JmapCapabilities::CHAT,
         'files' => JmapCapabilities::FILENODE,
         'docthreads' => JmapCapabilities::FILENODE,
+        'teamavailability' => JmapCapabilities::AVAILABILITY,
     ];
 
     /** @var array{roots: list<string>, accountRoots: list<string>, grantPairs: string}|null `FileNode` and `DocThread` share one read per request */
@@ -137,6 +145,7 @@ final class JmapPushStateResolver
         private readonly DocThreadPushState $docThreads,
         private readonly RtcRoomPushState $rtcRooms,
         private readonly MeetCallPushState $meetCalls,
+        private readonly TeamAvailabilityPushState $teamAvailability,
     ) {}
 
     /**
@@ -257,6 +266,7 @@ final class JmapPushStateResolver
             'rtcrooms' => $this->rtcRooms->stateFor($username),
             'projects' => $this->projectState($username),
             'meetcalls' => $this->meetCalls->stateFor($instances ?? []),
+            'teamavailability' => $this->teamAvailability->stateFor($username),
             default => throw new \LogicException('Unknown push state source '.$source),
         };
 
