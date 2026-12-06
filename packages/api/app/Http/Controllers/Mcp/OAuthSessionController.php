@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Auth\LoginIdentifierResolver;
 use App\Services\Auth\LoginRateLimiter;
 use App\Services\Auth\Mfa\MfaSignIn;
+use App\Services\Federation\Provider\WebSignInRecord;
 use App\Services\Mcp\ConsentIntent;
 use App\Services\Mcp\McpOAuthLoginRedirect;
 use Illuminate\Http\JsonResponse;
@@ -104,7 +105,7 @@ final class OAuthSessionController
             }
             $result = $this->mfa->replace($id, AuthChallenge::CLIENT_OAUTH, $code, $ip);
 
-            return $this->signIn($request, $this->user($result['username']), $result['recovery_codes']);
+            return $this->signIn($request, $this->user($result['username']), $result['recovery_codes'], ['pwd', 'mfa']);
         }
 
         $result = $this->mfa->verify(
@@ -124,16 +125,18 @@ final class OAuthSessionController
             throw new ApiHttpException(401, 'Invalid credentials.', 'unauthorized');
         }
 
-        return $this->signIn($request, $this->user($result['username']));
+        return $this->signIn($request, $this->user($result['username']), null, ['pwd', 'mfa']);
     }
 
     /**
      * @param  list<string>|null  $recoveryCodes
+     * @param  list<string>  $amr  How the person proved who they are (RFC 8176), for an id-token.
      */
-    private function signIn(Request $request, User $user, ?array $recoveryCodes = null): RedirectResponse|JsonResponse
+    private function signIn(Request $request, User $user, ?array $recoveryCodes = null, array $amr = ['pwd']): RedirectResponse|JsonResponse
     {
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        WebSignInRecord::record($request, $amr);
         $request->session()->forget('mcp_login_intent');
 
         $target = McpOAuthLoginRedirect::relativeAuthorize($request);

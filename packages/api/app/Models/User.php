@@ -32,6 +32,7 @@ use Laravel\Passport\HasApiTokens;
  * @property string $digest
  * @property bool $enabled
  * @property bool $is_admin
+ * @property string|null $federation_uid
  * @property int $ui_session_epoch
  * @property int $access_token_epoch
  */
