@@ -47,7 +47,10 @@ export const CapabilityOkTestNull: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const fromInput = canvas.getByLabelText("From address");
+    await expect(canvas.getByText("Can send")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const fromInput = within(dialog).getByLabelText("From address");
     await userEvent.clear(fromInput);
     await userEvent.type(fromInput, "noreply@example.test");
     await expect(fromInput).toHaveValue("noreply@example.test");
@@ -73,14 +76,15 @@ export const TestSendDialog: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Send test email" }));
+    await userEvent.click(canvas.getByRole("button", { name: "More options: SMTP account" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Send test email" }));
     const recipient = await screen.findByLabelText("Recipient");
     await userEvent.type(recipient, "alice@example.test");
     await userEvent.click(screen.getByRole("button", { name: /^Send$/ }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    await expect(canvas.getByText(/accepted by the smtp transport/i)).toBeInTheDocument();
+    await expect(canvas.getByText(/test accepted/i)).toBeInTheDocument();
   },
 };
 
@@ -172,7 +176,7 @@ export const PlaceholderFrom: Story = {
     <EmailDeliveryHarness
       override={{
         mailDelivery: {
-          config: { from: "" },
+          config: { from: "", smtpHost: "" },
           capability: {
             canSubmit: true,
             selectedTransport: "php",
@@ -185,8 +189,7 @@ export const PlaceholderFrom: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByText(/mail comes from noreply@localhost and may land in spam/i),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText("May land in spam")).toBeInTheDocument();
+    await expect(canvas.getByText(/often lands in spam/i)).toBeInTheDocument();
   },
 };

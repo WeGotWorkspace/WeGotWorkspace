@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { EllipsisVertical, Network, Server } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
@@ -13,14 +13,6 @@ import {
   AlertDialogTitle,
 } from "@/ui/alert-dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,6 +21,9 @@ import {
 import { FieldLabelRow as FormField } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
+import { RecordDialog } from "@/ui/record-dialog";
+import { SecretFieldRow } from "@/ui/server-connection-fields";
+import { useResetOnOpen } from "@/hooks/use-reset-on-open";
 import { Tag } from "@/tag/src/tag";
 import { WorkspacePageSection } from "@/workspace-shell/src/workspace-page";
 import { AdminIceUrlList } from "@/admin-core/src/admin-ice-url-list";
@@ -318,22 +313,6 @@ function ConfirmDialog({
   );
 }
 
-/** Resets `reset` once per opening, so our own save does not clobber what is being typed. */
-function useResetOnOpen(open: boolean, reset: () => void) {
-  const wasOpenRef = useRef(false);
-  const resetRef = useRef(reset);
-  resetRef.current = reset;
-  useEffect(() => {
-    if (!open) {
-      wasOpenRef.current = false;
-      return;
-    }
-    if (wasOpenRef.current) return;
-    wasOpenRef.current = true;
-    resetRef.current();
-  }, [open]);
-}
-
 function StunServerDialog({
   edit,
   urls,
@@ -361,8 +340,7 @@ function StunServerDialog({
   );
   const canSave = url !== "" && !invalid && !duplicate;
 
-  const submit = async () => {
-    if (!canSave || saving) return;
+  const save = async () => {
     const next = [...urls];
     if (index === null) next.push(url);
     else next[index] = url;
@@ -375,46 +353,38 @@ function StunServerDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="admin-dialog-surface">
-        <DialogHeader>
-          <DialogTitle>{index === null ? "Add STUN server" : "STUN server"}</DialogTitle>
-          <DialogDescription>Helps people find a direct route.</DialogDescription>
-        </DialogHeader>
-        <FormField
-          layout="inline"
-          fill
-          label="URL"
-          htmlFor="admin-stun-url"
-          description={
-            invalid
-              ? "Enter one URL, without spaces or commas."
-              : duplicate
-                ? "Already in the list."
-                : undefined
-          }
-        >
-          <Input
-            id="admin-stun-url"
-            {...NO_AUTOFILL}
-            placeholder="stun.example.com:3478"
-            value={value}
-            onChange={(event) => setValue(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void submit();
-            }}
-          />
-        </FormField>
-        <DialogFooter>
-          <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={!canSave || saving} onClick={() => void submit()}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RecordDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={index === null ? "Add STUN server" : "STUN server"}
+      description="Helps people find a direct route."
+      className="admin-dialog-surface"
+      busy={saving}
+      canSave={canSave}
+      onSave={save}
+    >
+      <FormField
+        layout="inline"
+        fill
+        label="URL"
+        htmlFor="admin-stun-url"
+        description={
+          invalid
+            ? "Enter one URL, without spaces or commas."
+            : duplicate
+              ? "Already in the list."
+              : undefined
+        }
+      >
+        <Input
+          id="admin-stun-url"
+          {...NO_AUTOFILL}
+          placeholder="stun.example.com:3478"
+          value={value}
+          onChange={(event) => setValue(event.currentTarget.value)}
+        />
+      </FormField>
+    </RecordDialog>
   );
 }
 
@@ -443,11 +413,9 @@ function TurnRelayDialog({
   });
 
   const hasUrl = splitIceUrlRows(urls).some((row) => row !== "");
-  const needsSecret = !secretSet && secret.trim() === "";
-  const canSave = hasUrl && !needsSecret;
+  const canSave = hasUrl && (secretSet || secret.trim() !== "");
 
-  const submit = async () => {
-    if (!canSave || saving) return;
+  const save = async () => {
     setSaving(true);
     try {
       const cleaned = splitIceUrlRows(urls)
@@ -460,54 +428,34 @@ function TurnRelayDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="admin-dialog-surface">
-        <DialogHeader>
-          <DialogTitle>TURN relay</DialogTitle>
-          <DialogDescription>Used when a direct connection is blocked.</DialogDescription>
-        </DialogHeader>
-        <FormField layout="inline" fill label="Servers" htmlFor="admin-turn-urls-1">
-          <AdminIceUrlList
-            id="admin-turn-urls"
-            label="TURN servers"
-            itemLabel="TURN URL"
-            value={urls}
-            onChange={setUrls}
-          />
-        </FormField>
-        <FormField
-          layout="inline"
-          fill
-          label="Shared secret"
-          description={replacing ? "The use-auth-secret of your TURN server." : undefined}
-          htmlFor="admin-turn-secret"
-        >
-          {replacing ? (
-            <Input
-              id="admin-turn-secret"
-              variant="password"
-              autoComplete="new-password"
-              value={secret}
-              onChange={(event) => setSecret(event.currentTarget.value)}
-            />
-          ) : (
-            <span className="admin-value-control">
-              <span className="admin-smtp-secret">
-                <span aria-hidden>••••••••</span> Saved
-              </span>
-              <Button label="Replace" variant="ghost" onClick={() => setReplacing(true)} />
-            </span>
-          )}
-        </FormField>
-        <DialogFooter>
-          <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={!canSave || saving} onClick={() => void submit()}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RecordDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="TURN relay"
+      description="Used when a direct connection is blocked."
+      className="admin-dialog-surface"
+      busy={saving}
+      canSave={canSave}
+      onSave={save}
+    >
+      <FormField layout="inline" fill label="Servers" htmlFor="admin-turn-urls-1">
+        <AdminIceUrlList
+          id="admin-turn-urls"
+          label="TURN servers"
+          itemLabel="TURN URL"
+          value={urls}
+          onChange={setUrls}
+        />
+      </FormField>
+      <SecretFieldRow
+        label="Shared secret"
+        description="The use-auth-secret of your TURN server."
+        value={secret}
+        onChange={setSecret}
+        stored={secretSet}
+        replacing={replacing}
+        onReplace={() => setReplacing(true)}
+      />
+    </RecordDialog>
   );
 }

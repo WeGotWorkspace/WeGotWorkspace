@@ -51,3 +51,8 @@
 .settings-incoming-email__folder-status {
   @apply flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground;
 }
+
+/* Several controls at the end of one row (Edit and its menu; port and security). */
+.settings-incoming-email__row-actions {
+  @apply inline-flex items-center gap-3;
+}
