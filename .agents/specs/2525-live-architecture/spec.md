@@ -1,4 +1,4 @@
-Source: #2525 (body-hash: 1c4a57c7)
+Source: #2525 (body-hash: 698c80df)
 Goal: WeGotWorkspace/Product#149
 
 # One live-update architecture that new apps plug into
@@ -15,7 +15,7 @@ Technical translation of #2525 (Epic, parent Goal Product#149; related Epic #228
 
 **What it costs.** Small and medium chunks, no large ones. Chunks 2 and 3 cut steady requests and chunk 1 removes request bursts while push is down; the rest is code health and safety. Users should notice nothing, except fewer background requests on small hosts. (The product lead decided that unconfirmed chat previews are **not** marked visibly; the flag is internal. A visible "sending" look was considered and rejected: question 14 in section 8.)
 
-**What is needed from you.** Questions 1 to 12 of section 8 were answered on 2026-12-01 and are recorded there as decided. One is open: 13 (staleness tolerances). The three points the review contradicted (14 chat previews stay invisible, 15 keep `*` plus a server cache for expensive sources, 16 the availability state stays precise) were decided on 2026-12-01 and are recorded in section 8.
+**What is needed from you.** Questions 1 to 12 of section 8 were answered on 2026-12-01 and are recorded there as decided. Question 13 (staleness tolerances) was decided on 2026-12-04. One is open: 17 (mentions UI per app, later). The three points the review contradicted (14 chat previews stay invisible, 15 keep `*` plus a server cache for expensive sources, 16 the availability state stays precise) were decided on 2026-12-01 and are recorded in section 8.
 
 ## Goal
 
@@ -28,7 +28,7 @@ Define ONE consolidated live architecture that is correct for what exists today 
 - Making `Foo/get` and the push state share one source object (large, risky, no user-visible gain; see plan.md Considered).
 - Moving Drive onto the shared pull engine (path-keyed tree, moves, kept-unsaved rules are a real deviation).
 - Picking the cadence numbers per install profile: that is the cadence spec #2528 (issue #2523). This spec only fixes the slot (cadence class, section 1.6).
-- Choosing mentions design option 1 or 2 (a product question).
+- Choosing mentions design option 1 or 2 (decided: hybrid, question 2). The per-app mentions UI (list dots or a sidebar item) is not decided: question 17.
 
 ## Affected packages
 
@@ -299,7 +299,7 @@ Collab: a `read` peer changes nothing; a commenter only comments; no entries att
 
 ## 8. Product questions
 
-Questions 1 to 12 were answered by the product lead (Wouter Vroege) on 2026-12-01 and posted on #2525. They are **decided**; the table records the decision and what in this spec depends on it. Questions 14 to 16 (raised by the outside review) were decided the same day; question 13 is open.
+Questions 1 to 12 were answered by the product lead (Wouter Vroege) on 2026-12-01 and posted on #2525. They are **decided**; the table records the decision and what in this spec depends on it. Questions 14 to 16 (raised by the outside review) were decided the same day; question 13 was decided on 2026-12-04; question 17 is open.
 
 | #   | Question                                                                                                                           | Decision (2026-12-01, product lead)                                                                               | What follows                                                                                                                                         |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -328,11 +328,19 @@ The review contradicted three earlier answers. The product lead confirmed them a
 
 **Risk note (a conscious trade-off, not an open design question): availability write timing.** The availability state moves when any counted calendar of any visible colleague is written, including edits that do not change busy time and writes by members of the colleague's other Teams (also Teams the viewer is not in). A viewer who calls the push route with `types=TeamAvailability` at the allowed pace can therefore infer **when, to the second**, a colleague writes in another Team; in a Team of two the combined value is one person. The viewer can already read the colleague's busy periods, so the new information is the timing of non-busy edits and of writes in the colleague's other Teams. Refinement B of #2520 (chunk D, state scoped to the people ticked on this device) lets the viewer choose the set and tick exactly one colleague, which makes the signal sharper. **Advice kept visible as a risk: do not build chunk D without a fresh look at this leak.** Options that were weighed and not chosen: a per-viewer cache of 60 s (minute resolution, cheaper, a change shows up to 60 s later, still one person in a Team of two), and a busy-digest state (removes the signal, expensive).
 
+### Decided on 2026-12-04 (product lead)
+
+| #   | Question | Decision | What follows |
+| --- | -------- | -------- | ------------ |
+| 13  | Staleness tolerance per source class for changes no wake covers | **Decided as proposed:** DAV and server changes 30 s, Drive 15 s, task comments 15 s, inbox 30 s, availability 90 s (60 s coalescer gap + 10 s slow bell + margin; #2520). | Sets how slow the bell may get once the wake covers UI writes; chunk 4c and the cadence spec use these numbers |
+
 ### Open question
 
-| #   | Question                                                                                                                                                                                                                                              | Proposed default | Costs                                                         |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------- |
-| 13  | Staleness tolerance per source class for changes no wake covers: are the #2523 proposals right (DAV and server changes 30 s, Drive 15 s, task comments 15 s, inbox 30 s) and availability 90 s (60 s coalescer gap + 10 s slow bell + margin; #2520)? | Yes, as proposed | sets how slow the bell may get once the wake covers UI writes |
+| #   | Question | Proposed default | Costs |
+| --- | -------- | ---------------- | ----- |
+| 17  | How does each app show mentions: a dot in its lists, or a sidebar item per app ("inbox" or "new/unread")? Not decided; the product lead does not want apps to lose either option. | None yet. Chunk 10 builds the data capability only (no dot, no sidebar item). | The later UI choice is its own task after the dashboard. |
+
+**Design note for chunk 10 (2026-12-04).** The mention producers (`docs.mentioned`, `tasks.mentioned`, `sheets.mentioned`) and the inbox read must let any app cheaply ask "unread mentions for me in this app": the notification inbox filtered by app and kind, answered from the state the doorbell already carries, with no extra poll. No dot or sidebar UI is built in chunk 10; question 17 decides that later.
 
 ## Technical constraints
 
@@ -351,4 +359,4 @@ The review contradicted three earlier answers. The product lead confirmed them a
 ## Removed since previous revision
 
 - renamed 4. Team room as a content channel: recommendation → 4. Team room as a content channel — the recommendation became a decision (question 1).
-- renamed 8. Product questions (not decided here) → 8. Product questions — questions 1 to 12 and 14 to 16 are decided; 13 is open.
+- renamed 8. Product questions (not decided here) → 8. Product questions — questions 1 to 16 are decided (13 on 2026-12-04); 17 is open.
