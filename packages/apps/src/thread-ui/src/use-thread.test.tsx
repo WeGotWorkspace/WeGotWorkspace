@@ -253,7 +253,7 @@ describe("useThread", () => {
     const { result } = renderHook(() => useThread(client, adapter));
     await waitFor(() => expect(result.current.status).toBe("ready"));
     hold = true;
-    let refreshing: Promise<void> = Promise.resolve();
+    let refreshing: Promise<boolean> = Promise.resolve(true);
     await act(async () => {
       refreshing = result.current.refresh();
       await Promise.resolve();

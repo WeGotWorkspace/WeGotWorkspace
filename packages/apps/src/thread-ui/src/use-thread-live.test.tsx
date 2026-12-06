@@ -1,5 +1,8 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ThreadSubjectAdapter } from "@/lib/models/thread-types";
+import { createThreadMemoryClient } from "@/thread-ui/src/thread-memory-client";
+import { useThread } from "@/thread-ui/src/use-thread";
 import { setTrafficJitterSource } from "@/lib/traffic/jitter";
 import {
   THREAD_POLL_MS,
@@ -7,6 +10,8 @@ import {
   THREAD_PUSH_TYPE,
   useThreadLive,
 } from "@/thread-ui/src/use-thread-live";
+
+const alice = { id: "alice", displayName: "Alice" };
 
 function fakeHub(connected: boolean) {
   const status = new Set<(connected: boolean) => void>();
@@ -75,13 +80,46 @@ describe("useThreadLive", () => {
     expect(pull).toHaveBeenCalledTimes(1);
   });
 
-  it("answers false when the pull fails, so the server offers the state again", async () => {
+  it("answers false when the real refresh gets no answer, and pulls the entry on the next ring", async () => {
     const hub = fakeHub(true);
-    const pull = vi.fn(async () => {
-      throw new Error("offline");
+    const memory = createThreadMemoryClient(alice, [alice]);
+    const subject = { type: "task", id: "t1" };
+    const changes = vi.spyOn(memory, "changes").mockRejectedValueOnce(new TypeError("offline"));
+    const adapter: ThreadSubjectAdapter = {
+      subject,
+      scopeId: "s1",
+      canPost: true,
+      people: [alice],
+      me: alice,
+    };
+    const { result } = renderHook(() => useThread(memory, adapter, hub));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    memory.receive(subject, {
+      id: "01J6Y6M0R2V9GKJ4W1T8Q30001",
+      kind: "comment",
+      parentId: null,
+      author: { username: "alice", displayName: "Alice" },
+      body: "Late",
+      mentions: [],
+      reactions: [],
+      createdAt: "2026-11-18T12:00:00.000Z",
+      editedAt: null,
+      deletedAt: null,
+      activity: null,
     });
-    renderHook(() => useThreadLive(pull, "task:t1", hub));
     expect(await hub.ring()).toEqual([false]);
+    expect(result.current.roots).toHaveLength(0);
+
+    vi.useFakeTimers();
+    const ring = hub.ring();
+    await vi.advanceTimersByTimeAsync(THREAD_PULL_GAP_MS);
+    expect(await ring).toEqual([true]);
+    vi.useRealTimers();
+    expect(changes).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(result.current.roots.map((root) => root.entry.body)).toEqual(["Late"]),
+    );
   });
 
   it("a hidden tab does not pull on a ring", async () => {

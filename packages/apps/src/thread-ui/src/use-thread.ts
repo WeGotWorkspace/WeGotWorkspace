@@ -6,7 +6,6 @@ import {
   type ThreadPage,
   type ThreadSubjectAdapter,
 } from "@/lib/models/thread-types";
-import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import type { JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { readThreadCache, writeThreadCache } from "@/lib/offline/threads/thread-cache";
 import {
@@ -43,7 +42,7 @@ export type UseThreadResult = {
   /** Why the last edit, delete or reaction did not land; null once another one does. */
   writeError: ThreadSendFailure | null;
   clearWriteError: () => void;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<boolean>;
 };
 
 /**
@@ -95,7 +94,8 @@ export function useThread(
   );
 
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    /** Resolves true when the thread on screen is the server's answer (or moot), false when none came. */
+    async (signal?: AbortSignal): Promise<boolean> => {
       const subjectAtStart = subjectRef.current;
       const startedAfter = writeSeq.current;
       const failuresAtStart = failureSeq.current;
@@ -108,7 +108,7 @@ export function useThread(
         let cursor: string | null = null;
         do {
           const page: ThreadPage = await client.list(subjectAtStart, cursor, signal);
-          if (stale()) return;
+          if (stale()) return true;
           first ??= page;
           list.push(...page.list);
           cursor = page.nextCursor;
@@ -140,17 +140,22 @@ export function useThread(
           canPost: head.canPost,
           fetchedAt: Date.now(),
         });
+        return true;
       } catch (error) {
-        if (stale()) return;
-        if (error instanceof ThreadRequestError && error.status === 404) setStatus("gone");
+        if (stale()) return true;
+        if (error instanceof ThreadRequestError && error.status === 404) {
+          setStatus("gone");
+          return true;
+        }
         // No answer at all (a dropped request, or the browser says it is offline).
         else if (
           !(error instanceof ThreadRequestError) ||
           (typeof navigator !== "undefined" && navigator.onLine === false)
         ) {
-          if (isReady()) return;
+          if (isReady()) return false;
           const cached = await readThreadCache(adapterRef.current.me.id, subjectAtStart);
-          if (stale() || isReady()) return;
+          if (stale()) return true;
+          if (isReady()) return false;
           if (cached) {
             setEntries(new Map(cached.entries.map((entry) => [entry.id, entry])));
             setServerCanPost(cached.canPost);
@@ -158,12 +163,13 @@ export function useThread(
             setStatus("ready");
           } else setStatus("offline");
         } else setStatus((current) => (current === "ready" ? current : "error"));
+        return false;
       }
     },
     [client],
   );
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     const signal = controllerRef.current?.signal;
     const since = stateRef.current;
     if (since === null) return load(signal);
@@ -177,17 +183,18 @@ export function useThread(
         current.type !== subjectAtStart.type ||
         current.id !== subjectAtStart.id
       )
-        return;
+        return true;
       if (changes.changed.length > 0 || changes.removed.length > 0 || changes.hasMoreChanges) {
-        await load(signal);
-      } else {
-        stateRef.current = changes.newState;
+        return await load(signal);
       }
+      stateRef.current = changes.newState;
+      return true;
     } catch (error) {
-      if (signal?.aborted) return;
+      if (signal?.aborted) return true;
       if (error instanceof ThreadRequestError && (error.status === 404 || error.status === 400)) {
-        await load(signal);
+        return await load(signal);
       }
+      return false;
     }
   }, [client, load]);
 
@@ -205,7 +212,7 @@ export function useThread(
 
   // Fresh while on screen: the `ThreadEntry` doorbell and, only while push is down, a backup
   // poll; and on focus or when the tab becomes visible again.
-  useThreadLive(refresh, subjectKey, pushHub === undefined ? defaultJmapPushHub() : pushHub);
+  useThreadLive(refresh, subjectKey, pushHub);
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
     const tick = () => {
@@ -219,7 +226,9 @@ export function useThread(
     };
   }, [refresh, subjectKey]);
 
-  const reload = useCallback(() => load(), [load]);
+  const reload = useCallback(async () => {
+    await load();
+  }, [load]);
   const writes = useThreadWrites({
     client,
     subjectRef,

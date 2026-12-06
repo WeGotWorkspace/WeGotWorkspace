@@ -26,7 +26,7 @@ const THREAD_TYPES: readonly string[] = [THREAD_PUSH_TYPE];
  * tab comes back. `pushHub` null (mock data) leaves no poll and no ring.
  */
 export function useThreadLive(
-  pull: () => Promise<void>,
+  pull: () => Promise<boolean | void>,
   subjectKey: string,
   pushHub: JmapPushHubLike | null = defaultJmapPushHub(),
 ): void {
@@ -43,7 +43,7 @@ export function useThreadLive(
     async () => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return true;
       try {
-        await pull();
+        if ((await pull()) === false) return false;
       } catch {
         return false;
       }
