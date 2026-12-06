@@ -40,6 +40,15 @@ final class LogoutAndRateLimitTest extends ProviderTestCase
         $this->assertSame(1, FederationGrant::query()->whereNull('revoked_at')->count());
     }
 
+    public function test_logout_hint_of_another_person_does_not_sign_the_current_one_out(): void
+    {
+        $this->signedIn('carol')->get('/oidc/logout?'.http_build_query(['id_token_hint' => $this->idToken]))->assertStatus(400);
+        $this->assertAuthenticated('web');
+
+        $this->signedIn()->get('/oidc/logout?'.http_build_query(['id_token_hint' => $this->idToken]))->assertOk();
+        $this->assertGuest('web');
+    }
+
     public function test_logout_redirects_only_to_a_registered_uri_and_returns_state(): void
     {
         $this->signedIn()->get('/oidc/logout?'.http_build_query(['id_token_hint' => $this->idToken, 'post_logout_redirect_uri' => 'https://evil.example/out']))->assertStatus(400);

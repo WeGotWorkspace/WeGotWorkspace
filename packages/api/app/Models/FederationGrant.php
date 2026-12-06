@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $client_id
  * @property string $host_origin
  * @property string $client_name
+ * @property string|null $scopes JSON list of the consented scopes
  * @property string|null $last_sid
  * @property int|null $last_auth_time
  * @property string|null $last_amr JSON list

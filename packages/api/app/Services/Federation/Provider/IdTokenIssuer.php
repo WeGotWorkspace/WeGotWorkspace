@@ -77,7 +77,7 @@ final class IdTokenIssuer
      * Claims of an id-token this workspace signed (any age), or null. Used for
      * `id_token_hint` at the end-session endpoint.
      *
-     * @return array{aud: list<string>, sid: string|null, sub: string}|null
+     * @return array{aud: list<string>, sid: string|null, sub: string, preferred_username: string|null}|null
      */
     public function readOwn(string $token): ?array
     {
@@ -108,6 +108,7 @@ final class IdTokenIssuer
                 'aud' => is_array($aud) ? array_values(array_filter($aud, 'is_string')) : [],
                 'sid' => is_string($sid) ? $sid : null,
                 'sub' => (string) $parsed->claims()->get('sub', ''),
+                'preferred_username' => is_string($name = $parsed->claims()->get('preferred_username')) ? $name : null,
             ];
         } catch (Throwable) {
             return null;

@@ -59,7 +59,7 @@ final class AuthorizeFlow
 
         $username = (string) $user->username;
         $grant = $this->grants->findActive($username, $params->client);
-        if ($grant === null || in_array('consent', $params->prompts, true)) {
+        if ($grant === null || ! $this->grants->covers($grant, $params->scopes) || in_array('consent', $params->prompts, true)) {
             if ($params->prompts === ['none']) {
                 return $this->redirectError($params, 'consent_required', 'The person has not agreed to sign in here.');
             }
@@ -104,6 +104,7 @@ final class AuthorizeFlow
         }
         $grant = $this->grants->findActive($username, $params->client) ?? $this->grants->create($username, $params->client);
         $this->grants->refreshLabels($grant, $params->client);
+        $this->grants->addScopes($grant, $params->scopes);
 
         return $this->codeRedirect($params, $grant, $data['sid'], $data['auth_time'], $data['amr']);
     }

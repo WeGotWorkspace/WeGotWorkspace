@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Federation\Provider;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,6 +31,10 @@ final class LogoutEndpoint
             $claims = $hint === null ? null : $this->idTokens->readOwn($hint);
             if ($claims === null || $claims['aud'] === []) {
                 throw new ProviderException('invalid_request', 'A valid id_token_hint is required.', 400);
+            }
+            $current = Auth::guard('web')->user();
+            if ($current instanceof User && $claims['preferred_username'] !== $current->username) {
+                throw new ProviderException('invalid_request', 'The id_token_hint is for another person.', 400);
             }
             $clientId = $claims['aud'][0];
             $given = AuthorizationRequestValidator::single($input, 'client_id', 768);

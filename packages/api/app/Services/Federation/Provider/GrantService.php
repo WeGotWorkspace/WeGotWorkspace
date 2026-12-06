@@ -25,6 +25,26 @@ final class GrantService
             ->first();
     }
 
+    /**
+     * @param  list<string>  $scopes
+     */
+    public function covers(FederationGrant $grant, array $scopes): bool
+    {
+        $stored = is_string($grant->scopes) ? json_decode($grant->scopes, true) : null;
+
+        return is_array($stored) && array_diff($scopes, $stored) === [];
+    }
+
+    /**
+     * @param  list<string>  $scopes
+     */
+    public function addScopes(FederationGrant $grant, array $scopes): void
+    {
+        $stored = is_string($grant->scopes) ? json_decode($grant->scopes, true) : [];
+        $union = array_values(array_unique(array_merge(is_array($stored) ? $stored : [], $scopes)));
+        $grant->forceFill(['scopes' => json_encode($union, JSON_THROW_ON_ERROR)])->save();
+    }
+
     public function create(string $username, ProviderClient $client): FederationGrant
     {
         $grant = new FederationGrant;

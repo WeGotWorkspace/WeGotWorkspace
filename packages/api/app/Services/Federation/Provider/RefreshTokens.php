@@ -12,7 +12,8 @@ use App\Models\FederationRefreshToken;
  *
  * The previous token stays valid until the newest one is first presented
  * (a lost response can be retried). Presenting an older one, or the previous
- * one after the newest was presented, ends the whole grant.
+ * one after the newest was presented, ends the whole grant. A retry replaces
+ * the newest token that was never presented; that one is dead from then on.
  */
 final class RefreshTokens
 {
@@ -52,6 +53,13 @@ final class RefreshTokens
             if (! $grant instanceof FederationGrant || $grant->revoked_at !== null || $grant->client_id !== $client->clientId) {
                 return null;
             }
+            if ($row->superseded_at !== null) {
+                // A token that a retry replaced is dead: two holders alternating
+                // on one chain end up here.
+                $reuseOf = $grant;
+
+                return null;
+            }
             $latest = FederationRefreshToken::query()->where('grant_id', $grant->id)->orderByDesc('seq')->first();
             if (! $latest instanceof FederationRefreshToken) {
                 return null;
@@ -66,6 +74,10 @@ final class RefreshTokens
             if ($isLatest) {
                 FederationRefreshToken::query()->where('token_hash', $hash)->whereNull('presented_at')
                     ->update(['presented_at' => now()->getTimestamp()]);
+            }
+            if (! $isLatest) {
+                FederationRefreshToken::query()->where('token_hash', $latest->token_hash)
+                    ->update(['superseded_at' => now()->getTimestamp()]);
             }
             $next = $this->insert($grant->id, $latest->seq + 1);
             FederationRefreshToken::query()->where('grant_id', $grant->id)

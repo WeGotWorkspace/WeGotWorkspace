@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $grant_id
  * @property int $seq
  * @property int|null $presented_at
+ * @property int|null $superseded_at
  * @property int $expires_at
  * @property int|null $revoked_at
  */

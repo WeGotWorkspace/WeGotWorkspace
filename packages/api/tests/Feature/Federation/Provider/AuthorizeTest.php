@@ -290,4 +290,22 @@ final class AuthorizeTest extends ProviderTestCase
 
         return (string) $q['request'];
     }
+
+    public function test_a_scope_increase_needs_a_new_consent(): void
+    {
+        $pkce = $this->pkce();
+        $this->obtainCode($this->clientId, $pkce['challenge'], 'openid');
+
+        $response = $this->signedIn()->get($this->url(['scope' => 'openid offline_access']));
+        $this->assertSame('/federation/consent', parse_url((string) $response->headers->get('Location'), PHP_URL_PATH));
+        $this->assertSame(1, FederationAuthCode::query()->count());
+
+        $none = $this->signedIn()->get($this->url(['scope' => 'openid offline_access', 'prompt' => 'none']));
+        $this->assertStringContainsString('error=consent_required', (string) $none->headers->get('Location'));
+
+        // The same scopes again need no screen; after the second allow, offline_access is covered.
+        $this->obtainCode($this->clientId, $pkce['challenge'], 'openid offline_access');
+        $again = $this->signedIn()->get($this->url(['scope' => 'openid offline_access']));
+        $this->assertStringContainsString('code=', (string) $again->headers->get('Location'));
+    }
 }

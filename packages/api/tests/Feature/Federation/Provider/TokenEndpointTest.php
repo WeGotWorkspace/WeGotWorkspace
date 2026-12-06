@@ -317,6 +317,18 @@ final class TokenEndpointTest extends ProviderTestCase
         $this->assertNotNull(FederationGrant::query()->first()?->revoked_at);
     }
 
+    public function test_two_holders_alternating_on_the_chain_end_the_grant(): void
+    {
+        $first = $this->startOffline();
+        $second = (string) $this->postJson('/oidc/token', $this->refreshForm($first))->assertOk()->json('refresh_token');
+        $third = (string) $this->postJson('/oidc/token', $this->refreshForm($first))->assertOk()->json('refresh_token');
+
+        // $second was replaced by the retry: presenting it is reuse.
+        $this->postJson('/oidc/token', $this->refreshForm($second))->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+        $this->assertNotNull(FederationGrant::query()->first()?->revoked_at);
+        $this->postJson('/oidc/token', $this->refreshForm($third))->assertStatus(400);
+    }
+
     public function test_reuse_of_an_older_token_revokes_the_whole_grant(): void
     {
         $first = $this->startOffline();

@@ -101,7 +101,7 @@ final class SettingKeys
 
     /**
      * Home workspace as identity provider (Epic #2569). Written only by
-     * FederationProviderSettings, so none of the three is in {@see all()}.
+     * ProviderSettings, so none of the three is in {@see all()}.
      * The switch is off by default; the secret is generated once and never returned.
      */
     public const FEDERATION_PROVIDER_ENABLED = 'federation_provider_enabled';

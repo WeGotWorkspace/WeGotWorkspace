@@ -74,6 +74,7 @@ return new class extends WgwMigration
                 $table->string('client_id', 768);
                 $table->string('host_origin', 255);
                 $table->string('client_name', 255);
+                $table->text('scopes')->nullable();
                 $table->string('last_sid', 26)->nullable();
                 $table->unsignedBigInteger('last_auth_time')->nullable();
                 $table->text('last_amr')->nullable();
@@ -111,6 +112,7 @@ return new class extends WgwMigration
                 $table->string('grant_id', 26);
                 $table->unsignedInteger('seq');
                 $table->unsignedBigInteger('presented_at')->nullable();
+                $table->unsignedBigInteger('superseded_at')->nullable();
                 $table->unsignedBigInteger('expires_at');
                 $table->unsignedBigInteger('revoked_at')->nullable();
                 $table->unique(['grant_id', 'seq'], 'uniq_federation_refresh_grant_seq');
