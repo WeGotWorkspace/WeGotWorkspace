@@ -63,8 +63,9 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
       ? { label: "May land in spam", tone: "warning" as const }
       : { label: "Can send", tone: "success" as const };
 
-  const saveAccount = (draft: SmtpAccountDraft) =>
-    controller.actions.autosaveSettings({
+  /** Shows the new account in the form at once so a later autosave cannot send the old one. */
+  const saveAccount = async (draft: SmtpAccountDraft): Promise<boolean> => {
+    const next = {
       ...form,
       mailDeliveryTransport: "auto",
       mailDeliverySmtpHost: draft.host,
@@ -73,18 +74,26 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
       mailDeliverySmtpUsername: draft.username,
       mailDeliverySmtpPassword: draft.password,
       mailDeliveryFrom: draft.from,
-    });
+    };
+    controller.setSettingsForm(next);
+    const ok = await controller.actions.autosaveSettings(next);
+    if (!ok) controller.setSettingsForm(form);
+    return ok;
+  };
 
   const removeAccount = async () => {
+    const next = {
+      ...form,
+      mailDeliveryTransport: "auto",
+      mailDeliverySmtpHost: "",
+      mailDeliverySmtpUsername: "",
+    };
+    controller.setSettingsForm(next);
     try {
-      await controller.actions.clearMailDeliverySmtpPassword({
-        ...form,
-        mailDeliveryTransport: "auto",
-        mailDeliverySmtpHost: "",
-        mailDeliverySmtpUsername: "",
-      });
+      await controller.actions.clearMailDeliverySmtpPassword(next);
     } catch {
       // The action already reported the error.
+      controller.setSettingsForm(form);
     }
   };
 

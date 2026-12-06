@@ -20,6 +20,7 @@ function EmailDeliveryHarness({
     <TooltipProvider delayDuration={0}>
       <AdminPaneScope controller={controller}>
         <AdminEmailDeliveryPane controller={controller} />
+        <output data-testid="form-host">form:{controller.settingsForm.mailDeliverySmtpHost}</output>
       </AdminPaneScope>
     </TooltipProvider>
   );
@@ -156,5 +157,44 @@ describe("AdminEmailDeliveryPane", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
     expect(screen.getByText(/test accepted/i)).toBeTruthy();
+  });
+
+  it("keeps the saved account in the settings form so a later autosave cannot revert it", async () => {
+    render(<EmailDeliveryHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByPlaceholderText("smtp.example.com"), {
+      target: { value: "smtp.new.test" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("form-host").textContent).toBe("form:smtp.new.test");
+  });
+
+  it("clears the host in the settings form when the account is removed", async () => {
+    render(
+      <EmailDeliveryHarness
+        override={
+          {
+            mailDelivery: {
+              config: SMTP_ACCOUNT,
+              capability: {
+                canSubmit: true,
+                selectedTransport: "smtp",
+                probes: { fromConfigured: true, smtpEligible: true },
+              },
+              lastTestSend: null,
+            },
+            settings: { mailDeliverySmtpHost: "smtp.example.test" },
+          } as Parameters<typeof useAdminPaneStoryController>[0]
+        }
+      />,
+    );
+
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.getByTestId("form-host").textContent).toBe("form:"));
   });
 });
