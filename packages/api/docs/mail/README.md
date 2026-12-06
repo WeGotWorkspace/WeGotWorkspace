@@ -4,7 +4,7 @@ WeGotWorkspace has no mailbox client. The unshipped IMAP/SMTP client (mail REST,
 
 ## Email delivery stays
 
-Admin → Email delivery sends password recovery, invites, and outbound iMIP. It does not read a mailbox. See [mail-delivery.md](../mail-delivery.md). The code lives in `app/Services/MailDelivery/`.
+Admin → System email sends password recovery, invites, and outbound iMIP. It does not read a mailbox. See [mail-delivery.md](../mail-delivery.md). The code lives in `app/Services/MailDelivery/`.
 
 ## Invitation replies (inbound iMIP)
 
@@ -25,7 +25,7 @@ Specs: [.agents/specs/1589-imip-replies/](../../../../.agents/specs/1589-imip-re
 - `GET /mail` and `GET /mail/*` answer **302** to `/` (never 301: a client may return, and browsers cache a permanent redirect). The client router redirects the same paths, because a service worker can serve the shell from cache without asking the server. Old bookmarks and an installed Mail PWA land on the suite home.
 - `GET /api/v1/capabilities` and MCP `whoami` still report `mailClient: false`, and the workspace state still reports `availability.mail: false`. Both are contract fields; they stay false.
 - MCP `mail.read` and `mail.send` are retired. They are not advertised and not offered on consent, and no tool needs them. Passport still recognizes them: a refresh re-validates a token's scopes, so dropping them would break every grant issued with them. Settings → Connected assistants lists them under Other so an old grant can be revoked.
-- The `mail_smtp_*` settings stay: the Admin Email delivery form prefills from them when no delivery host is set. The `mail_user_credentials` table and the `mail_imap_*` settings were dropped with #1589, which stores reply mailboxes in `calendar_reply_mailboxes` instead.
+- The `mail_smtp_*` settings stay: the Admin System email form prefills from them when no delivery host is set. The `mail_user_credentials` table and the `mail_imap_*` settings were dropped with #1589, which stores reply mailboxes in `calendar_reply_mailboxes` instead.
 - The installer still accepts the `mail_enabled` / `mail_imap_*` / `mail_smtp_*` payload fields. They do not turn anything on, and `mail_imap_*` is no longer stored.
 
 The client's PHP dependencies went with it: `phpmailer/phpmailer`, `zbateson/mail-mime-parser`, and the `ext-imap` extension in the Docker images and CI. The installer never checks for `imap`. Restoring the client from history means adding them back.

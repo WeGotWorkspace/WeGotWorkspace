@@ -587,7 +587,7 @@ export const defaultCalendarLabels: CalendarUILabels = {
   eventAttendeesEmailPlaceholder: "Add participants…",
   eventAttendeesEmailAdd: "Add email",
   eventAttendeesEmailUnavailable:
-    "Email delivery is unavailable. External invitees are saved on the event but will not receive an invitation.",
+    "System email is unavailable. External invitees are saved on the event but will not receive an invitation.",
   eventAttendeesRemove: "Remove participant",
   eventAttendeesSearchEmpty: noPeopleOrTeamsFoundCopy,
   eventAttendeesTeammate: "Teammate",
