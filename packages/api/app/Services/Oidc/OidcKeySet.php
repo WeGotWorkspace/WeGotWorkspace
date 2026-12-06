@@ -6,7 +6,6 @@ namespace App\Services\Oidc;
 
 use App\Models\OidcIssuer;
 use App\Support\Net\SafeFetchException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Signing keys of one issuer, cached in the database.
@@ -101,7 +100,7 @@ final class OidcKeySet implements OidcKeyResolver
             throw new OidcException(OidcException::KEYS_UNAVAILABLE);
         }
 
-        DB::connection('wgw')->table('oidc_issuers')->where('id', $row->id)->update([
+        OidcIssuer::query()->where('id', $row->id)->update([
             'jwks' => json_encode($document, JSON_THROW_ON_ERROR),
             'jwks_fetched_at' => now(),
         ]);

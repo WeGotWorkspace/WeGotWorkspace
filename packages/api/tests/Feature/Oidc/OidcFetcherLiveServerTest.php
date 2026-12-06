@@ -68,10 +68,9 @@ PHP);
             fclose($probe);
             $process = proc_open(
                 [PHP_BINARY, '-S', '127.0.0.1:'.$port, $router],
-                [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+                [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
                 $pipes,
                 sys_get_temp_dir(),
-                ['PHP_CLI_SERVER_WORKERS' => '4'],
             );
             if (is_resource($process)) {
                 $this->server = $process;
@@ -96,10 +95,8 @@ PHP);
     protected function tearDown(): void
     {
         if (is_resource($this->server)) {
-            $status = proc_get_status($this->server);
-            if ($status['running']) {
-                proc_terminate($this->server);
-            }
+            // One process, no workers: killing it leaves nothing behind.
+            proc_terminate($this->server, 9);
             proc_close($this->server);
         }
         @unlink(sys_get_temp_dir().'/oidc-fetch-router-'.getmypid().'.php');

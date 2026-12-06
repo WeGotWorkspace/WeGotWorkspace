@@ -6,7 +6,6 @@ namespace App\Services\Oidc;
 
 use App\Models\OidcIssuer;
 use App\Support\Net\SafeFetchException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Discovery with issuer pinning. The caller names the issuer it approved; the
@@ -134,7 +133,7 @@ final class OidcDiscovery
         }
         $metadata = $this->validated($document, $issuer, $origin);
 
-        DB::connection('wgw')->table('oidc_issuers')->where('id', $row->id)->update([
+        OidcIssuer::query()->where('id', $row->id)->update([
             'metadata' => json_encode($metadata->toArray(), JSON_THROW_ON_ERROR),
             'metadata_fetched_at' => now(),
         ]);
