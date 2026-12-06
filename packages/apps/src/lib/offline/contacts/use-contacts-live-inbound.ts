@@ -13,6 +13,9 @@ import {
   reconcileContactsSnapshot,
 } from "@/lib/offline/contacts/contacts-jmap-inbound";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import { readBrowserOnline } from "@/lib/offline/core/browser-online";
+import { isImportSending } from "@/lib/contacts-import/import-active";
+import { listImportSettledCardIds } from "@/lib/offline/contacts/contacts-offline-store";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 /** Backup `/changes` poll while push is not healthy. */
@@ -59,6 +62,8 @@ export function useContactsLiveInbound({
     };
     const next: JmapContactsAdapter = new JmapContactsAdapter({
       client: createContactsJmapClient(),
+      suspendPull: isImportSending,
+      ownCreatedIds: async () => new Set(await listImportSettledCardIds(username)),
       onRemoteContactCard: (card) =>
         ingested(ingestRemoteContactCard(username, card as ContactCard)),
       onRemoteContactCardDestroyed: (cardId) =>
@@ -97,7 +102,9 @@ export function useContactsLiveInbound({
   // own first download runs: its progress keeps the whole book's count in the
   // header, which a plain re-read of the cache would replace with a climbing one.
   useEffect(() => {
-    if (!username || !enabled) return;
+    // Offline too: a local-first import writes cards while there is no connection, and
+    // the list must show them. (The first download only runs online, so this cannot clash with it.)
+    if (!username || (!enabled && readBrowserOnline())) return;
     return subscribeContactsCacheChanged(username, () => void latestPatch.current());
   }, [enabled, username]);
 

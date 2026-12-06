@@ -20,6 +20,7 @@ import {
 } from "@/lib/offline/contacts/contacts-jmap-inbound";
 import {
   listCachedAddressBookIds,
+  listImportSettledCardIds,
   listPendingContactCardIds,
   readCachedContactCard,
   readAddressBooksSyncToken,
@@ -56,8 +57,16 @@ function contactCardsInbound(
   opts?: { signal?: AbortSignal },
 ): ScopedInboundBinding<ContactCard, CachedCardMembership> {
   let pending = new Set<string>();
+  // Spike: cards a local-first import created and settled; their copy is already here.
+  let settled = new Set<string>();
+  let settledRead: Promise<void> | null = null;
+  const readSettled = () =>
+    (settledRead ??= listImportSettledCardIds(username).then((ids) => {
+      settled = new Set(ids);
+    }));
   const readPending = async () => {
     pending = new Set(await listPendingContactCardIds(username));
+    await readSettled();
   };
   // Changed cards are fetched a page at a time, not one request each: an
   // import of thousands of cards elsewhere would otherwise cost a request per
@@ -71,8 +80,10 @@ function contactCardsInbound(
   // return it (over the read size guard). Its row stays as it is.
   const keepCached = new WeakSet<ContactCard>();
   const queue = (changes: JmapChangesResponse) => {
+    const created = new Set(changes.created);
     for (const id of [...changes.created, ...changes.updated]) {
       if (pending.has(id) || queuedAt.has(id)) continue;
+      if (created.has(id) && settled.has(id)) continue;
       queuedAt.set(id, queued.length);
       queued.push(id);
     }
@@ -97,6 +108,7 @@ function contactCardsInbound(
     writeToken: (bookId, token) => writeSyncToken(username, bookId, token),
     changes: async (_bookId, since) => {
       const changes = await contactCardChanges(since, opts);
+      await readSettled();
       queue(changes);
       return changes;
     },
@@ -107,6 +119,10 @@ function contactCardsInbound(
     // A pending card is not fetched: its ingest only reports the conflict.
     fetch: async (id) => {
       if (pending.has(id)) return { id } as ContactCard;
+      if (settled.has(id) && !queuedAt.has(id)) {
+        const own = await readCachedContactCard(username, id);
+        if (own) return own;
+      }
       if (!queuedAt.has(id)) return getCard(id, opts);
       if (!requested.has(id)) await fetchPageFrom(id);
       const card = fetched.get(id);

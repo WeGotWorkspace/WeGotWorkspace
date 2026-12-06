@@ -57,6 +57,8 @@ type ContactsListPanelProps = {
   pendingCardIds?: ReadonlySet<string>;
   /** Address books, so each row can name its book (dot + name), as Notes rows do. */
   addressBooks?: readonly ContactsAddressBookSelectBook[];
+  /** Spike: import status chip and the "Not synced yet" filter, shown before the refresh button. */
+  importControls?: ReactNode;
 };
 
 export function ContactsListPanel({
@@ -87,6 +89,7 @@ export function ContactsListPanel({
   onRefreshList,
   pendingCardIds,
   addressBooks,
+  importControls,
 }: ContactsListPanelProps) {
   const multiSelecting = selectionMode || selectedIds.length > 1;
   const headerCount = multiSelecting ? selectedIds.length : (downloadTotal ?? visibleCards.length);
@@ -106,16 +109,19 @@ export function ContactsListPanel({
           </span>
         }
         actions={
-          onRefreshList ? (
-            <IconButton
-              label={L.refreshList}
-              onClick={onRefreshList}
-              disabled={listLoading || listRefreshing}
-              icon={<RefreshSpinIcon spinning={listRefreshing} className="size-4" />}
-              size="md"
-              variant="outline"
-            />
-          ) : null
+          <>
+            {importControls}
+            {onRefreshList ? (
+              <IconButton
+                label={L.refreshList}
+                onClick={onRefreshList}
+                disabled={listLoading || listRefreshing}
+                icon={<RefreshSpinIcon spinning={listRefreshing} className="size-4" />}
+                size="md"
+                variant="outline"
+              />
+            ) : null}
+          </>
         }
         searchPlaceholder={L.searchPlaceholder}
         searchValue={searchQuery}

@@ -1,5 +1,6 @@
 import { createElement, useCallback, useState } from "react";
 import { Upload } from "lucide-react";
+import { localImportEnabled, startLocalImport } from "@/lib/contacts-import/local-import";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type { ContactCard, ContactsAPIOperations } from "@/lib/models/contacts-types";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
@@ -24,6 +25,8 @@ export type UseContactsVcardImportOptions = {
   onImported?: (cards: ContactCard[]) => void;
   /** Override POST batch cap (tests). Default keeps each request small (see VCARD_IMPORT_BATCH_MAX_BYTES). */
   maxBatchBytes?: number;
+  /** Spike: when the local-first flag is on, imports go through the device, not the server. */
+  localImportUsername?: string | null;
 };
 
 export type ContactsVcardImportState = {
@@ -42,6 +45,7 @@ export function useContactsVcardImport({
   labels: L,
   onImported,
   maxBatchBytes,
+  localImportUsername,
 }: UseContactsVcardImportOptions): ContactsVcardImportState {
   const { show, showError } = useAppToast();
   const [importFiles, setImportFiles] = useState<File[] | null>(null);
@@ -61,7 +65,8 @@ export function useContactsVcardImport({
         showError(L.importInvalidFile);
         return;
       }
-      if (!operations?.importVcards) {
+      // Local-first import needs no live API: the file is saved on this device first.
+      if (!operations?.importVcards && !(localImportUsername && localImportEnabled())) {
         showError(L.importRequiresApi);
         return;
       }
@@ -70,7 +75,13 @@ export function useContactsVcardImport({
       setImportSkippedCount(skippedCount);
       setImportFiles(vcfFiles);
     },
-    [L.importInvalidFile, L.importRequiresApi, operations?.importVcards, showError],
+    [
+      L.importInvalidFile,
+      L.importRequiresApi,
+      localImportUsername,
+      operations?.importVcards,
+      showError,
+    ],
   );
 
   const closeImportDialog = useCallback(() => {
@@ -83,12 +94,36 @@ export function useContactsVcardImport({
 
   const submitImportDialog = useCallback(
     (files: File[], addressBookId: string) => {
-      if (!operations?.importVcards) {
+      if (!operations?.importVcards && !(localImportUsername && localImportEnabled())) {
         showError(L.importRequiresApi);
         return;
       }
       if (!addressBookId) {
         showError(L.importFailed);
+        return;
+      }
+      if (localImportUsername && localImportEnabled()) {
+        // Spike: parse in a worker, write to this device, let the outbox sync it.
+        setImportDialogBusy(true);
+        const file = files.length === 1 ? files[0]! : new File(files, files[0]!.name);
+        let closed = false;
+        const close = () => {
+          if (closed) return;
+          closed = true;
+          setImportFiles(null);
+          setImportSkippedCount(0);
+          setImportDialogProgress(null);
+        };
+        void startLocalImport({
+          username: localImportUsername,
+          file,
+          addressBookId,
+          onFirstChunk: close,
+        })
+          .catch((error) =>
+            setImportDialogError(importErrorMessageFromUnknown(error, L.importFailed)),
+          )
+          .finally(() => setImportDialogBusy(false));
         return;
       }
 
@@ -99,7 +134,7 @@ export function useContactsVcardImport({
         try {
           const result = await importVcfFilesBatch(
             files,
-            (vcardText) => operations.importVcards!(vcardText, { addressBookId }),
+            (vcardText) => operations!.importVcards!(vcardText, { addressBookId }),
             { maxBatchBytes, onProgress: setImportDialogProgress },
           );
 
@@ -154,7 +189,16 @@ export function useContactsVcardImport({
         }
       })();
     },
-    [L, importSkippedCount, maxBatchBytes, onImported, operations, show, showError],
+    [
+      L,
+      importSkippedCount,
+      localImportUsername,
+      maxBatchBytes,
+      onImported,
+      operations,
+      show,
+      showError,
+    ],
   );
 
   return {

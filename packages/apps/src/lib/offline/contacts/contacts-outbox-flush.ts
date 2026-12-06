@@ -13,6 +13,11 @@ import { getOutboxMutation, settleSentOutboxMutation } from "@/lib/offline/core/
 import type { OfflineOutboxRow } from "@/lib/offline/core/types";
 import { CONTACTS_DOMAIN, contactsCardsTable } from "@/lib/offline/contacts/contacts-schema";
 import {
+  finishImportIfDrained,
+  importDrained,
+  sendCreateBatch,
+} from "@/lib/contacts-import/batch-send";
+import {
   markOutboxError,
   readCachedAddressBooks,
   readContactsBootstrapFromCache,
@@ -65,6 +70,11 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
     domain: CONTACTS_DOMAIN,
     parse: (row) => JSON.parse(row.payload) as Record<string, unknown>,
     send: async (payload, row, context) => {
+      if (row.op === "createBatch") {
+        // Spike: a local-first import chunk, several creates per request.
+        await sendCreateBatch(username, row);
+        return "handled";
+      }
       if (row.op === "create") {
         const creationId = String(payload.creationId ?? row.id);
         const body = payload.body as ContactCardCreate;
@@ -137,6 +147,11 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
     },
   });
 
+  await finishImportIfDrained(username);
+  // Spike: while import chunks are still queued the pull waits; it would download the cards just created, once per flush.
+  if (!(await importDrained(username))) {
+    return { stateMismatches, bootstrap: null };
+  }
   await pullAddressBookChanges(username);
 
   const books = await readCachedAddressBooks(username);
