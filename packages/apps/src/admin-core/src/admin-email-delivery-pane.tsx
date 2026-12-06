@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { EllipsisVertical, Mail, Send } from "lucide-react";
+import { EllipsisVertical, Send } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
+import { Tag } from "@/tag/src/tag";
+import { FieldLabelRow } from "@/ui/field-label-row";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,6 +56,13 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
   const fallbackTransport =
     TRANSPORT_LABELS[capability.selectedTransport ?? ""] ?? "Server default";
 
+  /** Whether mail can go out, and whether it is likely to arrive. */
+  const status = !capability.canSubmit
+    ? { label: "Cannot send", tone: "warning" as const }
+    : capability.selectedTransport !== "smtp" || !capability.probes.fromConfigured
+      ? { label: "May land in spam", tone: "warning" as const }
+      : { label: "Can send", tone: "success" as const };
+
   const saveAccount = (draft: SmtpAccountDraft) =>
     controller.actions.autosaveSettings({
       ...form,
@@ -82,41 +91,27 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
   return (
     <>
       <WorkspacePageSection title="Sending" icon={<Send aria-hidden />}>
-        <div className="admin-account-row">
-          <span className="admin-account-row__icon">
-            <Mail aria-hidden />
-          </span>
-          <div className="admin-account-row__body">
-            <div className="admin-account-row__head">
-              <span className="admin-account-row__title">
-                {hasSmtp ? config.smtpHost : fallbackTransport}
-              </span>
-              {hasSmtp ? (
-                <span className="admin-account-row__meta">
-                  {`Port ${config.smtpPort} · ${securityLabel}`}
-                </span>
-              ) : null}
-            </div>
-            <span className="admin-account-row__detail">
-              {hasSmtp
-                ? [
-                    config.smtpUsername ? `Signed in as ${config.smtpUsername}` : null,
-                    config.from ? `From ${config.from}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "No sign-in"
-                : "No SMTP account. Mail goes out through the server's own transport."}
-            </span>
-            {lastTest ? (
-              <span
-                className="admin-account-row__test"
-                data-accepted={lastTest.accepted ? "true" : "false"}
-              >
-                {lastTest.accepted ? "Test accepted" : "Test not accepted"}
-                {` · ${formatListDateTime(lastTest.at)}`}
-              </span>
-            ) : null}
-          </div>
+        <FieldLabelRow
+          layout="inline"
+          label={hasSmtp ? config.smtpHost : fallbackTransport}
+          labelAccessory={<Tag label={status.label} tone={status.tone} dot />}
+          description={
+            hasSmtp
+              ? [
+                  `Port ${config.smtpPort} · ${securityLabel}`,
+                  config.smtpUsername ? `Signed in as ${config.smtpUsername}` : null,
+                  config.from ? `From ${config.from}` : null,
+                  lastTest
+                    ? `${lastTest.accepted ? "Test accepted" : "Test not accepted"} ${formatListDateTime(lastTest.at)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : capability.canSubmit
+                ? "No SMTP account. Mail from this server often lands in spam."
+                : "No SMTP account. Set one up to send mail."
+          }
+        >
           <span className="admin-row-actions">
             <Button
               label={hasSmtp ? "Edit" : "Set up SMTP"}
@@ -151,7 +146,7 @@ export function AdminEmailDeliveryPane({ controller }: AdminEmailDeliveryPanePro
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
-        </div>
+        </FieldLabelRow>
         {capability.canSubmit ? null : (
           <p className="workspace-page-section__lead">
             Set up an SMTP account that works here. Until then, “Forgot password?” stays hidden.
