@@ -130,6 +130,7 @@ final class OwnershipRegistry
             'GET /capabilities' => 'Static instance capabilities.',
             'POST /csp-reports' => 'Browser CSP report sink.',
             'GET /.well-known/jwks.json' => 'Public signing keys.',
+            'GET /oidc/callback' => 'Pre-auth redirect URI; the flow is bound to the browser by its own cookie and holds no user data.',
             'GET /installer/bootstrap' => 'Pre-install wizard state, guarded by the installer session.',
             'POST /installer/action' => 'Pre-install wizard action, guarded by the installer session.',
             'GET /dav/capabilities' => 'Static DAV capabilities.',
