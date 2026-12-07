@@ -45,7 +45,10 @@ export type GridRowProps = {
   row: SheetRow;
   r: number;
   top: number;
+  /** 0 for a hidden row. */
   rowH: number;
+  /** 1: rows are hidden right above this one; 2: right below it, to the end of the sheet. */
+  hiddenMark?: number;
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -96,6 +99,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     r,
     top,
     rowH,
+    hiddenMark = 0,
     rowHeadW,
     totalW,
     columns,
@@ -166,6 +170,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
           {
             left,
             width: widths[c],
+            display: widths[c] === 0 ? "none" : undefined,
             // Vars, not inline colours: the selected-cell wash in CSS still wins.
             ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
             ...(look?.color ? { "--sx-cell-color": look.color } : null),
@@ -199,12 +204,18 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       role="row"
       aria-rowindex={r + 2}
       className="sx-row"
-      style={{ top, height: rowH, width: totalW + rowHeadW }}
+      aria-hidden={rowH === 0 ? true : undefined}
+      style={{
+        top,
+        height: rowH,
+        width: totalW + rowHeadW,
+        overflow: rowH === 0 ? "hidden" : undefined,
+      }}
     >
       <div
         role="rowheader"
         aria-colindex={1}
-        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}`}
+        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}${hiddenMark === 1 ? " has-hidden-above" : hiddenMark === 2 ? " has-hidden-below" : ""}`}
         style={{
           position: "sticky",
           left: 0,

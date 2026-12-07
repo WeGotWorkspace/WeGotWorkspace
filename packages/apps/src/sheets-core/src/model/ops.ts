@@ -7,9 +7,11 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
+  HIDDEN_ROWS,
   LOCAL,
   newSheetMap,
   partsOf,
+  sheetHidden,
   sheetIds,
   sheetOrderOf,
   sheetsOf,
@@ -267,6 +269,57 @@ export function setColumnWidth(sheet: SheetRef, colId: string, width: number): v
   sheet.doc.transact(() => {
     parts(sheet).colData.get(colId)?.set("width", Math.round(width));
   }, LOCAL);
+}
+
+/** Hide or show columns (YCSV column `hidden`). The data and formulas are untouched. */
+export function setColumnsHidden(sheet: SheetRef, colIds: string[], hidden: boolean): void {
+  sheet.doc.transact(() => {
+    const p = parts(sheet);
+    for (const colId of colIds) p.colData.get(colId)?.set("hidden", hidden);
+  }, LOCAL);
+}
+
+/**
+ * Hidden rows live in the sheet meta as a list of row ids (so they follow the row through
+ * inserts, sorts and moves); the file holds data row numbers (`hidden_rows`, see file.ts).
+ */
+
+export function readHiddenRows(sheet: SheetRef): string[] {
+  const raw = parts(sheet).meta.get(HIDDEN_ROWS);
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+}
+
+export function setRowsHidden(sheet: SheetRef, rowIds: string[], hidden: boolean): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    const next = new Set(readHiddenRows(sheet));
+    for (const id of rowIds) {
+      if (hidden) next.add(id);
+      else next.delete(id);
+    }
+    if (next.size > 0) meta.set(HIDDEN_ROWS, Array.from(next));
+    else meta.delete(HIDDEN_ROWS);
+  }, LOCAL);
+}
+
+/** Hide a sheet (YCSV sheet `hidden`). The last visible sheet stays: returns false then. */
+export function setSheetHidden(doc: Y.Doc, sheetId: string, hidden: boolean): boolean {
+  let done = false;
+  doc.transact(() => {
+    const map = sheetsOf(doc).get(sheetId);
+    if (!map) return;
+    const meta = partsOf(map).meta;
+    if (hidden) {
+      const others = sheetIds(doc).filter(
+        (id) => id !== sheetId && sheetsOf(doc).get(id) && !sheetHidden(doc, id),
+      );
+      if (others.length === 0) return;
+      meta.set("hidden", true);
+    } else meta.delete("hidden");
+    done = true;
+  }, LOCAL);
+  return done;
 }
 
 /**

@@ -15,7 +15,13 @@ export type Selection = {
   ranges: Range[];
 };
 
-export type Bounds = { rows: number; cols: number };
+export type Bounds = {
+  rows: number;
+  cols: number;
+  /** Hidden rows and columns: an arrow step passes over them. */
+  hiddenRows?: ReadonlySet<number>;
+  hiddenCols?: ReadonlySet<number>;
+};
 
 export function clampCell(cell: Cell, bounds: Bounds): Cell {
   return {
@@ -81,7 +87,16 @@ const DELTA: Record<Dir, Cell> = {
 
 export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
   const d = DELTA[dir];
-  return clampCell({ r: cell.r + d.r, c: cell.c + d.c }, bounds);
+  let next = { r: cell.r + d.r, c: cell.c + d.c };
+  const hidden = (x: Cell) => !!(bounds.hiddenRows?.has(x.r) || bounds.hiddenCols?.has(x.c));
+  while (hidden(next)) {
+    const after = { r: next.r + d.r, c: next.c + d.c };
+    // Only hidden cells lie ahead: stay.
+    if (after.r < 0 || after.c < 0 || after.r >= bounds.rows || after.c >= bounds.cols)
+      return clampCell(cell, bounds);
+    next = after;
+  }
+  return clampCell(next, bounds);
 }
 
 /**

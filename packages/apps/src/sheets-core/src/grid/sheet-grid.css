@@ -1228,3 +1228,45 @@ input.sx-namebox:focus {
 .sx-add-row[hidden] {
   display: none;
 }
+
+/* #2657: a marker on the edge where rows or columns are hidden. */
+.sx-rowhead.has-hidden-above::before,
+.sx-rowhead.has-hidden-below::after,
+.sx-colhead.has-hidden-left::before,
+.sx-colhead.has-hidden-right::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  background: var(--sx-brand);
+  pointer-events: none;
+}
+
+.sx-rowhead.has-hidden-above::before,
+.sx-rowhead.has-hidden-below::after {
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.sx-rowhead.has-hidden-above::before {
+  top: -1px;
+}
+
+.sx-rowhead.has-hidden-below::after {
+  bottom: -1px;
+}
+
+.sx-colhead.has-hidden-left::before,
+.sx-colhead.has-hidden-right::after {
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+
+.sx-colhead.has-hidden-left::before {
+  left: -1px;
+}
+
+.sx-colhead.has-hidden-right::after {
+  right: -1px;
+}

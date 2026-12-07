@@ -78,7 +78,6 @@ export function SheetGrid(props: Props) {
     barRef,
     bodyH,
     bodyRowIdx,
-    bodyRows,
     calloutLeft,
     calloutTop,
     cellFocus,
@@ -143,6 +142,7 @@ export function SheetGrid(props: Props) {
     rootRef,
     rowCount,
     rowH,
+    rowTop,
     rowHeadW,
     say,
     scroll,
@@ -336,20 +336,20 @@ export function SheetGrid(props: Props) {
                 />
               ) : null}
             </div>
-            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + r * rowH))}
+            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + rowTop(r)))}
             {frozen > 0 ? (
               <div
                 className="sx-overlay"
                 aria-hidden="true"
                 style={{ top: HEAD, height: frozenH, zIndex: 1 }}
               >
-                {overlayFor(0, frozen - 1, (r) => r * rowH)}
+                {overlayFor(0, frozen - 1, (r) => rowTop(r))}
               </div>
             ) : null}
-            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => r * rowH, HEAD, frozenH) : null}
+            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => rowTop(r), HEAD, frozenH) : null}
             {frozen > 0 && showHandles ? (
               <div className="sx-overlay" style={{ top: HEAD, height: frozenH, zIndex: 2 }}>
-                {handlesFor(0, frozen - 1, (r) => r * rowH)}
+                {handlesFor(0, frozen - 1, (r) => rowTop(r))}
               </div>
             ) : null}
           </div>
@@ -361,11 +361,11 @@ export function SheetGrid(props: Props) {
             data-row-h={rowH}
             style={{ width: totalW + rowHeadW, height: bodyH }}
           >
-            {bodyRowIdx.map((r) => renderRow(r, (r - frozen) * rowH))}
+            {bodyRowIdx.map((r) => renderRow(r, rowTop(r) - frozenH))}
             <div
               hidden={readOnly}
               className="sx-add-row"
-              style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
+              style={{ top: rowTop(rowCount) - frozenH, width: totalW + rowHeadW, height: rowH }}
             >
               <AddTip label="Add row">
                 <button
@@ -386,12 +386,12 @@ export function SheetGrid(props: Props) {
               </AddTip>
             </div>
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
-              {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+              {overlayFor(Math.max(frozen, first), last, (r) => rowTop(r) - frozenH)}
             </div>
-            {frozenOverlay(Math.max(frozen, first), last, (r) => (r - frozen) * rowH, 0, bodyH)}
+            {frozenOverlay(Math.max(frozen, first), last, (r) => rowTop(r) - frozenH, 0, bodyH)}
             {showHandles ? (
               <div className="sx-overlay" style={{ zIndex: 2 }}>
-                {handlesFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+                {handlesFor(Math.max(frozen, first), last, (r) => rowTop(r) - frozenH)}
               </div>
             ) : null}
           </div>

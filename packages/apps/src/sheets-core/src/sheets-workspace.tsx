@@ -58,6 +58,7 @@ import {
   addSheet,
   deleteSheet,
   moveSheet,
+  setSheetHidden,
   renameSheet,
   setBookField,
   setSheetField,
@@ -199,7 +200,10 @@ export function SheetsWorkspace({
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
-  const ids = book.sheetIds();
+  const allIds = book.sheetIds();
+  // Hidden sheets (YCSV `hidden`) are left out of the list and cannot be the open sheet.
+  const ids = allIds.filter((id) => !book.view(id)?.hidden);
+  const hiddenIds = allIds.filter((id) => book.view(id)?.hidden);
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
     id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
   }));
@@ -270,10 +274,12 @@ export function SheetsWorkspace({
     [selectSheet],
   );
 
-  const navItems: SheetsNavItem[] = ids.map((id) => {
+  const toNav = (id: string): SheetsNavItem => {
     const sheetView = book.view(id);
     return { id, name: sheetView?.name ?? id, tabColor: sheetView?.tabColor };
-  });
+  };
+  const navItems: SheetsNavItem[] = ids.map(toNav);
+  const hiddenNavItems: SheetsNavItem[] = hiddenIds.map(toNav);
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
@@ -297,7 +303,7 @@ export function SheetsWorkspace({
   const [newSheetOpen, setNewSheetOpen] = useState(false);
   const editingView = editingSheetId ? book.view(editingSheetId) : undefined;
   const refsExcept = (sheetId?: string) =>
-    ids.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
+    allIds.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
   const changeSheet = (sheetId: string, patch: SheetSettingsPatch) => {
     if (patch.name !== undefined) setSheetField(doc, sheetId, "name", patch.name);
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
@@ -320,7 +326,7 @@ export function SheetsWorkspace({
     if (activeCellThread) setOpenThreadId(activeCellThread);
     else comments.startDraft(anchor, activeCellLabel);
   };
-  const sizeNotice = useSheetsSizeNotice(book, ids, version, labels);
+  const sizeNotice = useSheetsSizeNotice(book, allIds, version, labels);
   const headerOffer = useSheetsHeaderOffer(doc, labels, readOnly);
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
@@ -480,6 +486,9 @@ export function SheetsWorkspace({
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
               }}
               onDelete={deleteSheetWithUndo}
+              hiddenSheets={hiddenNavItems}
+              onHide={(sheetId) => setSheetHidden(doc, sheetId, true)}
+              onShow={(sheetId) => setSheetHidden(doc, sheetId, false)}
               readOnly={readOnly}
               namedValuesOpen={page === "names"}
               onOpenNamedValues={() => setPage("names")}
@@ -734,7 +743,7 @@ export function SheetsWorkspace({
       />
       <SheetsNewSheetDialog
         open={newSheetOpen}
-        defaultName={labels.newSheetDefaultName(ids.length + 1)}
+        defaultName={labels.newSheetDefaultName(allIds.length + 1)}
         takenRefs={refsExcept()}
         onCreate={({ name, ref }) => {
           setNewSheetOpen(false);

@@ -7,6 +7,7 @@ import {
   namesToFirstRow,
   setFrozenRows,
 } from "./grid-ops";
+import { setColumnsHidden, setRowsHidden } from "../model/ops";
 import { lastRange } from "./selection";
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
@@ -22,6 +23,7 @@ export type MenuDeps = Pick<
   | "clipRef"
   | "coarse"
   | "colCount"
+  | "columnsRef"
   | "copyFromMenu"
   | "deleteSelectedCols"
   | "deleteSelectedRows"
@@ -29,12 +31,14 @@ export type MenuDeps = Pick<
   | "fillDownToNeighbour"
   | "fillSeriesDown"
   | "frozen"
+  | "hiddenRows"
   | "insertColsAt"
   | "insertRowsAt"
   | "moveSelected"
   | "pasteFromMenu"
   | "readOnly"
   | "rowCount"
+  | "rowsRef"
   | "sel"
   | "selRef"
   | "setFillFor"
@@ -52,6 +56,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     clipRef,
     coarse,
     colCount,
+    columnsRef,
     copyFromMenu,
     deleteSelectedCols,
     deleteSelectedRows,
@@ -59,12 +64,14 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     fillDownToNeighbour,
     fillSeriesDown,
     frozen,
+    hiddenRows,
     insertColsAt,
     insertRowsAt,
     moveSelected,
     pasteFromMenu,
     readOnly,
     rowCount,
+    rowsRef,
     sel,
     selRef,
     setFillFor,
@@ -322,6 +329,59 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
             onSelect: () => setFrozenRows(sheet, range.r2 + 1),
           },
     );
+  }
+  // #2657: hide the selected rows or columns; show what is hidden next to the selection.
+  if (kind === "row") {
+    const ids = rowsRef.current.slice(range.r1, range.r2 + 1).map((row) => row.rowId);
+    const hiddenIds = rowsRef.current
+      .slice(Math.max(0, range.r1 - 1), range.r2 + 2)
+      .filter((_, i) => hiddenRows.has(Math.max(0, range.r1 - 1) + i))
+      .map((row) => row.rowId);
+    items.push("sep", {
+      id: "hide-rows",
+      label: rowsN === 1 ? "Hide row" : `Hide ${rowsN} rows`,
+      disabled: rowsN >= rowCount - hiddenRows.size,
+      onSelect: () => {
+        setRowsHidden(sheet, ids, true);
+        act(rowsN === 1 ? "Row hidden" : `${rowsN} rows hidden`);
+      },
+    });
+    if (hiddenIds.length > 0)
+      items.push({
+        id: "show-rows",
+        label: "Show hidden rows",
+        onSelect: () => {
+          setRowsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Row shown" : `${hiddenIds.length} rows shown`);
+        },
+      });
+  }
+  if (kind === "col") {
+    const cols = columnsRef.current;
+    const ids = cols.slice(range.c1, range.c2 + 1).map((col) => col.colId);
+    const hiddenIds = cols
+      .slice(Math.max(0, range.c1 - 1), range.c2 + 2)
+      .filter((col) => col.hidden)
+      .map((col) => col.colId);
+    const visible = cols.filter((col) => !col.hidden).length;
+    items.push("sep", {
+      id: "hide-cols",
+      label: colsN === 1 ? "Hide column" : `Hide ${colsN} columns`,
+      disabled: colsN >= visible,
+      onSelect: () => {
+        setColumnsHidden(sheet, ids, true);
+        act(colsN === 1 ? "Column hidden" : `${colsN} columns hidden`);
+      },
+    });
+    if (hiddenIds.length > 0)
+      items.push({
+        id: "show-cols",
+        label: "Show hidden columns",
+        onSelect: () => {
+          setColumnsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Column shown" : `${hiddenIds.length} columns shown`);
+        },
+      });
   }
   // #2491: the column names row and data row 1 trade places (YCSV `header`).
   if (kind === "row" && range.r1 === 0 && range.r2 === 0 && !hasColumnNames(sheet)) {

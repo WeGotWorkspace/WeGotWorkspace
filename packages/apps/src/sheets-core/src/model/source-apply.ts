@@ -1,6 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
-import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
+import { CSV_DIALECT_KEY, csvDialectOf, hiddenRowsToIds, parseBook, type ParsedBook } from "./file";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -176,9 +176,15 @@ export function writeParsedBook(
     const p = partsOf(map);
 
     // Meta: file keys follow the source; `_` keys are editor state and stay.
+    const metaWant: Record<string, unknown> = { ...sheet.meta };
+    if ("hidden_rows" in metaWant) {
+      const ids = hiddenRowsToIds(metaWant.hidden_rows, ref.rowIds);
+      if (ids) metaWant.hidden_rows = ids;
+      else delete metaWant.hidden_rows;
+    }
     for (const key of Array.from(p.meta.keys()))
-      if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
-    for (const [key, value] of Object.entries(sheet.meta)) setIfChanged(p.meta, key, value);
+      if (!key.startsWith("_") && !(key in metaWant)) p.meta.delete(key);
+    for (const [key, value] of Object.entries(metaWant)) setIfChanged(p.meta, key, value);
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);
@@ -187,7 +193,7 @@ export function writeParsedBook(
       if (!keepCols.has(colId)) p.colData.delete(colId);
     sheet.file.columns.forEach((column, c) => {
       const colId = colIds[c] as string;
-      const { ref: colRef, name, type, width, ...rest } = column;
+      const { ref: colRef, name, type, width, hidden, ...rest } = column;
       let colMap = p.colData.get(colId);
       if (!colMap) {
         colMap = new Y.Map<unknown>();
@@ -199,6 +205,7 @@ export function writeParsedBook(
       setIfChanged(colMap, "rest", Object.keys(rest).length > 0 ? rest : undefined);
       // The width in the file is the grid width (it is written from there).
       setIfChanged(colMap, "width", typeof width === "number" ? width : undefined);
+      setIfChanged(colMap, "hidden", hidden === true ? true : undefined);
     });
     writeOrder(p.colOrder, p.colData as Y.Map<unknown>, colIds);
 

@@ -245,6 +245,7 @@ export function useGridLayoutPart5(
     gridId,
     hRange,
     hWholeRows,
+    hiddenRows,
     inputBox,
     lefts,
     onCellInput,
@@ -362,13 +363,26 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
+    // Hidden rows keep their place in the list at zero height; the row below a hidden run
+    // (or the last visible row above one that reaches the end) carries the marker.
+    const isHidden = hiddenRows.has(r);
+    let hiddenMark = 0;
+    if (!isHidden && hiddenRows.size > 0) {
+      if (r > 0 && hiddenRows.has(r - 1)) hiddenMark = 1;
+      else if (hiddenRows.has(r + 1)) {
+        let end = r + 1;
+        while (hiddenRows.has(end)) end += 1;
+        if (end >= rows.length) hiddenMark = 2;
+      }
+    }
     return (
       <GridRow
         key={row.rowId}
         row={row}
         r={r}
         top={top}
-        rowH={rowH}
+        rowH={isHidden ? 0 : rowH}
+        hiddenMark={hiddenMark}
         rowHeadW={rowHeadW}
         totalW={totalW}
         columns={columns}

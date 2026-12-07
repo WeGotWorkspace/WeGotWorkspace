@@ -10,7 +10,16 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { readColumn } from "./view";
-import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf } from "./workbook";
+import {
+  bookOf,
+  HIDDEN_ROWS,
+  LOCAL,
+  newSheetMap,
+  partsOf,
+  sheetIds,
+  sheetOrderOf,
+  sheetsOf,
+} from "./workbook";
 
 /**
  * YCSV text ↔ workbook doc (integration slice). Multi-sheet per spec §3.1/§11: one
@@ -48,6 +57,28 @@ const PREFERRED_KEYS = [
   "sheets",
 ];
 const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "notes", "charts"];
+
+/**
+ * `hidden_rows` (spec §3.8): the file lists data row numbers (1 is the first row below the
+ * header, as in §7.1); the doc keeps row ids so the state follows the rows.
+ */
+export function hiddenRowsToIds(value: unknown, rowIds: readonly string[]): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = value.flatMap((n) => {
+    const id = typeof n === "number" && Number.isInteger(n) ? rowIds[n - 1] : undefined;
+    return id === undefined ? [] : [id];
+  });
+  return ids.length > 0 ? ids : undefined;
+}
+
+function hiddenRowsToNumbers(value: unknown, rowIndex: ReadonlyMap<string, number>): number[] {
+  if (!Array.isArray(value)) return [];
+  const numbers = value.flatMap((id) => {
+    const index = typeof id === "string" ? rowIndex.get(id) : undefined;
+    return index === undefined ? [] : [index + 1];
+  });
+  return numbers.sort((a, b) => a - b);
+}
 
 export type ParsedSheet = {
   ref: string;
@@ -175,7 +206,13 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const map = newSheetMap(sheet.ref, sheet.name);
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
-      for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
+      for (const [key, value] of Object.entries(sheet.meta)) {
+        if (key !== "hidden_rows") p.meta.set(key, value);
+        else {
+          const ids = hiddenRowsToIds(value, ref.rowIds);
+          if (ids) p.meta.set(key, ids);
+        }
+      }
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -262,6 +299,10 @@ function columnDef(map: Y.Map<unknown> | undefined): ColumnDef {
   // A width set in the grid lives on the column map; it wins over the file's (spike 6).
   const width = map?.get("width");
   if (typeof width === "number") def.width = width;
+  // Same for `hidden`: a grid toggle wins over the file's value; false is the default, not written.
+  const hidden = map?.get("hidden");
+  if (hidden === true) def.hidden = true;
+  else if (hidden === false) delete def.hidden;
   return def;
 }
 
@@ -294,6 +335,11 @@ export function sheetToFile(
     if (key.startsWith("_")) return;
     meta[key] = value;
   });
+  if (HIDDEN_ROWS in meta) {
+    const numbers = hiddenRowsToNumbers(meta[HIDDEN_ROWS], scope.self.rowIndex ?? new Map());
+    if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
+    else delete meta[HIDDEN_ROWS];
+  }
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))
