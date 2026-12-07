@@ -46,40 +46,44 @@ test.describe("Tasks board order (live app)", () => {
     await expect(todo).toHaveText([a!, b!, c!]);
 
     const card = (title: string) => page.locator(".tasks-board-card", { hasText: title });
-    // C between A and B: the top half of B.
-    await card(c!).dragTo(card(b!), { targetPosition: { x: 20, y: 4 } });
-    await expect(todo).toHaveText([a!, c!, b!]);
+    // C above A: the top half of A. The stored order differs from creation order.
+    await card(c!).dragTo(card(a!), { targetPosition: { x: 20, y: 4 } });
+    await expect(todo).toHaveText([c!, a!, b!]);
 
     // B into In progress.
     await card(b!).dragTo(page.locator('.tasks-board-column[data-status="in-process"]'));
     await expect(columnTitles(page, "in-process")).toHaveText([b!]);
-    await expect(todo).toHaveText([a!, c!]);
+    await expect(todo).toHaveText([c!, a!]);
 
     // Wait for the saves to land, then reload.
     await expect
       .poll(
         async () => {
+          type Item = { title: string; workflowStatus?: string; sortOrder?: number };
           const res = await api(
             OWNER,
             "GET",
             `/tasks/items?taskListId=${encodeURIComponent(listId!)}`,
           );
-          const items = ((res.json as { list?: Array<{ title: string; workflowStatus?: string }> })
-            ?.list ?? []) as Array<{ title: string; workflowStatus?: string }>;
-          return items.find((item) => item.title === b)?.workflowStatus;
+          const items = ((res.json as { list?: Item[] })?.list ?? []) as Item[];
+          const find = (title: string) => items.find((item) => item.title === title);
+          const cOrder = find(c!)?.sortOrder ?? 0;
+          const aOrder = find(a!)?.sortOrder;
+          const cFirst = cOrder > 0 && (aOrder === undefined || aOrder === null || cOrder < aOrder);
+          return cFirst && find(b!)?.workflowStatus === "in-process";
         },
         { timeout: 20_000 },
       )
-      .toBe("in-process");
+      .toBe(true);
     await page.reload();
     await openBoard(page, listId);
-    await expect(columnTitles(page, "needs-action")).toHaveText([a!, c!]);
+    await expect(columnTitles(page, "needs-action")).toHaveText([c!, a!]);
     await expect(columnTitles(page, "in-process")).toHaveText([b!]);
 
     const second = await page.context().newPage();
     try {
       await openBoard(second, listId);
-      await expect(columnTitles(second, "needs-action")).toHaveText([a!, c!], {
+      await expect(columnTitles(second, "needs-action")).toHaveText([c!, a!], {
         timeout: SYNC_TIMEOUT_MS,
       });
       await expect(columnTitles(second, "in-process")).toHaveText([b!], {
