@@ -216,7 +216,7 @@ What this meets and does not meet:
 
 ### Meet join budget per newcomer (#2545)
 
-The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) is 12 by default, range 2 to 15. A stored admin value is kept; an empty value follows the default. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
+The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) has a range of 2 to 15. Without an admin value it is 8, or 12 while "Pass video on in large calls" (`meet_relay_tree`) is on. Without that switch the speaker uploads about 0.5 Mbps to each viewer, so 12 people need about 5.5 Mbps and 11 encodes, which only a fast computer on fiber keeps up with; with it the speaker uploads about 1.4 Mbps whatever the size. A stored admin value always wins; an empty value follows the default. Changing the switch or the value only affects new joins: someone already in the call who reloads stays in. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
 
 | Who joins                             | Costs each person in the call, in their join minute | Why                                                                                                                                                                                          |
 | ------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

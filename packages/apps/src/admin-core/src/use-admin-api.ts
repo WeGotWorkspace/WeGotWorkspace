@@ -5,7 +5,10 @@ import {
   createDefaultAdminApiSource,
   type AdminApiSource,
 } from "@/admin-core/src/admin-api-source";
-import { MEET_MAX_PEERS_DEFAULT } from "@/admin-core/src/admin-settings-form-utils";
+import {
+  MEET_MAX_PEERS_DEFAULT,
+  MEET_MAX_PEERS_DEFAULT_RELAY_TREE,
+} from "@/admin-core/src/admin-settings-form-utils";
 import { defaultMailDeliveryState } from "@/lib/models/admin-mail-delivery";
 import type { AdminUIData } from "@/lib/models/admin-types";
 
@@ -28,6 +31,7 @@ export function useAdminAPI(source?: AdminApiSource) {
         turnStaticCredentialsPresent: false,
         maxPeers: null,
         maxPeersDefault: MEET_MAX_PEERS_DEFAULT,
+        maxPeersDefaultRelayTree: MEET_MAX_PEERS_DEFAULT_RELAY_TREE,
         maxVideoProfile: "p720",
         maxVideoProfileRelay: "p360",
         relayTree: false,

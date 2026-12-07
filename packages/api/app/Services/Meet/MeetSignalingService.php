@@ -185,6 +185,7 @@ final class MeetSignalingService
 
             $browserId = RtcBrowserId::read($body);
             $this->store->assertPeerIdFree($room, $peerId, $ownerMarker);
+            $peersBefore = $this->store->countPeers($room);
             $this->store->upsertPeer($room, $peerId, $name, $ownerMarker, time(), $browserId, [
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
@@ -201,8 +202,12 @@ final class MeetSignalingService
                 $this->reservations->markActivated($room, $username);
             }
 
+            // Only a join that grows the room is turned away. The cap can drop under
+            // a running call (the relay tree switch, an admin's lower value); someone
+            // already in it who reloads replaces their own row and stays.
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
-            if ($this->store->countPeers($room) > $maxPeers) {
+            $peers = $this->store->countPeers($room);
+            if ($peers > $maxPeers && $peers > $peersBefore) {
                 $this->store->deletePeer($room, $peerId);
                 $this->fail('room_full', 409);
             }

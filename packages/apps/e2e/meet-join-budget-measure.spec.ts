@@ -7,7 +7,7 @@ import { TrafficMeter } from "./helpers/traffic-meter";
 
 /**
  * Manual measurement for #2545, skipped unless `WGW_MEET_MEASURE=1`: the join
- * budget behind the default room cap of 12 (docs/realtime-capacity.md).
+ * budget behind a room cap of 12, the default with Pass video on (docs/realtime-capacity.md).
  *
  * N fresh Team members open one Team channel in Meet, wait until each holds a
  * presence link to every other, then join the call audio only, 3 s apart. For

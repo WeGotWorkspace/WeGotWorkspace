@@ -97,8 +97,10 @@ export type AdminRtcSettings = {
   turnStaticCredentialsPresent: boolean;
   /** People per call as the admin set it, or null while the default applies. */
   maxPeers: number | null;
-  /** The cap a call gets while `maxPeers` is null. */
+  /** The cap a call gets while `maxPeers` is null and `relayTree` is off. */
   maxPeersDefault: number;
+  /** The cap a call gets while `maxPeers` is null and `relayTree` is on. */
+  maxPeersDefaultRelayTree: number;
   /** Highest video profile any client on this instance may send. */
   maxVideoProfile: string;
   /** Highest video profile a sender may use while its pair is relayed. */

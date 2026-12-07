@@ -21,11 +21,18 @@ final class RtcSettingsService
     private const LEGACY_TURN_CREDENTIAL_KEY = 'rtc_turn_credential';
 
     /**
-     * 12 since #2545: Team members set a call up over their presence links, so a
-     * newcomer costs each member about 2 requests in the join minute. A guest
-     * still signals over PHP and costs each member about 5 (docs/realtime-capacity.md).
+     * The default cap while "Pass video on in large calls" is off. Without the
+     * relay tree the speaker uploads about 0.5 Mbps per viewer: 8 people is about
+     * 3.5 Mbps, which most connections carry (#2545, docs/realtime-capacity.md).
      */
-    public const DEFAULT_MEET_MAX_PEERS = 12;
+    public const DEFAULT_MEET_MAX_PEERS = 8;
+
+    /**
+     * The default cap while the relay tree is on: the speaker then uploads about
+     * 1.4 Mbps whatever the size. Requests stay the limit: a Team member who joins
+     * costs each member about 2 requests in the join minute, a guest about 5.
+     */
+    public const DEFAULT_MEET_MAX_PEERS_RELAY_TREE = 12;
 
     public const MIN_MEET_MAX_PEERS = 2;
 
@@ -83,13 +90,20 @@ final class RtcSettingsService
     }
 
     /**
-     * Peers allowed in one meeting room. Clamped: below the floor a call is
-     * pointless, above the ceiling a full mesh stops being viable. No stored
-     * value means the default, so a new default reaches installs that never chose.
+     * Peers allowed in one meeting room: the one place that resolves the cap.
+     * Clamped: below the floor a call is pointless, above the ceiling a full mesh
+     * stops being viable. An admin's own value always wins; without one the
+     * default follows the relay tree switch, so flipping it changes new joins only.
      */
     public function meetMaxPeers(): int
     {
-        return $this->storedMeetMaxPeers() ?? self::DEFAULT_MEET_MAX_PEERS;
+        return $this->storedMeetMaxPeers() ?? $this->defaultMeetMaxPeers();
+    }
+
+    /** The cap a call gets while the admin has not chosen one. */
+    public function defaultMeetMaxPeers(): int
+    {
+        return $this->relayTree() ? self::DEFAULT_MEET_MAX_PEERS_RELAY_TREE : self::DEFAULT_MEET_MAX_PEERS;
     }
 
     /** The admin's own choice, clamped, or null when the default applies. */

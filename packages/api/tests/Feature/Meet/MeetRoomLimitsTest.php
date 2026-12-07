@@ -29,24 +29,74 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->assertRoomFull('peer-7');
     }
 
-    public function test_the_default_cap_lets_twelve_in_and_turns_the_thirteenth_away(): void
+    public function test_without_the_relay_tree_the_default_cap_lets_eight_in_and_turns_the_ninth_away(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '']);
-        $this->assertSame(12, RtcSettingsService::DEFAULT_MEET_MAX_PEERS);
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(8, RtcSettingsService::DEFAULT_MEET_MAX_PEERS);
+        $this->joinPeers(8);
+
+        $this->assertRoomFull('peer-9');
+    }
+
+    public function test_with_the_relay_tree_the_default_cap_lets_twelve_in_and_turns_the_thirteenth_away(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
+        $this->assertSame(12, RtcSettingsService::DEFAULT_MEET_MAX_PEERS_RELAY_TREE);
         $this->joinPeers(12);
 
         $this->assertRoomFull('peer-13');
     }
 
-    /** Peers peer-1 … peer-N join; each join must succeed. */
-    private function joinPeers(int $count): void
+    public function test_an_admin_cap_wins_over_both_defaults(): void
     {
+        // Above the switch-off default of 8.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '10', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->joinPeers(10);
+        $this->assertRoomFull('peer-11');
+    }
+
+    public function test_an_admin_cap_below_the_relay_tree_default_still_wins(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '5', SettingKeys::MEET_RELAY_TREE => true]);
+        $this->joinPeers(5);
+
+        $this->assertRoomFull('peer-6');
+    }
+
+    public function test_turning_the_relay_tree_off_keeps_a_running_call_and_turns_newcomers_away(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
+        $sessionKeys = $this->joinPeers(10);
+
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertRoomFull('peer-11');
+        // Someone already in the call reloads and joins again as themselves.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-3',
+            'name' => 'Peer 3',
+            'sessionKey' => $sessionKeys[3],
+        ])
+            ->assertOk()
+            ->assertJsonPath('rtc.limits.maxPeers', 8)
+            ->assertJsonCount(9, 'peers');
+    }
+
+    /**
+     * Peers peer-1 … peer-N join; each join must succeed.
+     *
+     * @return array<int, string> each guest's session key, by peer number
+     */
+    private function joinPeers(int $count): array
+    {
+        $sessionKeys = [];
         for ($i = 1; $i <= $count; $i++) {
-            $this->postJson($this->meetRoomPath('/participants'), [
+            $sessionKeys[$i] = (string) $this->postJson($this->meetRoomPath('/participants'), [
                 'peerId' => "peer-{$i}",
                 'name' => "Peer {$i}",
-            ])->assertOk();
+            ])->assertOk()->json('sessionKey');
         }
+
+        return $sessionKeys;
     }
 
     private function assertRoomFull(string $peerId): void

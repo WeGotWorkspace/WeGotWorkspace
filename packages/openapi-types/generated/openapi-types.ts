@@ -12333,8 +12333,10 @@ export interface components {
             turnStaticCredentialsPresent: boolean;
             /** @description People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default. */
             maxPeers: number | null;
-            /** @description The cap a call gets while maxPeers is null. */
+            /** @description The cap a call gets while maxPeers is null and relayTree is off (8). */
             maxPeersDefault: number;
+            /** @description The cap a call gets while maxPeers is null and relayTree is on (12). */
+            maxPeersDefaultRelayTree: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
              * @enum {string}
@@ -15812,7 +15814,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15). */
+            /** @description Peers allowed in the room: the admin's `meet_max_peers` (clamped 2-15), or without one 8, or 12 while `relayTree` is on. */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.

@@ -795,7 +795,11 @@
                     },
                     "maxPeersDefault": {
                         "type": "integer",
-                        "description": "The cap a call gets while maxPeers is null."
+                        "description": "The cap a call gets while maxPeers is null and relayTree is off (8)."
+                    },
+                    "maxPeersDefaultRelayTree": {
+                        "type": "integer",
+                        "description": "The cap a call gets while maxPeers is null and relayTree is on (12)."
                     },
                     "maxVideoProfile": {
                         "type": "string",
@@ -843,6 +847,7 @@
                     "turnStaticCredentialsPresent",
                     "maxPeers",
                     "maxPeersDefault",
+                    "maxPeersDefaultRelayTree",
                     "maxVideoProfile",
                     "maxVideoProfileRelay",
                     "debugLogging",
@@ -11363,7 +11368,7 @@
                 "properties": {
                     "maxPeers": {
                         "type": "integer",
-                        "description": "Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15)."
+                        "description": "Peers allowed in the room: the admin's `meet_max_peers` (clamped 2-15), or without one 8, or 12 while `relayTree` is on."
                     },
                     "maxVideoProfile": {
                         "type": "string",

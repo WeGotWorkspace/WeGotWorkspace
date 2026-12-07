@@ -65,7 +65,8 @@ describe("adminSettingsFormToMap", () => {
     const { data } = createAdminAppBootstrap();
     const form = buildAdminSettingsFormState(data);
     expect(form.maxPeers).toBe("");
-    expect(form.maxPeersDefault).toBe(12);
+    expect(form.maxPeersDefault).toBe(8);
+    expect(form.maxPeersDefaultRelayTree).toBe(12);
     expect(adminSettingsFormToMap(form).meet_max_peers).toBe("");
 
     const chosen = buildAdminSettingsFormState({ ...data, rtc: { ...data.rtc, maxPeers: 6 } });

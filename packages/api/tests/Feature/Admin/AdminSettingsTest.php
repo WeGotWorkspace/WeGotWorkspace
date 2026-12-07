@@ -255,7 +255,8 @@ final class AdminSettingsTest extends WgwDatabaseTestCase
             ->getJson('/api/v1/admin/state')
             ->assertOk()
             ->assertJsonPath('rtc.maxPeers', null)
-            ->assertJsonPath('rtc.maxPeersDefault', 12);
+            ->assertJsonPath('rtc.maxPeersDefault', 8)
+            ->assertJsonPath('rtc.maxPeersDefaultRelayTree', 12);
 
         // An explicit choice is kept and clamped to 2-15.
         $this->withBearer($token)

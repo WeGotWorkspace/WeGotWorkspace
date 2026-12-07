@@ -138,7 +138,7 @@ final class AdminStateService
      * set. Leftover static credentials from an older install no longer relay
      * anything, so they are reported as a warning instead.
      *
-     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersDefault: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
+     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersDefault: int, maxPeersDefaultRelayTree: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
      */
     private function rtcSettings(): array
     {
@@ -164,7 +164,9 @@ final class AdminStateService
             'turnStaticCredentialsPresent' => $this->rtcSettings->legacyStaticCredentialsPresent(),
             // Null while the default applies, so saving the form keeps following it.
             'maxPeers' => $this->rtcSettings->storedMeetMaxPeers(),
+            // Both defaults, so the form can name the one that follows the switch.
             'maxPeersDefault' => RtcSettingsService::DEFAULT_MEET_MAX_PEERS,
+            'maxPeersDefaultRelayTree' => RtcSettingsService::DEFAULT_MEET_MAX_PEERS_RELAY_TREE,
             'maxVideoProfile' => $this->rtcSettings->maxVideoProfile(),
             // The stored relay value, not the clamped one: admin edits what it
             // set, and the clamp belongs to what the client is served.

@@ -80,6 +80,8 @@ export function AdminRealtimeCollaborationPane({
   const form = controller.settingsForm;
   const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
+  // The default follows "Pass video on in large calls" below, as the server does.
+  const maxPeersDefault = form.relayTree ? form.maxPeersDefaultRelayTree : form.maxPeersDefault;
 
   return (
     <>
@@ -101,12 +103,12 @@ export function AdminRealtimeCollaborationPane({
         <FieldLabelRow
           layout="inline"
           label="People per call"
-          description="Each Team member who joins costs everyone in the call about 2 requests, each guest about 5."
+          description={`Each Team member who joins costs everyone in the call about 2 requests, each guest about 5. Default: ${form.maxPeersDefault} (${form.maxPeersDefaultRelayTree} with Pass video on).`}
           htmlFor="admin-realtime-max-peers"
         >
           <MaxPeersSelect
             value={form.maxPeers}
-            fallback={form.maxPeersDefault}
+            fallback={maxPeersDefault}
             onChange={(maxPeers) => choose({ maxPeers })}
           />
         </FieldLabelRow>

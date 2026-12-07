@@ -89,11 +89,19 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $service = new RtcSettingsService;
 
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '']);
-        $this->assertSame(12, $service->meetMaxPeers());
+        $this->assertSame(8, $service->meetMaxPeers());
         $this->assertNull($service->storedMeetMaxPeers());
 
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => 'many']);
+        $this->assertSame(8, $service->meetMaxPeers());
+
+        // The relay tree raises the default, not a stored value.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
         $this->assertSame(12, $service->meetMaxPeers());
+        $this->assertSame(12, $service->defaultMeetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
+        $this->assertSame(6, $service->meetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
 
         // An admin who chose 6 under the old default keeps 6.
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);

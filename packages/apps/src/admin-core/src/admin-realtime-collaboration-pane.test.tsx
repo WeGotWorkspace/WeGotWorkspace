@@ -36,10 +36,26 @@ describe("AdminRealtimeCollaborationPane", () => {
   });
 
   it("explains what the call cap costs, with the default first", () => {
-    render(<RealtimePaneHarness form={{ maxPeers: "", maxPeersDefault: 12 }} />);
+    render(
+      <RealtimePaneHarness
+        form={{ maxPeers: "", maxPeersDefault: 8, maxPeersDefaultRelayTree: 12, relayTree: false }}
+      />,
+    );
     expect(screen.getByText("People per call")).toBeTruthy();
     expect(screen.getByText(/each guest about/)).toBeTruthy();
+    expect(screen.getByText(/Default: 8 \(12 with Pass video on\)/)).toBeTruthy();
     expect(screen.getByText(/more than 60 requests a minute/)).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toContain(
+      "Default (8)",
+    );
+  });
+
+  it("follows the higher default while video is passed on in large calls", () => {
+    render(
+      <RealtimePaneHarness
+        form={{ maxPeers: "", maxPeersDefault: 8, maxPeersDefaultRelayTree: 12, relayTree: true }}
+      />,
+    );
     expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toContain(
       "Default (12)",
     );

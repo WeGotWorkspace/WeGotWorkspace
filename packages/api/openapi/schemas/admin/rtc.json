@@ -20,7 +20,11 @@
       },
       "maxPeersDefault": {
         "type": "integer",
-        "description": "The cap a call gets while maxPeers is null."
+        "description": "The cap a call gets while maxPeers is null and relayTree is off (8)."
+      },
+      "maxPeersDefaultRelayTree": {
+        "type": "integer",
+        "description": "The cap a call gets while maxPeers is null and relayTree is on (12)."
       },
       "maxVideoProfile": {
         "type": "string",
@@ -56,6 +60,7 @@
       "turnStaticCredentialsPresent",
       "maxPeers",
       "maxPeersDefault",
+      "maxPeersDefaultRelayTree",
       "maxVideoProfile",
       "maxVideoProfileRelay",
       "debugLogging",
