@@ -84,50 +84,53 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $this->assertFalse($service->legacyStaticCredentialsPresent());
     }
 
-    public function test_meet_max_peers_defaults_and_clamps(): void
+    public function test_meet_max_peers_is_the_choice_capped_by_the_relay_tree(): void
     {
         $service = new RtcSettingsService;
 
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '']);
+        // No choice: the highest the switch allows.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
         $this->assertSame(8, $service->meetMaxPeers());
         $this->assertNull($service->storedMeetMaxPeers());
-
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => 'many']);
         $this->assertSame(8, $service->meetMaxPeers());
-
-        // The relay tree raises the default, not a stored value.
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
         $this->assertSame(12, $service->meetMaxPeers());
-        $this->assertSame(12, $service->defaultMeetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
-        $this->assertSame(6, $service->meetMaxPeers());
-        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(12, $service->meetMaxPeersLimit());
 
-        // An admin who chose 6 under the old default keeps 6.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
-        $this->assertSame(6, $service->meetMaxPeers());
-        $this->assertSame(6, $service->storedMeetMaxPeers());
-
+        // A choice of 8 holds in both states.
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
         $this->assertSame(8, $service->meetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(8, $service->meetMaxPeers());
 
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '1']);
-        $this->assertSame(2, $service->meetMaxPeers());
+        // A choice of 12 drops to 8 while the tree is off and comes back with it.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12']);
+        $this->assertSame(8, $service->meetMaxPeers());
+        $this->assertSame(12, $service->storedMeetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => true]);
+        $this->assertSame(12, $service->meetMaxPeers());
 
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '99']);
-        $this->assertSame(15, $service->meetMaxPeers());
-        $this->assertSame(15, $service->storedMeetMaxPeers());
+        // Values stored before #2627 snap to 8 or 12.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
+        $this->assertSame(8, $service->meetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '10']);
+        $this->assertSame(12, $service->meetMaxPeers());
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '15', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->assertSame(8, $service->meetMaxPeers());
     }
 
-    public function test_normalize_meet_max_peers_stores_a_clamped_number_or_the_default(): void
+    public function test_normalize_meet_max_peers_stores_eight_twelve_or_nothing(): void
     {
         $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(''));
         $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(null));
         $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('0'));
         $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('ten'));
-        $this->assertSame('2', RtcSettingsService::normalizeMeetMaxPeers(1));
-        $this->assertSame('9', RtcSettingsService::normalizeMeetMaxPeers('9'));
-        $this->assertSame('15', RtcSettingsService::normalizeMeetMaxPeers(40));
+        $this->assertSame('8', RtcSettingsService::normalizeMeetMaxPeers(1));
+        $this->assertSame('8', RtcSettingsService::normalizeMeetMaxPeers('8'));
+        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers('9'));
+        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers(12));
+        $this->assertSame('12', RtcSettingsService::normalizeMeetMaxPeers(40));
     }
 
     public function test_max_video_profile_defaults_and_rejects_unknown_values(): void

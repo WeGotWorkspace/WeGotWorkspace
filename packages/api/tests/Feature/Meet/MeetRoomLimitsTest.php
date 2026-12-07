@@ -21,46 +21,46 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->setUpMeetFixtures();
     }
 
-    public function test_an_admin_cap_of_six_turns_the_seventh_peer_away(): void
-    {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
-        $this->joinPeers(6);
-
-        $this->assertRoomFull('peer-7');
-    }
-
-    public function test_without_the_relay_tree_the_default_cap_lets_eight_in_and_turns_the_ninth_away(): void
+    public function test_without_the_relay_tree_a_call_lets_eight_in_and_turns_the_ninth_away(): void
     {
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->assertSame(8, RtcSettingsService::DEFAULT_MEET_MAX_PEERS);
+        $this->assertSame(8, RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE);
         $this->joinPeers(8);
 
         $this->assertRoomFull('peer-9');
     }
 
-    public function test_with_the_relay_tree_the_default_cap_lets_twelve_in_and_turns_the_thirteenth_away(): void
+    public function test_with_the_relay_tree_a_call_lets_twelve_in_and_turns_the_thirteenth_away(): void
     {
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
-        $this->assertSame(12, RtcSettingsService::DEFAULT_MEET_MAX_PEERS_RELAY_TREE);
+        $this->assertSame(12, RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE);
         $this->joinPeers(12);
 
         $this->assertRoomFull('peer-13');
     }
 
-    public function test_an_admin_cap_wins_over_both_defaults(): void
+    public function test_a_choice_of_eight_holds_while_the_relay_tree_is_on(): void
     {
-        // Above the switch-off default of 8.
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '10', SettingKeys::MEET_RELAY_TREE => false]);
-        $this->joinPeers(10);
-        $this->assertRoomFull('peer-11');
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8', SettingKeys::MEET_RELAY_TREE => true]);
+        $this->joinPeers(8);
+
+        $this->assertRoomFull('peer-9');
     }
 
-    public function test_an_admin_cap_below_the_relay_tree_default_still_wins(): void
+    public function test_a_choice_of_twelve_drops_to_eight_while_the_relay_tree_is_off(): void
     {
-        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '5', SettingKeys::MEET_RELAY_TREE => true]);
-        $this->joinPeers(5);
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12', SettingKeys::MEET_RELAY_TREE => false]);
+        $this->joinPeers(8);
 
-        $this->assertRoomFull('peer-6');
+        $this->assertRoomFull('peer-9');
+    }
+
+    public function test_a_choice_of_twelve_holds_while_the_relay_tree_is_on(): void
+    {
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '12', SettingKeys::MEET_RELAY_TREE => true]);
+        $this->joinPeers(12);
+
+        $this->assertRoomFull('peer-13');
     }
 
     public function test_turning_the_relay_tree_off_keeps_a_running_call_and_turns_newcomers_away(): void

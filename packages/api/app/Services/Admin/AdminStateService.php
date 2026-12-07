@@ -138,7 +138,7 @@ final class AdminStateService
      * set. Leftover static credentials from an older install no longer relay
      * anything, so they are reported as a warning instead.
      *
-     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersDefault: int, maxPeersDefaultRelayTree: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
+     * @return array{stunUrls: string, turnUrls: string, turnSecretSet: bool, turnStaticCredentialsPresent: bool, maxPeers: int|null, maxPeersWithoutRelayTree: int, maxPeersWithRelayTree: int, maxVideoProfile: string, maxVideoProfileRelay: string, debugLogging: bool, forceRelay: bool, relayTree: bool, linkPreviewsExternalEnabled: bool}
      */
     private function rtcSettings(): array
     {
@@ -162,11 +162,11 @@ final class AdminStateService
             'turnUrls' => $normalizeUrls(AppSetting::getValue(SettingKeys::RTC_TURN_URL, '')),
             'turnSecretSet' => $this->rtcSettings->turnSecret() !== '',
             'turnStaticCredentialsPresent' => $this->rtcSettings->legacyStaticCredentialsPresent(),
-            // Null while the default applies, so saving the form keeps following it.
+            // 8, 12, or null while no choice is stored (the switch then decides).
             'maxPeers' => $this->rtcSettings->storedMeetMaxPeers(),
-            // Both defaults, so the form can name the one that follows the switch.
-            'maxPeersDefault' => RtcSettingsService::DEFAULT_MEET_MAX_PEERS,
-            'maxPeersDefaultRelayTree' => RtcSettingsService::DEFAULT_MEET_MAX_PEERS_RELAY_TREE,
+            // The two choices; the form greys out the higher one while the tree is off.
+            'maxPeersWithoutRelayTree' => RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE,
+            'maxPeersWithRelayTree' => RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE,
             'maxVideoProfile' => $this->rtcSettings->maxVideoProfile(),
             // The stored relay value, not the clamped one: admin edits what it
             // set, and the clamp belongs to what the client is served.

@@ -7,14 +7,26 @@ export const IMIP_HOURLY_LIMIT_DEFAULT = 100;
 /** Matches CalendarImipService::DAILY_LIMIT_DEFAULT. The server applies the same fallback. */
 export const IMIP_DAILY_LIMIT_DEFAULT = 300;
 
-/** Matches RtcSettingsService::DEFAULT_MEET_MAX_PEERS; the server serves its own as `maxPeersDefault`. */
-export const MEET_MAX_PEERS_DEFAULT = 8;
+/** Matches RtcSettingsService::MEET_MAX_PEERS_WITHOUT_RELAY_TREE (`maxPeersWithoutRelayTree`). */
+export const MEET_MAX_PEERS_WITHOUT_RELAY_TREE = 8;
 
-/** Matches RtcSettingsService::DEFAULT_MEET_MAX_PEERS_RELAY_TREE (`maxPeersDefaultRelayTree`). */
-export const MEET_MAX_PEERS_DEFAULT_RELAY_TREE = 12;
+/** Matches RtcSettingsService::MEET_MAX_PEERS_WITH_RELAY_TREE (`maxPeersWithRelayTree`). */
+export const MEET_MAX_PEERS_WITH_RELAY_TREE = 12;
 
-/** Matches RtcSettingsService::MIN_MEET_MAX_PEERS and MAX_MEET_MAX_PEERS. */
-export const MEET_MAX_PEERS_RANGE = { min: 2, max: 15 } as const;
+/**
+ * People per call a call gets, as the server works it out: the admin's choice
+ * (or the highest allowed when there is none), never above what the switch allows.
+ */
+export function effectiveMaxPeers(
+  form: Pick<
+    AdminSettingsFormState,
+    "maxPeers" | "maxPeersWithoutRelayTree" | "maxPeersWithRelayTree" | "relayTree"
+  >,
+): number {
+  const limit = form.relayTree ? form.maxPeersWithRelayTree : form.maxPeersWithoutRelayTree;
+  const chosen = Number.parseInt(form.maxPeers, 10);
+  return Number.isNaN(chosen) ? limit : Math.min(chosen, limit);
+}
 
 /** Older settings may separate urls with commas, newlines, or both. */
 export function splitIceUrlRows(value: string): string[] {
@@ -46,12 +58,12 @@ export type AdminSettingsFormState = {
   turnSecret: string;
   turnSecretSet: boolean;
   turnStaticCredentialsPresent: boolean;
-  /** People per call: "" follows the server default, otherwise the admin's number. */
+  /** People per call: "8", "12", or "" while the admin has not chosen. */
   maxPeers: string;
-  /** The default while "Pass video on in large calls" is off. */
-  maxPeersDefault: number;
-  /** The default while it is on. */
-  maxPeersDefaultRelayTree: number;
+  /** The most people per call while "Pass video on in large calls" is off. */
+  maxPeersWithoutRelayTree: number;
+  /** The most people per call while it is on. */
+  maxPeersWithRelayTree: number;
   maxVideoProfile: string;
   maxVideoProfileRelay: string;
   relayTree: boolean;
@@ -112,9 +124,9 @@ export function buildAdminSettingsFormState(
     turnSecretSet: data.rtc.turnSecretSet,
     turnStaticCredentialsPresent: data.rtc.turnStaticCredentialsPresent,
     maxPeers: data.rtc.maxPeers == null ? "" : String(data.rtc.maxPeers),
-    maxPeersDefault: data.rtc.maxPeersDefault ?? MEET_MAX_PEERS_DEFAULT,
-    maxPeersDefaultRelayTree:
-      data.rtc.maxPeersDefaultRelayTree ?? MEET_MAX_PEERS_DEFAULT_RELAY_TREE,
+    maxPeersWithoutRelayTree:
+      data.rtc.maxPeersWithoutRelayTree ?? MEET_MAX_PEERS_WITHOUT_RELAY_TREE,
+    maxPeersWithRelayTree: data.rtc.maxPeersWithRelayTree ?? MEET_MAX_PEERS_WITH_RELAY_TREE,
     maxVideoProfile: data.rtc.maxVideoProfile,
     maxVideoProfileRelay: data.rtc.maxVideoProfileRelay,
     relayTree: data.rtc.relayTree,

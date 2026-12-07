@@ -57,7 +57,7 @@
     "properties": {
       "maxPeers": {
         "type": "integer",
-        "description": "Peers allowed in the room: the admin's `meet_max_peers` (clamped 2-15), or without one 8, or 12 while `relayTree` is on."
+        "description": "Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on, else 8). Without a choice, that limit."
       },
       "maxVideoProfile": {
         "type": "string",

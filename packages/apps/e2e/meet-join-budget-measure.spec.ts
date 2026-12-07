@@ -82,8 +82,11 @@ for (const people of SIZES) {
     test.setTimeout(20 * 60_000);
     const users = await budgetUsers(Math.max(...SIZES));
     const members = users.slice(0, people);
-    // Default cap: this measures what a new install allows.
-    await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: "" } });
+    // No admin choice: the cap is 8, or 12 with Pass video on (#2627), so more
+    // than 8 people need the switch on.
+    await api(OWNER, "PUT", "/admin/settings", {
+      values: { meet_max_peers: "", meet_relay_tree: people > 8 },
+    });
     const channelId = await teamChannel(`Join budget ${people} ${Date.now().toString(36)}`);
     const opened: Person[] = [];
 

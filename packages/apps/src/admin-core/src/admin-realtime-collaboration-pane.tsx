@@ -1,7 +1,7 @@
 import { Bug, Users, Video } from "lucide-react";
 import { AdminConnectionServers } from "@/admin-core/src/admin-connection-servers";
 import { Callout } from "@/callout/src/callout";
-import { MEET_MAX_PEERS_RANGE, splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
+import { effectiveMaxPeers, splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
@@ -39,36 +39,28 @@ function VideoProfileSelect({
   );
 }
 
-/** Radix Select needs a non-empty value; this one stands for "follow the default". */
-const DEFAULT_CAP = "default";
-
-const CAP_CHOICES = Array.from(
-  { length: MEET_MAX_PEERS_RANGE.max - MEET_MAX_PEERS_RANGE.min + 1 },
-  (_, index) => String(MEET_MAX_PEERS_RANGE.min + index),
-);
-
+/** 8 or 12 people. The higher choice needs "Pass video on in large calls". */
 function MaxPeersSelect({
   value,
-  fallback,
+  low,
+  high,
+  highAllowed,
   onChange,
 }: {
-  value: string;
-  fallback: number;
+  value: number;
+  low: number;
+  high: number;
+  highAllowed: boolean;
   onChange: (value: string) => void;
 }) {
   return (
-    <Select
-      value={value === "" ? DEFAULT_CAP : value}
-      onValueChange={(next) => onChange(next === DEFAULT_CAP ? "" : next)}
-    >
+    <Select value={String(value)} onValueChange={onChange}>
       <CollectionGhostSelectTrigger id="admin-realtime-max-peers" label={<SelectValue />} />
       <SelectContent align="end">
-        <SelectItem value={DEFAULT_CAP}>{`Default (${fallback})`}</SelectItem>
-        {CAP_CHOICES.map((choice) => (
-          <SelectItem key={choice} value={choice}>
-            {choice}
-          </SelectItem>
-        ))}
+        <SelectItem value={String(low)}>{String(low)}</SelectItem>
+        <SelectItem value={String(high)} disabled={!highAllowed}>
+          {String(high)}
+        </SelectItem>
       </SelectContent>
     </Select>
   );
@@ -80,8 +72,8 @@ export function AdminRealtimeCollaborationPane({
   const form = controller.settingsForm;
   const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
-  // The default follows "Pass video on in large calls" below, as the server does.
-  const maxPeersDefault = form.relayTree ? form.maxPeersDefaultRelayTree : form.maxPeersDefault;
+  // What the server serves: a stored 12 shows 8 while the switch is off.
+  const maxPeers = effectiveMaxPeers(form);
 
   return (
     <>
@@ -103,15 +95,23 @@ export function AdminRealtimeCollaborationPane({
         <FieldLabelRow
           layout="inline"
           label="People per call"
-          description={`Each Team member who joins costs everyone in the call about 2 requests, each guest about 5. Default: ${form.maxPeersDefault} (${form.maxPeersDefaultRelayTree} with Pass video on).`}
+          description={`Each Team member who joins costs everyone in the call about 2 requests, each guest about 5. ${form.maxPeersWithRelayTree} needs Pass video on.`}
           htmlFor="admin-realtime-max-peers"
         >
           <MaxPeersSelect
-            value={form.maxPeers}
-            fallback={maxPeersDefault}
-            onChange={(maxPeers) => choose({ maxPeers })}
+            value={maxPeers}
+            low={form.maxPeersWithoutRelayTree}
+            high={form.maxPeersWithRelayTree}
+            highAllowed={form.relayTree}
+            onChange={(next) => choose({ maxPeers: next })}
           />
         </FieldLabelRow>
+        <FeatureRow
+          label="Pass video on in large calls"
+          desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."
+          value={form.relayTree}
+          onChange={(next) => choose({ relayTree: next })}
+        />
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Video quality" icon={<Video aria-hidden />}>
@@ -130,24 +130,20 @@ export function AdminRealtimeCollaborationPane({
             onChange={(value) => choose({ maxVideoProfile: value })}
           />
         </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          label="Highest quality over the relay"
-          description="Relayed video uses your bandwidth."
-          htmlFor="admin-realtime-max-video-profile-relay"
-        >
-          <VideoProfileSelect
-            id="admin-realtime-max-video-profile-relay"
-            value={form.maxVideoProfileRelay}
-            onChange={(value) => choose({ maxVideoProfileRelay: value })}
-          />
-        </FieldLabelRow>
-        <FeatureRow
-          label="Pass video on in large calls"
-          desc="With more than four people, fast computers pass video on, so the person everyone watches uploads less."
-          value={form.relayTree}
-          onChange={(next) => choose({ relayTree: next })}
-        />
+        {relayReady ? (
+          <FieldLabelRow
+            layout="inline"
+            label="Highest quality over the relay"
+            description="Relayed video uses your bandwidth."
+            htmlFor="admin-realtime-max-video-profile-relay"
+          >
+            <VideoProfileSelect
+              id="admin-realtime-max-video-profile-relay"
+              value={form.maxVideoProfileRelay}
+              onChange={(value) => choose({ maxVideoProfileRelay: value })}
+            />
+          </FieldLabelRow>
+        ) : null}
       </WorkspacePageSection>
 
       <WorkspacePageSection title="Troubleshooting" icon={<Bug aria-hidden />}>

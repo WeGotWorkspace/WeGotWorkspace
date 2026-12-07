@@ -14,17 +14,16 @@
       },
       "maxPeers": {
         "type": ["integer", "null"],
-        "minimum": 2,
-        "maximum": 15,
-        "description": "People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default."
+        "enum": [8, 12, null],
+        "description": "People per call as the admin chose it (setting meet_max_peers: 8 or 12), or null while none is stored. Calls get min(maxPeers, 12 while relayTree is on, else 8); null means that limit. Older stored values snap: 8 or less becomes 8, above becomes 12. Saving an empty meet_max_peers clears the choice."
       },
-      "maxPeersDefault": {
+      "maxPeersWithoutRelayTree": {
         "type": "integer",
-        "description": "The cap a call gets while maxPeers is null and relayTree is off (8)."
+        "description": "The most people a call holds while relayTree is off (8)."
       },
-      "maxPeersDefaultRelayTree": {
+      "maxPeersWithRelayTree": {
         "type": "integer",
-        "description": "The cap a call gets while maxPeers is null and relayTree is on (12)."
+        "description": "The most people a call holds while relayTree is on (12)."
       },
       "maxVideoProfile": {
         "type": "string",
@@ -59,8 +58,8 @@
       "turnSecretSet",
       "turnStaticCredentialsPresent",
       "maxPeers",
-      "maxPeersDefault",
-      "maxPeersDefaultRelayTree",
+      "maxPeersWithoutRelayTree",
+      "maxPeersWithRelayTree",
       "maxVideoProfile",
       "maxVideoProfileRelay",
       "debugLogging",
