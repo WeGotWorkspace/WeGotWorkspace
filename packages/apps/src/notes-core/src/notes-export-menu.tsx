@@ -5,8 +5,7 @@ import { useAppToast } from "@/hooks/use-app-toast";
 import { defaultNotesLabels } from "@/notes-core/src/notes-labels";
 import { downloadNoteAsMarkdown } from "@/notes-core/src/notes-markdown-export";
 import {
-  cancelPreparedTextEditorPrint,
-  prepareTextEditorPrint,
+  printMenuOpenChange,
   printTextEditorSheet,
 } from "@/text-editor-core/src/text-editor-print";
 import type { Editor } from "@tiptap/core";
@@ -62,9 +61,7 @@ export function NotesExportMenu({
       disabled={!editor}
       items={items}
       // Build the print frame while the menu is open, so Print can run inside the tap (iOS).
-      onOpenChange={(open) =>
-        open ? prepareTextEditorPrint(editor, printOptions) : cancelPreparedTextEditorPrint()
-      }
+      onOpenChange={printMenuOpenChange(editor, printOptions)}
       contentClassName="min-w-[11rem] p-1.5"
       trigger={
         <IconButton
