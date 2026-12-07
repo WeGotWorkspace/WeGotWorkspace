@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Cache;
  * `room_full`. A guest's session key lives only in memory, so a reload mints a
  * new one: a guest's record is keyed on the browser alone. A Team member's
  * record also carries the account, so the same account on another device still
- * counts as a newcomer. It lasts as long as a
- * silent peer would have kept its seat (the Meet peer timeout) and is used once.
+ * counts as a newcomer. It lasts as long as a silent peer would have kept its
+ * seat (the Meet peer timeout) and is used once.
  */
 final class MeetRecentLeaves
 {

@@ -208,7 +208,7 @@ final class MeetSignalingService
             // The cap can drop under a running call (the relay tree switch, a lower
             // admin choice). Someone already in it stays: a rejoin that replaced its
             // own row does not grow the room, and a reload whose leave beacon already
-            // removed the row is recognised by its browser and owner (#2627).
+            // removed the row is recognised by its browser (and account, for a Team member) (#2627).
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
             $peers = $this->store->countPeers($room);
             if (
