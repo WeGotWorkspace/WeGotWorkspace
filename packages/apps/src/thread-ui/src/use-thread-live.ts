@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from "react";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
-import { useJmapStateChange, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { LIVE_SOURCES } from "@/lib/live/sources";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 
 /** The push type whose state moves when a comment in a thread this user can read changes (#2581). */
@@ -15,15 +17,14 @@ export const THREAD_POLL_MS = 15_000;
  * not delay, so the gap is the only brake (#2525, section 2.1). The first ring after a quiet
  * period pulls at once; rings during the gap fold into one more pull when it ends.
  */
-export const THREAD_PULL_GAP_MS = 2_000;
-
-const THREAD_TYPES: readonly string[] = [THREAD_PUSH_TYPE];
+export const THREAD_PULL_GAP_MS = LIVE_SOURCES.ThreadEntry.coalesce.minGapMs;
 
 /**
  * Keeps an open thread fresh without asking on a timer while push works: a `ThreadEntry` ring
  * pulls the thread's `/changes` once (coalesced), and the 15 s backup poll runs only while push
- * is down. A hidden tab pulls nothing on a ring; the caller's visibility handler pulls when the
- * tab comes back. `pushHub` null (mock data) leaves no poll and no ring.
+ * is down. A hidden tab pulls nothing on a ring; when the tab comes back, both the coalescer and
+ * the visibility handler below pull (two pulls, which the caller's `pull` must tolerate).
+ * `pushHub` null (mock data) leaves no poll and no ring.
  */
 export function useThreadLive(
   pull: () => Promise<boolean | void>,
@@ -49,18 +50,16 @@ export function useThreadLive(
     };
   }, [tick]);
 
-  useJmapStateChange(
-    THREAD_TYPES,
+  // The coalescer holds a hidden tab back and pulls once it is visible again.
+  useLivePull(
+    "ThreadEntry",
     async () => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return true;
       try {
-        if ((await pull()) === false) return false;
+        return (await pull()) !== false;
       } catch {
         return false;
       }
-      await new Promise((resolve) => setTimeout(resolve, THREAD_PULL_GAP_MS));
-      return true;
     },
-    pushHub,
+    { hub: pushHub, scope: subjectKey },
   );
 }
