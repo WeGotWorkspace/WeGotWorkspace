@@ -2,11 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { meetChannelIdForRoom, meetChannelRoomId } from "@/meet-core/src/meet-channel-room";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
-import {
-  useJmapPushConnected,
-  useJmapStateChange,
-  type JmapPushHubLike,
-} from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapPushConnected, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import type { MeetAPIOperations, MeetChannel } from "@/lib/models/meet-types";
 
 const NO_OMIT_CHANNEL_IDS: readonly string[] = [];
@@ -16,7 +13,6 @@ export const MEET_CALL_ACTIVITY_POLL_MS = 5_000;
 
 /** The push type that rings when a call starts or ends in a channel or DM of this user (#2295). */
 export const MEET_CALL_PUSH_TYPE = "MeetCall";
-const MEET_CALL_PUSH_TYPES: readonly string[] = [MEET_CALL_PUSH_TYPE];
 
 /** Room-status targets: the selected channel plus the channel with the live RTC session. */
 export function meetCallActivityTargets(
@@ -178,7 +174,7 @@ export function useMeetChannelCallActivity({
   // Push is the doorbell: a `MeetCall` state change means a call started or ended in one
   // of this user's channels, so the rooms in view are read once.
   const pushConnected = useJmapPushConnected(pushHub);
-  useJmapStateChange(MEET_CALL_PUSH_TYPES, () => pollRef.current(), pushHub);
+  useLivePull("MeetCallActivity", () => pollRef.current(), { hub: pushHub });
 
   // The interval is only the backup while push is down; hidden tabs spread their start.
   const pollTick = useCallback(() => void pollRef.current(), []);
