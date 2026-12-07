@@ -124,9 +124,11 @@ async function buildPrintFrame(
   frame.tabIndex = -1;
   // Not `display:none`, not 0x0 and not off screen: iOS Safari prints a frame at its own
   // size, and the print CSS sizes every ancestor `width: 100%`, so a 0x0 frame prints a
-  // blank page. A page-sized frame in the viewport, invisible, is laid out and unseen.
+  // blank page. A page-wide frame in the viewport, invisible, is laid out and unseen. Keep it shorter
+  // than the printable area (page minus the @page margins, ~912px on Letter): a taller
+  // frame spills onto a second, empty page (tested on iOS: 900px prints one page, 1056px two).
   frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:816px;height:1056px;border:0;opacity:0;pointer-events:none;";
+    "position:fixed;right:0;bottom:0;width:816px;height:900px;border:0;opacity:0;pointer-events:none;";
   activePrintFrame = frame;
   document.body.appendChild(frame);
 

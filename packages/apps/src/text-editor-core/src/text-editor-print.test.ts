@@ -103,6 +103,7 @@ describe("printTextEditorSheet", () => {
 
       const frame = printFrame()!;
       expect(frame).toBeTruthy();
+      expect(frame.style.height).toBe("900px");
       expect(printSpy).toHaveBeenCalledTimes(1);
       const doc = frame.contentDocument!;
       expect(doc.querySelector(".text-editor-sheet__surface--print")?.textContent).toContain(
