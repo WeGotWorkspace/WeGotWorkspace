@@ -26,6 +26,7 @@ use App\Services\Projects\ProjectMarkers;
 use App\Services\Rtc\Signaling\RtcRoomPushState;
 use App\Services\Tasks\TaskListRepository;
 use App\Services\Teams\TeamColleagues;
+use App\Services\Threads\ThreadEntryPushState;
 use App\Support\WgwSettings;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -43,6 +44,8 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * `DocThread` (#2286) composes the Docs thread pools behind the user's file roots
  * ({@see DocThreadPushState}): a share root covers only the threads under it.
+ * `ThreadEntry` (#2581) hashes `max(thread_index.modseq)` per scope the user can read, over every
+ * registered thread subject type ({@see ThreadEntryPushState}); tasks ring for every readable list.
  * `RtcRoom` (#2294) is the doorbell for signaling rooms where the user has a live peer
  * ({@see RtcRoomPushState}); heartbeats (`seen_at`) do not move it.
  *
@@ -71,6 +74,7 @@ final class JmapPushStateResolver
         'TaskList',
         'Notification',
         'DocThread',
+        'ThreadEntry',
         'RtcRoom',
         'Project',
         'MeetCall',
@@ -91,6 +95,7 @@ final class JmapPushStateResolver
         'TaskList' => 'tasks',
         'Notification' => 'inbox',
         'DocThread' => 'docthreads',
+        'ThreadEntry' => 'threads',
         'RtcRoom' => 'rtcrooms',
         'Project' => 'projects',
         'MeetCall' => 'meetcalls',
@@ -135,6 +140,7 @@ final class JmapPushStateResolver
         private readonly TeamColleagues $colleagues,
         private readonly JmapCapabilitySet $capabilities,
         private readonly DocThreadPushState $docThreads,
+        private readonly ThreadEntryPushState $threadEntries,
         private readonly RtcRoomPushState $rtcRooms,
         private readonly MeetCallPushState $meetCalls,
     ) {}
@@ -254,6 +260,7 @@ final class JmapPushStateResolver
             'tasks' => (string) $this->taskLists->changesOf($instances ?? [], null)['newState'],
             'inbox' => (string) $this->inbox->markerFor($username),
             'docthreads' => $this->docThreads->stateFor($this->rootsAndGrantPairs($username)['roots']),
+            'threads' => $this->threadEntries->stateFor($username),
             'rtcrooms' => $this->rtcRooms->stateFor($username),
             'projects' => $this->projectState($username),
             'meetcalls' => $this->meetCalls->stateFor($instances ?? []),

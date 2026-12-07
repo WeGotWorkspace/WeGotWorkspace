@@ -155,6 +155,7 @@ export const liveTierSpecs = [
   "sheets-touch",
   "sync-notice-bar",
   "tasks-assignees",
+  "tasks-comments-push",
   "tasks-create-lost-response",
   "tasks-ics-import",
   "tasks-inbound-sync",
