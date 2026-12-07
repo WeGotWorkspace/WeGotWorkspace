@@ -4,7 +4,7 @@ Derived from [spec.md](./spec.md). Chunk layout for Epic #2630, slices #2631–#
 
 ## Goal
 
-When the relay tree kicks in for a sender, the sender encodes its camera (and later its share) once with WebCodecs. Direct viewers and relays get the encoded bytes over three negotiated data channels per link, and relays copy them on to their children without an encode. Each link paces itself by dropping temporal layers. Viewers decode in a worker, render into a track that replaces the sender's video in the tile, and show each frame in step with the sender's WebRTC audio. Codec per sender: AV1 > VP9 > VP8, from what every receiver decodes power-efficiently and what the sender can encode in time. Everything sits behind an admin switch that only works while "Pass video on in large calls" is on. Details: [spec.md](./spec.md).
+When the relay tree kicks in for a sender, the sender encodes its camera (and later its share) once with WebCodecs. Direct viewers and relays get the encoded bytes over three negotiated data channels per link, and relays copy them on to their children without an encode. Each link paces itself by dropping temporal layers. Viewers decode in a worker, render into a track that replaces the sender's video in the tile, and show each frame in step with the sender's WebRTC audio. Codec per sender: VP9 when every receiver decodes it power-efficiently, the sender is Chromium or WebKit, and it can encode in time; otherwise VP8. AV1 is skipped for now. Everything sits behind an admin switch that only works while "Pass video on in large calls" is on. Details: [spec.md](./spec.md).
 
 ## Budget
 
@@ -70,10 +70,10 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model, fal
 - **Control on the `meet` channel**: rejected. Keyframe requests and clock pings would wait behind chat image chunks.
 - **Running the channels in a worker**: not possible. No browser can transfer an `RTCDataChannel` (phase 1).
 - **H.264 on this path**: rejected. The hardware encoder took 250–530 ms for a keyframe on request, and outside Chrome it has only `L1T2`.
-- **Trusting `mediaCapabilities.encodingInfo().powerEfficient`**: rejected. Firefox claims a power-efficient AV1 encode that is software. The sender measures its own encode time instead.
-- **One fixed order for every speaker (AV1 > VP9 > VP8)**: kept only as the default and the tie-break. Encoder quality depends on the speaker's browser: Chrome AV1 ≈ VP9 at half of VP8's bits, Firefox VP9 levels off at 41.7 dB, Safari AV1 is broken. Each speaker ranks by its own quality test instead (Epic open question 1, pending Wouter).
-- **A fixed per-browser ranking list**: rejected. It goes stale when a browser fixes or breaks an encoder, and it cannot cover phones. A one-time encode → decode test per device and codec gives the same answer, measured.
-- **Dual encode (AV1 + VP8) for mixed rooms**: deferred. A second full encode costs about 100 ms/s on a Mac and is expensive on a phone. The room drops to the best shared codec instead (Epic open question 5).
+- **Trusting `mediaCapabilities.encodingInfo().powerEfficient`**: rejected. Firefox even claims a power-efficient AV1 encode that is software. The sender measures its own encode time instead.
+- **AV1 > VP9 > VP8 (the first decision)**: replaced by Wouter on 2026-12-07 with VP9 + VP8 only. AV1 wins at low rates and for Firefox senders, but it encodes in software everywhere, Safari's AV1 encoder is broken, and Firefox has no AV1 layers. It stays a later step; codec id 2 is reserved.
+- **A per-device encode quality test that ranks codecs**: rejected. It was proposed while AV1 was in the list, to catch Safari's broken AV1 and Firefox's weak VP9. With VP9 and VP8 only, one engine list in the tuning object does the job (Chromium and WebKit send VP9), and the test would cost a CPU burst per device. A later AV1 step may bring it back.
+- **Dual encode (VP9 + VP8) for mixed rooms**: deferred. A second full encode costs about 100 ms/s on a Mac and is expensive on a phone. The sender drops to VP8 instead (Epic open question 5).
 - **Periodic keyframes**: rejected. A 40 KB keyframe goes to every link at once. Keyframes come on request only, coalesced per hop.
 - **One stream, no second rung**: rejected. One stream only thins to a quarter of its frame rate, and a small tile would decode 540p for nothing.
 - **A client-only flag**: rejected, as in #2562. An admin needs to turn it off per instance without a release.
@@ -96,7 +96,6 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model, fal
 
 ## Open decisions
 
-- [ ] `chunk-i-codec`: whether the speaker's own quality test may override the fixed order AV1 > VP9 > VP8 (Epic open question 1). The chunk can build the pick, the floor and the default order first; the ranking step waits for Wouter.
 - [ ] `chunk-f-admin-row`: the switch's label and place in the admin pane. Proposal: a row under "Pass video on in large calls", greyed out while that switch is off. Visible UI waits for Wouter (Epic open question 4). Chunks A to E use the API setting and e2e only, so they do not wait.
 
 Every other choice is made. The values in the tuning object stay open for retuning in chunk L, which is its job.
@@ -228,10 +227,10 @@ Every other choice is made. The values in the tuning object stay open for retuni
 
 - **id:** `chunk-i-codec`
 - **Skill:** workspace
-- **Inputs:** `mediaCapabilities`, encode-cost and per-browser quality tables in the #2567 report
+- **Inputs:** `mediaCapabilities`, encode-cost and per-browser quality tables in the #2567 report; Wouter's decision of 2026-12-07 (VP9 + VP8 only)
 - **Done when:**
-  - `frames-codec-choice.ts` builds `dec` from `decodingInfo`, and picks AV1 > VP9 > VP8 over every receiver of a sender's frames.
-  - The encode quality test (400 and 900 kbps) leaves out a codec below 35 dB, and ranks the rest by their score at the stream's target. The default order breaks ties within 1 dB.
+  - `frames-codec-choice.ts` builds `dec` from `decodingInfo`, and picks VP9 when every receiver of a sender's frames lists it and the sender's engine is on the VP9 list; otherwise VP8.
+  - The pick walks an ordered codec list, so AV1 can be added later as data.
   - It applies the 40%-of-interval encode gate with step-down to 640×360 and then to the RTP tree.
   - It remembers cost per device, and applies the 60 s and 30 s hysteresis.
   - A codec switch happens at a keyframe.
