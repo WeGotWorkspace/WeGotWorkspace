@@ -66,7 +66,7 @@ export function toHtml(grid: string[][], clip: YcsvClip): string {
 }
 
 /** RFC-4180-ish TSV parse: quotes may wrap tabs and newlines (Excel does that). */
-export function parseTsv(text: string): string[][] {
+export function parseTsv(text: string, delimiter = "\t"): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -95,7 +95,7 @@ export function parseTsv(text: string): string[][] {
       i += 1;
       continue;
     }
-    if (ch === "\t") {
+    if (ch === delimiter) {
       row.push(field);
       field = "";
       i += 1;
@@ -199,13 +199,30 @@ export function parseHtmlTable(html: string): Incoming | null {
   return { kind: "table", rows, source };
 }
 
+/**
+ * Plain text from outside: tabs when there are any (Excel, Numbers, Sheets), else CSV
+ * with `,` `;` or `|`. A delimiter only counts when there are at least two lines and
+ * every non-empty line splits into at least two fields (ragged rows are fine), so a
+ * sentence with a comma, or text with one comma-less line, stays in one cell.
+ * `;` wins over `,` (comma-decimal locales).
+ */
+export function parseDelimited(text: string): string[][] {
+  if (text.includes("\t")) return parseTsv(text);
+  for (const delimiter of [";", ",", "|"]) {
+    if (!text.includes(delimiter)) continue;
+    const rows = parseTsv(text, delimiter).filter((r) => r.length !== 1 || r[0] !== "");
+    if (rows.length >= 2 && rows.every((r) => r.length >= 2)) return parseTsv(text, delimiter);
+  }
+  return parseTsv(text);
+}
+
 export function readIncoming(html: string, text: string): Incoming | null {
   if (html) {
     const parsed = parseHtmlTable(html);
     if (parsed) return parsed;
   }
   if (text)
-    return { kind: "text", rows: parseTsv(text).map((row) => row.map((t) => ({ text: t }))) };
+    return { kind: "text", rows: parseDelimited(text).map((row) => row.map((t) => ({ text: t }))) };
   return null;
 }
 
