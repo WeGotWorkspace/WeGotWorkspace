@@ -64,7 +64,7 @@ describe("golden compare: client reader vs server converter", () => {
     });
   }
 
-  it("the cards the server cannot read are read by the client, with the right text", () => {
+  it("the Latin-1 and soft-wrapped quoted-printable cards are read with the right text", () => {
     const cards = cardsOf(fixtureVcf("apple-cases")) as Array<Record<string, unknown>>;
     expect(JSON.stringify(cards[3])).toContain("André");
     expect(JSON.stringify(cards[4])).toContain("second physical line");

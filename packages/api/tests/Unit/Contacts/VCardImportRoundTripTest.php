@@ -125,7 +125,9 @@ final class VCardImportRoundTripTest extends TestCase
         $value = $property->getJsonValue();
         $flat = [];
         array_walk_recursive($value, static function ($v) use (&$flat): void {
-            $flat[] = is_string($v) ? trim($v) : (string) $v;
+            // The raw original may hold Latin-1 quoted-printable bytes; the converter reads them as Windows-1252.
+            $text = is_string($v) && ! mb_check_encoding($v, 'UTF-8') ? mb_convert_encoding($v, 'UTF-8', 'Windows-1252') : $v;
+            $flat[] = is_string($text) ? trim($text) : (string) $text;
         });
         if (array_filter($flat, static fn (string $v): bool => $v !== '') === [] && $params === []) {
             return null; // an empty value carries no data

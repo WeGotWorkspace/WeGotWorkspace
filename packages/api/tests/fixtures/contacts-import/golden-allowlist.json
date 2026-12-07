@@ -1,19 +1,6 @@
 {
   "description": "The ONLY allowed differences between the server converter (PHP) and the client reader (TS) on the golden fixtures, each with a reviewed reason. An entry for a difference that no longer exists fails the build, so this file cannot rot. Read by packages/apps/src/lib/local-import/vcard/vcard-golden.test.ts and by the PHP VCardImportRoundTripTest. Changing it needs a reviewer.",
-  "serverRejects": [
-    {
-      "fixture": "apple-cases",
-      "card": 3,
-      "uid": "a-qp-latin1",
-      "reason": "Latin-1 quoted-printable N/ORG: the server throws 'Malformed UTF-8 characters'. The client honours CHARSET and reads it; the test asserts the decoded text."
-    },
-    {
-      "fixture": "apple-cases",
-      "card": 4,
-      "uid": "a-qp-softwrap",
-      "reason": "Quoted-printable NOTE with a soft line break: the server throws 'Invalid vCard payload'. The client joins the soft break and reads it; the test asserts the joined text."
-    }
-  ],
+  "serverRejects": [],
   "roundTripLoss": [
     {
       "fixture": "generated-corpus",

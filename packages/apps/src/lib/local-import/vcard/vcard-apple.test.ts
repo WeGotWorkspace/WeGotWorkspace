@@ -38,7 +38,7 @@ describe("Apple vCard 3.0", () => {
     expect(first(utf8.notes).note).toBe("café");
     const latin1 = convert("NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Andr=E9");
     expect(first(latin1.notes).note).toBe("André");
-    const soft = convert("NOTE;ENCODING=QUOTED-PRINTABLE:first =", " second");
+    const soft = convert("NOTE;ENCODING=QUOTED-PRINTABLE:first =", "second");
     expect(first(soft.notes).note).toBe("first second");
   });
 

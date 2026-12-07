@@ -35,6 +35,8 @@ Both run in CI (Vitest unit, PHPUnit shards), so a failing difference blocks the
 4. **Report** — `contacts-import/local-import.test.ts`: counts in file / saved / duplicates / failed / empty / kept unconverted, `done` vs `incomplete`, source retention, second import.
 5. **Apple vCard 3.0** — `vcard-apple.test.ts` plus the `apple-cases` fixture (labels, `_$!<Home>!$_`, quoted-printable incl. Latin-1 and soft breaks, CHARSET, folding, escapes, base64 PHOTO, bare TYPE).
 
+The UID of a card without UID follows one rule (`.agents/specs/2388-import-queue/uid-seed.md`, `vcard-uid-seed.ts`, test vector included); the `apple-cases` fixture holds UID-less cards that differ only in PRODID/REV, line endings and folding, so the golden compare proves both sides seed alike.
+
 Fixtures are synthetic only. Real exports are a local check; never commit them.
 
 ## Adding a format (Notes, Tasks, Calendar)

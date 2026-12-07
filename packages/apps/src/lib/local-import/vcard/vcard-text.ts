@@ -156,7 +156,8 @@ function unfold(block: string): string[] {
   for (const line of block.split("\n")) {
     if (softBreak && out.length > 0) {
       // quoted-printable soft line break: the previous line ended with `=`
-      out[out.length - 1] = out[out.length - 1]!.slice(0, -1) + line.replace(/^[ \t]/, "");
+      // The next physical line is raw text: a leading blank is data (the server keeps it too).
+      out[out.length - 1] = out[out.length - 1]!.slice(0, -1) + line;
     } else if ((line[0] === " " || line[0] === "\t") && out.length > 0) {
       out[out.length - 1] += line.slice(1);
     } else {

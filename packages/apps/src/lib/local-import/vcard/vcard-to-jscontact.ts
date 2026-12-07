@@ -4,7 +4,8 @@
  * compare in CI proves they stay identical). Whatever is not converted is kept in
  * `vCardProps` exactly like the server keeps it, so nothing is lost.
  */
-import { sha256Base64Url, sha256Hex } from "./sha256";
+import { sha256Base64Url } from "./sha256";
+import { vcardSeededUid } from "./vcard-uid-seed";
 import {
   applyLocalizations,
   convertAddresses,
@@ -307,7 +308,7 @@ export function vcardToJsContact(vcard: string): JsContactCard {
   const card: JsContactCard = { "@type": "Card", version: "1.0" };
 
   const uidProp = props.find((p) => p.name === "UID");
-  card.uid = uidProp ? phpTrim(valueOf(uidProp)) : "urn:uuid:" + uuidFromHash(sha256Hex(vcard));
+  card.uid = uidProp ? phpTrim(valueOf(uidProp)) : vcardSeededUid(vcard);
 
   const kind = props.find((p) => p.name === "KIND");
   if (kind) card.kind = phpTrim(valueOf(kind)).toLowerCase();
@@ -614,10 +615,6 @@ function redundantAbLabel(label: string, entry: Obj): boolean {
     default:
       return false;
   }
-}
-
-function uuidFromHash(hex: string): string {
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 void ucFirstLower;
