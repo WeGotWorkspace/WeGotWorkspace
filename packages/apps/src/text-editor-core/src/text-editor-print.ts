@@ -52,6 +52,9 @@ export function waitForSheetImages(
 /** How long print waits for the print frame's stylesheets before printing anyway. */
 const PRINT_STYLES_WAIT_MS = 5_000;
 
+/** How long a printed frame stays, if no later print replaces it first. */
+const PRINT_FRAME_LIFETIME_MS = 10 * 60_000;
+
 let activePrintFrame: HTMLIFrameElement | null = null;
 
 function removePrintFrame(frame: HTMLIFrameElement | null) {
@@ -183,11 +186,10 @@ async function buildPrintFrame(
 function printFrame(frame: HTMLIFrameElement) {
   const win = frame.contentWindow;
   if (!win) return removePrintFrame(frame);
-  // The frame stays until the dialog closes; `afterprint` is not fired everywhere
-  // (iOS), so a long timeout is the backstop.
-  const cleanup = () => removePrintFrame(frame);
-  win.addEventListener("afterprint", cleanup, { once: true });
-  window.setTimeout(cleanup, 120_000);
+  // Keep the frame alive after `print()` returns. iOS renders the print preview after
+  // `print()` returns and may fire `afterprint` right away, so removing the frame then
+  // leaves a blank sheet. It goes at the next print or menu open, or after a long wait.
+  window.setTimeout(() => removePrintFrame(frame), PRINT_FRAME_LIFETIME_MS);
   win.focus();
   win.print();
 }

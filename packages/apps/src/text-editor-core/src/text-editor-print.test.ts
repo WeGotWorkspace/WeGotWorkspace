@@ -120,7 +120,11 @@ describe("printTextEditorSheet", () => {
         doc.documentElement.style.getPropertyValue("--text-editor-print-prose-font-size"),
       ).toBe("16px");
 
+      // iOS renders the preview after print() returns and can fire afterprint at once:
+      // the frame must outlive it, and goes at the next print or after a long wait.
       frame.contentWindow!.dispatchEvent(new Event("afterprint"));
+      expect(printFrame()).toBe(frame);
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
       expect(printFrame()).toBeNull();
     } finally {
       delete document.documentElement.dataset.theme;
