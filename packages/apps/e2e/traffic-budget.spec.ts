@@ -1,9 +1,28 @@
 import { randomBytes } from "node:crypto";
-import { test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
 import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
 import { apiToken, openUser, OWNER, sleep } from "./helpers/live-matrix";
+import {
+  cachedAudience,
+  meshOpen,
+  pushConnected,
+  recordPushRequests,
+  spyCount,
+  spyOnMesh,
+  writerCreatesTask,
+} from "./helpers/mesh-spy";
+import {
+  cleanUpCase,
+  createList,
+  createTask,
+  ensureTasksTeam,
+  openTasksTab,
+  shareList,
+  showAllTasks,
+  TEAMMATE,
+} from "./helpers/tasks-matrix";
 import {
   BUDGET,
   endpointGroup,
@@ -438,3 +457,233 @@ test("push request with every type: duration", async () => {
     throw new Error(`push request median ${median} ms is over ${BUDGET.pushRequestMs} ms`);
   }
 });
+
+/**
+ * Change to visible, per tier and per tab state (#2590, Epic #2525).
+ *
+ * One user writes a task into a list shared with a second user; the second
+ * user's open Tasks tab must show it. The time from the write to the row on
+ * screen is measured in six arms, each with the tab state it holds for (the
+ * doorbell's latency is only valid for an active, visible tab; an idle tab
+ * waits one idle interval, a hidden tab one hidden interval):
+ *
+ * - tier 0, mesh up, active tab: a peer's `check-now` wakes the doorbell.
+ * - tier 1, mesh blocked, active tab: the doorbell alone, writer has a browser.
+ * - tier 1, writer without a browser (the API, as MCP does), active tab.
+ * - tier 1, idle tab (no input for 2 minutes), writer without a browser.
+ * - tier 1, hidden tab, writer without a browser.
+ * - tier 2, doorbell blocked, active tab: only the backup poll can find it.
+ *
+ * Bounds are loose on purpose (a busy machine must not fail the run, bug
+ * #2604): the run fails when the *median* is over its bound, or any sample is
+ * over three times the bound. The numbers are always printed and written to
+ * `test-results/traffic/latency-tiers.json`. Eight samples per arm (four for
+ * idle and hidden, which wait long), each at a random phase against the
+ * doorbell's retry. `WGW_LATENCY_SAMPLES` overrides the eight;
+ * `WGW_LATENCY_ENFORCE=0` reports without failing.
+ */
+type LatencyArm = {
+  name: string;
+  tier: 0 | 1 | 2;
+  state: "active" | "idle" | "hidden";
+  mesh: "up" | "blocked";
+  writer: "tab" | "api";
+  /** The observer's doorbell request is blocked, so only the backup poll is left. */
+  doorbell: "open" | "blocked";
+  samples: number;
+  /** Median bound in ms. */
+  medianMs: number;
+};
+
+const LATENCY_SAMPLES = Number(process.env.WGW_LATENCY_SAMPLES ?? "8");
+const LATENCY_ENFORCE = process.env.WGW_LATENCY_ENFORCE !== "0";
+/** The doorbell's own retry per tab state (`event-source-transport.ts`, `shared` profile). */
+const PHASE_MS = { active: 3_000, idle: 6_000, hidden: 30_000 };
+const IDLE_AFTER_MS = 120_000;
+/**
+ * Bounds: mesh up 3 s (spec 2525 section 1.1); blocked is one retry plus two
+ * paced background slots (2 s each) plus paint, so 10 s; idle adds one idle
+ * interval (6 s) over that, hidden one hidden interval (30 s); the backup poll
+ * adds its 10 s interval.
+ */
+const LATENCY_ARMS: LatencyArm[] = [
+  {
+    name: "tier 0, mesh up, active tab",
+    tier: 0,
+    state: "active",
+    mesh: "up",
+    writer: "tab",
+    doorbell: "open",
+    samples: LATENCY_SAMPLES,
+    medianMs: 3_000,
+  },
+  {
+    name: "tier 1, mesh blocked, active tab",
+    tier: 1,
+    state: "active",
+    mesh: "blocked",
+    writer: "tab",
+    doorbell: "open",
+    samples: LATENCY_SAMPLES,
+    medianMs: 10_000,
+  },
+  {
+    name: "tier 1, writer without a browser, active tab",
+    tier: 1,
+    state: "active",
+    mesh: "blocked",
+    writer: "api",
+    doorbell: "open",
+    samples: LATENCY_SAMPLES,
+    medianMs: 10_000,
+  },
+  {
+    name: "tier 1, idle tab",
+    tier: 1,
+    state: "idle",
+    mesh: "blocked",
+    writer: "api",
+    doorbell: "open",
+    samples: Math.min(4, LATENCY_SAMPLES),
+    medianMs: 16_000,
+  },
+  {
+    name: "tier 1, hidden tab",
+    tier: 1,
+    state: "hidden",
+    mesh: "blocked",
+    writer: "api",
+    doorbell: "open",
+    samples: Math.min(4, LATENCY_SAMPLES),
+    medianMs: 40_000,
+  },
+  {
+    name: "tier 2, doorbell blocked, active tab",
+    tier: 2,
+    state: "active",
+    mesh: "blocked",
+    writer: "api",
+    doorbell: "blocked",
+    samples: LATENCY_SAMPLES,
+    medianMs: 20_000,
+  },
+];
+
+const medianOf = (values: number[]) =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+
+for (const arm of LATENCY_ARMS) {
+  test(`change to visible: ${arm.name}`, async ({ browser }) => {
+    test.setTimeout(20 * 60_000);
+    const id = `lat${arm.tier}${arm.state[0]}${Date.now().toString(36)}`;
+    const events: string[] = [];
+    const contexts: BrowserContext[] = [];
+    try {
+      // The presence mesh links two users who share a Team.
+      if (arm.mesh === "up") await ensureTasksTeam();
+      const listId = await createList(`L ${id}`);
+      await shareList(listId, TEAMMATE, "write");
+      const writerContext = await openUser(browser, OWNER);
+      const observerContext = await openUser(browser, TEAMMATE);
+      contexts.push(writerContext, observerContext);
+      await allowHiding(observerContext);
+      if (arm.mesh === "up") for (const context of contexts) await context.addInitScript(spyOnMesh);
+      if (arm.mesh === "blocked") {
+        await observerContext.route("**/api/v1/rooms/p_*/**", (route) => route.abort());
+      }
+      const doorbellStarts = recordPushRequests(observerContext);
+      const connected = pushConnected(observerContext);
+      const writer = await openTasksTab(writerContext, "writer", events, OWNER);
+      const observer = await openTasksTab(observerContext, "observer", events, TEAMMATE);
+      await showAllTasks(observer);
+      await connected;
+      if (arm.doorbell === "blocked") {
+        await observerContext.route("**/jmap/events/**", (route) => route.abort());
+        // Two failed rounds turn the doorbell unhealthy; the backup poll starts then.
+        await sleep(20_000);
+      }
+      if (arm.mesh === "up") {
+        // The writer knows who shares the list once its first download is cached; both browsers need a channel.
+        await expect
+          .poll(() => cachedAudience(writer, listId), { timeout: 30_000 })
+          .toContain(TEAMMATE);
+        await expect.poll(() => meshOpen(writer), { timeout: 60_000 }).toBeGreaterThan(0);
+        await expect.poll(() => meshOpen(observer), { timeout: 60_000 }).toBeGreaterThan(0);
+      }
+      if (arm.state === "idle") await sleep(IDLE_AFTER_MS + 10_000);
+      if (arm.state === "hidden") {
+        await setHidden(observer, true);
+        await sleep(5_000);
+      }
+
+      const sampleFrom = doorbellStarts.length;
+      const ms: number[] = [];
+      for (let round = 0; round < arm.samples; round += 1) {
+        // A random phase against the doorbell's retry, and past the writer's throttle.
+        await sleep(2_500 + Math.round(Math.random() * PHASE_MS[arm.state]));
+        // Input keeps an active tab active; an idle or hidden tab gets none.
+        if (arm.state === "active") await observer.keyboard.press("Shift");
+        const title = `task ${round} ${id}`;
+        const start = Date.now();
+        if (arm.writer === "tab") await writerCreatesTask(writer, listId, title);
+        else await createTask(listId, title);
+        const shown = await observer
+          .locator(".list-item__title", { hasText: title })
+          .waitFor({ state: "visible", timeout: arm.medianMs * 3 + 10_000 })
+          .then(
+            () => true,
+            () => false,
+          );
+        ms.push(shown ? Date.now() - start : Number.POSITIVE_INFINITY);
+      }
+
+      // Tier 0 only counts when the wake really came over the mesh.
+      if (arm.mesh === "up") {
+        expect(await spyCount(observer, "checkNow"), "check-now messages received").toBeGreaterThan(
+          0,
+        );
+      }
+      // Proof of the tab state: the doorbell's own pace in this window (6 s idle, 30 s hidden).
+      const starts = doorbellStarts.slice(sampleFrom);
+      const gaps = starts.slice(1).map((at, i) => at - starts[i]!);
+      const pace = gaps.length > 0 ? medianOf(gaps) : null;
+      if (arm.doorbell === "open" && pace !== null) {
+        if (arm.state === "idle")
+          expect(pace, "doorbell pace of an idle tab").toBeGreaterThan(4_500);
+        if (arm.state === "hidden")
+          expect(pace, "doorbell pace of a hidden tab").toBeGreaterThan(20_000);
+      }
+      const median = medianOf(ms);
+      const worst = Math.max(...ms);
+      const summary = `${arm.name} [tier ${arm.tier}, ${arm.state}]: median ${median} ms, max ${worst} ms, doorbell pace ${pace ?? "n/a"} ms, samples ${ms.join("/")}`;
+      test.info().annotations.push({ type: "latency", description: summary });
+      console.log(`[latency] ${summary}`);
+      writeReport(`latency-${arm.tier}-${arm.state}-${arm.writer}-${arm.doorbell}`, {
+        scenario: arm.name,
+        tier: arm.tier,
+        tabState: arm.state,
+        mesh: arm.mesh,
+        writer: arm.writer,
+        doorbell: arm.doorbell,
+        doorbellPaceMs: pace,
+        samplesMs: ms,
+        medianMs: median,
+        maxMs: worst,
+        medianBoundMs: arm.medianMs,
+        endedAt: Date.now(),
+      });
+      if (LATENCY_ENFORCE) {
+        if (median > arm.medianMs) {
+          throw new Error(`${arm.name}: median ${median} ms is over ${arm.medianMs} ms`);
+        }
+        if (worst > arm.medianMs * 3) {
+          throw new Error(`${arm.name}: slowest sample ${worst} ms is over ${arm.medianMs * 3} ms`);
+        }
+      }
+      expect(events.filter((line) => line.includes("page error"))).toEqual([]);
+    } finally {
+      for (const context of contexts) await context.close().catch(() => undefined);
+      await cleanUpCase(id).catch(() => undefined);
+    }
+  });
+}

@@ -111,6 +111,12 @@ jobs:
         working-directory: packages/apps
         run: pnpm exec playwright test --config playwright.live.config.mjs --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
+      # Change-to-visible latency per tier and tab state (#2590); loose bounds, one shard only.
+      - name: Run change-to-visible latency scenarios
+        if: matrix.suite == 'live' && matrix.shard == 1
+        working-directory: packages/apps
+        run: pnpm exec playwright test --config playwright.traffic.config.mjs -g "change to visible"
+
       - name: Run real-time chaos specs
         if: matrix.suite == 'chaos'
         working-directory: packages/apps

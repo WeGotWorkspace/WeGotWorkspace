@@ -2,6 +2,7 @@ import { JmapMethodError } from "../core/errors.js";
 import type { JmapClient } from "../core/JmapClient.js";
 import type { JmapId } from "../core/types.js";
 import type { InboundSyncShare } from "./inbound-sync-share.js";
+import { recordBackupPollRunning, recordTierEvent } from "../push/tier-counters.js";
 import { syncIfStale } from "./sync-if-stale.js";
 
 /**
@@ -82,11 +83,13 @@ export abstract class JmapInboundAdapter {
 
   startPolling(intervalMs: number): void {
     this.stopPolling();
+    recordBackupPollRunning(1);
     this.#pollTimer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       if (!this.#owner) return;
       if (this.#pollInFlight) return;
       this.#pollInFlight = true;
+      recordTierEvent("backupPollTick");
       void this.sync().finally(() => {
         this.#pollInFlight = false;
       });
@@ -94,8 +97,10 @@ export abstract class JmapInboundAdapter {
   }
 
   stopPolling(): void {
-    if (this.#pollTimer !== undefined) clearInterval(this.#pollTimer);
+    if (this.#pollTimer === undefined) return;
+    clearInterval(this.#pollTimer);
     this.#pollTimer = undefined;
+    recordBackupPollRunning(-1);
   }
 
   /**

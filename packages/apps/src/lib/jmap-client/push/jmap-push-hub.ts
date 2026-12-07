@@ -8,6 +8,7 @@ import {
   type PushedState,
   type StateChangeListener,
 } from "./state-change-subscription";
+import { recordTierEvent } from "./tier-counters";
 import { heldLockSuffixes, holdWebLock, runWhileLeader, type WebLocks } from "./web-locks-leader";
 
 export const PUSH_LOCK_PREFIX = "wgw-jmap-push/";
@@ -362,6 +363,7 @@ export class JmapPushHub {
   #onMessage(message: PushMessage): void {
     switch (message.kind) {
       case "state":
+        recordTierEvent("streamDelivery");
         this.#confirmations.noteLatest(message.hashes);
         this.#offer(message.changed, message.hashes);
         break;
@@ -464,6 +466,7 @@ export class JmapPushHub {
   #setConnected(connected: boolean): void {
     if (this.#connected === connected) return;
     this.#connected = connected;
+    recordTierEvent(connected ? "streamUp" : "streamDown");
     for (const listener of this.#statusListeners) listener(connected);
   }
 }

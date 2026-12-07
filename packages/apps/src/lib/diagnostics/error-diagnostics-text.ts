@@ -1,3 +1,4 @@
+import { formatTierHealthLines, type TierHealth } from "@/lib/live/tier-health";
 import type {
   ErrorDiagnosticEntry,
   ErrorDiagnosticSource,
@@ -46,6 +47,7 @@ function entryBlock(
 export function formatErrorDiagnosticsText(
   entries: readonly ErrorDiagnosticEntry[],
   header: ErrorDiagnosticsTextHeader,
+  tierHealth: TierHealth | null = null,
 ): string {
   const lines = [
     "WeGotWorkspace diagnostics",
@@ -55,6 +57,7 @@ export function formatErrorDiagnosticsText(
     entries.length > 0
       ? `Errors: ${entries.length}, newest first`
       : "Errors: none recorded on this device",
+    ...(tierHealth ? formatTierHealthLines(tierHealth) : []),
     "",
   ];
   entries.forEach((entry, index) => {

@@ -273,6 +273,50 @@ node e2e/traffic-crosscheck.mjs test-results/traffic/suite-cold-start.json api-s
 
 It prints the browser's per-minute counts next to the server's. They agree within a few requests (the log has whole seconds). Use a log of an API that nothing else talks to during the run: in one session a second client on the default port added 15 to 28 requests to a minute that the browser never sent. A browser count above the server's means requests that never arrived (blocked or cached); a count below means requests the meter missed. 5. To compare a build with and without the service-worker governor (#2291), run the same scenarios against each build's app on the same API and book, one after the other.
 
+### Measuring change-to-visible latency per tier
+
+`traffic-budget.spec.ts` also holds six scenarios named `change to visible: ...` (#2590, Epic #2525). One user writes a task into a list shared with a second user; the second user's open Tasks tab must show the row. The scenario measures the time from the write to the row on screen, once per tier and per tab state, because the doorbell's latency only holds for an active, visible tab:
+
+| Arm                                         | Tier | Tab state                     | Median bound | Slowest sample bound |
+| ------------------------------------------- | ---- | ----------------------------- | ------------ | -------------------- |
+| Mesh up, writer has a browser               | 0    | active, visible               | 3 s          | 9 s                  |
+| Mesh blocked, writer has a browser          | 1    | active, visible               | 10 s         | 30 s                 |
+| Writer without a browser (API, as MCP does) | 1    | active, visible               | 10 s         | 30 s                 |
+| Writer without a browser                    | 1    | idle (no input for 2 minutes) | 16 s         | 48 s                 |
+| Writer without a browser                    | 1    | hidden                        | 40 s         | 120 s                |
+| Doorbell request blocked, so only the poll  | 2    | active, visible               | 20 s         | 60 s                 |
+
+The bounds are one retry of the state plus two paced background slots (2 s each on `shared`) plus the pull and paint; idle adds one idle interval (6 s), hidden one hidden interval (30 s), and the backup poll its own 10 s interval. They are loose on purpose, so a busy machine does not fail the run (bug #2604): a scenario fails when its **median** is over the median bound or one sample is over three times it. Each arm takes eight samples (four for idle and hidden, which wait long) at a random phase against the doorbell's retry. The tier 0 arm also fails if no `check-now` reached the observer, so a mesh that never linked cannot pass as tier 0. The scenario does not measure the governor class or queue delay of a wake reconnect (spec 2525 section 1.7); that stays with the traffic scenarios above.
+
+Run them against your own stack as in "Measuring the browser budget" (the idle arm alone waits two minutes):
+
+```bash
+pnpm exec playwright test --config playwright.traffic.config.mjs -g "change to visible"
+```
+
+`WGW_LATENCY_SAMPLES` replaces the eight samples; `WGW_LATENCY_ENFORCE=0` prints and reports without failing. Each arm prints a `[latency]` line and writes `test-results/traffic/latency-<tier>-<tab state>-<writer>-<doorbell>.json` with every sample. The nightly live job runs the scenarios once a night (shard 1 of the live suite), so a tier that got slower shows up as a red nightly, not as user reports.
+
+### Tier health in Copy diagnostics
+
+Settings → Diagnostics → Copy diagnostics (#2204) adds a "Live updates" block to the text, also when no error was recorded. It is the tab's own view and stays on the device (counters live in memory; a reload starts them at zero):
+
+```text
+Live updates: tab visible, holds the push stream
+Tier 0 RTC wake (presence mesh): healthy, linked to a peer of another user
+  check-now wakes: 4 in the last 10 min, 9 since load, last 12 s ago
+Tier 1 Doorbell (push stream): healthy, answering
+  state changes: ...
+Tier 2 Backup poll: healthy, standing by (the doorbell works)
+```
+
+| Tier | Healthy when                                                       | Counters                                                      |
+| ---- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| 0    | this browser's mesh has an open channel to a peer of another user  | `check-now` wakes (counted in the tab that holds the stream)  |
+| 1    | the doorbell answered in the last two rounds (`hub.connected`)     | state changes received, times it turned healthy and unhealthy |
+| 2    | the doorbell works (poll stands by), or it is down and a poll runs | poll rounds                                                   |
+
+An unhealthy tier 0 only costs latency (the mesh is optional). An unhealthy tier 1 with a healthy tier 2 means the polls cover for it, at the slower cadence of section "Measured". An unhealthy tier 2 means the doorbell is down and nothing polls: changes show up only after a reload. The code is `src/lib/live/tier-health.ts` (the object and the text) and `src/lib/jmap-client/push/tier-counters.ts` (the counters, fed by the push hub, the mesh transport and the backup poll).
+
 ### Settings per install channel
 
 | Setting                                                                                                   | ZIP / SFTP (`packages/api/.env`)                                                                                | Docker and Kubernetes (`api.env`, `WGW_INSTALL_CHANNEL=docker`)                            |
