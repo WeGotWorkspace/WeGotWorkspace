@@ -1,4 +1,4 @@
-Source: #2630 (body-hash: dd0546da)
+Source: #2630 (body-hash: c68036c7)
 Goal: WeGotWorkspace/Product#77
 
 # Meet video passed on as encoded frames over the data channel
@@ -223,17 +223,22 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
 
 ## Codec choice
 
-**Order: AV1 > VP9 > VP8** (decided by Wouter).
+**Default order: AV1 > VP9 > VP8** (decided by Wouter). Encoder quality turned out to depend on the speaker's browser, so the proposal (Epic open question 1) is that each speaker ranks by a quality test of its own encoder. The default order is the tie-break, and it is used before the test has run.
 
 - **What viewers decode.** Each client lists in `frames-cap.dec` the codecs for which `mediaCapabilities.decodingInfo` (540p, 30 fps) says `powerEfficient`. VP8 is always listed: everyone can decode it.
-- **The pick.** The sender picks the first codec in the order that:
+- **The pick.** The sender considers the codecs that:
   - every receiver of its frames lists (direct viewers and relays, and each relay's children);
   - its encoder supports with `L1T3`;
-  - passes the encode self-check;
-  - passes the encode-cost gate.
+  - pass the encode quality test;
+  - pass the encode-cost gate.
+
+  Among those, it picks the one with the highest score in its own quality test at the rate nearest the stream's target. Within 1 dB, the default order breaks the tie.
 
   Relays copy bytes, so the whole subtree must decode the same codec.
-- **Encode self-check.** A supported encoder is not always a correct one: Safari 26.6's AV1 encoder gives about 27–30 dB at every bitrate, in Safari's and Chrome's decoder alike (it tags full-range input as limited-range BT.709), while its AV1 decoder is fine. So once per device, browser version and codec, the sender encodes a short synthetic clip at 960×540, decodes it with its own `VideoDecoder`, and measures PSNR. A codec below 35 dB is left out of what this device sends, but stays in its `dec` list. The result is remembered like the encode cost. No browser-name rule: a fixed encoder passes by itself.
+- **Encode quality test.** A supported encoder is not always a good one, and the ranking differs per browser. So once per device, browser version and codec, the sender encodes a short synthetic clip at 960×540 at 400 and 900 kbps, decodes it with its own `VideoDecoder`, and records PSNR. It runs in the codec worker, outside a call or while the encoder warms, and is remembered like the encode cost.
+  - **Floor.** A codec below 35 dB at 900 kbps is never sent from this device, but stays in its `dec` list. That drops Safari 26.6's AV1 encoder: about 27–30 dB at every bitrate in Safari's and Chrome's decoders alike (it tags full-range input as limited-range BT.709). Its AV1 decoder is fine.
+  - **Rank.** Codecs above the floor are ranked by their score at the test rate nearest the stream's target: 900 kbps for the main rung, 400 kbps for the small one. Firefox 161 VP9 levels off near 41.7 dB, under VP8's 44.8 dB at 900 kbps, so a Firefox speaker sends AV1 or VP8.
+  - **No browser-name list.** The test covers phones too, and a fixed encoder ranks itself back in.
 - **Encode-cost gate.** AV1 and VP9 encoding is software even on an M5, so `powerEfficient` encode answers are not trusted; Firefox even claims a power-efficient AV1 encode that is software. The sender measures its own encode time.
   - When the p90 per frame stays above 40% of the frame interval for 3 s, it steps down: AV1 → VP9 → VP8, then the main rung to 640×360.
   - When even that is too slow, the sender leaves the frames path and uses the RTP relay tree.
@@ -243,9 +248,17 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
 
 Measured cost per encoder in the spike (Chromium, 960×540, 30 fps): camera only 28, VP8 98, VP9 116, AV1 144 ms/s.
 
-Quality on real camera content (Chrome, M5 Pro, 2026-12-07), bitrate for about 45 dB PSNR: VP8 ~920, H.264 ~770, VP9 ~515, AV1 ~460 kbps. AV1 leads at low rates (42.6 dB at 231 kbps); its real-time rate control tops out near 880 kbps (47.0 dB), where VP9 keeps going. An earlier synthetic test, where VP9 did worse than VP8, does not hold on camera content. In Safari 26.6, VP9 beats VP8 at low rates (40.4 against 38.0 dB at about 230 kbps), and AV1 encode is broken (see the self-check).
+Quality on real camera content, bitrate for about 45 dB PSNR (spike #2567, M5 Pro Mac, 2026-12-07):
 
-What browsers announce (`mediaCapabilities`, `webrtc`): Chrome lists AV1, VP9 and H.264 decode as power-efficient, not VP8. Safari on a Mac lists VP9, not AV1. A room with a Safari Mac viewer therefore lands on VP9, and a Safari speaker sends VP9 or VP8 because of the self-check.
+| Speaker browser | Ranking | AV1 | VP9 | VP8 | H.264 |
+|---|---|---|---|---|---|
+| Chrome | AV1 ≈ VP9 > H.264 > VP8 | ~460 | ~515 | ~920 | ~770 |
+| Safari 26.6 | VP9 ≥ VP8; never AV1 | broken (30 dB) | ~1700, better than VP8 below ~800 kbps | ~1010 | tops out at 42 dB |
+| Firefox 161 | AV1 > VP8; avoid VP9 | ~445 | levels off at 41.7 dB | ~930 | ~945 |
+
+An earlier synthetic test, where Chrome VP9 did worse than VP8, does not hold on camera content.
+
+What browsers announce (`mediaCapabilities`, `webrtc`): Chrome lists AV1, VP9 and H.264 decode as power-efficient, not VP8. Safari on a Mac lists VP9, not AV1. A room with a Safari Mac viewer therefore lands on VP9, and a Safari speaker sends VP9 or VP8 because of the quality test.
 
 ## Small rung
 
