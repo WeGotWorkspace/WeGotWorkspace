@@ -3,6 +3,7 @@ import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import {
   encodeFramePieces,
+  FRAMES_MAX_SENDABLE_BYTES,
   FRAMES_PIECE_PAYLOAD,
   type FramesFrameMeta,
 } from "@/lib/rtc/frames/frames-wire";
@@ -158,5 +159,43 @@ describe("FramesReassembler", () => {
     reassembler.push(frame({}, FRAMES_PIECE_PAYLOAD + 1)[0], 0);
     reassembler.announce(1);
     expect(reassembler.pendingCount(1)).toBe(0);
+    expect(reassembler.pendingBytes).toBe(0);
+  });
+
+  it("frees an idle stream's buffers when the owner's timer calls expire", () => {
+    const { reassembler } = setup();
+    reassembler.push(frame({}, FRAMES_PIECE_PAYLOAD + 1)[0], 0);
+    expect(reassembler.pendingBytes).toBe(FRAMES_PIECE_PAYLOAD + 1);
+    reassembler.expire(FRAMES_TUNING.incompleteTtlMs - 1);
+    expect(reassembler.pendingCount()).toBe(1);
+    reassembler.expire(FRAMES_TUNING.incompleteTtlMs);
+    expect(reassembler.pendingCount()).toBe(0);
+    expect(reassembler.pendingBytes).toBe(0);
+  });
+
+  it("holds at most 4 MB of incomplete frames on one link, over all streams", () => {
+    const { reassembler, allocate } = setup();
+    const big = FRAMES_MAX_SENDABLE_BYTES;
+    const streams = 6;
+    for (let stream = 2; stream < 2 + streams; stream += 1) reassembler.announce(stream);
+    for (let stream = 2; stream < 2 + streams; stream += 1) {
+      reassembler.push(frame({ stream, seq: 1 }, big)[0], stream);
+    }
+    expect(allocate).toHaveBeenCalledTimes(streams);
+    expect(reassembler.pendingBytes).toBeLessThanOrEqual(FRAMES_TUNING.maxIncompleteBytesPerLink);
+    const fit = Math.floor(FRAMES_TUNING.maxIncompleteBytesPerLink / big);
+    expect(reassembler.pendingCount()).toBe(fit);
+    expect(reassembler.drops.evicted).toBe(streams - fit);
+    // The oldest went first.
+    expect(reassembler.pendingCount(2)).toBe(0);
+    expect(reassembler.pendingCount(7)).toBe(1);
+  });
+
+  it("gives the bytes of a completed frame back", () => {
+    const { reassembler } = setup();
+    const pieces = frame({}, FRAMES_PIECE_PAYLOAD + 1);
+    reassembler.push(pieces[0], 0);
+    expect(reassembler.push(pieces[1], 1)?.seq).toBe(10);
+    expect(reassembler.pendingBytes).toBe(0);
   });
 });

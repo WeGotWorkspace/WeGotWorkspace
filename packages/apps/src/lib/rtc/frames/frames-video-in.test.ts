@@ -1,0 +1,278 @@
+import { describe, expect, it } from "vitest";
+import { parseFramesControl } from "@/lib/rtc/frames/frames-control";
+import { FramesDecodeClient, type FramesWorkerPort } from "@/lib/rtc/frames/frames-decode-client";
+import {
+  FramesDecodeWorkerCore,
+  type FramesDecodeFromWorker,
+  type FramesDecodeToWorker,
+} from "@/lib/rtc/frames/frames-decode-worker-core";
+import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
+import { FramesGeneratorWriter, type FramesRenderer } from "@/lib/rtc/frames/frames-render";
+import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
+import {
+  encodeFramePieces,
+  FRAMES_NO_REF,
+  type FramesFrameMeta,
+  type FramesLayer,
+} from "@/lib/rtc/frames/frames-wire";
+import {
+  FakeFrameLedger,
+  fakeDecoderDeps,
+  fakeGenerator,
+} from "@/lib/rtc/frames/test-utils/frames-fakes";
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A worker port that runs the core in this thread, as structured clone would. */
+function inMemoryWorker(ledger: FakeFrameLedger, options: { workerGenerator?: boolean } = {}) {
+  const generators: ReturnType<typeof fakeGenerator>[] = [];
+  const transfers: Transferable[][] = [];
+  const toPage: FramesDecodeFromWorker[] = [];
+  const { deps, decoders } = fakeDecoderDeps(ledger);
+  const port: FramesWorkerPort = {
+    onmessage: null,
+    postMessage: (message: FramesDecodeToWorker, transfer: Transferable[]) => {
+      transfers.push(transfer);
+      core.handle(message);
+    },
+    terminate: () => {},
+  };
+  const core = new FramesDecodeWorkerCore({
+    decoder: deps,
+    createGenerator: options.workerGenerator
+      ? () => {
+          const generator = fakeGenerator();
+          generators.push(generator);
+          return generator;
+        }
+      : null,
+    post: (message) => {
+      toPage.push(message);
+      port.onmessage?.({ data: message } as MessageEvent<FramesDecodeFromWorker>);
+    },
+  });
+  return { port, core, decoders, generators, transfers, toPage };
+}
+
+function pageRenderer(ledger: FakeFrameLedger) {
+  const generator = fakeGenerator();
+  const writer = new FramesGeneratorWriter(generator.writable);
+  const renderer: FramesRenderer = {
+    path: "generator-main",
+    track: generator.track,
+    stats: writer.stats,
+    write: (frame) => writer.write(frame),
+    close: () => writer.close(),
+  };
+  return { renderer, generator, ledger };
+}
+
+/** `L1T3` meta from the last keyframe at `keyAt`. */
+function meta(seq: number, keyAt: number): FramesFrameMeta {
+  const at = seq - keyAt;
+  const phase = at % 4;
+  const layer: FramesLayer = phase === 0 ? 0 : phase === 2 ? 1 : 2;
+  const key = at === 0;
+  return {
+    key,
+    configChange: false,
+    layer: key ? 0 : layer,
+    codec: 0,
+    stream: 4,
+    rung: 0,
+    seq,
+    ref: key ? FRAMES_NO_REF : layer === 0 ? seq - 4 : layer === 1 ? seq - 2 : seq - 1,
+    capture: 1_700_000_000_000 + seq * 33,
+  };
+}
+
+const INFO = { sender: "alice", codec: 0 as const, w: 960, h: 540 };
+
+describe("FramesDecodeClient and FramesDecodeWorkerCore", () => {
+  it("answers the probe with whether the worker has VideoTrackGenerator", async () => {
+    const ledger = new FakeFrameLedger();
+    expect(await new FramesDecodeClient(inMemoryWorker(ledger).port).probe()).toBe(false);
+    const withVtg = inMemoryWorker(ledger, { workerGenerator: true });
+    expect(await new FramesDecodeClient(withVtg.port).probe()).toBe(true);
+  });
+
+  it("copies frame bytes into a buffer of their own before transferring them", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const client = new FramesDecodeClient(worker.port);
+    const id = client.open("page", { onFrame: (frame) => frame.close(), onError: () => {} });
+    const piece = new ArrayBuffer(40);
+    const data = new Uint8Array(piece, 32);
+    client.decode(id, {
+      key: true,
+      configChange: false,
+      codec: 0,
+      seq: 0,
+      capture: 1,
+      data,
+      width: 960,
+      height: 540,
+    });
+    const sent = worker.transfers.at(-1)?.[0];
+    expect(sent).toBeInstanceOf(ArrayBuffer);
+    expect(sent).not.toBe(piece);
+    expect((sent as ArrayBuffer).byteLength).toBe(8);
+  });
+
+  it("closes frames and stops tracks that arrive for a closed slot", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const client = new FramesDecodeClient(worker.port);
+    let stopped = false;
+    const frame = ledger.frame();
+    worker.port.onmessage?.({ data: { t: "frame", id: 9, frame } } as MessageEvent);
+    worker.port.onmessage?.({
+      data: {
+        t: "track",
+        id: 9,
+        track: {
+          stop: () => {
+            stopped = true;
+          },
+        },
+      },
+    } as MessageEvent);
+    expect(ledger.open).toBe(0);
+    expect(stopped).toBe(true);
+    client.terminate();
+  });
+
+  it("reports a render error when the worker has no VideoTrackGenerator", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: false });
+    const errors: string[] = [];
+    new FramesDecodeClient(worker.port).open("generator", { onError: (why) => errors.push(why) });
+    expect(errors).toEqual(["render"]);
+  });
+
+  it("reports a render error when VideoTrackGenerator throws", () => {
+    const ledger = new FakeFrameLedger();
+    const errors: string[] = [];
+    const port: FramesWorkerPort = {
+      onmessage: null,
+      postMessage: (message) => core.handle(message),
+      terminate: () => {},
+    };
+    const core = new FramesDecodeWorkerCore({
+      decoder: fakeDecoderDeps(ledger).deps,
+      createGenerator: () => {
+        throw new Error("not here");
+      },
+      post: (message) => port.onmessage?.({ data: message } as MessageEvent),
+    });
+    new FramesDecodeClient(port).open("generator", { onError: (why) => errors.push(why) });
+    expect(errors).toEqual(["render"]);
+    expect(core.openStreams).toBe(0);
+  });
+});
+
+describe("FramesVideoIn", () => {
+  it("decodes on the worker generator path and hands its track to the page", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    const sent: string[] = [];
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 4,
+      sendControl: (text) => sent.push(text),
+      now: () => 0,
+    });
+    expect(videoIn.renderer).toBeNull();
+    expect(await videoIn.track).toBe(worker.generators[0].track);
+    videoIn.announce(INFO);
+    expect(parseFramesControl(sent[0])).toEqual({ t: "key", idx: 4 });
+    for (let seq = 0; seq < 8; seq += 1) {
+      const frame = meta(seq, 0);
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) });
+      await settle();
+    }
+    expect(worker.generators[0].taken).toHaveLength(8);
+    videoIn.close();
+    expect(worker.core.openStreams).toBe(0);
+    expect(ledger.open).toBe(0);
+  });
+
+  it("resets the receiver and asks for a keyframe when the worker reports a decoder error", () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const sent: string[] = [];
+    let now = 0;
+    const { renderer } = pageRenderer(ledger);
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 2,
+      sendControl: (text) => sent.push(text),
+      now: () => now,
+      createRenderer: () => renderer,
+    });
+    videoIn.announce(INFO);
+    videoIn.push({ ...meta(0, 0), data: new Uint8Array(4) });
+    now = 1000;
+    worker.decoders[0].fail();
+    expect(videoIn.receiver.needsKey).toBe(true);
+    expect(sent.map((text) => parseFramesControl(text))).toEqual([
+      { t: "key", idx: 2 },
+      { t: "key", idx: 2 },
+    ]);
+  });
+
+  it("closes every VideoFrame exactly once over 1,000 frames with losses", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    const { renderer, generator } = pageRenderer(ledger);
+    let now = 0;
+    // The fake sender answers a key ask with the next frame, as the encoder does.
+    let keyWanted = false;
+    let keyAt = 0;
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-main",
+      idx: 4,
+      sendControl: () => {
+        keyWanted = true;
+      },
+      now: () => now,
+      createRenderer: () => renderer,
+    });
+    const reassembler = new FramesReassembler();
+    reassembler.announce(4);
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 1000; seq += 1) {
+      now = seq * 33;
+      if (keyWanted && seq > 0) {
+        keyAt = seq;
+        keyWanted = false;
+      }
+      const frame = meta(seq, keyAt);
+      // Lose some deltas of every layer, and one whole T0 run.
+      const lost = !frame.key && (seq % 13 === 5 || seq % 29 === 11 || seq === 404);
+      const size = frame.key ? 40_000 : 3_000;
+      for (const piece of encodeFramePieces(frame, new Uint8Array(size))) {
+        if (lost) continue;
+        const done = reassembler.push(piece, now);
+        if (done) videoIn.push(done);
+      }
+      videoIn.tick();
+      await settle();
+    }
+    videoIn.close();
+    await settle();
+
+    const stats = videoIn.receiver.stats;
+    expect(stats.decoded).toBeGreaterThan(600);
+    expect(stats.keys).toBeGreaterThan(1);
+    expect(stats.skipped.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(0);
+    expect(ledger.created).toBe(stats.decoded);
+    expect(ledger.open).toBe(0);
+    expect(ledger.doubleClosed).toBe(0);
+    expect(generator.taken.length + renderer.stats.dropped).toBe(ledger.created);
+  });
+});
