@@ -164,7 +164,7 @@ export function adminSettingsFormToMap(
   const values: Record<string, string | number | boolean> = {
     rtc_stun_url: state.stunUrls,
     rtc_turn_url: state.turnUrls,
-    // "" is no choice: the relay tree switch decides 8 or 12.
+    // "8", "12", or "" for no choice: then a call gets the most the relay tree switch allows.
     meet_max_peers: state.maxPeers,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,

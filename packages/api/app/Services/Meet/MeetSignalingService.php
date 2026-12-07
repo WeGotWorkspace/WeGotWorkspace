@@ -14,7 +14,6 @@ use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 
 final class MeetSignalingService
 {
@@ -36,6 +35,8 @@ final class MeetSignalingService
 
     private readonly HttpSignalingStore $store;
 
+    private readonly MeetRecentLeaves $recentLeaves;
+
     public function __construct(
         private MeetActorResolver $actors,
         private RtcSettingsService $rtcSettingsService,
@@ -44,6 +45,7 @@ final class MeetSignalingService
         private RtcRelayService $relays,
     ) {
         $this->store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $this->recentLeaves = new MeetRecentLeaves($this->store->policy()->peerTimeoutSeconds);
     }
 
     /**
@@ -203,13 +205,17 @@ final class MeetSignalingService
                 $this->reservations->markActivated($room, $username);
             }
 
-            // Only a join that grows the room is turned away. The cap can drop under
-            // a running call (the relay tree switch, an admin's lower value); someone
-            // already in it who reloads stays: either their row is replaced, or the
-            // leave beacon removed it a moment ago and their browser id is remembered.
+            // The cap can drop under a running call (the relay tree switch, a lower
+            // admin choice). Someone already in it stays: a rejoin that replaced its
+            // own row does not grow the room, and a reload whose leave beacon already
+            // removed the row is recognised by its browser and owner (#2627).
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
             $peers = $this->store->countPeers($room);
-            if ($peers > $maxPeers && $peers > $peersBefore && ! $this->recentlyLeft($room, $browserId)) {
+            if (
+                $peers > $maxPeers
+                && $peers > $peersBefore
+                && ! $this->recentLeaves->takeReturning($room, $browserId, $ownerMarker)
+            ) {
                 $this->store->deletePeer($room, $peerId);
                 $this->fail('room_full', 409);
             }
@@ -295,25 +301,12 @@ final class MeetSignalingService
                 return ['ok' => true];
             }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
-            $browserId = $this->store->browserIdOfPeer($room, $peerId);
+            $browserId = $this->store->browserIdOfPeer($room, $peerId) ?? '';
             $this->store->leave($room, $peerId);
-            if ($browserId !== null) {
-                Cache::put($this->recentLeaveKey($room, $browserId), 1, RtcSignalingPolicy::meet()->peerTimeoutSeconds);
-            }
+            $this->recentLeaves->remember($room, $browserId, $ownerMarker);
 
             return ['ok' => true];
         });
-    }
-
-    /** A reload sends the leave beacon, then joins again with a new peer id and the same browser id. */
-    private function recentlyLeft(string $room, ?string $browserId): bool
-    {
-        return $browserId !== null && Cache::has($this->recentLeaveKey($room, $browserId));
-    }
-
-    private function recentLeaveKey(string $room, string $browserId): string
-    {
-        return 'meet:left:'.sha1($room).':'.$browserId;
     }
 
     /**
