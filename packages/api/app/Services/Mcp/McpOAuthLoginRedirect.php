@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Mcp;
 
+use App\Services\Federation\Provider\AuthorizeFlow;
 use Illuminate\Http\Request;
 
 /**
@@ -77,7 +78,8 @@ final class McpOAuthLoginRedirect
     private static function authorizeRelative(string $relative): string
     {
         $path = parse_url($relative, PHP_URL_PATH);
-        if ($path !== self::AUTHORIZE_PATH) {
+        // The workspace sign-in authorize step (Epic #2569) shares this web sign-in.
+        if ($path !== self::AUTHORIZE_PATH && $path !== AuthorizeFlow::AUTHORIZE_PATH) {
             return self::AUTHORIZE_PATH;
         }
 
