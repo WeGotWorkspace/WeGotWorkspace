@@ -65,7 +65,7 @@ export function toHtml(grid: string[][], clip: YcsvClip): string {
   return `<meta charset="utf-8"><table data-ycsv="${escapeHtml(JSON.stringify(clip))}"><tbody>${body}</tbody></table>`;
 }
 
-/** RFC-4180-ish TSV parse: quotes may wrap tabs and newlines (Excel does that). */
+/** RFC-4180-ish delimited parse (tab by default): quotes may wrap the delimiter and newlines (Excel does that). */
 export function parseTsv(text: string, delimiter = "\t"): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
