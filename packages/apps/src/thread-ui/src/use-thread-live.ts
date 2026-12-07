@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import { useJmapStateChange, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
@@ -37,6 +37,17 @@ export function useThreadLive(
     };
   }, [pull, subjectKey]);
   usePushBackupPoll(useIntervalPollTarget(tick), THREAD_POLL_MS, pushHub);
+
+  // On focus and when the tab becomes visible again.
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [tick]);
 
   useJmapStateChange(
     THREAD_TYPES,

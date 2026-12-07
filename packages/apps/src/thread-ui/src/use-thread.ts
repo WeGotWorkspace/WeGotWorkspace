@@ -213,18 +213,6 @@ export function useThread(
   // Fresh while on screen: the `ThreadEntry` doorbell and, only while push is down, a backup
   // poll; and on focus or when the tab becomes visible again.
   useThreadLive(refresh, subjectKey, pushHub);
-  useEffect(() => {
-    if (typeof document === "undefined") return undefined;
-    const tick = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    window.addEventListener("focus", tick);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.removeEventListener("focus", tick);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [refresh, subjectKey]);
 
   const reload = useCallback(async () => {
     await load();
