@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
-import { useJmapPushHealthy, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapPushConnected, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { useCoalescedDoorbell } from "@/lib/live/use-coalesced-doorbell";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 
@@ -76,7 +76,7 @@ export function useTeamAvailabilityRefresh({
     pushServed ? pushHub : null,
   );
   // Push just broke: a visible tab pulls at once, then the timer takes over.
-  const pushHealthy = useJmapPushHealthy(pushServed ? pushHub : null);
+  const pushHealthy = useJmapPushConnected(pushServed ? pushHub : null);
   const wasHealthy = useRef(pushHealthy);
   useEffect(() => {
     const was = wasHealthy.current;
