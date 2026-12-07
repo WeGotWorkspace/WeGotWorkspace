@@ -49,7 +49,13 @@ let nextKey = 0;
  * ({@link downscaleImage}) and uploads as soon as it is added, so a send only
  * carries ids; removing one aborts its upload.
  */
-export function useChatComposerImages(upload?: ChatImageUploader): ChatComposerImagesState {
+export function useChatComposerImages(
+  upload?: ChatImageUploader,
+  /** Drive files already in the composer; they share the cap of {@link CHAT_IMAGES_MAX}. */
+  reserved: () => number = () => 0,
+): ChatComposerImagesState {
+  const reservedRef = useRef(reserved);
+  reservedRef.current = reserved;
   const [images, setImages] = useState<ChatComposerImage[]>([]);
   const imagesRef = useRef(images);
   imagesRef.current = images;
@@ -96,7 +102,7 @@ export function useChatComposerImages(upload?: ChatImageUploader): ChatComposerI
   const add = useCallback(
     (files: Iterable<File>) => {
       const all = Array.from(files);
-      const room = CHAT_IMAGES_MAX - imagesRef.current.length;
+      const room = CHAT_IMAGES_MAX - imagesRef.current.length - reservedRef.current();
       const accepted = all.filter(isChatImageFile).slice(0, Math.max(0, room));
       const added = accepted.map<ChatComposerImage>((file) => ({
         key: `chat-image-${++nextKey}`,
