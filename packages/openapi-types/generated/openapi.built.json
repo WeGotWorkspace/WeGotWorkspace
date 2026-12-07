@@ -11371,7 +11371,7 @@
                 "properties": {
                     "maxPeers": {
                         "type": "integer",
-                        "description": "Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on, else 8). Without a choice, that limit."
+                        "description": "Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on (the switch, or `videoFrames`), else 8). Without a choice, that limit."
                     },
                     "maxVideoProfile": {
                         "type": "string",
@@ -11397,7 +11397,11 @@
                     },
                     "relayTree": {
                         "type": "boolean",
-                        "description": "Admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
+                        "description": "Whether the relay tree runs: the admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false), or `videoFrames`. True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
+                    },
+                    "videoFrames": {
+                        "type": "boolean",
+                        "description": "Whether video is passed on as encoded frames over the data channel (#2630). Decided by the build, not by an admin setting: true on an edge build (`X.Y.Z-edge.N`) or a development build, false on beta and stable releases until frames are released. When true, `relayTree` is true as well. Clients treat a missing value as false."
                     }
                 }
             },
