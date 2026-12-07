@@ -1,6 +1,6 @@
 # Local-first import (Epic #2388)
 
-A file is read, parsed and saved **on the device** (in a worker), then synced in paced batches through the offline outbox. Direction and measurements: [spike report](../../../.claude/reports/2026-12-04-local-first-import-spike.md).
+A file is read, parsed and saved **on the device** (in a worker), then synced in paced batches through the offline outbox. Direction and measurements: the spike report on the `spike-local-first-import` branch.
 
 ## Layout
 
