@@ -4,26 +4,27 @@ Derived from [spec.md](./spec.md). Chunk layout for Epic #2630, slices #2631–#
 
 ## Goal
 
-When the relay tree kicks in for a sender, the sender encodes its camera (and later its share) once with WebCodecs. Direct viewers and relays get the encoded bytes over three negotiated data channels per link, and relays copy them on to their children without an encode. Each link paces itself by dropping temporal layers. Viewers decode in a worker, render into a track that replaces the sender's video in the tile, and show each frame in step with the sender's WebRTC audio. Codec per sender: VP9 when every receiver decodes it power-efficiently, the sender is Chromium or WebKit, and it can encode in time; otherwise VP8. AV1 is skipped for now. Everything sits behind an admin switch that only works while "Pass video on in large calls" is on. Details: [spec.md](./spec.md).
+When the relay tree kicks in for a sender, the sender encodes its camera (and later its share) once with WebCodecs. Direct viewers and relays get the encoded bytes over three negotiated data channels per link, and relays copy them on to their children without an encode. Each link paces itself by dropping temporal layers. Viewers decode in a worker, render into a track that replaces the sender's video in the tile, and show each frame in step with the sender's WebRTC audio. Codec per sender: VP9 when every receiver decodes it power-efficiently, the sender is Chromium or WebKit, and it can encode in time; otherwise VP8. AV1 is skipped for now. There is no admin setting: frames replace the re-encode method, and are on for edge and development builds first and for releases after the edge-build gate (#2640). Lip sync within ±30 ms in every browser is a release blocker. Details: [spec.md](./spec.md).
 
 ## Budget
 
 Draws from Epic #2630 under Goal WeGotWorkspace/Product#77, milestone 19 step 6.
 
 It displaces:
-- the hybrid #2566, parked, proposed to close (open question 2 on the Epic);
-- the encoded-transform share #2564, proposed to close (open question 3).
+- the hybrid #2566, which closes as not planned once chunk E lands (decided);
+- the encoded-transform share #2564, which closes as not planned (decided; replaced by chunk K);
+- #2565 (default-on of the re-encode tree), which closes at release if Epic open question 7 is answered as proposed.
 
 It does not displace:
-- the RTP relay tree (#2562, #2563, #2602, #2565). It stays the fallback for senders that cannot encode, and the path for every call with the new switch off.
-- the room cap rule of #2627.
+- the RTP relay tree (#2562, #2563, #2602). It stays the fallback for senders that cannot encode frames, and the path for beta and stable installs until release.
+- the room cap rule of #2627, which follows forwarding instead of the switch (proposal, chunk D).
 
 #2629 (peer forwarding instead of TURN) waits for chunks E and G.
 
 ## Non-goals
 
 - Audio over the data channel, a second relay level, H.264 on this path, sending two codecs at once.
-- Phones as relays, a room cap above 12, turning the switch on by default.
+- Phones as relays, a room cap above 12, any admin setting for this path.
 - Any change while a sender has 4 or fewer viewers showing it.
 
 ## What exists
@@ -39,6 +40,8 @@ It does not displace:
 - Relay eligibility (fine pointer, cores) is read in one place. `path: packages/apps/src/meet-core/src/meet-relay-stats.ts:89`, `path: packages/apps/src/meet-core/src/meet-relay-stats.ts:96`
 - The relay tree switch is a stored RTC flag, served in the join result as `rtc.limits.relayTree`, and read by the client. `path: packages/api/app/Services/Settings/SettingKeys.php:66`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:61`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:149`, `path: packages/api/app/Services/Meet/MeetSignalingService.php:140`, `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
 - The room cap is worked out in one place. `path: packages/api/app/Services/Rtc/RtcSettingsService.php:90`
+- The API knows its installed version, and the version order knows edge builds (`X.Y.Z-edge.N`), so the server can tell an edge build from a release. `path: packages/api/app/Support/AppVersion.php:13`, `path: packages/api/app/Support/ReleaseVersion.php:84`
+- Edge builds are every merge to main, versioned `<next patch>-edge.<run>`. `path: .github/workflows/edge.yml:36`
 - The admin RTC pane has the "Pass video on in large calls" row. `path: packages/apps/src/admin-core/src/admin-realtime-collaboration-pane.tsx:144`
 - The barcode + beep delay probe from #2562 exists and ran unchanged against the spike. `path: packages/apps/e2e/helpers/meet-latency.ts:1`
 - No WebCodecs code exists in the app yet:
@@ -58,7 +61,7 @@ It does not displace:
 
 ## Considered
 
-Considered: the existing relay tree (#2562) is kept as planner, trust model, fallback and switch gate, and gets a second carrier (frames) next to its RTP relay slot, instead of a second tree. Alternatives:
+Considered: the existing relay tree (#2562) is kept as planner, trust model and fallback, and gets a second carrier (frames) next to its RTP relay slot, instead of a second tree. Alternatives:
 
 - **Hybrid forwarding (#2566)**: rejected. It swaps the carrier of a forwarded child between a re-encoded track and an encoded-transform track. Under load the forwarded stream died about 1 s after the swap, and children fell back. Frames never swap carriers under load: a viewer swaps once into frames and once out.
 - **Encoded transforms for share (#2564)**: rejected. The relay's RTP sender still owns pacing and bandwidth estimation for a stream it did not encode, which is what stalled in #2566. Frames give each link its own pacing.
@@ -76,7 +79,9 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model, fal
 - **Dual encode (VP9 + VP8) for mixed rooms**: deferred. A second full encode costs about 100 ms/s on a Mac and is expensive on a phone. The sender drops to VP8 instead (Epic open question 5).
 - **Periodic keyframes**: rejected. A 40 KB keyframe goes to every link at once. Keyframes come on request only, coalesced per hop.
 - **One stream, no second rung**: rejected. One stream only thins to a quarter of its frame rate, and a small tile would decode 540p for nothing.
-- **A client-only flag**: rejected, as in #2562. An admin needs to turn it off per instance without a release.
+- **An admin switch for frames (as in #2562)**: rejected by Wouter. Frames replace the re-encode method; an admin should not have to find a switch. Validation happens on edge builds instead.
+- **A client-only flag or a build-time constant in the app**: rejected. The server already knows whether it is an edge build, and one server-side gate also drives the room cap.
+- **Holding every release until frames pass**: rejected. Edge builds come from main, so a gate in code lets betas and stables ship other work while frames stay edge-only.
 
 ## Affected packages
 
@@ -85,10 +90,9 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model, fal
 
 ## Dependencies
 
-1. Chunk A (wire, #2631) and chunk D (switch API, #2634) have no dependencies.
+1. Chunk A (wire, #2631) and chunk D (rollout gate in the API, #2634) have no dependencies.
 2. Chunk B (encode, #2632) and chunk C (decode, #2633) need A for the stream announce and run in parallel.
 3. Chunk E (relay carrier and wiring, #2634) needs A, B, C and D.
-4. Chunk F (admin row, #2634) needs D and Wouter's answer on open decision 1.
 5. Chunks G (recovery, #2635), H (lip sync, #2636) and I (codec choice, #2637) need E and run in parallel. H needs only C to start its pure parts.
 6. Chunk J (small rung, #2638) needs E and I.
 7. Chunk K (share, #2639) needs E, G and I.
@@ -96,19 +100,25 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model, fal
 
 ## Open decisions
 
-- [ ] `chunk-f-admin-row`: the switch's label and place in the admin pane. Proposal: a row under "Pass video on in large calls", greyed out while that switch is off. Visible UI waits for Wouter (Epic open question 4). Chunks A to E use the API setting and e2e only, so they do not wait.
+- [ ] `chunk-d-rollout-gate`: what happens to "Pass video on in large calls" and the 8 / 12 cap (Epic open question 7). Proposal: wherever frames are on, the tree runs without the switch and the cap is 12; at release the switch row and `meet_relay_tree` go and #2565 closes. The `videoFrames` edge gate itself is decided and can be built first; the cap and switch part waits.
 
 Every other choice is made. The values in the tuning object stay open for retuning in chunk L, which is its job.
+
+## Removed since previous revision
+
+- Chunk F (admin row, #2634): removed. Wouter decided there is no admin setting for frames; the release step (flip the constant, remove the old switch row) moved into chunk L.
+- renamed `Chunk D: switch in the API (#2634)` → `Chunk D: rollout gate in the API (#2634)`.
+- renamed `Chunk L: real devices and tuning (#2640)` → `Chunk L: edge-build gate and release (#2640)`.
 
 ## Invariants
 
 - Chat and view frames parse as before, and `frames-cap` never reaches chat. A wrong router change shows a capability frame as a chat line or drops chat. Proof: `path: packages/apps/src/lib/rtc/session/meet-data-channel.test.ts` assertion `ignores reserved and unknown types`; `path: packages/apps/src/lib/rtc/session/meet-data-channel.test.ts` assertion `does not treat a view frame as chat`.
-- With the switch off, a link opens only the `meet` channel. A wrong channel setup opens id 2 on every call, and an old client gets data on a stream it never created. Proof: `path: packages/apps/src/lib/rtc/session/meet-data-channel.test.ts` assertion `creates the negotiated meet channel and does not open id 2`.
-- With the relay tree switch off, nothing of the tree runs, frames included. A wrong gate starts frames without the tree. Proof: `path: packages/apps/src/meet-core/src/meet-rtc-session.test.ts` assertion `drops relay frames when no relay tree runs (switch off)`.
-- The join result serves both switches off by default. A wrong default turns frames on for every instance. Proof: `path: packages/api/tests/Feature/Meet/MeetJoinHardeningTest.php` assertion `test_join_serves_the_relay_tree_switch_off_by_default`.
+- Where frames are off, a link opens only the `meet` channel. A wrong channel setup opens id 2 on every call, and an old client gets data on a stream it never created. Proof: `path: packages/apps/src/lib/rtc/session/meet-data-channel.test.ts` assertion `creates the negotiated meet channel and does not open id 2`.
+- Where neither frames nor the relay tree switch are on (a release before chunk L), nothing of the tree runs. A wrong gate starts frames on a stable install. Proof: `path: packages/apps/src/meet-core/src/meet-rtc-session.test.ts` assertion `drops relay frames when no relay tree runs (switch off)`.
+- A release install serves the relay tree off by default, and frames off until chunk L. A wrong gate turns frames on for every stable install. Proof: `path: packages/api/tests/Feature/Meet/MeetJoinHardeningTest.php` assertion `test_join_serves_the_relay_tree_switch_off_by_default`.
 - The RTP tree keeps its rules for senders without frames. A wrong budget change in frames mode moves RTP relays too. Proof: `path: packages/apps/src/meet-core/src/meet-relay-plan.test.ts` assertion `plans nothing with K or fewer viewers showing the camera`; `path: packages/apps/src/meet-core/src/meet-relay-plan.test.ts` assertion `plans two relays with the lowest ids and spreads the children over them`.
 - A viewer's direct video is paused only after it confirmed the other carrier. A wrong order leaves a viewer with no picture during the swap. Proof: `path: packages/apps/src/meet-core/src/meet-relay-tree.test.ts` assertion `pauses a child's direct link only after relay-ok and restores it at once on relay-direct`.
-- After each chunk, main still works with the new switch off: calls connect, and the RTP relay tree works as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/meet-core src/lib/rtc` and `cmd: pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-relay-tree.spec.ts e2e/meet-adhoc-two-users.spec.ts`.
+- After each chunk, main still works where frames are off: calls connect, and the RTP relay tree works as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/meet-core src/lib/rtc` and `cmd: pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-relay-tree.spec.ts e2e/meet-adhoc-two-users.spec.ts`.
 
 ## Chunks
 
@@ -126,7 +136,7 @@ Every other choice is made. The values in the tuning object stay open for retuni
   - All values are in `FRAMES_TUNING`.
   - Every AC of #2631 holds.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames src/lib/rtc/session/meet-data-channel.test.ts`
-- **Parallel with:** `chunk-d-switch-api`
+- **Parallel with:** `chunk-d-rollout-gate`
 
 ### Chunk B: capture and encode (#2632)
 
@@ -141,7 +151,7 @@ Every other choice is made. The values in the tuning object stay open for retuni
   - There are no `VideoFrame` leaks over 1,000 frames with a fake encoder.
   - Every AC of #2632 holds.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-capture.test.ts src/lib/rtc/frames/frames-encoder.test.ts`
-- **Parallel with:** `chunk-c-decode`, `chunk-d-switch-api`
+- **Parallel with:** `chunk-c-decode`, `chunk-d-rollout-gate`
 
 ### Chunk C: receive, decode and render (#2633)
 
@@ -155,19 +165,19 @@ Every other choice is made. The values in the tuning object stay open for retuni
   - There are no frame leaks over 1,000 frames.
   - Every AC of #2633 holds.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-receiver.test.ts src/lib/rtc/frames/frames-render.test.ts`
-- **Parallel with:** `chunk-b-encode`, `chunk-d-switch-api`
+- **Parallel with:** `chunk-b-encode`, `chunk-d-rollout-gate`
 
-### Chunk D: switch in the API (#2634)
+### Chunk D: rollout gate in the API (#2634)
 
-- **id:** `chunk-d-switch-api`
+- **id:** `chunk-d-rollout-gate`
 - **Skill:** api
-- **Inputs:** stored flag and join limits — `path: packages/api/app/Services/Rtc/RtcSettingsService.php:61`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:149`; client limits — `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
+- **Inputs:** installed version and edge order — `path: packages/api/app/Support/AppVersion.php:13`, `path: packages/api/app/Support/ReleaseVersion.php:84`; join limits and cap — `path: packages/api/app/Services/Rtc/RtcSettingsService.php:90`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:149`; client limits — `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
 - **Done when:**
-  - `meet_video_frames` exists, defaults to false, and is read and written through the admin RTC state.
-  - The join result carries `rtc.limits.videoFrames`, true only while `meet_relay_tree` is also true.
-  - OpenAPI comes first, with a failing feature test.
+  - The join result carries `rtc.limits.videoFrames`: true on an edge or development build, or when the released constant is true (false in this chunk). There is no stored setting.
+  - OpenAPI comes first, with failing feature tests for an edge version, a release version and a development build.
   - The client reads `videoFrames`, defaulting to false.
-- **Verify with:** `php scripts/done-gate.php` in `packages/api` (or the CI shards), and `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-sender.test.ts`
+  - Once open decision `chunk-d-rollout-gate` is answered as proposed: `relayTree` is served true wherever `videoFrames` is true, the cap is 12 when forwarding is available, else 8, and the greying-out of "People per call" follows forwarding.
+- **Verify with:** `php scripts/done-gate.php` in `packages/api` (or the CI shards), and `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-sender.test.ts src/admin-core`
 - **Parallel with:** `chunk-a-wire`, `chunk-b-encode`, `chunk-c-decode`
 
 ### Chunk E: frames carrier in the relay tree (#2634)
@@ -176,7 +186,7 @@ Every other choice is made. The values in the tuning object stay open for retuni
 - **Skill:** workspace
 - **Inputs:** planner budget — `path: packages/apps/src/meet-core/src/meet-relay-plan.ts:194`; relay forward — `path: packages/apps/src/meet-core/src/meet-relay-forward.ts:171`; make before break — `path: packages/apps/src/meet-core/src/meet-relay-tree.ts:155`; session gate — `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:454`
 - **Done when:**
-  - `MeetRelayTree` runs a frames carrier when `limits.videoFrames` is true and the sender passes the encode gate; otherwise it runs the RTP slot carrier as today.
+  - `MeetRelayTree` runs a frames carrier when `limits.videoFrames` is true and the sender passes the encode gate; otherwise it runs the RTP slot carrier as today (where the tree runs).
   - In frames mode:
     - the planner counts the frame stream bitrate per link;
     - the sender sends frames to relays and direct frame viewers;
@@ -184,18 +194,9 @@ Every other choice is made. The values in the tuning object stay open for retuni
     - children accept only the stream their named relay announced for S;
     - direct video is paused after `relay-ok` and restored on `relay-direct`;
     - frames continue for 2 s after the tree ends.
-  - The 6-person e2e of #2634 is green, and the relay tree e2e with the switch off is unchanged.
+  - The 6-person e2e of #2634 is green on a development build, and the relay tree e2e on a release-like build (frames off) is unchanged.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-relay-tree.test.ts src/meet-core/src/meet-relay-plan.test.ts src/meet-core/src/meet-rtc-session.test.ts` and `pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-video-frames.spec.ts e2e/meet-relay-tree.spec.ts`
-- **Parallel with:** `chunk-f-admin-row`
-
-### Chunk F: admin row (#2634)
-
-- **id:** `chunk-f-admin-row`
-- **Skill:** apps-ui
-- **Inputs:** existing row — `path: packages/apps/src/admin-core/src/admin-realtime-collaboration-pane.tsx:144`
-- **Done when:** the row Wouter approved exists, greyed out while "Pass video on in large calls" is off, and saves `meet_video_frames`. Light and dark screenshots are on the PR, and Wouter said OK.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/admin-core`
-- **Parallel with:** `chunk-e-relay-carrier`
+- **Parallel with:** none
 
 ### Chunk G: recovery (#2635)
 
@@ -263,14 +264,17 @@ Every other choice is made. The values in the tuning object stay open for retuni
 - **Verify with:** `pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-video-frames-share.spec.ts`
 - **Parallel with:** none
 
-### Chunk L: real devices and tuning (#2640)
+### Chunk L: edge-build gate and release (#2640)
 
 - **id:** `chunk-l-gate`
 - **Skill:** testing
 - **Inputs:** the spike harness and probe (`measure.mjs`, `safari.mjs`, `probe/probe.html`) on branch `spike/meet-datachannel-frames`; the phone steps in the #2567 notes
 - **Done when:**
   - The one-Mac runs at 10 and 12 people and the device runs (iPhone, a named low-end Android phone, real Safari, Firefox, and a real call of 7–8) are posted on the Epic and stored as `measurements-2640.md` in this folder.
+  - The per-browser audio output corrections are measured and stored.
   - `FRAMES_TUNING` and the relay rules are reviewed against them, and the VP9 answer is posted.
+  - The release bar of #2640 holds: ±30 ms lip sync everywhere, 120 ms p95, 0 freezes steady, and Wouter's OK.
+  - Then, in one change: the released constant is set to true. As decided for open decision `chunk-d-rollout-gate`, the old switch row and `meet_relay_tree` are removed and #2565 is closed.
 - **Verify with:** checklist in #2640
 - **Parallel with:** none
 
@@ -278,17 +282,18 @@ Every other choice is made. The values in the tuning object stay open for retuni
 
 ## Test plan
 
-- [ ] API: OpenAPI → failing feature test for `videoFrames` (off by default; on only with the relay tree switch) → implement → done gate.
+- [ ] API: OpenAPI → failing feature tests for `videoFrames` (on for edge and development builds, off for releases until the constant flips) → implement → done gate.
 - [ ] Pure modules (wire, reassembler, link-out, receiver order, clock, sync target, codec choice): Vitest with fakes for channels, encoders and decoders.
 - [ ] Workers: Vitest with a fake worker boundary; frame leak tests over 1,000 frames.
 - [ ] Browser e2e (Chromium, live config):
   - 6 people steady;
   - loss, slow child and relay pause;
-  - switch off;
+  - frames off (release-like build);
   - an old client on one link;
   - share legibility.
 - [ ] Real Safari through safaridriver as viewer, relay and speaker (spike `safari.mjs`), and Firefox as viewer and speaker.
 - [ ] Measurement runs on battery or AC, recorded as in the spike.
+- [ ] Lip sync with the barcode + beep probe in every browser, direct and relayed, as a release blocker.
 
 ## Doc updates (only if user wants)
 
