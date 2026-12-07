@@ -246,6 +246,7 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $peerId, $ownerMarker);
 
             $knownRosterSig = is_string($body['sig'] ?? null) ? (string) $body['sig'] : null;
 
@@ -275,6 +276,7 @@ final class MeetSignalingService
             $from = $this->store->readSendFrom($body);
             $to = $this->store->cleanPeer($body['to'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $type = (string) ($body['type'] ?? '');
             $this->assertNotWaitingInLobby($room, $from, $type);
@@ -323,6 +325,7 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $from = $this->store->cleanPeer($body['from'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($this->actors->tryAuthenticatedUsername($request), $room, $from, $ownerMarker);
 
             $text = trim((string) ($body['text'] ?? ''));
             $text = mb_substr($text, 0, 2000);
@@ -516,6 +519,34 @@ final class MeetSignalingService
         }
 
         return $targets;
+    }
+
+    /**
+     * Membership is checked on every poll, send and chat, not only on join
+     * (collab and principal already do): someone removed from a channel while
+     * their peer row is alive stops receiving and sending at the next call.
+     * Who stays: an ACL member; a peer that is still knocking (the lobby), or
+     * was admitted by a member. Rooms without a channel (ad-hoc codes, saved
+     * meetings) have no roster and are unchanged (#2589, spec 5.3.4).
+     */
+    private function assertStillMayStayInChannelRoom(
+        ?string $username,
+        string $room,
+        string $peerId,
+        string $ownerMarker,
+    ): void {
+        $channel = $this->channelJoinPolicy->resolveChannelForRoom($room);
+        if ($channel === null) {
+            return;
+        }
+        if ($username !== null && $username !== '' && $this->channelJoinPolicy->isChannelMember($username, $channel)) {
+            return;
+        }
+        if ($this->isKnockPeer($room, $peerId) || $this->store->isPeerAdmitted($room, $peerId, $ownerMarker)) {
+            return;
+        }
+
+        $this->fail('forbidden', 403, 'You are no longer a member of this conversation.');
     }
 
     private function isKnockPeer(string $room, string $peerId): bool
