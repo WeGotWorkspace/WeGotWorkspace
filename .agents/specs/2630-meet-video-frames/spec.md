@@ -1,4 +1,4 @@
-Source: #2630 (body-hash: 48f7a05c)
+Source: #2630 (body-hash: 1c58eddb)
 Goal: WeGotWorkspace/Product#77
 
 # Meet video passed on as encoded frames over the data channel
@@ -72,7 +72,10 @@ Decided by Wouter (2026-12-07): frames are **not an admin setting**. They replac
 
 **The old switch and the cap** (decided by Wouter, 2026-12-07: it is no longer needed once frames replace the re-encode method):
 
-- **Before release.** The #2628 rule stays exactly as it is: the cap is 12 with "Pass video on in large calls" on, else 8. Wherever `videoFrames` is true (edge and development builds), the server also serves `relayTree: true`, so the tree runs and edge builds test frames without the switch. The cap on edge builds still follows the #2628 rule.
+- **Before release.**
+  - Wherever `videoFrames` is true (edge and development builds), the server also serves `relayTree: true`, so the tree runs and edge builds test frames without the switch.
+  - The #2628 cap rule reads this **effective** relay tree (the stored `meet_relay_tree` switch, or `videoFrames`), not only the stored switch: 12 when either is on, else 8. Edge builds therefore get 12 at once (decided by Wouter). `RtcSettingsService::meetMaxPeersLimit` changes from `relayTree()` (stored flag) to that effective value.
+  - On a beta or stable release before #2640, `videoFrames` is false, so nothing changes there.
 - **At release**, in the change that flips the constant (#2640):
   - the "Pass video on in large calls" row, the `meet_relay_tree` setting and the join result's `relayTree` are removed;
   - the cap loses its switch link and becomes a plain default of 12, still served as `rtc.limits.maxPeers`. "People per call" no longer greys out 12. Any raise above 12 is decided after the real-device gate;
@@ -137,13 +140,13 @@ Piece header, 32 bytes, big-endian:
 | 26 | u16 | piece count |
 | 28 | u32 | frame byte length |
 
-**Codec allow-list**, the only strings ever passed to `configure()`:
+**Codec ids.** The allow-list of this build is ids 0 and 1: the only codec strings ever passed to `configure()`.
 
-| Id | Codec string |
-|---|---|
-| 0 | `vp8` |
-| 1 | `vp09.00.10.08` |
-| 2 | reserved for AV1 (later); dropped by this build's receivers |
+| Id | Codec string | In this build's allow-list |
+|---|---|---|
+| 0 | `vp8` | yes |
+| 1 | `vp09.00.10.08` | yes |
+| 2 | reserved for AV1 (later) | no: a piece with id 2 is dropped by the allow-list rule below |
 
 **Stream announce on `vctl`:** `{t: "stream", idx, sender, kind: "camera" | "share", rung, codec, w, h}`. The receiver maps the u8 index to a sender peer id per link. A relay announces the original sender on its links to children. `w` and `h` are the coded size.
 
@@ -153,16 +156,18 @@ Piece header, 32 bytes, big-endian:
 - `{t: "ping", a}` and `{t: "pong", a, b}`: clock sync;
 - `{t: "rung", sender, want: "main" | "small"}`: which rung a receiver wants.
 
-**Receiver limits.** A piece is dropped when:
+**Receiver limits.** Every check below runs on the header **before anything is allocated**. The frame length is a `u32` a peer chose, so a reassembler must never size a buffer from it unchecked. A piece is dropped when:
 
+- the message is larger than 16 KB;
 - its version is not 1;
-- its codec id is not in the allow-list;
-- its piece count is above 64;
+- its codec id is not in this build's allow-list (0 or 1);
+- its piece count is 0 or above 64;
 - its piece index is out of range;
+- its declared frame length is above 1 MB, or above what its piece count can carry (piece count × (16 KB − 32 bytes));
 - its stream index was never announced on this link;
 - it disagrees with earlier pieces of the same frame (flags, layer, length).
 
-At most 8 incomplete frames per stream are kept, and an incomplete frame is dropped after 1 s.
+At most 8 incomplete frames per stream are kept, and an incomplete frame is dropped after 1 s. A frame buffer is allocated only for a piece that passed every check.
 
 The existing chat binary frames (`data-channel-frames.ts`) use a different 8-byte header for one reliable channel. The video wire format is separate because it needs the layer, ref and capture time on every piece, and pieces of one frame may arrive out of order on `vdelta`.
 
@@ -173,8 +178,10 @@ The existing chat binary frames (`data-channel-frames.ts`) use a different 8-byt
 | Path | Where | Browsers seen in phase 1 |
 |---|---|---|
 | `MediaStreamTrackProcessor` on the main thread; each `VideoFrame` transferred to the codec worker | main thread | Chrome |
-| camera track transferred to the codec worker; `MediaStreamTrackProcessor` there | worker | Safari (Mac and iPhone) |
+| a `track.clone()` of the camera transferred to the codec worker; `MediaStreamTrackProcessor` there | worker | Safari (Mac and iPhone) |
 | hidden `<video>` + `requestVideoFrameCallback` + `new VideoFrame(video)`, transferred | main thread | Firefox |
+
+Safari's worker gets a clone because transferring a track detaches it on the page. The local preview and the direct WebRTC sender keep the original track, and direct video keeps flowing until the viewer sends `relay-ok`. Stopping frames stops the clone only.
 
 **Encode.** One codec worker per call. Per sent stream one `VideoEncoder`:
 
@@ -193,6 +200,7 @@ The `ref` of each frame follows the `L1T3` pattern (T0 refers to the previous T0
 **Per-link sender** (one per link and stream):
 
 - Keyframes go on `vkey` and are never dropped.
+- **Late joiners.** A new per-link sender (a new direct viewer, a new relay, or a new child under a relay) sends no delta before a keyframe. It sends the latest keyframe of the stream, which the sender and every relay retain, on `vkey` first. When it has none yet, it asks upstream for one (`{t: "key"}`, under the 500 ms per-hop throttle and the encoder's 300 ms coalescing) and holds deltas until a keyframe went out on this link.
 - Before each delta it compares `bufferedAmount` with a budget: 120 ms of what the link drained lately, between 4 KB and 24 KB.
 - It drops T2 above half the budget, T1 above the budget, and T0 only above three times the budget. One encoded stream thus reaches different children at 30, 15 or 7.5 fps.
 - After a dropped T0 it skips until the next keyframe. Once its queue has drained, it asks upstream for one (at most 1 per 500 ms).
@@ -219,6 +227,7 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
   - A lost T2 breaks nothing.
   - A lost T1 skips the T2 frames that depend on it.
   - A lost T0 waits for a keyframe and asks for one.
+  - **No keyframe yet.** A receiver that has no decoded keyframe for an announced stream sends `{t: "key", idx}` at once, and again under the 500 ms throttle while none arrives. A delta whose `ref` it never saw counts as "no keyframe yet", not as a loss, so a late joiner never waits for the stall timer.
 - **Decode.** `VideoDecoder` in the codec worker, with `optimizeForLatency: true`.
   - It is configured from the allow-list only.
   - It is reconfigured at a keyframe with the config-change flag.
@@ -291,7 +300,11 @@ What browsers announce (`mediaCapabilities`, `webrtc`): Chrome and Safari on a M
 
 ## Screen share
 
-- A share is its own stream (`kind: "share"`, rung 2) on the same channels, planned by the same relay rules once more than 4 people show it.
+- A share is its own stream (`kind: "share"`, rung 2) on the same channels.
+- **A separate share plan.** `planRelayTree` returns no relays while `sharing` is true, and that stays: a share still ends the presenter's camera tree, as today. A second plan runs only while a share is live:
+  - its audience is the presenter's viewers whose `view` for the presenter has `on: true`. `view` has no share bit, and while a share is live the tile shows the share, so this set is the share audience;
+  - it uses the same K, R, F, eligibility, stickiness, holds and budget as the camera planner, counting the share stream's bitrate;
+  - the presenter never relays someone else while sharing (`mayRelay && !sharing`, as today); everyone else stays an eligible relay for the share.
 - **Rung.** It follows today's share target: the short edge scaled down to 720p or the admin ceiling, whichever is lower, never up; 8 fps (4 in low-data mode); the detail hint. It uses `L1T3`, so a slow link thins the frame rate, not the sharpness.
 - **Stalls.** Children wait 3 s without a decoded share frame before they fall back, because a still screen sends few frames.
 - **Fallback.** A presenter that fails the encode-cost gate stays on today's share path.
@@ -320,4 +333,4 @@ The hybrid of #2566 stalled when it swapped carriers under load. Here a viewer s
 - **Bounded input.** Every byte that reaches `VideoDecoder` comes from a peer in the call. The decoder only gets a configuration from the allow-list, and only frames that passed the header checks and size limits.
 - **Bounded memory.** At most 8 incomplete frames per stream, 1 MB per frame, 1 s TTL.
 - **Control messages** have a raw size limit before `JSON.parse`, and unknown fields are dropped.
-- **No new server surface** besides one boolean setting.
+- **No new server surface** besides one boolean in the join result (`rtc.limits.videoFrames`), derived from the build. There is no stored setting.

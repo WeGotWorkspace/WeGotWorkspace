@@ -30,7 +30,7 @@ It does not displace:
 ## What exists
 
 - The Meet data channel is negotiated with id 1, ordered and reliable. Id 2 is reserved for a future unreliable channel and not opened, which the frames path uses for `vdelta`. `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:8`, `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:10`, `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:174`
-- The data channel already carries binary chat frames in 16 KiB chunks with an 8-byte header (message id, chunk index, chunk count). That header has no layer, ref or capture time, so video gets its own format. `path: packages/apps/src/lib/rtc/session/data-channel-frames.ts:1`, `path: packages/apps/src/lib/rtc/session/data-channel-frames.ts:17`
+- The data channel already carries binary chat frames in 16 KiB chunks with an 8-byte header (message id, chunk index, chunk count). That header has no layer, ref or capture time, so video gets its own format. `path: packages/apps/src/lib/rtc/session/data-channel-frames.ts:1`, `path: packages/apps/src/lib/rtc/session/data-channel-frames.ts:16`
 - Relay frames (`relay-cap`, `relay-plan`, `relay-via`, `relay-ok`, `relay-direct`, …) have raw size limits checked before parsing; `frames-cap` follows the same pattern. `path: packages/apps/src/lib/rtc/session/meet-relay-frames.ts:14`, `path: packages/apps/src/lib/rtc/session/meet-relay-frames.ts:148`
 - `MeetRtcSession` routes relay frames to the relay tree and starts it only when `limits.relayTree` is true. `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:241`, `path: packages/apps/src/meet-core/src/meet-rtc-session.ts:454`
 - The planner holds every tuning value in `MEET_RELAY_TUNING` (K = 4, R = 2, F = 6, uplift 1.5 Mbps, 1 s stall, 30 s hold, 8 cores). Its budget check counts `upliftBps` per relay, which frames mode replaces with the frame stream's bitrate. `path: packages/apps/src/meet-core/src/meet-relay-plan.ts:11`, `path: packages/apps/src/meet-core/src/meet-relay-plan.ts:169`, `path: packages/apps/src/meet-core/src/meet-relay-plan.ts:194`
@@ -38,11 +38,11 @@ It does not displace:
 - The child swaps the track inside the sender's remote stream and swaps back on a 1 s stall; the frames receiver reuses that swap. `path: packages/apps/src/meet-core/src/meet-relay-child.ts:112`, `path: packages/apps/src/meet-core/src/meet-relay-child.ts:121`
 - The sender pauses a child's direct link only after `relay-ok`. `path: packages/apps/src/meet-core/src/meet-relay-tree.ts:155`
 - Relay eligibility (fine pointer, cores) is read in one place. `path: packages/apps/src/meet-core/src/meet-relay-stats.ts:89`, `path: packages/apps/src/meet-core/src/meet-relay-stats.ts:96`
-- The relay tree switch is a stored RTC flag, served in the join result as `rtc.limits.relayTree`, and read by the client. `path: packages/api/app/Services/Settings/SettingKeys.php:66`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:61`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:149`, `path: packages/api/app/Services/Meet/MeetSignalingService.php:140`, `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
-- The room cap is worked out in one place. `path: packages/api/app/Services/Rtc/RtcSettingsService.php:90`
+- The relay tree switch is a stored RTC flag, served in the join result as `rtc.limits.relayTree`, and read by the client. `path: packages/api/app/Services/Settings/SettingKeys.php:66`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:64`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:167`, `path: packages/api/app/Services/Meet/MeetSignalingService.php:143`, `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
+- The room cap is worked out in one place, from the stored relay tree flag (`relayTree()`): 12 with it, else 8 (#2628, `MEET_MAX_PEERS_WITH_RELAY_TREE` / `MEET_MAX_PEERS_WITHOUT_RELAY_TREE`). `path: packages/api/app/Services/Rtc/RtcSettingsService.php:103`
 - The API knows its installed version, and the version order knows edge builds (`X.Y.Z-edge.N`), so the server can tell an edge build from a release. `path: packages/api/app/Support/AppVersion.php:13`, `path: packages/api/app/Support/ReleaseVersion.php:84`
 - Edge builds are every merge to main, versioned `<next patch>-edge.<run>`. `path: .github/workflows/edge.yml:36`
-- The admin RTC pane has the "Pass video on in large calls" row. `path: packages/apps/src/admin-core/src/admin-realtime-collaboration-pane.tsx:144`
+- The admin RTC pane has the "Pass video on in large calls" row. `path: packages/apps/src/admin-core/src/admin-realtime-collaboration-pane.tsx:110`
 - The barcode + beep delay probe from #2562 exists and ran unchanged against the spike. `path: packages/apps/e2e/helpers/meet-latency.ts:1`
 - No WebCodecs code exists in the app yet:
 
@@ -80,7 +80,7 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model and 
 - **Periodic keyframes**: rejected. A 40 KB keyframe goes to every link at once. Keyframes come on request only, coalesced per hop.
 - **One stream, no second rung**: rejected. One stream only thins to a quarter of its frame rate, and a small tile would decode 540p for nothing.
 - **An admin switch for frames (as in #2562)**: rejected by Wouter. Frames replace the re-encode method; an admin should not have to find a switch. Validation happens on edge builds instead.
-- **A client-only flag or a build-time constant in the app**: rejected. The server already knows whether it is an edge build, and one server-side gate also drives the room cap.
+- **A client-only flag or a build-time constant in the app**: rejected. The server already knows whether it is an edge build, and one server-side gate also drives the room cap: the cap reads the effective relay tree (stored switch or frames on).
 - **Holding every release until frames pass**: rejected. Edge builds come from main, so a gate in code lets betas and stables ship other work while frames stay edge-only.
 
 ## Affected packages
@@ -90,13 +90,13 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model and 
 
 ## Dependencies
 
-1. Chunk A (wire, #2631) and chunk D (rollout gate in the API, #2634) have no dependencies.
+1. Chunk A (wire, #2631) and chunk D (rollout gate in the API, the API half of #2634) have no dependencies.
 2. Chunk B (encode, #2632) and chunk C (decode, #2633) need A for the stream announce and run in parallel.
-3. Chunk E (relay carrier and wiring, #2634) needs A, B, C and D.
-5. Chunks G (recovery, #2635), H (lip sync, #2636) and I (codec choice, #2637) need E and run in parallel. H needs only C to start its pure parts.
-6. Chunk J (small rung, #2638) needs E and I.
-7. Chunk K (share, #2639) needs E, G and I.
-8. Chunk L (real devices and tuning, #2640) needs E to K.
+3. Chunk E (relay carrier and wiring, the client half of #2634) needs A, B, C and D.
+4. Chunks G (recovery, #2635), H (lip sync, #2636) and I (codec choice, #2637) need E and run in parallel. H needs only C to start its pure parts.
+5. Chunk J (small rung, #2638) needs E and I.
+6. Chunk K (share, #2639) needs E, G and I.
+7. Chunk L (edge-build gate and release, #2640) needs E to K.
 
 ## Open decisions
 
@@ -107,6 +107,7 @@ None — every choice is made. The old switch and the cap were the last question
 - Chunk F (admin row, #2634): removed. Wouter decided there is no admin setting for frames; the release step (flip the constant, remove the old switch row) moved into chunk L.
 - renamed `Chunk D: switch in the API (#2634)` → `Chunk D: rollout gate in the API (#2634)`.
 - renamed `Chunk L: real devices and tuning (#2640)` → `Chunk L: edge-build gate and release (#2640)`.
+- renamed `Chunk D: rollout gate in the API (#2634)` → `Chunk D: rollout gate in the API (#2634, API half)`, and `Chunk E: frames carrier in the relay tree (#2634)` → `Chunk E: frames carrier in the relay tree (#2634, client half)`. Both chunks deliver #2634, so the headings now say which half.
 
 ## Invariants
 
@@ -126,9 +127,11 @@ None — every choice is made. The old switch and the cap were the last question
 - **Skill:** workspace
 - **Inputs:** `meet` channel and reserved id 2 — `path: packages/apps/src/lib/rtc/session/meet-data-channel.ts:8`; raw-limit frame pattern — `path: packages/apps/src/lib/rtc/session/meet-relay-frames.ts:14`; spike wire and pacing — branch `spike/meet-datachannel-frames`, `client/wire.js`, `client/link-out.js`
 - **Done when:**
-  - `src/lib/rtc/frames/frames-wire.ts` builds and parses the 32-byte header and the `vctl` messages, with every drop rule of the spec.
+  - `src/lib/rtc/frames/frames-wire.ts` builds and parses the 32-byte header and the `vctl` messages, with every drop rule of the spec, including a message over 16 KB and a declared frame length over 1 MB or over what the piece count can carry.
+  - The reassembler allocates a frame buffer only after every header check passed; a unit test sends a header that declares 4 GB and shows nothing is allocated.
   - `frames-reassembler.ts` keeps at most 8 incomplete frames per stream with a 1 s TTL.
   - `frames-link-out.ts` paces by `bufferedAmount` with the T2/T1/T0 rule and key-skip.
+  - A new per-link sender sends the retained latest keyframe before any delta, or asks upstream and holds deltas until a keyframe went out.
   - `frames-cap` is built and parsed in `meet-relay-frames.ts`' pattern, and routed like relay frames.
   - `frames-channels.ts` opens `vdelta`/`vkey`/`vctl` only after both sides sent `frames-cap {ok: true}`.
   - All values are in `FRAMES_TUNING`.
@@ -142,7 +145,7 @@ None — every choice is made. The old switch and the cap were the last question
 - **Skill:** workspace
 - **Inputs:** phase 1 capture table on #2567 (MSTP main thread in Chrome, in a worker in Safari, hidden video in Firefox); spike `client/capture.js`, `client/encoder.js`
 - **Done when:**
-  - `frames-capture.ts` picks a path by feature detection.
+  - `frames-capture.ts` picks a path by feature detection. The Safari worker path transfers a `track.clone()`; the original track stays on the page for the preview and the direct sender.
   - `frames-codec-worker.ts` runs one `VideoEncoder` per stream with `L1T3`, realtime mode, 300 ms keyframe coalescing and the keyframe re-ask.
   - The encoder warms at 4 viewers.
   - Encode time p50/p90 is exposed.
@@ -157,7 +160,7 @@ None — every choice is made. The old switch and the cap were the last question
 - **Skill:** workspace
 - **Inputs:** child track swap — `path: packages/apps/src/meet-core/src/meet-relay-child.ts:112`; phase 1 render table on #2567; spike `client/receiver.js`, `client/render.js`
 - **Done when:**
-  - `frames-receiver.ts` orders frames and applies the decodability and loss rules.
+  - `frames-receiver.ts` orders frames and applies the decodability and loss rules. With no decoded keyframe for an announced stream, it sends `{t: "key", idx}` at once (then under the 500 ms throttle).
   - The codec worker decodes with an allow-listed config.
   - `frames-render.ts` yields a `MediaStreamTrack` through MSTG, VTG in a worker, or canvas `captureStream()`.
   - There are no frame leaks over 1,000 frames.
@@ -165,20 +168,21 @@ None — every choice is made. The old switch and the cap were the last question
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-receiver.test.ts src/lib/rtc/frames/frames-render.test.ts`
 - **Parallel with:** `chunk-b-encode`, `chunk-d-rollout-gate`
 
-### Chunk D: rollout gate in the API (#2634)
+### Chunk D: rollout gate in the API (#2634, API half)
 
 - **id:** `chunk-d-rollout-gate`
 - **Skill:** api
-- **Inputs:** installed version and edge order — `path: packages/api/app/Support/AppVersion.php:13`, `path: packages/api/app/Support/ReleaseVersion.php:84`; join limits and cap — `path: packages/api/app/Services/Rtc/RtcSettingsService.php:90`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:149`; client limits — `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
+- **Inputs:** installed version and edge order — `path: packages/api/app/Support/AppVersion.php:13`, `path: packages/api/app/Support/ReleaseVersion.php:84`; join limits and cap — `path: packages/api/app/Services/Rtc/RtcSettingsService.php:103`, `path: packages/api/app/Services/Rtc/RtcSettingsService.php:167`; client limits — `path: packages/apps/src/lib/rtc/signaling/http-client.ts:45`
 - **Done when:**
   - The join result carries `rtc.limits.videoFrames`: true on an edge or development build, or when the released constant is true (false in this chunk). There is no stored setting.
   - OpenAPI comes first, with failing feature tests for an edge version, a release version and a development build.
   - The client reads `videoFrames`, defaulting to false.
-  - `relayTree` is served true wherever `videoFrames` is true. The cap rule of #2628 does not change in this chunk.
+  - `relayTree` is served true wherever `videoFrames` is true.
+  - The cap reads the effective relay tree: `meetMaxPeersLimit` uses (stored `meet_relay_tree` or `videoFrames`) instead of the stored flag alone, so edge and development builds get 12 at once (decided by Wouter). A feature test covers an edge version with the switch off: `maxPeers` is 12. A release version with the switch off still gets 8.
 - **Verify with:** `php scripts/done-gate.php` in `packages/api` (or the CI shards), and `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-sender.test.ts src/admin-core`
 - **Parallel with:** `chunk-a-wire`, `chunk-b-encode`, `chunk-c-decode`
 
-### Chunk E: frames carrier in the relay tree (#2634)
+### Chunk E: frames carrier in the relay tree (#2634, client half)
 
 - **id:** `chunk-e-relay-carrier`
 - **Skill:** workspace
@@ -254,9 +258,10 @@ None — every choice is made. The old switch and the cap were the last question
 
 - **id:** `chunk-k-share`
 - **Skill:** workspace
-- **Inputs:** share target (720p or the ceiling, never up; 8 fps, 4 in low-data mode) — `path: packages/apps/src/meet-core/src/meet-video-sender.ts:100`, `path: packages/apps/src/meet-core/src/meet-video-sender.ts:106`
+- **Inputs:** share target (720p or the ceiling, never up; 8 fps, 4 in low-data mode) — `path: packages/apps/src/meet-core/src/meet-video-sender.ts:100`, `path: packages/apps/src/meet-core/src/meet-video-sender.ts:106`; the camera planner plans nothing while sharing — `path: packages/apps/src/meet-core/src/meet-relay-plan.ts:174`; a presenter does not relay — `path: packages/apps/src/meet-core/src/meet-relay-tree.ts:196`
 - **Done when:**
   - A share is its own `kind: "share"` stream with the share rung and a 3 s stall rule.
+  - A separate share plan runs only while a share is live, over the presenter's viewers with `view.on` (the share audience), with the camera planner's K, R, F, eligibility, stickiness, holds and budget. The camera tree still ends when the share starts.
   - The OCR legibility check from #2462 passes.
   - Delay and CPU at 10 people are posted on the PR.
 - **Verify with:** `pnpm --dir packages/apps exec playwright test --config playwright.live.config.mjs e2e/meet-video-frames-share.spec.ts`
