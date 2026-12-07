@@ -9,11 +9,15 @@ import type {
   MeetChannelWriteInput,
   MeetChatOperations,
 } from "@/lib/models/meet-types";
+import { openChatFileRefs } from "@/lib/files/chat-file-refs";
+import type { ChatSendFile } from "@/lib/models/chat-types";
 import type { ChatChannelPatch } from "@wgw/openapi-types/chat-types";
 import { requestLinkPreview } from "@/lib/api/wgw/link-previews";
 import type { CollectionShareWith } from "@/lib/sharing/collection-share";
 import { searchCollectionSharePrincipals } from "@/lib/api/wgw/calendar";
 import {
+  chatFilesToWire,
+  checkChatFileAccess,
   chatMessageFromWire,
   createChatChannel,
   deleteChatChannel,
@@ -129,6 +133,7 @@ function buildOptimisticMessage(
   mentions: ChatMention[],
   attachments: ChatAttachment[],
   previews: ChatLinkPreview[],
+  files: ChatSendFile[],
 ): ChatMessage {
   return {
     id,
@@ -141,6 +146,7 @@ function buildOptimisticMessage(
     mentions,
     previews,
     ...(attachments.length ? { attachments } : {}),
+    ...(files.length ? { files: openChatFileRefs(files) } : {}),
     parentId,
     threadId: parentId,
     replyCount: 0,
@@ -216,6 +222,7 @@ export function createHybridMeetChatOperations(
     mentions: ChatMention[] = [],
     attachments: ChatAttachment[] = [],
     previews: ChatLinkPreview[] = [],
+    files: ChatSendFile[] = [],
   ): Promise<ChatMessage> => {
     // A caller that already echoed its id keeps it; anything that is not a
     // ULID would be rejected by the create call, so mint a fresh one.
@@ -231,6 +238,7 @@ export function createHybridMeetChatOperations(
       mentions,
       attachments,
       previews,
+      files,
     );
     const previewIds = previews.flatMap((preview) => (preview.id ? [preview.id] : []));
     const queueSend = async (): Promise<ChatMessage> => {
@@ -248,6 +256,9 @@ export function createHybridMeetChatOperations(
       notifyMeetChatCacheChanged(username);
       return { ...optimistic, syncState: "pending", sendQueued: true };
     };
+    // Files go up with their grants in one request and never wait in the outbox, so a queued
+    // message cannot drop them. The composer refuses an offline send; this is the backstop.
+    if (files.length && !readBrowserOnline()) throw new Error("Files need a connection");
     if (!readBrowserOnline()) return queueSend();
     try {
       // DM sends find-or-create the real dm- collection first (idempotent).
@@ -263,6 +274,7 @@ export function createHybridMeetChatOperations(
             ...(attachments.length
               ? { attachments: attachments.map(({ nodeId, name }) => ({ nodeId, name })) }
               : {}),
+            ...(files.length ? { files: chatFilesToWire(files) } : {}),
             ...(previewIds.length ? { previewIds } : {}),
           }),
         ),
@@ -274,6 +286,7 @@ export function createHybridMeetChatOperations(
       await runner.flush();
       return saved;
     } catch (error) {
+      if (files.length) throw error;
       if (!shouldQueueChatWrite(error)) rethrowUnlessOfflineQueue(error);
       return queueSend();
     }
@@ -342,7 +355,10 @@ export function createHybridMeetChatOperations(
         opts?.mentions ?? [],
         opts?.attachments ?? [],
         opts?.previews ?? [],
+        opts?.files ?? [],
       ),
+    checkFileAccess: async (channelId, nodeIds, signal) =>
+      checkChatFileAccess(await resolveRestChannelId(username, channelId), nodeIds, { signal }),
     // Offline there is no card: the message goes without one (#2492).
     requestLinkPreview: async (url, signal) =>
       readBrowserOnline() ? requestLinkPreview(url, signal) : null,

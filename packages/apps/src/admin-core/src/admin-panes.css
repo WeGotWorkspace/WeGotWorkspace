@@ -296,16 +296,6 @@
   @apply inline-flex items-center gap-3;
 }
 
-/* A field with a quiet button after it (Clear a stored secret). */
-.admin-workspace .admin-value-control {
-  @apply flex w-full min-w-0 items-center gap-2;
-}
-
-.admin-workspace .admin-value-control > .input,
-.admin-workspace .admin-value-control > :first-child {
-  @apply min-w-0 flex-1;
-}
-
 /* Numbers (a port, a limit) do not need the whole end column. */
 .admin-workspace .admin-number-input {
   @apply w-28 text-right;
