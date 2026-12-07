@@ -41,6 +41,7 @@ export function useCoalescedDoorbell({
     () => ({
       ring: () => current.current?.ring(),
       noteExternalPull: () => current.current?.noteExternalPull(),
+      pullNow: (options) => current.current?.pullNow(options) ?? Promise.resolve(false),
       dispose: () => current.current?.dispose(),
     }),
     [],

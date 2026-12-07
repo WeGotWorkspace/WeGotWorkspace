@@ -117,6 +117,49 @@ describe("createPullCoalescer", () => {
     expect(pull).not.toHaveBeenCalled();
   });
 
+  it("never lets an older open pull land over a newer ring pull", async () => {
+    const landed: string[] = [];
+    const resolvers: Array<(v: boolean) => void> = [];
+    const { pull, coalescer } = make({
+      pull: () => new Promise<boolean>((resolve) => resolvers.push(resolve)),
+    });
+    const open = coalescer.pullNow({ countsTowardsGap: false });
+    coalescer.ring();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pull).toHaveBeenCalledTimes(1);
+    resolvers[0]!(true);
+    landed.push("open");
+    await open;
+    await vi.advanceTimersByTimeAsync(0);
+    // The ring waited for the open pull and then pulled at once (the open pull left the gap alone).
+    expect(pull).toHaveBeenCalledTimes(2);
+    resolvers[1]!(true);
+    landed.push("ring");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(landed).toEqual(["open", "ring"]);
+  });
+
+  it("retries a failed open pull after the gap", async () => {
+    let calls = 0;
+    const { pull, coalescer } = make({ pull: async () => ++calls > 1 });
+    await expect(coalescer.pullNow({ countsTowardsGap: false })).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(pull).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pull).toHaveBeenCalledTimes(2);
+  });
+
+  it("an open pull in a hidden tab waits for visibility", async () => {
+    const hidden = { value: true };
+    const { pull, coalescer } = make({ hidden });
+    await coalescer.pullNow({ countsTowardsGap: false });
+    expect(pull).not.toHaveBeenCalled();
+    hidden.value = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pull).toHaveBeenCalledTimes(1);
+  });
+
   it("stops after dispose", async () => {
     const { pull, coalescer } = make();
     coalescer.ring();

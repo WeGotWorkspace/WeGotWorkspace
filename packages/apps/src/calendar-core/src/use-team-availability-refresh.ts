@@ -42,32 +42,33 @@ export function useTeamAvailabilityRefresh({
   pushHub?: JmapPushHubLike | null;
 }): void {
   const [pushServed, setPushServed] = useState(false);
+  const latest = useRef({ pull, source });
+  latest.current = { pull, source };
+  // Every pull goes through the coalescer, one at a time: a ring during an open or timer pull
+  // waits for it, so an older read never lands over a newer one.
+  const runPull = useCallback(async () => {
+    const ok = await latest.current.pull();
+    setPushServed(latest.current.source?.pushServed?.() ?? false);
+    return ok;
+  }, []);
   const coalescer = useCoalescedDoorbell({
     types: TEAM_AVAILABILITY_PUSH_TYPES,
     enabled: live && pushServed && ticked,
-    pull,
+    pull: runPull,
     minGapMs: tickMs,
     idleGapMs: TEAM_AVAILABILITY_IDLE_GAP_MS,
     hub: pushHub,
   });
-  const latest = useRef({ pull, source });
-  latest.current = { pull, source };
-  // The mount pull is a one-off per open, so it does not hold back the first ring; every
-  // other pull counts towards the gap, so rings never add to a timer pull that just ran.
-  const pullNow = useCallback(
-    async (countsTowardsGap = true) => {
-      if (countsTowardsGap) coalescer.noteExternalPull();
-      const ok = await latest.current.pull();
-      setPushServed(latest.current.source?.pushServed?.() ?? false);
-      return ok;
-    },
-    [coalescer],
-  );
 
-  // A new `pull` (another source or viewer) reads again, as the old tick effect did.
+  // The open pull is a one-off per open, so it does not hold back the first ring; a hidden tab
+  // waits and pulls when it becomes visible; a failed one is retried after the gap. A new `pull`
+  // (another source or viewer) reads again, as the old tick effect did.
   useEffect(() => {
-    if (live) void pullNow(false);
-  }, [live, pull, pullNow]);
+    if (live) void coalescer.pullNow({ countsTowardsGap: false });
+  }, [live, pull, coalescer]);
+
+  // Every other pull counts towards the gap, so rings never add to a timer pull that just ran.
+  const pullNow = useCallback(() => coalescer.pullNow({ whenHidden: true }), [coalescer]);
 
   const pollTick = useCallback(() => void pullNow(), [pullNow]);
   usePushBackupPoll(
