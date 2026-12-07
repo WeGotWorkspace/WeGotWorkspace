@@ -40,7 +40,6 @@ export function useCoalescedDoorbell({
   const coalescer = useMemo<PullCoalescer>(
     () => ({
       ring: () => current.current?.ring(),
-      noteExternalPull: () => current.current?.noteExternalPull(),
       pullNow: (options) => current.current?.pullNow(options) ?? Promise.resolve(false),
       dispose: () => current.current?.dispose(),
     }),

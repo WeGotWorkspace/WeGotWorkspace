@@ -198,6 +198,7 @@ Local stack on one Mac (PHP built-in server, SQLite, Vite dev with the service w
 | One Docs tab, idle                                       | 80 / 80 / 81 (16)                       | 37 / 25 / 10 (8)                                                            |
 | One Docs tab, clicking every 20 s                        | not measured                            | 40 / 32 / 20 (10)                                                           |
 | One Calendar tab, untouched (5 min, #2516)               | 21 / 16 / 12 / 12 / 13 (5)              | 21 / 14 / 10 / 10 / 11 (6)                                                  |
+| Calendar, three colleagues ticked, 2 min (#2520; requests a minute)  | active 24 (2 `TeamMember/get`, 4 `getAvailability`), writing 23.5, idle 10, hidden 2 | active 19.5 (0, 0), writing 23 (2, 4), idle 10, hidden 2 |
 | Five tabs, Docs in front, idle                           | 82 / 69 / 69 (18)                       | 43 / 34 / 32 (10); in an 8-minute run 43 / 35 / 32 / 24 / 10 / 11 / 11 / 11 |
 | Five tabs, switching every 15 s                          | 83 / 75 / 75 (34)                       | 55 / 50 / 48 (16)                                                           |
 | Calendar and Contacts, switching every 15 s              | 73 / 74 / 74 (28)                       | 53 / 31 / 28 (14)                                                           |

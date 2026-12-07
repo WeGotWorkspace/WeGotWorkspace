@@ -2,10 +2,10 @@ import { expect, test } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, sleep, TEAMMATE } from "./helpers/live-matrix";
 
-/** The gap between pulls after a ring (`TEAM_AVAILABILITY_TICK_MS`). */
-const TEAM_AVAILABILITY_TICK_MS = 60_000;
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
+/** The gap between pulls after a ring (`TEAM_AVAILABILITY_TICK_MS`). */
+const TEAM_AVAILABILITY_TICK_MS = 60_000;
 const TEAM = { slug: "e2e-availability-bell-team", displayName: "E2E availability bell" };
 
 type JmapResponses = { methodResponses: [string, Record<string, unknown>][] };

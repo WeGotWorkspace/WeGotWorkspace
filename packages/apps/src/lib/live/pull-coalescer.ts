@@ -26,8 +26,6 @@ export type PullCoalescerOptions = {
 export type PullCoalescer = {
   /** A ring: mark dirty and pull now or at the end of the gap. */
   ring: () => void;
-  /** A pull made elsewhere (mount, backup poll): counts towards the gap and clears the dirty mark. */
-  noteExternalPull: () => void;
   /**
    * A pull on request (open, backup poll), single-flight with ring pulls: while one is in flight it
    * only marks dirty. `countsTowardsGap: false` (the open pull) leaves the gap alone, so a ring
@@ -110,11 +108,6 @@ export function createPullCoalescer(options: PullCoalescerOptions): PullCoalesce
     ring: () => {
       dirty = true;
       schedule();
-    },
-    noteExternalPull: () => {
-      dirty = false;
-      lastPullAt = now();
-      clearTimer();
     },
     pullNow: async (opts = {}) => {
       if (disposed) return false;

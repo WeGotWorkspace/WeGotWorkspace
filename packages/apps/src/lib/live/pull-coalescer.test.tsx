@@ -106,17 +106,6 @@ describe("createPullCoalescer", () => {
     expect(pull).toHaveBeenCalledTimes(2);
   });
 
-  it("a pull made elsewhere counts towards the gap and clears the pending ring", async () => {
-    const { pull, coalescer } = make();
-    coalescer.noteExternalPull();
-    coalescer.ring();
-    await vi.advanceTimersByTimeAsync(59_000);
-    expect(pull).not.toHaveBeenCalled();
-    coalescer.noteExternalPull();
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(pull).not.toHaveBeenCalled();
-  });
-
   it("never lets an older open pull land over a newer ring pull", async () => {
     const landed: string[] = [];
     const resolvers: Array<(v: boolean) => void> = [];
