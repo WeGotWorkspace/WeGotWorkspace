@@ -133,12 +133,17 @@ export function TasksPaneHeader({
   viewMode,
   onViewModeChange,
 }: TasksPaneHeaderProps) {
-  const board = viewMode === "board";
   return (
     <ViewHeader
       sidebarOpen={sidebarOpen}
       onToggleSidebar={onToggleSidebar}
       title={viewLabel}
+      // Before the title, as Calendar's presentation switch: it stays put when the view changes.
+      titlePrefix={
+        viewMode && onViewModeChange ? (
+          <TasksViewToggle value={viewMode} onChange={onViewModeChange} L={L} />
+        ) : undefined
+      }
       titleSuffix={
         <span className="view-header__title-count" aria-label={countLabel}>
           ({count})
@@ -146,14 +151,11 @@ export function TasksPaneHeader({
       }
       actions={
         <div className="tasks-list-panel__header-actions flex items-center gap-2">
-          {viewMode && onViewModeChange ? (
-            <TasksViewToggle value={viewMode} onChange={onViewModeChange} L={L} />
-          ) : null}
           <TasksFilterMenu
             L={L}
             statusFilter={statusFilter}
             priorityFilter={priorityFilter}
-            statusApplies={statusFilterApplies && !board}
+            statusApplies={statusFilterApplies}
             onToggleStatus={onToggleStatusFilter}
             onTogglePriority={onTogglePriorityFilter}
           />

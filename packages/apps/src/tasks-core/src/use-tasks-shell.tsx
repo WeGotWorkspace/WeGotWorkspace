@@ -276,6 +276,7 @@ export function useTasksShell({
     tasksOfView,
     showCompletedTasks,
     statusFilter,
+    setStatusFilter,
     priorityFilter,
     statusFilterApplies,
     assigneePeople,

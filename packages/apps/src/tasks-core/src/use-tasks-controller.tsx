@@ -2,11 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspaceListKeyboardShortcuts } from "@/hooks/use-workspace-list-keyboard-shortcuts";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import type { TasksAPIOperations, TasksUIData } from "@/lib/models/tasks-types";
-import {
-  buildDisplayTasks,
-  filterTasksByPriorityFilter,
-  filterTasksBySearch,
-} from "@/tasks-core/src/tasks-task-utils";
+import { buildDisplayTasks, filterTasksBySearch } from "@/tasks-core/src/tasks-task-utils";
 import { useTasksExitAnimation } from "@/tasks-core/src/use-tasks-exit-animation";
 import { useTasksIcsImport, type TasksImportedChange } from "@/tasks-core/src/use-tasks-ics-import";
 import { useTasksList } from "@/tasks-core/src/use-tasks-list";
@@ -98,14 +94,11 @@ export function useTasksController({
     () => filterTasksBySearch(displayTasks, searchQuery),
     [displayTasks, searchQuery],
   );
-  // The board is one column per status, so the status filter does not apply to it.
+  // The board lists what the list does (status and priority filters); the status filter
+  // also picks its columns. Completed tasks do not wait for an exit animation here.
   const boardTasks = useMemo(
-    () =>
-      filterTasksBySearch(
-        filterTasksByPriorityFilter(shell.tasksOfView, shell.priorityFilter),
-        searchQuery,
-      ),
-    [shell.tasksOfView, shell.priorityFilter, searchQuery],
+    () => filterTasksBySearch(shell.visibleTasks, searchQuery),
+    [shell.visibleTasks, searchQuery],
   );
   const visibleIds = useMemo(() => listTasks.map((task) => task.id), [listTasks]);
 
@@ -177,6 +170,7 @@ export function useTasksController({
     visibleTasks: shell.visibleTasks,
     showCompletedTasks: shell.showCompletedTasks,
     statusFilter: shell.statusFilter,
+    setStatusFilter: shell.setStatusFilter,
     priorityFilter: shell.priorityFilter,
     statusFilterApplies: shell.statusFilterApplies,
     assigneePeople: shell.assigneePeople,

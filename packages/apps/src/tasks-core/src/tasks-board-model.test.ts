@@ -1,20 +1,26 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/lib/models/tasks-types";
 import { boardColumns, placeTask } from "@/tasks-core/src/tasks-board-model";
+import type { TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
 
 function task(id: string, workflowStatus?: Task["workflowStatus"]): Task {
   return { id, title: id, workflowStatus } as Task;
 }
 
 describe("tasks board model", () => {
-  it("groups by status with three columns, plus Cancelled only when used", () => {
-    const three = boardColumns([task("a"), task("b", "in-process")]);
-    expect(three.map((c) => [c.status, c.tasks.length])).toEqual([
+  it("groups by status, one column per shown status", () => {
+    const all = boardColumns([task("a"), task("b", "in-process"), task("c", "cancelled")]);
+    expect(all.map((c) => [c.status, c.tasks.length])).toEqual([
       ["needs-action", 1],
       ["in-process", 1],
       ["completed", 0],
+      ["cancelled", 1],
     ]);
-    expect(boardColumns([task("a", "cancelled")]).map((c) => c.status)).toContain("cancelled");
+    const shown = new Set<TaskWorkflowStatus>(["completed", "needs-action"]);
+    expect(boardColumns([task("a")], shown).map((c) => c.status)).toEqual([
+      "needs-action",
+      "completed",
+    ]);
   });
 
   it("moves a task to another status, last in that column", () => {

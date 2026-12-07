@@ -55,14 +55,18 @@
 /* A card: a soft fill, no outline (linear style). */
 .tasks-board-card {
   @apply relative flex cursor-pointer flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left outline-none;
-  background-color: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
+  /* The wash sits on the pane's own surface colour, so the card is opaque: a dragged copy
+     does not show the cards or columns behind it. */
+  --tasks-board-card-wash: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
+  background-color: var(--workspace-main-bg, var(--workspace-surface));
+  background-image: linear-gradient(var(--tasks-board-card-wash), var(--tasks-board-card-wash));
   color: var(--workspace-foreground);
   transition: background-color 150ms ease;
 }
 
 @media (hover: hover) {
   .tasks-board-card:not([data-selected="true"]):hover {
-    background-color: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+    --tasks-board-card-wash: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
   }
 }
 
@@ -73,7 +77,7 @@
 
 /* The open card: the suite selection wash, as an open list row. */
 .tasks-board-card[data-selected="true"] {
-  background: var(--workspace-selected-background);
+  --tasks-board-card-wash: var(--workspace-selected-background);
 }
 
 .tasks-board-card[data-dragging="true"] {
@@ -112,18 +116,11 @@
   padding-inline-start: calc(var(--list-item-padding-x) - 1px);
 }
 
-/* Sorting: a line with a dot where the dragged card lands (placed by the column). */
+/* Sorting: a line where the dragged card lands (placed by the column). */
 .tasks-board-column__drop-line {
   @apply pointer-events-none absolute inset-x-0 z-[1] h-[3px] -translate-y-1/2 rounded-full;
   background-color: var(--scheme-selection);
   box-shadow: 0 0 0 1px var(--workspace-surface);
-}
-
-.tasks-board-column__drop-line::before {
-  content: "";
-  @apply absolute size-2 -translate-y-[2.5px] rounded-full;
-  inset-inline-start: -0.125rem;
-  background-color: var(--scheme-selection);
 }
 
 /* The list row's title (`.list-item__title`): same size, weight and colour; it wraps
@@ -238,4 +235,21 @@
 /* The List / Board switch beside the pane title. */
 .tasks-view-toggle {
   @apply shrink-0;
+}
+
+/* Touch drag: the card copy that follows the finger, and the card it was lifted from. */
+.tasks-board-card {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.tasks-board-card--ghost {
+  @apply pointer-events-none fixed z-[60] m-0;
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.22);
+  transform: scale(1.02);
+  transition: none;
+}
+
+.tasks-board-card[data-touch-dragging="true"] {
+  opacity: 0.4;
 }

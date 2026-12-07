@@ -303,7 +303,7 @@ async function playColumns(canvasElement: HTMLElement) {
   const names = Array.from(canvasElement.querySelectorAll(".tasks-board-column__header")).map(
     (header) => header.children[0]?.textContent,
   );
-  expect(names).toEqual([L.stateNeedsAction, L.stateInProcess, L.stateCompleted]);
+  expect(names).toEqual([L.stateNeedsAction, L.stateInProcess, L.stateCompleted, L.stateCancelled]);
 }
 
 async function playQuickView(canvasElement: HTMLElement) {
