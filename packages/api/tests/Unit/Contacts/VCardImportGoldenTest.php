@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Contacts;
 
 use App\Services\Contacts\Conversion\ContactCardVcfImportSupport;
+use App\Services\Contacts\Conversion\ConversionSupport;
 use App\Services\Contacts\Conversion\VCardJsContactConverter;
 use App\Services\VObject\VObjectPayloadGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -67,6 +68,18 @@ final class VCardImportGoldenTest extends TestCase
         $expected = file_get_contents($path);
         self::assertIsString($expected, "missing golden file {$path}");
         self::assertSame($expected, $actual, "The server converter no longer matches {$name}.golden.ndjson. The client reader is checked against that file: port the change (see packages/apps/docs/local-import.md), then regenerate with WGW_UPDATE_GOLDEN=1.");
+    }
+
+    public function test_server_seeds_the_cards_it_rejects_like_the_client_does(): void
+    {
+        // The client reads the card the server rejects (a line of only NBSP); both must seed the same UID.
+        $vcf = file_get_contents(self::dir().'/apple-cases.vcf');
+        self::assertIsString($vcf);
+        $blocks = ContactCardVcfImportSupport::splitVcards($vcf);
+        self::assertSame(
+            'urn:uuid:747935a1-d9fa-21ce-6ae7-8c573c798c0a',
+            ConversionSupport::seedVCardUid($blocks[34]),
+        );
     }
 
     public function test_limit_constants_match_the_client_reader(): void

@@ -29,3 +29,7 @@
 {"@type":"Card","version":"1.0","uid":"urn:uuid:cfc809ae-906e-472a-7ae1-262e61de174f","name":{"full":"No UID Contact","@type":"Name"},"phones":{"p_IW7wTXmdZcrdrCRIuijMK0Hm":{"@type":"Phone","number":"+31 6 1","features":{"voice":true}}},"vCardProps":[["VERSION",[],"text",["3.0"]]]}
 {"@type":"Card","version":"1.0","uid":"urn:uuid:cfc809ae-906e-472a-7ae1-262e61de174f","name":{"full":"No UID Contact","@type":"Name"},"phones":{"p_IW7wTXmdZcrdrCRIuijMK0Hm":{"@type":"Phone","number":"+31 6 1","features":{"voice":true}}},"vCardProps":[["VERSION",[],"text",["3.0"]]]}
 {"@type":"Card","version":"1.0","uid":"urn:uuid:d785dd38-f753-e282-287f-2d164e6ecf2f","name":{"full":"Only Seeded","components":[{"@type":"NameComponent","kind":"surname","value":"Seeded"},{"@type":"NameComponent","kind":"given","value":"Only"}],"isOrdered":false,"@type":"Name"},"vCardProps":[["VERSION",[],"text",["4.0"]]]}
+{"@type":"Card","version":"1.0","uid":"urn:uuid:56512f26-d7f8-2042-4def-a385d5b6d56a","name":{"full":"No UID Contact","@type":"Name"},"vCardProps":[["VERSION",[],"text",["3.0"]]]}
+{"@type":"Card","version":"1.0","uid":"urn:uuid:081f1a87-2c93-0de0-d351-55c0aacf027a","name":{"full":"No UID Contact ","@type":"Name"},"vCardProps":[["VERSION",[],"text",["3.0"]]]}
+{"@type":"Card","version":"1.0","uid":"urn:uuid:56512f26-d7f8-2042-4def-a385d5b6d56a","name":{"full":"No UID Contact","@type":"Name"},"vCardProps":[["VERSION",[],"text",["3.0\t"]]]}
+{"__error":"Invalid vCard payload."}

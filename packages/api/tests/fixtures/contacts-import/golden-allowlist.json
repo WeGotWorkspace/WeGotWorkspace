@@ -1,6 +1,13 @@
 {
   "description": "The ONLY allowed differences between the server converter (PHP) and the client reader (TS) on the golden fixtures, each with a reviewed reason. An entry for a difference that no longer exists fails the build, so this file cannot rot. Read by packages/apps/src/lib/local-import/vcard/vcard-golden.test.ts and by the PHP VCardImportRoundTripTest. Changing it needs a reviewer.",
-  "serverRejects": [],
+  "serverRejects": [
+    {
+      "fixture": "apple-cases",
+      "card": 34,
+      "uid": "urn:uuid:747935a1-d9fa-21ce-6ae7-8c573c798c0a",
+      "reason": "A line holding only a non-breaking space is not a property: the server rejects the whole card ('Invalid vCard payload'). The client keeps the card and the line (X-WGW-UNPARSED-LINE in vCardProps); its UID seed counts the NBSP line as data, like the server's rtrim would."
+    }
+  ],
   "roundTripLoss": [
     {
       "fixture": "generated-corpus",

@@ -26,6 +26,20 @@ describe("UID seed for a card without UID", () => {
     );
   });
 
+  it("trims only what PHP rtrim trims: a trailing NBSP is data, a trailing tab or NUL is not", () => {
+    const withText = (tail: string) =>
+      `BEGIN:VCARD\nVERSION:3.0\nFN:No UID Contact${tail}\nEND:VCARD`;
+    expect(vcardSeededUid(withText("\u00a0"))).not.toBe(vcardSeededUid(PLAIN));
+    expect(vcardSeededUid(withText("\u2028"))).not.toBe(vcardSeededUid(PLAIN));
+    expect(vcardSeededUid(withText("\t \0\x0B"))).toBe(vcardSeededUid(PLAIN));
+  });
+
+  it("a line of only NBSP is kept, a line of only space, tab and VT is dropped", () => {
+    const base = "BEGIN:VCARD\nVERSION:3.0\n%\nFN:No UID Contact\nEND:VCARD";
+    expect(vcardSeededUid(base.replace("%\n", " \t\x0B\n"))).toBe(vcardSeededUid(PLAIN));
+    expect(vcardSeededUid(base.replace("%\n", "\u00a0\n"))).not.toBe(vcardSeededUid(PLAIN));
+  });
+
   it("any other change is another contact", () => {
     expect(vcardSeededUid(PLAIN.replace("No UID", "Some UID"))).not.toBe(vcardSeededUid(PLAIN));
   });
