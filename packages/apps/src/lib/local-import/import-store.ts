@@ -30,6 +30,8 @@ export function createImportStore(domain: string) {
       saved: 0,
       skipped: 0,
       failedLocal: 0,
+      empty: 0,
+      unconverted: 0,
       synced: 0,
       alreadyOnServer: 0,
       failedServer: 0,

@@ -1,9 +1,8 @@
 /**
- * Spike: client-side vCard -> JSContact Card, ported from the server's
- * `Services/Contacts/Conversion/VCardToJsContactConverter` (the truth). Covers
- * the fields a typical address-book export carries; the rest is listed in the
- * spike report. Anything unported is preserved in `vCardProps` exactly like
- * the server preserves unknown properties.
+ * Client-side vCard -> JSContact Card, ported from the server's
+ * `Services/Contacts/Conversion/VCardJsContactConverter` (the truth; the golden
+ * compare in CI proves they stay identical). Whatever is not converted is kept in
+ * `vCardProps` exactly like the server keeps it, so nothing is lost.
  */
 import { sha256Base64Url, sha256Hex } from "./sha256";
 import {
@@ -287,7 +286,10 @@ function adrComponents(p: VProp): Obj[] {
 }
 
 export function vcardToJsContact(vcard: string): JsContactCard {
-  const bytes = vcard.length; // ASCII-dominant; exact UTF-8 size is checked by the caller when near the limit
+  // The server counts bytes; a card of this many characters can only be over the limit in bytes if it is
+  // longer than a third of it, so the exact count is only taken then.
+  const bytes =
+    vcard.length > MAX_VCARD_BYTES / 3 ? new TextEncoder().encode(vcard).length : vcard.length;
   if (bytes > MAX_VCARD_BYTES) {
     throw new VCardLimitError("payload_too_large", "vCard exceeds the size limit");
   }

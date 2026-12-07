@@ -1,8 +1,13 @@
 /**
- * Spike (#2388 direction): a dependency-free vCard text reader that mirrors
- * what `Sabre\VObject\Reader` hands the server converter (group, name, params,
- * parts, json value). Pure functions, no DOM, no Dexie: runs in a Web Worker,
- * in the main thread and under plain `node`.
+ * A dependency-free, lossless vCard text reader that mirrors what
+ * `Sabre\VObject\Reader` hands the server converter (group, name, params, parts,
+ * json value). Pure functions, no DOM, no Dexie: runs in a Web Worker, in the
+ * main thread and under plain `node`.
+ *
+ * Lossless rule: nothing the reader cannot understand is dropped. A line it
+ * cannot split becomes an `X-WGW-UNPARSED-LINE` property (kept in `vCardProps`
+ * with the raw text), and a card that is cut off or text between cards comes
+ * back from `splitVcardSegments` as its own segment instead of vanishing.
  */
 
 export type VProp = {
@@ -14,8 +19,6 @@ export type VProp = {
   params: Map<string, string[]>;
   /** The value exactly as written (still escaped), after unfolding. */
   raw: string;
-  /** Set by the ical.js tokenizer: the already unescaped parts (then `raw` is informational). */
-  parts?: string[];
 };
 
 /** vCard limits mirrored from the server (`VObjectPayloadGuard`). */
@@ -61,37 +64,90 @@ export function phpTrim(s: string): string {
   return s.slice(start, end);
 }
 
-/** Prelude-free, stub-free split of a multi-card file; mirrors `ContactCardVcfImportSupport::splitVcards`. */
-export function splitVcards(input: string): string[] {
+/** Property name of a line the reader could not split; the raw line is its value. */
+export const UNPARSED_LINE_PROPERTY = "X-WGW-UNPARSED-LINE";
+
+/**
+ * What one stretch of a file is:
+ * - `card`: BEGIN..END with content (the only kind the server converter sees);
+ * - `empty`: BEGIN..END holding only VERSION/PRODID (the server skips these, we count them);
+ * - `truncated`: BEGIN without a matching END (cut off, or the next BEGIN came first);
+ * - `stray`: non-blank text outside any card.
+ */
+export type VcardSegment = {
+  kind: "card" | "empty" | "truncated" | "stray";
+  text: string;
+  /** 1-based line of the first line, for messages. */
+  line: number;
+};
+
+const BEGIN_LINE = /^BEGIN:VCARD[ \t]*$/i;
+const END_LINE = /^END:VCARD[ \t]*$/i;
+
+/** Splits a whole file into segments; every non-blank line of the input ends up in exactly one. */
+export function splitVcardSegments(input: string): VcardSegment[] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
-  const out: string[] = [];
-  const begin = /^BEGIN:VCARD[ \t]*$/im;
+  const out: VcardSegment[] = [];
   const lines = text.split(/\r\n|\r|\n/);
   let current: string[] | null = null;
-  for (const line of lines) {
+  let currentLine = 0;
+  let stray: string[] = [];
+  let strayLine = 0;
+  const flushStray = () => {
+    if (stray.length > 0) out.push({ kind: "stray", text: stray.join("\n"), line: strayLine });
+    stray = [];
+  };
+  lines.forEach((line, i) => {
     if (current === null) {
-      if (begin.test(line)) current = [line];
-      continue;
+      if (BEGIN_LINE.test(line)) {
+        flushStray();
+        current = [line];
+        currentLine = i + 1;
+      } else if (phpTrim(line) !== "") {
+        if (stray.length === 0) strayLine = i + 1;
+        stray.push(line);
+      }
+      return;
+    }
+    if (BEGIN_LINE.test(line)) {
+      // The previous card never closed: keep what it had, start the next one.
+      out.push({ kind: "truncated", text: current.join("\n"), line: currentLine });
+      current = [line];
+      currentLine = i + 1;
+      return;
     }
     current.push(line);
-    if (/^END:VCARD[ \t]*$/i.test(line)) {
-      if (isImportableBlock(current)) out.push(current.join("\n"));
+    if (END_LINE.test(line)) {
+      out.push({
+        kind: isImportableBlock(current) ? "card" : "empty",
+        text: current.join("\n"),
+        line: currentLine,
+      });
       current = null;
     }
+  });
+  if (current !== null) {
+    out.push({ kind: "truncated", text: (current as string[]).join("\n"), line: currentLine });
   }
+  flushStray();
   return out;
+}
+
+/** The importable cards only; mirrors `ContactCardVcfImportSupport::splitVcards`. */
+export function splitVcards(input: string): string[] {
+  return splitVcardSegments(input)
+    .filter((s) => s.kind === "card")
+    .map((s) => s.text);
 }
 
 function isImportableBlock(lines: string[]): boolean {
   if (lines.length < 2) return false;
-  let any = false;
   for (let i = 1; i < lines.length - 1; i++) {
     const t = phpTrim(lines[i]);
     if (t === "") continue;
-    any = true;
     if (!/^(VERSION|PRODID)[:;]/i.test(t)) return true;
   }
-  return any ? false : false;
+  return false;
 }
 
 function unfold(block: string): string[] {
@@ -196,22 +252,18 @@ export function decodeQuotedPrintable(value: string, charset: string | undefined
   }
 }
 
-/** Optional replacement tokenizer (ical.js, see `vcard-ical.ts`); null keeps the hand-written one. */
-let tokenizer: ((block: string) => VProp[]) | null = null;
-export function setTokenizer(fn: ((block: string) => VProp[]) | null): void {
-  tokenizer = fn;
-}
-
 export function parseVCard(block: string): VProp[] {
-  return tokenizer ? tokenizer(block) : parseVCardHandWritten(block);
-}
-
-export function parseVCardHandWritten(block: string): VProp[] {
   const props: VProp[] = [];
   for (const line of unfold(block)) {
     if (line === "") continue;
     const p = parseLine(line);
-    if (!p) continue;
+    if (!p) {
+      // Not name:value. Keep it verbatim instead of dropping it (the server rejects the whole card here).
+      if (phpTrim(line) !== "") {
+        props.push({ name: UNPARSED_LINE_PROPERTY, group: null, params: new Map(), raw: line });
+      }
+      continue;
+    }
     if (p.name === "BEGIN" || p.name === "END") continue;
     if (p.params.get("ENCODING")?.[0]?.toUpperCase() === "QUOTED-PRINTABLE") {
       p.raw = decodeQuotedPrintable(p.raw, p.params.get("CHARSET")?.[0]);
@@ -282,7 +334,6 @@ export function valueTypeOf(p: VProp): string {
 
 /** `getParts()`: the unescaped parts of the value. */
 export function partsOf(p: VProp): string[] {
-  if (p.parts) return p.parts;
   if (COMPOUND.has(p.name)) return splitUnescaped(p.raw, ";").map(unescapeText);
   if (MULTI.has(p.name)) return splitUnescaped(p.raw, ",").map(unescapeText);
   // Sabre keeps unknown (X-, or not in its property map) values raw; FlatText/Uri classes differ.

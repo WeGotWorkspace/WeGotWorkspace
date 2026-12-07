@@ -57,7 +57,7 @@ function contactCardsInbound(
   opts?: { signal?: AbortSignal },
 ): ScopedInboundBinding<ContactCard, CachedCardMembership> {
   let pending = new Set<string>();
-  // Spike: cards a local-first import created and settled; their copy is already here.
+  // cards a local-first import created and settled; their copy is already here.
   let settled = new Set<string>();
   let settledRead: Promise<void> | null = null;
   const readSettled = () =>

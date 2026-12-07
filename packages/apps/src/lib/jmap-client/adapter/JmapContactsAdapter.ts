@@ -16,9 +16,9 @@ export type JmapContactsAdapterOptions = {
   onRemoteAddressBook?: (book: JmapAddressBook) => void;
   onRemoteAddressBookDestroyed?: (bookId: JmapId) => void;
   onRefetchAll?: (snapshot: { books: JmapAddressBook[]; cards: JmapContactCard[] }) => void;
-  /** Spike: ids this device created itself (a local-first import); a created change for them is not downloaded again. */
+  /** ids this device created itself (a local-first import); a created change for them is not downloaded again. */
   ownCreatedIds?: () => Promise<ReadonlySet<string>>;
-  /** Spike: true while this tab sends its own import chunks; the pull waits (changes are cumulative). */
+  /** true while this tab sends its own import chunks; the pull waits (changes are cumulative). */
   suspendPull?: () => boolean;
 };
 

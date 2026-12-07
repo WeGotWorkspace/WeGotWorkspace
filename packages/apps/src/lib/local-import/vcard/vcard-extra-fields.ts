@@ -1,5 +1,5 @@
 /**
- * Spike: the second half of the server converter, ported from
+ * the second half of the server converter, ported from
  * `VCardToJsContactExtraFields`, `LocalizationSupport` and the GEO/TZ part of
  * `VCardToJsContactCoreFields::convertAddresses`.
  */

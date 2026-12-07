@@ -2,8 +2,9 @@ import type { EntityTable } from "dexie";
 import type { WgwOfflineDatabase } from "@/lib/offline/core/offline-db";
 import { OUTBOX_CREATE_BATCH, type CreateBatchPayload } from "./types";
 import type { ImportStore } from "./import-store";
+import { importReport } from "./report";
 
-export type ChunkCounters = { skipped: number; failedLocal: number };
+export type ChunkCounters = { skipped: number; failedLocal: number; unconverted?: number };
 
 /**
  * Seam (b): the one writer. Puts a chunk of local objects, ONE outbox
@@ -45,6 +46,7 @@ export async function commitChunk<Row extends { id: string }>(args: {
     await store.bumpRecord(db, (r) => {
       r.saved += sendIds.length;
       r.failedLocal += counters.failedLocal;
+      r.unconverted += counters.unconverted ?? 0;
       r.skipped += counters.skipped;
       if (args.first) r.firstVisibleAt = Date.now();
     });
@@ -52,7 +54,7 @@ export async function commitChunk<Row extends { id: string }>(args: {
 }
 
 /**
- * Seam (c), settle half: applies the answers of one batched `â¦/set` to the
+ * Seam (c), settle half: applies the answers of one batched `.../set` to the
  * local rows in ONE transaction. The domain supplies how a created / refused
  * row looks; the shared part owns the counters and the outbox row removal.
  */
@@ -108,7 +110,12 @@ export async function importDrained(
   return !rows.some((r) => r.op === OUTBOX_CREATE_BATCH);
 }
 
-/** Marks the import done once everything it queued has been answered. */
+/**
+ * Marks the import done once everything it queued has been answered AND the numbers add up
+ * (`importReport`). When the queue is empty but they do not, the phase becomes `incomplete`, so the
+ * status never claims "done" for an import that lost track of something. The saved source text is
+ * deleted only when the server confirmed every object and nothing failed.
+ */
 export async function finishIfDrained(
   db: WgwOfflineDatabase,
   store: ImportStore,
@@ -119,9 +126,11 @@ export async function finishIfDrained(
   if (!record || record.phase !== "syncing") return;
   if (!(await importDrained(db, outboxDomain))) return;
   await db.transaction("rw", db.meta, async () => {
-    await store.bumpRecord(db, (r) => {
-      r.phase = "done";
+    const final = await store.bumpRecord(db, (r) => {
+      const report = importReport(r);
+      r.phase = report.addsUp && report.serverAnswered ? "done" : "incomplete";
       r.syncedAt = Date.now();
     });
+    if (final && importReport(final).allConfirmed) await db.meta.delete(store.sourceKey);
   });
 }

@@ -17,8 +17,6 @@ export type OfflineNoteRow = {
   pendingSync: boolean;
   /** Last local write time (epoch ms). Indexed at schema v11 for recency queries. */
   updatedAt: number;
-  /** Spike: set when an import could not send this note (limits, refused). Not indexed. */
-  syncError?: string;
 };
 
 export const NOTES_DOMAIN = "notes";

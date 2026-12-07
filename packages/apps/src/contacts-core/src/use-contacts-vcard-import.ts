@@ -1,7 +1,5 @@
 import { createElement, useCallback, useState } from "react";
 import { Upload } from "lucide-react";
-import { localImportEnabled, startLocalImport } from "@/lib/contacts-import/local-import";
-import { getLocalImportAccount } from "@/lib/contacts-import/import-active";
 import { useAppToast } from "@/hooks/use-app-toast";
 import type { ContactCard, ContactsAPIOperations } from "@/lib/models/contacts-types";
 import type { ContactsUILabels } from "@/contacts-core/src/contacts-labels";
@@ -26,7 +24,6 @@ export type UseContactsVcardImportOptions = {
   onImported?: (cards: ContactCard[]) => void;
   /** Override POST batch cap (tests). Default keeps each request small (see VCARD_IMPORT_BATCH_MAX_BYTES). */
   maxBatchBytes?: number;
-  /** Spike: when the local-first flag is on, imports go through the device, not the server. */
 };
 
 export type ContactsVcardImportState = {
@@ -64,8 +61,7 @@ export function useContactsVcardImport({
         showError(L.importInvalidFile);
         return;
       }
-      // Local-first import needs no live API: the file is saved on this device first.
-      if (!operations?.importVcards && !(getLocalImportAccount() && localImportEnabled())) {
+      if (!operations?.importVcards) {
         showError(L.importRequiresApi);
         return;
       }
@@ -87,36 +83,12 @@ export function useContactsVcardImport({
 
   const submitImportDialog = useCallback(
     (files: File[], addressBookId: string) => {
-      if (!operations?.importVcards && !(getLocalImportAccount() && localImportEnabled())) {
+      if (!operations?.importVcards) {
         showError(L.importRequiresApi);
         return;
       }
       if (!addressBookId) {
         showError(L.importFailed);
-        return;
-      }
-      if (getLocalImportAccount() && localImportEnabled()) {
-        // Spike: parse in a worker, write to this device, let the outbox sync it.
-        setImportDialogBusy(true);
-        const file = files.length === 1 ? files[0]! : new File(files, files[0]!.name);
-        let closed = false;
-        const close = () => {
-          if (closed) return;
-          closed = true;
-          setImportFiles(null);
-          setImportSkippedCount(0);
-          setImportDialogProgress(null);
-        };
-        void startLocalImport({
-          username: getLocalImportAccount()!,
-          file,
-          addressBookId,
-          onFirstChunk: close,
-        })
-          .catch((error) =>
-            setImportDialogError(importErrorMessageFromUnknown(error, L.importFailed)),
-          )
-          .finally(() => setImportDialogBusy(false));
         return;
       }
 
@@ -127,7 +99,7 @@ export function useContactsVcardImport({
         try {
           const result = await importVcfFilesBatch(
             files,
-            (vcardText) => operations!.importVcards!(vcardText, { addressBookId }),
+            (vcardText) => operations.importVcards!(vcardText, { addressBookId }),
             { maxBatchBytes, onProgress: setImportDialogProgress },
           );
 

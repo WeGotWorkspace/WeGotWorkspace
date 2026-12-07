@@ -218,3 +218,10 @@ FN;LANGUAGE=en:English
 NOTE;LANGUAGE=de:Notiz\, mit Komma
 ADR;LANGUAGE=de;LABEL="Strasse 1":;;Strasse 1;Berlin;;1;DE
 END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-kind-upper
+FN:Kind Upper
+KIND:INDIVIDUAL
+ORG:Upper Case Co
+END:VCARD

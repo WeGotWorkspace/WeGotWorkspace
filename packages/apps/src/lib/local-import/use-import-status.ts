@@ -18,8 +18,6 @@ export function useImportStatus(
   useEffect(() => {
     if (!username) return;
     let alive = true;
-    (window as unknown as Record<string, unknown>).__importRecord = () =>
-      store.readImportRecord(username);
     void resume(username).catch(() => undefined);
     const read = () =>
       void store

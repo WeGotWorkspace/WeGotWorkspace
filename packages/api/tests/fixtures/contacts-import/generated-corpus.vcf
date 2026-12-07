@@ -1,0 +1,4140 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:31d0695a-7476-4eb7-a20d-2b35456314c7
+FN:Dunmerta Ansarbel
+N:Ansarbel;Dunmerta;;;
+TEL;TYPE=WORK,VOICE:+31 6 40762442
+EMAIL;TYPE=INTERNET,pref:dunmerta.ansarbel0@example.test
+ADR;TYPE=HOME:;;Proefweg 33;Voorbeelddorp;;2849AB;Nederland
+REV:20240325T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7ae7d0b0-95eb-430b-a6a1-b483dadc941a
+FN:Ezlorlor Mimerfin
+N:Mimerfin;Ezlorlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 31449515
+EMAIL;TYPE=INTERNET,WORK:ezlorlor.mimerfin1@example.test
+ADR;TYPE=HOME:;;Proefweg 9;Voorbeelddorp;;7465AB;Nederland
+REV:20240113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9dcf915c-5b13-4726-ab7f-4b1a760dfa32
+FN:Beltu Tutumer
+N:Tutumer;Beltu;;;
+TEL;TYPE=CELL:+31 6 97133155
+EMAIL;TYPE=INTERNET,pref:beltu.tutumer2@example.test
+REV:20240216T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:43229823-0931-4769-a375-fd8d959e8c6f
+FN:Loranan Mersarta
+N:Mersarta;Loranan;;;
+TEL;TYPE=CELL,pref:+31 6 63136562
+EMAIL;TYPE=INTERNET,HOME:loranan.mersarta3@example.test
+REV:20240214T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b61942ad-013a-4224-abb4-88273454f4fa
+FN:Kafin Taro
+N:Taro;Kafin;;;
+TEL;TYPE=HOME,VOICE:+31 6 78332226
+EMAIL;TYPE=INTERNET,pref:kafin.taro4@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 115;Voorbeelddorp;;3481AB;Nederland
+REV:20240612T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:48fbbcdb-42a7-40fa-a4b2-e3c02757f858
+FN:Riasarbel Ezmermer
+N:Ezmermer;Riasarbel;;;
+TEL;TYPE=CELL,pref:+31 6 55224163
+EMAIL;TYPE=INTERNET,WORK:riasarbel.ezmermer5@example.test
+REV:20240410T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:55109b75-bac8-4539-a474-dcf772554f5d
+FN:Venmer Belvenven
+N:Belvenven;Venmer;;;
+TEL;TYPE=HOME,VOICE:+31 6 84129706
+EMAIL;TYPE=INTERNET,pref:venmer.belvenven6@example.test
+CATEGORIES:club,a
+REV:20240209T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ed412fc8-86fd-42cf-a69e-7c65e1263745
+FN:Finroria Vensar
+N:Vensar;Finroria;;;
+TEL;TYPE=WORK,VOICE:+31 6 74800005
+EMAIL;TYPE=INTERNET,HOME:finroria.vensar7@example.test
+REV:20240420T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b69b57cf-b8da-499f-a21c-cd69c8fcffcd
+FN:Taezka Dunezmer
+N:Dunezmer;Taezka;;;
+TEL;TYPE=HOME,VOICE:+31 6 80497644
+EMAIL;TYPE=INTERNET,HOME:taezka.dunezmer8@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 63;Teststad;;8068AB;Nederland
+ORG:Sample Studio;Sales
+TITLE:Owner
+item1.EMAIL;TYPE=INTERNET:taezka@alt.example.test
+item1.X-ABLabel:Other
+REV:20241218T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9731a691-884c-4e4f-a4b0-b13cbe3ec961
+FN:Kakaro Vensarka
+N:Vensarka;Kakaro;;;
+TEL;TYPE=CELL:+31 6 31268861
+EMAIL;TYPE=INTERNET,HOME:kakaro.vensarka9@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 62;Voorbeelddorp;;2221AB;Nederland
+REV:20240518T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:268c6408-d2b0-4530-a00c-1ecca9067e2e
+FN:Dunria Sartu
+N:Sartu;Dunria;;;
+TEL;TYPE=HOME,VOICE:+31 6 42315382
+EMAIL;TYPE=INTERNET,WORK:dunria.sartu10@example.test
+ADR;TYPE=HOME:;;Teststraat 4;Teststad;;5795AB;Nederland
+REV:20240618T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:09d81b95-60d0-4a84-a8b5-a8ffe1868d99
+FN:Mimer Lortaan
+N:Lortaan;Mimer;;;
+TEL;TYPE=WORK,VOICE:+31 6 44185799
+EMAIL;TYPE=INTERNET,WORK:mimer.lortaan11@example.test
+REV:20240725T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:e29eec03-dbfc-4a65-a50b-e0d2ff57cac3
+FN:Lorka Roolbel
+N:Roolbel;Lorka;;;
+TEL;TYPE=CELL:+31 6 19263192
+EMAIL;TYPE=INTERNET,HOME:lorka.roolbel12@example.test
+ORG:Sample Studio;R&D
+TITLE:Engineer
+REV:20240223T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:86972c9f-d7b3-44ee-a4f5-16e3adf0cc98
+FN:Kalor Roroka
+N:Roroka;Kalor;;;
+TEL;TYPE=CELL:+31 6 28438466
+EMAIL;TYPE=INTERNET,pref:kalor.roroka13@example.test
+REV:20240525T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:931058c2-6537-4819-a57b-3d5e0adaf95a
+FN:Dunsarria Lorezfin
+N:Lorezfin;Dunsarria;;;
+TEL;TYPE=HOME,VOICE:+31 6 98685335
+EMAIL;TYPE=INTERNET,HOME:dunsarria.lorezfin14@example.test
+REV:20240903T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b407c58c-5c5c-4385-a019-aa2aefdc0020
+FN:Ezkaol Sartu
+N:Sartu;Ezkaol;;;
+TEL;TYPE=CELL:+31 6 14137989
+EMAIL;TYPE=INTERNET,WORK:ezkaol.sartu15@example.test
+REV:20240724T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:79c5831d-0268-418a-a9d5-414607196629
+FN:Lorria Dunta
+N:Dunta;Lorria;;;
+TEL;TYPE=WORK,VOICE:+31 6 16156724
+EMAIL;TYPE=INTERNET,WORK:lorria.dunta16@example.test
+ADR;TYPE=HOME:;;Teststraat 123;Proefburg;;2395AB;Nederland
+REV:20241017T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:89efc568-a98a-417c-ab0c-876d06273f76
+FN:Dunria Bellor
+N:Bellor;Dunria;;;
+TEL;TYPE=CELL,pref:+31 6 66015126
+EMAIL;TYPE=INTERNET,HOME:dunria.bellor17@example.test
+ADR;TYPE=HOME:;;Demokade 46;Teststad;;5144AB;Nederland
+item1.EMAIL;TYPE=INTERNET:dunria@alt.example.test
+item1.X-ABLabel:Other
+REV:20241014T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:519a54cc-eeee-43a5-af4a-6b222dede079
+FN:Finven Duntamer
+N:Duntamer;Finven;;;
+TEL;TYPE=CELL,pref:+31 6 73981027
+EMAIL;TYPE=INTERNET,WORK:finven.duntamer18@example.test
+REV:20240614T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:96d564b6-92cf-4660-a1e9-56798a38a7d5
+FN:Riadun Lorro
+N:Lorro;Riadun;;;
+TEL;TYPE=HOME,VOICE:+31 6 67770199
+EMAIL;TYPE=INTERNET,WORK:riadun.lorro19@example.test
+ADR;TYPE=HOME:;;Demokade 19;Proefburg;;6020AB;Nederland
+ORG:Sample Studio;Sales
+TITLE:Owner
+REV:20240507T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:85acc143-9d0d-44ae-a62c-7277d46c8a61
+FN:Belan Sarkaez
+N:Sarkaez;Belan;;;
+TEL;TYPE=CELL:+31 6 73257532
+EMAIL;TYPE=INTERNET,HOME:belan.sarkaez20@example.test
+NOTE:Synthetic note\, line one\nline two ba5a89
+REV:20241011T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:46c6be07-b92b-4f53-aac8-f8427782e2b0
+FN:Mermi Finbel
+N:Finbel;Mermi;;;
+TEL;TYPE=HOME,VOICE:+31 6 72511387
+EMAIL;TYPE=INTERNET,HOME:mermi.finbel21@example.test
+ADR;TYPE=HOME:;;Demokade 143;Proefburg;;5769AB;Nederland
+ORG:Sample Studio;R&D
+TITLE:Engineer
+REV:20240516T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:45f0358d-4f97-4e09-a0fa-6f35a8b9dc88
+FN:Mibeldun Ollor
+N:Ollor;Mibeldun;;;
+TEL;TYPE=HOME,VOICE:+31 6 11949644
+EMAIL;TYPE=INTERNET,HOME:mibeldun.ollor22@example.test
+ADR;TYPE=HOME:;;Demokade 60;Voorbeelddorp;;5837AB;Nederland
+ORG:Sample Studio;Sales
+TITLE:Engineer
+REV:20240416T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9d47839a-7ebc-4c8e-acbb-368d81393591
+FN:Karia Riasar
+N:Riasar;Karia;;;
+TEL;TYPE=WORK,VOICE:+31 6 78262023
+EMAIL;TYPE=INTERNET,HOME:karia.riasar23@example.test
+REV:20241219T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f8f756c6-6fde-4dd8-a2a8-9aa5b54bf72f
+FN:Fintubel Finmiven
+N:Finmiven;Fintubel;;;
+TEL;TYPE=HOME,VOICE:+31 6 84818010
+EMAIL;TYPE=INTERNET,WORK:fintubel.finmiven24@example.test
+REV:20241028T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:53b9a613-0056-4951-af8c-317fee38a4ec
+FN:Finkaez Belsarven
+N:Belsarven;Finkaez;;;
+TEL;TYPE=HOME,VOICE:+31 6 13826279
+EMAIL;TYPE=INTERNET,pref:finkaez.belsarven25@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 125;Proefburg;;2709AB;Nederland
+REV:20240305T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d995b8f0-3cd5-4b6c-a6ce-f722cf308d41
+FN:Tuol Lorfinfin
+N:Lorfinfin;Tuol;;;
+TEL;TYPE=CELL:+31 6 75829739
+EMAIL;TYPE=INTERNET,HOME:tuol.lorfinfin26@example.test
+ADR;TYPE=HOME:;;Demokade 90;Teststad;;7626AB;Nederland
+REV:20241001T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:be885ca2-a1e3-4c7f-a49c-7126f0b9c51b
+FN:Antu Venanol
+N:Venanol;Antu;;;
+TEL;TYPE=CELL,pref:+31 6 61776728
+EMAIL;TYPE=INTERNET,pref:antu.venanol27@example.test
+REV:20240102T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:a977f700-bab1-4c23-a47e-139d1164f9b5
+FN:Kadun Dunkaria
+N:Dunkaria;Kadun;;;
+TEL;TYPE=CELL:+31 6 76941573
+EMAIL;TYPE=INTERNET,WORK:kadun.dunkaria28@example.test
+ADR;TYPE=HOME:;;Demokade 28;Voorbeelddorp;;3336AB;Nederland
+NOTE:Synthetic note\, line one\nline two 03d8f6
+REV:20240913T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f99789bb-aa3d-4c7c-a735-cd48cedf7228
+FN:Tataan Dunka
+N:Dunka;Tataan;;;
+TEL;TYPE=WORK,VOICE:+31 6 27312159
+EMAIL;TYPE=INTERNET,pref:tataan.dunka29@example.test
+REV:20240416T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:da6b76c5-46d8-43fd-aeab-67e70aa9e00e
+FN:Lorsarez Vendunlor
+N:Vendunlor;Lorsarez;;;
+TEL;TYPE=CELL,pref:+31 6 65432018
+EMAIL;TYPE=INTERNET,WORK:lorsarez.vendunlor30@example.test
+REV:20240113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:73f19747-c223-47c4-ad38-159f258a3b9b
+FN:Merriaven Ananan
+N:Ananan;Merriaven;;;
+TEL;TYPE=HOME,VOICE:+31 6 37494703
+EMAIL;TYPE=INTERNET,pref:merriaven.ananan31@example.test
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20240507T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3e9ac320-54cd-42e9-ada0-0100a01949ed
+FN:Anbeltu Kakaol
+N:Kakaol;Anbeltu;;;
+TEL;TYPE=WORK,VOICE:+31 6 85955918
+EMAIL;TYPE=INTERNET,HOME:anbeltu.kakaol32@example.test
+item1.EMAIL;TYPE=INTERNET:anbeltu@alt.example.test
+item1.X-ABLabel:Other
+REV:20241120T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:03763125-21e1-472b-a196-718518351bb3
+FN:Ezmer Olezfin
+N:Olezfin;Ezmer;;;
+TEL;TYPE=CELL:+31 6 71111070
+EMAIL;TYPE=INTERNET,pref:ezmer.olezfin33@example.test
+ADR;TYPE=HOME:;;Teststraat 44;Voorbeelddorp;;7318AB;Nederland
+NOTE:Synthetic note\, line one\nline two 978a24
+REV:20241227T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7ce5da16-dedf-4a62-a1c9-774e7ef04ca1
+FN:Olfin Ezkata
+N:Ezkata;Olfin;;;
+TEL;TYPE=CELL:+31 6 66683107
+EMAIL;TYPE=INTERNET,HOME:olfin.ezkata34@example.test
+REV:20240224T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4c3b860b-60e0-4ca3-a10e-621bb20501f3
+FN:Olbel Anvenfin
+N:Anvenfin;Olbel;;;
+TEL;TYPE=HOME,VOICE:+31 6 45546258
+EMAIL;TYPE=INTERNET,HOME:olbel.anvenfin35@example.test
+REV:20240702T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:04a53775-4b3d-49f0-ae93-d59782a75170
+FN:Anan Ezlorbel
+N:Ezlorbel;Anan;;;
+TEL;TYPE=HOME,VOICE:+31 6 29668088
+EMAIL;TYPE=INTERNET,WORK:anan.ezlorbel36@example.test
+ADR;TYPE=HOME:;;Demokade 54;Proefburg;;8804AB;Nederland
+ORG:Example Works;Ops
+TITLE:Owner
+REV:20241125T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:df53e92d-6743-4caf-a0e2-05f7766eedd0
+FN:Taan Kadunven
+N:Kadunven;Taan;;;
+TEL;TYPE=WORK,VOICE:+31 6 38086586
+EMAIL;TYPE=INTERNET,WORK:taan.kadunven37@example.test
+REV:20240723T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1e113117-d75c-478b-acee-501ce147b6f7
+FN:Sartu Olsar
+N:Olsar;Sartu;;;
+TEL;TYPE=WORK,VOICE:+31 6 65768174
+EMAIL;TYPE=INTERNET,pref:sartu.olsar38@example.test
+REV:20240721T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:82a72fdb-90bd-4ee3-ada0-2e6734718dff
+FN:Mirodun Kariaven
+N:Kariaven;Mirodun;;;
+TEL;TYPE=HOME,VOICE:+31 6 38946038
+EMAIL;TYPE=INTERNET,WORK:mirodun.kariaven39@example.test
+REV:20241110T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:13d28fd3-5dc0-40da-a2a4-1b176be549fb
+FN:Rodun Duntu
+N:Duntu;Rodun;;;
+TEL;TYPE=CELL:+31 6 56873406
+EMAIL;TYPE=INTERNET,pref:rodun.duntu40@example.test
+ADR;TYPE=HOME:;;Proefweg 13;Voorbeelddorp;;4235AB;Nederland
+CATEGORIES:work,b
+REV:20240928T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:08f69bb9-17f6-4b17-a95c-68440dcbf01c
+FN:Ezbelfin Ezbel
+N:Ezbel;Ezbelfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 48687765
+EMAIL;TYPE=INTERNET,HOME:ezbelfin.ezbel41@example.test
+CATEGORIES:work,a
+REV:20240923T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:e4d59017-7573-48ea-a721-f03bbec50c69
+FN:Tubelmi Ventusar
+N:Ventusar;Tubelmi;;;
+TEL;TYPE=CELL:+31 6 23434794
+EMAIL;TYPE=INTERNET,HOME:tubelmi.ventusar42@example.test
+ADR;TYPE=HOME:;;Demokade 130;Voorbeelddorp;;3170AB;Nederland
+REV:20240728T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:686210e7-5787-477a-a530-57d207b3bab4
+FN:Olanlor Miria
+N:Miria;Olanlor;;;
+TEL;TYPE=WORK,VOICE:+31 6 16987209
+EMAIL;TYPE=INTERNET,HOME:olanlor.miria43@example.test
+REV:20240308T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6ae46937-536c-4a8c-a8eb-e62cbf5f2d95
+FN:Merdun Finka
+N:Finka;Merdun;;;
+TEL;TYPE=CELL:+31 6 48513169
+EMAIL;TYPE=INTERNET,pref:merdun.finka44@example.test
+URL:https://merdun.example.test/p
+REV:20240325T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d8ec2065-9c82-485f-ad07-2c8389321f07
+FN:Riafinbel Venria
+N:Venria;Riafinbel;;;
+TEL;TYPE=WORK,VOICE:+31 6 66014896
+EMAIL;TYPE=INTERNET,WORK:riafinbel.venria45@example.test
+ADR;TYPE=HOME:;;Teststraat 59;Teststad;;9105AB;Nederland
+REV:20240708T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:3b632948-fba2-4455-ae94-9174a537a720
+FN:Dunezez Duntasar
+N:Duntasar;Dunezez;;;
+TEL;TYPE=CELL,pref:+31 6 57921794
+EMAIL;TYPE=INTERNET,HOME:dunezez.duntasar46@example.test
+ORG:Test Collective;Sales
+TITLE:Engineer
+REV:20240113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ba997562-0074-4489-ab5f-c742b398786e
+FN:Sarka Olanbel
+N:Olanbel;Sarka;;;
+TEL;TYPE=WORK,VOICE:+31 6 47155106
+EMAIL;TYPE=INTERNET,pref:sarka.olanbel47@example.test
+REV:20241106T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c5df6269-0e05-4fcb-a436-37902e051307
+FN:Belmiria Riaro
+N:Riaro;Belmiria;;;
+TEL;TYPE=WORK,VOICE:+31 6 67606761
+EMAIL;TYPE=INTERNET,HOME:belmiria.riaro48@example.test
+ADR;TYPE=HOME:;;Teststraat 2;Proefburg;;4251AB;Nederland
+REV:20240401T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bedb7e54-403f-48b1-a09d-659d674dcadb
+FN:Tarodun Olfin
+N:Olfin;Tarodun;;;
+TEL;TYPE=HOME,VOICE:+31 6 42611464
+EMAIL;TYPE=INTERNET,WORK:tarodun.olfin49@example.test
+ADR;TYPE=HOME:;;Demokade 33;Proefburg;;3486AB;Nederland
+NOTE:Synthetic note\, line one\nline two dde47f
+item1.EMAIL;TYPE=INTERNET:tarodun@alt.example.test
+item1.X-ABLabel:Other
+REV:20240927T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e95bed58-4e79-42fc-a68d-efc9242742f1
+FN:Mianez Takaol
+N:Takaol;Mianez;;;
+TEL;TYPE=CELL:+31 6 70165250
+EMAIL;TYPE=INTERNET,WORK:mianez.takaol50@example.test
+item1.EMAIL;TYPE=INTERNET:mianez@alt.example.test
+item1.X-ABLabel:Other
+X-CUSTOM-FIELD;X-FLAG=1:value-38da
+REV:20241121T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d2064fad-4c5a-45f5-adc5-e4369f7df2c8
+FN:Venol Merbelsar
+N:Merbelsar;Venol;;;
+TEL;TYPE=HOME,VOICE:+31 6 95342186
+EMAIL;TYPE=INTERNET,pref:venol.merbelsar51@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 86;Voorbeelddorp;;1907AB;Nederland
+ORG:Test Collective;Sales
+TITLE:Engineer
+REV:20240618T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:44cddfab-1d84-45d2-a096-5ac43043b23d
+FN:Roanria Tamitu
+N:Tamitu;Roanria;;;
+TEL;TYPE=CELL:+31 6 18210896
+EMAIL;TYPE=INTERNET,HOME:roanria.tamitu52@example.test
+ORG:Example Works;R&D
+TITLE:Lead
+NOTE:Synthetic note\, line one\nline two 8592a7
+REV:20240205T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:06d32859-1b64-421e-add4-c0cdd33b890b
+FN:Mian Sarfin
+N:Sarfin;Mian;;;
+TEL;TYPE=WORK,VOICE:+31 6 12361967
+EMAIL;TYPE=INTERNET,pref:mian.sarfin53@example.test
+NOTE:Synthetic note\, line one\nline two 1932e2
+item1.EMAIL;TYPE=INTERNET:mian@alt.example.test
+item1.X-ABLabel:Other
+REV:20241113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:384f54e0-902c-4a6b-a4f3-472b9706e14a
+FN:Sarol Olta
+N:Olta;Sarol;;;
+TEL;TYPE=WORK,VOICE:+31 6 28857376
+EMAIL;TYPE=INTERNET,HOME:sarol.olta54@example.test
+REV:20240823T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d4f49713-9934-4fd8-ae21-4aba1a76d67f
+FN:Sarfin Rofinbel
+N:Rofinbel;Sarfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 65428972
+EMAIL;TYPE=INTERNET,pref:sarfin.rofinbel55@example.test
+NOTE:Synthetic note\, line one\nline two 2fb37b
+REV:20241228T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:543ad94a-0e60-4253-a5d8-672a7c9f8b7d
+FN:Olansar Tubel
+N:Tubel;Olansar;;;
+TEL;TYPE=CELL,pref:+31 6 23062296
+EMAIL;TYPE=INTERNET,HOME:olansar.tubel56@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 70;Proefburg;;2677AB;Nederland
+REV:20240419T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1b20fe60-2eff-4712-aab0-f5001ef905a4
+FN:Tuvenbel Rolor
+N:Rolor;Tuvenbel;;;
+TEL;TYPE=CELL:+31 6 67822623
+EMAIL;TYPE=INTERNET,WORK:tuvenbel.rolor57@example.test
+ADR;TYPE=HOME:;;Demokade 125;Teststad;;2621AB;Nederland
+URL:https://tuvenbel.example.test/p
+REV:20240312T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:796ac80d-5d01-4657-afcc-553f00c049b9
+FN:Riadundun Sarsar
+N:Sarsar;Riadundun;;;
+TEL;TYPE=CELL:+31 6 31343838
+EMAIL;TYPE=INTERNET,HOME:riadundun.sarsar58@example.test
+ADR;TYPE=HOME:;;Proefweg 4;Proefburg;;8042AB;Nederland
+NOTE:Synthetic note\, line one\nline two d14ed3
+REV:20240422T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2910b90b-7436-4918-abe8-8ffc5b31272f
+FN:Rosardun Sardun
+N:Sardun;Rosardun;;;
+TEL;TYPE=CELL,pref:+31 6 57524967
+EMAIL;TYPE=INTERNET,WORK:rosardun.sardun59@example.test
+ADR;TYPE=HOME:;;Demokade 50;Teststad;;7014AB;Nederland
+REV:20240906T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:68f4ce5a-adcf-48d5-a77f-1f03254b8d4b
+FN:Sarkaka Sarfinro
+N:Sarfinro;Sarkaka;;;
+TEL;TYPE=CELL:+31 6 15041657
+EMAIL;TYPE=INTERNET,WORK:sarkaka.sarfinro60@example.test
+ADR;TYPE=HOME:;;Proefweg 37;Proefburg;;7207AB;Nederland
+REV:20240616T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d34e500f-1030-4566-aa1e-ee4746de6601
+FN:Rofinlor Riadunven
+N:Riadunven;Rofinlor;;;
+TEL;TYPE=CELL:+31 6 63475139
+EMAIL;TYPE=INTERNET,pref:rofinlor.riadunven61@example.test
+ADR;TYPE=HOME:;;Teststraat 132;Voorbeelddorp;;2034AB;Nederland
+REV:20240523T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:bce28739-1804-48b1-ae5e-be1e4629e6ae
+FN:Kakabel Olmerria
+N:Olmerria;Kakabel;;;
+TEL;TYPE=CELL,pref:+31 6 11087078
+EMAIL;TYPE=INTERNET,HOME:kakabel.olmerria62@example.test
+ADR;TYPE=HOME:;;Demokade 110;Teststad;;3273AB;Nederland
+REV:20240603T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:186ec191-7eb4-4244-a6d5-7ee59fe816a2
+FN:Mermer Olriadun
+N:Olriadun;Mermer;;;
+TEL;TYPE=CELL,pref:+31 6 97141359
+EMAIL;TYPE=INTERNET,pref:mermer.olriadun63@example.test
+ORG:Example Works;Ops
+TITLE:Owner
+REV:20241015T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:052bb4d2-cfb2-4c40-ab5e-7e2765222c7a
+FN:Tusar Anezka
+N:Anezka;Tusar;;;
+TEL;TYPE=WORK,VOICE:+31 6 82190417
+EMAIL;TYPE=INTERNET,WORK:tusar.anezka64@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 114;Voorbeelddorp;;6878AB;Nederland
+ORG:Demo Co;Ops
+TITLE:Owner
+REV:20240121T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6ffbac0d-30cb-491d-a784-bcee60d92640
+FN:Lorlor Riaria
+N:Riaria;Lorlor;;;
+TEL;TYPE=CELL:+31 6 81728682
+EMAIL;TYPE=INTERNET,pref:lorlor.riaria65@example.test
+REV:20240517T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6e167f5b-e761-4cae-a097-48fed7962db5
+FN:Lorolfin Kalor
+N:Kalor;Lorolfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 94088917
+EMAIL;TYPE=INTERNET,WORK:lorolfin.kalor66@example.test
+REV:20240814T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:33330787-4c55-4a41-a5ce-cd1e7063ffeb
+FN:Merria Venlor
+N:Venlor;Merria;;;
+TEL;TYPE=CELL,pref:+31 6 11321050
+EMAIL;TYPE=INTERNET,WORK:merria.venlor67@example.test
+ADR;TYPE=HOME:;;Teststraat 8;Voorbeelddorp;;9550AB;Nederland
+URL:https://merria.example.test/p
+item1.EMAIL;TYPE=INTERNET:merria@alt.example.test
+item1.X-ABLabel:Other
+REV:20240812T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:67cfc98b-1136-4ce2-ab9e-242f33e0bb01
+FN:Romer Lordundun
+N:Lordundun;Romer;;;
+TEL;TYPE=HOME,VOICE:+31 6 21613124
+EMAIL;TYPE=INTERNET,pref:romer.lordundun68@example.test
+ADR;TYPE=HOME:;;Proefweg 30;Proefburg;;4577AB;Nederland
+REV:20240907T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4277c62d-1ba7-42bb-a792-adeb9fb21ad0
+FN:Taol Turofin
+N:Turofin;Taol;;;
+TEL;TYPE=HOME,VOICE:+31 6 37457659
+EMAIL;TYPE=INTERNET,HOME:taol.turofin69@example.test
+URL:https://taol.example.test/p
+REV:20241021T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b05948cf-e60b-492c-a46e-777443b8c79a
+FN:Olez Ezriaria
+N:Ezriaria;Olez;;;
+TEL;TYPE=HOME,VOICE:+31 6 77511620
+EMAIL;TYPE=INTERNET,pref:olez.ezriaria70@example.test
+ADR;TYPE=HOME:;;Proefweg 17;Proefburg;;3535AB;Nederland
+REV:20240424T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a1f63693-7d45-41be-ad99-4dbab90acd51
+FN:Kariasar Ezeztu
+N:Ezeztu;Kariasar;;;
+TEL;TYPE=WORK,VOICE:+31 6 27506652
+EMAIL;TYPE=INTERNET,pref:kariasar.ezeztu71@example.test
+CATEGORIES:friends,b
+REV:20240803T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:2e31317c-ec77-4d53-a5fa-084e29441b5e
+FN:Olka Ezdunez
+N:Ezdunez;Olka;;;
+TEL;TYPE=WORK,VOICE:+31 6 95976087
+EMAIL;TYPE=INTERNET,HOME:olka.ezdunez72@example.test
+ADR;TYPE=HOME:;;Demokade 117;Proefburg;;8533AB;Nederland
+REV:20241015T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:662610b7-0493-44f7-a323-7c2c59725d69
+FN:Venlorol Belkalor
+N:Belkalor;Venlorol;;;
+TEL;TYPE=CELL,pref:+31 6 76936764
+EMAIL;TYPE=INTERNET,HOME:venlorol.belkalor73@example.test
+REV:20240310T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0eacfa63-7387-4114-a112-97128098445a
+FN:Lorol Tamer
+N:Tamer;Lorol;;;
+TEL;TYPE=HOME,VOICE:+31 6 50208280
+EMAIL;TYPE=INTERNET,WORK:lorol.tamer74@example.test
+REV:20240711T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:98d0cd3b-a83c-48ff-ab3d-af788b0fb93d
+FN:Rofinka Riaka
+N:Riaka;Rofinka;;;
+TEL;TYPE=CELL,pref:+31 6 74028469
+EMAIL;TYPE=INTERNET,HOME:rofinka.riaka75@example.test
+REV:20240924T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:cd8ee94a-c40b-465f-a049-bcb55ce49ec2
+FN:Romer Tumi
+N:Tumi;Romer;;;
+TEL;TYPE=HOME,VOICE:+31 6 20729015
+EMAIL;TYPE=INTERNET,HOME:romer.tumi76@example.test
+ADR;TYPE=HOME:;;Demokade 101;Proefburg;;3414AB;Nederland
+item1.EMAIL;TYPE=INTERNET:romer@alt.example.test
+item1.X-ABLabel:Other
+REV:20240925T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:a7e31d2e-a145-4a4e-a990-61ad4adb4179
+FN:Kavensar Lormi
+N:Lormi;Kavensar;;;
+TEL;TYPE=CELL:+31 6 41322459
+EMAIL;TYPE=INTERNET,HOME:kavensar.lormi77@example.test
+REV:20241126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d35f9f40-fc36-41a4-a168-2411f4be3baf
+FN:Merfinro Riabelta
+N:Riabelta;Merfinro;;;
+TEL;TYPE=CELL:+31 6 91994981
+EMAIL;TYPE=INTERNET,WORK:merfinro.riabelta78@example.test
+ORG:Demo Co;Sales
+TITLE:Owner
+REV:20241103T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e718cffb-90d7-45d5-ac50-57a989b3bcf7
+FN:Lorfin Anro
+N:Anro;Lorfin;;;
+TEL;TYPE=CELL,pref:+31 6 80318088
+EMAIL;TYPE=INTERNET,HOME:lorfin.anro79@example.test
+REV:20241026T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:dd293857-16ef-41e6-a4c5-e6ddc9b188b8
+FN:Finro Merbelria
+N:Merbelria;Finro;;;
+TEL;TYPE=CELL,pref:+31 6 25910042
+EMAIL;TYPE=INTERNET,pref:finro.merbelria80@example.test
+REV:20240616T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:0bd02599-1604-4dc5-adc6-2f024edd3c0a
+FN:Saran Rokaol
+N:Rokaol;Saran;;;
+TEL;TYPE=CELL:+31 6 78312455
+EMAIL;TYPE=INTERNET,pref:saran.rokaol81@example.test
+ADR;TYPE=HOME:;;Proefweg 19;Voorbeelddorp;;4601AB;Nederland
+URL:https://saran.example.test/p
+REV:20240714T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:92c83c7a-4b74-4eb2-ac06-7b1e42ab03d4
+FN:Merbel Finvenro
+N:Finvenro;Merbel;;;
+TEL;TYPE=WORK,VOICE:+31 6 99412330
+EMAIL;TYPE=INTERNET,pref:merbel.finvenro82@example.test
+REV:20240703T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:f07a0cbf-2c1b-4631-aa9b-a07fde72a900
+FN:Tufinsar Robelmi
+N:Robelmi;Tufinsar;;;
+TEL;TYPE=WORK,VOICE:+31 6 24025755
+EMAIL;TYPE=INTERNET,WORK:tufinsar.robelmi83@example.test
+NOTE:Synthetic note\, line one\nline two 898b29
+REV:20240113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:6225753e-74a9-4b83-a0ac-6a58f4bbc024
+FN:Venmerez Merol
+N:Merol;Venmerez;;;
+TEL;TYPE=HOME,VOICE:+31 6 96286070
+EMAIL;TYPE=INTERNET,WORK:venmerez.merol84@example.test
+ORG:Sample Studio;Ops
+TITLE:Engineer
+NOTE:Synthetic note\, line one\nline two 938801
+REV:20240105T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:1d790483-6028-4168-a96c-6fe6ead98f6e
+FN:Eztu Sartuka
+N:Sartuka;Eztu;;;
+TEL;TYPE=HOME,VOICE:+31 6 94409692
+EMAIL;TYPE=INTERNET,HOME:eztu.sartuka85@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 23;Voorbeelddorp;;3494AB;Nederland
+REV:20240415T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ccca02db-2f2a-4080-a6c1-f182f226dfe5
+FN:Karoro Dunven
+N:Dunven;Karoro;;;
+TEL;TYPE=CELL,pref:+31 6 51430759
+EMAIL;TYPE=INTERNET,pref:karoro.dunven86@example.test
+REV:20240618T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:de2a76a0-dbc1-422c-addc-51385d0452ad
+FN:Ezta Dunlor
+N:Dunlor;Ezta;;;
+TEL;TYPE=CELL,pref:+31 6 32423703
+EMAIL;TYPE=INTERNET,WORK:ezta.dunlor87@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 53;Proefburg;;9282AB;Nederland
+item1.EMAIL;TYPE=INTERNET:ezta@alt.example.test
+item1.X-ABLabel:Other
+REV:20240815T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d1c9473d-e540-4e45-a8c4-86aa9c5a4691
+FN:Kafinan Tutu
+N:Tutu;Kafinan;;;
+TEL;TYPE=CELL,pref:+31 6 23806988
+EMAIL;TYPE=INTERNET,HOME:kafinan.tutu88@example.test
+ADR;TYPE=HOME:;;Teststraat 113;Teststad;;7431AB;Nederland
+REV:20241215T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ea63a11c-40fe-45ab-afcb-3f7c99d1f334
+FN:Oltu Dunmi
+N:Dunmi;Oltu;;;
+TEL;TYPE=CELL,pref:+31 6 71320529
+EMAIL;TYPE=INTERNET,pref:oltu.dunmi89@example.test
+NOTE:Synthetic note\, line one\nline two 9ed217
+CATEGORIES:work,a
+REV:20240909T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f8f734b2-ad0e-48ee-ac05-5864809e83a3
+FN:Taol Olezsar
+N:Olezsar;Taol;;;
+TEL;TYPE=WORK,VOICE:+31 6 85845483
+EMAIL;TYPE=INTERNET,HOME:taol.olezsar90@example.test
+ADR;TYPE=HOME:;;Teststraat 94;Proefburg;;7558AB;Nederland
+CATEGORIES:friends,b
+REV:20240420T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ad08e4d2-857e-42f1-aaf4-80418f1a6296
+FN:Riaan Sarbelro
+N:Sarbelro;Riaan;;;
+TEL;TYPE=CELL,pref:+31 6 34086390
+EMAIL;TYPE=INTERNET,HOME:riaan.sarbelro91@example.test
+REV:20240717T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:947ed28d-b6ea-49c6-a947-bb721021246c
+FN:Sarmi Tavenro
+N:Tavenro;Sarmi;;;
+TEL;TYPE=WORK,VOICE:+31 6 93283659
+EMAIL;TYPE=INTERNET,pref:sarmi.tavenro92@example.test
+REV:20241116T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ebb6f7c0-82d3-4130-a3b8-d643534731db
+FN:Tuta Sarbelta
+N:Sarbelta;Tuta;;;
+TEL;TYPE=CELL,pref:+31 6 20626008
+EMAIL;TYPE=INTERNET,pref:tuta.sarbelta93@example.test
+CATEGORIES:club,b
+REV:20240710T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e3c52574-c0d3-485e-a60d-980e50079c51
+FN:Rotaan Kalorez
+N:Kalorez;Rotaan;;;
+TEL;TYPE=CELL,pref:+31 6 97904320
+EMAIL;TYPE=INTERNET,WORK:rotaan.kalorez94@example.test
+REV:20241017T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0cb380d9-a398-4068-a8c7-6fb5392ed3df
+FN:Anolmer Tulorfin
+N:Tulorfin;Anolmer;;;
+TEL;TYPE=CELL:+31 6 50125047
+EMAIL;TYPE=INTERNET,HOME:anolmer.tulorfin95@example.test
+ORG:Example Works;Ops
+TITLE:Engineer
+REV:20240224T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:80810060-cd08-43c9-af86-0957755f9862
+FN:Venmidun Ezdunan
+N:Ezdunan;Venmidun;;;
+TEL;TYPE=HOME,VOICE:+31 6 49347771
+EMAIL;TYPE=INTERNET,HOME:venmidun.ezdunan96@example.test
+ADR;TYPE=HOME:;;Teststraat 49;Voorbeelddorp;;2231AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Engineer
+REV:20241103T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d7fffc2a-90ff-4a4e-a6a5-d3476f0d9b27
+FN:Dunez Belven
+N:Belven;Dunez;;;
+TEL;TYPE=CELL:+31 6 53361517
+EMAIL;TYPE=INTERNET,pref:dunez.belven0@example.test
+ORG:Sample Studio;Sales
+TITLE:Owner
+CATEGORIES:friends,b
+item1.EMAIL;TYPE=INTERNET:dunez@alt.example.test
+item1.X-ABLabel:Other
+REV:20240220T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:917afa76-c9c2-4cac-a5b7-6ae13eb8854f
+FN:Finro Tabeltu
+N:Tabeltu;Finro;;;
+TEL;TYPE=CELL,pref:+31 6 74041772
+EMAIL;TYPE=INTERNET,pref:finro.tabeltu1@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 132;Voorbeelddorp;;7549AB;Nederland
+REV:20241026T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ea07776f-a229-4fcc-a9af-757bec52c737
+FN:Milor Ventu
+N:Ventu;Milor;;;
+TEL;TYPE=CELL:+31 6 74195633
+EMAIL;TYPE=INTERNET,WORK:milor.ventu2@example.test
+ORG:Test Collective;R&D
+TITLE:Lead
+NOTE:Synthetic note\, line one\nline two cd9148
+CATEGORIES:friends,a
+REV:20240820T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:662e29f8-8ab9-4f10-abbf-f93ea91edea5
+FN:Kami Olbelka
+N:Olbelka;Kami;;;
+TEL;TYPE=HOME,VOICE:+31 6 17926540
+EMAIL;TYPE=INTERNET,WORK:kami.olbelka3@example.test
+item1.EMAIL;TYPE=INTERNET:kami@alt.example.test
+item1.X-ABLabel:Other
+BDAY:19970313
+REV:20240903T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:8c6855e2-2b84-4aad-a071-f597509825b4
+FN:Riabelta Merfinbel
+N:Merfinbel;Riabelta;;;
+TEL;TYPE=CELL,pref:+31 6 19080502
+EMAIL;TYPE=INTERNET,pref:riabelta.merfinbel4@example.test
+CATEGORIES:friends,b
+REV:20241224T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bef4a455-f73d-42e7-ab14-def073eb0608
+FN:Talorria Kaanol
+N:Kaanol;Talorria;;;
+TEL;TYPE=HOME,VOICE:+31 6 88042172
+EMAIL;TYPE=INTERNET,WORK:talorria.kaanol5@example.test
+ADR;TYPE=HOME:;;Proefweg 112;Teststad;;7435AB;Nederland
+REV:20240210T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f9f7ea16-7af5-4c21-a2ad-01c72b49964f
+FN:Venlor Tabel
+N:Tabel;Venlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 75413732
+EMAIL;TYPE=INTERNET,HOME:venlor.tabel6@example.test
+REV:20240205T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:322f718f-fb8a-46b9-a221-3ab632ff291b
+FN:Rovenfin Ololka
+N:Ololka;Rovenfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 34107937
+EMAIL;TYPE=INTERNET,pref:rovenfin.ololka7@example.test
+ADR;TYPE=HOME:;;Demokade 77;Proefburg;;8405AB;Nederland
+ORG:Example Works;Ops
+TITLE:Owner
+REV:20240409T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:3954712b-40a0-4f0f-a44f-eaa1916f8cdb
+FN:Talor Tataez
+N:Tataez;Talor;;;
+TEL;TYPE=HOME,VOICE:+31 6 39291544
+EMAIL;TYPE=INTERNET,pref:talor.tataez8@example.test
+ADR;TYPE=HOME:;;Demokade 44;Teststad;;3300AB;Nederland
+REV:20240521T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a9a86711-1bdc-4454-ad59-232270e3e227
+FN:Bellor Lorven
+N:Lorven;Bellor;;;
+TEL;TYPE=WORK,VOICE:+31 6 24675680
+EMAIL;TYPE=INTERNET,pref:bellor.lorven9@example.test
+CATEGORIES:work,b
+REV:20240624T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:830ab33b-31e8-4b84-a04c-e03a17ec39fa
+FN:Romer Lortu
+N:Lortu;Romer;;;
+TEL;TYPE=WORK,VOICE:+31 6 71723634
+EMAIL;TYPE=INTERNET,HOME:romer.lortu10@example.test
+ORG:Demo Co;R&D
+TITLE:Owner
+REV:20240906T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f6eb38d9-cca8-4cbd-a8be-10a11e8c880e
+FN:Sarmi Dunturia
+N:Dunturia;Sarmi;;;
+TEL;TYPE=CELL,pref:+31 6 41302909
+EMAIL;TYPE=INTERNET,pref:sarmi.dunturia11@example.test
+REV:20240428T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b50340a1-255d-4ae3-a666-d3e9ff3c5f67
+FN:Finol Kataro
+N:Kataro;Finol;;;
+TEL;TYPE=CELL,pref:+31 6 65535193
+EMAIL;TYPE=INTERNET,WORK:finol.kataro12@example.test
+ORG:Sample Studio;Ops
+TITLE:Owner
+REV:20240516T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fd77d871-0f4d-4a49-a30f-948c0f3cacee
+FN:Tututa Olbelan
+N:Olbelan;Tututa;;;
+TEL;TYPE=CELL:+31 6 22995236
+EMAIL;TYPE=INTERNET,WORK:tututa.olbelan13@example.test
+REV:20240620T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e73bc7d6-3818-4a92-a3e7-ca2eae0d8e22
+FN:Miol Lorven
+N:Lorven;Miol;;;
+TEL;TYPE=CELL,pref:+31 6 95253862
+EMAIL;TYPE=INTERNET,WORK:miol.lorven14@example.test
+item1.EMAIL;TYPE=INTERNET:miol@alt.example.test
+item1.X-ABLabel:Other
+REV:20241018T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1f80760d-edd3-4b53-ac02-e4c13347e810
+FN:Mian Mersar
+N:Mersar;Mian;;;
+TEL;TYPE=WORK,VOICE:+31 6 12038749
+EMAIL;TYPE=INTERNET,HOME:mian.mersar15@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 120;Teststad;;3478AB;Nederland
+ORG:Sample Studio;Ops
+TITLE:Owner
+NOTE:Synthetic note\, line one\nline two df381a
+REV:20240805T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:01504533-851e-4d42-a4cf-c101edc3981f
+FN:Eztu Tumitu
+N:Tumitu;Eztu;;;
+TEL;TYPE=CELL,pref:+31 6 78743157
+EMAIL;TYPE=INTERNET,WORK:eztu.tumitu16@example.test
+ORG:Sample Studio;Ops
+TITLE:Lead
+REV:20240412T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:05a3473a-f9b8-4a21-a5ef-d605d1f54398
+FN:Sarkaro Finria
+N:Finria;Sarkaro;;;
+TEL;TYPE=CELL,pref:+31 6 33441684
+EMAIL;TYPE=INTERNET,pref:sarkaro.finria17@example.test
+ORG:Test Collective;Sales
+TITLE:Lead
+item1.EMAIL;TYPE=INTERNET:sarkaro@alt.example.test
+item1.X-ABLabel:Other
+REV:20241217T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c5b560cd-cbaf-4429-a16e-e246a09b72c5
+FN:Mitu Duntasar
+N:Duntasar;Mitu;;;
+TEL;TYPE=HOME,VOICE:+31 6 97428452
+EMAIL;TYPE=INTERNET,WORK:mitu.duntasar18@example.test
+NOTE:Synthetic note\, line one\nline two 1a3584
+REV:20241112T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ac5da2f6-4bc7-47f4-a886-3ab97e3e2840
+FN:Romerta Beltadun
+N:Beltadun;Romerta;;;
+TEL;TYPE=CELL,pref:+31 6 23937642
+EMAIL;TYPE=INTERNET,pref:romerta.beltadun19@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 141;Proefburg;;6493AB;Nederland
+NOTE:Synthetic note\, line one\nline two 2671cf
+REV:20240412T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:c722bd96-b2c3-4071-a840-6b3e7ee51230
+FN:Merdunol Saran
+N:Saran;Merdunol;;;
+TEL;TYPE=CELL,pref:+31 6 22821879
+EMAIL;TYPE=INTERNET,WORK:merdunol.saran20@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 31;Voorbeelddorp;;6162AB;Nederland
+REV:20240123T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ccc3495a-5444-48b7-abfd-b378b18dbe22
+FN:Venez Dunsarez
+N:Dunsarez;Venez;;;
+TEL;TYPE=CELL,pref:+31 6 45732752
+EMAIL;TYPE=INTERNET,WORK:venez.dunsarez21@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 34;Voorbeelddorp;;9082AB;Nederland
+item1.EMAIL;TYPE=INTERNET:venez@alt.example.test
+item1.X-ABLabel:Other
+REV:20240810T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:09962cb0-2d7f-416f-ad33-a33717ee2b87
+FN:Ventu Riamer
+N:Riamer;Ventu;;;
+TEL;TYPE=WORK,VOICE:+31 6 24266918
+EMAIL;TYPE=INTERNET,pref:ventu.riamer22@example.test
+X-CUSTOM-FIELD;X-FLAG=1:value-14c2
+REV:20240504T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d1ba5407-ae8b-47cf-ab1a-faed82cccb10
+FN:Sarsar Riaezro
+N:Riaezro;Sarsar;;;
+TEL;TYPE=HOME,VOICE:+31 6 38220064
+EMAIL;TYPE=INTERNET,WORK:sarsar.riaezro23@example.test
+item1.EMAIL;TYPE=INTERNET:sarsar@alt.example.test
+item1.X-ABLabel:Other
+REV:20240401T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b6efe0e2-b616-41bb-aebe-65d2433fc1f2
+FN:Merkaan Ezbel
+N:Ezbel;Merkaan;;;
+TEL;TYPE=CELL:+31 6 19249954
+EMAIL;TYPE=INTERNET,pref:merkaan.ezbel24@example.test
+ADR;TYPE=HOME:;;Demokade 87;Proefburg;;3973AB;Nederland
+CATEGORIES:friends,a
+item1.EMAIL;TYPE=INTERNET:merkaan@alt.example.test
+item1.X-ABLabel:Other
+REV:20241003T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:32f198c7-fb76-4a25-a677-300f48eed124
+FN:Anez Belmiro
+N:Belmiro;Anez;;;
+TEL;TYPE=HOME,VOICE:+31 6 94953193
+EMAIL;TYPE=INTERNET,WORK:anez.belmiro25@example.test
+ADR;TYPE=HOME:;;Teststraat 42;Proefburg;;7768AB;Nederland
+REV:20240404T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:74beace8-3457-4407-a589-1bed6641f8e0
+FN:Finfin Riaezez
+N:Riaezez;Finfin;;;
+TEL;TYPE=HOME,VOICE:+31 6 81592468
+EMAIL;TYPE=INTERNET,HOME:finfin.riaezez26@example.test
+ADR;TYPE=HOME:;;Demokade 75;Proefburg;;9378AB;Nederland
+ORG:Example Works;Ops
+TITLE:Owner
+REV:20240612T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:5467f788-5a25-4653-abe0-8f940c2fbce4
+FN:Olsarbel Olmerol
+N:Olmerol;Olsarbel;;;
+TEL;TYPE=CELL:+31 6 16700017
+EMAIL;TYPE=INTERNET,pref:olsarbel.olmerol27@example.test
+REV:20241213T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:fc7fc793-0d84-4951-aa33-528d5edf7000
+FN:Riaezfin Mimer
+N:Mimer;Riaezfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 13513329
+EMAIL;TYPE=INTERNET,HOME:riaezfin.mimer28@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 103;Teststad;;6244AB;Nederland
+ORG:Demo Co;Ops
+TITLE:Engineer
+REV:20240508T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:09cf890e-7560-4b22-a73f-d3ccf95e7fab
+FN:Sarfin Riarota
+N:Riarota;Sarfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 21292719
+EMAIL;TYPE=INTERNET,pref:sarfin.riarota29@example.test
+ADR;TYPE=HOME:;;Demokade 73;Voorbeelddorp;;3046AB;Nederland
+NOTE:Synthetic note\, line one\nline two 0ee450
+REV:20240126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:74d71ead-c977-445b-afdf-b649a5a852d3
+FN:Rotatu Finta
+N:Finta;Rotatu;;;
+TEL;TYPE=CELL,pref:+31 6 26976046
+EMAIL;TYPE=INTERNET,pref:rotatu.finta30@example.test
+REV:20241113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e4d4e2f5-e0bc-47e4-a75b-cd10e33fcf57
+FN:Riaandun Tami
+N:Tami;Riaandun;;;
+TEL;TYPE=CELL:+31 6 43069058
+EMAIL;TYPE=INTERNET,WORK:riaandun.tami31@example.test
+ADR;TYPE=HOME:;;Demokade 42;Teststad;;9475AB;Nederland
+REV:20240915T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fd824693-adab-429f-aff0-40c5166f3279
+FN:Romer Riaro
+N:Riaro;Romer;;;
+TEL;TYPE=WORK,VOICE:+31 6 78928673
+EMAIL;TYPE=INTERNET,pref:romer.riaro32@example.test
+ORG:Demo Co;Sales
+TITLE:Lead
+REV:20240126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:afd64ea1-3b98-4094-a25c-ce4388adde28
+FN:Olol Mermer
+N:Mermer;Olol;;;
+TEL;TYPE=CELL,pref:+31 6 72220518
+EMAIL;TYPE=INTERNET,WORK:olol.mermer33@example.test
+ORG:Test Collective;Ops
+TITLE:Lead
+REV:20240307T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3b3b7c58-b873-42bb-ac7a-142adbf6af2a
+FN:Kafinmer Sarria
+N:Sarria;Kafinmer;;;
+TEL;TYPE=WORK,VOICE:+31 6 61193939
+EMAIL;TYPE=INTERNET,HOME:kafinmer.sarria34@example.test
+REV:20241107T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:307f3f52-4f8d-4b47-a606-e41703f43fe2
+FN:Riasarez Olsarria
+N:Olsarria;Riasarez;;;
+TEL;TYPE=CELL,pref:+31 6 55102481
+EMAIL;TYPE=INTERNET,HOME:riasarez.olsarria35@example.test
+ORG:Test Collective;Ops
+TITLE:Owner
+NOTE:Synthetic note\, line one\nline two 8e7e66
+REV:20241023T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a95b6df8-d200-4a8d-a7b1-6c12236ac84c
+FN:Belka Anezka
+N:Anezka;Belka;;;
+TEL;TYPE=HOME,VOICE:+31 6 28710937
+EMAIL;TYPE=INTERNET,HOME:belka.anezka36@example.test
+ADR;TYPE=HOME:;;Proefweg 93;Proefburg;;3974AB;Nederland
+NOTE:Synthetic note\, line one\nline two d4a22b
+REV:20240108T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:bf8b2f7c-d183-41ff-ad5e-a85d9593ffa0
+FN:Kaansar Roez
+N:Roez;Kaansar;;;
+TEL;TYPE=WORK,VOICE:+31 6 29134567
+EMAIL;TYPE=INTERNET,pref:kaansar.roez37@example.test
+REV:20240528T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3c68dd53-1fe0-45fc-a226-08b59b4465b5
+FN:Riaria Loran
+N:Loran;Riaria;;;
+TEL;TYPE=CELL:+31 6 20714126
+EMAIL;TYPE=INTERNET,pref:riaria.loran38@example.test
+ADR;TYPE=HOME:;;Teststraat 53;Teststad;;3979AB;Nederland
+REV:20240925T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:1a7b6b11-988f-4e55-a18d-dc294d8e3915
+FN:Belez Ezka
+N:Ezka;Belez;;;
+TEL;TYPE=CELL:+31 6 28178247
+EMAIL;TYPE=INTERNET,HOME:belez.ezka39@example.test
+REV:20240808T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f4cfe49b-6a7d-430c-a6d8-cd7f8cec1242
+FN:Ezmerol Olez
+N:Olez;Ezmerol;;;
+TEL;TYPE=HOME,VOICE:+31 6 82820295
+EMAIL;TYPE=INTERNET,WORK:ezmerol.olez40@example.test
+ADR;TYPE=HOME:;;Teststraat 133;Proefburg;;2102AB;Nederland
+item1.EMAIL;TYPE=INTERNET:ezmerol@alt.example.test
+item1.X-ABLabel:Other
+REV:20240603T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:35ba7c54-4595-4ff5-ac5d-bdbd3f3d170f
+FN:Riaro Anol
+N:Anol;Riaro;;;
+TEL;TYPE=HOME,VOICE:+31 6 53621385
+EMAIL;TYPE=INTERNET,pref:riaro.anol41@example.test
+REV:20241001T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:1e59444e-5b6a-4379-a4ab-ebcd24506802
+FN:Anmian Venro
+N:Venro;Anmian;;;
+TEL;TYPE=CELL,pref:+31 6 60609529
+EMAIL;TYPE=INTERNET,pref:anmian.venro42@example.test
+NOTE:Synthetic note\, line one\nline two 2b5b21
+REV:20241221T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:439f126c-12d5-440a-af98-6f91e9f6ac57
+FN:Mian Taez
+N:Taez;Mian;;;
+TEL;TYPE=HOME,VOICE:+31 6 88378125
+EMAIL;TYPE=INTERNET,pref:mian.taez43@example.test
+NOTE:Synthetic note\, line one\nline two 1683bb
+CATEGORIES:club,b
+REV:20240527T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:2310a7d4-9687-4b9d-a019-1c0447559683
+FN:Dunanka Ezfin
+N:Ezfin;Dunanka;;;
+TEL;TYPE=CELL,pref:+31 6 29734061
+EMAIL;TYPE=INTERNET,pref:dunanka.ezfin44@example.test
+ADR;TYPE=HOME:;;Teststraat 67;Voorbeelddorp;;4552AB;Nederland
+REV:20240619T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:8a7c0544-8eb4-492f-aabe-ace10074d649
+FN:Belbellor Dunro
+N:Dunro;Belbellor;;;
+TEL;TYPE=CELL:+31 6 88134594
+EMAIL;TYPE=INTERNET,pref:belbellor.dunro45@example.test
+ORG:Test Collective;Ops
+TITLE:Engineer
+CATEGORIES:club,b
+item1.EMAIL;TYPE=INTERNET:belbellor@alt.example.test
+item1.X-ABLabel:Other
+REV:20240404T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:c909e0a4-a1a5-4d2a-a09f-953e816b3c83
+FN:Anfinta Roanfin
+N:Roanfin;Anfinta;;;
+TEL;TYPE=CELL:+31 6 53845625
+EMAIL;TYPE=INTERNET,pref:anfinta.roanfin46@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 88;Proefburg;;9460AB;Nederland
+REV:20240802T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:38b966c6-42d9-4195-a989-195936216001
+FN:Belkasar Olmer
+N:Olmer;Belkasar;;;
+TEL;TYPE=CELL,pref:+31 6 10905260
+EMAIL;TYPE=INTERNET,pref:belkasar.olmer47@example.test
+ADR;TYPE=HOME:;;Demokade 13;Voorbeelddorp;;8158AB;Nederland
+REV:20240319T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c280e537-8612-43ae-a6ec-861c94a4e38a
+FN:Merez Finmeran
+N:Finmeran;Merez;;;
+TEL;TYPE=CELL:+31 6 24106802
+EMAIL;TYPE=INTERNET,WORK:merez.finmeran48@example.test
+ADR;TYPE=HOME:;;Proefweg 91;Voorbeelddorp;;7766AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Engineer
+REV:20240226T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0ed1a8f8-faf1-44bf-a468-65fbeb6585cb
+FN:Tulorlor Rialor
+N:Rialor;Tulorlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 10429331
+EMAIL;TYPE=INTERNET,HOME:tulorlor.rialor49@example.test
+ADR;TYPE=HOME:;;Teststraat 69;Teststad;;8834AB;Nederland
+REV:20240826T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:1a8335e3-3e42-4bbb-a73e-f819bd38ffd2
+FN:Sarta Anmer
+N:Anmer;Sarta;;;
+TEL;TYPE=WORK,VOICE:+31 6 54943674
+EMAIL;TYPE=INTERNET,HOME:sarta.anmer50@example.test
+REV:20241120T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:14e756af-51d0-4ea9-aade-7b2ce9a6dfb7
+FN:Venmermer Ezriaven
+N:Ezriaven;Venmermer;;;
+TEL;TYPE=HOME,VOICE:+31 6 88395672
+EMAIL;TYPE=INTERNET,HOME:venmermer.ezriaven51@example.test
+ORG:Test Collective;Sales
+TITLE:Engineer
+REV:20240309T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:aab9d14a-fa8f-4ca1-a469-77b98ba37121
+FN:Riata Dunsarta
+N:Dunsarta;Riata;;;
+TEL;TYPE=CELL,pref:+31 6 93399468
+EMAIL;TYPE=INTERNET,WORK:riata.dunsarta52@example.test
+ADR;TYPE=HOME:;;Demokade 139;Teststad;;1033AB;Nederland
+REV:20241008T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5377f500-b0ba-4dc2-adae-50a8f575b94c
+FN:Anmer Mita
+N:Mita;Anmer;;;
+TEL;TYPE=CELL:+31 6 64248085
+EMAIL;TYPE=INTERNET,WORK:anmer.mita53@example.test
+ADR;TYPE=HOME:;;Proefweg 125;Proefburg;;5016AB;Nederland
+REV:20240617T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b8a60726-62aa-408d-a228-b2c02e2e885c
+FN:Ezria Turiaan
+N:Turiaan;Ezria;;;
+TEL;TYPE=WORK,VOICE:+31 6 47040104
+EMAIL;TYPE=INTERNET,pref:ezria.turiaan54@example.test
+NOTE:Synthetic note\, line one\nline two b477d0
+REV:20240207T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:18b5862d-adad-438e-ae57-30dc24ac13d9
+FN:Sarolka Rosar
+N:Rosar;Sarolka;;;
+TEL;TYPE=CELL,pref:+31 6 93586242
+EMAIL;TYPE=INTERNET,WORK:sarolka.rosar55@example.test
+ADR;TYPE=HOME:;;Proefweg 121;Teststad;;8436AB;Nederland
+ORG:Test Collective;Ops
+TITLE:Engineer
+NOTE:Synthetic note\, line one\nline two 8ad612
+REV:20240119T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c5a0060c-8717-480d-a15c-a9057654d99b
+FN:Midun Kami
+N:Kami;Midun;;;
+TEL;TYPE=HOME,VOICE:+31 6 73013072
+EMAIL;TYPE=INTERNET,pref:midun.kami56@example.test
+REV:20240401T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b48cf8d6-23b3-47a3-a6dc-dda0c7ca345d
+FN:Tamilor Dunbelol
+N:Dunbelol;Tamilor;;;
+TEL;TYPE=WORK,VOICE:+31 6 18182254
+EMAIL;TYPE=INTERNET,WORK:tamilor.dunbelol57@example.test
+REV:20240522T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4ff00118-da65-4d2e-ad11-eb911fa8ac4a
+FN:Kaka Tatafin
+N:Tatafin;Kaka;;;
+TEL;TYPE=HOME,VOICE:+31 6 20065925
+EMAIL;TYPE=INTERNET,HOME:kaka.tatafin58@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 131;Voorbeelddorp;;5433AB;Nederland
+NOTE:Synthetic note\, line one\nline two 924627
+item1.EMAIL;TYPE=INTERNET:kaka@alt.example.test
+item1.X-ABLabel:Other
+REV:20241026T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9ee8268f-cf93-4fa1-a947-37bb5e6b1150
+FN:Belmi Duntabel
+N:Duntabel;Belmi;;;
+TEL;TYPE=CELL,pref:+31 6 30351587
+EMAIL;TYPE=INTERNET,pref:belmi.duntabel59@example.test
+CATEGORIES:friends,a
+REV:20240102T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:8a99eb27-8cb7-453f-a1ea-020b0b845115
+FN:Ansarez Tuezan
+N:Tuezan;Ansarez;;;
+TEL;TYPE=HOME,VOICE:+31 6 82174206
+EMAIL;TYPE=INTERNET,WORK:ansarez.tuezan60@example.test
+ADR;TYPE=HOME:;;Demokade 70;Teststad;;5155AB;Nederland
+REV:20240411T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ccaec905-9729-49df-ac7e-86706b43a916
+FN:Anlordun Tufinria
+N:Tufinria;Anlordun;;;
+TEL;TYPE=CELL:+31 6 17354797
+EMAIL;TYPE=INTERNET,WORK:anlordun.tufinria61@example.test
+URL:https://anlordun.example.test/p
+REV:20240223T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4b86a782-b097-4a28-ad8f-f3b6d6902021
+FN:Sarezmer Sarolria
+N:Sarolria;Sarezmer;;;
+TEL;TYPE=WORK,VOICE:+31 6 75985120
+EMAIL;TYPE=INTERNET,WORK:sarezmer.sarolria62@example.test
+REV:20241116T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e368b291-e649-483c-a247-f6e72d81b81a
+FN:Riatu Duneztu
+N:Duneztu;Riatu;;;
+TEL;TYPE=CELL:+31 6 56494428
+EMAIL;TYPE=INTERNET,HOME:riatu.duneztu63@example.test
+URL:https://riatu.example.test/p
+REV:20241126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:880bdec8-1c17-40b2-a5a6-5abaf0496732
+FN:Milor Venfin
+N:Venfin;Milor;;;
+TEL;TYPE=WORK,VOICE:+31 6 44532167
+EMAIL;TYPE=INTERNET,pref:milor.venfin64@example.test
+ADR;TYPE=HOME:;;Proefweg 149;Proefburg;;9860AB;Nederland
+REV:20240707T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4f8130e5-7d53-470d-a720-26f4ac159b7a
+FN:Belmisar Riatumi
+N:Riatumi;Belmisar;;;
+TEL;TYPE=CELL,pref:+31 6 36428335
+EMAIL;TYPE=INTERNET,pref:belmisar.riatumi65@example.test
+URL:https://belmisar.example.test/p
+REV:20240506T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b75dacb7-d8dc-4b50-ae63-0e071a00e5f5
+FN:Mifintu Oltu
+N:Oltu;Mifintu;;;
+TEL;TYPE=CELL,pref:+31 6 59096810
+EMAIL;TYPE=INTERNET,pref:mifintu.oltu66@example.test
+item1.EMAIL;TYPE=INTERNET:mifintu@alt.example.test
+item1.X-ABLabel:Other
+REV:20240122T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b134482b-8043-447d-a121-058adc14a73a
+FN:Tuan Taka
+N:Taka;Tuan;;;
+TEL;TYPE=HOME,VOICE:+31 6 73892572
+EMAIL;TYPE=INTERNET,HOME:tuan.taka67@example.test
+ADR;TYPE=HOME:;;Demokade 30;Voorbeelddorp;;6080AB;Nederland
+REV:20240902T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:25646916-d7a6-4071-a9b2-e7ebeac6b001
+FN:Tata Findun
+N:Findun;Tata;;;
+TEL;TYPE=WORK,VOICE:+31 6 92796826
+EMAIL;TYPE=INTERNET,WORK:tata.findun68@example.test
+REV:20240908T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:3a34c81e-b7a1-4bf6-af07-c40282c35fa2
+FN:Ezan Miandun
+N:Miandun;Ezan;;;
+TEL;TYPE=CELL:+31 6 46763561
+EMAIL;TYPE=INTERNET,HOME:ezan.miandun69@example.test
+ADR;TYPE=HOME:;;Teststraat 58;Proefburg;;3680AB;Nederland
+REV:20240825T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b282a737-7cdf-4063-a56b-a621accbfa2e
+FN:Lorfin Dunmi
+N:Dunmi;Lorfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 35598415
+EMAIL;TYPE=INTERNET,HOME:lorfin.dunmi70@example.test
+ADR;TYPE=HOME:;;Proefweg 80;Proefburg;;7823AB;Nederland
+REV:20241207T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f8ec382e-4f26-40a7-aa50-307c35fc57d8
+FN:Kaandun Dundun
+N:Dundun;Kaandun;;;
+TEL;TYPE=WORK,VOICE:+31 6 19152976
+EMAIL;TYPE=INTERNET,HOME:kaandun.dundun71@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 96;Teststad;;1713AB;Nederland
+REV:20241023T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9351e62d-7b04-4ee4-a20d-d41f611e0c53
+FN:Olbel Rotusar
+N:Rotusar;Olbel;;;
+TEL;TYPE=CELL,pref:+31 6 71508183
+EMAIL;TYPE=INTERNET,pref:olbel.rotusar72@example.test
+ADR;TYPE=HOME:;;Teststraat 20;Proefburg;;8009AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20241104T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4eea17e1-b085-468f-a439-85d6c2b74d72
+FN:Taolfin Ollor
+N:Ollor;Taolfin;;;
+TEL;TYPE=HOME,VOICE:+31 6 14281198
+EMAIL;TYPE=INTERNET,HOME:taolfin.ollor73@example.test
+REV:20241207T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:46698403-d0f2-4a8a-a8c0-f55cec0c5dd8
+FN:Finez Taromer
+N:Taromer;Finez;;;
+TEL;TYPE=WORK,VOICE:+31 6 98948161
+EMAIL;TYPE=INTERNET,WORK:finez.taromer74@example.test
+ADR;TYPE=HOME:;;Teststraat 71;Teststad;;3077AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20241016T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:af813c97-68b2-4210-a0a6-78f1bc1b4cbc
+FN:Olmi Findundun
+N:Findundun;Olmi;;;
+TEL;TYPE=CELL:+31 6 46256373
+EMAIL;TYPE=INTERNET,WORK:olmi.findundun75@example.test
+ADR;TYPE=HOME:;;Demokade 105;Voorbeelddorp;;2491AB;Nederland
+REV:20241016T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:1bfbdf67-35eb-47f0-adb2-c71f3bdd293e
+FN:Mita Venro
+N:Venro;Mita;;;
+TEL;TYPE=HOME,VOICE:+31 6 91470320
+EMAIL;TYPE=INTERNET,HOME:mita.venro76@example.test
+ADR;TYPE=HOME:;;Proefweg 111;Teststad;;8557AB;Nederland
+NOTE:Synthetic note\, line one\nline two 0f3240
+REV:20240124T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e02b7bc5-be22-4b61-a65a-3270be49e8e2
+FN:Taanria Tariaan
+N:Tariaan;Taanria;;;
+TEL;TYPE=CELL,pref:+31 6 67338481
+EMAIL;TYPE=INTERNET,HOME:taanria.tariaan77@example.test
+REV:20240201T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c2d0778e-8833-47a1-aa4f-980b41668e94
+FN:Tasardun Merbelka
+N:Merbelka;Tasardun;;;
+TEL;TYPE=CELL:+31 6 36320614
+EMAIL;TYPE=INTERNET,WORK:tasardun.merbelka78@example.test
+REV:20240807T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0f623357-2440-4827-a948-f5ed715cfb5a
+FN:Tumer Kaol
+N:Kaol;Tumer;;;
+TEL;TYPE=WORK,VOICE:+31 6 44816760
+EMAIL;TYPE=INTERNET,HOME:tumer.kaol79@example.test
+REV:20240727T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1b96f05e-9b47-4596-a074-f8ac6c1561ef
+FN:Sarezmi Dunvenez
+N:Dunvenez;Sarezmi;;;
+TEL;TYPE=CELL:+31 6 83833568
+EMAIL;TYPE=INTERNET,WORK:sarezmi.dunvenez80@example.test
+ADR;TYPE=HOME:;;Teststraat 1;Teststad;;8659AB;Nederland
+REV:20240413T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ddd9823d-192a-4429-ae70-fff7890dedec
+FN:Miezol Roro
+N:Roro;Miezol;;;
+TEL;TYPE=CELL,pref:+31 6 45926831
+EMAIL;TYPE=INTERNET,pref:miezol.roro81@example.test
+REV:20241126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:41508f6c-eddc-47b2-a639-25c76cd20690
+FN:Sarsartu Robel
+N:Robel;Sarsartu;;;
+TEL;TYPE=HOME,VOICE:+31 6 10881644
+EMAIL;TYPE=INTERNET,HOME:sarsartu.robel82@example.test
+NOTE:Synthetic note\, line one\nline two afca0e
+REV:20241003T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7bc2d820-b5cf-4a88-a315-346ed9a750a4
+FN:Andunka Finanez
+N:Finanez;Andunka;;;
+TEL;TYPE=CELL,pref:+31 6 80630418
+EMAIL;TYPE=INTERNET,pref:andunka.finanez83@example.test
+ADR;TYPE=HOME:;;Proefweg 137;Teststad;;2480AB;Nederland
+ORG:Demo Co;Ops
+TITLE:Lead
+REV:20241126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d12f14ca-15b0-486d-ae18-7733526ad1e4
+FN:Riaolsar Ezol
+N:Ezol;Riaolsar;;;
+TEL;TYPE=CELL:+31 6 28076469
+EMAIL;TYPE=INTERNET,pref:riaolsar.ezol84@example.test
+REV:20241202T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a975de56-e5eb-4201-a435-30f85e62b10f
+FN:Finanria Roanez
+N:Roanez;Finanria;;;
+TEL;TYPE=CELL,pref:+31 6 66576135
+EMAIL;TYPE=INTERNET,HOME:finanria.roanez85@example.test
+ADR;TYPE=HOME:;;Teststraat 128;Teststad;;5648AB;Nederland
+NOTE:Synthetic note\, line one\nline two 3ef204
+item1.EMAIL;TYPE=INTERNET:finanria@alt.example.test
+item1.X-ABLabel:Other
+REV:20240814T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9bf02deb-5e41-4b5e-aa19-95e817633cb5
+FN:Merlorven Finria
+N:Finria;Merlorven;;;
+TEL;TYPE=HOME,VOICE:+31 6 82956950
+EMAIL;TYPE=INTERNET,HOME:merlorven.finria86@example.test
+ADR;TYPE=HOME:;;Proefweg 83;Teststad;;2120AB;Nederland
+ORG:Sample Studio;Sales
+TITLE:Lead
+REV:20241114T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3044a100-bf46-4d90-a20b-59ac204458b2
+FN:Anol Ezfinmi
+N:Ezfinmi;Anol;;;
+TEL;TYPE=CELL,pref:+31 6 43779708
+EMAIL;TYPE=INTERNET,WORK:anol.ezfinmi87@example.test
+REV:20240126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:71623c82-6687-43a8-a317-aa6380536bf0
+FN:Riadun Finta
+N:Finta;Riadun;;;
+TEL;TYPE=WORK,VOICE:+31 6 32870476
+EMAIL;TYPE=INTERNET,pref:riadun.finta88@example.test
+ADR;TYPE=HOME:;;Demokade 62;Voorbeelddorp;;7124AB;Nederland
+ORG:Example Works;Sales
+TITLE:Engineer
+REV:20240810T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:efe622c3-c23b-459d-af89-3bbeee1d822e
+FN:Riamerdun Ololka
+N:Ololka;Riamerdun;;;
+TEL;TYPE=CELL:+31 6 20564491
+EMAIL;TYPE=INTERNET,WORK:riamerdun.ololka89@example.test
+NOTE:Synthetic note\, line one\nline two abe5c0
+REV:20240525T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ca913e9b-6fab-4403-a0f9-e6f3ae15d7ea
+FN:Mibel Riataria
+N:Riataria;Mibel;;;
+TEL;TYPE=CELL,pref:+31 6 45596176
+EMAIL;TYPE=INTERNET,WORK:mibel.riataria90@example.test
+ORG:Test Collective;Sales
+TITLE:Lead
+REV:20241022T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c03a6b05-d7e4-43e0-a387-b52ebb2426b0
+FN:Ansartu Tumian
+N:Tumian;Ansartu;;;
+TEL;TYPE=HOME,VOICE:+31 6 86578791
+EMAIL;TYPE=INTERNET,WORK:ansartu.tumian91@example.test
+BDAY:19910512
+REV:20240807T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1505a02d-e537-4288-ad3e-1d17abdd03d3
+FN:Riaol Ezvenmer
+N:Ezvenmer;Riaol;;;
+TEL;TYPE=WORK,VOICE:+31 6 30690081
+EMAIL;TYPE=INTERNET,pref:riaol.ezvenmer92@example.test
+ADR;TYPE=HOME:;;Demokade 28;Voorbeelddorp;;9862AB;Nederland
+REV:20240103T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:54c5b234-7805-4bd7-a70e-5e779b8f95af
+FN:Belol Rotu
+N:Rotu;Belol;;;
+TEL;TYPE=CELL:+31 6 37592134
+EMAIL;TYPE=INTERNET,WORK:belol.rotu93@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 2;Teststad;;9945AB;Nederland
+REV:20240823T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ff608e31-bc15-4db3-a74b-f54b7ba7bf43
+FN:Karo Venolbel
+N:Venolbel;Karo;;;
+TEL;TYPE=WORK,VOICE:+31 6 57822722
+EMAIL;TYPE=INTERNET,HOME:karo.venolbel94@example.test
+ADR;TYPE=HOME:;;Demokade 112;Voorbeelddorp;;6565AB;Nederland
+REV:20240916T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b2d019d1-7d68-4ccd-abc2-11b776042925
+FN:Olrotu Olan
+N:Olan;Olrotu;;;
+TEL;TYPE=CELL:+31 6 93699158
+EMAIL;TYPE=INTERNET,WORK:olrotu.olan95@example.test
+CATEGORIES:friends,b
+REV:20240211T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2b9002a0-9ba1-463d-a05e-b9ed3c334bba
+FN:Dunfin Finmer
+N:Finmer;Dunfin;;;
+TEL;TYPE=WORK,VOICE:+31 6 76226541
+EMAIL;TYPE=INTERNET,pref:dunfin.finmer96@example.test
+REV:20240510T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3ee77dac-b57d-4f5f-a6d2-4eb9cd278e92
+FN:Anfinro Duntu
+N:Duntu;Anfinro;;;
+TEL;TYPE=CELL,pref:+31 6 57849044
+EMAIL;TYPE=INTERNET,WORK:anfinro.duntu0@example.test
+ORG:Example Works;R&D
+TITLE:Engineer
+REV:20240603T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7062f895-4def-4fad-af96-c60351a11045
+FN:Mervenfin Riariadun
+N:Riariadun;Mervenfin;;;
+TEL;TYPE=CELL:+31 6 23582923
+EMAIL;TYPE=INTERNET,HOME:mervenfin.riariadun1@example.test
+REV:20240428T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:cd3aeb2b-086e-4658-ac5e-49a1e890ebe7
+FN:Kaka Ezro
+N:Ezro;Kaka;;;
+TEL;TYPE=CELL,pref:+31 6 96103734
+EMAIL;TYPE=INTERNET,HOME:kaka.ezro2@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 121;Proefburg;;5408AB;Nederland
+ORG:Test Collective;R&D
+TITLE:Lead
+REV:20241111T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:993b873d-28a2-4873-ac65-840edbb1e571
+FN:Venolbel Lormer
+N:Lormer;Venolbel;;;
+TEL;TYPE=WORK,VOICE:+31 6 57616412
+EMAIL;TYPE=INTERNET,WORK:venolbel.lormer3@example.test
+REV:20240110T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:50f47c7f-7969-4120-a02e-2dc4d527beda
+FN:Ezkami Beldunro
+N:Beldunro;Ezkami;;;
+TEL;TYPE=WORK,VOICE:+31 6 28709624
+EMAIL;TYPE=INTERNET,WORK:ezkami.beldunro4@example.test
+REV:20240717T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ff3a47b6-7638-42a5-a678-5b34052e9fe3
+FN:Kaezfin Olmerez
+N:Olmerez;Kaezfin;;;
+TEL;TYPE=CELL,pref:+31 6 49223768
+EMAIL;TYPE=INTERNET,HOME:kaezfin.olmerez5@example.test
+ADR;TYPE=HOME:;;Teststraat 118;Voorbeelddorp;;1283AB;Nederland
+REV:20240215T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:764089bd-1077-40c2-a3eb-693a2362efd6
+FN:Lorol Lortu
+N:Lortu;Lorol;;;
+TEL;TYPE=WORK,VOICE:+31 6 57484906
+EMAIL;TYPE=INTERNET,pref:lorol.lortu6@example.test
+item1.EMAIL;TYPE=INTERNET:lorol@alt.example.test
+item1.X-ABLabel:Other
+X-CUSTOM-FIELD;X-FLAG=1:value-7b98
+REV:20240818T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3575043f-deb6-488d-a873-a1a4873f630f
+FN:Fintubel Dunmer
+N:Dunmer;Fintubel;;;
+TEL;TYPE=HOME,VOICE:+31 6 79103611
+EMAIL;TYPE=INTERNET,HOME:fintubel.dunmer7@example.test
+ADR;TYPE=HOME:;;Teststraat 37;Teststad;;7886AB;Nederland
+REV:20240827T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:969bee4d-b17a-44af-ad81-bb7111b3eec6
+FN:Beltalor Ezolfin
+N:Ezolfin;Beltalor;;;
+TEL;TYPE=WORK,VOICE:+31 6 49784745
+EMAIL;TYPE=INTERNET,WORK:beltalor.ezolfin8@example.test
+REV:20240907T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:8872d1d6-44de-4c98-a324-20efabdbded4
+FN:Riamer Turiafin
+N:Turiafin;Riamer;;;
+TEL;TYPE=CELL,pref:+31 6 48269811
+EMAIL;TYPE=INTERNET,HOME:riamer.turiafin9@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 22;Voorbeelddorp;;3671AB;Nederland
+ORG:Test Collective;Ops
+TITLE:Engineer
+REV:20241118T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0f5c03c1-a048-49da-a86a-d4f0615031fc
+FN:Tutaka Karo
+N:Karo;Tutaka;;;
+TEL;TYPE=HOME,VOICE:+31 6 85894389
+EMAIL;TYPE=INTERNET,HOME:tutaka.karo10@example.test
+NOTE:Synthetic note\, line one\nline two 9c51bc
+REV:20240701T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:739fe4e2-b611-4edd-ad36-0e7c9d08731c
+FN:Riadunven Olez
+N:Olez;Riadunven;;;
+TEL;TYPE=HOME,VOICE:+31 6 75949462
+EMAIL;TYPE=INTERNET,WORK:riadunven.olez11@example.test
+REV:20240710T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fc4c579f-1f11-48e7-a689-6b20e03efb54
+FN:Ezsar Talor
+N:Talor;Ezsar;;;
+TEL;TYPE=WORK,VOICE:+31 6 86593507
+EMAIL;TYPE=INTERNET,WORK:ezsar.talor12@example.test
+ADR;TYPE=HOME:;;Teststraat 97;Teststad;;4219AB;Nederland
+ORG:Example Works;Sales
+TITLE:Engineer
+REV:20240707T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:fb5504c2-d6c7-4cb2-af84-93edd7a3461a
+FN:Anka Oltabel
+N:Oltabel;Anka;;;
+TEL;TYPE=CELL:+31 6 30254057
+EMAIL;TYPE=INTERNET,WORK:anka.oltabel13@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 20;Voorbeelddorp;;8159AB;Nederland
+REV:20241101T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d183d3f2-bfd2-45c1-adf6-8069ce094cb1
+FN:Robel Olria
+N:Olria;Robel;;;
+TEL;TYPE=WORK,VOICE:+31 6 91040458
+EMAIL;TYPE=INTERNET,pref:robel.olria14@example.test
+ADR;TYPE=HOME:;;Demokade 102;Voorbeelddorp;;2283AB;Nederland
+REV:20240502T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9369aa3a-61e4-4c95-a58f-56267a57673d
+FN:Kaez Lorez
+N:Lorez;Kaez;;;
+TEL;TYPE=CELL,pref:+31 6 44369103
+EMAIL;TYPE=INTERNET,pref:kaez.lorez15@example.test
+ADR;TYPE=HOME:;;Teststraat 46;Voorbeelddorp;;8874AB;Nederland
+X-CUSTOM-FIELD;X-FLAG=1:value-8e0d
+REV:20240908T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:8c40dca1-5346-4400-adc7-eebaf5af6259
+FN:Finka Tuol
+N:Tuol;Finka;;;
+TEL;TYPE=CELL,pref:+31 6 18620742
+EMAIL;TYPE=INTERNET,pref:finka.tuol16@example.test
+ADR;TYPE=HOME:;;Teststraat 25;Teststad;;6489AB;Nederland
+CATEGORIES:work,b
+REV:20241108T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:074570b0-6d9e-4b15-afed-bbb44727b3b9
+FN:Ezan Olria
+N:Olria;Ezan;;;
+TEL;TYPE=WORK,VOICE:+31 6 20861986
+EMAIL;TYPE=INTERNET,WORK:ezan.olria17@example.test
+ADR;TYPE=HOME:;;Teststraat 62;Voorbeelddorp;;7017AB;Nederland
+ORG:Sample Studio;R&D
+TITLE:Engineer
+item1.EMAIL;TYPE=INTERNET:ezan@alt.example.test
+item1.X-ABLabel:Other
+REV:20240324T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:7e39a09f-f02f-49b8-a150-606b6143adb3
+FN:Ankata Sarmer
+N:Sarmer;Ankata;;;
+TEL;TYPE=WORK,VOICE:+31 6 39449461
+EMAIL;TYPE=INTERNET,pref:ankata.sarmer18@example.test
+ADR;TYPE=HOME:;;Demokade 71;Voorbeelddorp;;5127AB;Nederland
+REV:20241115T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9d2756c5-e3bb-432e-a28b-f91c1a75eaf4
+FN:Rorota Taanan
+N:Taanan;Rorota;;;
+TEL;TYPE=HOME,VOICE:+31 6 73712851
+EMAIL;TYPE=INTERNET,HOME:rorota.taanan19@example.test
+ADR;TYPE=HOME:;;Proefweg 91;Proefburg;;9809AB;Nederland
+REV:20240102T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:24e8e5c8-448f-40fc-ab25-7f12668dd7ac
+FN:Belbeldun Mimer
+N:Mimer;Belbeldun;;;
+TEL;TYPE=CELL,pref:+31 6 78599535
+EMAIL;TYPE=INTERNET,pref:belbeldun.mimer20@example.test
+NOTE:Synthetic note\, line one\nline two d37db7
+REV:20241008T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:7419e307-4a67-45b8-a50d-7870e47a5693
+FN:Lorria Rodun
+N:Rodun;Lorria;;;
+TEL;TYPE=HOME,VOICE:+31 6 70136339
+EMAIL;TYPE=INTERNET,HOME:lorria.rodun21@example.test
+ADR;TYPE=HOME:;;Proefweg 83;Voorbeelddorp;;4682AB;Nederland
+REV:20240306T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5f4ea9bb-636f-4cab-ae3c-d8ce3f780d21
+FN:Mimi Anezmi
+N:Anezmi;Mimi;;;
+TEL;TYPE=HOME,VOICE:+31 6 81715821
+EMAIL;TYPE=INTERNET,HOME:mimi.anezmi22@example.test
+ADR;TYPE=HOME:;;Teststraat 97;Teststad;;5554AB;Nederland
+ORG:Demo Co;Sales
+TITLE:Owner
+NOTE:Synthetic note\, line one\nline two b0dc95
+X-CUSTOM-FIELD;X-FLAG=1:value-c48e
+REV:20241013T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:917a4241-46fe-4e79-a640-d2ea766d1a1c
+FN:Mimiria Tuanez
+N:Tuanez;Mimiria;;;
+TEL;TYPE=CELL:+31 6 38442171
+EMAIL;TYPE=INTERNET,pref:mimiria.tuanez23@example.test
+REV:20241124T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9b564dcf-7898-48d6-abf4-199bbb643778
+FN:Finmi Fintubel
+N:Fintubel;Finmi;;;
+TEL;TYPE=CELL:+31 6 38439903
+EMAIL;TYPE=INTERNET,HOME:finmi.fintubel24@example.test
+REV:20240211T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ddd949db-ba79-4730-a410-af297946bbd7
+FN:Dunsar Anmidun
+N:Anmidun;Dunsar;;;
+TEL;TYPE=HOME,VOICE:+31 6 62999908
+EMAIL;TYPE=INTERNET,WORK:dunsar.anmidun25@example.test
+REV:20240501T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0f54af81-73d5-458b-a480-b7f470713155
+FN:Tamiro Sarven
+N:Sarven;Tamiro;;;
+TEL;TYPE=CELL,pref:+31 6 15354118
+EMAIL;TYPE=INTERNET,HOME:tamiro.sarven26@example.test
+item1.EMAIL;TYPE=INTERNET:tamiro@alt.example.test
+item1.X-ABLabel:Other
+X-CUSTOM-FIELD;X-FLAG=1:value-0e27
+REV:20240222T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7f20e063-628f-4e4b-a633-432701c8af2f
+FN:Olka Mibelez
+N:Mibelez;Olka;;;
+TEL;TYPE=WORK,VOICE:+31 6 10244414
+EMAIL;TYPE=INTERNET,WORK:olka.mibelez27@example.test
+ADR;TYPE=HOME:;;Teststraat 54;Proefburg;;4987AB;Nederland
+NOTE:Synthetic note\, line one\nline two 11fe03
+REV:20241120T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:81118e47-454f-45e4-ac39-521e2d012672
+FN:Finkaan Rotaez
+N:Rotaez;Finkaan;;;
+TEL;TYPE=CELL:+31 6 80891473
+EMAIL;TYPE=INTERNET,WORK:finkaan.rotaez28@example.test
+item1.EMAIL;TYPE=INTERNET:finkaan@alt.example.test
+item1.X-ABLabel:Other
+REV:20240310T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9cd3d9b2-6749-4f0c-a1c5-4b1003ce2439
+FN:Belanbel Anmi
+N:Anmi;Belanbel;;;
+TEL;TYPE=HOME,VOICE:+31 6 90101125
+EMAIL;TYPE=INTERNET,HOME:belanbel.anmi29@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 105;Proefburg;;9090AB;Nederland
+REV:20240816T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:8729e87b-b81d-442a-ad0e-d72430e51329
+FN:Lorria Lorezan
+N:Lorezan;Lorria;;;
+TEL;TYPE=CELL:+31 6 22616169
+EMAIL;TYPE=INTERNET,WORK:lorria.lorezan30@example.test
+ADR;TYPE=HOME:;;Demokade 19;Voorbeelddorp;;3360AB;Nederland
+REV:20240217T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b0febc94-5075-48b7-a5b9-47c34b8c9c11
+FN:Belolmer Dunbel
+N:Dunbel;Belolmer;;;
+TEL;TYPE=HOME,VOICE:+31 6 87320300
+EMAIL;TYPE=INTERNET,WORK:belolmer.dunbel31@example.test
+item1.EMAIL;TYPE=INTERNET:belolmer@alt.example.test
+item1.X-ABLabel:Other
+REV:20240728T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:aea35592-b968-4822-a683-b1f95944d7d3
+FN:Rolor Taka
+N:Taka;Rolor;;;
+TEL;TYPE=HOME,VOICE:+31 6 16634823
+EMAIL;TYPE=INTERNET,WORK:rolor.taka32@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 102;Teststad;;4361AB;Nederland
+REV:20241221T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2b2d3a2f-ba5d-47f3-a67b-827adf9438be
+FN:Duntusar Ventaria
+N:Ventaria;Duntusar;;;
+TEL;TYPE=HOME,VOICE:+31 6 28623713
+EMAIL;TYPE=INTERNET,WORK:duntusar.ventaria33@example.test
+item1.EMAIL;TYPE=INTERNET:duntusar@alt.example.test
+item1.X-ABLabel:Other
+REV:20240707T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1f93819c-0cba-4c29-a215-b23fcf19c6fb
+FN:Vensaran Taria
+N:Taria;Vensaran;;;
+TEL;TYPE=CELL:+31 6 30305472
+EMAIL;TYPE=INTERNET,WORK:vensaran.taria34@example.test
+ADR;TYPE=HOME:;;Proefweg 20;Voorbeelddorp;;5035AB;Nederland
+REV:20240417T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b61a67ab-0b8d-4913-a848-4a906294bc7f
+FN:Lorka Belmerfin
+N:Belmerfin;Lorka;;;
+TEL;TYPE=HOME,VOICE:+31 6 22044422
+EMAIL;TYPE=INTERNET,pref:lorka.belmerfin35@example.test
+ADR;TYPE=HOME:;;Demokade 53;Voorbeelddorp;;9444AB;Nederland
+ORG:Test Collective;Ops
+TITLE:Lead
+REV:20241209T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bd46adb6-18d8-48d1-a943-5013630e8aeb
+FN:Ezezlor Tasar
+N:Tasar;Ezezlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 59131868
+EMAIL;TYPE=INTERNET,HOME:ezezlor.tasar36@example.test
+ADR;TYPE=HOME:;;Teststraat 128;Voorbeelddorp;;2577AB;Nederland
+ORG:Test Collective;R&D
+TITLE:Owner
+REV:20241027T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5466015c-a6ca-4693-a799-41f821cc2dd5
+FN:Tutu Kaezro
+N:Kaezro;Tutu;;;
+TEL;TYPE=HOME,VOICE:+31 6 35836511
+EMAIL;TYPE=INTERNET,pref:tutu.kaezro37@example.test
+REV:20241120T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a1f3b338-f19d-4ac6-a24e-661c834d7e17
+FN:Riariafin Riafin
+N:Riafin;Riariafin;;;
+TEL;TYPE=CELL,pref:+31 6 92176978
+EMAIL;TYPE=INTERNET,HOME:riariafin.riafin38@example.test
+ADR;TYPE=HOME:;;Proefweg 39;Proefburg;;1352AB;Nederland
+REV:20240306T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1e1bf6a6-6e3a-41a7-a3a3-eb8ce4023854
+FN:Miez Mibelez
+N:Mibelez;Miez;;;
+TEL;TYPE=CELL,pref:+31 6 73028585
+EMAIL;TYPE=INTERNET,pref:miez.mibelez39@example.test
+REV:20240824T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:dda545bb-9264-4bf4-a38a-75d6ac1fcf3e
+FN:Duntuka Finmi
+N:Finmi;Duntuka;;;
+TEL;TYPE=WORK,VOICE:+31 6 40712654
+EMAIL;TYPE=INTERNET,pref:duntuka.finmi40@example.test
+REV:20240703T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ecb030ac-6d9f-493c-ad83-c1aa5f6bc785
+FN:Dunmer Ezrota
+N:Ezrota;Dunmer;;;
+TEL;TYPE=CELL:+31 6 32243341
+EMAIL;TYPE=INTERNET,pref:dunmer.ezrota41@example.test
+ORG:Test Collective;Sales
+TITLE:Engineer
+REV:20240326T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:a7d0eb39-2a07-4ae7-a219-d1f576155ff1
+FN:Beltasar Tumer
+N:Tumer;Beltasar;;;
+TEL;TYPE=CELL:+31 6 29996039
+EMAIL;TYPE=INTERNET,HOME:beltasar.tumer42@example.test
+ADR;TYPE=HOME:;;Proefweg 9;Voorbeelddorp;;4205AB;Nederland
+ORG:Test Collective;R&D
+TITLE:Owner
+BDAY:19690716
+REV:20241202T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5e91f598-61ac-4447-abdf-f6d9205b2853
+FN:Mitu Sarezdun
+N:Sarezdun;Mitu;;;
+TEL;TYPE=CELL,pref:+31 6 21224942
+EMAIL;TYPE=INTERNET,pref:mitu.sarezdun43@example.test
+REV:20240126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:a4a06566-794c-455f-a4a2-a189ecd76b1b
+FN:Lorfinol Taroro
+N:Taroro;Lorfinol;;;
+TEL;TYPE=HOME,VOICE:+31 6 24774147
+EMAIL;TYPE=INTERNET,pref:lorfinol.taroro44@example.test
+REV:20240615T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:be304772-0b9b-41b6-afd0-fd9d7cb33f5e
+FN:Miventu Belsarven
+N:Belsarven;Miventu;;;
+TEL;TYPE=HOME,VOICE:+31 6 42717597
+EMAIL;TYPE=INTERNET,WORK:miventu.belsarven45@example.test
+ADR;TYPE=HOME:;;Proefweg 63;Proefburg;;4761AB;Nederland
+REV:20240605T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:241e5e15-7ce7-4511-add0-0dde1a7ad669
+FN:Ezro Olan
+N:Olan;Ezro;;;
+TEL;TYPE=WORK,VOICE:+31 6 61677131
+EMAIL;TYPE=INTERNET,pref:ezro.olan46@example.test
+ADR;TYPE=HOME:;;Demokade 126;Voorbeelddorp;;8946AB;Nederland
+BDAY:19880911
+REV:20241107T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f8027bbc-3a50-4cc0-a2ee-5de2c6bfb302
+FN:Tatulor Olbelol
+N:Olbelol;Tatulor;;;
+TEL;TYPE=CELL,pref:+31 6 70409230
+EMAIL;TYPE=INTERNET,HOME:tatulor.olbelol47@example.test
+ADR;TYPE=HOME:;;Teststraat 51;Teststad;;7949AB;Nederland
+item1.EMAIL;TYPE=INTERNET:tatulor@alt.example.test
+item1.X-ABLabel:Other
+REV:20240913T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:decc8b85-faa9-4d11-a2e1-8739215adf0d
+FN:Olbelria Venan
+N:Venan;Olbelria;;;
+TEL;TYPE=WORK,VOICE:+31 6 98657188
+EMAIL;TYPE=INTERNET,WORK:olbelria.venan48@example.test
+ADR;TYPE=HOME:;;Proefweg 24;Voorbeelddorp;;8286AB;Nederland
+ORG:Test Collective;Sales
+TITLE:Owner
+REV:20241013T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:aa950ae2-73f8-4c77-a705-661bdfb3f1d5
+FN:Dunsarven Sardun
+N:Sardun;Dunsarven;;;
+TEL;TYPE=CELL,pref:+31 6 56858066
+EMAIL;TYPE=INTERNET,WORK:dunsarven.sardun49@example.test
+ADR;TYPE=HOME:;;Teststraat 111;Voorbeelddorp;;6650AB;Nederland
+REV:20240925T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c881a768-bfc7-4b53-a977-fd86ac40957f
+FN:Olmer Riatubel
+N:Riatubel;Olmer;;;
+TEL;TYPE=HOME,VOICE:+31 6 86921510
+EMAIL;TYPE=INTERNET,pref:olmer.riatubel50@example.test
+ADR;TYPE=HOME:;;Proefweg 38;Proefburg;;8889AB;Nederland
+REV:20240126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ba4d49b7-5e0e-45b9-a110-69e5ce17c7e6
+FN:Kabelez Olria
+N:Olria;Kabelez;;;
+TEL;TYPE=WORK,VOICE:+31 6 68642509
+EMAIL;TYPE=INTERNET,WORK:kabelez.olria51@example.test
+ADR;TYPE=HOME:;;Teststraat 116;Voorbeelddorp;;7486AB;Nederland
+item1.EMAIL;TYPE=INTERNET:kabelez@alt.example.test
+item1.X-ABLabel:Other
+REV:20240305T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:03450ce7-3a1c-48f6-a478-7a75ba377d65
+FN:Tami Dunbel
+N:Dunbel;Tami;;;
+TEL;TYPE=CELL:+31 6 45016043
+EMAIL;TYPE=INTERNET,pref:tami.dunbel52@example.test
+NOTE:Synthetic note\, line one\nline two 892f3a
+REV:20240524T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:77cb2430-a13f-4449-a021-4a77631b9ca4
+FN:Misar Anbelka
+N:Anbelka;Misar;;;
+TEL;TYPE=CELL:+31 6 25283954
+EMAIL;TYPE=INTERNET,WORK:misar.anbelka53@example.test
+ADR;TYPE=HOME:;;Demokade 33;Voorbeelddorp;;6016AB;Nederland
+REV:20240123T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:83a4854e-8bb9-4bec-a500-62d969875f5f
+FN:Finol Tatafin
+N:Tatafin;Finol;;;
+TEL;TYPE=WORK,VOICE:+31 6 22520375
+EMAIL;TYPE=INTERNET,WORK:finol.tatafin54@example.test
+NOTE:Synthetic note\, line one\nline two 16d48c
+REV:20240611T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2926e5a6-826d-4ca9-a9d7-bc24d098b7ef
+FN:Venriaez Kaol
+N:Kaol;Venriaez;;;
+TEL;TYPE=CELL,pref:+31 6 31561290
+EMAIL;TYPE=INTERNET,WORK:venriaez.kaol55@example.test
+REV:20240501T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:54980b2e-b609-4d0f-a41d-f3d2346ecf1e
+FN:Tuolka Riafin
+N:Riafin;Tuolka;;;
+TEL;TYPE=CELL:+31 6 31126536
+EMAIL;TYPE=INTERNET,HOME:tuolka.riafin56@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 97;Proefburg;;9382AB;Nederland
+REV:20240114T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:00873d48-2e32-4e35-a926-26fc45f474ff
+FN:Venrofin Merbel
+N:Merbel;Venrofin;;;
+TEL;TYPE=CELL:+31 6 24920305
+EMAIL;TYPE=INTERNET,HOME:venrofin.merbel57@example.test
+ORG:Test Collective;R&D
+TITLE:Owner
+REV:20241004T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3c103f30-8261-4002-a2f8-59cade7c2ae4
+FN:Duntabel Mian
+N:Mian;Duntabel;;;
+TEL;TYPE=CELL:+31 6 73753015
+EMAIL;TYPE=INTERNET,HOME:duntabel.mian58@example.test
+ADR;TYPE=HOME:;;Demokade 115;Voorbeelddorp;;8158AB;Nederland
+REV:20241115T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ca9e11cb-8744-40a6-afb9-a777a618083d
+FN:Olfinro Rialorlor
+N:Rialorlor;Olfinro;;;
+TEL;TYPE=CELL:+31 6 33133127
+EMAIL;TYPE=INTERNET,HOME:olfinro.rialorlor59@example.test
+ORG:Demo Co;Ops
+TITLE:Engineer
+REV:20240420T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:99ae21e2-763f-44bc-aa0f-5a5f657facd2
+FN:Sarmi Olfin
+N:Olfin;Sarmi;;;
+TEL;TYPE=WORK,VOICE:+31 6 49018162
+EMAIL;TYPE=INTERNET,pref:sarmi.olfin60@example.test
+ADR;TYPE=HOME:;;Proefweg 69;Voorbeelddorp;;8581AB;Nederland
+REV:20241117T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e23b9d2c-f419-44f5-a2e6-6403898ec5a4
+FN:Mimer Olrobel
+N:Olrobel;Mimer;;;
+TEL;TYPE=HOME,VOICE:+31 6 88747838
+EMAIL;TYPE=INTERNET,HOME:mimer.olrobel61@example.test
+REV:20241215T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5d9c3268-d069-44cb-a000-aa9e93ccaf14
+FN:Olmer Olsar
+N:Olsar;Olmer;;;
+TEL;TYPE=CELL:+31 6 17897234
+EMAIL;TYPE=INTERNET,WORK:olmer.olsar62@example.test
+REV:20240601T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4a3a502d-64f2-4a6e-a2d3-ace25bb3aadf
+FN:Tasarven Roven
+N:Roven;Tasarven;;;
+TEL;TYPE=CELL,pref:+31 6 54168461
+EMAIL;TYPE=INTERNET,pref:tasarven.roven63@example.test
+REV:20240604T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:8c9cfff1-882c-46e9-a96f-2a3fd682b93b
+FN:Duntabel Tumi
+N:Tumi;Duntabel;;;
+TEL;TYPE=HOME,VOICE:+31 6 20222565
+EMAIL;TYPE=INTERNET,WORK:duntabel.tumi64@example.test
+ADR;TYPE=HOME:;;Demokade 119;Proefburg;;7664AB;Nederland
+CATEGORIES:club,a
+REV:20240225T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0456c188-ded5-438b-ac26-d1a8402d47ac
+FN:Roez Kamer
+N:Kamer;Roez;;;
+TEL;TYPE=HOME,VOICE:+31 6 81559493
+EMAIL;TYPE=INTERNET,HOME:roez.kamer65@example.test
+ADR;TYPE=HOME:;;Teststraat 88;Proefburg;;6346AB;Nederland
+REV:20240818T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d3e1bf7a-c9b5-491f-a179-d006e402f590
+FN:Lorezro Tumermer
+N:Tumermer;Lorezro;;;
+TEL;TYPE=CELL,pref:+31 6 85709897
+EMAIL;TYPE=INTERNET,WORK:lorezro.tumermer66@example.test
+REV:20240218T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c7a9daab-a13b-43bf-a9b6-b614727f1b38
+FN:Belez Loran
+N:Loran;Belez;;;
+TEL;TYPE=WORK,VOICE:+31 6 88945617
+EMAIL;TYPE=INTERNET,HOME:belez.loran67@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 23;Voorbeelddorp;;1781AB;Nederland
+REV:20240515T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:57b9a51c-2743-4df8-afad-77b15aa3a826
+FN:Mimerta Finmimer
+N:Finmimer;Mimerta;;;
+TEL;TYPE=WORK,VOICE:+31 6 10555738
+EMAIL;TYPE=INTERNET,HOME:mimerta.finmimer68@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 25;Teststad;;7172AB;Nederland
+REV:20240710T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:34d826e4-a60e-48f3-ac01-219649595d89
+FN:Riatuez Tuven
+N:Tuven;Riatuez;;;
+TEL;TYPE=WORK,VOICE:+31 6 51923423
+EMAIL;TYPE=INTERNET,HOME:riatuez.tuven69@example.test
+REV:20240603T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4b9a9004-6de3-4d7d-a3f3-c355b16c58b2
+FN:Misar Dunbelven
+N:Dunbelven;Misar;;;
+TEL;TYPE=HOME,VOICE:+31 6 12319493
+EMAIL;TYPE=INTERNET,HOME:misar.dunbelven70@example.test
+REV:20240207T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:012781f7-0001-481f-aa64-d462a6825e25
+FN:Tadun Finmi
+N:Finmi;Tadun;;;
+TEL;TYPE=CELL,pref:+31 6 51836187
+EMAIL;TYPE=INTERNET,pref:tadun.finmi71@example.test
+REV:20241112T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:00be1892-bc92-414a-a00c-2421baba4c45
+FN:Ezven Sarmi
+N:Sarmi;Ezven;;;
+TEL;TYPE=CELL,pref:+31 6 85005370
+EMAIL;TYPE=INTERNET,WORK:ezven.sarmi72@example.test
+ADR;TYPE=HOME:;;Proefweg 35;Voorbeelddorp;;6870AB;Nederland
+REV:20240811T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:443da5c7-457f-4e22-a8f9-0395ab2e8028
+FN:Kameran Merdunlor
+N:Merdunlor;Kameran;;;
+TEL;TYPE=WORK,VOICE:+31 6 94601274
+EMAIL;TYPE=INTERNET,HOME:kameran.merdunlor73@example.test
+ADR;TYPE=HOME:;;Proefweg 106;Teststad;;1820AB;Nederland
+REV:20240218T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:87f8dcd3-01cd-42bc-ab5a-8ca91be70836
+FN:Beltuol Kata
+N:Kata;Beltuol;;;
+TEL;TYPE=CELL:+31 6 36751583
+EMAIL;TYPE=INTERNET,WORK:beltuol.kata74@example.test
+ORG:Example Works;Sales
+TITLE:Lead
+NOTE:Synthetic note\, line one\nline two ad7339
+REV:20241025T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3a0900b2-55c6-40da-a789-b3e44cab8960
+FN:Ezbel Tata
+N:Tata;Ezbel;;;
+TEL;TYPE=CELL,pref:+31 6 21786414
+EMAIL;TYPE=INTERNET,WORK:ezbel.tata75@example.test
+REV:20240418T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ea686bc2-0e06-432c-adef-b800665ad56e
+FN:Lortuven Finria
+N:Finria;Lortuven;;;
+TEL;TYPE=CELL:+31 6 60121024
+EMAIL;TYPE=INTERNET,HOME:lortuven.finria76@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 40;Proefburg;;5136AB;Nederland
+REV:20240919T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fe8978b4-7c41-42c0-afc9-b88a87146696
+FN:Tasar Kaansar
+N:Kaansar;Tasar;;;
+TEL;TYPE=CELL:+31 6 19631366
+EMAIL;TYPE=INTERNET,pref:tasar.kaansar77@example.test
+CATEGORIES:friends,b
+REV:20240403T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:35c3ca54-f25f-461b-a70d-3ee925656f46
+FN:Finka Merta
+N:Merta;Finka;;;
+TEL;TYPE=CELL,pref:+31 6 83781627
+EMAIL;TYPE=INTERNET,WORK:finka.merta78@example.test
+item1.EMAIL;TYPE=INTERNET:finka@alt.example.test
+item1.X-ABLabel:Other
+REV:20241018T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b12772d9-79b7-4ca6-a4c8-369f8a2f20ed
+FN:Finro Venanan
+N:Venanan;Finro;;;
+TEL;TYPE=WORK,VOICE:+31 6 96584918
+EMAIL;TYPE=INTERNET,HOME:finro.venanan79@example.test
+ADR;TYPE=HOME:;;Proefweg 21;Teststad;;2272AB;Nederland
+ORG:Test Collective;R&D
+TITLE:Owner
+REV:20241115T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4183365b-86e3-4771-a668-3b71e71f5544
+FN:Beltu Beldunro
+N:Beldunro;Beltu;;;
+TEL;TYPE=CELL:+31 6 69426217
+EMAIL;TYPE=INTERNET,WORK:beltu.beldunro80@example.test
+REV:20240117T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7f6ebb05-506a-4f36-a8cd-774f1c30d8bd
+FN:Merbeltu Dunan
+N:Dunan;Merbeltu;;;
+TEL;TYPE=CELL,pref:+31 6 36337029
+EMAIL;TYPE=INTERNET,WORK:merbeltu.dunan81@example.test
+REV:20241009T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2e86d694-4eb1-4829-a9a2-2a40222e2343
+FN:Dunez Olria
+N:Olria;Dunez;;;
+TEL;TYPE=HOME,VOICE:+31 6 51272917
+EMAIL;TYPE=INTERNET,pref:dunez.olria82@example.test
+ADR;TYPE=HOME:;;Demokade 39;Teststad;;1094AB;Nederland
+REV:20240510T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:85335ec7-1c82-468d-a2fd-2ea32b7f1126
+FN:Dunez Dunez
+N:Dunez;Dunez;;;
+TEL;TYPE=HOME,VOICE:+31 6 86711389
+EMAIL;TYPE=INTERNET,HOME:dunez.dunez83@example.test
+BDAY:19830212
+REV:20240604T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:94892722-4858-4be0-aaf1-a52defa6bd88
+FN:Lormi Mibelmi
+N:Mibelmi;Lormi;;;
+TEL;TYPE=WORK,VOICE:+31 6 44386582
+EMAIL;TYPE=INTERNET,WORK:lormi.mibelmi84@example.test
+ADR;TYPE=HOME:;;Proefweg 117;Voorbeelddorp;;5212AB;Nederland
+REV:20240104T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bcddc6f7-4b52-42b5-a7fe-f879f2fbba1a
+FN:Dunlor Miro
+N:Miro;Dunlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 40271078
+EMAIL;TYPE=INTERNET,WORK:dunlor.miro85@example.test
+X-CUSTOM-FIELD;X-FLAG=1:value-d98b
+BDAY:19780812
+REV:20241219T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b95f21d2-e32a-4252-ae16-1fad083fdf6c
+FN:Miolmer Anlor
+N:Anlor;Miolmer;;;
+TEL;TYPE=WORK,VOICE:+31 6 67836650
+EMAIL;TYPE=INTERNET,WORK:miolmer.anlor86@example.test
+ADR;TYPE=HOME:;;Demokade 150;Teststad;;5298AB;Nederland
+REV:20240424T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:07d226b0-b368-44b1-ad16-5461d624caf5
+FN:Riatuta Sardunria
+N:Sardunria;Riatuta;;;
+TEL;TYPE=CELL:+31 6 85836392
+EMAIL;TYPE=INTERNET,HOME:riatuta.sardunria87@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 58;Teststad;;3694AB;Nederland
+REV:20241203T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ddd1a357-1dbc-417d-a62a-074fb989fc14
+FN:Beltufin Lormimi
+N:Lormimi;Beltufin;;;
+TEL;TYPE=CELL,pref:+31 6 17953044
+EMAIL;TYPE=INTERNET,HOME:beltufin.lormimi88@example.test
+BDAY:19690611
+REV:20240325T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ea2f7510-61e3-4ab0-a1b6-d65536d33a82
+FN:Tutu Ankaez
+N:Ankaez;Tutu;;;
+TEL;TYPE=CELL:+31 6 44542017
+EMAIL;TYPE=INTERNET,pref:tutu.ankaez89@example.test
+NOTE:Synthetic note\, line one\nline two 13c94c
+REV:20240801T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:164eb15a-33df-4446-a1ec-d75276af5d13
+FN:Belria Dunfin
+N:Dunfin;Belria;;;
+TEL;TYPE=HOME,VOICE:+31 6 36421876
+EMAIL;TYPE=INTERNET,WORK:belria.dunfin90@example.test
+ADR;TYPE=HOME:;;Demokade 61;Teststad;;8997AB;Nederland
+ORG:Example Works;R&D
+TITLE:Owner
+REV:20240228T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4bdef643-5cc9-4f31-a9c6-9def2711dbbe
+FN:Dunven Riafin
+N:Riafin;Dunven;;;
+TEL;TYPE=HOME,VOICE:+31 6 19580291
+EMAIL;TYPE=INTERNET,HOME:dunven.riafin91@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 139;Teststad;;4766AB;Nederland
+REV:20240818T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3c981023-5b70-4d78-a38a-8ee22a3bab22
+FN:Kaanven Belvensar
+N:Belvensar;Kaanven;;;
+TEL;TYPE=HOME,VOICE:+31 6 53509247
+EMAIL;TYPE=INTERNET,HOME:kaanven.belvensar92@example.test
+ADR;TYPE=HOME:;;Proefweg 148;Voorbeelddorp;;1715AB;Nederland
+NOTE:Synthetic note\, line one\nline two a0a5bb
+item1.EMAIL;TYPE=INTERNET:kaanven@alt.example.test
+item1.X-ABLabel:Other
+REV:20241021T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:890854f1-c3b4-445f-a7e8-64a67128b669
+FN:Venlor Riasartu
+N:Riasartu;Venlor;;;
+TEL;TYPE=CELL:+31 6 42398474
+EMAIL;TYPE=INTERNET,HOME:venlor.riasartu93@example.test
+ADR;TYPE=HOME:;;Proefweg 98;Proefburg;;7789AB;Nederland
+REV:20240718T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bbcd8681-5fbb-465d-a132-46c742bfe3b1
+FN:Ezlor Loranria
+N:Loranria;Ezlor;;;
+TEL;TYPE=WORK,VOICE:+31 6 93754436
+EMAIL;TYPE=INTERNET,WORK:ezlor.loranria94@example.test
+ADR;TYPE=HOME:;;Proefweg 136;Proefburg;;3607AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20241221T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:989e14c5-a15a-4564-a878-2a59d84b754f
+FN:Finfinmi Sarven
+N:Sarven;Finfinmi;;;
+TEL;TYPE=CELL,pref:+31 6 36421259
+EMAIL;TYPE=INTERNET,pref:finfinmi.sarven95@example.test
+ADR;TYPE=HOME:;;Proefweg 82;Voorbeelddorp;;9724AB;Nederland
+REV:20240701T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6fa4d96a-d1d6-4148-a9da-d9de2b285649
+FN:Findunan Andun
+N:Andun;Findunan;;;
+TEL;TYPE=CELL:+31 6 87064356
+EMAIL;TYPE=INTERNET,HOME:findunan.andun96@example.test
+REV:20241206T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b4860f88-14d3-456e-a706-b9837c219af4
+FN:Kaol Roro
+N:Roro;Kaol;;;
+TEL;TYPE=CELL:+31 6 63230674
+EMAIL;TYPE=INTERNET,pref:kaol.roro0@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 74;Teststad;;7737AB;Nederland
+NOTE:Synthetic note\, line one\nline two 5ed3fe
+REV:20240317T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:0467521b-5962-41f6-ab0c-f0c4500ddf0f
+FN:Takatu Miven
+N:Miven;Takatu;;;
+TEL;TYPE=HOME,VOICE:+31 6 83082553
+EMAIL;TYPE=INTERNET,pref:takatu.miven1@example.test
+ADR;TYPE=HOME:;;Proefweg 1;Teststad;;2128AB;Nederland
+REV:20240708T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:89f96637-2bb6-4397-a158-f34cec117c74
+FN:Finlor Mibel
+N:Mibel;Finlor;;;
+TEL;TYPE=CELL,pref:+31 6 94385060
+EMAIL;TYPE=INTERNET,pref:finlor.mibel2@example.test
+ADR;TYPE=HOME:;;Proefweg 23;Voorbeelddorp;;8133AB;Nederland
+REV:20240901T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:235dc5af-099d-4e26-ac1a-5c942e133387
+FN:Duntabel Lorolria
+N:Lorolria;Duntabel;;;
+TEL;TYPE=CELL:+31 6 27390100
+EMAIL;TYPE=INTERNET,HOME:duntabel.lorolria3@example.test
+REV:20240311T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:84d3ee2c-b220-46a4-a58d-76d127ead5cb
+FN:Talor Ezka
+N:Ezka;Talor;;;
+TEL;TYPE=CELL,pref:+31 6 97767110
+EMAIL;TYPE=INTERNET,HOME:talor.ezka4@example.test
+ADR;TYPE=HOME:;;Proefweg 130;Voorbeelddorp;;9447AB;Nederland
+ORG:Example Works;Ops
+TITLE:Lead
+NOTE:Synthetic note\, line one\nline two 720a90
+REV:20240305T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:80c7710e-9888-4e14-ae74-2843b5b658bd
+FN:Tusarbel Tuez
+N:Tuez;Tusarbel;;;
+TEL;TYPE=WORK,VOICE:+31 6 15499898
+EMAIL;TYPE=INTERNET,HOME:tusarbel.tuez5@example.test
+ADR;TYPE=HOME:;;Demokade 40;Teststad;;6690AB;Nederland
+CATEGORIES:work,b
+REV:20241116T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4853d986-39d9-40eb-a9d4-ab70e32e6852
+FN:Lorfindun Sarfin
+N:Sarfin;Lorfindun;;;
+TEL;TYPE=HOME,VOICE:+31 6 13513877
+EMAIL;TYPE=INTERNET,HOME:lorfindun.sarfin6@example.test
+ADR;TYPE=HOME:;;Proefweg 19;Proefburg;;2704AB;Nederland
+REV:20240822T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:485c1388-09ec-4d56-a5dc-3fdd0d30a31b
+FN:Venmer Ollorez
+N:Ollorez;Venmer;;;
+TEL;TYPE=WORK,VOICE:+31 6 85154646
+EMAIL;TYPE=INTERNET,pref:venmer.ollorez7@example.test
+ADR;TYPE=HOME:;;Proefweg 143;Proefburg;;9601AB;Nederland
+REV:20240601T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1bc30710-b001-46bb-a91f-a892bb06d972
+FN:Rotuan Mimiven
+N:Mimiven;Rotuan;;;
+TEL;TYPE=WORK,VOICE:+31 6 46261024
+EMAIL;TYPE=INTERNET,HOME:rotuan.mimiven8@example.test
+REV:20240505T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:9b565cf8-1da8-4b06-a41f-8be59734fb6b
+FN:Mermi Olka
+N:Olka;Mermi;;;
+TEL;TYPE=CELL,pref:+31 6 98349161
+EMAIL;TYPE=INTERNET,HOME:mermi.olka9@example.test
+REV:20240320T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:35298337-56b9-41c3-a925-dd73b23fbc18
+FN:Ezbel Misarven
+N:Misarven;Ezbel;;;
+TEL;TYPE=HOME,VOICE:+31 6 12885670
+EMAIL;TYPE=INTERNET,HOME:ezbel.misarven10@example.test
+ADR;TYPE=HOME:;;Teststraat 119;Voorbeelddorp;;2629AB;Nederland
+REV:20240616T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0d49e7f3-62cd-40c4-a5b9-fd1b04de630d
+FN:Ezven Ololro
+N:Ololro;Ezven;;;
+TEL;TYPE=CELL:+31 6 44981802
+EMAIL;TYPE=INTERNET,WORK:ezven.ololro11@example.test
+item1.EMAIL;TYPE=INTERNET:ezven@alt.example.test
+item1.X-ABLabel:Other
+REV:20240515T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:5a4358bd-acdd-4610-ae1b-e5101bb51a56
+FN:Rolorria Ansar
+N:Ansar;Rolorria;;;
+TEL;TYPE=WORK,VOICE:+31 6 12875471
+EMAIL;TYPE=INTERNET,pref:rolorria.ansar12@example.test
+REV:20240717T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:765e7ca8-1d39-4d22-a46d-8847054908c8
+FN:Sarven Belria
+N:Belria;Sarven;;;
+TEL;TYPE=WORK,VOICE:+31 6 13466369
+EMAIL;TYPE=INTERNET,pref:sarven.belria13@example.test
+ADR;TYPE=HOME:;;Teststraat 104;Proefburg;;9125AB;Nederland
+REV:20240111T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:7653408c-64d1-49f4-ab48-7613f5d110fc
+FN:Mermi Kata
+N:Kata;Mermi;;;
+TEL;TYPE=CELL,pref:+31 6 29645486
+EMAIL;TYPE=INTERNET,WORK:mermi.kata14@example.test
+ADR;TYPE=HOME:;;Demokade 6;Teststad;;7689AB;Nederland
+REV:20240721T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bb8968a0-21df-4c0e-aa9a-de266a49bc47
+FN:Taven Belfin
+N:Belfin;Taven;;;
+TEL;TYPE=CELL,pref:+31 6 99501467
+EMAIL;TYPE=INTERNET,pref:taven.belfin15@example.test
+ADR;TYPE=HOME:;;Demokade 147;Voorbeelddorp;;6338AB;Nederland
+ORG:Test Collective;Sales
+TITLE:Owner
+REV:20240913T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:14cc1f99-5b28-4ca2-a38b-1ebde399fb05
+FN:Ezmersar Mifin
+N:Mifin;Ezmersar;;;
+TEL;TYPE=CELL:+31 6 74421182
+EMAIL;TYPE=INTERNET,pref:ezmersar.mifin16@example.test
+ADR;TYPE=HOME:;;Proefweg 118;Voorbeelddorp;;9307AB;Nederland
+REV:20240628T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c9e9186b-16cd-4f48-a10e-adf83edc412f
+FN:Mersar Lordun
+N:Lordun;Mersar;;;
+TEL;TYPE=CELL:+31 6 14605236
+EMAIL;TYPE=INTERNET,HOME:mersar.lordun17@example.test
+REV:20240606T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b0da51c6-f305-4d76-a68f-c87fdccf0eb8
+FN:Kamer Riasaran
+N:Riasaran;Kamer;;;
+TEL;TYPE=HOME,VOICE:+31 6 19315684
+EMAIL;TYPE=INTERNET,HOME:kamer.riasaran18@example.test
+ADR;TYPE=HOME:;;Teststraat 59;Voorbeelddorp;;7950AB;Nederland
+REV:20241128T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4871b0f1-5c82-4f9c-a8ac-04190bef8bdc
+FN:Venroka Roka
+N:Roka;Venroka;;;
+TEL;TYPE=WORK,VOICE:+31 6 67334383
+EMAIL;TYPE=INTERNET,pref:venroka.roka19@example.test
+REV:20240401T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1b576818-be04-4a1a-a1f1-fdac705ac525
+FN:Merkatu Finol
+N:Finol;Merkatu;;;
+TEL;TYPE=CELL:+31 6 28357506
+EMAIL;TYPE=INTERNET,HOME:merkatu.finol20@example.test
+ADR;TYPE=HOME:;;Proefweg 90;Teststad;;7223AB;Nederland
+REV:20240606T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d5859521-7b9c-41b0-a77b-c0e9a4cdbcfb
+FN:Taezmer Lorka
+N:Lorka;Taezmer;;;
+TEL;TYPE=CELL:+31 6 88939305
+EMAIL;TYPE=INTERNET,pref:taezmer.lorka21@example.test
+ORG:Test Collective;Sales
+TITLE:Owner
+REV:20240101T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:2120d623-5a8f-4724-a52a-d009a9723d7a
+FN:Merria Anolmer
+N:Anolmer;Merria;;;
+TEL;TYPE=CELL:+31 6 90474083
+EMAIL;TYPE=INTERNET,WORK:merria.anolmer22@example.test
+ADR;TYPE=HOME:;;Demokade 112;Voorbeelddorp;;5829AB;Nederland
+REV:20240910T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:89c0b24a-cb2e-45a2-aeb8-451a3ae76491
+FN:Lorkatu Lorrool
+N:Lorrool;Lorkatu;;;
+TEL;TYPE=WORK,VOICE:+31 6 14073006
+EMAIL;TYPE=INTERNET,WORK:lorkatu.lorrool23@example.test
+REV:20240726T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e1ffcbf2-d894-4e18-af0e-9fd1c97f2893
+FN:Sarvenez Mervenmi
+N:Mervenmi;Sarvenez;;;
+TEL;TYPE=HOME,VOICE:+31 6 64517493
+EMAIL;TYPE=INTERNET,WORK:sarvenez.mervenmi24@example.test
+ADR;TYPE=HOME:;;Teststraat 59;Teststad;;2406AB;Nederland
+REV:20240714T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:abecbfbc-a4a2-4e19-ad86-e65d54c57523
+FN:Oltu Lorven
+N:Lorven;Oltu;;;
+TEL;TYPE=HOME,VOICE:+31 6 11406653
+EMAIL;TYPE=INTERNET,HOME:oltu.lorven25@example.test
+ADR;TYPE=HOME:;;Teststraat 17;Proefburg;;6854AB;Nederland
+NOTE:Synthetic note\, line one\nline two d8a886
+REV:20240128T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:b965a3e5-fab0-4ab5-a009-a414bcbaedf1
+FN:Roro Roezta
+N:Roezta;Roro;;;
+TEL;TYPE=CELL,pref:+31 6 62958694
+EMAIL;TYPE=INTERNET,pref:roro.roezta26@example.test
+ADR;TYPE=HOME:;;Proefweg 91;Proefburg;;9682AB;Nederland
+REV:20240924T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:37d7b928-d464-4e18-a8ac-4abfd542ad7a
+FN:Kariaol Riaan
+N:Riaan;Kariaol;;;
+TEL;TYPE=WORK,VOICE:+31 6 93777377
+EMAIL;TYPE=INTERNET,HOME:kariaol.riaan27@example.test
+ADR;TYPE=HOME:;;Proefweg 148;Voorbeelddorp;;4229AB;Nederland
+REV:20241205T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:47de78da-c4c3-4bdb-ab96-383d0e48f752
+FN:Lorta Venfinro
+N:Venfinro;Lorta;;;
+TEL;TYPE=CELL:+31 6 87872984
+EMAIL;TYPE=INTERNET,WORK:lorta.venfinro28@example.test
+ADR;TYPE=HOME:;;Proefweg 68;Voorbeelddorp;;2933AB;Nederland
+item1.EMAIL;TYPE=INTERNET:lorta@alt.example.test
+item1.X-ABLabel:Other
+REV:20240528T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:eb601296-8587-42c2-a41f-91094c5f560d
+FN:Finrotu Sarsarsar
+N:Sarsarsar;Finrotu;;;
+TEL;TYPE=HOME,VOICE:+31 6 79485713
+EMAIL;TYPE=INTERNET,HOME:finrotu.sarsarsar29@example.test
+REV:20240111T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f135236e-0fce-4083-a1df-e8d43a58c72d
+FN:Riakami Belmi
+N:Belmi;Riakami;;;
+TEL;TYPE=CELL:+31 6 22118650
+EMAIL;TYPE=INTERNET,pref:riakami.belmi30@example.test
+ADR;TYPE=HOME:;;Teststraat 53;Teststad;;4125AB;Nederland
+REV:20240625T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:42cecf51-c310-4291-a34b-0eed8bb7a5b8
+FN:Kaez Kafinsar
+N:Kafinsar;Kaez;;;
+TEL;TYPE=WORK,VOICE:+31 6 65371400
+EMAIL;TYPE=INTERNET,WORK:kaez.kafinsar31@example.test
+ADR;TYPE=HOME:;;Proefweg 14;Teststad;;6681AB;Nederland
+REV:20240211T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3c955e6e-d4cf-4c19-adee-46c2324c2ef3
+FN:Tuka Romi
+N:Romi;Tuka;;;
+TEL;TYPE=HOME,VOICE:+31 6 18020540
+EMAIL;TYPE=INTERNET,pref:tuka.romi32@example.test
+ADR;TYPE=HOME:;;Teststraat 93;Proefburg;;5181AB;Nederland
+item1.EMAIL;TYPE=INTERNET:tuka@alt.example.test
+item1.X-ABLabel:Other
+REV:20240103T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4c70358f-2ea4-4097-ad68-b63f09d51e1c
+FN:Merbel Miven
+N:Miven;Merbel;;;
+TEL;TYPE=CELL:+31 6 79277531
+EMAIL;TYPE=INTERNET,HOME:merbel.miven33@example.test
+ADR;TYPE=HOME:;;Proefweg 44;Voorbeelddorp;;9212AB;Nederland
+REV:20240625T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:ddbc7625-ad28-4ef5-a217-651a8de35ccf
+FN:Ezanta Kalorven
+N:Kalorven;Ezanta;;;
+TEL;TYPE=WORK,VOICE:+31 6 63003440
+EMAIL;TYPE=INTERNET,pref:ezanta.kalorven34@example.test
+REV:20240713T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:186d1d4a-7d4b-4e55-ab00-7f51a43612af
+FN:Mitu Olfin
+N:Olfin;Mitu;;;
+TEL;TYPE=CELL:+31 6 41723469
+EMAIL;TYPE=INTERNET,pref:mitu.olfin35@example.test
+ADR;TYPE=HOME:;;Proefweg 69;Voorbeelddorp;;9276AB;Nederland
+ORG:Test Collective;Sales
+TITLE:Engineer
+REV:20240625T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0f945ee8-d1cd-4d97-a494-a051b2edc91f
+FN:Mermerdun Sarmi
+N:Sarmi;Mermerdun;;;
+TEL;TYPE=CELL,pref:+31 6 44057305
+EMAIL;TYPE=INTERNET,WORK:mermerdun.sarmi36@example.test
+REV:20241003T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:850a190a-aba6-4742-a014-7b48460d6bd1
+FN:Ezmer Tumimer
+N:Tumimer;Ezmer;;;
+TEL;TYPE=WORK,VOICE:+31 6 95565957
+EMAIL;TYPE=INTERNET,HOME:ezmer.tumimer37@example.test
+ADR;TYPE=HOME:;;Teststraat 27;Voorbeelddorp;;9657AB;Nederland
+REV:20240215T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:27d30178-af5e-4c80-a1d4-a450ceb6e861
+FN:Mermersar Lormidun
+N:Lormidun;Mermersar;;;
+TEL;TYPE=CELL:+31 6 54251988
+EMAIL;TYPE=INTERNET,WORK:mermersar.lormidun38@example.test
+ADR;TYPE=HOME:;;Teststraat 117;Teststad;;1053AB;Nederland
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20241124T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:700083ae-c7f3-4e27-a625-68712429eafc
+FN:Turoria Anmi
+N:Anmi;Turoria;;;
+TEL;TYPE=WORK,VOICE:+31 6 81627310
+EMAIL;TYPE=INTERNET,pref:turoria.anmi39@example.test
+ADR;TYPE=HOME:;;Teststraat 146;Voorbeelddorp;;1466AB;Nederland
+ORG:Test Collective;Ops
+TITLE:Lead
+REV:20241009T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d221db15-d6f2-4215-ab2a-883ba1531802
+FN:Olsar Oltumer
+N:Oltumer;Olsar;;;
+TEL;TYPE=WORK,VOICE:+31 6 17994130
+EMAIL;TYPE=INTERNET,pref:olsar.oltumer40@example.test
+ADR;TYPE=HOME:;;Demokade 105;Teststad;;6207AB;Nederland
+REV:20241003T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:72f6f66f-8ba7-418b-ac6c-3edab4d8dd99
+FN:Bellor Sartu
+N:Sartu;Bellor;;;
+TEL;TYPE=HOME,VOICE:+31 6 64343347
+EMAIL;TYPE=INTERNET,pref:bellor.sartu41@example.test
+REV:20240203T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d0a0b5eb-5fae-4f0f-a709-5094a76d98d5
+FN:Eztaria Eztu
+N:Eztu;Eztaria;;;
+TEL;TYPE=HOME,VOICE:+31 6 44510820
+EMAIL;TYPE=INTERNET,WORK:eztaria.eztu42@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 137;Teststad;;3852AB;Nederland
+REV:20240715T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:702bd728-17da-4d7a-adfe-8b33e53f9308
+FN:Ezbelven Lorlorka
+N:Lorlorka;Ezbelven;;;
+TEL;TYPE=WORK,VOICE:+31 6 33242266
+EMAIL;TYPE=INTERNET,HOME:ezbelven.lorlorka43@example.test
+NOTE:Synthetic note\, line one\nline two a5afbb
+REV:20240605T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:85476ac5-1dcc-48a7-a05d-3fa10fff0ef8
+FN:Anro Romidun
+N:Romidun;Anro;;;
+TEL;TYPE=HOME,VOICE:+31 6 73581490
+EMAIL;TYPE=INTERNET,HOME:anro.romidun44@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 7;Voorbeelddorp;;2018AB;Nederland
+ORG:Sample Studio;R&D
+TITLE:Engineer
+REV:20240420T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3716479b-e48e-4fa7-a897-0c5627c00970
+FN:Ezanro Belez
+N:Belez;Ezanro;;;
+TEL;TYPE=CELL,pref:+31 6 99831639
+EMAIL;TYPE=INTERNET,WORK:ezanro.belez45@example.test
+REV:20240417T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:87ef87eb-411a-4743-aaf2-5562b09dd117
+FN:Tuol Sarvenan
+N:Sarvenan;Tuol;;;
+TEL;TYPE=CELL:+31 6 91663155
+EMAIL;TYPE=INTERNET,WORK:tuol.sarvenan46@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 33;Teststad;;7981AB;Nederland
+REV:20240611T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:220eb7f2-02de-4cad-a90c-99f81c150319
+FN:Mersar Olven
+N:Olven;Mersar;;;
+TEL;TYPE=CELL:+31 6 88575778
+EMAIL;TYPE=INTERNET,HOME:mersar.olven47@example.test
+NOTE:Synthetic note\, line one\nline two 71144e
+REV:20240524T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:46812202-3a71-4026-a891-1e9291588336
+FN:Olan Ansarol
+N:Ansarol;Olan;;;
+TEL;TYPE=WORK,VOICE:+31 6 82570309
+EMAIL;TYPE=INTERNET,HOME:olan.ansarol48@example.test
+NOTE:Synthetic note\, line one\nline two d75d0e
+CATEGORIES:work,b
+item1.EMAIL;TYPE=INTERNET:olan@alt.example.test
+item1.X-ABLabel:Other
+X-CUSTOM-FIELD;X-FLAG=1:value-4e6f
+REV:20241102T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2cc6e181-0fe5-4298-a619-44ad109cec35
+FN:Mertu Loroltu
+N:Loroltu;Mertu;;;
+TEL;TYPE=CELL:+31 6 41463246
+EMAIL;TYPE=INTERNET,HOME:mertu.loroltu49@example.test
+REV:20241214T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:525383bb-c485-4953-aaa4-f1d84a00d11f
+FN:Finven Merriaria
+N:Merriaria;Finven;;;
+TEL;TYPE=CELL:+31 6 76266977
+EMAIL;TYPE=INTERNET,HOME:finven.merriaria50@example.test
+ADR;TYPE=HOME:;;Demokade 45;Voorbeelddorp;;8042AB;Nederland
+REV:20240805T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:cfbae6bb-3b13-4560-a9fb-43add2416dd5
+FN:Ezez Tumer
+N:Tumer;Ezez;;;
+TEL;TYPE=CELL:+31 6 81041274
+EMAIL;TYPE=INTERNET,WORK:ezez.tumer51@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 18;Teststad;;3766AB;Nederland
+REV:20240219T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e7758409-5b7b-4ca0-a07e-bb7a1f837a0b
+FN:Finsar Venfinro
+N:Venfinro;Finsar;;;
+TEL;TYPE=WORK,VOICE:+31 6 34810319
+EMAIL;TYPE=INTERNET,pref:finsar.venfinro52@example.test
+ORG:Example Works;Ops
+TITLE:Lead
+NOTE:Synthetic note\, line one\nline two f48b27
+REV:20240612T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:5ad7d8e2-b175-4903-a305-871ac91905e7
+FN:Tuolez Roventa
+N:Roventa;Tuolez;;;
+TEL;TYPE=HOME,VOICE:+31 6 67593170
+EMAIL;TYPE=INTERNET,WORK:tuolez.roventa53@example.test
+ADR;TYPE=HOME:;;Demokade 74;Voorbeelddorp;;6512AB;Nederland
+NOTE:Synthetic note\, line one\nline two 3d617f
+REV:20240803T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fc8d6a0a-7a06-4ffd-a1a0-760b3033e29a
+FN:Tadun Riabel
+N:Riabel;Tadun;;;
+TEL;TYPE=HOME,VOICE:+31 6 97572036
+EMAIL;TYPE=INTERNET,WORK:tadun.riabel54@example.test
+REV:20240704T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:5236969c-b945-4010-a611-fc94bb915914
+FN:Fintaan Mibelez
+N:Mibelez;Fintaan;;;
+TEL;TYPE=HOME,VOICE:+31 6 55813592
+EMAIL;TYPE=INTERNET,WORK:fintaan.mibelez55@example.test
+ADR;TYPE=HOME:;;Proefweg 73;Proefburg;;6703AB;Nederland
+item1.EMAIL;TYPE=INTERNET:fintaan@alt.example.test
+item1.X-ABLabel:Other
+REV:20240628T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:64556f7b-d0a3-49ec-ad61-0b4b29ee99ae
+FN:Tumi Lorsarro
+N:Lorsarro;Tumi;;;
+TEL;TYPE=CELL:+31 6 37357338
+EMAIL;TYPE=INTERNET,WORK:tumi.lorsarro56@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 42;Proefburg;;7873AB;Nederland
+REV:20240314T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1e22bca1-9d76-4c92-a3a1-586a894e846b
+FN:Venrolor Tufinmi
+N:Tufinmi;Venrolor;;;
+TEL;TYPE=CELL:+31 6 34632856
+EMAIL;TYPE=INTERNET,WORK:venrolor.tufinmi57@example.test
+ORG:Example Works;Sales
+TITLE:Engineer
+NOTE:Synthetic note\, line one\nline two aabd43
+REV:20241006T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:d864f82e-2089-48f0-a7ad-4e4e2b07dbdc
+FN:Finoldun Finmi
+N:Finmi;Finoldun;;;
+TEL;TYPE=HOME,VOICE:+31 6 68739497
+EMAIL;TYPE=INTERNET,HOME:finoldun.finmi58@example.test
+REV:20240123T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4205363a-71e0-4f85-a839-fd596e5c98db
+FN:Tufinven Lorriamer
+N:Lorriamer;Tufinven;;;
+TEL;TYPE=CELL,pref:+31 6 95884118
+EMAIL;TYPE=INTERNET,HOME:tufinven.lorriamer59@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 117;Teststad;;8058AB;Nederland
+CATEGORIES:work,a
+URL:https://tufinven.example.test/p
+REV:20241011T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7cc91358-6ddd-40c9-abef-faf28c9e9a0b
+FN:Sarro Duntuez
+N:Duntuez;Sarro;;;
+TEL;TYPE=WORK,VOICE:+31 6 35102536
+EMAIL;TYPE=INTERNET,HOME:sarro.duntuez60@example.test
+ADR;TYPE=HOME:;;Demokade 97;Voorbeelddorp;;2251AB;Nederland
+REV:20240920T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9e83ce0c-9c56-4a38-a824-55703eabee19
+FN:Taan Sarol
+N:Sarol;Taan;;;
+TEL;TYPE=HOME,VOICE:+31 6 89216143
+EMAIL;TYPE=INTERNET,HOME:taan.sarol61@example.test
+BDAY:19820617
+REV:20240614T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9cdc9bc0-6cd5-4294-afd6-af7b2e021b37
+FN:Dundun Dunanria
+N:Dunanria;Dundun;;;
+TEL;TYPE=HOME,VOICE:+31 6 63318577
+EMAIL;TYPE=INTERNET,pref:dundun.dunanria62@example.test
+ADR;TYPE=HOME:;;Teststraat 24;Teststad;;5821AB;Nederland
+REV:20241108T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:251e27ad-7ae3-48e6-a8d5-afcb487fe344
+FN:Tata Mivendun
+N:Mivendun;Tata;;;
+TEL;TYPE=CELL,pref:+31 6 59595090
+EMAIL;TYPE=INTERNET,HOME:tata.mivendun63@example.test
+ORG:Test Collective;R&D
+TITLE:Owner
+REV:20241111T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:bc5efb2a-d018-48f4-a3e4-1975ab72cb9d
+FN:Tumer Lorlorven
+N:Lorlorven;Tumer;;;
+TEL;TYPE=HOME,VOICE:+31 6 76671167
+EMAIL;TYPE=INTERNET,WORK:tumer.lorlorven64@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 114;Voorbeelddorp;;5946AB;Nederland
+REV:20240805T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:60749324-ca58-475b-a0ae-161ac2c1e8c5
+FN:Roven Lorfin
+N:Lorfin;Roven;;;
+TEL;TYPE=HOME,VOICE:+31 6 62680382
+EMAIL;TYPE=INTERNET,HOME:roven.lorfin65@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 9;Proefburg;;1178AB;Nederland
+REV:20240416T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f1941978-da91-4fe7-a7f1-d326b8e2231e
+FN:Sarmeran Venlor
+N:Venlor;Sarmeran;;;
+TEL;TYPE=HOME,VOICE:+31 6 88118040
+EMAIL;TYPE=INTERNET,pref:sarmeran.venlor66@example.test
+ORG:Example Works;R&D
+TITLE:Lead
+item1.EMAIL;TYPE=INTERNET:sarmeran@alt.example.test
+item1.X-ABLabel:Other
+REV:20240609T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6086ff64-12c1-4e05-a954-68d32f54f92a
+FN:Olriafin Venta
+N:Venta;Olriafin;;;
+TEL;TYPE=CELL:+31 6 70044336
+EMAIL;TYPE=INTERNET,pref:olriafin.venta67@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 105;Teststad;;2874AB;Nederland
+REV:20240223T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f0c6c36d-f7da-49c5-a1af-678970560d66
+FN:Belro Venria
+N:Venria;Belro;;;
+TEL;TYPE=CELL,pref:+31 6 52298738
+EMAIL;TYPE=INTERNET,HOME:belro.venria68@example.test
+ADR;TYPE=HOME:;;Demokade 24;Proefburg;;9224AB;Nederland
+REV:20240715T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4a0d2d0a-5e3a-4f25-a750-3dde501373f5
+FN:Belfinan Sarlorlor
+N:Sarlorlor;Belfinan;;;
+TEL;TYPE=CELL,pref:+31 6 56767824
+EMAIL;TYPE=INTERNET,HOME:belfinan.sarlorlor69@example.test
+ADR;TYPE=HOME:;;Teststraat 44;Voorbeelddorp;;2157AB;Nederland
+REV:20241226T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:d60fe57b-103d-442b-ac32-19e4e4b4bd1b
+FN:Dunria Venanka
+N:Venanka;Dunria;;;
+TEL;TYPE=HOME,VOICE:+31 6 88835887
+EMAIL;TYPE=INTERNET,WORK:dunria.venanka70@example.test
+REV:20240424T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:6057d454-0bf2-463f-ac8c-907c70be62cf
+FN:Karia Dunfinbel
+N:Dunfinbel;Karia;;;
+TEL;TYPE=WORK,VOICE:+31 6 92679184
+EMAIL;TYPE=INTERNET,WORK:karia.dunfinbel71@example.test
+ADR;TYPE=HOME:;;Proefweg 130;Proefburg;;8221AB;Nederland
+REV:20240621T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:23e55679-2b2f-45ae-a7f5-a63de247c278
+FN:Tasarta Ezmibel
+N:Ezmibel;Tasarta;;;
+TEL;TYPE=HOME,VOICE:+31 6 47515649
+EMAIL;TYPE=INTERNET,pref:tasarta.ezmibel72@example.test
+REV:20241113T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:b937a44a-f0d7-4851-a396-360c19273aa9
+FN:Olsartu Dunmer
+N:Dunmer;Olsartu;;;
+TEL;TYPE=CELL:+31 6 66485513
+EMAIL;TYPE=INTERNET,pref:olsartu.dunmer73@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 37;Voorbeelddorp;;8202AB;Nederland
+NOTE:Synthetic note\, line one\nline two d3e324
+URL:https://olsartu.example.test/p
+REV:20240405T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:69046caa-b026-47d1-a9b5-19168f450446
+FN:Finan Riaol
+N:Riaol;Finan;;;
+TEL;TYPE=CELL,pref:+31 6 58255705
+EMAIL;TYPE=INTERNET,pref:finan.riaol74@example.test
+REV:20240703T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:cf496adb-db7a-42c5-a6c3-577d8c477a30
+FN:Sarlor Ollor
+N:Ollor;Sarlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 45036780
+EMAIL;TYPE=INTERNET,HOME:sarlor.ollor75@example.test
+ADR;TYPE=HOME:;;Teststraat 89;Teststad;;6151AB;Nederland
+REV:20241126T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:846d9256-bd92-450d-a0e2-aa1bea553f5b
+FN:Olkata Tuanan
+N:Tuanan;Olkata;;;
+TEL;TYPE=CELL:+31 6 51823298
+EMAIL;TYPE=INTERNET,WORK:olkata.tuanan76@example.test
+ADR;TYPE=HOME:;;Proefweg 4;Voorbeelddorp;;7435AB;Nederland
+ORG:Example Works;Sales
+TITLE:Engineer
+REV:20240513T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7040ebe6-3a14-4723-a8ab-6205a8be35a5
+FN:Vendunmi Vendun
+N:Vendun;Vendunmi;;;
+TEL;TYPE=HOME,VOICE:+31 6 18143843
+EMAIL;TYPE=INTERNET,HOME:vendunmi.vendun77@example.test
+ORG:Demo Co;R&D
+TITLE:Lead
+REV:20240425T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:07adb5f3-4d9c-4758-ad96-e96b115ea5e6
+FN:Tatutu Sarbel
+N:Sarbel;Tatutu;;;
+TEL;TYPE=HOME,VOICE:+31 6 90003955
+EMAIL;TYPE=INTERNET,HOME:tatutu.sarbel78@example.test
+REV:20240816T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:489d6f2d-a990-4832-a540-46413748dd41
+FN:Olmitu Lorroria
+N:Lorroria;Olmitu;;;
+TEL;TYPE=WORK,VOICE:+31 6 41547520
+EMAIL;TYPE=INTERNET,WORK:olmitu.lorroria79@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 109;Voorbeelddorp;;8847AB;Nederland
+NOTE:Synthetic note\, line one\nline two 36d3fb
+REV:20240228T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:2f8a3364-2c22-437a-a0c1-cbc99943b6ab
+FN:Loranmi Venmi
+N:Venmi;Loranmi;;;
+TEL;TYPE=HOME,VOICE:+31 6 15443903
+EMAIL;TYPE=INTERNET,pref:loranmi.venmi80@example.test
+REV:20241022T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:645b1822-b1bc-4f78-a77a-da4051341398
+FN:Venol Belol
+N:Belol;Venol;;;
+TEL;TYPE=CELL,pref:+31 6 89781350
+EMAIL;TYPE=INTERNET,HOME:venol.belol81@example.test
+REV:20240304T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c7668a05-de80-499b-ae11-eff85b4ffda7
+FN:Merdunan Rosar
+N:Rosar;Merdunan;;;
+TEL;TYPE=CELL:+31 6 16344662
+EMAIL;TYPE=INTERNET,pref:merdunan.rosar82@example.test
+REV:20241218T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:e45c0e14-e5c1-450e-a048-9a8dfeafb368
+FN:Finmer Kaanria
+N:Kaanria;Finmer;;;
+TEL;TYPE=CELL,pref:+31 6 53106665
+EMAIL;TYPE=INTERNET,HOME:finmer.kaanria83@example.test
+ADR;TYPE=HOME:;;Proefweg 62;Voorbeelddorp;;4465AB;Nederland
+NOTE:Synthetic note\, line one\nline two f1523d
+REV:20240112T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:0a430b25-2ee4-425f-a021-0ef56dd6d7fa
+FN:Vensarfin Olta
+N:Olta;Vensarfin;;;
+TEL;TYPE=HOME,VOICE:+31 6 16082758
+EMAIL;TYPE=INTERNET,HOME:vensarfin.olta84@example.test
+ORG:Example Works;Sales
+TITLE:Owner
+NOTE:Synthetic note\, line one\nline two c047db
+REV:20240617T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:70f6b2f7-1d1f-44fd-adb6-003fc58feac8
+FN:Sarezmi Saranez
+N:Saranez;Sarezmi;;;
+TEL;TYPE=CELL:+31 6 69153956
+EMAIL;TYPE=INTERNET,HOME:sarezmi.saranez85@example.test
+ADR;TYPE=HOME:;;Demokade 55;Teststad;;8427AB;Nederland
+REV:20241027T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:0072dc27-d85e-43f4-ad3c-0f5dbd2ac304
+FN:Finsaran Ezeztu
+N:Ezeztu;Finsaran;;;
+TEL;TYPE=HOME,VOICE:+31 6 27080311
+EMAIL;TYPE=INTERNET,pref:finsaran.ezeztu86@example.test
+REV:20241103T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:dbada271-2b54-4986-a5b7-0c20b96cea65
+FN:Venlor Loranka
+N:Loranka;Venlor;;;
+TEL;TYPE=HOME,VOICE:+31 6 51868309
+EMAIL;TYPE=INTERNET,WORK:venlor.loranka87@example.test
+REV:20241110T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:52db1d5d-22c4-4e59-a592-c7c592c6abdc
+FN:Rialor Sarlor
+N:Sarlor;Rialor;;;
+TEL;TYPE=HOME,VOICE:+31 6 34733233
+EMAIL;TYPE=INTERNET,pref:rialor.sarlor88@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 18;Proefburg;;9351AB;Nederland
+REV:20240605T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:f2310efe-214a-4190-a94e-f6106bc26bae
+FN:Lortafin Midun
+N:Midun;Lortafin;;;
+TEL;TYPE=HOME,VOICE:+31 6 92744972
+EMAIL;TYPE=INTERNET,WORK:lortafin.midun89@example.test
+ADR;TYPE=HOME:;;Demokade 73;Voorbeelddorp;;3132AB;Nederland
+ORG:Test Collective;R&D
+TITLE:Engineer
+REV:20241104T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:1adcc960-3b8c-4e0a-a6b9-93aaf19eaa0f
+FN:Anria Rialorro
+N:Rialorro;Anria;;;
+TEL;TYPE=WORK,VOICE:+31 6 80860099
+EMAIL;TYPE=INTERNET,HOME:anria.rialorro90@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 89;Proefburg;;7510AB;Nederland
+item1.EMAIL;TYPE=INTERNET:anria@alt.example.test
+item1.X-ABLabel:Other
+REV:20240309T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:87401f48-ffab-4484-a04c-308c8f9ac7cd
+FN:Tututu Turomer
+N:Turomer;Tututu;;;
+TEL;TYPE=HOME,VOICE:+31 6 14455282
+EMAIL;TYPE=INTERNET,WORK:tututu.turomer91@example.test
+item1.EMAIL;TYPE=INTERNET:tututu@alt.example.test
+item1.X-ABLabel:Other
+REV:20240203T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:43884f6c-0098-4251-abc6-c3607b397ef4
+FN:Finol Riaolta
+N:Riaolta;Finol;;;
+TEL;TYPE=HOME,VOICE:+31 6 33628671
+EMAIL;TYPE=INTERNET,pref:finol.riaolta92@example.test
+ORG:Test Collective;R&D
+TITLE:Lead
+item1.EMAIL;TYPE=INTERNET:finol@alt.example.test
+item1.X-ABLabel:Other
+REV:20240820T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:25e11f02-e047-408d-a4d8-a1ec9993b0bc
+FN:Finlor Riaan
+N:Riaan;Finlor;;;
+TEL;TYPE=CELL,pref:+31 6 34540073
+EMAIL;TYPE=INTERNET,HOME:finlor.riaan93@example.test
+ADR;TYPE=HOME:;;Demokade 53;Teststad;;6954AB;Nederland
+REV:20241219T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:199babca-695d-4099-a4cb-d185177575ac
+FN:Olsar Mikaol
+N:Mikaol;Olsar;;;
+TEL;TYPE=HOME,VOICE:+31 6 27823272
+EMAIL;TYPE=INTERNET,WORK:olsar.mikaol94@example.test
+item1.EMAIL;TYPE=INTERNET:olsar@alt.example.test
+item1.X-ABLabel:Other
+REV:20240517T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:fe00e45a-71b5-411a-a994-b8fac4c10799
+FN:Sarlortu Ezrialor
+N:Ezrialor;Sarlortu;;;
+TEL;TYPE=HOME,VOICE:+31 6 19934780
+EMAIL;TYPE=INTERNET,pref:sarlortu.ezrialor95@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 137;Voorbeelddorp;;5587AB;Nederland
+REV:20240319T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:96c985cc-db52-40dd-a3de-187b50ca9e15
+FN:Roolan Kaol
+N:Kaol;Roolan;;;
+TEL;TYPE=CELL,pref:+31 6 40243824
+EMAIL;TYPE=INTERNET,pref:roolan.kaol96@example.test
+ORG:Demo Co;R&D
+TITLE:Engineer
+REV:20240622T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:78775ec4-dcf2-484c-a150-10e4e47c7a98
+FN:Mifin Romer
+N:Romer;Mifin;;;
+TEL;TYPE=WORK,VOICE:+31 6 72407521
+EMAIL;TYPE=INTERNET,HOME:mifin.romer0@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 93;Proefburg;;5171AB;Nederland
+REV:20241111T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:20af0897-67a4-4f7e-a7ef-d4e09219c85d
+FN:Sarolmi Belol
+N:Belol;Sarolmi;;;
+TEL;TYPE=CELL:+31 6 39307217
+EMAIL;TYPE=INTERNET,WORK:sarolmi.belol1@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 69;Proefburg;;6272AB;Nederland
+ORG:Example Works;Sales
+TITLE:Engineer
+REV:20241202T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7bc8200b-e86a-402b-a1f5-86c52d62b06d
+FN:Kaan Kaezfin
+N:Kaezfin;Kaan;;;
+TEL;TYPE=WORK,VOICE:+31 6 98454001
+EMAIL;TYPE=INTERNET,pref:kaan.kaezfin2@example.test
+REV:20240511T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:ade1041a-98a3-42ce-a480-712c9523cab6
+FN:Tafin Meran
+N:Meran;Tafin;;;
+TEL;TYPE=CELL,pref:+31 6 79888415
+EMAIL;TYPE=INTERNET,pref:tafin.meran3@example.test
+ADR;TYPE=HOME:;;Demokade 31;Voorbeelddorp;;1226AB;Nederland
+NOTE:Synthetic note\, line one\nline two cad869
+REV:20240709T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:c9a95c70-3801-49f4-a666-bb9138edee00
+FN:Sarro Tafin
+N:Tafin;Sarro;;;
+TEL;TYPE=CELL:+31 6 91549581
+EMAIL;TYPE=INTERNET,WORK:sarro.tafin4@example.test
+ADR;TYPE=HOME:;;Voorbeeldlaan 31;Teststad;;3668AB;Nederland
+REV:20240119T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:29e30b0c-d138-4d66-a1de-cdf7df34f9a1
+FN:Dunmer Finbelmi
+N:Finbelmi;Dunmer;;;
+TEL;TYPE=CELL,pref:+31 6 24902327
+EMAIL;TYPE=INTERNET,WORK:dunmer.finbelmi5@example.test
+NOTE:Synthetic note\, line one\nline two 9f62de
+item1.EMAIL;TYPE=INTERNET:dunmer@alt.example.test
+item1.X-ABLabel:Other
+REV:20240816T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:270f1652-062a-40fe-a01c-62d471411490
+FN:Tubelbel Riaven
+N:Riaven;Tubelbel;;;
+TEL;TYPE=CELL:+31 6 31928949
+EMAIL;TYPE=INTERNET,WORK:tubelbel.riaven6@example.test
+ADR;TYPE=HOME:;;Proefweg 93;Proefburg;;8490AB;Nederland
+NOTE:Synthetic note\, line one\nline two 37b28d
+REV:20240722T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:9b1df058-d556-459c-a1dc-667250f93a6f
+FN:Dunolsar Merkadun
+N:Merkadun;Dunolsar;;;
+TEL;TYPE=WORK,VOICE:+31 6 97018296
+EMAIL;TYPE=INTERNET,HOME:dunolsar.merkadun7@example.test
+ORG:Demo Co;Ops
+TITLE:Engineer
+REV:20241024T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:3e7fa1ed-6e5f-43ed-aa49-cf02fa2942a9
+FN:Tuven Turia
+N:Turia;Tuven;;;
+TEL;TYPE=CELL,pref:+31 6 74783596
+EMAIL;TYPE=INTERNET,WORK:tuven.turia8@example.test
+URL:https://tuven.example.test/p
+REV:20240605T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:4156cf79-37e1-4df7-aa31-11aa5d8bb477
+FN:Kaez Tumilor
+N:Tumilor;Kaez;;;
+TEL;TYPE=CELL:+31 6 35011345
+EMAIL;TYPE=INTERNET,WORK:kaez.tumilor9@example.test
+ADR;TYPE=HOME:;;Teststraat 11;Teststad;;9184AB;Nederland
+ORG:Sample Studio;R&D
+TITLE:Owner
+REV:20240123T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:8868e05c-c5d5-4600-abb2-56b684dfaf2f
+FN:Oldun Finmi
+N:Finmi;Oldun;;;
+TEL;TYPE=CELL:+31 6 85601837
+EMAIL;TYPE=INTERNET,WORK:oldun.finmi10@example.test
+BDAY:19930216
+REV:20240414T120000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:urn:uuid:7fce4a8c-303c-40f3-ad4f-15e21973b8c0
+FN:Roria Finta
+N:Finta;Roria;;;
+TEL;TYPE=CELL:+31 6 50867884
+EMAIL;TYPE=INTERNET,HOME:roria.finta11@example.test
+ORG:Sample Studio;Sales
+TITLE:Lead
+REV:20240318T120000Z
+END:VCARD

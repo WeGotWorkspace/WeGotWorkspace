@@ -1,9 +1,10 @@
 /**
- * Spike (#2388 direction): vCard import that is local-first. The file is
- * parsed in a worker, every card is written to this device as a `pendingSync`
- * create (a deterministic local id from its UID, so a re-import adds nothing),
- * and the outbox gets ONE `createBatch` row per chunk. The normal outbox flush
- * (see `batch-send.ts`) then sends the chunks, paced, one request at a time.
+ * vCard import that is local-first (Epic #2388). The file is read losslessly (see
+ * `lib/local-import/vcard`), parsed in a worker, and every piece of it is written to this device:
+ * a readable card as a `pendingSync` create (a deterministic local id from its UID, so a
+ * re-import adds nothing), an unreadable one as a visible error card that keeps its source text.
+ * The outbox gets ONE `createBatch` row per chunk; the normal flush (`batch-send.ts`) sends the
+ * chunks, paced, one request at a time. `importReport` says whether the numbers add up.
  */
 import {
   contactsCardsTable,
@@ -22,30 +23,20 @@ import {
   readImportRecord,
   type LocalImportRecord,
 } from "./import-record";
-import { normalizeContactUidForMatch } from "./vcard-to-jscontact";
-import { sha256Base64Url } from "./sha256";
+import { normalizeContactUidForMatch } from "@/lib/local-import/vcard/vcard-to-jscontact";
+import { sha256Base64Url } from "@/lib/local-import/vcard/sha256";
+import { readVcardSource } from "@/lib/local-import/vcard/decode";
 import { notifyImportProgress } from "./notify";
 import { commitChunk, finishIfDrained } from "@/lib/local-import/commit-chunk";
-import type { WorkerIn } from "./import-worker";
-import { runVcardParse, type WorkerItem, type WorkerOut } from "./vcard-parse-run";
+import type { WorkerIn } from "@/lib/local-import/vcard/import-worker";
+import {
+  runVcardParse,
+  type WorkerItem,
+  type WorkerOut,
+} from "@/lib/local-import/vcard/vcard-parse-run";
 
 /** Cards per chunk = per IndexedDB transaction = per outbox row = per ContactCard/set (server maxObjectsInSet is 200). */
 export const IMPORT_CHUNK_CARDS = 200;
-
-export type LocalImportTimings = {
-  readMs: number;
-  splitMs: number;
-  convertMs: number;
-  /** Time on the main thread inside IndexedDB writes. */
-  writeMs: number;
-  /** Wall clock from start to the first chunk committed. */
-  firstChunkMs: number;
-  /** Wall clock from start to the last chunk committed. */
-  totalSaveMs: number;
-  /** Longest single main-thread block we caused (one chunk write incl. JSON.stringify). */
-  longestChunkMs: number;
-  existingScanMs: number;
-};
 
 export type StartLocalImportOptions = {
   username: string;
@@ -56,25 +47,12 @@ export type StartLocalImportOptions = {
   recordId?: string;
   onFirstChunk?: () => void;
   onChunk?: (record: LocalImportRecord) => void;
-  /** Overrides for measurement runs. */
+  /** Cards per chunk (tests). */
   chunkSize?: number;
 };
 
-export function localImportEnabled(): boolean {
-  try {
-    return window.localStorage.getItem("wgw.spike.localFirstImport") === "1";
-  } catch {
-    return false;
-  }
-}
-
 export function localCardId(key: string): string {
   return `local-${sha256Base64Url(key, 12)}`;
-}
-
-function spikeLog(...args: unknown[]): void {
-  (window as unknown as { __importLog?: unknown[][] }).__importLog ??= [];
-  (window as unknown as { __importLog: unknown[][] }).__importLog.push([Date.now(), ...args]);
 }
 
 /** UIDs already on this device in the book, by the server's match key. */
@@ -105,7 +83,7 @@ function newRows(
   items: WorkerItem[],
   seen: Set<string>,
   addressBookId: string,
-  counters: { skipped: number; failedLocal: number },
+  counters: { skipped: number; failedLocal: number; unconverted: number },
 ): { rows: OfflineContactCardRow[]; ids: string[] } {
   const rows: OfflineContactCardRow[] = [];
   const ids: string[] = [];
@@ -118,7 +96,7 @@ function newRows(
     seen.add(item.key);
     const id = localCardId(item.key);
     if (item.error || !item.card) {
-      // Not convertible on this device (#162 limits): keep a stub so the person sees it failed.
+      // Unreadable or over a limit: keep a visible error card WITH the original text, never drop it.
       counters.failedLocal += 1;
       const stub = {
         "@type": "Card",
@@ -135,10 +113,14 @@ function newRows(
         data: JSON.stringify(stub),
         pendingSync: true,
         updatedAt: now,
-        syncError: item.error ?? "invalid",
+        syncError: item.detail
+          ? `${item.error ?? "invalid"}: ${item.detail}`
+          : (item.error ?? "invalid"),
+        importSource: item.sourceText,
       });
       continue;
     }
+    counters.unconverted += item.unconverted;
     const optimistic = { ...createBody(item.card, addressBookId), id, state: `local-state-${id}` };
     rows.push({
       id,
@@ -152,40 +134,30 @@ function newRows(
   return { rows, ids };
 }
 
-export async function startLocalImport(opts: StartLocalImportOptions): Promise<LocalImportTimings> {
+export async function startLocalImport(opts: StartLocalImportOptions): Promise<LocalImportRecord> {
   const { username, addressBookId } = opts;
   const db = dbFor(username);
   const cards = contactsCardsTable(db);
-  const t0 = performance.now();
-  const timings: LocalImportTimings = {
-    readMs: 0,
-    splitMs: 0,
-    convertMs: 0,
-    writeMs: 0,
-    firstChunkMs: 0,
-    totalSaveMs: 0,
-    longestChunkMs: 0,
-    existingScanMs: 0,
-  };
 
-  // Persist the source first: a reload mid-way resumes from it (re-reading is idempotent by UID).
+  // Decode once, without replacing bad bytes, and persist the text first: a reload mid-way resumes
+  // from it (re-reading is idempotent by UID), and it stays until the server confirmed every card.
   let sourceText = opts.text;
-  if (!sourceText && opts.file) {
-    sourceText = await opts.file.text();
+  let charset = "utf-8";
+  if (sourceText === undefined && opts.file) {
+    const decoded = await readVcardSource({ file: opts.file });
+    sourceText = decoded.text;
+    charset = decoded.charset;
     await db.meta.put({ key: IMPORT_SOURCE_KEY, value: sourceText });
   }
+  const input = { text: sourceText ?? "" };
 
-  const s0 = performance.now();
   const seen = await existingKeys(username, addressBookId);
-  timings.existingScanMs = performance.now() - s0;
-
   const groups: WorkerItem[] = [];
   let first = true;
   let recordId = opts.recordId ?? crypto.randomUUID();
-  const counters = { skipped: 0, failedLocal: 0 };
+  const counters = { skipped: 0, failedLocal: 0, unconverted: 0 };
 
   const writeChunk = async (items: WorkerItem[]): Promise<void> => {
-    const w0 = performance.now();
     const { rows, ids } = newRows(items, seen, addressBookId, counters);
     await commitChunk({
       db,
@@ -200,12 +172,9 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
     });
     counters.failedLocal = 0;
     counters.skipped = 0;
-    const ms = performance.now() - w0;
-    timings.writeMs += ms;
-    timings.longestChunkMs = Math.max(timings.longestChunkMs, ms);
+    counters.unconverted = 0;
     if (first) {
       first = false;
-      timings.firstChunkMs = performance.now() - t0;
       opts.onFirstChunk?.();
     }
     notifyImportProgress(username);
@@ -217,25 +186,25 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
   /** One message of the parser (from the worker or from the inline fallback); resolves when ready for the next. */
   const handle = async (m: WorkerOut): Promise<void> => {
     if (m.type === "total") {
-      timings.readMs = m.readMs;
-      timings.splitMs = m.splitMs;
       const existing = await readImportRecord(username);
       if (existing && existing.id === recordId && existing.phase === "saving") {
         // Resumed: keep its counters; the total is the same file.
       } else {
         recordId = opts.recordId ?? crypto.randomUUID();
-        await db.meta.put({
-          key: IMPORT_RECORD_KEY,
-          value: JSON.stringify(
-            emptyRecord(recordId, opts.file?.name ?? "import.vcf", addressBookId, m.total),
-          ),
-        });
+        const record = emptyRecord(
+          recordId,
+          opts.file?.name ?? "import.vcf",
+          addressBookId,
+          m.total,
+        );
+        record.empty = m.empty;
+        if (charset !== "utf-8") record.charset = charset;
+        await db.meta.put({ key: IMPORT_RECORD_KEY, value: JSON.stringify(record) });
       }
     } else if (m.type === "chunk") {
       groups.push(...m.items.filter((i) => i.isGroup));
       await writeChunk(m.items.filter((i) => !i.isGroup));
     } else {
-      timings.convertMs = m.convertMs;
       // Groups last, so their members already exist on the server when they are created.
       for (let i = 0; i < groups.length; i += IMPORT_CHUNK_CARDS) {
         await writeChunk(groups.slice(i, i + IMPORT_CHUNK_CARDS));
@@ -249,7 +218,9 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
       let worker: Worker;
       let gotMessage = false;
       try {
-        worker = new Worker(new URL("./import-worker.ts", import.meta.url), { type: "module" });
+        worker = new Worker(new URL("../local-import/vcard/import-worker.ts", import.meta.url), {
+          type: "module",
+        });
       } catch {
         resolve("unavailable");
         return;
@@ -271,39 +242,28 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
           finish(() => reject(error));
         }
       };
-      worker.postMessage({
-        type: "start",
-        ...(sourceText ? { text: sourceText } : { file: opts.file }),
-        chunkSize,
-      } satisfies WorkerIn);
+      worker.postMessage({ type: "start", ...input, chunkSize } satisfies WorkerIn);
     });
 
   if ((await viaWorker()) === "unavailable") {
-    spikeLog("worker unavailable: parsing on the main thread in chunks");
-    await runVcardParse(
-      sourceText ? { text: sourceText } : { file: opts.file },
-      chunkSize,
-      async (m) => {
-        await handle(m);
-        // Let the page paint and handle input between chunks.
-        await new Promise<void>((r) => setTimeout(r, 0));
-      },
-    );
+    // No worker (offline from a cold start, or unsupported): same loop on the main thread, in chunks.
+    await runVcardParse(input, chunkSize, async (m) => {
+      await handle(m);
+      // Let the page paint and handle input between chunks.
+      await new Promise<void>((r) => setTimeout(r, 0));
+    });
   }
 
-  timings.totalSaveMs = performance.now() - t0;
   await db.transaction("rw", db.meta, async () => {
     await bumpRecord(db, (r) => {
       r.phase = "syncing";
       r.savedAt = Date.now();
     });
-    await db.meta.delete(IMPORT_SOURCE_KEY);
   });
   // A re-import where every card was already here queues nothing: it is done at once.
   await finishIfDrained(db, contactsImportStore, CONTACTS_DOMAIN, username);
-  spikeLog("saved", timings);
   if (readBrowserOnline()) void getContactsSyncRunner(username).flushAfterWrite();
-  return timings;
+  return (await readImportRecord(username))!;
 }
 
 /**

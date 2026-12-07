@@ -541,7 +541,7 @@ export async function isContactCardPending(username: string, cardId: string): Pr
   return row?.pendingSync === true;
 }
 
-/** Spike: ids of synced cards a local-first import created (the next pull does not download them again). */
+/** ids of synced cards a local-first import created (the next pull does not download them again). */
 export async function listImportSettledCardIds(username: string): Promise<string[]> {
   const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
   return (await contactsCardsTable(db)

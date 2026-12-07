@@ -7,7 +7,7 @@ import {
 const MAX_RATE_LIMIT_RETRIES = 4;
 
 /**
- * One batched `â¦/set` request through the browser-wide pacer (20/min), with the
+ * One batched `.../set` request through the browser-wide pacer (20/min), with the
  * 429 back-off. Every domain's batch sender goes through this: shared hosts ban
  * a single IP above ~60 requests a minute, so imports must never bypass it.
  */

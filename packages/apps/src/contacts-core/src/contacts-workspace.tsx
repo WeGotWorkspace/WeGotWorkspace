@@ -1,7 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ContactsImportChip } from "@/contacts-core/src/contacts-import-chip";
-import { useLocalImportStatus } from "@/lib/contacts-import/use-local-import-status";
-import { Button } from "@/button/src/button";
 import {
   useContactsProjectHiddenIds,
   useLeaveProjectHiddenView,
@@ -198,13 +195,6 @@ export function ContactsWorkspace({
   const appleContacts = useContactsAppleContactsSource(session.user.username);
   const pendingCardIds = useContactsPendingSync(offlineUsername, data.cards.length);
   const failedSyncCount = useContactsFailedSync(offlineUsername, data.cards.length);
-  const importRecord = useLocalImportStatus(offlineUsername);
-  const [notSyncedOnly, setNotSyncedOnly] = useState(false);
-  const shownCards = useMemo(
-    () =>
-      notSyncedOnly ? visibleCards.filter((card) => pendingCardIds.has(card.id)) : visibleCards,
-    [notSyncedOnly, visibleCards, pendingCardIds],
-  );
 
   const handleRetrySync = useCallback(async () => {
     if (!offlineUsername) return;
@@ -440,26 +430,7 @@ export function ContactsWorkspace({
             selectionMode: selectionMode || selectedIds.length > 1,
             listLoading,
             listRefreshing,
-            visibleCards: shownCards,
-            importControls: (
-              <>
-                {importRecord && (importRecord.phase !== "done" || pendingCardIds.size > 0) ? (
-                  <ContactsImportChip record={importRecord} online={online} />
-                ) : null}
-                {pendingCardIds.size > 0 || notSyncedOnly ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={notSyncedOnly ? "default" : "outline"}
-                    aria-pressed={notSyncedOnly}
-                    data-testid="not-synced-filter"
-                    onClick={() => setNotSyncedOnly((on) => !on)}
-                  >
-                    Not synced yet
-                  </Button>
-                ) : null}
-              </>
-            ),
+            visibleCards,
             downloadTotal: contactsDownloadTotal(
               view,
               searchQuery,

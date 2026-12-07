@@ -1,5 +1,5 @@
 /**
- * Spike: the outbox op `createBatch`: several creates per `ContactCard/set`.
+ * The outbox op `createBatch`: several creates per `ContactCard/set`.
  * One request per outbox row, paced like every other background request, and
  * settled in ONE IndexedDB transaction (re-key the local rows to their server
  * ids, drop the ones the server already had, mark the refused ones).
@@ -26,33 +26,18 @@ import { setImportSending } from "./import-active";
 type SetEntry = { id?: string; state?: string };
 type SetErrors = Record<string, import("@/lib/local-import/types").SetErrorLike> | undefined;
 
-export type BatchTiming = {
-  at: number;
-  ms: number;
-  cards: number;
-  created: number;
-  alreadyExists: number;
-  refused: number;
-};
-
-function log(entry: BatchTiming): void {
-  const w = window as unknown as { __batchLog?: BatchTiming[] };
-  (w.__batchLog ??= []).push(entry);
-}
-
 async function sendBatchRequest(create: Record<string, unknown>): Promise<{
   created: Record<string, SetEntry>;
   notCreated: SetErrors;
-  requestMs: number;
 }> {
-  const { value, requestMs } = await sendPaced(async () => {
+  const { value } = await sendPaced(async () => {
     const { contacts, accountId } = await connectedContacts();
     return (await contacts.setContactCards({
       accountId,
       create: create as never,
     })) as unknown as { created?: Record<string, SetEntry>; notCreated?: SetErrors };
   });
-  return { created: value.created ?? {}, notCreated: value.notCreated, requestMs };
+  return { created: value.created ?? {}, notCreated: value.notCreated };
 }
 
 /** Sends one `createBatch` row. Returns normally when the row is settled. */
@@ -80,10 +65,17 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
   }
 
   setImportSending(true);
-  const { created, notCreated, requestMs } = await sendBatchRequest(create);
-  const t0 = performance.now() - requestMs;
+  let answer: Awaited<ReturnType<typeof sendBatchRequest>>;
+  try {
+    answer = await sendBatchRequest(create);
+  } catch (error) {
+    // The row stays queued; live pulls must not stay paused behind a failing send.
+    setImportSending(false);
+    throw error;
+  }
+  const { created, notCreated } = answer;
 
-  const { ok, dup, refused } = await settleBatch<OfflineContactCardRow>({
+  await settleBatch<OfflineContactCardRow>({
     db,
     store: contactsImportStore,
     table: cards,
@@ -110,14 +102,6 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
     onRefused: (r, reason) => ({ ...r, syncError: reason }),
   });
   notifyImportProgress(username);
-  log({
-    at: Date.now(),
-    ms: performance.now() - t0,
-    cards: byId.size,
-    created: ok,
-    alreadyExists: dup,
-    refused,
-  });
 }
 
 /** True when no `createBatch` row is left in the outbox. */

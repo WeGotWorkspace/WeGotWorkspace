@@ -71,7 +71,7 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
     parse: (row) => JSON.parse(row.payload) as Record<string, unknown>,
     send: async (payload, row, context) => {
       if (row.op === "createBatch") {
-        // Spike: a local-first import chunk, several creates per request.
+        // a local-first import chunk, several creates per request.
         await sendCreateBatch(username, row);
         return "handled";
       }
@@ -148,7 +148,7 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
   });
 
   await finishImportIfDrained(username);
-  // Spike: while import chunks are still queued the pull waits; it would download the cards just created, once per flush.
+  // while import chunks are still queued the pull waits; it would download the cards just created, once per flush.
   if (!(await importDrained(username))) {
     return { stateMismatches, bootstrap: null };
   }
