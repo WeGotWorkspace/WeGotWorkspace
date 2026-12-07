@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VCard;
+use Sabre\VObject\Property;
 use Sabre\VObject\Reader;
 
 /**
@@ -43,7 +44,9 @@ final class VObjectPayloadGuard
         $this->assertVCardSize($vcard, $domain, $logLevel);
 
         try {
-            $document = Reader::read($vcard);
+            // Forgiving: Apple and Microsoft exports soft-wrap quoted-printable
+            // values without the folding space; VObject joins them only then.
+            $document = Reader::read($vcard, Reader::OPTION_FORGIVING);
         } catch (\Throwable) {
             throw new ApiHttpException(400, 'Invalid vCard payload.', 'bad_request');
         }
@@ -51,10 +54,43 @@ final class VObjectPayloadGuard
         if (! $document instanceof VCard) {
             throw new ApiHttpException(400, 'Input is not a vCard document.', 'bad_request');
         }
+        self::decodeQuotedPrintableCharsets($document);
 
         $this->assertVCardPropertyCount($document, $domain, $logLevel);
 
         return $document;
+    }
+
+    /**
+     * VObject decodes quoted-printable bytes but leaves them in the card's
+     * charset, so a Latin-1 value reaches the converter as invalid UTF-8. Turn
+     * those values into UTF-8: the property's CHARSET when it names one, else
+     * Windows-1252 for bytes that are not UTF-8.
+     */
+    private static function decodeQuotedPrintableCharsets(VCard $document): void
+    {
+        foreach ($document->children() as $property) {
+            if (! $property instanceof Property
+                || strtoupper((string) ($property['ENCODING'] ?? '')) !== 'QUOTED-PRINTABLE') {
+                continue;
+            }
+            $charset = strtoupper(trim((string) ($property['CHARSET'] ?? '')));
+            $parts = array_map(static fn (mixed $part): mixed => is_string($part) ? self::toUtf8($part, $charset) : $part, $property->getParts());
+            $property->setParts($parts);
+        }
+    }
+
+    private static function toUtf8(string $value, string $charset): string
+    {
+        if (in_array($charset, ['UTF-8', 'UTF8'], true) || ($charset === '' && mb_check_encoding($value, 'UTF-8'))) {
+            return $value;
+        }
+        try {
+            return mb_convert_encoding($value, 'UTF-8', $charset === '' ? 'Windows-1252' : $charset) ?: $value;
+        } catch (\ValueError) {
+            // A charset PHP does not know.
+            return mb_convert_encoding($value, 'UTF-8', 'Windows-1252') ?: $value;
+        }
     }
 
     public function readICalendar(string $ics, string $domain = 'calendars', string $logLevel = 'warning'): VCalendar

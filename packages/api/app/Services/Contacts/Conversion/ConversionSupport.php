@@ -290,6 +290,11 @@ final class ConversionSupport
         return ConversionUidNameMethods::generateUid($seed);
     }
 
+    public static function seedVCardUid(string $vcardText): string
+    {
+        return ConversionUidNameMethods::seedVCardUid($vcardText);
+    }
+
     /**
      * Canonical group member uid for JSContact and vCard writes.
      *
