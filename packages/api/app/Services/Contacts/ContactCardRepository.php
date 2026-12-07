@@ -784,11 +784,11 @@ final class ContactCardRepository
     }
 
     /**
-     * Cards of one book in URI order, optionally only the one holding a UID.
+     * Cards of one book in URI order, optionally only those holding a UID.
      *
+     * @param  list<string>|null  $uidIn  any of these UIDs, normalized like `uid`
      * @return Builder<Card>
      */
-    /** @param  list<string>|null  $uidIn  match any of these UIDs, normalized like `uid` */
     private function cardsInBook(int $addressBookId, ?string $uid, ?array $uidIn = null): Builder
     {
         return Card::query()
