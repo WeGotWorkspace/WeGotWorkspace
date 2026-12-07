@@ -827,6 +827,10 @@
                         "type": "boolean",
                         "description": "Stored switch. Served to clients only while a TURN relay is configured."
                     },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Pass video on in large calls (setting meet_relay_tree, default false). On: a camera that more than four people show is passed on by up to two desktops in the call."
+                    },
                     "linkPreviewsExternalEnabled": {
                         "type": "boolean",
                         "description": "Meet chat fetches previews of pasted outside links (setting link_previews_external_enabled, default true). Off: POST /link-previews answers 404; previews already on messages keep showing. Older servers omit it; treat a missing value as true."
@@ -842,7 +846,8 @@
                     "maxVideoProfile",
                     "maxVideoProfileRelay",
                     "debugLogging",
-                    "forceRelay"
+                    "forceRelay",
+                    "relayTree"
                 ]
             },
             "AdminAppsSettings": {
@@ -11352,7 +11357,8 @@
                 "required": [
                     "maxPeers",
                     "maxVideoProfile",
-                    "maxVideoProfileRelay"
+                    "maxVideoProfileRelay",
+                    "relayTree"
                 ],
                 "properties": {
                     "maxPeers": {
@@ -11380,6 +11386,10 @@
                             "audio"
                         ],
                         "description": "Highest camera profile a sender may use while its selected candidate pair is relayed. Clamped to maxVideoProfile."
+                    },
+                    "relayTree": {
+                        "type": "boolean",
+                        "description": "Admin switch \"Pass video on in large calls\" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays."
                     }
                 }
             },
@@ -14655,6 +14665,128 @@
                             "$ref": "#/components/schemas/JmapId"
                         },
                         "description": "A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable."
+                    }
+                }
+            },
+            "FederationProviderSettings": {
+                "type": "object",
+                "required": [
+                    "enabled",
+                    "allowed_origins",
+                    "issuer"
+                ],
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "allowed_origins": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "issuer": {
+                        "type": "string",
+                        "description": "The workspace origin: `iss` of every id-token."
+                    }
+                }
+            },
+            "FederationProviderUpdate": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "allowed_origins": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string",
+                            "description": "An https origin like https://work.example, no path."
+                        }
+                    }
+                }
+            },
+            "FederationClientCreate": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "redirect_uris"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "redirect_uris": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "post_logout_redirect_uris": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "backchannel_logout_uri": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "confidential": {
+                        "type": "boolean",
+                        "description": "True for a client that authenticates with a secret."
+                    }
+                }
+            },
+            "FederationClient": {
+                "type": "object",
+                "required": [
+                    "client_id",
+                    "name",
+                    "confidential",
+                    "redirect_uris",
+                    "origin"
+                ],
+                "properties": {
+                    "client_id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "confidential": {
+                        "type": "boolean"
+                    },
+                    "client_secret": {
+                        "type": "string",
+                        "description": "Returned once, on creation of a confidential client."
+                    },
+                    "redirect_uris": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "post_logout_redirect_uris": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "backchannel_logout_uri": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "origin": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
                     }
                 }
             }
@@ -19919,7 +20051,7 @@
                     "JMAP"
                 ],
                 "summary": "JMAP event source (short-burst push)",
-                "description": "RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.",
+                "description": "RFC 8620 §7.3 event source, short-burst only (#1660). The response always ends at once: when a state differs from `Last-Event-ID` it holds one `state` event (a StateChange with only the differing types), its `id` and `retry`; otherwise only `retry: <WGW_JMAP_PUSH_RETRY_MS>` (default 3000). The `id` is `v1;Type=<128-bit hex hash>;…`, one independent hash per type, so a client can rebuild it from the per-type hashes it confirmed. A missing, unknown or malformed `Last-Event-ID` sends every requested type. States are the ones `Foo/get` returns (`Task` and `TaskList` use the REST task list state; `Notification` is the per-principal inbox marker; `DocThread` composes the Docs thread pools behind the user's Drive roots, a share root covering only the threads under it, and the client then calls `files/threads/changes`; `ThreadEntry` hashes the newest change and entry count of every thread scope the user can read (a task list for task comments), and an open thread then pulls its changes; `RtcRoom` hashes the roster, without `seen_at`, and the newest message to the user's peers of every signaling room where the user has a live peer, and the rooms then poll their own route once; `MeetCall` hashes the set of the user's channel and DM rooms that have a joinable peer, and Meet chat then asks room-status). For `FileNode` the value is the global sequence `FileNode/changes` expects, sent only when the hash over the user's Drive root markers changed. Types of a disabled app are left out. Own rate limit: about 60 requests a minute per user and `X-WGW-Browser-Id`, with a ceiling of about 300 a minute per account; this route does not spend the shared API budget.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -19931,7 +20063,7 @@
                         "name": "types",
                         "in": "path",
                         "required": true,
-                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall. Unknown names are ignored.",
+                        "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall, Project. Unknown names are ignored.",
                         "schema": {
                             "type": "string",
                             "maxLength": 512,
@@ -27842,6 +27974,202 @@
                         "$ref": "#/components/responses/JmapNotFound"
                     }
                 }
+            }
+        },
+        "/admin/federation/provider": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Workspace sign-in (federation) switch and allowed host origins",
+                "description": "Home workspace as identity provider (Epic #2569). Off by default.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationProviderSettings"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "put": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Set the workspace sign-in switch and/or the allowed host origins",
+                "description": "Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FederationProviderUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationProviderSettings"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid body or origin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/clients": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List manual clients of the identity provider",
+                "description": "Clients registered by hand for relying parties that are not workspaces. Secrets are never listed.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Clients",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "clients"
+                                    ],
+                                    "properties": {
+                                        "clients": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/FederationClient"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Register a manual client",
+                "description": "Generates a `client_id` (and, for a confidential client, a secret that is returned once and stored hashed). Every redirect URI and the optional back-channel logout URI must be on one origin.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FederationClientCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created client; `client_secret` only for a confidential client",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationClient"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid client",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/clients/{clientId}": {
+            "delete": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Delete a manual client",
+                "description": "Also revokes every grant of the client.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "clientId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted"
+                    },
+                    "404": {
+                        "description": "No such client",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
             }
         }
     }

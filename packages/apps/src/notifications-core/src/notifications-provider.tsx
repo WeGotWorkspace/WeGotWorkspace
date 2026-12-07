@@ -62,14 +62,6 @@ export {
 export const NOTIFICATIONS_INBOX_POLL_MS = 15_000;
 
 /**
- * Tick while the JMAP push stream is connected. A `Notification` push fetches
- * the inbox, and a failed fetch leaves that state unconfirmed so the hub offers
- * it again, so this tick sends no inbox GET (#2287): it only resends a read ack
- * that failed.
- */
-export const NOTIFICATIONS_INBOX_PUSH_POLL_MS = 60_000;
-
-/**
  * After a mesh `check-now` while push is down, re-GET again shortly in case the
  * first response raced an in-flight poll or a momentarily empty replica view.
  * Kept short so the bell still feels instant.
@@ -244,6 +236,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
    */
   const fetchForPush = useCallback(async (): Promise<NotificationInboxList | null> => {
     if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) return null;
+    readAck.retryUnconfirmed();
     const seq = ++fetchSeqRef.current;
     try {
       const payload = await listNotifications({ unread: true });
@@ -252,7 +245,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     } catch {
       return null;
     }
-  }, [show]);
+  }, [show, readAck]);
 
   /** Rows the stream tab fetched on push: newer than any GET still in flight here. */
   const applyShared = useCallback(
@@ -288,17 +281,6 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     void refresh();
   }, [refresh]);
   usePushBackupPoll(useIntervalPollTarget(inboxPollTick), NOTIFICATIONS_INBOX_POLL_MS);
-
-  // While push is connected no tab polls (#2287); a read ack that failed is
-  // still sent again.
-  useEffect(() => {
-    if (!pushConnected) return;
-    const id = window.setInterval(
-      () => readAck.retryUnconfirmed(),
-      NOTIFICATIONS_INBOX_PUSH_POLL_MS,
-    );
-    return () => window.clearInterval(id);
-  }, [pushConnected, readAck]);
 
   useEffect(() => {
     void refresh();

@@ -112,3 +112,14 @@ describe("meet channel chat echo", () => {
     expect(meetRoomChatBody(" look ", 3)).toBe("📷 3 photos\nlook");
   });
 });
+
+describe("meetRoomChatBody with files", () => {
+  it("leads with a File line and keeps the caption", () => {
+    expect(meetRoomChatBody("", 0, 1)).toBe("📎 File");
+    expect(meetRoomChatBody("Have a look", 0, 3)).toBe("📎 3 files\nHave a look");
+  });
+
+  it("puts photos before files", () => {
+    expect(meetRoomChatBody("Hi", 1, 2)).toBe("📷 Photo\n📎 2 files\nHi");
+  });
+});

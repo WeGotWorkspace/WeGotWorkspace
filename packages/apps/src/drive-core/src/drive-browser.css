@@ -7,7 +7,7 @@
  * suite sky steps (`workspace-derive.css`). Selected+hover stays on the
  * selected step.
  */
-.drive-workspace {
+:is(.drive-workspace, .chat-ui) {
   --drive-item-hover-background: var(--workspace-hover-background);
   --drive-item-selected-hover-background: var(--drive-item-selected-background);
   /* oklab: white has no hue, and an oklch mix pulled in a stray pink one. */
@@ -116,7 +116,7 @@
  * Grid tiles are landscape cards (folders and files alike): avatar, then the
  * name over a details line, then the actions.
  */
-.drive-workspace :is(.drive-folder-tile, .drive-file-tile) {
+:is(.drive-workspace, .chat-ui) :is(.drive-folder-tile, .drive-file-tile) {
   @apply relative flex w-full min-w-0 items-center gap-3 text-left outline-none;
   min-height: calc(var(--file-avatar-size, 2.75rem) + 1.5rem);
   padding: 0.75rem 0.5rem 0.75rem 0.75rem;
@@ -192,11 +192,11 @@
 }
 
 /* Name and details on the left, actions on the right. */
-.drive-workspace .drive-file-tile__footer {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__footer {
   @apply flex min-w-0 flex-1 items-center gap-2;
 }
 
-.drive-workspace .drive-file-tile__avatar {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__avatar {
   @apply flex shrink-0;
 }
 
@@ -214,7 +214,7 @@
 }
 
 /* File tiles: the light tile fill, as folder tiles. */
-.drive-workspace .drive-file-tile {
+:is(.drive-workspace, .chat-ui) .drive-file-tile {
   @apply cursor-pointer;
   background-color: var(--drive-tile-background);
 }
@@ -223,7 +223,8 @@
   @apply opacity-40;
 }
 
-.drive-workspace .drive-file-tile:not(.drive-file-tile--selected):is(:hover, :focus-within) {
+:is(.drive-workspace, .chat-ui)
+  .drive-file-tile:not(.drive-file-tile--selected):is(:hover, :focus-within) {
   background-color: var(--drive-item-hover-background);
 }
 
@@ -266,15 +267,15 @@
   @apply flex shrink-0 items-center gap-0.5;
 }
 
-.drive-workspace .drive-file-tile__text {
+:is(.drive-workspace, .chat-ui) .drive-file-tile__text {
   @apply flex min-w-0 flex-1 flex-col gap-0.5;
 }
 
-.drive-workspace :is(.drive-file-tile__title-row, .drive-folder-tile__title-row) {
+:is(.drive-workspace, .chat-ui) :is(.drive-file-tile__title-row, .drive-folder-tile__title-row) {
   @apply flex min-w-0 items-center gap-1.5;
 }
 
-.drive-workspace :is(.drive-file-tile__title, .drive-folder-tile__title) {
+:is(.drive-workspace, .chat-ui) :is(.drive-file-tile__title, .drive-folder-tile__title) {
   /* Content-sized so share indicators sit next to the title (list-view adjacency). */
   @apply min-w-0 truncate text-sm font-medium;
   color: var(--workspace-item-color, var(--workspace-foreground));
@@ -283,16 +284,16 @@
 /*
  * Details line: size · last modified, side by side.
  */
-.drive-workspace .drive-tile-meta {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta {
   @apply flex min-w-0 items-center text-xs;
   color: color-mix(in oklab, var(--workspace-foreground) 62%, transparent);
 }
 
-.drive-workspace .drive-tile-meta__segment {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta__segment {
   @apply shrink-0 whitespace-nowrap;
 }
 
-.drive-workspace .drive-tile-meta__segment + .drive-tile-meta__segment::before {
+:is(.drive-workspace, .chat-ui) .drive-tile-meta__segment + .drive-tile-meta__segment::before {
   content: "·";
   margin-inline: 0.375rem;
 }

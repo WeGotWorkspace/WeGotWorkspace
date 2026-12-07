@@ -3,7 +3,10 @@ import type { TeamOwnerOption } from "@/lib/sharing/team-owner-options";
 import type {
   ChatAttachment,
   ChatAuthorPresenceMap,
+  ChatFileAccessResult,
+  ChatFileRef,
   ChatMessageSyncState,
+  ChatSendFile,
 } from "@/lib/models/chat-types";
 import type { HttpSignalingFetch } from "@/lib/rtc/signaling/http-client";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
@@ -100,6 +103,8 @@ export type ChatMessage = {
   previews: ChatLinkPreview[];
   /** Images on the message; absent or empty when it has none. */
   attachments?: ChatAttachment[];
+  /** Drive files on the message; absent or empty when it has none. */
+  files?: ChatFileRef[];
   threadId?: string | null;
   replyCount?: number;
   parentId?: string | null;
@@ -153,6 +158,8 @@ export type MeetChatOperations = {
       messageId?: string;
       mentions?: ChatMention[];
       attachments?: ChatAttachment[];
+      /** Drive files, with the access the sender chose. Needs the network; never queued. */
+      files?: ChatSendFile[];
       /** Outside-link previews the sender kept; their ids go up as `previewIds` (#2492). */
       previews?: ChatLinkPreview[];
     },
@@ -162,6 +169,15 @@ export type MeetChatOperations = {
    * tier, guests): pasting a link shows no card.
    */
   requestLinkPreview?: ChatLinkPreviewRequest;
+  /**
+   * Asks what attaching Drive files to this channel needs (#1625). Absent (guests): the
+   * composer has no Attach file button.
+   */
+  checkFileAccess?: (
+    channelId: string,
+    nodeIds: string[],
+    signal?: AbortSignal,
+  ) => Promise<ChatFileAccessResult>;
   /**
    * Stores one image for a message in this channel (needs the network). The
    * message then attaches the answer with `sendMessage`.

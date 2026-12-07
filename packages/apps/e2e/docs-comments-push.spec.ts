@@ -58,7 +58,7 @@ test("comments reach an open document by push, and by the poll when push is down
 
   // Push down: new event-stream requests fail, so the hub reports disconnected
   // after its failures and the poll starts. Wait for the first poll request.
-  await page.route("**/jmap/events/**", (route) => route.abort());
+  await context.route("**/jmap/events/**", (route) => route.abort());
   const afterPush = changesRequests;
   await expect
     .poll(() => changesRequests, { timeout: 60_000, intervals: [1_000] })

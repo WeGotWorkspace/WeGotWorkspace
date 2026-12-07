@@ -137,7 +137,7 @@ final class MeetSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string}}}
+     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool}}}
      */
     public function join(Request $request, array $body): array
     {

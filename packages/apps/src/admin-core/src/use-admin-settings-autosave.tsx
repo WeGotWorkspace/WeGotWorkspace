@@ -48,6 +48,12 @@ export type AdminSettingsEditor = {
    * so a save started by leaving the field cannot land after the clear.
    */
   clear: (key: FormKey, action: (form: AdminSettingsFormState) => Promise<unknown>) => void;
+  /**
+   * Runs a save made in a dialog (or a clear of its secret) after every save already on its
+   * way or waiting on its timer, so an older request cannot land last and put the old
+   * values back. Resolves with the action's result, and rejects when it throws.
+   */
+  run: <T>(action: () => Promise<T>) => Promise<T>;
 };
 
 const AdminSettingsEditorContext = createContext<AdminSettingsEditor | null>(null);
@@ -169,13 +175,31 @@ function useAdminSettingsAutosave(controller: AdminControllerState): AdminSettin
     [enqueue, flush, payload],
   );
 
+  const run = useCallback(
+    <T,>(action: () => Promise<T>): Promise<T> => {
+      setBusy(true);
+      flush();
+      return new Promise<T>((resolve, reject) => {
+        enqueue(async () => {
+          try {
+            resolve(await action());
+          } catch (error) {
+            reject(error);
+            throw error;
+          }
+        });
+      });
+    },
+    [enqueue, flush],
+  );
+
   // A pending save still runs when Admin closes.
   useEffect(() => flush, [flush]);
 
   const status: AutosaveStatus = busy ? "saving" : failed ? "unsaved" : "saved";
   useReportAutosaveStatus(status);
 
-  return useMemo(() => ({ choose, type, commit, clear }), [choose, type, commit, clear]);
+  return useMemo(() => ({ choose, type, commit, clear, run }), [choose, type, commit, clear, run]);
 }
 
 /**

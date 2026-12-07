@@ -6,7 +6,7 @@ import type { NotificationInboxList } from "@/lib/models/notifications-types";
 /** Same cap as `POST /notifications/ack` (and the inbox page size). */
 export const READ_ACK_BATCH_MAX = 100;
 
-/** Pause before each retry of a failed read ack; after the last, the next inbox refresh retries. */
+/** Pause before each retry of a failed read ack; the last delay repeats until the server confirms. */
 export const READ_ACK_RETRY_MS: readonly number[] = [2_000, 10_000, 30_000];
 
 /**
@@ -120,9 +120,10 @@ export function useNotificationsReadAck(deps: ReadAckDeps = defaultDeps): Notifi
         failuresRef.current = 0;
         return;
       }
-      const delay = READ_ACK_RETRY_MS[failuresRef.current];
+      // Past the last delay, keep retrying at it while the ack is unconfirmed.
+      const delay = READ_ACK_RETRY_MS[Math.min(failuresRef.current, READ_ACK_RETRY_MS.length - 1)];
       failuresRef.current += 1;
-      if (delay !== undefined && mountedRef.current) {
+      if (delay !== undefined && mountedRef.current && unconfirmedRef.current.size > 0) {
         retryTimerRef.current = window.setTimeout(() => {
           retryTimerRef.current = null;
           void flush();

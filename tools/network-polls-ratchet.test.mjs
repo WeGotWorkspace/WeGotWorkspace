@@ -44,11 +44,9 @@ const ALLOWED = {
   "notes-core/src/use-notes-api.ts::setInterval":
     "Notes list refresh at NOTES_CHANGES_POLL_MS for the on-screen list",
   "calendar-core/src/calendar-refresh.ts::CALENDAR_BACKGROUND_POLL_MS":
-    "Calendar event poll while push is down",
-  "calendar-core/src/calendar-refresh.ts::CALENDAR_PUSH_POLL_MS":
-    "Calendar invitations safety poll while push is connected",
+    "Calendar event and invitations backup poll, armed only while push is down",
   "lib/activity/use-idle-gated-interval.ts::setInterval":
-    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by Calendar invitations (rests only while push is connected) and team availability (#2284)",
+    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by team availability until its push doorbell lands (#2284)",
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
     "Contacts /changes backup poll while push is down",
   "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":
@@ -57,10 +55,8 @@ const ALLOWED = {
     "Meet chat /changes backup poll while push is down",
   "notifications-core/src/notifications-provider.tsx::NOTIFICATIONS_INBOX_POLL_MS":
     "inbox poll while push is down",
-  "notifications-core/src/notifications-provider.tsx::NOTIFICATIONS_INBOX_PUSH_POLL_MS":
-    "inbox safety poll while push is connected",
   "notifications-core/src/notifications-provider.tsx::setInterval":
-    "inbox poll timer at the cadence above",
+    "inbox backup poll timer, armed only while push is down",
   "lib/jmap-client/adapter/JmapInboundAdapter.ts::setInterval":
     "the inbound adapter's poll timer, driven by startPolling(ms) from each app",
   "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS":
@@ -70,7 +66,7 @@ const ALLOWED = {
   "meet-core/src/use-meet-channel-call-activity.ts::MEET_CALL_ACTIVITY_POLL_MS":
     "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
   "meet-core/src/use-meet-room-state.ts::setInterval":
-    "Meet room state refresh while a room is open",
+    "local call clock: ticks the elapsed-seconds display once a second, no network",
   "meet-core/src/use-meet-invite-probe.ts::setInterval":
     "Meet invite probe while the invite page waits",
   "meet-core/src/use-meet-inbound-media-hints.ts::setInterval":
@@ -100,10 +96,8 @@ const ALLOWED = {
     "Yjs HTTP fallback poll in idle mode",
   "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval":
     "Yjs HTTP resync of due documents",
-  "thread-ui/src/use-thread.ts::THREAD_POLL_MS":
-    "open comment thread refresh in the thread UI",
-  "thread-ui/src/use-thread.ts::setInterval":
-    "thread refresh at THREAD_POLL_MS",
+  "thread-ui/src/use-thread-live.ts::THREAD_POLL_MS":
+    "push-down: open comment thread backup poll, armed only while push is down; `ThreadEntry` rings it otherwise (#2581)",
   "lib/offline/drive/upload/drive-upload-runner.ts::DRIVE_UPLOAD_SPACE_POLL_MS":
     "storage space probe while an upload is blocked on quota",
   "lib/offline/drive/upload/drive-upload-leave-warning.ts::setInterval":
@@ -146,6 +140,8 @@ const ALLOWED = {
     "no network: redraws a time stamp",
   "lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts::setInterval":
     "no network: moves the now line",
+  "meet-core/src/meet-relay-tree.ts::setInterval":
+    "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
   "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
   "meet-core/src/use-meet-speech-levels.ts::setInterval":
     "no network: audio level sampling",

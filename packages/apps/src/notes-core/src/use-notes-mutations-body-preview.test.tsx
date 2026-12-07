@@ -130,6 +130,20 @@ describe("applyLocalBodyMarkdown Dexie pendingSync", () => {
     expect(await listPendingNoteIds(username)).toEqual([]);
   });
 
+  it("still clears the preview when the user deletes the whole body", async () => {
+    await upsertNoteInCache(username, syncedNote, false);
+    const data: NotesUIData = { notes: [syncedNote], notebooks: ["Drafts"], tags: [] };
+    const { result } = renderHook(() =>
+      useNotesController({ data, listLoading: false, operations: mockOperations() }),
+    );
+
+    act(() => {
+      result.current.applyLocalBodyMarkdown(syncedNote.id, "");
+    });
+
+    expect(result.current.notes.find((n) => n.id === syncedNote.id)?.excerpt).toBe("");
+  });
+
   it("keeps a metadata-pending note pending after a body preview write", async () => {
     await upsertNoteInCache(username, syncedNote, true);
     const data: NotesUIData = {

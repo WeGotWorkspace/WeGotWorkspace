@@ -120,4 +120,29 @@ describe("useNoteBodyPreviewSync (#1714)", () => {
     });
     expect(listener).toHaveBeenLastCalledWith("from a peer", "hydrate");
   });
+
+  it("holds an empty read while awaiting content, then clears once settled empty", () => {
+    const ydoc = new Y.Doc();
+    const listener = vi.fn();
+    const hook = renderHook(({ awaiting }) => useNoteBodyPreviewSync(ydoc, listener, awaiting), {
+      initialProps: { awaiting: true },
+    });
+    act(() => hook.result.current.registerMarkdownGetter(() => ""));
+    expect(listener).not.toHaveBeenCalled();
+
+    hook.rerender({ awaiting: false });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith("", "hydrate");
+  });
+
+  it("reports a remote clear on a settled doc", () => {
+    const { ydoc, listener, hook } = setup();
+    act(() => hook.result.current.registerMarkdownGetter(() => "loaded"));
+    act(() => hook.result.current.registerMarkdownGetter(() => ""));
+    act(() => {
+      ydoc.getText("t").insert(0, "x");
+      vi.advanceTimersByTime(100);
+    });
+    expect(listener).toHaveBeenLastCalledWith("", "hydrate");
+  });
 });

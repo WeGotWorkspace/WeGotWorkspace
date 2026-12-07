@@ -160,6 +160,7 @@ export function useNotesController({
     setEditDialog: mutations.setEditDialog,
     setDeleteDialog: mutations.setDeleteDialog,
     moveToNotebook: mutations.moveToNotebook,
+    requestMoveToNotebook: mutations.requestMoveToNotebook,
     moveActiveNoteToNotebook: mutations.moveActiveNoteToNotebook,
     assignTagToNotes: mutations.assignTagToNotes,
     renameTag,

@@ -61,6 +61,7 @@
     "@tiptap/core": "3.33.0",
     "@tiptap/extension-collaboration": "3.33.0",
     "@tiptap/extension-collaboration-caret": "3.33.0",
+    "@tiptap/extension-hard-break": "3.33.0",
     "@tiptap/extension-highlight": "3.33.0",
     "@tiptap/extension-image": "3.33.0",
     "@tiptap/extension-link": "3.33.0",

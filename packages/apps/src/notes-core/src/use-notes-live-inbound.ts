@@ -20,12 +20,12 @@ import {
 } from "@/lib/offline/notes/notes-offline-store";
 import { noteBodyInRoom } from "@/notes-core/src/note-body-rooms";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
+import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /** Backup poll while push is not healthy (REST `/changes` is the mock-tier fallback). */
 export const NOTES_CHANGES_POLL_MS = 10_000;
 
 const PUSH_TYPES = ["Note", "Notebook"] as const;
-const NO_TYPES: readonly string[] = [];
 
 function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollection {
   return {
@@ -180,7 +180,7 @@ export function useNotesLiveInbound({
 
   usePushBackupPoll(adapter, NOTES_CHANGES_POLL_MS);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
+  useJmapStateChange(adapter ? PUSH_TYPES : NO_PUSH_TYPES, (states, accountId) =>
     adapter ? adapter.syncIfStale(states, accountId) : false,
   );
 

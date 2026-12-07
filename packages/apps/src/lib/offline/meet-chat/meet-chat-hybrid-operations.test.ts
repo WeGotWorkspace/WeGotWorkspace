@@ -305,6 +305,33 @@ describe("createHybridMeetChatOperations", () => {
     expect((await listMeetChatOutbox(username)).map((row) => row.op)).toEqual(["send"]);
   });
 
+  it("rethrows a network error for a send with files and writes no outbox row", async () => {
+    vi.mocked(sendChatMessage).mockRejectedValue(new TypeError("network request failed"));
+    const operations = createHybridMeetChatOperations(username, author);
+
+    await expect(
+      operations.sendMessage!("chat-general", "see this", {
+        files: [{ nodeId: "fn-0000000000000000000000000000000b", name: "Plan.docx", size: 1 }],
+      }),
+    ).rejects.toThrow();
+
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
+    expect(await listPendingChatMessageIds(username)).toEqual([]);
+  });
+
+  it("refuses a send with files while offline and writes no outbox row", async () => {
+    vi.mocked(readBrowserOnline).mockReturnValue(false);
+    const operations = createHybridMeetChatOperations(username, author);
+
+    await expect(
+      operations.sendMessage!("chat-general", "", {
+        files: [{ nodeId: "fn-0000000000000000000000000000000b", name: "Plan.docx", size: 1 }],
+      }),
+    ).rejects.toThrow();
+
+    expect(await listMeetChatOutbox(username)).toHaveLength(0);
+  });
+
   it("throws instead of queueing on auth errors", async () => {
     vi.mocked(sendChatMessage).mockRejectedValue(new MeetChatRequestError("forbidden", 403));
 
