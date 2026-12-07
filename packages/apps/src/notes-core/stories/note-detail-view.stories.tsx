@@ -190,3 +190,23 @@ export const WithTitleLeading: Story = {
     await expect(title.closest(".note-detail-view__title-row")).toBeTruthy();
   },
 };
+
+/** The body reads in the chosen serif, with a relaxed line (the Notes typography settings). */
+export const WithTypography: Story = {
+  tags: ["vitest-ci"],
+  args: {
+    ...base,
+    pullQuote: undefined,
+    typography: { headings: "we-got-serif", body: "we-got-serif", bodyLineHeight: "relaxed" },
+  },
+  play: async ({ canvasElement }) => {
+    const article = canvasElement.querySelector(".note-detail-view") as HTMLElement;
+    await expect(article).toHaveAttribute("data-body-font", "we-got-serif");
+    await expect(article).toHaveAttribute("data-body-leading", "relaxed");
+    const title = within(canvasElement).getByRole("textbox", { name: "Title" });
+    await expect(getComputedStyle(title).fontFamily).toContain("We Got Serif");
+    await expect(
+      getComputedStyle(article).getPropertyValue("--text-editor-prose-line-height").trim(),
+    ).toBe("1.8");
+  },
+};

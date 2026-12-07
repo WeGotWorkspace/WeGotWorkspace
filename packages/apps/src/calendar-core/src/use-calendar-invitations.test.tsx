@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
-import { useJmapPushHealthy, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 import type { CalendarAPIOperations } from "@/lib/models/calendar-types";
 import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import type { CalendarSchedulingNotification } from "@/lib/api/wgw/calendar-scheduling";
@@ -14,7 +14,7 @@ import {
 import { reportCalendarsSchedulingConflicts } from "@/lib/offline/calendars/calendars-sync-conflicts";
 
 vi.mock("@/lib/api/wgw/use-jmap-state-change", () => ({
-  useJmapPushHealthy: vi.fn(() => false),
+  useJmapPushConnected: vi.fn(() => false),
   useJmapStateChange: vi.fn(),
 }));
 
@@ -45,7 +45,7 @@ describe("useCalendarInvitations", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(readBrowserOnline).mockReturnValue(true);
-    vi.mocked(useJmapPushHealthy).mockReturnValue(false);
+    vi.mocked(useJmapPushConnected).mockReturnValue(false);
     Object.defineProperty(document, "hidden", { configurable: true, value: false });
   });
 
@@ -169,7 +169,7 @@ describe("useCalendarInvitations", () => {
   });
 
   it("runs no timer while push is healthy, and polls again when it is down (#2582)", async () => {
-    vi.mocked(useJmapPushHealthy).mockReturnValue(true);
+    vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
     const operations = operationsWithList(listSchedulingNotifications);
     const { rerender } = renderHook(() => useCalendarInvitations(operations));
@@ -179,7 +179,7 @@ describe("useCalendarInvitations", () => {
     });
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
 
-    vi.mocked(useJmapPushHealthy).mockReturnValue(false);
+    vi.mocked(useJmapPushConnected).mockReturnValue(false);
     rerender();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS);
@@ -188,7 +188,7 @@ describe("useCalendarInvitations", () => {
   });
 
   it("refreshes invitations when a CalendarEvent state is pushed, with no timer behind it", async () => {
-    vi.mocked(useJmapPushHealthy).mockReturnValue(true);
+    vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
     const operations = operationsWithList(listSchedulingNotifications);
     renderHook(() => useCalendarInvitations(operations));

@@ -47,6 +47,9 @@ final class AdminSettingsService
             if ($key === SettingKeys::RTC_STUN_URL || $key === SettingKeys::RTC_TURN_URL) {
                 $value = $this->normalizeRtcUrls($value);
             }
+            if ($key === SettingKeys::MEET_MAX_PEERS) {
+                $value = RtcSettingsService::normalizeMeetMaxPeers($value);
+            }
             if ($key === SettingKeys::MEET_MAX_VIDEO_PROFILE) {
                 $value = MeetVideoProfile::normalize($value, RtcSettingsService::DEFAULT_MAX_VIDEO_PROFILE);
             }
@@ -56,6 +59,7 @@ final class AdminSettingsService
             if (
                 $key === SettingKeys::RTC_DEBUG_LOGGING
                 || $key === SettingKeys::RTC_FORCE_RELAY
+                || $key === SettingKeys::MEET_RELAY_TREE
                 || $key === SettingKeys::IMIP_EXTERNAL_ENABLED
                 || $key === SettingKeys::LINK_PREVIEWS_EXTERNAL_ENABLED
             ) {

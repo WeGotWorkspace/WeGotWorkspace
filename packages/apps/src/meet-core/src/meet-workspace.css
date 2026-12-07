@@ -507,6 +507,25 @@
   @apply right-2.5 top-2.5;
 }
 
+/*
+ * Small tiles (a phone grid of two columns): tighter chrome so the name has room.
+ */
+@container meet-peer-tile (max-width: 14rem) {
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__name {
+    @apply bottom-1.5 left-1.5;
+    max-width: calc(100% - 3rem);
+  }
+
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mute,
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__mic-state {
+    @apply bottom-1.5 right-1.5;
+  }
+
+  :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface) .meet-peer-tile__pin {
+    @apply right-1.5 top-1.5;
+  }
+}
+
 /* Fine pointers: idle pin/mute appear on hover. Pinned or muted stays visible. */
 @media (hover: hover) and (pointer: fine) {
   :is(.meet-workspace, .meet-dialog-surface, .meet-popover-surface)
@@ -1362,6 +1381,32 @@
     height: auto;
     align-self: center;
   }
+
+  /* Phone grid: tiles fill the height in two columns instead of wide, low strips.
+     Two people stack; an odd last tile spans the row. Many rows scroll. */
+  .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(8.5rem, 1fr);
+    align-content: stretch;
+  }
+
+  .meet-call-expanded .meet-call-stage__grid[data-count="2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) > .meet-call-stage__grid-item {
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    align-self: stretch;
+  }
+
+  .meet-call-expanded
+    .meet-call-stage__grid:not([data-count="1"], [data-count="2"])
+    > .meet-call-stage__grid-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 @supports not (container-type: inline-size) {
@@ -1404,6 +1449,30 @@
     .meet-call-expanded .meet-call-stage__grid > .meet-call-stage__grid-item {
       height: auto;
       align-self: center;
+    }
+
+    .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(8.5rem, 1fr);
+      align-content: stretch;
+    }
+
+    .meet-call-expanded .meet-call-stage__grid[data-count="2"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .meet-call-expanded .meet-call-stage__grid:not([data-count="1"]) > .meet-call-stage__grid-item {
+      width: auto;
+      height: auto;
+      aspect-ratio: auto;
+      align-self: stretch;
+    }
+
+    .meet-call-expanded
+      .meet-call-stage__grid:not([data-count="1"], [data-count="2"])
+      > .meet-call-stage__grid-item:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 }

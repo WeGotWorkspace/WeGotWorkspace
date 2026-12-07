@@ -43,7 +43,7 @@ const meta = {
       options: ["side-by-side", "fullscreen", "collapsed"],
     },
     callActive: storyBooleanControl,
-    peerCount: storyNumberControl(0, 2),
+    peerCount: storyNumberControl(0, 11),
     screenShare: storyBooleanControl,
   },
 } satisfies Meta<MeetCallStageStoryArgs>;
@@ -249,4 +249,46 @@ export const Collapsed: Story = {
     await expect(canvas.getByRole("button", { name: "Stop preview call" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: meetLabels.devices })).toBeInTheDocument();
   },
+};
+
+const twelvePeopleDesktop = (Story: () => React.JSX.Element) => (
+  <div style={{ width: 1440, height: 900, maxWidth: "100%" }}>
+    <Story />
+  </div>
+);
+
+const twelvePeoplePhone = (Story: () => React.JSX.Element) => (
+  <div style={{ width: 390, height: 844, maxWidth: "100%" }}>
+    <Story />
+  </div>
+);
+
+/** A 12-person call (default room cap, #2545) on a desktop: 9 remote video tiles, the rest audio only. */
+export const TwelvePeopleDesktop: Story = {
+  name: "Twelve people, desktop",
+  args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
+  decorators: [twelvePeopleDesktop],
+};
+
+/** Same call in the dark theme. */
+export const TwelvePeopleDesktopDark: Story = {
+  name: "Twelve people, desktop, dark",
+  args: TwelvePeopleDesktop.args,
+  decorators: [twelvePeopleDesktop],
+  globals: { theme: "dark" },
+};
+
+/** A 12-person call on a phone: 4 remote video tiles, the rest audio only. */
+export const TwelvePeoplePhone: Story = {
+  name: "Twelve people, phone",
+  args: { layout: "fullscreen", callActive: true, peerCount: 11, defaultChatOpen: false },
+  decorators: [twelvePeoplePhone],
+};
+
+/** Same call on a phone in the dark theme. */
+export const TwelvePeoplePhoneDark: Story = {
+  name: "Twelve people, phone, dark",
+  args: TwelvePeoplePhone.args,
+  decorators: [twelvePeoplePhone],
+  globals: { theme: "dark" },
 };

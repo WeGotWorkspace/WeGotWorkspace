@@ -29,9 +29,9 @@ describe("notes item collection copy", () => {
 describe("notes move-notebook confirm copy", () => {
   it("mirrors Contacts address-book move confirm tone", () => {
     expect(defaultNotesLabels.toolbarMoveToNotebook).toBe("Change notebook");
-    expect(defaultNotesLabels.moveNoteTitle).toBe("Move note?");
+    expect(defaultNotesLabels.moveNotesTitle(1)).toBe("Move note?");
     expect(defaultNotesLabels.moveNoteConfirm).toBe("Move");
-    expect(defaultNotesLabels.moveNoteDescription("Work")).toBe("Move this note to “Work”?");
+    expect(defaultNotesLabels.moveNotesDescription(1, "Work")).toBe("Move this note to “Work”?");
   });
 });
 

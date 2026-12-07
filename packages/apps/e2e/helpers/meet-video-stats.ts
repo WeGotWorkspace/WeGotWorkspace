@@ -98,7 +98,13 @@ export async function openCallTab(
   browser: Browser,
   user: string,
   channelId: string,
-  options: { baseURL?: string; viewport?: { width: number; height: number }; dpr?: number } = {},
+  options: {
+    baseURL?: string;
+    viewport?: { width: number; height: number };
+    dpr?: number;
+    /** Runs before the first page opens, for example to add an init script. */
+    beforeOpen?: (context: BrowserContext) => Promise<void>;
+  } = {},
 ): Promise<CallTab> {
   const context = await openUser(browser, user, {
     baseURL: options.baseURL,
@@ -107,6 +113,7 @@ export async function openCallTab(
   });
   await context.grantPermissions(["camera", "microphone"]);
   await context.addInitScript(tapPeerConnections);
+  await options.beforeOpen?.(context);
   const page = await context.newPage();
   await page.goto(`/meet/channels/${channelId}`);
   return { user, page, context };

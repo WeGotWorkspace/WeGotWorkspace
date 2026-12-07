@@ -25,7 +25,9 @@ export function unquoteScalar(raw: string): string {
     const first = value[0];
     const last = value[value.length - 1];
     if (first === '"' && last === '"') {
-      return value.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+      return value
+        .slice(1, -1)
+        .replace(/\\([\\"nr])/g, (_, c: string) => (c === "n" ? "\n" : c === "r" ? "\r" : c));
     }
     if (first === "'" && last === "'") {
       return value.slice(1, -1).replace(/''/g, "'");

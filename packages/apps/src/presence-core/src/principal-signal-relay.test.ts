@@ -308,9 +308,11 @@ describe("Call in a follower window (PeerLinkSignal through the relay)", () => {
     expect(h.signal.trySend("meet-bob", "offer", { type: "offer", sdp: "v=0" })).toBe(true);
     await vi.advanceTimersByTimeAsync(PEER_LINK_ANSWER_WAIT_MS);
 
+    // Exactly the offer sent over the link (it may carry the relay slot's stream name),
+    // not the connection's own local description.
     expect(h.sendSignal).toHaveBeenCalledWith("meet-bob", "offer", {
       type: "offer",
-      sdp: "v=0 offer",
+      sdp: "v=0",
     });
     expect(h.signal.carries("meet-bob")).toBe(false);
   });

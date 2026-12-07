@@ -60,6 +60,12 @@ final class SettingKeys
     public const RTC_FORCE_RELAY = 'rtc_force_relay';
 
     /**
+     * Admin switch "Pass video on in large calls" (#2562 relay tree): a camera that many
+     * people show is passed on by up to two desktops in the call. Default off.
+     */
+    public const MEET_RELAY_TREE = 'meet_relay_tree';
+
+    /**
      * When false, Meet chat stops fetching previews of outside links (#2492).
      * Previews already on messages, and their images, keep showing. Default true.
      */
@@ -94,6 +100,19 @@ final class SettingKeys
     public const UPDATE_CHANNEL = 'update_channel';
 
     /**
+     * Home workspace as identity provider (Epic #2569). Written only by
+     * ProviderSettings, so none of the three is in {@see all()}.
+     * The switch is off by default; the secret is generated once and never returned.
+     */
+    public const FEDERATION_PROVIDER_ENABLED = 'federation_provider_enabled';
+
+    /** JSON list of host origins that may use a client metadata document. Empty allows no fetch. */
+    public const FEDERATION_ALLOWED_ORIGINS = 'federation_allowed_origins';
+
+    /** Key of the pairwise `sub` HMAC. Not derived from APP_KEY, so a key rotation keeps every subject. */
+    public const FEDERATION_SECRET = 'federation_secret';
+
+    /**
      * @return list<string>
      */
     public static function all(): array
@@ -120,6 +139,7 @@ final class SettingKeys
             self::MEET_MAX_VIDEO_PROFILE_RELAY,
             self::RTC_DEBUG_LOGGING,
             self::RTC_FORCE_RELAY,
+            self::MEET_RELAY_TREE,
             self::LINK_PREVIEWS_EXTERNAL_ENABLED,
             self::MAIL_SMTP_HOST,
             self::MAIL_SMTP_PORT,

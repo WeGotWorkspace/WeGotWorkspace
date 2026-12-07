@@ -70,7 +70,7 @@ const ALLOWED = {
   "meet-core/src/use-meet-channel-call-activity.ts::setInterval":
     "call activity backup poll at MEET_CALL_ACTIVITY_POLL_MS, only while push is down",
   "meet-core/src/use-meet-room-state.ts::setInterval":
-    "Meet room state refresh while a room is open",
+    "local call clock: ticks the elapsed-seconds display once a second, no network",
   "meet-core/src/use-meet-invite-probe.ts::setInterval":
     "Meet invite probe while the invite page waits",
   "meet-core/src/use-meet-inbound-media-hints.ts::setInterval":
@@ -146,6 +146,8 @@ const ALLOWED = {
     "no network: redraws a time stamp",
   "lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts::setInterval":
     "no network: moves the now line",
+  "meet-core/src/meet-relay-tree.ts::setInterval":
+    "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
   "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
   "meet-core/src/use-meet-speech-levels.ts::setInterval":
     "no network: audio level sampling",

@@ -28,6 +28,7 @@ import {
   notesViewForCreate,
   persistBestEffort,
 } from "./notes-note-utils";
+import { selectionMarkdownAction } from "./notes-selection-export";
 import { noteAfterNotebookMove } from "@/lib/models/note-list-model";
 import { useNotesCreateTarget } from "./use-notes-create-target";
 import { changedNoteMetadataFields, createNoteSaveDebouncer } from "./notes-save-debouncer";
@@ -47,7 +48,8 @@ import {
   sendTagDelta,
 } from "./notes-undo-writes";
 import { useNotesBatchActions } from "./use-notes-batch-actions";
-import { notebookSelectionEquals } from "@/project-dialog/src/notebook-select";
+import { resolveNotebookDest } from "./notes-notebook-move-confirm";
+import { useNotesMoveRequests } from "./use-notes-move-requests";
 import type { NotesListState } from "./use-notes-list";
 import type { NotesShellState } from "./use-notes-shell";
 
@@ -358,11 +360,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
       // An archived note does not move until it is restored (#1535).
       const ids = requestedIds.filter((id) => !archived[id]);
       if (ids.length === 0) return;
-      const dest = notebookCollections.find((item) => item.id === notebook) ??
-        notebookCollections.find((item) => item.name === notebook) ?? {
-          id: notebook,
-          name: notebook,
-        };
+      const dest = resolveNotebookDest(notebookCollections, notebook);
       const { rollback } = beginOptimisticUpdate({
         ids,
         updater: (note) => noteAfterNotebookMove(note, dest),
@@ -432,25 +430,15 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
     ],
   );
 
-  const moveActiveNoteToNotebook = useCallback(
-    (notebook: { id: string; name: string }) => {
-      if (!activeId) return;
-      const active = notes.find((note) => note.id === activeId);
-      if (!active) return;
-      if (notebookSelectionEquals({ id: active.notebookId, name: active.notebook }, notebook)) {
-        return;
-      }
-
-      requestConfirm({
-        title: L.moveNoteTitle,
-        description: L.moveNoteDescription(notebook.name),
-        confirmLabel: L.moveNoteConfirm,
-        cancelLabel: L.dialogCancel,
-        onConfirm: () => moveToNotebook([active.id], notebook.id || notebook.name),
-      });
-    },
-    [L, activeId, moveToNotebook, notes, requestConfirm],
-  );
+  const { requestMoveToNotebook, moveActiveNoteToNotebook } = useNotesMoveRequests({
+    L,
+    activeId,
+    archived,
+    moveToNotebook,
+    notebookCollections,
+    notes,
+    requestConfirm,
+  });
 
   const assignTagToNotes = useCallback(
     (ids: string[], rawTag: string) => {
@@ -686,8 +674,6 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
   const someSelectedArchived = selectedRows.some((note) => !!archived[note.id]);
   const allSelectedAllowStructure =
     selectedRows.length > 0 && selectedRows.every((note) => noteAllowsStructureManage(note));
-  const showSelectionArchive = allSelectedAllowStructure;
-  const showSelectionDelete = allSelectedAllowStructure && view === "archive";
 
   const selectionActionButtons = useMemo(
     () => [
@@ -701,7 +687,8 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
             },
           ]
         : []),
-      ...(showSelectionArchive
+      ...selectionMarkdownAction(L, selectedRows, showMutationError),
+      ...(allSelectedAllowStructure
         ? [
             {
               label: allSelectedArchived ? L.swipeUnarchive : L.selectionArchive,
@@ -725,7 +712,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
               onClick: () => setMoveDialog({ ids: selectedIds }),
             },
           ]),
-      ...(showSelectionDelete
+      ...(allSelectedAllowStructure && view === "archive"
         ? [
             {
               label: L.selectionDeletePermanently,
@@ -737,22 +724,18 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
         : []),
     ],
     [
+      allSelectedAllowStructure,
       allSelectedArchived,
       allSelectedStarred,
       batchArchive,
       batchStar,
       requestDeleteSelected,
       selectedIds,
-      showSelectionArchive,
       someSelectedArchived,
-      showSelectionDelete,
-      selectedRows.length,
-      L.swipeUnstar,
-      L.selectionStar,
-      L.swipeUnarchive,
-      L.selectionArchive,
-      L.selectionMoveToNotebook,
-      L.selectionDeletePermanently,
+      view,
+      selectedRows,
+      showMutationError,
+      L,
     ],
   );
   const { selectionBarButtons, selectionBar } = useWorkspaceSelectionPresentation({
@@ -776,6 +759,7 @@ export function useNotesMutations({ shell, list }: UseNotesMutationsArgs) {
     toggleStar,
     toggleArchive,
     moveToNotebook,
+    requestMoveToNotebook,
     moveActiveNoteToNotebook,
     assignTagToNotes,
     renameNotebook,

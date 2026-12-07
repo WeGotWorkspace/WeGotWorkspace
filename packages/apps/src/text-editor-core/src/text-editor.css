@@ -1,5 +1,6 @@
 @import "../../styles.css" reference;
 @import "../../ui/checkbox.css";
+@import "./text-editor-typography.css";
 
 /* Parent-scoped tokens for the text editor workspace */
 :root {
@@ -1115,6 +1116,7 @@
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: var(--scheme-letter) !important;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -1217,6 +1219,30 @@
     text-size-adjust: 100%;
   }
 
+  /* The ancestors the print frame copies are page chrome (panes, paper fill): no fill on paper. */
+  body.text-editor-print-active [data-print-shell] {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* A host's own title (a note's), put above the body by `printTextEditorSheet`. */
+  body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-print-title {
+    font-family: var(--text-editor-prose-heading-font, inherit);
+    font-size-adjust: var(--text-editor-prose-heading-adjust, none);
+    font-size: 2em;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 0 0 0.6em;
+  }
+
+  /* The serif ships one weight; keep the title at 400 like its headings. */
+  body.text-editor-print-active
+    [data-heading-font="we-got-serif"]
+    .text-editor-sheet__surface--print
+    .text-editor-print-title {
+    font-weight: 400;
+  }
+
   body.text-editor-print-active .text-editor-sheet__surface--print .text-editor-prose {
     font-size: var(--text-editor-print-prose-font-size, var(--text-editor-prose-font-size));
     line-height: var(--text-editor-prose-line-height);
@@ -1231,28 +1257,14 @@
     widows: 1;
   }
 
-  /*
-   * View-source: portrait/narrow hides the formatted pane on screen — force it
-   * visible for print and keep the source pane out of the output entirely.
-   */
-  body.text-editor-print-active
-    .text-editor--print-formatted.text-editor--view-source
-    .text-editor__formatted {
-    display: flex !important;
-    flex: 1 1 auto !important;
-    width: 100% !important;
-    overflow: visible !important;
-  }
-
-  body.text-editor-print-active
-    .text-editor--print-formatted.text-editor--view-source
-    .text-editor__source {
-    display: none !important;
-  }
-
   body.text-editor-print-active
     :is(.text-editor__source, .source-view, .text-editor-format-bar, .no-print) {
     display: none !important;
+  }
+
+  /* The portrait/narrow screen rule hides the formatted pane in source view. */
+  body.text-editor-print-active .text-editor--view-source .text-editor__formatted {
+    display: flex !important;
   }
 
   /*

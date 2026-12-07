@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { selectedPairIsRelay as selectedPairIsRelayFromStats } from "@/lib/rtc/stats";
 import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
+import { addRelaySlot } from "@/lib/rtc/session/media-send-slots";
 import {
   applyPeerVideoSenders,
   applyVideoSender,
@@ -10,6 +11,7 @@ import {
   selectedPairIsRelay,
   type SenderApply,
   type VideoLimits,
+  videoLimitsFromJoin,
 } from "@/meet-core/src/meet-video-sender";
 
 const limits: VideoLimits = { maxVideoProfile: "p720", maxVideoProfileRelay: "p360" };
@@ -17,6 +19,19 @@ const limits: VideoLimits = { maxVideoProfile: "p720", maxVideoProfileRelay: "p3
 describe("selectedPairIsRelay", () => {
   it("re-exports the rtc stats helper", () => {
     expect(selectedPairIsRelay).toBe(selectedPairIsRelayFromStats);
+  });
+});
+
+describe("videoLimitsFromJoin relay tree switch", () => {
+  it("reads the admin relay tree switch from the join limits", () => {
+    expect(videoLimitsFromJoin({ limits: { relayTree: true } }).relayTree).toBe(true);
+    expect(videoLimitsFromJoin({ limits: { relayTree: false } }).relayTree).toBe(false);
+  });
+
+  it("treats a missing or malformed switch as off", () => {
+    expect(videoLimitsFromJoin({ limits: { maxVideoProfile: "p360" } }).relayTree).toBe(false);
+    expect(videoLimitsFromJoin({ limits: { relayTree: "true" } }).relayTree).toBe(false);
+    expect(videoLimitsFromJoin(null).relayTree).toBe(false);
   });
 });
 
@@ -267,6 +282,35 @@ describe("applyVideoSender with a view hint", () => {
       maxBitrate: 120_000,
       scaleResolutionDownBy: 4,
     });
+  });
+
+  it("never touches the relay slot's sender", async () => {
+    const camera = { kind: "video", id: "cam", enabled: true, contentHint: "" };
+    const forwarded = { kind: "video", id: "fwd", enabled: true, contentHint: "" };
+    const cameraSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const slotSet = vi.fn(async (_params: RTCRtpSendParameters) => {});
+    const slotSender = {
+      track: forwarded,
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: slotSet,
+    };
+    const pc = {
+      addTransceiver: () => ({ sender: slotSender }),
+      getSenders: () => [
+        { track: camera, getParameters: () => ({ encodings: [{}] }), setParameters: cameraSet },
+        slotSender,
+      ],
+    } as unknown as RTCPeerConnection;
+    addRelaySlot(pc);
+    await applyPeerVideoSenders(pc, {
+      profile: "p360",
+      shareProfile: "p720",
+      screenMode: "text",
+      lowData: false,
+      cameraOn: true,
+    });
+    expect(cameraSet).toHaveBeenCalledTimes(1);
+    expect(slotSet).not.toHaveBeenCalled();
   });
 
   it("never disables the shared camera track or the audio sender for a pause", async () => {

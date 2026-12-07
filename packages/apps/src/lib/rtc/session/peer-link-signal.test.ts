@@ -202,6 +202,19 @@ describe("PeerLinkSignal send", () => {
     expect(h.signal.carries("meet-bob")).toBe(false);
   });
 
+  it("resends the offer payload it sent, not the local description", async () => {
+    const h = setup();
+    h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });
+    (h.pc as { localDescription?: unknown }).localDescription = { type: "offer", sdp: "plain" };
+    h.signal.trySend("meet-bob", "offer", { type: "offer", sdp: "a=msid:wgw-relay" });
+    await vi.advanceTimersByTimeAsync(PEER_LINK_ANSWER_WAIT_MS);
+    expect(h.sendSignal.mock.calls[0]).toEqual([
+      "meet-bob",
+      "offer",
+      { type: "offer", sdp: "a=msid:wgw-relay" },
+    ]);
+  });
+
   it("does not fall back once the answer arrived over the link", async () => {
     const h = setup();
     h.roster.push({ id: "meet-bob", name: "Bob", user: "bob" });

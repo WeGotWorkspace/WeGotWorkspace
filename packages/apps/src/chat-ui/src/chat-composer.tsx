@@ -216,7 +216,9 @@ export function ChatComposer({
     extraExtensions: CHAT_COMPOSER_EXTENSIONS,
     // An existing body loads with the schema the reader (`ChatMarkdownBody`) uses, so a stored
     // heading, table, task list or strikethrough survives an edit. A new message is held to `allow`.
-    ...(initialContent.trim() ? { links: { linkify: true, openOnClick: false } } : { allow }),
+    ...(initialContent.trim()
+      ? { links: { linkify: true, openOnClick: false }, hardBreakHtml: false }
+      : { allow }),
     editable: !disabled,
     placeholder,
     onUpdate: ({ content }) => {

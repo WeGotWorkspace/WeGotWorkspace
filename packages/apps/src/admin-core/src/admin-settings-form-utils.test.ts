@@ -61,6 +61,18 @@ describe("adminSettingsFormToMap", () => {
     expect(values.mcp_enabled).toBe(false);
   });
 
+  it("keeps following the default cap until the admin picks a number", () => {
+    const { data } = createAdminAppBootstrap();
+    const form = buildAdminSettingsFormState(data);
+    expect(form.maxPeers).toBe("");
+    expect(form.maxPeersDefault).toBe(12);
+    expect(adminSettingsFormToMap(form).meet_max_peers).toBe("");
+
+    const chosen = buildAdminSettingsFormState({ ...data, rtc: { ...data.rtc, maxPeers: 6 } });
+    expect(chosen.maxPeers).toBe("6");
+    expect(adminSettingsFormToMap(chosen).meet_max_peers).toBe("6");
+  });
+
   it("round-trips rtc diagnostics switches", () => {
     const { data } = createAdminAppBootstrap({
       data: {
@@ -78,6 +90,21 @@ describe("adminSettingsFormToMap", () => {
     const values = adminSettingsFormToMap(form);
     expect(values.rtc_debug_logging).toBe(true);
     expect(values.rtc_force_relay).toBe(true);
+  });
+
+  it("round-trips the relay tree switch, off by default", () => {
+    const off = buildAdminSettingsFormState(createAdminAppBootstrap().data);
+    expect(off.relayTree).toBe(false);
+    expect(adminSettingsFormToMap(off).meet_relay_tree).toBe(false);
+    const { data } = createAdminAppBootstrap({
+      data: {
+        ...createAdminAppBootstrap().data,
+        rtc: { ...createAdminAppBootstrap().data.rtc, relayTree: true },
+      },
+    });
+    const form = buildAdminSettingsFormState(data);
+    expect(form.relayTree).toBe(true);
+    expect(adminSettingsFormToMap(form).meet_relay_tree).toBe(true);
   });
 
   it("round-trips external invitation caps", () => {

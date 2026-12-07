@@ -89,7 +89,16 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
         $service = new RtcSettingsService;
 
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '']);
+        $this->assertSame(12, $service->meetMaxPeers());
+        $this->assertNull($service->storedMeetMaxPeers());
+
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => 'many']);
+        $this->assertSame(12, $service->meetMaxPeers());
+
+        // An admin who chose 6 under the old default keeps 6.
+        $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '6']);
         $this->assertSame(6, $service->meetMaxPeers());
+        $this->assertSame(6, $service->storedMeetMaxPeers());
 
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '8']);
         $this->assertSame(8, $service->meetMaxPeers());
@@ -99,6 +108,18 @@ final class RtcSettingsServiceTest extends WgwDatabaseTestCase
 
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '99']);
         $this->assertSame(15, $service->meetMaxPeers());
+        $this->assertSame(15, $service->storedMeetMaxPeers());
+    }
+
+    public function test_normalize_meet_max_peers_stores_a_clamped_number_or_the_default(): void
+    {
+        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(''));
+        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers(null));
+        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('0'));
+        $this->assertSame('', RtcSettingsService::normalizeMeetMaxPeers('ten'));
+        $this->assertSame('2', RtcSettingsService::normalizeMeetMaxPeers(1));
+        $this->assertSame('9', RtcSettingsService::normalizeMeetMaxPeers('9'));
+        $this->assertSame('15', RtcSettingsService::normalizeMeetMaxPeers(40));
     }
 
     public function test_max_video_profile_defaults_and_rejects_unknown_values(): void

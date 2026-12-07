@@ -3,6 +3,9 @@ import { defaultPickerCalendarId } from "@/lib/calendar-event-calendar-picker";
 import { useAppPickerCollections } from "@/lib/app-picker-collections";
 import { type DefaultCollectionApp } from "@/lib/default-collection-prefs";
 import { useSettingsDefaultCollectionForm } from "@/settings-core/src/use-settings-default-collection-form";
+import { SettingsTypographyCard } from "@/settings-core/src/settings-typography-card";
+import { useSettingsNotesFontsForm } from "@/settings-core/src/use-settings-notes-fonts-form";
+import { Form } from "@/ui/form";
 import { SettingsPrefsFormPane } from "@/settings-core/src/settings-prefs-form-pane";
 import { SettingsCollectionSelect } from "@/settings-core/src/settings-collection-select";
 import { FieldLabelRow } from "@/ui/field-label-row";
@@ -54,4 +57,14 @@ export function SettingsContactsPane() {
 
 export function SettingsNotesPane() {
   return <SettingsDefaultCollectionPane app="notes" />;
+}
+
+/** Notes typography: the faces and line height every note reads in. */
+export function SettingsNotesTypographyPane() {
+  const { form } = useSettingsNotesFontsForm();
+  return (
+    <Form {...form}>
+      <SettingsTypographyCard control={form.control} noun="note" />
+    </Form>
+  );
 }
