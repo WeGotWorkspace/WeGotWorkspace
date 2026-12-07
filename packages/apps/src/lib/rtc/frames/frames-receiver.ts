@@ -159,8 +159,10 @@ export class FramesReceiver {
       this.askKey(this.keyed ? "loss" : "wait", now);
     }
     this.pending.set(frame.seq, frame);
-    this.bound();
+    // Pump first: the frame at `next` (the starting keyframe) is handed on
+    // before the bound may evict the lowest seq.
     this.pump(now);
+    this.bound();
   }
 
   /** Gap timer and repeated key asks. */

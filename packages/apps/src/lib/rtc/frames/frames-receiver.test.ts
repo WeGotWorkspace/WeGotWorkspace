@@ -257,6 +257,17 @@ describe("FramesReceiver", () => {
     expect(receiver.stats.evicted).toBe(5);
   });
 
+  it("does not evict the starting keyframe when a full queue of later deltas was waiting", () => {
+    const { receiver, seqs } = setup();
+    const max = FRAMES_TUNING.receiverMaxPending;
+    const key = 1;
+    receiver.announce(INFO, 0);
+    for (let seq = key + 1; seq <= key + max; seq += 1) receiver.push(frame(seq, key), seq);
+    receiver.push(frame(key, key), 100);
+    expect(seqs()).toEqual(Array.from({ length: max + 1 }, (_, i) => key + i));
+    expect(receiver.stats.lost).toBe(0);
+  });
+
   it("passes on the codec, the config-change flag and the announced size", () => {
     const { receiver, decoded } = setup();
     receiver.announce(INFO, 0);
