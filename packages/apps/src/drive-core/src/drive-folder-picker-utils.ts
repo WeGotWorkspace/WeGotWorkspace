@@ -110,3 +110,6 @@ export function browsePathForDrivePickerFile(file: DriveFile): string | null {
 export function drivePickerListingTheme(surfaceClassName: string): "docs" | undefined {
   return surfaceClassName.includes("docs-dialog-surface") ? "docs" : undefined;
 }
+
+/** `file-select` listings: pictures only (Docs, chat images) or every kind (chat attachments). */
+export type DrivePickerFileKinds = "images" | "any";

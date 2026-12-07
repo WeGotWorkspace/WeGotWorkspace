@@ -6,6 +6,9 @@ import type {
   ChatChannelCreate,
   ChatChannelListResponse,
   ChatChannelPatch,
+  ChatFileAccessResponse,
+  ChatFileRef as WgwChatFileRef,
+  ChatFileRefCreate as WgwChatFileCreate,
   ChatMessage as WgwChatMessage,
   ChatMessageChangesResponse,
   ChatMessageCreate,
@@ -13,6 +16,7 @@ import type {
   ChatMessagePatch,
 } from "@wgw/openapi-types/chat-types";
 import { driveJmapSession, uploadJmapBlob } from "@/lib/api/wgw/drive-jmap";
+import type { ChatFileAccessResult, ChatFileRef, ChatSendFile } from "@/lib/models/chat-types";
 import type {
   ChatAttachment,
   ChatMessage,
@@ -139,6 +143,7 @@ function epochMsFromUtc(value: string): number {
  * (`RELATED-TO` always points at the thread root).
  */
 export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
+  const files = filesFromWire(row);
   return {
     id: row.id,
     channelId: row.channelId,
@@ -161,10 +166,38 @@ export function chatMessageFromWire(row: WgwChatMessage): ChatMessage {
     ...(row.attachments?.length
       ? { attachments: row.attachments.map(chatAttachmentFromWire) }
       : {}),
+    ...(files.length ? { files } : {}),
     parentId: row.parentId ?? null,
     threadId: row.parentId ?? null,
     ...(row.replyCount !== undefined ? { replyCount: row.replyCount } : {}),
   };
+}
+
+function filesFromWire(row: WgwChatMessage): ChatFileRef[] {
+  // An old server sends no `files`.
+  return (row.files ?? []).map(chatFileRefFromWire);
+}
+
+/** `unavailable` carries nothing else, so nothing else is read. */
+export function chatFileRefFromWire(row: WgwChatFileRef): ChatFileRef {
+  if (row.state !== "open" || row.name === undefined) {
+    return { nodeId: row.nodeId, state: "unavailable" };
+  }
+  return {
+    nodeId: row.nodeId,
+    state: "open",
+    name: row.name,
+    size: row.size ?? 0,
+    ...(row.type ? { type: row.type } : {}),
+  };
+}
+
+/** The send's `files`: ids and chosen grants only; the names stay on the client. */
+export function chatFilesToWire(files: readonly ChatSendFile[]): WgwChatFileCreate[] {
+  return files.map(({ nodeId, grants }) => ({
+    nodeId,
+    ...(grants?.length ? { grants } : {}),
+  }));
 }
 
 export function chatAttachmentFromWire(row: WgwChatAttachment): ChatAttachment {
@@ -294,6 +327,27 @@ export async function sendChatMessage(
     body,
     opts,
   )) as WgwChatMessage;
+}
+
+/**
+ * What attaching these Drive files needs: who can open them, whether the sender may grant,
+ * which Team or people lack access. Writes nothing.
+ */
+export async function checkChatFileAccess(
+  channelId: string,
+  nodeIds: string[],
+  opts?: MeetChatRequestOpts,
+): Promise<ChatFileAccessResult> {
+  const json = (await requestChatJson(
+    `/chat/channels/${encodeURIComponent(channelId)}/file-access`,
+    "POST",
+    { nodeIds },
+    opts,
+  )) as Partial<ChatFileAccessResponse> | undefined;
+  return {
+    nodes: Array.isArray(json?.nodes) ? json.nodes : [],
+    notFound: Array.isArray(json?.notFound) ? json.notFound : [],
+  };
 }
 
 /**

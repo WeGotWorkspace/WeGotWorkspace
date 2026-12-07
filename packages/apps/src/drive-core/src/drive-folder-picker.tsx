@@ -28,6 +28,7 @@ import {
   canPickDriveFolderDestination,
   createDrivePickerRootFile,
   isDriveFileSelectListingEntry,
+  type DrivePickerFileKinds,
   type DrivePickerMode,
 } from "@/drive-core/src/drive-folder-picker-utils";
 import { DRIVE_MOCK_FILES } from "@/drive-core/src/drive-mock-files";
@@ -141,10 +142,10 @@ function applyPickerListingFilter(
   listing: DriveFile[],
   browsePath: string,
   currentUsername: string,
-  mode: DrivePickerMode,
+  imagesOnly: boolean,
 ): DriveFile[] {
   const visible = filterPickerListingFiles(listing, browsePath, currentUsername);
-  return mode === "file-select" ? visible.filter(isDriveFileSelectListingEntry) : visible;
+  return imagesOnly ? visible.filter(isDriveFileSelectListingEntry) : visible;
 }
 
 function rowsAtBrowsePath(
@@ -226,6 +227,7 @@ export function DriveFolderPicker({
   rootLabels,
   listingTheme,
   mode = "folder-destination",
+  fileKinds = "images",
   onDestinationChange,
   onSelectedFileChange,
   onNewFolderChange,
@@ -255,6 +257,7 @@ export function DriveFolderPicker({
   listingTheme?: "docs";
   /** `file-select` picks a file (list); the default picks a folder (list). */
   mode?: DrivePickerMode;
+  fileKinds?: DrivePickerFileKinds; // `file-select` only
   onDestinationChange?: (path: string | null) => void;
   onSelectedFileChange?: (file: DriveFile | null) => void;
   /**
@@ -264,6 +267,7 @@ export function DriveFolderPicker({
   onNewFolderChange?: (control: DrivePickerNewFolderControl | null) => void;
 }) {
   const fileSelect = mode === "file-select";
+  const imagesOnly = fileSelect && fileKinds === "images";
   const [browsePath, setBrowsePath] = useState(initialBrowsePath);
   const [listingFiles, setListingFiles] = useState<DriveFile[]>([]);
   const [listingLoading, setListingLoading] = useState(false);
@@ -344,7 +348,7 @@ export function DriveFolderPicker({
       const children = DRIVE_MOCK_FILES.filter(
         (file) => file.parent === browsePath && !isTrashPickerFile(file),
       );
-      setListingFiles(applyPickerListingFilter(children, browsePath, currentUsername, mode));
+      setListingFiles(applyPickerListingFilter(children, browsePath, currentUsername, imagesOnly));
       setListingLoading(false);
       return;
     }
@@ -361,7 +365,7 @@ export function DriveFolderPicker({
         const mapped = data.directory.files.map((entry) =>
           driveFileFromEntry(entry, currentUsername),
         );
-        setListingFiles(applyPickerListingFilter(mapped, browsePath, currentUsername, mode));
+        setListingFiles(applyPickerListingFilter(mapped, browsePath, currentUsername, imagesOnly));
       })
       .catch(() => {
         if (!controller.signal.aborted && epoch === listingEpoch.current) setListingFiles([]);
@@ -371,7 +375,7 @@ export function DriveFolderPicker({
       });
 
     return () => controller.abort();
-  }, [browsePath, operations, currentUsername, groupRootNames, mode]);
+  }, [browsePath, operations, currentUsername, groupRootNames, imagesOnly]);
 
   const noteFolderRights = (listing: DriveFile[]) => {
     for (const file of listing) {
@@ -664,7 +668,9 @@ export function DriveFolderPicker({
               const mapped = data.directory.files.map((entry) =>
                 driveFileFromEntry(entry, currentUsername),
               );
-              setListingFiles(applyPickerListingFilter(mapped, parent, currentUsername, mode));
+              setListingFiles(
+                applyPickerListingFilter(mapped, parent, currentUsername, imagesOnly),
+              );
             })
             // Offline or slow: the folder row stays as made.
             .catch(() => {})
