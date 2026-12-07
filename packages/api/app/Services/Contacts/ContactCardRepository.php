@@ -72,8 +72,9 @@ final class ContactCardRepository
         $book = $this->books->requireAccessibleBook($username, $addressBookId);
 
         $uidFilter = isset($filter['uid']) && is_string($filter['uid']) ? $filter['uid'] : null;
+        $uidIn = isset($filter['uidIn']) && is_array($filter['uidIn']) ? array_values(array_filter($filter['uidIn'], is_string(...))) : null;
 
-        $uris = $this->cardsInBook((int) $book->id, $uidFilter)->pluck('uri');
+        $uris = $this->cardsInBook((int) $book->id, $uidFilter, $uidIn)->pluck('uri');
 
         $ids = [];
         foreach ($limit === null ? $uris : $uris->take($limit) as $uri) {
@@ -789,11 +790,18 @@ final class ContactCardRepository
      *
      * @return Builder<Card>
      */
-    private function cardsInBook(int $addressBookId, ?string $uid): Builder
+    /**
+     * @param  list<string>|null  $uidIn  match any of these UIDs (normalized like `uid`)
+     */
+    private function cardsInBook(int $addressBookId, ?string $uid, ?array $uidIn = null): Builder
     {
         return Card::query()
             ->where('addressbookid', $addressBookId)
             ->when($uid !== null, fn (Builder $query) => $query->where('uid', CardUid::normalize((string) $uid) ?? ''))
+            ->when($uidIn !== null, fn (Builder $query) => $query->whereIn('uid', array_values(array_unique(array_map(
+                static fn (string $value): string => CardUid::normalize($value) ?? '',
+                $uidIn ?? [],
+            )))))
             ->orderBy('uri');
     }
 }

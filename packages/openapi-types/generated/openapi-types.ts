@@ -13975,6 +13975,8 @@ export interface components {
             inAddressBook: components["schemas"]["JsContactId"];
             /** @description Exact JSContact uid match (RFC 9610 ContactCard/query). */
             uid?: string;
+            /** @description Vendor condition: cards whose uid is any of these (same matching as uid: case and urn:uuid: prefix are ignored). Up to maxObjectsInGet entries, else requestTooLarge; an empty or non-string list is invalidArguments. Ask which UIDs of a file already exist with this query plus ContactCard/get properties [uid] by back-reference to /ids; a UID with no card is absent from the result. */
+            uidIn?: string[];
         };
         ContactCardQueryRequest: {
             filter: components["schemas"]["ContactCardQueryFilter"];
