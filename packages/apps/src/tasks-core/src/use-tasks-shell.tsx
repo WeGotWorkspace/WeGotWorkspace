@@ -234,24 +234,21 @@ export function useTasksShell({
   /** A completed task leaves the list when it is completed, so the list tells it apart. */
   const showCompletedTasks = !statusFilterApplies || statusFilter.has("completed");
 
+  const tasksOfView = useMemo(
+    () =>
+      filterTasksByHiddenLists(
+        filterTasksByView(tasksInProjectLists(tasks, projectLists), view, viewer),
+        view,
+        hiddenTaskListIds,
+      ),
+    [hiddenTaskListIds, projectLists, tasks, view, viewer],
+  );
   const visibleTasks = useMemo(() => {
-    const byView = filterTasksByHiddenLists(
-      filterTasksByView(tasksInProjectLists(tasks, projectLists), view, viewer),
-      view,
-      hiddenTaskListIds,
-    );
-    const byStatus = statusFilterApplies ? filterTasksByStatus(byView, statusFilter) : byView;
+    const byStatus = statusFilterApplies
+      ? filterTasksByStatus(tasksOfView, statusFilter)
+      : tasksOfView;
     return filterTasksByPriorityFilter(byStatus, priorityFilter);
-  }, [
-    hiddenTaskListIds,
-    priorityFilter,
-    projectLists,
-    statusFilter,
-    statusFilterApplies,
-    tasks,
-    view,
-    viewer,
-  ]);
+  }, [priorityFilter, statusFilter, statusFilterApplies, tasksOfView]);
 
   const toggleStatusFilter = useCallback(
     (status: TaskWorkflowStatus) => setStatusFilter((current) => toggleIn(current, status)),
@@ -276,6 +273,7 @@ export function useTasksShell({
     viewLabel,
     workspaceLayoutRef,
     visibleTasks,
+    tasksOfView,
     showCompletedTasks,
     statusFilter,
     priorityFilter,
