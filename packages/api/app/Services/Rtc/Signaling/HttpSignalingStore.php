@@ -193,6 +193,16 @@ final class HttpSignalingStore
             ->count();
     }
 
+    public function browserIdOfPeer(string $room, string $peerId): ?string
+    {
+        $browserId = $this->peerQuery()
+            ->where('room', $room)
+            ->where('peer_id', $peerId)
+            ->value('browser_id');
+
+        return is_string($browserId) && $browserId !== '' ? $browserId : null;
+    }
+
     public function deletePeer(string $room, string $peerId): void
     {
         $this->peerQuery()
