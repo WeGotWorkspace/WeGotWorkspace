@@ -14,7 +14,9 @@ use App\Services\Jmap\Push\JmapPushEventId;
  *
  * `token` is the global change sequence, encrypted for this user (see {@see self::encodeSeq()}),
  * so the state no longer shows how much is written on the whole server. A plain all-digit
- * `<seq>.<scopeHash>` from an older server is still accepted as a cursor, so no client resyncs.
+ * `<seq>.<scopeHash>` from an older server is still accepted as a cursor, up to the sequence at the
+ * upgrade (`jmap_file_node_meta.plain_cursor_max`), so no client resyncs and no plain number above
+ * it can probe the live counter.
  * `scopeHash` is a 128-bit hash of what the user can see
  * apart from file changes: the sorted account roots (own tree plus member Teams) and the sorted
  * `(grant id, access)` pairs of the user's live, visible member grants. Joining or leaving a
@@ -25,14 +27,14 @@ use App\Services\Jmap\Push\JmapPushEventId;
  */
 final class FileNodeSyncState
 {
+    private const TAG = 'WGWFNSEQ';
+
     public function __construct(
         private readonly FileNodeIndexService $index,
         private readonly FileNodeAccountSupport $accounts,
         private readonly JmapRequestContext $context,
+        private readonly FileNodeSequence $sequence,
     ) {}
-
-    private const TAG = 'WGWFNSEQ';
-
 
     public function current(string $username): string
     {
@@ -60,7 +62,7 @@ final class FileNodeSyncState
      */
     private function encodeSeq(string $username, int $seq): string
     {
-        $block = openssl_encrypt(pack('J', $seq).self::TAG, 'aes-256-ecb', $this->key($username), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+        $block = openssl_encrypt(pack('P', $seq).self::TAG, 'aes-256-ecb', $this->key($username), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
 
         return bin2hex((string) $block);
     }
@@ -69,7 +71,11 @@ final class FileNodeSyncState
     private function decodeSeq(string $username, string $token): ?int
     {
         if (preg_match('/^\d{1,19}$/', $token) === 1) {
-            return (int) $token; // a plain cursor from before #2584
+            // A plain cursor from before #2584, up to the sequence at the upgrade. Above it, the
+            // answer would show whether the number passed the live counter.
+            $plain = (int) $token;
+
+            return $plain <= $this->sequence->plainCursorMax() ? $plain : null;
         }
         if (preg_match('/^[0-9a-f]{32}$/', $token) !== 1) {
             return null;
@@ -78,7 +84,7 @@ final class FileNodeSyncState
         if (! is_string($block) || strlen($block) !== 16 || ! hash_equals(self::TAG, substr($block, 8))) {
             return null;
         }
-        $unpacked = unpack('J', substr($block, 0, 8));
+        $unpacked = unpack('P', substr($block, 0, 8));
         $seq = is_array($unpacked) ? $unpacked[1] : -1;
 
         return $seq >= 0 ? $seq : null;

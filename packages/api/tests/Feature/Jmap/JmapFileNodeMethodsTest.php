@@ -6,11 +6,13 @@ namespace Tests\Feature\Jmap;
 
 use App\Dav\Server\FileNodeIndexPlugin;
 use App\Models\JmapFileNode;
+use App\Models\JmapFileNodeMeta;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
 use App\Services\Jmap\FileNodes\FileNodeSequence;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Jmap\JmapRequestContext;
 use App\Storage\WgwStorage;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\DB;
@@ -724,7 +726,7 @@ final class JmapFileNodeMethodsTest extends WgwDatabaseTestCase
         $forged = [
             'flipped bit' => (dechex(hexdec($token[0]) ^ 1)).substr($token, 1).'.'.$scope,
             'zero block' => str_repeat('0', 32).'.'.$scope,
-            "alice's token" => $syncState->current('alice'),
+            "alice's token" => explode('.', $syncState->current('alice'))[0].'.'.$scope,
             'truncated' => substr($token, 0, 30).'.'.$scope,
         ];
         foreach ($forged as $label => $bad) {
@@ -741,5 +743,55 @@ final class JmapFileNodeMethodsTest extends WgwDatabaseTestCase
         $this->jmap([
             ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $state], 'c2'],
         ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+    }
+
+    public function test_a_plain_cursor_above_the_deploy_ceiling_is_rejected_whatever_the_counter(): void
+    {
+        $this->seedPrivateFile('bob', 'a.txt');
+        $this->getAll();
+        $ceiling = app(FileNodeSequence::class)->plainCursorMax();
+        $this->seedPrivateFile('bob', 'b.txt');
+        $current = app(FileNodeSequence::class)->current();
+        $this->assertGreaterThan($ceiling, $current);
+        $scope = explode('.', app(FileNodeSyncState::class)->current('bob'))[1];
+
+        foreach ([$ceiling + 1, $current, $current + 1] as $n) {
+            $plain = $n.'.'.$scope;
+            $this->jmap([
+                ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $plain], 'c0'],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges', "changes $n");
+            $this->jmap([
+                ['FileNode/query', ['accountId' => 'bob', 'asOfState' => $plain, 'idAfter' => null, 'filter' => null, 'limit' => 5], 'c1'],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'invalidArguments', "query $n");
+        }
+
+        $this->jmap([
+            ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $ceiling.'.'.$scope], 'c2'],
+        ])->assertOk()->assertJsonMissingPath('methodResponses.0.1.type');
+    }
+
+    public function test_a_rolled_back_counter_makes_newer_states_resync_once(): void
+    {
+        $this->seedPrivateFile('bob', 'a.txt');
+        $this->getAll();
+        $syncState = app(FileNodeSyncState::class);
+        $older = $syncState->current('bob');
+        $olderSeq = app(FileNodeSequence::class)->current();
+
+        $this->seedPrivateFile('bob', 'b.txt');
+        $this->seedPrivateFile('bob', 'c.txt');
+        $newer = $syncState->current('bob');
+        $this->assertNotSame($older, $newer);
+
+        // A restore from backup: the counter goes back to the earlier value.
+        JmapFileNodeMeta::query()->update(['seq' => $olderSeq]);
+        app(JmapRequestContext::class)->forget(FileNodeSequence::REMEMBER_KEY);
+
+        $this->jmap([
+            ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $newer], 'c0'],
+        ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+        $this->jmap([
+            ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $older], 'c1'],
+        ])->assertOk()->assertJsonMissingPath('methodResponses.0.1.type');
     }
 }
