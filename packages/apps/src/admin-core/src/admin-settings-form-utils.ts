@@ -164,7 +164,7 @@ export function adminSettingsFormToMap(
   const values: Record<string, string | number | boolean> = {
     rtc_stun_url: state.stunUrls,
     rtc_turn_url: state.turnUrls,
-    // "" keeps following the default, so a later default reaches this install too.
+    // "" is no choice: the relay tree switch decides 8 or 12.
     meet_max_peers: state.maxPeers,
     meet_max_video_profile: state.maxVideoProfile,
     meet_max_video_profile_relay: state.maxVideoProfileRelay,

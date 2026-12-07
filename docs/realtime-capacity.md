@@ -26,7 +26,7 @@ Presence has one room per own Team (#1921). With more than two Teams, each room'
 
 - N presence peers in one Team room `p_groups.capacity` (default N = 8). Presence has one room per Team (#1921); a user in several Teams polls each of their rooms.
 - two Docs rooms, two peers each
-- one 6-person call (the Meet cap before #2545; the default is 12 now, see [Meet join budget per newcomer](#meet-join-budget-per-newcomer-2545))
+- one 6-person call (the Meet cap before #2545; a call holds 8 people now, or 12 while "Pass video on in large calls" is on, see [Meet join budget per newcomer](#meet-join-budget-per-newcomer-2545))
 - a join burst of 10 peers
 - a later iteration where a 10th participant joins the call
 
@@ -223,7 +223,7 @@ The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → Peo
 | A Team member                         | about 2 requests                                    | offer, answer and ICE ride the presence link both already hold (#2541); media state goes over the call's own data channel (#2542). PHP sees the join, a roster poll or two and the doorbell. |
 | A guest, or someone from another Team | about 5 requests                                    | no presence link, so that pair signals over PHP as before #2540.                                                                                                                             |
 
-So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. The maximum of 15 is for calls of Team members on a host with room to spare. With many cameras on, the sender's upload and CPU run out before the request budget does (spec `.agents/specs/2540-peer-link-signaling/`).
+So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. The maximum of 12 (served only while "Pass video on in large calls" is on; otherwise 8) is for calls of Team members on a host with room to spare. With many cameras on, the sender's upload and CPU run out before the request budget does (spec `.agents/specs/2540-peer-link-signaling/`).
 
 Measured 2026-12-03 on main with #2541 to #2544 (`e1b854e69`) plus this change, `e2e/meet-join-budget-measure.spec.ts` (skipped unless `WGW_MEET_MEASURE=1`): own stack on one Mac (Apache, php-fpm, MariaDB in Docker, production build), every member a browser context in one headless Chromium, fresh accounts in one Team and no other, everyone's presence links up before the first join, audio only, joins 3 s apart. "Join minute" = every API request one browser sends in the 60 s after its own Join click, service worker fetches included.
 

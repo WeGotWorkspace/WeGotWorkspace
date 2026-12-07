@@ -66,19 +66,29 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
     public function test_turning_the_relay_tree_off_keeps_a_running_call_and_turns_newcomers_away(): void
     {
         $this->setAppSettings([SettingKeys::MEET_MAX_PEERS => '', SettingKeys::MEET_RELAY_TREE => true]);
-        $sessionKeys = $this->joinPeers(10);
+        $sessionKeys = $this->joinPeers(10, withBrowserIds: true);
 
         $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
         $this->assertRoomFull('peer-11');
-        // Someone already in the call reloads and joins again as themselves.
+
+        // A reload: the leave beacon removes the row, then a new peer id joins with the same browser id.
+        $this->deleteJson($this->meetRoomPath('/participants/peer-3'), ['sessionKey' => $sessionKeys[3]])->assertOk();
         $this->postJson($this->meetRoomPath('/participants'), [
-            'peerId' => 'peer-3',
+            'peerId' => 'peer-3-again',
             'name' => 'Peer 3',
             'sessionKey' => $sessionKeys[3],
+            'browserId' => $this->browserId(3),
         ])
             ->assertOk()
             ->assertJsonPath('rtc.limits.maxPeers', 8)
             ->assertJsonCount(9, 'peers');
+
+        // A different browser is still a newcomer.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-11',
+            'name' => 'One too many',
+            'browserId' => $this->browserId(11),
+        ])->assertStatus(409)->assertJsonPath('code', 'room_full');
     }
 
     /**
@@ -86,17 +96,23 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
      *
      * @return array<int, string> each guest's session key, by peer number
      */
-    private function joinPeers(int $count): array
+    private function joinPeers(int $count, bool $withBrowserIds = false): array
     {
         $sessionKeys = [];
         for ($i = 1; $i <= $count; $i++) {
             $sessionKeys[$i] = (string) $this->postJson($this->meetRoomPath('/participants'), [
                 'peerId' => "peer-{$i}",
                 'name' => "Peer {$i}",
+                ...($withBrowserIds ? ['browserId' => $this->browserId($i)] : []),
             ])->assertOk()->json('sessionKey');
         }
 
         return $sessionKeys;
+    }
+
+    private function browserId(int $n): string
+    {
+        return str_pad(dechex($n), 32, '0', STR_PAD_LEFT);
     }
 
     private function assertRoomFull(string $peerId): void

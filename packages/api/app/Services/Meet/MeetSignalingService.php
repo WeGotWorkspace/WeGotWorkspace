@@ -14,6 +14,7 @@ use App\Services\Rtc\Signaling\RtcPeerCaps;
 use App\Services\Rtc\Signaling\RtcSignalingException;
 use App\Services\Rtc\Signaling\RtcSignalingPolicy;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 final class MeetSignalingService
 {
@@ -204,10 +205,11 @@ final class MeetSignalingService
 
             // Only a join that grows the room is turned away. The cap can drop under
             // a running call (the relay tree switch, an admin's lower value); someone
-            // already in it who reloads replaces their own row and stays.
+            // already in it who reloads stays: either their row is replaced, or the
+            // leave beacon removed it a moment ago and their browser id is remembered.
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
             $peers = $this->store->countPeers($room);
-            if ($peers > $maxPeers && $peers > $peersBefore) {
+            if ($peers > $maxPeers && $peers > $peersBefore && ! $this->recentlyLeft($room, $browserId)) {
                 $this->store->deletePeer($room, $peerId);
                 $this->fail('room_full', 409);
             }
@@ -293,10 +295,25 @@ final class MeetSignalingService
                 return ['ok' => true];
             }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $browserId = $this->store->browserIdOfPeer($room, $peerId);
             $this->store->leave($room, $peerId);
+            if ($browserId !== null) {
+                Cache::put($this->recentLeaveKey($room, $browserId), 1, RtcSignalingPolicy::meet()->peerTimeoutSeconds);
+            }
 
             return ['ok' => true];
         });
+    }
+
+    /** A reload sends the leave beacon, then joins again with a new peer id and the same browser id. */
+    private function recentlyLeft(string $room, ?string $browserId): bool
+    {
+        return $browserId !== null && Cache::has($this->recentLeaveKey($room, $browserId));
+    }
+
+    private function recentLeaveKey(string $room, string $browserId): string
+    {
+        return 'meet:left:'.sha1($room).':'.$browserId;
     }
 
     /**
