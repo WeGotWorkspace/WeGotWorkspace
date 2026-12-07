@@ -275,4 +275,30 @@ describe("FramesVideoIn", () => {
     expect(ledger.doubleClosed).toBe(0);
     expect(generator.taken.length + renderer.stats.dropped).toBe(ledger.created);
   });
+
+  it("settles the probe and fails every slot when the worker does not load", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger);
+    // A worker whose script never loaded answers nothing.
+    worker.port.postMessage = () => {};
+    const client = new FramesDecodeClient(worker.port);
+    const failures: string[] = [];
+    const { renderer } = pageRenderer(ledger);
+    new FramesVideoIn({
+      client,
+      path: "generator-main",
+      idx: 1,
+      sendControl: () => {},
+      now: () => 0,
+      createRenderer: () => renderer,
+      onFailed: (why) => failures.push(why),
+    });
+    const probing = client.probe();
+    worker.port.onerror?.(new Event("error"));
+    expect(await probing).toBe(false);
+    expect(failures).toEqual(["worker"]);
+    const late: string[] = [];
+    client.open("page", { onError: (why) => late.push(why) });
+    expect(late).toEqual(["worker"]);
+  });
 });

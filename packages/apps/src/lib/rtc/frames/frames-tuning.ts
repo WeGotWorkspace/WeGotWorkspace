@@ -63,10 +63,13 @@ export const FRAMES_TUNING = {
   maxEncodeQueue: 2,
   /** Encode: the window of the encode-time p50 and p90. */
   encodeStatsWindowMs: 3000,
+
   /** Receiver: a missing seq is waited for this long before it counts as lost. */
   gapWaitMs: 40,
   /** Receiver: complete frames held for ordering per stream; the oldest goes first. */
   receiverMaxPending: 32,
+  /** Receiver: bytes of complete frames held for ordering per stream; the oldest goes first. */
+  receiverMaxPendingBytes: 4 * 1024 * 1024,
   /** Receiver: decoded seqs remembered per stream, to tell whether a delta's ref was decoded. */
   decodedSeqMemory: 64,
   /** Decoder: more chunks than this waiting in `VideoDecoder` resets it and asks for a keyframe. */

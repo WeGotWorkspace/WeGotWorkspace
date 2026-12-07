@@ -29,8 +29,12 @@ export type FramesVideoInOptions = {
   sendControl: (text: string) => void;
   now: () => number;
   onKeyAsk?: (why: FramesKeyAskWhy) => void;
-  /** The path cannot render here (no `VideoTrackGenerator` in the worker after all). */
-  onRenderFailed?: () => void;
+  /**
+   * Frames cannot be shown here: no `VideoTrackGenerator` in the worker after
+   * all (`render`), or the worker failed (`worker`). The caller stays on
+   * direct video for this sender.
+   */
+  onFailed?: (why: "render" | "worker") => void;
   /** Page renderers; a test passes fakes. */
   createRenderer?: (path: "generator-main" | "canvas") => FramesRenderer;
 };
@@ -107,10 +111,10 @@ export class FramesVideoIn {
     return (this.options.createRenderer ?? defaultRenderer)(path);
   }
 
-  private failed(why: FramesDecoderFailure | "render"): void {
+  private failed(why: FramesDecoderFailure | "render" | "worker"): void {
     if (this.closed) return;
-    if (why === "render") {
-      this.options.onRenderFailed?.();
+    if (why === "render" || why === "worker") {
+      this.options.onFailed?.(why);
       return;
     }
     this.receiver.decoderError(this.options.now());

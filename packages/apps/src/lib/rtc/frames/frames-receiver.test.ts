@@ -282,4 +282,15 @@ describe("FramesReceiver", () => {
       height: 540,
     });
   });
+
+  it("holds at most receiverMaxPendingBytes of complete frames while it waits", () => {
+    const { receiver } = setup();
+    receiver.announce(INFO, 0);
+    const big = 1024 * 1024;
+    const count = Math.floor(FRAMES_TUNING.receiverMaxPendingBytes / big) + 2;
+    for (let seq = 1; seq <= count; seq += 1) {
+      receiver.push({ ...frame(seq), data: new Uint8Array(big) }, seq);
+    }
+    expect(receiver.stats.evicted).toBe(2);
+  });
 });

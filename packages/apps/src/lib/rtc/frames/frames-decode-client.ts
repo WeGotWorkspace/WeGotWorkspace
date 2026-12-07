@@ -19,6 +19,8 @@ import type { FramesDecodeInput } from "@/lib/rtc/frames/frames-receiver";
 export type FramesWorkerPort = {
   postMessage(message: FramesDecodeToWorker, transfer: Transferable[]): void;
   onmessage: ((event: MessageEvent<FramesDecodeFromWorker>) => void) | null;
+  /** The worker script failed to load or threw at the top level. */
+  onerror?: ((event: Event) => void) | null;
   terminate(): void;
 };
 
@@ -27,7 +29,8 @@ export type FramesDecodeSlotHandlers = {
   onFrame?: (frame: VideoFrame) => void;
   /** The `VideoTrackGenerator` track of a `generator` slot. */
   onTrack?: (track: MediaStreamTrack) => void;
-  onError: (why: FramesDecoderFailure | "render") => void;
+  /** `worker`: the worker failed; nothing in this client decodes any more. */
+  onError: (why: FramesDecoderFailure | "render" | "worker") => void;
 };
 
 export function createFramesDecodeWorker(): FramesWorkerPort {
@@ -41,16 +44,22 @@ export class FramesDecodeClient {
   private readonly slots = new Map<number, FramesDecodeSlotHandlers>();
   private nextId = 1;
   private probing: Promise<boolean> | null = null;
+  private dead = false;
   private resolveProbe: ((workerGenerator: boolean) => void) | null = null;
 
   constructor(worker: FramesWorkerPort = createFramesDecodeWorker()) {
     this.worker = worker;
     this.worker.onmessage = (event) => this.receive(event.data);
+    this.worker.onerror = () => this.workerFailed();
   }
 
   /** Whether the worker has `VideoTrackGenerator`. Asked once. */
   probe(): Promise<boolean> {
     this.probing ??= new Promise<boolean>((resolve) => {
+      if (this.dead) {
+        resolve(false);
+        return;
+      }
       this.resolveProbe = resolve;
       this.worker.postMessage({ t: "probe" }, []);
     });
@@ -59,6 +68,10 @@ export class FramesDecodeClient {
 
   open(output: FramesDecodeOutput, handlers: FramesDecodeSlotHandlers): number {
     const id = this.nextId++;
+    if (this.dead) {
+      handlers.onError("worker");
+      return id;
+    }
     this.slots.set(id, handlers);
     this.worker.postMessage({ t: "open", id, output }, []);
     return id;
@@ -78,7 +91,18 @@ export class FramesDecodeClient {
   terminate(): void {
     this.slots.clear();
     this.worker.onmessage = null;
+    this.worker.onerror = null;
     this.worker.terminate();
+  }
+
+  /** No answer will come: settle the probe and tell every slot. */
+  private workerFailed(): void {
+    this.dead = true;
+    this.resolveProbe?.(false);
+    this.resolveProbe = null;
+    const slots = [...this.slots.values()];
+    this.slots.clear();
+    for (const slot of slots) slot.onError("worker");
   }
 
   private receive(message: FramesDecodeFromWorker): void {

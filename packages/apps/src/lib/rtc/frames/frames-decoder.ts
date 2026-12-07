@@ -11,7 +11,10 @@ import { FRAMES_CODECS, isFramesCodecId, type FramesCodecId } from "@/lib/rtc/fr
  * - It is configured at a keyframe, and again at a keyframe with the
  *   config-change flag or another codec. A delta never configures it.
  * - A decoder error, or a decode queue that keeps growing, closes the decoder
- *   and reports it; the receiver then starts over from a keyframe.
+ *   and reports it once; the receiver then starts over from a keyframe.
+ *   Deltas the page sent before it heard of the failure are dropped without
+ *   another report, so a stale report cannot reset a chain that a new
+ *   keyframe already started.
  * - Every decoded `VideoFrame` goes to `onFrame`, which owns it from then on.
  *   After `close`, late output is closed here.
  */
@@ -71,6 +74,8 @@ export class FramesDecoder {
   private decoder: FramesVideoDecoderLike | null = null;
   private codec: FramesCodecId | null = null;
   private closed = false;
+  /** Failed and reported; quiet until the next keyframe. */
+  private failed = false;
   readonly stats: FramesDecoderStats = { chunks: 0, frames: 0, configures: 0, errors: 0 };
 
   constructor(options: FramesDecoderOptions) {
@@ -81,6 +86,9 @@ export class FramesDecoder {
   /** Decode one frame. False when it was refused; `onError` then says why. */
   decode(input: FramesDecodeInput): boolean {
     if (this.closed) return false;
+    // A keyframe is a fresh start; a delta after a failure is stale.
+    if (input.key) this.failed = false;
+    else if (this.failed) return false;
     if (!isFramesCodecId(input.codec)) return this.fail("codec");
     if (this.mustConfigure(input) && !this.configure(input)) return false;
     const decoder = this.decoder as FramesVideoDecoderLike;
@@ -160,7 +168,9 @@ export class FramesDecoder {
   private fail(why: FramesDecoderFailure): false {
     this.stats.errors += 1;
     this.drop();
-    if (!this.closed) this.options.onError(why);
+    if (this.closed || this.failed) return false;
+    this.failed = true;
+    this.options.onError(why);
     return false;
   }
 }

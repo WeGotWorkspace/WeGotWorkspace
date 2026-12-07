@@ -85,6 +85,7 @@ export class FramesReceiver {
   private readonly options: FramesReceiverOptions;
   private info: FramesStreamInfo | null = null;
   private readonly pending = new Map<number, FramesReceivedFrame>();
+  private pendingBytes = 0;
   /** Next seq to hand on; -1 while waiting for a keyframe. */
   private next = -1;
   /** Highest seq handed to the decoder since the last reset. */
@@ -159,6 +160,7 @@ export class FramesReceiver {
       this.askKey(this.keyed ? "loss" : "wait", now);
     }
     this.pending.set(frame.seq, frame);
+    this.pendingBytes += frame.data.byteLength;
     // Pump first: the frame at `next` (the starting keyframe) is handed on
     // before the bound may evict the lowest seq.
     this.pump(now);
@@ -179,12 +181,12 @@ export class FramesReceiver {
   }
 
   close(): void {
-    this.pending.clear();
+    this.clearPending();
     this.info = null;
   }
 
   private reset(): void {
-    this.pending.clear();
+    this.clearPending();
     this.decodedSeqs.length = 0;
     this.next = -1;
     this.handed = -1;
@@ -196,24 +198,40 @@ export class FramesReceiver {
   /** A keyframe starts the chain: everything older is dropped. */
   private startAt(seq: number): void {
     for (const pendingSeq of this.pending.keys()) {
-      if (pendingSeq < seq) this.pending.delete(pendingSeq);
+      if (pendingSeq < seq) this.release(pendingSeq);
     }
     this.next = seq;
     this.gapSince = null;
   }
 
+  /** At most `receiverMaxPending` frames and `receiverMaxPendingBytes`; the lowest seq goes. */
   private bound(): void {
-    while (this.pending.size > FRAMES_TUNING.receiverMaxPending) {
-      this.pending.delete(Math.min(...this.pending.keys()));
+    while (
+      this.pending.size > FRAMES_TUNING.receiverMaxPending ||
+      this.pendingBytes > FRAMES_TUNING.receiverMaxPendingBytes
+    ) {
+      this.release(Math.min(...this.pending.keys()));
       this.stats.evicted += 1;
     }
+  }
+
+  private release(seq: number): void {
+    const frame = this.pending.get(seq);
+    if (!frame) return;
+    this.pending.delete(seq);
+    this.pendingBytes -= frame.data.byteLength;
+  }
+
+  private clearPending(): void {
+    this.pending.clear();
+    this.pendingBytes = 0;
   }
 
   private pump(now: number): void {
     while (this.next >= 0) {
       const frame = this.pending.get(this.next);
       if (frame) {
-        this.pending.delete(this.next);
+        this.release(this.next);
         this.next = frame.seq + 1;
         this.gapSince = null;
         this.handle(frame, now);

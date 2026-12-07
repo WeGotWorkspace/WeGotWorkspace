@@ -140,4 +140,27 @@ describe("FramesDecoder", () => {
     expect(decoder.decode(input(1))).toBe(false);
     expect(errors).toEqual(["decoder"]);
   });
+
+  it("reports a failure once and drops stale deltas quietly until the next keyframe", () => {
+    const { decoder, decoders, errors } = setup();
+    decoder.decode(input(0));
+    decoders[0].fail();
+    // Deltas the page sent before it heard of the failure.
+    expect(decoder.decode(input(1))).toBe(false);
+    expect(decoder.decode(input(2))).toBe(false);
+    expect(errors).toEqual(["decoder"]);
+    expect(decoder.decode(input(3, { key: true }))).toBe(true);
+    expect(decoder.decode(input(4))).toBe(true);
+    // A new failure after the fresh start is reported again.
+    decoders[1].fail();
+    expect(errors).toEqual(["decoder", "decoder"]);
+  });
+
+  it("reports a keyframe that fails to configure even right after a failure", () => {
+    const { decoder, decoders, errors } = setup();
+    decoder.decode(input(0));
+    decoders[0].fail();
+    expect(decoder.decode(input(1, { key: true, codec: 9 as FramesCodecId }))).toBe(false);
+    expect(errors).toEqual(["decoder", "codec"]);
+  });
 });
