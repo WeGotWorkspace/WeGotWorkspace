@@ -72,7 +72,6 @@ final class ContactCardRepository
         $book = $this->books->requireAccessibleBook($username, $addressBookId);
 
         $uidFilter = isset($filter['uid']) && is_string($filter['uid']) ? $filter['uid'] : null;
-
         $uris = $this->cardsInBook((int) $book->id, $uidFilter, $filter['uidIn'] ?? null)->pluck('uri');
 
         $ids = [];
