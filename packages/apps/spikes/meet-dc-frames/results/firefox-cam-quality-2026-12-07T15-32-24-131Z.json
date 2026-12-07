@@ -1,0 +1,214 @@
+{
+  "kind": "wgw-2567-probe",
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0",
+  "startedAt": "2026-12-07T15:32:24.131Z",
+  "cores": 15,
+  "results": {
+    "source": {
+      "kind": "camera",
+      "settings": {
+        "deviceId": "cMZq0XqQXXxjE3cDrBcchLnwA3YirLd++TOHO6kjM0Q=",
+        "frameRate": 30,
+        "groupId": "wZrRUqs5sdciBIMHeJKz6S4UtqtwjZkIoPA3vBD3RGQ=",
+        "height": 360,
+        "resizeMode": "crop-and-scale",
+        "width": 640
+      }
+    },
+    "quality": {
+      "source": "camera",
+      "VP8": [
+        {
+          "target": 250,
+          "kbps": 290,
+          "psnr": 41.29,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 400,
+          "kbps": 391,
+          "psnr": 42.03,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 600,
+          "kbps": 576,
+          "psnr": 43.22,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 900,
+          "kbps": 905,
+          "psnr": 44.84,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1200,
+          "kbps": 1137,
+          "psnr": 45.6,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1800,
+          "kbps": 1310,
+          "psnr": 45.96,
+          "coded": 90,
+          "frames": 60
+        }
+      ],
+      "VP9": [
+        {
+          "target": 250,
+          "kbps": 235,
+          "psnr": 39.74,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 400,
+          "kbps": 366,
+          "psnr": 40.38,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 600,
+          "kbps": 492,
+          "psnr": 40.9,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 900,
+          "kbps": 648,
+          "psnr": 41.34,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1200,
+          "kbps": 763,
+          "psnr": 41.54,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1800,
+          "kbps": 949,
+          "psnr": 41.75,
+          "coded": 90,
+          "frames": 60
+        }
+      ],
+      "H.264 base": [
+        {
+          "target": 250,
+          "kbps": 221,
+          "psnr": 37.25,
+          "coded": 66,
+          "frames": 60
+        },
+        {
+          "target": 400,
+          "kbps": 372,
+          "psnr": 40.32,
+          "coded": 82,
+          "frames": 60
+        },
+        {
+          "target": 600,
+          "kbps": 564,
+          "psnr": 42.61,
+          "coded": 89,
+          "frames": 60
+        },
+        {
+          "target": 900,
+          "kbps": 854,
+          "psnr": 44.59,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1200,
+          "kbps": 1147,
+          "psnr": 45.91,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1800,
+          "kbps": 1731,
+          "psnr": 47.48,
+          "coded": 90,
+          "frames": 60
+        }
+      ],
+      "AV1": [
+        {
+          "target": 250,
+          "kbps": 225,
+          "psnr": 43.36,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 400,
+          "kbps": 319,
+          "psnr": 44.21,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 600,
+          "kbps": 525,
+          "psnr": 45.48,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 900,
+          "kbps": 739,
+          "psnr": 46.47,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1200,
+          "kbps": 890,
+          "psnr": 46.98,
+          "coded": 90,
+          "frames": 60
+        },
+        {
+          "target": 1800,
+          "kbps": 944,
+          "psnr": 47.18,
+          "coded": 90,
+          "frames": 60
+        }
+      ]
+    }
+  },
+  "errors": [],
+  "done": true,
+  "camera": true,
+  "only": "quality",
+  "misc": {
+    "RTCRtpScriptTransform": true,
+    "createEncodedStreams": false,
+    "MediaStreamTrackGenerator": false,
+    "VideoTrackGenerator": false,
+    "VideoEncoder": true,
+    "VideoDecoder": true,
+    "AudioEncoder": true,
+    "rvfc": true,
+    "trackTransferable": "DataCloneError: invalid transferable array for structured clone"
+  },
+  "finishedAt": "2026-12-07T15:33:47.099Z"
+}
