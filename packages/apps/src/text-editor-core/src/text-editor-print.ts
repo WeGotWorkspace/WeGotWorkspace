@@ -205,8 +205,6 @@ type PreparedPrint = {
   title: string;
   pageMargin: string;
   frame: HTMLIFrameElement | null;
-  ready: boolean;
-  pending: Promise<HTMLIFrameElement | null>;
 };
 
 let prepared: PreparedPrint | null = null;
@@ -241,15 +239,12 @@ export function prepareTextEditorPrint(editor: Editor | null, options?: PrintOpt
     title: options?.title ?? "",
     pageMargin: options?.pageMargin ?? "",
     frame: null,
-    ready: false,
-    pending: Promise.resolve(null),
   };
   prepared = entry;
-  entry.pending = waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, () => !surface.isConnected)
+  const cancelled = () => prepared !== entry || !surface.isConnected;
+  void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
     .then(() =>
-      surface.isConnected
-        ? buildPrintFrame(surface, surface.closest(".text-editor"), options)
-        : null,
+      !cancelled() ? buildPrintFrame(surface, surface.closest(".text-editor"), options) : null,
     )
     .then((built) => {
       const frame = built instanceof HTMLIFrameElement ? built : null;
@@ -258,7 +253,6 @@ export function prepareTextEditorPrint(editor: Editor | null, options?: PrintOpt
         return null;
       }
       entry.frame = frame;
-      entry.ready = frame !== null;
       return frame;
     })
     .catch(() => null);
@@ -290,11 +284,7 @@ export function printTextEditorSheet(editor: Editor | null, options?: PrintOptio
     return;
   }
   const entry = prepared;
-  if (
-    entry?.ready &&
-    entry.frame?.isConnected &&
-    isCurrentPrint(entry, editor, options)
-  ) {
+  if (entry?.frame?.isConnected && isCurrentPrint(entry, editor, options)) {
     prepared = null;
     printFrame(entry.frame);
     return;

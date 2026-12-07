@@ -287,6 +287,33 @@ describe("printTextEditorSheet", () => {
       }
     });
 
+    it("a stale prepare does not remove the frame the Print tap is building", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/x.css";
+      document.head.appendChild(link);
+      try {
+        const img = document.createElement("img");
+        img.dataset.loading = "true";
+        prose.appendChild(img);
+        const editor = createMockEditor(editorRoot, prose);
+
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(50);
+        printTextEditorSheet(editor);
+        await vi.advanceTimersByTimeAsync(70);
+        delete img.dataset.loading;
+        await vi.advanceTimersByTimeAsync(6_000);
+
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(window.print).not.toHaveBeenCalled();
+      } finally {
+        link.remove();
+        editorRoot.remove();
+      }
+    });
+
     it("drops an unused frame when the menu closes", async () => {
       const { editorRoot, prose } = buildEditorDom();
       try {
