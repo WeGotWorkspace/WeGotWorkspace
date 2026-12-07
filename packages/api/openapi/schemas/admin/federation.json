@@ -1,219 +1,116 @@
 {
-  "FederationPartner": {
+  "FederationProviderSettings": {
     "type": "object",
-    "required": [
-      "id",
-      "address",
-      "issuer",
-      "status",
-      "registration"
-    ],
+    "required": ["enabled", "allowed_origins", "issuer"],
     "properties": {
-      "id": {
-        "type": "integer"
+      "enabled": {
+        "type": "boolean"
       },
-      "address": {
-        "type": "string",
-        "description": "Origin of the workspace, https://host[:port]"
+      "allowed_origins": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       },
       "issuer": {
         "type": "string",
-        "description": "The issuer found at the address; repeat it to approve"
-      },
-      "status": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "approved",
-          "suspended",
-          "removed"
-        ]
-      },
-      "registration": {
-        "type": "string",
-        "enum": [
-          "metadata_document",
-          "manual"
-        ]
-      },
-      "clientId": {
-        "type": "string",
-        "nullable": true
-      },
-      "hasClientSecret": {
-        "type": "boolean",
-        "description": "The secret itself is never returned"
-      },
-      "createdBy": {
-        "type": "string"
-      },
-      "createdAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
-      },
-      "approvedAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
-      },
-      "suspendedAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
+        "description": "The workspace origin: `iss` of every id-token."
       }
     }
   },
-  "FederationPartnerCreate": {
+  "FederationProviderUpdate": {
     "type": "object",
-    "required": [
-      "address"
-    ],
     "properties": {
-      "address": {
-        "type": "string",
-        "description": "A public https workspace address; a bare host name means https"
+      "enabled": {
+        "type": "boolean"
       },
-      "registration": {
-        "type": "string",
-        "enum": [
-          "metadata_document",
-          "manual"
-        ],
-        "default": "metadata_document"
-      },
-      "clientId": {
-        "type": "string",
-        "description": "Manual registration only: the client id the other provider issued"
-      },
-      "clientSecret": {
-        "type": "string",
-        "description": "Manual registration only; stored encrypted"
-      }
-    }
-  },
-  "FederationPerson": {
-    "type": "object",
-    "required": [
-      "kind",
-      "id",
-      "homeAddress",
-      "state"
-    ],
-    "properties": {
-      "kind": {
-        "type": "string",
-        "enum": [
-          "identity",
-          "invitation"
-        ]
-      },
-      "id": {
-        "type": "integer"
-      },
-      "username": {
-        "type": "string",
-        "nullable": true,
-        "description": "The generated local username of a person who came in; null for an invitation"
-      },
-      "displayName": {
-        "type": "string"
-      },
-      "homeAddress": {
-        "type": "string",
-        "description": "username@workspace as at their workspace; display only"
-      },
-      "state": {
-        "type": "string",
-        "enum": [
-          "invited",
-          "active",
-          "suspended",
-          "ended",
-          "blocked"
-        ]
-      },
-      "teams": {
+      "allowed_origins": {
         "type": "array",
+        "maxItems": 100,
         "items": {
-          "type": "string"
-        },
-        "description": "Invitations only"
-      },
-      "expiresAt": {
-        "type": "string",
-        "format": "date-time",
-        "description": "Invitations only"
-      },
-      "lastSignInAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
-      },
-      "createdAt": {
-        "type": "string",
-        "format": "date-time",
-        "nullable": true
-      }
-    }
-  },
-  "FederationInvitationCreate": {
-    "type": "object",
-    "required": [
-      "username"
-    ],
-    "properties": {
-      "username": {
-        "type": "string",
-        "description": "Their username at their workspace"
-      },
-      "teams": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "Team slugs they join on accepting"
-      }
-    }
-  },
-  "FederationInvitationIssued": {
-    "allOf": [
-      {
-        "$ref": "#/components/schemas/FederationPerson"
-      },
-      {
-        "type": "object",
-        "required": [
-          "token",
-          "link"
-        ],
-        "properties": {
-          "token": {
-            "type": "string",
-            "description": "Shown once"
-          },
-          "link": {
-            "type": "string",
-            "description": "The link to pass on; shown once"
-          }
+          "type": "string",
+          "description": "An https origin like https://work.example, no path."
         }
       }
-    ]
+    }
   },
-  "FederationIdentityState": {
+  "FederationClientCreate": {
     "type": "object",
+    "required": ["name", "redirect_uris"],
     "properties": {
-      "id": {
-        "type": "integer"
-      },
-      "state": {
+      "name": {
         "type": "string",
-        "enum": [
-          "active",
-          "suspended",
-          "ended",
-          "blocked"
-        ]
+        "maxLength": 255
+      },
+      "redirect_uris": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": {
+          "type": "string"
+        }
+      },
+      "post_logout_redirect_uris": {
+        "type": "array",
+        "maxItems": 10,
+        "items": {
+          "type": "string"
+        }
+      },
+      "backchannel_logout_uri": {
+        "type": "string",
+        "nullable": true
+      },
+      "confidential": {
+        "type": "boolean",
+        "description": "True for a client that authenticates with a secret."
+      }
+    }
+  },
+  "FederationClient": {
+    "type": "object",
+    "required": [
+      "client_id",
+      "name",
+      "confidential",
+      "redirect_uris",
+      "origin"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "confidential": {
+        "type": "boolean"
+      },
+      "client_secret": {
+        "type": "string",
+        "description": "Returned once, on creation of a confidential client."
+      },
+      "redirect_uris": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "post_logout_redirect_uris": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "backchannel_logout_uri": {
+        "type": "string",
+        "nullable": true
+      },
+      "origin": {
+        "type": "string"
+      },
+      "created_at": {
+        "type": "string"
       }
     }
   }

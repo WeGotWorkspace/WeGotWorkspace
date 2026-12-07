@@ -59,6 +59,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             require __DIR__.'/../routes/docs.php';
             require __DIR__.'/../routes/ai.php';
             require __DIR__.'/../routes/federation-host.php';
+            require __DIR__.'/../routes/federation.php';
         },
     )
     ->withSchedule(function (Schedule $schedule): void {

@@ -115,7 +115,7 @@ exports[`workspace label snapshot > resolved labels match the snapshot: calendar
   "eventAttendeesContactWork": "Work",
   "eventAttendeesEmailAdd": "Add email",
   "eventAttendeesEmailPlaceholder": "Add participants…",
-  "eventAttendeesEmailUnavailable": "Email delivery is unavailable. External invitees are saved on the event but will not receive an invitation.",
+  "eventAttendeesEmailUnavailable": "System email is unavailable. External invitees are saved on the event but will not receive an invitation.",
   "eventAttendeesEmpty": "No participants yet.",
   "eventAttendeesHint": "Add teammates, contacts, or anyone with an email address.",
   "eventAttendeesLabel": "Participants",

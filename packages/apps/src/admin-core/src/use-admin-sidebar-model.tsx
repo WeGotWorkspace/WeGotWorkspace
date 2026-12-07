@@ -50,8 +50,8 @@ const ADMIN_SECTIONS_MODEL: readonly AdminSectionDescriptor[] = [
   {
     id: "email-delivery",
     group: "services",
-    label: "Email delivery",
-    description: "How this server sends password resets and invitations.",
+    label: "System email",
+    description: "How this server sends its own email: password resets and invitations.",
     icon: <Send className="size-3.5" />,
   },
   {

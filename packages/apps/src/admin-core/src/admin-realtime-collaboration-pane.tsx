@@ -1,11 +1,8 @@
-import { Bug, Network, Users, Video } from "lucide-react";
-import { Button } from "@/button/src/button";
+import { Bug, Users, Video } from "lucide-react";
+import { AdminConnectionServers } from "@/admin-core/src/admin-connection-servers";
 import { Callout } from "@/callout/src/callout";
-import { AdminIceUrlList } from "@/admin-core/src/admin-ice-url-list";
 import { MEET_MAX_PEERS_RANGE, splitIceUrlRows } from "@/admin-core/src/admin-settings-form-utils";
-import { AdminStunUrlsField } from "@/admin-core/src/admin-stun-urls-field";
 import { FieldLabelRow } from "@/ui/field-label-row";
-import { Input } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
 import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
 import { Tag } from "@/tag/src/tag";
@@ -81,7 +78,7 @@ export function AdminRealtimeCollaborationPane({
   controller,
 }: AdminRealtimeCollaborationPaneProps) {
   const form = controller.settingsForm;
-  const { choose, type, clear } = useAdminSettingsEditor();
+  const { choose } = useAdminSettingsEditor();
   const relayReady = form.turnSecretSet && splitIceUrlRows(form.turnUrls).some((url) => url !== "");
 
   return (
@@ -95,62 +92,7 @@ export function AdminRealtimeCollaborationPane({
         />
       ) : null}
 
-      <WorkspacePageSection title="Connection servers" icon={<Network aria-hidden />}>
-        <p className="workspace-page-section__lead">
-          STUN helps people find each other; TURN relays when a firewall blocks the direct route. Up
-          to three of each.
-        </p>
-        <AdminStunUrlsField
-          value={form.stunUrls}
-          onChange={(stunUrls) => type({ stunUrls })}
-          onRemove={(stunUrls) => choose({ stunUrls })}
-          onRestore={(stunUrls) => choose({ stunUrls })}
-        />
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="TURN servers"
-          description="Optional relay for strict firewalls."
-          htmlFor="admin-realtime-turn-urls-1"
-        >
-          <AdminIceUrlList
-            id="admin-realtime-turn-urls"
-            label="TURN servers"
-            itemLabel="TURN URL"
-            value={form.turnUrls}
-            onChange={(turnUrls) => type({ turnUrls })}
-            onRemove={(turnUrls) => choose({ turnUrls })}
-          />
-        </FieldLabelRow>
-        <FieldLabelRow
-          layout="inline"
-          fill
-          label="TURN shared secret"
-          description={
-            form.turnSecretSet
-              ? "Saved. Empty keeps it."
-              : "The use-auth-secret of your TURN server."
-          }
-          htmlFor="admin-realtime-turn-secret"
-        >
-          <span className="admin-value-control">
-            <Input
-              id="admin-realtime-turn-secret"
-              variant="password"
-              autoComplete="new-password"
-              value={form.turnSecret}
-              onChange={(event) => type({ turnSecret: event.target.value })}
-            />
-            {form.turnSecretSet ? (
-              <Button
-                label="Clear"
-                variant="ghost"
-                onClick={() => clear("turnSecret", controller.actions.clearTurnSecret)}
-              />
-            ) : null}
-          </span>
-        </FieldLabelRow>
-      </WorkspacePageSection>
+      <AdminConnectionServers controller={controller} />
 
       <WorkspacePageSection title="Calls" icon={<Users aria-hidden />}>
         <p className="workspace-page-section__lead">
