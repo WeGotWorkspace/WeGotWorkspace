@@ -14,6 +14,8 @@ export type VProp = {
   params: Map<string, string[]>;
   /** The value exactly as written (still escaped), after unfolding. */
   raw: string;
+  /** Set by the ical.js tokenizer: the already unescaped parts (then `raw` is informational). */
+  parts?: string[];
 };
 
 /** vCard limits mirrored from the server (`VObjectPayloadGuard`). */
@@ -23,8 +25,25 @@ export const MAX_VCARD_PROPERTIES = 512;
 const COMPOUND = new Set(["N", "ADR", "ORG", "GENDER", "CLIENTPIDMAP"]);
 const MULTI = new Set(["CATEGORIES", "NICKNAME"]);
 /** Known vCard names whose sabre class is `Unknown` (raw value kept). Everything else we treat as text. */
-const RAW_VALUE_NAMES = new Set<string>(["GRAMGENDER", "PRONOUNS", "XML"]);
-const URI_TYPED = new Set(["URL", "CONTACT-URI", "SOURCE", "FBURL", "CALURI", "CALADRURI", "IMPP"]);
+const RAW_VALUE_NAMES = new Set<string>([
+  "GRAMGENDER",
+  "PRONOUNS",
+  "XML",
+  "CONTACT-URI",
+  "SOCIALPROFILE",
+  "CREATED",
+  "LANGUAGE",
+]);
+const URI_TYPED = new Set([
+  "URL",
+  "SOURCE",
+  "FBURL",
+  "CALURI",
+  "CALADRURI",
+  "IMPP",
+  "MEMBER",
+  "RELATED",
+]);
 
 /** PHP `trim()` character set (not JS's, which also strips nbsp etc.). */
 export function phpTrim(s: string): string {
@@ -77,12 +96,18 @@ function isImportableBlock(lines: string[]): boolean {
 
 function unfold(block: string): string[] {
   const out: string[] = [];
+  let softBreak = false;
   for (const line of block.split("\n")) {
-    if ((line[0] === " " || line[0] === "\t") && out.length > 0) {
+    if (softBreak && out.length > 0) {
+      // quoted-printable soft line break: the previous line ended with `=`
+      out[out.length - 1] = out[out.length - 1]!.slice(0, -1) + line.replace(/^[ \t]/, "");
+    } else if ((line[0] === " " || line[0] === "\t") && out.length > 0) {
       out[out.length - 1] += line.slice(1);
     } else {
       out.push(line);
     }
+    const last = out[out.length - 1]!;
+    softBreak = last.endsWith("=") && /^[^:]*ENCODING=QUOTED-PRINTABLE/i.test(last);
   }
   return out;
 }
@@ -136,8 +161,9 @@ function parseLine(line: string): VProp | null {
     let pname: string;
     let pval: string;
     if (eq < 0) {
+      // sabre upper-cases a bare parameter: `TEL;cell` is TYPE=CELL.
       pname = "TYPE";
-      pval = seg;
+      pval = seg.toUpperCase();
     } else {
       pname = seg.slice(0, eq).toUpperCase();
       pval = seg.slice(eq + 1);
@@ -150,19 +176,65 @@ function parseLine(line: string): VProp | null {
   return { name: nameWithGroup.toUpperCase(), group, params, raw };
 }
 
+/** Decode a quoted-printable value (bytes in `charset`, UTF-8 when unknown). */
+export function decodeQuotedPrintable(value: string, charset: string | undefined): string {
+  const bytes: number[] = [];
+  const s = value.replace(/=\r?\n/g, "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 0x3d && /^[0-9a-fA-F]{2}$/.test(s.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else if (c < 0x80) bytes.push(c);
+    else for (const b of new TextEncoder().encode(s[i]!)) bytes.push(b);
+  }
+  const label = (charset ?? "").trim() || "utf-8";
+  try {
+    return new TextDecoder(label.toLowerCase()).decode(new Uint8Array(bytes));
+  } catch {
+    return new TextDecoder("utf-8").decode(new Uint8Array(bytes));
+  }
+}
+
+/** Optional replacement tokenizer (ical.js, see `vcard-ical.ts`); null keeps the hand-written one. */
+let tokenizer: ((block: string) => VProp[]) | null = null;
+export function setTokenizer(fn: ((block: string) => VProp[]) | null): void {
+  tokenizer = fn;
+}
+
 export function parseVCard(block: string): VProp[] {
+  return tokenizer ? tokenizer(block) : parseVCardHandWritten(block);
+}
+
+export function parseVCardHandWritten(block: string): VProp[] {
   const props: VProp[] = [];
   for (const line of unfold(block)) {
     if (line === "") continue;
     const p = parseLine(line);
     if (!p) continue;
     if (p.name === "BEGIN" || p.name === "END") continue;
+    if (p.params.get("ENCODING")?.[0]?.toUpperCase() === "QUOTED-PRINTABLE") {
+      p.raw = decodeQuotedPrintable(p.raw, p.params.get("CHARSET")?.[0]);
+    }
     props.push(p);
   }
-  // Sabre records URL as an explicit VALUE=URI parameter in both 3.0 and 4.0 (it shows up in
-  // the property-id fingerprint).
-  for (const p of props)
-    if (p.name === "URL" && !p.params.has("VALUE")) p.params.set("VALUE", ["URI"]);
+  return finalizeProps(props);
+}
+
+/**
+ * Sabre records an explicit VALUE=URI for URL, and for a PHOTO/LOGO that is not inline binary (it
+ * shows up in the property-id fingerprint). Shared by both tokenizers.
+ */
+export function finalizeProps(props: VProp[]): VProp[] {
+  for (const p of props) {
+    if (p.params.has("VALUE")) continue;
+    if (
+      p.name === "URL" ||
+      ((p.name === "PHOTO" || p.name === "LOGO") && !p.params.has("ENCODING"))
+    ) {
+      p.params.set("VALUE", ["URI"]);
+    }
+  }
   return props;
 }
 
@@ -193,7 +265,10 @@ function splitUnescaped(raw: string, sep: string): string[] {
 export function valueTypeOf(p: VProp): string {
   const v = p.params.get("VALUE");
   if (v && v.length > 0) return v.join(",").toLowerCase();
-  if (p.name.startsWith("X-")) return "unknown";
+  if (p.name.startsWith("X-") || RAW_VALUE_NAMES.has(p.name)) {
+    return p.name === "XML" ? "text" : "unknown";
+  }
+  if (p.name === "LANG") return "language-tag";
   if (URI_TYPED.has(p.name)) return "uri";
   if (p.name === "REV") return "timestamp";
   if (p.name === "BDAY" || p.name === "ANNIVERSARY" || p.name === "DEATHDATE") {
@@ -207,11 +282,14 @@ export function valueTypeOf(p: VProp): string {
 
 /** `getParts()`: the unescaped parts of the value. */
 export function partsOf(p: VProp): string[] {
+  if (p.parts) return p.parts;
   if (COMPOUND.has(p.name)) return splitUnescaped(p.raw, ";").map(unescapeText);
   if (MULTI.has(p.name)) return splitUnescaped(p.raw, ",").map(unescapeText);
   // Sabre keeps unknown (X-, or not in its property map) values raw; FlatText/Uri classes differ.
   if (RAW_VALUE_NAMES.has(p.name) || p.name.startsWith("X-") || valueTypeOf(p) === "uri")
     return [p.raw];
+  // Sabre's Text/FlatText split a plain text value on unescaped commas (it shows in the json value).
+  if (valueTypeOf(p) === "text") return splitUnescaped(p.raw, ",").map(unescapeText);
   return [unescapeText(p.raw)];
 }
 
@@ -224,23 +302,84 @@ export function valueOf(p: VProp): string {
 /** `getJsonValue()`: compound properties nest their parts in one more array. */
 export function jsonValueOf(p: VProp): unknown[] {
   const parts = partsOf(p);
-  if (p.name === "REV" || p.name === "CREATED") {
-    return [rev(parts[0])];
+  const type = valueTypeOf(p);
+  if (type === "timestamp" || p.name === "REV" || p.name === "CREATED")
+    return [timestampJson(parts[0]!)];
+  if (type === "date-and-or-time" || type === "date" || type === "date-time" || type === "time") {
+    if (p.name === "BDAY" || p.name === "ANNIVERSARY" || p.name === "DEATHDATE") {
+      return [dateAndOrTimeJson(parts[0]!)];
+    }
   }
-  if (p.name === "BDAY" || p.name === "ANNIVERSARY" || p.name === "DEATHDATE") {
-    return [dateAndOrTime(parts[0])];
-  }
+  if (type === "unknown") return parts.map((v) => v.replace(/(?<!\\);/g, "\\;"));
   return COMPOUND.has(p.name) ? [parts] : parts;
 }
 
-function rev(v: string): string {
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(v);
-  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}` : v;
+export type DateParts = {
+  year: string | null;
+  month: string | null;
+  date: string | null;
+  hour: string | null;
+  minute: string | null;
+  second: string | null;
+  timezone: string | null;
+};
+
+const VCARD_DATE =
+  /^(?:(?:(?:([0-9]{4})-?|--)([0-9]{2})?|---)([0-9]{2})?)?(?:T([0-9]{2}|-)([0-9]{2}|-)?([0-9]{2})?(?:\.[0-9]{3})?(Z|(?:\+|-)(?:[0-9]{4}))?)?$/;
+const VCARD_DATE_EXT =
+  /^(?:(?:([0-9]{4})-|--)([0-9]{2})-([0-9]{2}))?(?:T(?:([0-9]{2}):|-)(?:([0-9]{2}):|-)?([0-9]{2})?(?:\.[0-9]{3})?(Z|(?:\+|-)(?:[0-9]{2}:[0-9]{2}))?)?$/;
+
+/** sabre `DateTimeParser::parseVCardDateTime`; null when it would throw. */
+export function parseVCardDateTime(value: string): DateParts | null {
+  const m = VCARD_DATE.exec(value) ?? VCARD_DATE_EXT.exec(value);
+  if (!m) return null;
+  const pick = (v: string | undefined): string | null => (!v || v === "-" || v === "--" ? null : v);
+  return {
+    year: pick(m[1]),
+    month: pick(m[2]),
+    date: pick(m[3]),
+    hour: pick(m[4]),
+    minute: pick(m[5]),
+    second: pick(m[6]),
+    timezone: pick(m[7]),
+  };
 }
 
-function dateAndOrTime(v: string): string {
-  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : v;
+/** `VCard\TimeStamp::getJsonValue`. */
+function timestampJson(v: string): string {
+  const d = parseVCardDateTime(v);
+  if (!d) return v;
+  const n = (x: string | null): string => x ?? "";
+  return `${n(d.year)}-${n(d.month)}-${n(d.date)}T${n(d.hour)}:${n(d.minute)}:${n(d.second)}${n(d.timezone)}`;
+}
+
+/** `VCard\DateAndOrTime::getJsonValue`. */
+function dateAndOrTimeJson(v: string): string {
+  const d = parseVCardDateTime(v);
+  if (!d) return v;
+  let s = "";
+  if (d.year !== null) {
+    s += d.year;
+    if (d.month !== null) s += "-";
+  } else if (d.month !== null || d.date !== null) s += "--";
+  if (d.month !== null) {
+    s += d.month;
+    if (d.date !== null) s += "-";
+  } else if (d.date !== null) s += "-";
+  if (d.date !== null) s += d.date;
+  if (d.hour === null && d.minute === null && d.second === null) return s;
+  s += "T";
+  if (d.hour !== null) {
+    s += d.hour;
+    if (d.minute !== null) s += ":";
+  } else s += "-";
+  if (d.minute !== null) {
+    s += d.minute;
+    if (d.second !== null) s += ":";
+  } else if (d.second !== null) s += "-";
+  if (d.second !== null) s += d.second;
+  if (d.timezone !== null) s += d.timezone;
+  return s;
 }
 
 export function paramString(p: VProp, name: string): string | null {

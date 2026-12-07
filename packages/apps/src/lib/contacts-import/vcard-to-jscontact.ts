@@ -7,6 +7,13 @@
  */
 import { sha256Base64Url, sha256Hex } from "./sha256";
 import {
+  applyLocalizations,
+  convertAddresses,
+  convertExtraFields,
+  extraFnProperties,
+  type ExtraHelpers,
+} from "./vcard-extra-fields";
+import {
   MAX_VCARD_BYTES,
   MAX_VCARD_PROPERTIES,
   jsonValueOf,
@@ -60,7 +67,7 @@ function phpJson(v: unknown): string {
   return JSON.stringify(v);
 }
 
-function fingerprint(p: VProp): string {
+export function fingerprint(p: VProp): string {
   const names = [...p.params.keys()].filter((n) => n !== "PROP-ID").sort();
   const params =
     names.length === 0
@@ -259,35 +266,25 @@ const KNOWN = new Set(
 );
 const PRESERVE = new Set(["VERSION", "CLIENTPIDMAP", "GENDER", "XML"]);
 
-/**
- * Properties the server converts to dedicated JSContact fields that this spike
- * does NOT port (they would fall into `vCardProps` here, so they are listed).
- */
-export const UNPORTED_KNOWN = [
-  "IMPP",
-  "SOCIALPROFILE",
-  "LANG",
-  "KEY",
-  "CALADRURI",
-  "CALURI",
-  "FBURL",
-  "GEO",
-  "TZ",
-  "GRAMGENDER",
-  "PRONOUNS",
-  "BDAY",
-  "BIRTHPLACE",
-  "DEATHDATE",
-  "DEATHPLACE",
-  "ANNIVERSARY",
-  "EXPERTISE",
-  "HOBBY",
-  "INTEREST",
-  "ORG-DIRECTORY",
-  "SOURCE",
-  "RELATED",
-  "CONTACT-URI",
-];
+/** The AddressComponent list of one ADR: the legacy 7-part split or the RFC 9554 17-part split. */
+function adrComponents(p: VProp): Obj[] {
+  const parts = partsOf(p);
+  const components: Obj[] = [];
+  if (parts.length >= 17) {
+    const ext = phpTrim(parts[12] ?? "") !== "" || phpTrim(parts[13] ?? "") !== "";
+    ADR_9554.forEach((k, idx) => {
+      if (ext && idx === 2) return;
+      const v = phpTrim(parts[idx] ?? "");
+      if (v !== "") components.push({ "@type": "AddressComponent", kind: k, value: v });
+    });
+  } else {
+    ADR_LEGACY.forEach((k, idx) => {
+      const v = phpTrim(parts[idx] ?? "");
+      if (v !== "") components.push({ "@type": "AddressComponent", kind: k, value: v });
+    });
+  }
+  return components;
+}
 
 export function vcardToJsContact(vcard: string): JsContactCard {
   const bytes = vcard.length; // ASCII-dominant; exact UTF-8 size is checked by the caller when near the limit
@@ -413,43 +410,16 @@ export function vcardToJsContact(vcard: string): JsContactCard {
     "phones",
   );
 
-  // addresses: ADR only (GEO/TZ grouping is not ported; see report)
-  {
-    const out: Record<string, Obj> = {};
-    selectProps(props, "ADR").forEach((p, i) => {
-      const parts = partsOf(p);
-      const rfc9554 = parts.length >= 17;
-      const components: Obj[] = [];
-      if (rfc9554) {
-        const ext = phpTrim(parts[12] ?? "") !== "" || phpTrim(parts[13] ?? "") !== "";
-        ADR_9554.forEach((k, idx) => {
-          if (ext && idx === 2) return;
-          const v = phpTrim(parts[idx] ?? "");
-          if (v !== "") components.push({ "@type": "AddressComponent", kind: k, value: v });
-        });
-      } else {
-        ADR_LEGACY.forEach((k, idx) => {
-          const v = phpTrim(parts[idx] ?? "");
-          if (v !== "") components.push({ "@type": "AddressComponent", kind: k, value: v });
-        });
-      }
-      const e: Obj = { "@type": "Address", components, isOrdered: false };
-      const cc = paramString(p, "CC");
-      if (cc !== null) e.countryCode = cc;
-      const full = paramString(p, "LABEL");
-      if (full !== null) e.full = full;
-      const geo = paramString(p, "GEO");
-      if (geo !== null) e.coordinates = geo;
-      const tz = paramString(p, "TZ");
-      if (tz !== null) e.timeZone = phpTrim(tz);
-      applyShared(e, p);
-      if (full !== null && e.label === full) delete e.label;
-      applyGroupLabel(e, p);
-      out[propertyId(p, 0)] = e;
-      void i;
-    });
-    if (Object.keys(out).length) card.addresses = out;
-  }
+  const helpers: ExtraHelpers = {
+    propertyId,
+    applyShared,
+    applyGroupLabel,
+    mediaUri,
+    normalizeUtcDateTime,
+    adrComponents,
+    deferred: new Set<VProp>(),
+  };
+  convertAddresses(props, card, helpers);
 
   // organizations
   {
@@ -587,20 +557,12 @@ export function vcardToJsContact(vcard: string): JsContactCard {
     if (Object.keys(out).length) card.titles = out;
   }
 
-  mapOf(
-    "URL",
-    (p) => {
-      const e: Obj = { "@type": "Link", uri: phpTrim(valueOf(p)) };
-      applyShared(e, p);
-      return e;
-    },
-    "links",
-  );
-  // CONTACT-URI shares the `links` map on the server; not ported (listed in UNPORTED_KNOWN).
+  convertExtraFields(props, card, helpers);
+  applyLocalizations(props, card, helpers);
 
-  // vCardProps: unknown + preserve-only + not-ported known props, as jCard tuples
+  // vCardProps: unknown + preserve-only + known props that could not be converted, as jCard tuples
   {
-    const tuples: unknown[] = [];
+    const tuples: unknown[] = extraFnProperties(props).map(jCardTuple);
     for (const p of props) {
       if (p.name === "X-ABSHOWAS") continue;
       if (p.name === "X-ADDRESSBOOKSERVER-KIND" && card.kind === "group") continue;
@@ -611,7 +573,7 @@ export function vcardToJsContact(vcard: string): JsContactCard {
         continue;
       const known = KNOWN.has(p.name);
       const preserve = PRESERVE.has(p.name);
-      if (known && !preserve && !UNPORTED_KNOWN.includes(p.name)) continue;
+      if (known && !preserve && !helpers.deferred.has(p)) continue;
       tuples.push(jCardTuple(p));
     }
     if (tuples.length) card.vCardProps = tuples;

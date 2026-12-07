@@ -299,3 +299,120 @@ text files, but it stays useful for Apple archives, which should be converted on
 way. My advice is the hybrid: local-first for vCard, Markdown and later calendar files, server conversion for Apple
 archives. Two things need your attention: a hidden browser tab slows the sync down, and Calendar needs a real converter
 in the browser, which is the biggest piece of work.
+
+---
+
+## Addendum (2026-12-07): ical.js as the vCard tokenizer, and the rest of the field family
+
+Question from the lead: is `ical.js` a good tokenizer for the client-side vCard reader, and can the
+remaining server-converted fields be ported so the golden compare goes to zero?
+
+**Short answer.** Port done: the compare is at zero. ical.js is **not** a good replacement for our
+reader: used as a full parser it silently loses information we need, and used as a pure line tokenizer it
+adds 23 KB gzip for nothing our 40-line reader does not already do. **Recommendation: keep our tokenizer.**
+The ical.js code stays on the branch behind `setTokenizer` (not wired into the import path, so it is never
+downloaded) so the comparison can be rerun.
+
+### What was done
+
+1. `ical.js` 2.2.1 (MPL-2.0) added to `packages/apps` as a normal dependency. `pnpm run check:licenses`:
+   `license-check: OK`. No other package added.
+2. Three tokenizers behind the same `VProp[]` interface (`vcard-text.ts` `setTokenizer`), mapping untouched:
+   - **hand**: our reader (default, what ships).
+   - **ical-full** (`vcard-ical.ts`, `parseVCardIcal`): ICAL.parse to jCard, then adapted to `VProp`.
+   - **ical-lines** (`parseVCardIcalLines`): ical.js only for unfolding and the name/params split, with an
+     empty property design so values stay raw (uses the private `ICAL.parse._eachLine`).
+3. The whole `VCardToJsContactExtraFields` family ported in `vcard-extra-fields.ts`: BDAY/ANNIVERSARY/DEATHDATE
+   (year-less `--MMDD`, Apple omit-year, timestamps), BIRTHPLACE/DEATHPLACE, IMPP, SOCIALPROFILE, LANG, KEY,
+   CALURI/FBURL/CALADRURI, CONTACT-URI, GEO/TZ on addresses (the server's bucket logic), RELATED, SOURCE/
+   ORG-DIRECTORY, EXPERTISE/HOBBY/INTEREST, GRAMGENDER/PRONOUNS, localizations (FN/ADR/NOTE LANGUAGE) and
+   the extra-FN rule. Nothing from that family is left in `vCardProps` any more except what the server also
+   keeps there.
+4. Tokenizer-level fixes found by the compare, all in the shared layer so every tokenizer benefits: sabre's
+   value types (LANG language-tag; CONTACT-URI, SOCIALPROFILE, PRONOUNS, GRAMGENDER, LANGUAGE, CREATED
+   unknown; MEMBER, RELATED uri), sabre's `getJsonValue` for dates and timestamps, comma-splitting of plain
+   text values in the property id (sabre splits Text/FlatText on unescaped commas), `;` escaping of unknown
+   values in the id, upper-casing of bare parameters (`TEL;cell` is `TYPE=CELL`), implicit `VALUE=URI` for
+   URL and non-inline PHOTO/LOGO, and quoted-printable (value, soft line breaks, CHARSET).
+5. A golden test (`vcard-golden.test.ts`, with the synthetic fixtures in `__fixtures__/`) keeps it at zero.
+
+### Golden compare, PHP `VCardJsContactConverter` vs TS (synthetic fixtures only)
+
+| Corpus | Before (start of the task) | hand (now) | ical-full | ical-lines |
+|---|---|---|---|---|
+| 18,875 cards | 18,308 identical, 567 BDAY differences | 18,873 identical, 0 id-only; the other 2 are the size/property-limit cards, both sides reject them and only the message text differs | 18,449 identical, **424 id-only differences**, same 2 rejected cards | 18,873 identical, 0 id-only, same 2 |
+| 35-card edge file | 30 identical, 5 with differences | **35/35** | 30 identical, 3 id-only, **2 content differences** | 33 identical, 2 id-only |
+| 25 new Apple-style 3.0 cases | n/a | all identical to the server, except the 2 cards the server itself cannot read (below) | 16 identical, 6 id-only | 20 identical, 3 id-only |
+
+"id-only" means the card content is identical but the property ids (map keys) differ from the server's. Those
+ids are a hash of the property, so a card imported on the device and the same vCard converted by the server
+would get different keys.
+
+The Apple cases cover: `itemN.` groups with `X-ABLabel` and `_$!<Home>!$_` labels, quoted-printable with
+CHARSET and soft line breaks, folded lines (mid-word and at a space), escaped commas/semicolons/backslashes/
+newlines in N, ORG, ADR, NOTE, NICKNAME, CATEGORIES, embedded base64 PHOTO, bare TYPE params, lower-case
+property names, quoted parameters containing `,` `;` `:`, empty values, year-less and timestamp birthdays,
+GEO/TZ in 3.0 and 4.0, and the whole 4.0 family.
+
+**Two cards the server cannot read, the client can.** A Latin-1 quoted-printable N/ORG makes the server fail
+with "Malformed UTF-8 characters", and a quoted-printable NOTE with a soft line break fails with "Invalid
+vCard payload". The client decodes both (it honours CHARSET and soft breaks). A real Apple/Android export
+with such cards cannot be imported through the server queue today at all.
+
+### Everything ical.js rejects or silently changes (verified)
+
+| # | What | Effect |
+|---|---|---|
+| 1 | A bare type parameter (`TEL;CELL:`, Apple 3.0 style) throws `Invalid parameters` | the whole parse fails: we must rewrite to `TYPE=CELL` and retry |
+| 2 | Quoted-printable is not decoded; soft line breaks are not joined | encoded text stays encoded; a soft break makes the next physical line an "invalid line" error |
+| 3 | `VALUE` is removed from the params and folded into the value type, lower-cased | the original case (`uri` vs `URI`) and an explicit-but-default `VALUE` are lost, so property ids differ |
+| 4 | Plain text values are not split on commas | escaped and unescaped commas look the same, so every text property with a comma (NOTE, TITLE, FN...) gets a different id: this is the 424 cards in the corpus |
+| 5 | A quoted parameter value is unquoted and, with the vCard design, split on commas | `TYPE="voice,cell"` becomes two values, the server keeps one: id differs |
+| 6 | `\;` in non-structured text is left escaped | silent value difference vs sabre |
+| 7 | Dates are rewritten: `--0304` becomes `--03-04`, `19900102` becomes `1990-01-02` | harmless once the shared layer parses both, but the original text is gone |
+| 8 | A REV already in extended form (`2024-01-15T09:30:00Z`, seen in 3.0 files) is **garbled** to `2024--0-1-T5T:09::3` | silent data corruption (full mode only) |
+| 9 | A `\n` inside a quoted parameter value (ADR `LABEL`) becomes a real newline | silent value difference vs sabre |
+| 10 | RFC 6868 caret escapes (`^n`, `^'`, `^^`) in parameter values are decoded | silent value change in params (read from the source, not triggered by our fixtures) |
+| 11 | The implicit `VALUE=URI` sabre records for URL and a non-inline PHOTO is not added | we add it ourselves |
+| 12 | One bad line throws for the whole card; no per-line tolerance | our reader skips the line and keeps the card |
+| 13 | Unknown `X-` values stay raw (same as sabre) | fine |
+
+Items 3, 4, 5, 6, 8, 9 are in `ical-full`; `ical-lines` (raw values, our typing) removes 4, 6, 7, 8, 9 but
+keeps 1, 3, 5, 11, 12 and relies on a private ical.js helper.
+
+### Speed and memory (18,875 cards, 6.3 MB, Node, whole pipeline: split, parse, convert, JSON, 3 runs each)
+
+| Tokenizer | Time | Peak RSS |
+|---|---|---|
+| hand | 0.49 to 0.51 s | 256 MB |
+| ical-full | 0.51 to 0.57 s | 257 to 260 MB |
+| ical-lines | 0.51 to 0.54 s | 258 MB |
+
+No meaningful difference: the tokenizer is not the bottleneck (the conversion and the id hashing are). Speed
+is not an argument for or against ical.js.
+
+### Bundle size
+
+Measured with esbuild (minified, code-split), not the production Vite build:
+
+| Chunk | Raw | gzip |
+|---|---|---|
+| ical.js (own lazy chunk) | 78 KB | 23 KB |
+| worker entry incl. our reader, mapping and the new extra fields | 19 KB | 8 KB |
+
+ical.js is **3 times** the size of the whole parser it would feed. It can be code-split into the import worker
+only (`await import("ical.js")` inside the worker; the main-thread fallback pays the same chunk), so the app
+shell is not affected. A real Vite production build would confirm the exact numbers.
+
+### Verdict
+
+Keep our tokenizer. ical.js has 5 to 6 behaviours that corrupt or change data we need to keep identical to
+the server, one of them silent corruption of a REV timestamp, it cannot read the most common Apple 3.0 file
+shape without help, and it costs 23 KB gzip. Its real contribution, unfolding and splitting a line into
+name, params and value, is what our reader already does and the golden compare now proves it identical to the
+server on 18,875 + 35 + 25 cards.
+
+Follow-ups that fall out of this, for the product/server side: the server rejects Latin-1 and soft-wrapped
+quoted-printable vCards (the client reads them), and the property id depends on the exact comma/quote/VALUE-case
+of the source text, which is fragile for any second implementation; stable ids would be easier if the id were
+derived from the converted value instead of the raw vCard property.

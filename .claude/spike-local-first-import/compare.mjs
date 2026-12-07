@@ -26,7 +26,7 @@ for (let i = 0; i < stats.cards; i++) {
     const x = JSON.stringify((na[k] ?? []).sort()), y = JSON.stringify((nb[k] ?? []).sort());
     if (x !== y) { sameNorm = false; const f = k.replace(/\[\d+\]/g, "[]"); byField.set(f, (byField.get(f) ?? 0) + 1); if (!examples.has(f)) examples.set(f, { card: i, uid: a[i]?.uid ?? a[i]?.__error, php: na[k]?.slice(0, 2), ts: nb[k]?.slice(0, 2) }); }
   }
-  if (sameNorm) stats.identicalModuloIds++;
+  if (sameNorm) { stats.identicalModuloIds++; if ((stats.idOnly ??= []).length < 6) stats.idOnly.push(a[i]?.uid); stats.idOnlyCount = (stats.idOnlyCount ?? 0) + 1; }
 }
 console.log(JSON.stringify(stats));
 for (const [f, n] of [...byField].sort((x, y) => y[1] - x[1])) console.log(String(n).padStart(6), f, JSON.stringify(examples.get(f)));

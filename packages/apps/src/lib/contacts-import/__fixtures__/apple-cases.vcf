@@ -1,0 +1,220 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:a-itemlabel
+FN:a-itemlabel
+N:Doe;Jan;;;
+item1.EMAIL;type=INTERNET;type=HOME;type=pref:jan@example.test
+item1.X-ABLabel:_$!<Other>!$_
+item2.TEL;type=VOICE:+31 6 1234 5678
+item2.X-ABLabel:Custom label
+item3.ADR;type=WORK:;;1 Main St;Town;;1234;NL
+item3.X-ABLabel:Office
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-xlabel-redundant
+FN:a-xlabel-redundant
+item1.EMAIL;type=INTERNET;type=HOME:h@example.test
+item1.X-ABLabel:_$!<Home>!$_
+item2.TEL;type=CELL:+31 6 0000 0000
+item2.X-ABLabel:_$!<Mobile>!$_
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-qp-utf8
+FN:a-qp-utf8
+NOTE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:caf=C3=A9=0Aline 2
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-qp-latin1
+FN:a-qp-latin1
+N;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:Andr=E9;Jos=E9;;;
+ORG;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:Caf=E9 Inc
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-qp-softwrap
+FN:a-qp-softwrap
+NOTE;ENCODING=QUOTED-PRINTABLE:first line of a long note =
+second physical line=
+ third
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-fold
+FN:a-fold
+NOTE:This is a very long note that is folded by the exporter in the middle of a wor
+ d and also at a space
+  here and carries on to the end.
+TITLE:Chief
+ Officer
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-escapes
+FN:a-escapes
+N:Doe\;Jr;Jan\, X;;;
+NOTE:line1\nline2\, comma \; semi \\ backslash
+ORG:Acme\;Inc;Dept\, A
+ADR;type=HOME:;;1 Main\, St;Town\;ship;;1234;NL
+NICKNAME:a\,b,c
+CATEGORIES:one\,two,three
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-photo
+FN:a-photo
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgF
+ BQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/
+ 2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU
+PHOTO;VALUE=uri:https://example.test/p.jpg
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-bare-params
+FN:a-bare-params
+TEL;CELL;VOICE:+31 6 1111 1111
+TEL;HOME;FAX:+31 20 000 0000
+EMAIL;INTERNET;WORK:w@example.test
+ADR;HOME:;;2 Side St;Town;;5678;NL
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-xvals
+FN:a-xvals
+X-COMMA:a,b
+X-ESCCOMMA:a\,b
+X-SEMI:a;b
+X-ESCSEMI:a\;b
+X-NL:a\nb
+X-ABRELATEDNAMES;type=pref:Sam Doe
+X-SOCIALPROFILE;type=twitter;x-user=foo:http://twitter.com/foo
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-dates
+FN:a-dates
+BDAY:1990-01-02
+item3.X-ABDATE;type=pref:2000-05-06
+item3.X-ABLabel:Anniversary
+REV:2024-01-15T09:30:00Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-bday-omit
+FN:a-bday-omit
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-04
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-bday-noyear
+FN:a-bday-noyear
+BDAY:--0304
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-bday-compact
+FN:a-bday-compact
+BDAY:19900102
+REV:20240115T093000Z
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-bday-ts
+FN:a-bday-ts
+BDAY;VALUE=timestamp:19900102T101010Z
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-url-impp
+FN:a-url-impp
+URL;type=pref:http://x.test/a\,b
+item4.URL:http://y.test
+item4.X-ABLabel:Blog
+IMPP;X-SERVICE-TYPE=Skype;type=HOME;type=pref:skype:foo
+item5.IMPP;X-SERVICE-TYPE=Jabber:xmpp:me@example.test
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-quoted-params
+FN:a-quoted-params
+TEL;TYPE="cell,voice":+31 6 2222 2222
+ADR;LABEL="a,b;c:d";TYPE=HOME:;;3 St;T;;1;NL
+EMAIL;X-CUSTOM="x:y":q@example.test
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-empty
+FN:a-empty
+NOTE:
+X-EMPTY:
+TEL:+31 6 3333 3333
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-lowercase
+FN:a-lowercase
+tel;type=cell:+31 6 4444 4444
+email;type=internet:l@example.test
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-geo-tz
+FN:a-geo-tz
+ADR:;;4 St;T;;1;NL
+GEO:37.386013;-122.082932
+TZ:-05:00
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-geo-tz-4
+FN:a-geo-tz-4
+ADR:;;4 St;T;;1;NL
+GEO:geo:37.386,-122.082
+TZ:Europe/Paris
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-tz-offset
+FN:a-tz-offset
+TZ:+0100
+GEO:52.1;4.3
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-related-4
+FN:a-related-4
+RELATED;TYPE=friend,colleague:urn:uuid:11111111-2222-4333-8444-555555555555
+SOURCE:https://example.test/src
+ORG-DIRECTORY;INDEX=2:https://example.test/dir
+EXPERTISE;LEVEL=expert;INDEX=1:Rust
+HOBBY:Chess
+INTEREST;INDEX=3:Jazz
+CALURI:https://example.test/cal
+FBURL:https://example.test/fb
+CALADRURI:mailto:cal@example.test
+LANG;PREF=1:nl
+CONTACT-URI:mailto:c@example.test
+KEY;MEDIATYPE=application/pgp-keys:https://example.test/key.asc
+BIRTHPLACE:Utrecht
+DEATHPLACE:geo:1,2
+DEATHDATE:20990101
+GRAMGENDER:Neuter
+PRONOUNS:they/them
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+UID:a-group-bare
+FN:a-group-bare
+item1.TEL;CELL:+31 6 5555 5555
+item1.X-ABLabel:Work mobile
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:a-lang-4
+FN:a-lang-4
+FN;LANGUAGE=en:English
+NOTE;LANGUAGE=de:Notiz\, mit Komma
+ADR;LANGUAGE=de;LABEL="Strasse 1":;;Strasse 1;Berlin;;1;DE
+END:VCARD
