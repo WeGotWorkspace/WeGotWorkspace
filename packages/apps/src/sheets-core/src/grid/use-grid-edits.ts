@@ -13,7 +13,7 @@ import {
   type CellWrite,
 } from "./grid-ops";
 import { planPaste } from "./paste";
-import { inRange, isWholeCols, isWholeRows, lastRange, type Range } from "./selection";
+import { inRange, isWholeCols, isWholeRows, lastRange, type Cell, type Range } from "./selection";
 import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
@@ -21,7 +21,7 @@ import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
-  const { act, blockedWrite, book, doc, say, selRef, setSel, sheet, sheetId } = g;
+  const { act, blockedWrite, book, columns, doc, say, selRef, setSel, sheet, sheetId } = g;
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -146,7 +146,43 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
     },
     [doc, say, selRef],
   );
-  return { applyFill, clearRanges, fillCopy, fillDownToNeighbour };
+  /**
+   * Space or a click on a checkbox (#2658): flips the cell to the opposite of `at`'s state.
+   * Inside a larger selection every yes/no cell follows, so a column is ticked in one go.
+   * Formula cells compute their value and stay as they are.
+   */
+  const toggleChecks = useCallback(
+    (at: Cell) => {
+      if (blockedWrite()) return;
+      const snap = readSnap(book, sheetId);
+      const sel = selRef.current;
+      const inside = sel.ranges.some(
+        (g) => at.r >= g.r1 && at.r <= g.r2 && at.c >= g.c1 && at.c <= g.c2,
+      );
+      const ranges = inside ? sel.ranges : [{ r1: at.r, c1: at.c, r2: at.r, c2: at.c }];
+      const next = snap.raw(at.r, at.c) === "true" ? "false" : "true";
+      const writes: CellWrite[] = [];
+      for (const g of ranges)
+        for (let r = g.r1; r <= g.r2; r += 1)
+          for (let c = g.c1; c <= g.c2; c += 1) {
+            if (columns[c]?.type !== "boolean") continue;
+            const raw = snap.raw(r, c);
+            if (raw.startsWith("=") || raw === next) continue;
+            writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: next });
+          }
+      if (!writes.length) return;
+      writeCells(sheet, writes);
+      say(
+        writes.length > 1
+          ? `${writes.length} cells ${next === "true" ? "checked" : "unchecked"}`
+          : next === "true"
+            ? "Checked"
+            : "Unchecked",
+      );
+    },
+    [blockedWrite, book, columns, say, selRef, sheet, sheetId],
+  );
+  return { applyFill, clearRanges, fillCopy, fillDownToNeighbour, toggleChecks };
 }
 
 type GridEditsPart1 = ReturnType<typeof useGridEditsPart1>;
@@ -255,6 +291,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           rowIds: snap.rowIds,
           rowIndex: snap.rowIndex,
           docId: doc.guid,
+          isCheckCol: (c: number) => columns[c]?.type === "boolean",
           toId: snap.toId,
           refAt: (r: number, c: number, absRow: boolean, absCol: boolean) => {
             const ref = snap.colRefs[c];
@@ -398,6 +435,7 @@ export function useGridEditsTail(g: GridCore & GridEditing & GridEditsPart1 & Gr
     copyFromMenu,
     fillCopy: g.fillCopy,
     fillDownToNeighbour: g.fillDownToNeighbour,
+    toggleChecks: g.toggleChecks,
     onCopyOrCut: g.onCopyOrCut,
     onPaste: g.onPaste,
     pasteFromMenu,

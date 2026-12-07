@@ -3,6 +3,8 @@ import { shiftFormula, type ShiftCtx } from "./shift";
 
 export type PasteCtx = ShiftCtx & {
   docId: string;
+  /** A yes/no column: pasted yes / no / 1 / 0 become true / false there. */
+  isCheckCol?: (c: number) => boolean;
   /** File form → id form for formulas typed as text (`=SUM(A1:A3)`). */
   toId: (fileForm: string) => string;
   /** Id-form ref for a position, null when off the sheet. */
@@ -47,6 +49,14 @@ export function looseNumber(text: string, commaDecimal: boolean): string {
   }
   const n = Number(normal);
   return Number.isFinite(n) && /^[-+]?\d+(\.\d+)?$/.test(normal) ? String(n) : text;
+}
+
+/** Text a yes/no cell understands (#2658): true / yes / 1 / ja and the opposite, any case. */
+export function looseBoolean(text: string): string {
+  const t = text.trim().toLowerCase();
+  if (t === "true" || t === "yes" || t === "1" || t === "ja") return "true";
+  if (t === "false" || t === "no" || t === "0" || t === "nee") return "false";
+  return text;
 }
 
 export function planPaste(
@@ -111,7 +121,8 @@ export function planPaste(
     for (let j = 0; j < size.cols; j += 1) {
       const si = i % h;
       const sj = j % w;
-      const v = block[si]?.[sj] ?? "";
+      let v = block[si]?.[sj] ?? "";
+      if (ctx.isCheckCol?.(at.c + j) && !v.startsWith("=")) v = looseBoolean(v);
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
         row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));

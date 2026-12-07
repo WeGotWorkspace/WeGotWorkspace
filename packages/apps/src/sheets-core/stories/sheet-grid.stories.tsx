@@ -14,6 +14,7 @@ import {
   focusHolder,
   MOD,
   nameBox,
+  pressOn,
 } from "./sheet-play";
 import { bigSeed, EMPTY_SEED, MULTI_SEED, UX_SEED, wideSeed } from "./sheet-seeds";
 import {
@@ -255,6 +256,42 @@ export const AllowedValuesDropdown: Story = {
   },
 };
 
+const CHECK_SEED = `---
+ycsv_version: 1
+name: Taken
+columns:
+  - ref: taak
+    type: string
+  - ref: klaar
+    type: boolean
+---
+taak,klaar
+Melk,true
+Brood,false
+Kaas,
+`;
+
+/** A yes/no column draws checkboxes: a click or Space ticks, the stored value is true / false. */
+export const CheckboxColumn: Story = {
+  args: { seed: CHECK_SEED },
+  play: async ({ canvasElement }) => {
+    const box = (r: number) => cellAt(canvasElement, r, 1)!;
+    await expect(box(0)).toHaveAttribute("aria-checked", "true");
+    await expect(box(1)).toHaveAttribute("aria-checked", "false");
+    pressOn(box(1).querySelector(".sx-check")!);
+    await waitFor(() => expect(box(1)).toHaveAttribute("aria-checked", "true"));
+    // A finger tap ticks it too, once.
+    pressOn(box(2).querySelector(".sx-check")!, { pointerType: "touch" });
+    await waitFor(() => expect(box(2)).toHaveAttribute("aria-checked", "true"));
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(box(2)).toHaveAttribute("aria-checked", "false"));
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(box(2)).toHaveAttribute("aria-checked", "true"));
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(box(2)).toHaveAttribute("aria-checked", "false"));
+  },
+};
+
 /** Sort from the cell menu: the rows move in the file; ⌘/Ctrl+Z puts them back. */
 export const SortRows: Story = {
   args: { seed: LIST_SEED },
@@ -386,5 +423,18 @@ export const ContextMenuInsertRow: Story = {
     const item = await body.findByRole("menuitem", { name: /Insert 1 row above|Insert row above/ });
     await userEvent.click(item);
     await waitFor(() => expect(fileCells(window.__sheetDoc!).length).toBe(rowsBefore + 1));
+  },
+};
+
+/** View-only: the checkboxes show their state, a click or Space changes nothing. */
+export const CheckboxReadOnly: Story = {
+  args: { seed: CHECK_SEED, readOnly: true },
+  play: async ({ canvasElement }) => {
+    const box = (r: number) => cellAt(canvasElement, r, 1)!;
+    pressOn(box(1).querySelector(".sx-check")!);
+    await clickCell(canvasElement, 1, 1);
+    await userEvent.keyboard(" ");
+    await expect(box(0)).toHaveAttribute("aria-checked", "true");
+    await expect(box(1)).toHaveAttribute("aria-checked", "false");
   },
 };

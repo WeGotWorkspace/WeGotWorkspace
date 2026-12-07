@@ -1222,3 +1222,35 @@ input.sx-namebox:focus {
 .sx-add-row[hidden] {
   display: none;
 }
+
+/* Yes / no columns: a checkbox centred in the cell (#2658). The ::before widens the touch target. */
+.sx-cell.has-check {
+  cursor: default;
+}
+.sx-check {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid color-mix(in oklch, var(--workspace-foreground) 45%, transparent);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sx-bg);
+  cursor: pointer;
+}
+.sx-check::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.sx-check.is-checked {
+  background: var(--sx-brand);
+  border-color: var(--sx-brand);
+}
+.sx-cell.is-host:focus-visible .sx-check {
+  outline: none;
+}

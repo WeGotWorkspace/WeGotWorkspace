@@ -24,6 +24,7 @@ import {
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
+import { checkKey } from "./checkbox-pointer";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
 import type { GridMenu } from "./use-grid-menu";
@@ -273,7 +274,15 @@ export function useGridKeyboardPart3(
     setEdit,
     startEdit,
     suggestions,
+    toggleChecks,
   } = g;
+  /** Space ticks the active yes/no cell (and the selection it is part of). */
+  const spaceChecks = (e: KeyboardEvent<HTMLElement>) => {
+    const at = selRef.current.active;
+    return (
+      !editRef.current && checkKey(e, columns[at.c]?.type === "boolean", () => toggleChecks(at))
+    );
+  };
   const editKey = (e: KeyboardEvent<HTMLInputElement>, cur: EditState) => {
     if (
       e.key === "ArrowDown" &&
@@ -358,7 +367,7 @@ export function useGridKeyboardPart3(
     if (e.nativeEvent.isComposing) return;
     const cur = editRef.current;
     if (cur) editKey(e, cur);
-    else if (source === "cell") navKey(e);
+    else if (source === "cell" && !spaceChecks(e)) navKey(e);
     else if (e.key === "Escape" || e.key === "F6") {
       e.preventDefault();
       focusGrid();
@@ -370,6 +379,7 @@ export function useGridKeyboardPart3(
   /** Cell focus model: keys on the focused gridcell go through the same navigation map. */
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
+    if (spaceChecks(e)) return;
     navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
   /**
