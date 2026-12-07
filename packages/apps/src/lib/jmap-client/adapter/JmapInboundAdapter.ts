@@ -1,9 +1,8 @@
 import { JmapMethodError } from "../core/errors.js";
 import type { JmapClient } from "../core/JmapClient.js";
 import type { JmapId } from "../core/types.js";
-import type { InboundSyncShare } from "./inbound-sync-share.js";
+import { SHARED_ROUND_WAIT_MS, type InboundSyncShare } from "./inbound-sync-share.js";
 import { syncIfStale } from "./sync-if-stale.js";
-import { SHARED_ROUND_WAIT_MS } from "./inbound-sync-share";
 
 export { SHARED_ROUND_WAIT_MS };
 
