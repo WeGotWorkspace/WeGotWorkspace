@@ -1,3 +1,4 @@
+import { framesWallClockMs } from "@/lib/rtc/frames/frames-capture";
 import type { FramesOutFrame } from "@/lib/rtc/frames/frames-link-out";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import {
@@ -447,7 +448,7 @@ export class FramesEncoder {
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
-    const capture = entry?.capture ?? performance.timeOrigin + performance.now();
+    const capture = entry?.capture ?? framesWallClockMs();
     const pieces = encodeFramePieces(
       {
         key,
