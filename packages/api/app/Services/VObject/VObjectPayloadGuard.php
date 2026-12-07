@@ -32,6 +32,18 @@ final class VObjectPayloadGuard
 
     public const MAX_VCARD_PROPERTIES = 512;
 
+    /**
+     * Byte cap for a group card. A real Apple export keeps every contact as a
+     * member line of one group card (17,478 members, 1.29 MB), so a group may
+     * be larger than a person; 4 MiB holds about 60,000 member lines. The
+     * member lines do not count toward {@see MAX_VCARD_PROPERTIES}. Every other
+     * card keeps the two caps above. This is the only place the group limits live.
+     */
+    public const MAX_GROUP_VCARD_BYTES = 4_194_304;
+
+    /** Member lines of a group card, left out of the property count. */
+    private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
+
     /** Stable error code for component/property complexity caps (HTTP 400). */
     public const ERROR_PAYLOAD_TOO_COMPLEX = 'payload_too_complex';
 
@@ -97,18 +109,30 @@ final class VObjectPayloadGuard
         return $document;
     }
 
+    /** A group card: Apple's `X-ADDRESSBOOKSERVER-KIND:group` or RFC 6350 `KIND:group`. */
+    public static function isGroupVCard(string $vcard): bool
+    {
+        return preg_match('/^(?:X-ADDRESSBOOKSERVER-)?KIND(?:;[^:\r\n]*)?:[ \t]*group[ \t]*\r?$/mi', $vcard) === 1;
+    }
+
+    public static function maxVCardBytes(string $vcard): int
+    {
+        return self::isGroupVCard($vcard) ? self::MAX_GROUP_VCARD_BYTES : self::MAX_VCARD_BYTES;
+    }
+
     public function assertVCardSize(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): void
     {
         $bytes = strlen($vcard);
-        if ($bytes <= self::MAX_VCARD_BYTES) {
+        $limit = self::maxVCardBytes($vcard);
+        if ($bytes <= $limit) {
             return;
         }
 
-        $this->logRejectedPayload($domain, 'vcard', $bytes, self::MAX_VCARD_BYTES, $logLevel);
+        $this->logRejectedPayload($domain, 'vcard', $bytes, $limit, $logLevel);
 
         throw new ApiHttpException(
             413,
-            'vCard payload exceeds the maximum allowed size of '.self::MAX_VCARD_BYTES.' bytes.',
+            'vCard payload exceeds the maximum allowed size of '.$limit.' bytes.',
             self::ERROR_PAYLOAD_TOO_LARGE,
         );
     }
@@ -150,7 +174,17 @@ final class VObjectPayloadGuard
 
     private function assertVCardPropertyCount(VCard $document, string $domain, string $logLevel): void
     {
-        $count = iterator_count($document->children());
+        $count = 0;
+        $isGroup = false;
+        foreach (['X-ADDRESSBOOKSERVER-KIND', 'KIND'] as $kind) {
+            $isGroup = $isGroup || strtolower(trim((string) ($document->{$kind} ?? ''))) === 'group';
+        }
+        foreach ($document->children() as $property) {
+            if ($isGroup && in_array(strtoupper((string) $property->name), self::GROUP_MEMBER_PROPERTIES, true)) {
+                continue;
+            }
+            $count++;
+        }
         if ($count <= self::MAX_VCARD_PROPERTIES) {
             return;
         }
