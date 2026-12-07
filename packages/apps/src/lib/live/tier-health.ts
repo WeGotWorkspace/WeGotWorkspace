@@ -75,7 +75,9 @@ export function readTierHealth(input: TierHealthInput): TierHealth {
         healthy: pushConnected,
         state: pushConnected
           ? "answering"
-          : "down: it failed twice in a row, was rate limited or the browser is offline",
+          : input.leading
+            ? "down: it failed twice in a row, was rate limited or the browser is offline"
+            : "not answering from this tab (it holds no stream, or none answered yet)",
         counters: counters(now, {
           "state changes": "streamDelivery",
           "turned healthy": "streamUp",

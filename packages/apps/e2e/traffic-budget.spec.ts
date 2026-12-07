@@ -510,7 +510,7 @@ test("push request with every type: duration", async () => {
  * Bounds are loose on purpose (a busy machine must not fail the run, bug
  * #2604): the run fails when the *median* is over its bound, or any sample is
  * over three times the bound. The numbers are always printed and written to
- * `test-results/traffic/latency-tiers.json`. Eight samples per arm (four for
+ * `test-results/traffic/latency-<tier>-<state>-<writer>-<doorbell>.json`, one file per arm. Eight samples per arm (four for
  * idle and hidden, which wait long), each at a random phase against the
  * doorbell's retry. `WGW_LATENCY_SAMPLES` overrides the eight;
  * `WGW_LATENCY_ENFORCE=0` reports without failing.
@@ -675,6 +675,13 @@ for (const arm of LATENCY_ARMS) {
         expect(await spyCount(observer, "checkNow"), "check-now messages received").toBeGreaterThan(
           0,
         );
+      }
+      // Tier 2 only counts when the doorbell really kept failing during the samples.
+      if (arm.doorbell === "blocked") {
+        expect(
+          doorbellStarts.length - sampleFrom,
+          "doorbell attempts (all aborted) during the samples",
+        ).toBeGreaterThan(0);
       }
       // Proof of the tab state: the doorbell's own pace in this window (6 s idle, 30 s hidden).
       const starts = doorbellStarts.slice(sampleFrom);

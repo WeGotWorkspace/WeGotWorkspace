@@ -294,7 +294,7 @@ Run them against your own stack as in "Measuring the browser budget" (the idle a
 pnpm exec playwright test --config playwright.traffic.config.mjs -g "change to visible"
 ```
 
-`WGW_LATENCY_SAMPLES` replaces the eight samples; `WGW_LATENCY_ENFORCE=0` prints and reports without failing. Each arm prints a `[latency]` line and writes `test-results/traffic/latency-<tier>-<tab state>-<writer>-<doorbell>.json` with every sample. The nightly live job runs the scenarios once a night (shard 1 of the live suite), so a tier that got slower shows up as a red nightly, not as user reports.
+`WGW_LATENCY_SAMPLES` replaces the eight samples; `WGW_LATENCY_ENFORCE=0` prints and reports without failing. Each arm prints a `[latency]` line and writes `test-results/traffic/latency-<tier>-<tab state>-<writer>-<doorbell>.json` with every sample. The nightly live workflow runs the scenarios once a night as their own job ("Change-to-visible latency", with its own PHP, Vite and SQLite and the 50-minute global timeout of the traffic config inside the job's 60 minutes), so a tier that got slower shows up as a red nightly, not as user reports.
 
 ### Tier health in Copy diagnostics
 

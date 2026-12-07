@@ -165,7 +165,7 @@ function createHub(): JmapPushHub {
 
 /** The tier health of this tab for Copy diagnostics (#2590). Opens no stream and creates no hub. */
 export function readCurrentTierHealth(now: number = Date.now()): TierHealth | null {
-  if (hub === undefined && !(typeof window !== "undefined" && wgwLiveApiEnabled())) return null;
+  if (typeof window === "undefined" || !wgwLiveApiEnabled()) return null;
   return readTierHealth({
     now,
     meshLinked: meshLinked(),
