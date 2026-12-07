@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TEAM_AVAILABILITY_TICK_MS,
   useTeamAvailability,
@@ -403,5 +403,49 @@ describe("useTeamAvailability push doorbell (#2520)", () => {
     renderAvailability({ source, pushHub: hub, tickMs: 100 });
     await waitFor(() => expect(source.getTeamMembers.mock.calls.length).toBeGreaterThanOrEqual(3));
     expect(hub.subscribedTypes()).toEqual([]);
+  });
+
+  describe("hidden tab", () => {
+    const setVisibility = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: hidden ? "hidden" : "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => setVisibility(false));
+
+    it("sends nothing while push is healthy and the type is served, then pulls once on show", async () => {
+      shown(["alice"]);
+      setVisibility(true);
+      const hub = fakePushHub(true);
+      const { source } = servingSource([member("alice")]);
+      renderAvailability({
+        source: { ...source, pushKnown: () => true },
+        pushHub: hub,
+        tickMs: 60,
+      });
+      await settle(400);
+      expect(source.getTeamMembers).not.toHaveBeenCalled();
+
+      setVisibility(false);
+      await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalledTimes(1));
+      await settle(200);
+      expect(source.getTeamMembers).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the timer on an old server, also while hidden", async () => {
+      shown(["alice"]);
+      setVisibility(true);
+      const hub = fakePushHub(true);
+      const { source } = servingSource([member("alice")], false);
+      renderAvailability({
+        source: { ...source, pushKnown: () => true },
+        pushHub: hub,
+        tickMs: 60,
+      });
+      await waitFor(() => expect(source.getTeamMembers).toHaveBeenCalled(), { timeout: 2000 });
+    });
   });
 });

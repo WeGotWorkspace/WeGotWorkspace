@@ -2,6 +2,8 @@ import { expect, test } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, sleep, TEAMMATE } from "./helpers/live-matrix";
 
+/** The gap between pulls after a ring (`TEAM_AVAILABILITY_TICK_MS`). */
+const TEAM_AVAILABILITY_TICK_MS = 60_000;
 /** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
 const TEAM = { slug: "e2e-availability-bell-team", displayName: "E2E availability bell" };
@@ -84,7 +86,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test("a colleague's new appointment shows up in an untouched Calendar tab on push", async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const title = `e2e-bell-${Date.now()}`;
   await api(OWNER, "POST", "/admin/groups", TEAM);
   for (const user of [OWNER, TEAMMATE]) {
@@ -113,20 +115,27 @@ test("a colleague's new appointment shows up in an untouched Calendar tab on pus
     const busyBlocks = page.locator('event-card[data-overlay="availability"]');
     await page.getByRole("checkbox", { name: `Show ${name}'s availability` }).click();
     await expect(busyBlocks).toHaveCount(0);
-    const afterTick = pulls.length;
-    expect(afterTick, "one TeamMember/get on load").toBeGreaterThanOrEqual(1);
+    expect(pulls.length, "one TeamMember/get on load").toBeGreaterThanOrEqual(1);
+    // Ticking subscribes the type for the first time; the first ring that follows is the
+    // subscription's, not a write's. Let it land before the scenario starts.
+    const beforeSubscriptionRing = pulls.length;
+    await expect
+      .poll(() => pulls.length, { timeout: 20_000 })
+      .toBeGreaterThan(beforeSubscriptionRing);
 
-    // Nobody touches the tab. The colleague writes; the block appears without any input.
+    // Nobody touches the tab for longer than the gap: push is healthy, so no timer pulls.
+    const settled = pulls.length;
+    await sleep(TEAM_AVAILABILITY_TICK_MS + 10_000);
+    expect(pulls.length, "no timer while push is healthy").toBe(settled);
+    await expect(busyBlocks).toHaveCount(0);
+
+    // The colleague writes; the block appears without any input, on exactly one more pull.
     const sentAt = Date.now();
     eventId = await createTeammateEvent(title);
     await expect(busyBlocks.first()).toBeVisible({ timeout: 25_000 });
     const seenAfter = Date.now() - sentAt;
     expect(seenAfter, "well inside the 60 s timer it replaces").toBeLessThan(25_000);
-    expect(pulls.length, "one pull for the ring").toBe(afterTick + 1);
-
-    // Push healthy and nothing written: no timer pulls in the next 70 seconds.
-    await sleep(70_000);
-    expect(pulls.length, "no timer while push is healthy").toBe(afterTick + 1);
+    expect(pulls.length, "one pull for the ring").toBe(settled + 1);
     console.log(`availability bell: block after ${seenAfter} ms, pulls ${pulls.length}`);
   } finally {
     if (eventId) await destroyTeammateEvent(eventId);

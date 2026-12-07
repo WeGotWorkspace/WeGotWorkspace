@@ -37,46 +37,58 @@ export function useTeamAvailabilityRefresh({
   ticked: boolean;
   pull: () => Promise<boolean>;
   /** Asked after each pull whether the server rings the type (known once the session is). */
-  source?: { pushServed?: () => boolean } | null;
+  source?: { pushServed?: () => boolean; pushKnown?: () => boolean } | null;
   tickMs?: number;
   pushHub?: JmapPushHubLike | null;
 }): void {
-  const [pushServed, setPushServed] = useState(false);
+  // What the session says about the type: "unknown" until a connected session was read. A tab that
+  // loads hidden stays unknown (its open pull waits), and keeps the real hub, so a healthy push
+  // keeps its timer off; only a connected session without the flag ("old") drops the hub.
+  const [learned, setLearned] = useState<"unknown" | "served" | "old">("unknown");
+  const pushServed = learned === "served";
+  const latest = useRef({ pull, source });
+  latest.current = { pull, source };
+  const learn = useCallback(() => {
+    const current = latest.current.source;
+    if (!current) return setLearned("old");
+    if (current.pushKnown && !current.pushKnown()) return;
+    setLearned(current.pushServed?.() ? "served" : "old");
+  }, []);
+  useEffect(learn, [learn, source]);
+  // Every pull goes through the coalescer, one at a time: a ring during an open or timer pull
+  // waits for it, so an older read never lands over a newer one.
+  const runPull = useCallback(async () => {
+    const ok = await latest.current.pull();
+    learn();
+    return ok;
+  }, [learn]);
   const coalescer = useCoalescedDoorbell({
     types: TEAM_AVAILABILITY_PUSH_TYPES,
     enabled: live && pushServed && ticked,
-    pull,
+    pull: runPull,
     minGapMs: tickMs,
     idleGapMs: TEAM_AVAILABILITY_IDLE_GAP_MS,
     hub: pushHub,
   });
-  const latest = useRef({ pull, source });
-  latest.current = { pull, source };
-  // The mount pull is a one-off per open, so it does not hold back the first ring; every
-  // other pull counts towards the gap, so rings never add to a timer pull that just ran.
-  const pullNow = useCallback(
-    async (countsTowardsGap = true) => {
-      if (countsTowardsGap) coalescer.noteExternalPull();
-      const ok = await latest.current.pull();
-      setPushServed(latest.current.source?.pushServed?.() ?? false);
-      return ok;
-    },
-    [coalescer],
-  );
 
-  // A new `pull` (another source or viewer) reads again, as the old tick effect did.
+  // The open pull is a one-off per open, so it does not hold back the first ring; a hidden tab
+  // waits and pulls when it becomes visible; a failed one is retried after the gap. A new `pull`
+  // (another source or viewer) reads again, as the old tick effect did.
   useEffect(() => {
-    if (live) void pullNow(false);
-  }, [live, pull, pullNow]);
+    if (live) void coalescer.pullNow({ countsTowardsGap: false });
+  }, [live, pull, coalescer]);
+
+  // Every other pull counts towards the gap, so rings never add to a timer pull that just ran.
+  const pullNow = useCallback(() => coalescer.pullNow({ whenHidden: true }), [coalescer]);
 
   const pollTick = useCallback(() => void pullNow(), [pullNow]);
   usePushBackupPoll(
     useIntervalPollTarget(live ? pollTick : null),
     tickMs,
-    pushServed ? pushHub : null,
+    learned === "old" ? null : pushHub,
   );
   // Push just broke: a visible tab pulls at once, then the timer takes over.
-  const pushHealthy = useJmapPushConnected(pushServed ? pushHub : null);
+  const pushHealthy = useJmapPushConnected(learned === "old" ? null : pushHub);
   const wasHealthy = useRef(pushHealthy);
   useEffect(() => {
     const was = wasHealthy.current;

@@ -63,6 +63,8 @@ export type TeamAvailabilitySource = {
    * Missing or false: an older server, so the backup timer keeps running even while push is healthy.
    */
   pushServed?: () => boolean;
+  /** True once a connected session was read, so `pushServed` is an answer. Missing: always. */
+  pushKnown?: () => boolean;
 };
 
 export function teamAvailabilitySourceFromJmap(client: JmapClient): TeamAvailabilitySource {
@@ -78,6 +80,7 @@ export function teamAvailabilitySourceFromJmap(client: JmapClient): TeamAvailabi
       return availability.getAvailability(args);
     },
     pushServed: () => availability.servesPushType(),
+    pushKnown: () => client.isConnected,
   };
 }
 

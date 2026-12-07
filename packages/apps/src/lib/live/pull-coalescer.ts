@@ -28,6 +28,13 @@ export type PullCoalescer = {
   ring: () => void;
   /** A pull made elsewhere (mount, backup poll): counts towards the gap and clears the dirty mark. */
   noteExternalPull: () => void;
+  /**
+   * A pull on request (open, backup poll), single-flight with ring pulls: while one is in flight it
+   * only marks dirty. `countsTowardsGap: false` (the open pull) leaves the gap alone, so a ring
+   * during it pulls as soon as it ends; a hidden tab waits unless `whenHidden`. Resolves with the
+   * pull's result (`false` while waiting or in flight; a failure stays dirty, retried after the gap).
+   */
+  pullNow: (options?: { countsTowardsGap?: boolean; whenHidden?: boolean }) => Promise<boolean>;
   dispose: () => void;
 };
 
@@ -40,6 +47,8 @@ export function createPullCoalescer(options: PullCoalescerOptions): PullCoalesce
   let running = false;
   let disposed = false;
   let lastPullAt = Number.NEGATIVE_INFINITY;
+  // An open pull is waiting (hidden tab): it runs at once when visible, not after the gap.
+  let uncountedPending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const clearTimer = () => {
@@ -50,7 +59,7 @@ export function createPullCoalescer(options: PullCoalescerOptions): PullCoalesce
   const schedule = () => {
     if (disposed || !dirty || running || timer !== undefined || isHidden()) return;
     const gap = isIdle() ? options.idleGapMs : options.minGapMs;
-    const wait = Math.max(0, lastPullAt + gap - now());
+    const wait = uncountedPending ? 0 : Math.max(0, lastPullAt + gap - now());
     if (wait === 0) {
       void run();
       return;
@@ -61,19 +70,28 @@ export function createPullCoalescer(options: PullCoalescerOptions): PullCoalesce
     }, wait);
   };
 
-  const run = async () => {
-    if (disposed || !dirty || running || isHidden()) return;
+  const run = async (opts: { countsTowardsGap?: boolean; whenHidden?: boolean } = {}) => {
+    if (disposed || !dirty || running || (isHidden() && !opts.whenHidden)) return false;
+    const counts = opts.countsTowardsGap ?? !uncountedPending;
+    uncountedPending = false;
     dirty = false;
     running = true;
-    lastPullAt = now();
+    if (counts) lastPullAt = now();
+    let ok = false;
     try {
-      if ((await options.pull()) === false) dirty = true;
+      ok = (await options.pull()) !== false;
     } catch {
-      dirty = true;
+      ok = false;
     } finally {
       running = false;
     }
+    if (!ok) {
+      dirty = true;
+      // A failed uncounted pull still starts the gap, or the retry would loop at once.
+      if (!counts) lastPullAt = now();
+    }
     schedule();
+    return ok;
   };
 
   const onVisible = () => schedule();
@@ -97,6 +115,18 @@ export function createPullCoalescer(options: PullCoalescerOptions): PullCoalesce
       dirty = false;
       lastPullAt = now();
       clearTimer();
+    },
+    pullNow: async (opts = {}) => {
+      if (disposed) return false;
+      dirty = true;
+      if (opts.countsTowardsGap === false) uncountedPending = true;
+      if (running || (isHidden() && !opts.whenHidden)) {
+        // Waits: the in-flight pull's end, or the tab becoming visible, schedules it.
+        schedule();
+        return false;
+      }
+      clearTimer();
+      return run(opts);
     },
     dispose: () => {
       disposed = true;
