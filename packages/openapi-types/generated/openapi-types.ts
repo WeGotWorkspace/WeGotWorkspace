@@ -5167,7 +5167,7 @@ export interface paths {
                     "X-WGW-Rtc-Peers"?: string;
                 };
                 path: {
-                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall. Unknown names are ignored. */
+                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall, Project. Unknown names are ignored. */
                     types: string;
                     /** @description Accepted for RFC compatibility; every response closes after one block. */
                     closeafter: "state" | "no";
@@ -11847,6 +11847,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/federation/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace sign-in (federation) switch and allowed host origins
+         * @description Home workspace as identity provider (Epic #2569). Off by default.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationProviderSettings"];
+                    };
+                };
+            };
+        };
+        /**
+         * Set the workspace sign-in switch and/or the allowed host origins
+         * @description Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationProviderUpdate"];
+                };
+            };
+            responses: {
+                /** @description Saved settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationProviderSettings"];
+                    };
+                };
+                /** @description Invalid body or origin */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List manual clients of the identity provider
+         * @description Clients registered by hand for relying parties that are not workspaces. Secrets are never listed.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Clients */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            clients: components["schemas"]["FederationClient"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Register a manual client
+         * @description Generates a `client_id` (and, for a confidential client, a secret that is returned once and stored hashed). Every redirect URI and the optional back-channel logout URI must be on one origin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FederationClientCreate"];
+                };
+            };
+            responses: {
+                /** @description Created client; `client_secret` only for a confidential client */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FederationClient"];
+                    };
+                };
+                /** @description Invalid client */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/federation/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a manual client
+         * @description Also revokes every grant of the client.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    clientId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such client */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -16594,6 +16794,36 @@ export interface components {
             nodes: components["schemas"]["ChatFileAccessNode"][];
             /** @description A file the caller cannot view, a deleted file, a folder and an unknown id all land here, indistinguishable. */
             notFound: components["schemas"]["JmapId"][];
+        };
+        FederationProviderSettings: {
+            enabled: boolean;
+            allowed_origins: string[];
+            /** @description The workspace origin: `iss` of every id-token. */
+            issuer: string;
+        };
+        FederationProviderUpdate: {
+            enabled?: boolean;
+            allowed_origins?: string[];
+        };
+        FederationClientCreate: {
+            name: string;
+            redirect_uris: string[];
+            post_logout_redirect_uris?: string[];
+            backchannel_logout_uri?: string | null;
+            /** @description True for a client that authenticates with a secret. */
+            confidential?: boolean;
+        };
+        FederationClient: {
+            client_id: string;
+            name: string;
+            confidential: boolean;
+            /** @description Returned once, on creation of a confidential client. */
+            client_secret?: string;
+            redirect_uris: string[];
+            post_logout_redirect_uris?: string[];
+            backchannel_logout_uri?: string | null;
+            origin: string;
+            created_at?: string;
         };
     };
     responses: {

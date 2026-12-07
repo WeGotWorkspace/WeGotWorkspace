@@ -1,0 +1,19 @@
+@import "../styles.css" reference;
+
+/* A secret that is already stored: a dotted marker and a way to type a new one. */
+.secret-field__saved {
+  @apply flex w-full min-w-0 items-center justify-between gap-2 text-sm text-muted-foreground;
+}
+
+/* Port and its security dropdown on one row; the dropdown keeps room for its label. */
+.server-connection-fields__port {
+  @apply inline-flex items-center gap-3;
+}
+
+.server-connection-fields__port .input {
+  @apply w-24 text-right;
+}
+
+.server-connection-fields__port .collection-ghost-select {
+  @apply min-w-32;
+}

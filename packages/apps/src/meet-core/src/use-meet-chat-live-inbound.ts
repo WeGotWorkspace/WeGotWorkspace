@@ -20,12 +20,12 @@ import {
 } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
 import { notifyMeetChatCacheChanged } from "@/lib/offline/meet-chat/meet-chat-cache-changed";
 import { isChatChannelBackfilled } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /** Backup `/changes` poll while push is not healthy: chat cadence (Notes polls every 10 s). */
 export const CHAT_CHANGES_POLL_MS = 4_000;
 
 const PUSH_TYPES = ["ChatChannel", "ChatMessage"] as const;
-const NO_TYPES: readonly string[] = [];
 const noSharedRepaint = () => undefined;
 
 /** JMAP wire chat objects mirror the REST schemas: see docs/meet-chat-client.md. */
@@ -142,7 +142,7 @@ export function useMeetChatLiveInbound({
     latestOnPush.current = onPush;
   }, [onPush]);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, async (states, accountId) => {
+  useJmapStateChange(adapter ? PUSH_TYPES : NO_PUSH_TYPES, async (states, accountId) => {
     if (!adapter) return false;
     const synced = await adapter.syncIfStale(states, accountId);
     // The doorbell also retries history this device still lacks (a failed first pull).

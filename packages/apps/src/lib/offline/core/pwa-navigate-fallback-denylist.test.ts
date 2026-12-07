@@ -19,6 +19,15 @@ describe("isPwaNavigateFallbackDenied", () => {
     expect(isPwaNavigateFallbackDenied("/.well-known/oauth-protected-resource/mcp")).toBe(true);
   });
 
+  it("sends workspace sign-in provider endpoints to the network", () => {
+    expect(isPwaNavigateFallbackDenied("/oidc/authorize?client_id=x&response_type=code")).toBe(
+      true,
+    );
+    expect(isPwaNavigateFallbackDenied("/oidc/logout?id_token_hint=x")).toBe(true);
+    expect(isPwaNavigateFallbackDenied("/.well-known/openid-configuration")).toBe(true);
+    expect(isPwaNavigateFallbackDenied("/oidc-notes")).toBe(false);
+  });
+
   it("sends the MCP OAuth sign-in step to the network", () => {
     expect(isPwaNavigateFallbackDenied("/login?return=%2Foauth%2Fauthorize&intent=abc")).toBe(true);
     expect(isPwaNavigateFallbackDenied("/login?return=/oauth/authorize&intent=abc")).toBe(true);

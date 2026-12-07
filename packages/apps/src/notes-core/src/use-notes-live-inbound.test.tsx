@@ -51,7 +51,7 @@ vi.mock("@/lib/jmap-client", () => ({
 }));
 
 vi.mock("@/lib/api/wgw/use-jmap-state-change", () => ({
-  useJmapPushHealthy: () => mocks.pushConnected,
+  useJmapPushConnected: () => mocks.pushConnected,
   useJmapStateChange: (
     types: readonly string[],
     listener: (states: Record<string, string>, accountId: string) => unknown,

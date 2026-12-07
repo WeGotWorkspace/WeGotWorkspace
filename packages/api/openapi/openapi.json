@@ -3710,6 +3710,202 @@
         "x-wgw-access": "admin"
       }
     },
+    "/admin/federation/provider": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Workspace sign-in (federation) switch and allowed host origins",
+        "description": "Home workspace as identity provider (Epic #2569). Off by default.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederationProviderSettings"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      },
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Set the workspace sign-in switch and/or the allowed host origins",
+        "description": "Send `enabled`, `allowed_origins` or both. An empty `allowed_origins` allows no client metadata fetch: only manual clients can sign in. Protocol endpoints answer 404 `not_enabled` while the switch is off.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FederationProviderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederationProviderSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/federation/clients": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List manual clients of the identity provider",
+        "description": "Clients registered by hand for relying parties that are not workspaces. Secrets are never listed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "clients"
+                  ],
+                  "properties": {
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FederationClient"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      },
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Register a manual client",
+        "description": "Generates a `client_id` (and, for a confidential client, a secret that is returned once and stored hashed). Every redirect URI and the optional back-channel logout URI must be on one origin.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FederationClientCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created client; `client_secret` only for a confidential client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederationClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
+    "/admin/federation/clients/{clientId}": {
+      "delete": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Delete a manual client",
+        "description": "Also revokes every grant of the client.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No such client",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "admin"
+      }
+    },
     "/admin/settings/app-url": {
       "put": {
         "tags": [
@@ -12898,7 +13094,7 @@
             "name": "types",
             "in": "path",
             "required": true,
-            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall. Unknown names are ignored.",
+            "description": "`*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall, Project. Unknown names are ignored.",
             "schema": {
               "type": "string",
               "maxLength": 512,

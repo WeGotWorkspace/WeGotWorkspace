@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useForm, type UseFormReturn } from "react-hook-form";
 import { useOnReconnect } from "@/hooks/use-connectivity";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { isApiError } from "@/lib/api/api-error";
@@ -9,7 +8,6 @@ import { incomingEmailLabels as labels } from "@/settings-core/src/settings-inco
 import {
   defaultIncomingMailboxOperations,
   incomingEmailNeedsPasswordAgain,
-  incomingEmailToForm,
   incomingEmailUpdateFromForm,
   type IncomingEmailFormValues,
   type IncomingMailbox,
@@ -26,16 +24,16 @@ export type SettingsIncomingEmailController = {
   phase: ServerSettingsPhase;
   /** The connected mailbox as the server last returned it; null when none is connected. */
   mailbox: IncomingMailbox | null;
-  form: UseFormReturn<IncomingEmailFormValues>;
   busy: IncomingEmailBusy;
-  /** Why the last connect, save or check failed. */
+  /** Why the last check or disconnect failed (a save reports its reason to its dialog). */
   failure: string | null;
-  /** First connect: logs in with the form as typed. */
-  connect: () => void;
-  /** Test connection: saves unsaved edits with a login, or logs in again to check the saved ones. */
+  /**
+   * Connects the mailbox (first time) or saves edits to it. Both log in first and store
+   * nothing when that fails. Resolves to why it failed, or null.
+   */
+  save: (values: IncomingEmailFormValues) => Promise<string | null>;
+  /** Check connection: logs in again to test the saved mailbox. */
   check: () => void;
-  /** A new password for the connected mailbox; resolves to why it failed, or null. */
-  changePassword: (password: string) => Promise<string | null>;
   disconnect: () => Promise<void>;
   retry: () => void;
 };
@@ -106,9 +104,9 @@ export function useIncomingMailboxLoad(
 }
 
 /**
- * Settings → Incoming email (#1589). Connect logs in with what was typed; a failed login keeps
- * the form as typed with the reason. Edits to a connected mailbox are saved by Test connection,
- * which logs in again; nothing logs in by itself. The password changes in its own dialog.
+ * Settings → Incoming email (#1589). The mailbox is connected and edited in one dialog: Save
+ * logs in with what was typed and stores it only when that works. Nothing logs in by itself;
+ * Check connection logs in again to test the saved mailbox.
  */
 export function useSettingsIncomingEmail(
   operations: IncomingMailboxOperations = defaultIncomingMailboxOperations(),
@@ -119,19 +117,12 @@ export function useSettingsIncomingEmail(
   mailboxRef.current = mailbox;
   const [busy, setBusy] = useState<IncomingEmailBusy>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const form = useForm<IncomingEmailFormValues>({ defaultValues: incomingEmailToForm(null) });
 
-  const apply = useCallback(
-    (next: IncomingMailbox | null) => {
-      setMailbox(next);
-      form.reset(incomingEmailToForm(next));
-    },
-    [form],
-  );
+  const apply = useCallback((next: IncomingMailbox | null) => setMailbox(next), []);
   const { phase, setPhase, requestRef, operationsRef, retry } = useIncomingMailboxLoad(
     operations,
     apply,
-    () => form.formState.isDirty,
+    () => false,
   );
   const applyReady = (next: IncomingMailbox | null) => {
     apply(next);
@@ -158,74 +149,31 @@ export function useSettingsIncomingEmail(
     }
   };
 
-  const connect = () => {
-    const values = form.getValues();
-    if (!portIsNumber(values)) {
-      setFailure(labels.invalid);
-      return;
-    }
-    const update = incomingEmailUpdateFromForm(values, null);
-    if (!update) {
-      setFailure(labels.required);
-      return;
-    }
-    void run("connect", async () => {
-      const next = await operationsRef.current.save(update);
-      applyReady(next.mailbox);
-      showSuccess(labels.connected);
-    });
-  };
-
-  // Each check is one login, and the server allows only a few in a row: nothing checks by
-  // itself, only this button.
-  const check = () => {
+  const save = async (values: IncomingEmailFormValues): Promise<string | null> => {
     const saved = mailboxRef.current;
-    if (!saved) return;
-    const values = form.getValues();
-    // Read from the values, not formState: that only updates where a component subscribes.
-    if (sameFormValues(values, incomingEmailToForm(saved))) {
-      void run("test", async () => {
-        const next = await operationsRef.current.test();
-        applyReady(next.mailbox);
-        showSuccess(labels.checked);
-      });
-      return;
-    }
-    if (!portIsNumber(values)) {
-      setFailure(labels.invalid);
-      return;
-    }
-    if (incomingEmailNeedsPasswordAgain(values, saved)) {
-      setFailure(labels.passwordAgain);
-      return;
-    }
+    if (!portIsNumber(values)) return labels.invalid;
+    if (incomingEmailNeedsPasswordAgain(values, saved)) return labels.passwordAgain;
     const update = incomingEmailUpdateFromForm(values, saved);
-    if (!update) {
-      setFailure(labels.requiredConnected);
-      return;
-    }
-    void run("save", async () => {
+    if (!update) return saved ? labels.requiredConnected : labels.required;
+    const failed = await run(saved ? "save" : "connect", async () => {
       const next = await operationsRef.current.save(update);
       applyReady(next.mailbox);
-      showSuccess(labels.saved);
-    });
-  };
-
-  const changePassword = async (password: string) => {
-    const saved = mailboxRef.current;
-    if (!saved) return labels.failed;
-    // The rows as they stand go along: a new mail server is saved with its password.
-    if (!portIsNumber(form.getValues())) return labels.invalid;
-    const update = incomingEmailUpdateFromForm({ ...form.getValues(), password }, saved);
-    if (!update) return labels.requiredConnected;
-    const failed = await run("save", async () => {
-      const next = await operationsRef.current.save(update);
-      applyReady(next.mailbox);
-      showSuccess(labels.passwordChanged);
+      showSuccess(saved ? labels.saved : labels.connected);
     });
     // The dialog shows its own failure; the row keeps none.
     if (failed) setFailure(null);
     return failed;
+  };
+
+  // Each check is one login, and the server allows only a few in a row: nothing checks by
+  // itself, only this action.
+  const check = () => {
+    if (!mailboxRef.current) return;
+    void run("test", async () => {
+      const next = await operationsRef.current.test();
+      applyReady(next.mailbox);
+      showSuccess(labels.checked);
+    });
   };
 
   const disconnect = async () => {
@@ -236,22 +184,12 @@ export function useSettingsIncomingEmail(
     });
   };
 
-  return { phase, mailbox, form, busy, failure, connect, check, changePassword, disconnect, retry };
+  return { phase, mailbox, busy, failure, save, check, disconnect, retry };
 }
 
 /** An empty port means the usual one; anything else must be digits, not sent as typed. */
 function portIsNumber(values: IncomingEmailFormValues): boolean {
   return /^\d*$/.test(values.port.trim());
-}
-
-function sameFormValues(a: IncomingEmailFormValues, b: IncomingEmailFormValues): boolean {
-  return (
-    a.host === b.host &&
-    a.security === b.security &&
-    a.port === b.port &&
-    a.username === b.username &&
-    a.password === b.password
-  );
 }
 
 /** "14:32", in the user's own clock. */
