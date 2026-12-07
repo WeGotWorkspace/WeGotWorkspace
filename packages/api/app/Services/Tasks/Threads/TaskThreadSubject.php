@@ -8,6 +8,7 @@ use App\Models\CalendarInstance;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\CollectionKind;
+use App\Services\Notify\NotificationProjects;
 use App\Services\Notify\TaskAssignedNotify;
 use App\Services\Tasks\Conversion\TaskConversionSupport;
 use App\Services\Tasks\TaskListAudience;
@@ -121,6 +122,17 @@ final class TaskThreadSubject implements ThreadSubjectType
     public function navigate(ThreadSubject $subject): string
     {
         return TaskAssignedNotify::navigate($subject->id);
+    }
+
+    public function notificationFacts(ThreadSubject $subject): array
+    {
+        $task = is_array($subject->context) ? ($subject->context['task'] ?? null) : null;
+        $title = is_array($task) && is_string($task['title'] ?? null) ? trim($task['title']) : '';
+
+        return [
+            'label' => $title,
+            'projectId' => app(NotificationProjects::class)->forCollection((int) $subject->scope),
+        ];
     }
 
     /**

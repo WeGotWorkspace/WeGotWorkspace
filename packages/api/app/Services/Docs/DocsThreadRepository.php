@@ -120,8 +120,9 @@ final class DocsThreadRepository
                     $principal['username'],
                     false,
                     [$principal['username']],
-                    $mentions,
+                    [],
                     $body,
+                    $mentions,
                 );
             }
         }
@@ -165,10 +166,6 @@ final class DocsThreadRepository
         if ($created) {
             $kind = (string) ($root['kind'] ?? DocsThreadJournalConverter::KIND_COMMENT);
             $participants = $this->threadParticipantUsernames($instance, $path, $rootUid);
-            $mentions = array_values(array_unique([
-                ...$this->threadMentionUsernames($instance, $path, $rootUid),
-                ...DocsThreadActivityNotify::mentionUsernamesFromBody($body),
-            ]));
             $this->events->posted(
                 $kind,
                 $path,
@@ -177,8 +174,9 @@ final class DocsThreadRepository
                 $principal['username'],
                 true,
                 $participants,
-                $mentions,
+                $this->threadMentionUsernames($instance, $path, $rootUid),
                 $body,
+                DocsThreadActivityNotify::mentionUsernamesFromBody($body),
             );
         }
 
