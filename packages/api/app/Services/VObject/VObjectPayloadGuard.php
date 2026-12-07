@@ -44,9 +44,7 @@ final class VObjectPayloadGuard
         $this->assertVCardSize($vcard, $domain, $logLevel);
 
         try {
-            // Forgiving: Apple and Microsoft exports soft-wrap quoted-printable
-            // values without the folding space; VObject joins them only then.
-            $document = Reader::read($vcard, Reader::OPTION_FORGIVING);
+            $document = Reader::read($vcard, self::hasSoftWrappedQuotedPrintable($vcard) ? Reader::OPTION_FORGIVING : 0);
         } catch (\Throwable) {
             throw new ApiHttpException(400, 'Invalid vCard payload.', 'bad_request');
         }
@@ -59,6 +57,18 @@ final class VObjectPayloadGuard
         $this->assertVCardPropertyCount($document, $domain, $logLevel);
 
         return $document;
+    }
+
+    /**
+     * Apple and Microsoft exports soft-wrap quoted-printable values (the line
+     * ends in `=`) without the folding space, and VObject joins those only in
+     * forgiving mode. Forgiving mode is used for such cards alone: for every
+     * other card the read is the strict one, so a malformed line stays a 400
+     * and is never dropped or glued onto its neighbour.
+     */
+    private static function hasSoftWrappedQuotedPrintable(string $vcard): bool
+    {
+        return preg_match('/^[^:\r\n]*;ENCODING=QUOTED-PRINTABLE[^:\r\n]*:[^\r\n]*=\r?$/mi', $vcard) === 1;
     }
 
     /**
