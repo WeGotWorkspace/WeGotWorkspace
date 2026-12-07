@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createContactsJmapClient } from "@/lib/api/wgw/contacts";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { LIVE_SOURCES } from "@/lib/live/sources";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
 import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapContactsAdapter } from "@/lib/jmap-client";
 import {
@@ -15,7 +15,7 @@ import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-c
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 /** Backup `/changes` poll while push is not healthy. */
-export const CONTACTS_CHANGES_POLL_MS = LIVE_SOURCES.Contacts.backup.intervalMs;
+export const CONTACTS_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Contacts.backup.intervalMs;
 
 type UseContactsLiveInboundArgs = {
   /** Account of the offline cache; null until the bootstrap knows it. */

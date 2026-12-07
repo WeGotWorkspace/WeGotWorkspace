@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { useInboundSyncSeat } from "@/lib/api/wgw/use-shared-inbound-sync";
 import { notifyTasksBootstrapUpdated } from "@/lib/offline/tasks/tasks-bootstrap-sync";
 import { syncTasksInbound, TASKS_INBOUND_POLL_MS } from "@/lib/offline/tasks/tasks-inbound-sync";
 import { readTasksChangesState } from "@/lib/offline/tasks/tasks-offline-store";
-import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /**
  * How long a tab that does not sync waits for the syncing tab to store a
@@ -13,8 +12,6 @@ import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
  */
 export const TASKS_SHARED_PULL_WAIT_MS = 5_000;
 const SHARED_PULL_CHECK_MS = 500;
-
-const PUSH_TYPES = ["Task", "TaskList"] as const;
 
 /**
  * One pull, and a repaint of every tab when it changed something. Resolves
@@ -119,7 +116,10 @@ export function useTasksLiveInbound({
     TASKS_INBOUND_POLL_MS,
   );
 
-  useJmapStateChange(username && enabled ? PUSH_TYPES : NO_PUSH_TYPES, (states) =>
-    username ? syncTasksIfStale(username, states, () => latestPatch.current(), owns) : true,
+  useLivePull(
+    "Tasks",
+    ({ states }) =>
+      username ? syncTasksIfStale(username, states, () => latestPatch.current(), owns) : true,
+    { enabled: Boolean(username && enabled) },
   );
 }

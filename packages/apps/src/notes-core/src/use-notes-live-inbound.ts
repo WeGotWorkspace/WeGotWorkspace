@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { createNotesJmapClient } from "@/lib/api/wgw/notes-jmap";
 import { noteFromVjournal, type NotesVjournalNote } from "@/lib/api/wgw/notes-vjournal";
-import { LIVE_SOURCES } from "@/lib/live/sources";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
 import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapNotesAdapter, type JmapNote, type JmapNotebook } from "@/lib/jmap-client";
 import type { Note } from "@/lib/models/note";
@@ -21,7 +21,7 @@ import { noteBodyInRoom } from "@/notes-core/src/note-body-rooms";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
 
 /** Backup poll while push is not healthy (REST `/changes` is the mock-tier fallback). */
-export const NOTES_CHANGES_POLL_MS = LIVE_SOURCES.Notes.backup.intervalMs;
+export const NOTES_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Notes.backup.intervalMs;
 
 function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollection {
   return {

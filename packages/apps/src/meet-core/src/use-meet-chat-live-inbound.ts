@@ -6,7 +6,7 @@ import {
 } from "@/lib/api/wgw/meet-chat";
 import { createMeetChatJmapClient } from "@/lib/api/wgw/meet-chat-jmap";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { LIVE_SOURCES } from "@/lib/live/sources";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
 import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapChatAdapter, type JmapChatChannel, type JmapChatMessage } from "@/lib/jmap-client";
 import { backfillChatChannelHistory } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
@@ -21,7 +21,7 @@ import { notifyMeetChatCacheChanged } from "@/lib/offline/meet-chat/meet-chat-ca
 import { isChatChannelBackfilled } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 
 /** Backup `/changes` poll while push is not healthy: chat cadence (Notes polls every 10 s). */
-export const CHAT_CHANGES_POLL_MS = LIVE_SOURCES.MeetChat.backup.intervalMs;
+export const CHAT_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.MeetChat.backup.intervalMs;
 
 const noSharedRepaint = () => undefined;
 

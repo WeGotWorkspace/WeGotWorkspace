@@ -1,10 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
-import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
 import type { JmapInboundAdapter } from "@/lib/jmap-client/adapter/JmapInboundAdapter";
-import { LIVE_SOURCES, type LiveSourceName } from "./sources";
-import { createRingCoalescer } from "./ring-coalescer";
+import { LIVE_ADAPTER_SOURCES, type LiveAdapterSourceName } from "./sources";
+import { useLivePull } from "./use-live-pull";
 import { usePushBackupPoll } from "./use-push-backup-poll";
 
 export type UseLiveSourceOptions = {
@@ -24,40 +21,20 @@ export type UseLiveSourceOptions = {
  * `adapter` is null until its first states loaded.
  */
 export function useLiveSource(
-  name: LiveSourceName,
+  name: LiveAdapterSourceName,
   adapter: JmapInboundAdapter | null,
   { username, onSharedRound, afterRing, idleAnswer = false }: UseLiveSourceOptions,
 ): void {
-  const source = LIVE_SOURCES[name];
+  const source = LIVE_ADAPTER_SOURCES[name];
 
   useSharedInboundSync(adapter, source.seatApp, username, onSharedRound);
 
   usePushBackupPoll(adapter, source.backup.intervalMs);
 
-  const latestAfterRing = useRef(afterRing);
-  useEffect(() => {
-    latestAfterRing.current = afterRing;
-  }, [afterRing]);
-
-  const latestRing = useRef<{ states: Record<string, string>; accountId?: string }>({
-    states: {},
-  });
-  const pull = useMemo(
-    () =>
-      adapter
-        ? createRingCoalescer(
-            () => adapter.syncIfStale(latestRing.current.states, latestRing.current.accountId),
-            source.coalesce.minGapMs,
-          )
-        : null,
-    [adapter, source.coalesce.minGapMs],
-  );
-
-  useJmapStateChange(adapter ? source.pushTypes : NO_PUSH_TYPES, async (states, accountId) => {
-    if (!pull) return idleAnswer;
-    latestRing.current = { states, accountId };
-    const synced = await pull();
-    latestAfterRing.current?.();
-    return synced;
+  useLivePull(name, ({ states, accountId }) => adapter?.syncIfStale(states, accountId), {
+    enabled: adapter !== null,
+    scope: adapter,
+    idleAnswer,
+    afterRing,
   });
 }
