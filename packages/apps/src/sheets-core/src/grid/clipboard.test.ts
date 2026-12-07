@@ -54,6 +54,20 @@ describe("parseDelimited", () => {
   it("leaves text with a comma-less line alone", () => {
     expect(parseDelimited("one, two\nthree")).toEqual([["one, two"], ["three"]]);
   });
+  it("keeps a column of thousands-separated numbers in one column", () => {
+    expect(parseDelimited("1,299\n2,499\n10,000")).toEqual([["1,299"], ["2,499"], ["10,000"]]);
+    expect(parseDelimited("$1,299\n$24,999")).toEqual([["$1,299"], ["$24,999"]]);
+  });
+  it("still splits a real CSV with numbers", () => {
+    expect(parseDelimited("a,b\n1,299")).toEqual([
+      ["a", "b"],
+      ["1", "299"],
+    ]);
+    expect(parseDelimited("name,price\nx,1")).toEqual([
+      ["name", "price"],
+      ["x", "1"],
+    ]);
+  });
   it("readIncoming uses it for plain text", () => {
     const inc = readIncoming("", "a,b\n1,2");
     expect(inc?.kind === "text" && inc.rows.map((r) => r.map((c) => c.text))).toEqual([

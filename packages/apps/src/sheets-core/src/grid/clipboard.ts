@@ -199,6 +199,8 @@ export function parseHtmlTable(html: string): Incoming | null {
   return { kind: "table", rows, source };
 }
 
+const THOUSANDS_LINE = /^[^\d,]*-?\d{1,3}(,\d{3})+(\.\d+)?[^\d,]*$/;
+
 /**
  * Plain text from outside: tabs when there are any (Excel, Numbers, Sheets), else CSV
  * with `,` `;` or `|`. A delimiter only counts when there are at least two lines and
@@ -210,8 +212,12 @@ export function parseDelimited(text: string): string[][] {
   if (text.includes("\t")) return parseTsv(text);
   for (const delimiter of [";", ",", "|"]) {
     if (!text.includes(delimiter)) continue;
-    const rows = parseTsv(text, delimiter).filter((r) => r.length !== 1 || r[0] !== "");
-    if (rows.length >= 2 && rows.every((r) => r.length >= 2)) return parseTsv(text, delimiter);
+    const all = parseTsv(text, delimiter);
+    const rows = all.filter((r) => r.length !== 1 || r[0] !== "");
+    if (rows.length < 2 || !rows.every((r) => r.length >= 2)) continue;
+    // A column of numbers with thousands separators (`1,299`) is not a CSV.
+    if (delimiter === "," && rows.every((r) => THOUSANDS_LINE.test(r.join(",").trim()))) continue;
+    return all;
   }
   return parseTsv(text);
 }
