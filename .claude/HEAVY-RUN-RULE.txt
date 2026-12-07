@@ -1,0 +1,1 @@
+Night resource rule 2026-11-04: one heavy run (Playwright e2e, full vitest/phpunit, build) at a time across sessions. Take the lock with: mkdir /Users/woutervroege/Sites/sabre-installer/.claude/heavy-run.lock ; release with rmdir. A lock older than 30 min is stale and may be removed.

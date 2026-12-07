@@ -300,10 +300,11 @@ export const UploadsView: Story = {
   render: () => <UploadsViewHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("8 files · 2 failed")).toBeInTheDocument();
+    await expect(canvas.getByText("8 files")).toBeInTheDocument();
+    await expect(canvas.getByText("2 failed")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Retry all failed" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Retry Scan 0042.png" })).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retry Interview notes.txt" })).toBeNull();
+    // Row actions live in each row's ⋯ menu; only rows that can act have one.
+    await expect(canvas.getAllByRole("button", { name: "More actions" })).toHaveLength(5);
   },
 };
 
@@ -312,7 +313,10 @@ export const UploadsViewDark: Story = {
   tags: ["vitest-ci"],
   decorators: [withDarkTheme],
   render: () => <UploadsViewHarness />,
-  play: async ({ canvasElement }) => expectRings(canvasElement, 6),
+  play: async ({ canvasElement }) => {
+    // One status tag per file.
+    await expect(await within(canvasElement).findAllByRole("status")).toHaveLength(8);
+  },
 };
 
 export const UploadsAllDone: Story = {

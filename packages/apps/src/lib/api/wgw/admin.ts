@@ -12,6 +12,7 @@ import type {
   WgwAdminStateResponse,
   WgwAdminSettingsSaveRequest,
   WgwSearchReindexStateResponse,
+  WgwAdminStorageResponse,
   WgwUpdateLogResponse,
   WgwUpdateProgressResponse,
   WgwUpdateStateResponse,
@@ -19,6 +20,8 @@ import type {
 import type {
   AdminAPIOperations,
   AdminSearchReindexState,
+  AdminStorage,
+  AdminStorageKind,
   AdminUIData,
   AdminUpdateBackupItem,
   AdminUpdateCheck,
@@ -236,6 +239,35 @@ async function fetchAdminSearchReindexState(opts?: {
   if (!res.ok)
     throw new WgwRequestError(`GET /admin/search/jobs/current failed (${res.status})`, res.status);
   return mapWgwSearchReindexStateToUI((await wgwReadJson(res)) as WgwSearchReindexStateResponse);
+}
+
+const STORAGE_KIND_ORDER: readonly AdminStorageKind[] = [
+  "images",
+  "video",
+  "documents",
+  "spreadsheets",
+  "other",
+];
+
+export function mapWgwStorageToUI(response: WgwAdminStorageResponse): AdminStorage {
+  const byKind = new Map(response.kinds.map((row) => [row.kind, row]));
+  return {
+    usedBytes: response.usedBytes,
+    fileCount: response.fileCount,
+    diskFreeBytes: response.diskFreeBytes,
+    // A fixed order, so a server that adds a kind later does not reshuffle the page.
+    kinds: STORAGE_KIND_ORDER.map((kind) => ({
+      kind,
+      fileCount: byKind.get(kind)?.fileCount ?? 0,
+      bytes: byKind.get(kind)?.bytes ?? 0,
+    })),
+  };
+}
+
+async function fetchAdminStorage(opts?: { signal?: AbortSignal }): Promise<AdminStorage> {
+  const res = await wgwFetch("/admin/storage", { signal: opts?.signal });
+  if (!res.ok) throw new WgwRequestError(`GET /admin/storage failed (${res.status})`, res.status);
+  return mapWgwStorageToUI((await wgwReadJson(res)) as WgwAdminStorageResponse);
 }
 
 async function fetchAdminUpdateStateWithWarmup(opts?: {
@@ -492,6 +524,7 @@ export function createWgwAdminOperations(): AdminAPIOperations {
       return fetchAdminSearchReindexState(opts);
     },
     refreshSearchReindexState: (opts) => fetchAdminSearchReindexState(opts),
+    fetchStorage: (opts) => fetchAdminStorage(opts),
     cancelSearchReindex: async (opts) => {
       const res = await wgwFetch("/admin/search/jobs/current", {
         method: "DELETE",

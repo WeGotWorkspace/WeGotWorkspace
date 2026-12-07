@@ -147,6 +147,12 @@ export type WgwUpdateApplyRequest = UpdateApplyRequest;
 export type WgwUpdateApplyResponse = UpdateApplyResponse;
 export type WgwUpdateLogResponse = UpdateLogResponse;
 export type WgwUpdateBackupItem = UpdateBackupItem;
+export type WgwAdminStorageResponse = {
+  usedBytes: number;
+  fileCount: number;
+  diskFreeBytes: number | null;
+  kinds: { kind: string; fileCount: number; bytes: number }[];
+};
 export type WgwSearchReindexStateResponse = {
   inProgress: boolean;
   phase: string | null;

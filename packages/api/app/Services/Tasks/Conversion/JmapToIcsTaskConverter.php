@@ -193,6 +193,7 @@ final class JmapToIcsTaskConverter
             TaskConversionSupport::writeValarmComponents($todo, $task['alerts']);
         }
 
+        TaskConversionSupport::writeSortOrderToVtodo($todo, $task);
         TaskConversionSupport::writeParticipantsToVtodo($todo, $task);
         TaskConversionSupport::writeIcsPropsToVtodo($todo, $task);
 

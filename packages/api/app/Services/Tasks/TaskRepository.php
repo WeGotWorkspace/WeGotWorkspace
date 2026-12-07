@@ -652,9 +652,8 @@ final class TaskRepository
         if (! isset($task['isDraft'])) {
             $task['isDraft'] = false;
         }
-        if (! isset($task['sortOrder'])) {
-            $task['sortOrder'] = 0;
-        }
+        // A rewrite that does not name it keeps the place the task has.
+        $task['sortOrder'] ??= $existingTask['sortOrder'] ?? 0;
 
         return $task;
     }

@@ -1,0 +1,1001 @@
+id,naam,stad,categorie,aantal,prijs,totaal,datum,status,actief
+1,Carla,Eindhoven,A,9,57.35,516.15,2026-09-11,gesloten,false
+2,Gina,Rotterdam,D,42,38.58,1620.36,2026-01-15,gesloten,false
+3,Anna,Breda,C,39,76.47,2982.33,2026-04-28,in behandeling,true
+4,Anna,Utrecht,D,21,4.03,84.63,2026-04-21,gesloten,true
+5,Olga,Breda,B,34,22.95,780.3,2026-06-26,open,true
+6,Jan,Utrecht,D,49,46.5,2278.5,2026-10-12,in behandeling,true
+7,Jan,Rotterdam,C,12,63.31,759.72,2026-09-14,gesloten,true
+8,Piet,Almere,A,20,29.13,582.6,2026-09-03,open,false
+9,Lars,Tilburg,A,27,66.81,1803.87,2026-08-13,in behandeling,true
+10,Mila,Tilburg,D,50,17.21,860.5,2026-01-16,gesloten,true
+11,Mila,Groningen,B,20,70.63,1412.6,2026-09-15,open,true
+12,Hugo,Almere,C,50,20.75,1037.5,2026-10-23,gesloten,false
+13,Anna,Almere,B,18,66.26,1192.68,2026-09-23,in behandeling,true
+14,Piet,Tilburg,B,28,95.02,2660.56,2026-09-16,gesloten,false
+15,Anna,Tilburg,D,23,42.03,966.69,2026-11-04,open,true
+16,Finn,Rotterdam,C,41,18.54,760.14,2026-01-17,in behandeling,true
+17,Olga,Utrecht,C,6,86.94,521.64,2026-05-08,gesloten,true
+18,Jan,Rotterdam,B,40,19.28,771.2,2026-03-23,gesloten,true
+19,Jan,Breda,C,43,28.02,1204.86,2026-09-12,gesloten,true
+20,Kim,Almere,B,2,31.89,63.78,2026-05-13,open,false
+21,Gina,Almere,A,47,51.5,2420.5,2026-04-26,open,false
+22,Finn,Breda,D,10,4.5,45.0,2026-10-06,open,false
+23,Anna,Almere,C,15,52.87,793.05,2026-11-20,gesloten,true
+24,Gina,Utrecht,C,48,30.56,1466.88,2026-02-06,open,false
+25,Noah,Eindhoven,B,20,74.64,1492.8,2026-01-05,in behandeling,true
+26,Olga,Groningen,A,38,82.12,3120.56,2026-07-13,open,false
+27,Noah,Amsterdam,D,7,21.37,149.59,2026-02-23,in behandeling,false
+28,Anna,Tilburg,D,19,50.91,967.29,2026-05-25,open,true
+29,Eva,Tilburg,D,13,85.9,1116.7,2026-04-20,gesloten,true
+30,Lars,Breda,B,25,93.29,2332.25,2026-02-03,in behandeling,true
+31,Finn,Amsterdam,C,6,14.17,85.02,2026-06-20,in behandeling,false
+32,Daan,Eindhoven,B,24,34.55,829.2,2026-11-06,in behandeling,false
+33,Daan,Tilburg,A,9,58.42,525.78,2026-07-28,open,false
+34,Kim,Rotterdam,D,10,83.02,830.2,2026-02-09,in behandeling,true
+35,Iris,Tilburg,C,37,9.09,336.33,2026-10-16,in behandeling,true
+36,Daan,Utrecht,C,30,89.78,2693.4,2026-01-07,in behandeling,true
+37,Bram,Amsterdam,B,6,41.94,251.64,2026-10-28,gesloten,true
+38,Hugo,Groningen,A,8,45.64,365.12,2026-08-11,gesloten,false
+39,Piet,Tilburg,A,36,26.09,939.24,2026-04-17,in behandeling,false
+40,Jan,Tilburg,D,3,3.7,11.1,2026-07-20,gesloten,false
+41,Kim,Breda,A,5,7.36,36.8,2026-05-09,open,false
+42,Finn,Amsterdam,C,43,36.23,1557.89,2026-04-12,open,false
+43,Carla,Breda,A,6,82.18,493.08,2026-10-22,in behandeling,false
+44,Jan,Utrecht,C,15,39.66,594.9,2026-04-06,gesloten,false
+45,Carla,Amsterdam,B,16,34.1,545.6,2026-01-11,open,false
+46,Carla,Rotterdam,A,5,27.54,137.7,2026-11-22,open,false
+47,Piet,Breda,B,49,79.43,3892.07,2026-02-21,in behandeling,false
+48,Finn,Groningen,B,5,51.42,257.1,2026-03-14,gesloten,false
+49,Jan,Groningen,B,7,71.22,498.54,2026-03-14,in behandeling,true
+50,Gina,Groningen,C,50,32.29,1614.5,2026-08-10,in behandeling,true
+51,Hugo,Eindhoven,A,4,71.77,287.08,2026-08-17,gesloten,false
+52,Olga,Utrecht,D,35,44.5,1557.5,2026-06-23,open,false
+53,Noah,Utrecht,A,32,3.42,109.44,2026-07-01,in behandeling,true
+54,Iris,Eindhoven,D,38,13.39,508.82,2026-10-16,gesloten,true
+55,Piet,Utrecht,B,40,9.84,393.6,2026-09-28,gesloten,false
+56,Hugo,Amsterdam,C,44,64.27,2827.88,2026-09-11,in behandeling,false
+57,Kim,Eindhoven,B,15,71.57,1073.55,2026-01-25,open,false
+58,Gina,Eindhoven,C,11,51.65,568.15,2026-06-03,in behandeling,false
+59,Olga,Rotterdam,A,11,70.43,774.73,2026-11-07,in behandeling,false
+60,Noah,Amsterdam,A,12,16.42,197.04,2026-09-11,in behandeling,false
+61,Mila,Groningen,A,46,64.06,2946.76,2026-09-26,open,false
+62,Carla,Groningen,A,41,11.0,451.0,2026-08-16,open,false
+63,Kim,Breda,B,28,40.33,1129.24,2026-11-15,gesloten,true
+64,Noah,Rotterdam,C,8,43.69,349.52,2026-05-23,open,false
+65,Gina,Breda,A,48,56.38,2706.24,2026-01-16,in behandeling,true
+66,Jan,Groningen,B,17,21.45,364.65,2026-05-20,gesloten,false
+67,Finn,Tilburg,D,44,45.19,1988.36,2026-08-04,open,true
+68,Gina,Eindhoven,A,37,88.01,3256.37,2026-01-13,open,true
+69,Eva,Rotterdam,C,35,30.34,1061.9,2026-10-21,gesloten,false
+70,Kim,Utrecht,A,33,68.05,2245.65,2026-08-15,in behandeling,false
+71,Mila,Tilburg,D,23,31.18,717.14,2026-02-27,in behandeling,false
+72,Anna,Eindhoven,B,25,21.19,529.75,2026-08-25,in behandeling,false
+73,Jan,Groningen,D,48,71.5,3432.0,2026-11-14,in behandeling,true
+74,Mila,Almere,D,24,53.09,1274.16,2026-06-22,in behandeling,true
+75,Hugo,Eindhoven,A,32,98.78,3160.96,2026-07-28,in behandeling,true
+76,Mila,Eindhoven,B,41,78.11,3202.51,2026-02-07,in behandeling,true
+77,Noah,Eindhoven,B,23,91.35,2101.05,2026-08-25,gesloten,false
+78,Bram,Eindhoven,A,11,47.24,519.64,2026-10-30,gesloten,true
+79,Olga,Utrecht,B,23,7.63,175.49,2026-09-17,in behandeling,true
+80,Iris,Eindhoven,B,45,10.21,459.45,2026-09-28,open,true
+81,Carla,Tilburg,D,22,27.64,608.08,2026-09-19,in behandeling,true
+82,Iris,Tilburg,B,11,30.39,334.29,2026-07-20,in behandeling,false
+83,Iris,Tilburg,B,12,48.88,586.56,2026-05-13,in behandeling,true
+84,Mila,Tilburg,D,43,4.02,172.86,2026-05-08,gesloten,true
+85,Finn,Breda,B,5,62.96,314.8,2026-11-07,gesloten,false
+86,Eva,Breda,C,34,17.09,581.06,2026-06-08,gesloten,true
+87,Jan,Rotterdam,A,8,72.1,576.8,2026-04-27,gesloten,false
+88,Finn,Utrecht,A,32,92.93,2973.76,2026-11-02,open,true
+89,Olga,Tilburg,C,44,4.44,195.36,2026-03-02,in behandeling,true
+90,Hugo,Breda,D,7,22.98,160.86,2026-07-13,open,true
+91,Olga,Almere,B,16,82.19,1315.04,2026-08-20,in behandeling,false
+92,Daan,Amsterdam,A,22,50.14,1103.08,2026-01-24,open,true
+93,Mila,Eindhoven,B,31,32.64,1011.84,2026-07-24,open,true
+94,Eva,Utrecht,D,2,2.5,5.0,2026-05-11,open,true
+95,Jan,Utrecht,A,30,65.56,1966.8,2026-10-02,open,true
+96,Daan,Almere,A,3,93.4,280.2,2026-04-08,open,false
+97,Iris,Amsterdam,D,41,13.9,569.9,2026-07-19,gesloten,false
+98,Hugo,Amsterdam,A,17,64.52,1096.84,2026-10-29,in behandeling,true
+99,Bram,Tilburg,D,23,43.42,998.66,2026-10-03,open,false
+100,Iris,Rotterdam,C,43,7.94,341.42,2026-04-01,open,true
+101,Noah,Utrecht,A,4,91.95,367.8,2026-11-23,open,false
+102,Kim,Utrecht,B,33,37.66,1242.78,2026-09-30,open,false
+103,Mila,Breda,A,43,13.69,588.67,2026-09-26,gesloten,true
+104,Carla,Eindhoven,A,17,80.24,1364.08,2026-07-16,open,false
+105,Iris,Almere,A,21,73.79,1549.59,2026-06-05,open,false
+106,Gina,Tilburg,C,16,50.77,812.32,2026-09-18,gesloten,false
+107,Olga,Utrecht,C,7,13.84,96.88,2026-03-22,open,false
+108,Daan,Almere,C,25,52.59,1314.75,2026-03-06,in behandeling,true
+109,Kim,Almere,C,3,30.75,92.25,2026-06-13,gesloten,false
+110,Anna,Rotterdam,B,21,75.12,1577.52,2026-06-12,in behandeling,false
+111,Olga,Eindhoven,D,21,57.74,1212.54,2026-08-21,gesloten,false
+112,Bram,Groningen,A,6,92.31,553.86,2026-09-26,gesloten,false
+113,Kim,Tilburg,C,16,70.59,1129.44,2026-07-26,gesloten,false
+114,Finn,Utrecht,B,39,98.0,3822.0,2026-05-09,in behandeling,true
+115,Daan,Groningen,D,37,14.21,525.77,2026-11-14,open,true
+116,Daan,Amsterdam,C,35,68.45,2395.75,2026-02-04,in behandeling,true
+117,Gina,Groningen,D,5,79.63,398.15,2026-01-12,in behandeling,false
+118,Jan,Amsterdam,B,32,71.32,2282.24,2026-11-03,gesloten,true
+119,Lars,Amsterdam,D,28,45.77,1281.56,2026-02-07,gesloten,false
+120,Mila,Breda,A,13,1.82,23.66,2026-07-26,in behandeling,false
+121,Olga,Utrecht,B,3,35.83,107.49,2026-06-03,in behandeling,true
+122,Jan,Tilburg,C,35,12.88,450.8,2026-09-27,gesloten,false
+123,Jan,Breda,C,39,63.37,2471.43,2026-03-09,in behandeling,false
+124,Finn,Eindhoven,A,38,14.89,565.82,2026-08-06,in behandeling,true
+125,Jan,Utrecht,A,24,42.67,1024.08,2026-02-16,open,false
+126,Lars,Breda,C,18,46.97,845.46,2026-07-18,gesloten,true
+127,Noah,Groningen,A,31,36.1,1119.1,2026-03-30,gesloten,false
+128,Jan,Almere,C,9,59.37,534.33,2026-09-21,gesloten,false
+129,Kim,Breda,B,45,28.09,1264.05,2026-09-09,gesloten,false
+130,Gina,Groningen,B,6,7.38,44.28,2026-01-14,open,false
+131,Daan,Almere,B,10,48.5,485.0,2026-01-02,open,false
+132,Bram,Amsterdam,D,40,95.53,3821.2,2026-06-27,open,true
+133,Noah,Rotterdam,C,48,55.73,2675.04,2026-05-23,open,false
+134,Gina,Rotterdam,D,46,85.93,3952.78,2026-03-05,in behandeling,false
+135,Piet,Almere,A,19,68.51,1301.69,2026-11-07,gesloten,true
+136,Gina,Groningen,C,10,39.25,392.5,2026-08-02,in behandeling,false
+137,Gina,Tilburg,D,32,63.73,2039.36,2026-02-22,open,false
+138,Olga,Eindhoven,A,46,27.49,1264.54,2026-04-28,in behandeling,false
+139,Noah,Groningen,B,18,70.92,1276.56,2026-05-12,open,false
+140,Bram,Groningen,D,36,63.37,2281.32,2026-05-19,gesloten,false
+141,Piet,Amsterdam,D,45,31.27,1407.15,2026-07-08,in behandeling,false
+142,Finn,Breda,B,16,34.5,552.0,2026-01-30,in behandeling,false
+143,Gina,Tilburg,D,34,69.32,2356.88,2026-09-03,gesloten,true
+144,Iris,Amsterdam,A,9,88.84,799.56,2026-11-22,in behandeling,true
+145,Daan,Amsterdam,B,37,18.04,667.48,2026-09-15,in behandeling,false
+146,Anna,Eindhoven,B,28,33.44,936.32,2026-02-13,in behandeling,true
+147,Kim,Eindhoven,D,18,68.39,1231.02,2026-01-12,open,false
+148,Iris,Groningen,A,23,14.8,340.4,2026-06-27,open,true
+149,Jan,Tilburg,B,47,99.88,4694.36,2026-05-18,in behandeling,true
+150,Eva,Almere,C,24,4.09,98.16,2026-11-23,in behandeling,true
+151,Iris,Utrecht,C,7,68.28,477.96,2026-02-27,gesloten,true
+152,Iris,Almere,A,39,92.8,3619.2,2026-10-23,in behandeling,false
+153,Mila,Eindhoven,B,37,42.45,1570.65,2026-11-20,gesloten,true
+154,Daan,Groningen,B,4,60.41,241.64,2026-04-21,gesloten,false
+155,Iris,Eindhoven,D,35,2.98,104.3,2026-03-06,gesloten,true
+156,Lars,Utrecht,C,48,37.97,1822.56,2026-08-17,in behandeling,true
+157,Eva,Amsterdam,D,10,8.36,83.6,2026-06-21,gesloten,false
+158,Mila,Breda,D,11,16.4,180.4,2026-03-02,in behandeling,true
+159,Anna,Utrecht,B,18,30.23,544.14,2026-07-14,in behandeling,true
+160,Noah,Almere,C,30,4.01,120.3,2026-07-09,gesloten,false
+161,Daan,Breda,A,39,46.74,1822.86,2026-11-27,in behandeling,true
+162,Eva,Tilburg,C,3,83.34,250.02,2026-10-18,in behandeling,false
+163,Hugo,Amsterdam,A,31,82.15,2546.65,2026-10-15,gesloten,true
+164,Kim,Almere,C,8,77.91,623.28,2026-05-10,in behandeling,true
+165,Mila,Tilburg,C,40,44.05,1762.0,2026-06-24,gesloten,true
+166,Eva,Utrecht,C,41,61.35,2515.35,2026-02-28,in behandeling,true
+167,Piet,Tilburg,A,35,64.63,2262.05,2026-10-26,open,false
+168,Finn,Almere,B,14,38.94,545.16,2026-02-21,open,false
+169,Olga,Breda,C,22,66.0,1452.0,2026-09-10,in behandeling,true
+170,Daan,Breda,C,28,44.62,1249.36,2026-03-06,open,true
+171,Anna,Rotterdam,B,25,42.05,1051.25,2026-08-23,gesloten,false
+172,Daan,Eindhoven,A,10,16.27,162.7,2026-08-26,gesloten,true
+173,Anna,Amsterdam,D,35,69.86,2445.1,2026-03-23,in behandeling,true
+174,Carla,Groningen,B,22,66.58,1464.76,2026-07-12,in behandeling,true
+175,Hugo,Utrecht,B,33,22.47,741.51,2026-09-16,in behandeling,true
+176,Olga,Rotterdam,A,16,40.42,646.72,2026-07-18,open,true
+177,Bram,Amsterdam,A,42,81.69,3430.98,2026-01-11,gesloten,false
+178,Finn,Groningen,C,18,72.57,1306.26,2026-10-01,in behandeling,false
+179,Finn,Almere,D,33,80.5,2656.5,2026-04-13,gesloten,false
+180,Iris,Eindhoven,B,24,92.89,2229.36,2026-11-15,open,false
+181,Iris,Eindhoven,C,22,92.91,2044.02,2026-06-28,gesloten,false
+182,Eva,Groningen,C,37,47.31,1750.47,2026-04-26,open,true
+183,Gina,Almere,B,38,54.22,2060.36,2026-10-23,open,false
+184,Carla,Rotterdam,B,26,71.44,1857.44,2026-01-30,open,false
+185,Eva,Groningen,A,25,42.31,1057.75,2026-05-04,gesloten,true
+186,Mila,Tilburg,B,19,21.04,399.76,2026-04-26,gesloten,true
+187,Jan,Rotterdam,C,23,49.72,1143.56,2026-04-17,in behandeling,false
+188,Daan,Tilburg,D,2,29.74,59.48,2026-05-11,in behandeling,true
+189,Kim,Groningen,B,4,83.03,332.12,2026-11-19,open,true
+190,Hugo,Amsterdam,D,28,63.71,1783.88,2026-03-04,in behandeling,true
+191,Eva,Eindhoven,A,25,66.42,1660.5,2026-03-03,open,false
+192,Hugo,Eindhoven,A,43,48.72,2094.96,2026-11-23,open,true
+193,Noah,Almere,C,27,96.81,2613.87,2026-09-10,open,true
+194,Olga,Utrecht,D,12,56.39,676.68,2026-04-20,gesloten,false
+195,Bram,Almere,D,16,10.31,164.96,2026-04-07,open,true
+196,Lars,Amsterdam,B,33,39.1,1290.3,2026-07-04,in behandeling,true
+197,Olga,Utrecht,B,22,90.68,1994.96,2026-03-17,gesloten,false
+198,Carla,Almere,A,3,58.75,176.25,2026-07-24,in behandeling,false
+199,Lars,Breda,A,26,27.52,715.52,2026-10-10,gesloten,true
+200,Kim,Groningen,C,28,31.16,872.48,2026-02-03,in behandeling,false
+201,Anna,Rotterdam,A,27,39.71,1072.17,2026-10-21,in behandeling,true
+202,Kim,Tilburg,A,7,90.32,632.24,2026-11-23,gesloten,true
+203,Carla,Breda,C,32,89.73,2871.36,2026-09-14,in behandeling,true
+204,Lars,Amsterdam,B,11,91.08,1001.88,2026-10-25,open,true
+205,Noah,Tilburg,C,26,32.4,842.4,2026-05-14,in behandeling,false
+206,Hugo,Eindhoven,D,3,71.38,214.14,2026-10-09,gesloten,true
+207,Iris,Almere,A,5,71.15,355.75,2026-03-06,gesloten,false
+208,Iris,Breda,A,16,21.85,349.6,2026-09-20,gesloten,true
+209,Kim,Tilburg,C,35,8.44,295.4,2026-09-22,open,true
+210,Bram,Utrecht,C,29,81.6,2366.4,2026-08-02,in behandeling,true
+211,Noah,Groningen,B,36,5.02,180.72,2026-04-30,open,true
+212,Iris,Breda,B,38,51.12,1942.56,2026-01-29,gesloten,false
+213,Lars,Amsterdam,A,22,92.78,2041.16,2026-01-08,gesloten,true
+214,Bram,Utrecht,B,11,26.08,286.88,2026-02-13,in behandeling,true
+215,Gina,Amsterdam,D,3,94.64,283.92,2026-05-28,open,false
+216,Mila,Rotterdam,B,33,37.77,1246.41,2026-11-01,open,true
+217,Noah,Breda,C,44,62.68,2757.92,2026-01-12,gesloten,true
+218,Noah,Tilburg,C,7,66.26,463.82,2026-02-07,in behandeling,false
+219,Piet,Breda,D,13,70.46,915.98,2026-11-06,gesloten,true
+220,Jan,Almere,C,18,67.89,1222.02,2026-05-11,gesloten,true
+221,Olga,Breda,C,39,75.98,2963.22,2026-04-29,in behandeling,false
+222,Kim,Groningen,D,14,70.25,983.5,2026-08-12,open,true
+223,Anna,Eindhoven,A,23,87.28,2007.44,2026-06-06,gesloten,true
+224,Bram,Amsterdam,A,21,34.48,724.08,2026-06-18,open,true
+225,Jan,Almere,C,9,78.32,704.88,2026-04-30,open,true
+226,Lars,Eindhoven,C,49,76.86,3766.14,2026-07-13,gesloten,false
+227,Noah,Amsterdam,A,5,94.09,470.45,2026-11-13,open,true
+228,Mila,Amsterdam,B,16,71.6,1145.6,2026-06-03,in behandeling,false
+229,Jan,Breda,D,1,71.55,71.55,2026-03-29,in behandeling,true
+230,Noah,Tilburg,D,2,99.21,198.42,2026-06-12,in behandeling,true
+231,Iris,Almere,A,38,64.94,2467.72,2026-06-09,open,false
+232,Iris,Almere,C,8,50.61,404.88,2026-04-29,open,true
+233,Finn,Groningen,C,39,52.01,2028.39,2026-01-25,open,true
+234,Noah,Utrecht,A,1,67.57,67.57,2026-01-29,open,true
+235,Anna,Utrecht,B,35,34.57,1209.95,2026-08-29,open,false
+236,Iris,Amsterdam,B,19,58.59,1113.21,2026-04-18,gesloten,true
+237,Olga,Utrecht,C,16,97.05,1552.8,2026-06-17,gesloten,true
+238,Carla,Groningen,B,2,56.69,113.38,2026-04-26,open,false
+239,Kim,Groningen,A,7,6.82,47.74,2026-08-15,open,true
+240,Lars,Utrecht,A,3,75.01,225.03,2026-08-15,open,true
+241,Bram,Amsterdam,A,43,19.33,831.19,2026-03-01,open,true
+242,Noah,Amsterdam,A,19,71.69,1362.11,2026-05-09,open,false
+243,Mila,Almere,A,23,36.37,836.51,2026-08-07,open,false
+244,Daan,Amsterdam,A,22,91.17,2005.74,2026-08-12,gesloten,false
+245,Lars,Almere,D,22,75.72,1665.84,2026-07-06,gesloten,false
+246,Anna,Tilburg,B,26,95.85,2492.1,2026-06-04,open,false
+247,Eva,Groningen,D,37,13.55,501.35,2026-11-27,in behandeling,true
+248,Iris,Amsterdam,C,9,16.95,152.55,2026-11-27,gesloten,true
+249,Jan,Rotterdam,D,18,85.73,1543.14,2026-03-20,in behandeling,false
+250,Eva,Tilburg,A,29,91.72,2659.88,2026-04-06,gesloten,true
+251,Gina,Tilburg,C,3,72.89,218.67,2026-09-17,gesloten,false
+252,Finn,Almere,A,22,65.76,1446.72,2026-05-19,in behandeling,true
+253,Jan,Tilburg,D,4,25.45,101.8,2026-05-06,gesloten,true
+254,Anna,Amsterdam,A,15,94.24,1413.6,2026-03-11,open,false
+255,Eva,Groningen,B,33,89.14,2941.62,2026-02-08,gesloten,false
+256,Piet,Groningen,C,29,58.5,1696.5,2026-04-11,gesloten,true
+257,Eva,Groningen,B,18,21.32,383.76,2026-01-11,open,false
+258,Lars,Rotterdam,B,24,19.21,461.04,2026-04-19,open,false
+259,Kim,Groningen,A,42,65.94,2769.48,2026-04-22,gesloten,false
+260,Bram,Tilburg,D,36,4.58,164.88,2026-10-14,gesloten,true
+261,Kim,Eindhoven,C,32,7.76,248.32,2026-10-21,open,false
+262,Carla,Eindhoven,A,22,42.14,927.08,2026-11-27,gesloten,true
+263,Hugo,Tilburg,C,12,90.94,1091.28,2026-05-10,gesloten,false
+264,Jan,Groningen,C,27,95.13,2568.51,2026-01-25,open,false
+265,Gina,Eindhoven,C,28,92.79,2598.12,2026-10-17,gesloten,false
+266,Finn,Tilburg,B,39,26.33,1026.87,2026-06-30,open,false
+267,Gina,Almere,D,23,52.71,1212.33,2026-03-18,gesloten,true
+268,Hugo,Rotterdam,A,3,73.31,219.93,2026-01-20,in behandeling,false
+269,Kim,Groningen,D,37,48.94,1810.78,2026-07-23,open,false
+270,Olga,Groningen,C,36,72.72,2617.92,2026-01-27,in behandeling,false
+271,Jan,Rotterdam,D,23,44.34,1019.82,2026-07-02,open,true
+272,Bram,Tilburg,C,9,44.78,403.02,2026-03-30,in behandeling,false
+273,Hugo,Utrecht,D,31,1.83,56.73,2026-03-25,in behandeling,true
+274,Daan,Tilburg,C,26,99.37,2583.62,2026-03-12,open,false
+275,Jan,Amsterdam,D,9,18.87,169.83,2026-08-28,gesloten,false
+276,Jan,Amsterdam,C,11,52.47,577.17,2026-03-21,in behandeling,true
+277,Mila,Groningen,D,22,12.79,281.38,2026-08-19,in behandeling,false
+278,Bram,Rotterdam,A,24,83.7,2008.8,2026-02-19,in behandeling,false
+279,Finn,Breda,D,9,44.9,404.1,2026-09-25,in behandeling,true
+280,Olga,Breda,D,38,20.2,767.6,2026-05-29,gesloten,true
+281,Anna,Utrecht,A,39,28.06,1094.34,2026-10-09,open,false
+282,Daan,Almere,A,21,44.72,939.12,2026-08-28,gesloten,false
+283,Daan,Groningen,D,30,33.8,1014.0,2026-10-05,gesloten,false
+284,Eva,Tilburg,B,33,15.75,519.75,2026-11-09,open,true
+285,Eva,Rotterdam,A,14,88.82,1243.48,2026-08-06,open,false
+286,Kim,Eindhoven,D,10,98.95,989.5,2026-01-08,gesloten,false
+287,Jan,Almere,C,46,45.09,2074.14,2026-05-29,open,true
+288,Eva,Breda,A,32,18.79,601.28,2026-10-03,open,false
+289,Piet,Tilburg,C,21,99.47,2088.87,2026-10-15,in behandeling,false
+290,Mila,Amsterdam,B,21,48.96,1028.16,2026-05-04,in behandeling,true
+291,Bram,Tilburg,A,39,93.41,3642.99,2026-06-18,gesloten,true
+292,Noah,Amsterdam,C,23,36.59,841.57,2026-04-25,gesloten,false
+293,Finn,Utrecht,D,45,39.07,1758.15,2026-06-29,in behandeling,true
+294,Kim,Almere,B,15,7.52,112.8,2026-05-31,open,false
+295,Carla,Almere,B,1,81.02,81.02,2026-02-27,in behandeling,true
+296,Mila,Almere,C,49,34.69,1699.81,2026-10-05,in behandeling,false
+297,Finn,Groningen,B,14,20.2,282.8,2026-03-03,gesloten,true
+298,Kim,Tilburg,B,28,14.25,399.0,2026-01-11,gesloten,true
+299,Piet,Breda,A,15,24.27,364.05,2026-02-15,open,false
+300,Gina,Tilburg,B,37,99.59,3684.83,2026-05-24,in behandeling,false
+301,Anna,Breda,B,5,38.98,194.9,2026-05-04,open,true
+302,Bram,Eindhoven,B,47,70.02,3290.94,2026-02-06,open,true
+303,Olga,Breda,C,26,33.85,880.1,2026-03-15,gesloten,false
+304,Mila,Almere,D,42,35.54,1492.68,2026-07-08,in behandeling,true
+305,Hugo,Amsterdam,A,13,7.46,96.98,2026-05-04,in behandeling,false
+306,Olga,Rotterdam,A,30,78.67,2360.1,2026-03-30,in behandeling,true
+307,Iris,Almere,B,3,43.59,130.77,2026-05-01,in behandeling,false
+308,Bram,Breda,B,27,78.12,2109.24,2026-09-25,gesloten,true
+309,Hugo,Rotterdam,D,23,12.61,290.03,2026-03-18,open,false
+310,Anna,Breda,A,9,15.9,143.1,2026-09-05,open,false
+311,Daan,Groningen,D,6,47.51,285.06,2026-11-26,in behandeling,false
+312,Mila,Breda,C,16,91.27,1460.32,2026-08-13,open,true
+313,Lars,Rotterdam,A,14,59.59,834.26,2026-07-01,open,true
+314,Carla,Utrecht,D,8,69.28,554.24,2026-05-01,open,false
+315,Noah,Eindhoven,D,32,61.52,1968.64,2026-11-18,open,true
+316,Piet,Breda,B,18,90.98,1637.64,2026-05-18,gesloten,false
+317,Iris,Groningen,D,29,53.87,1562.23,2026-08-22,gesloten,true
+318,Mila,Almere,D,21,51.49,1081.29,2026-09-02,in behandeling,true
+319,Eva,Breda,A,20,2.69,53.8,2026-07-04,gesloten,false
+320,Eva,Rotterdam,B,35,88.05,3081.75,2026-08-22,open,false
+321,Kim,Tilburg,B,31,73.23,2270.13,2026-01-08,in behandeling,true
+322,Carla,Breda,C,50,27.6,1380.0,2026-01-07,in behandeling,false
+323,Anna,Almere,A,47,96.19,4520.93,2026-02-20,in behandeling,false
+324,Olga,Rotterdam,D,39,62.36,2432.04,2026-09-29,gesloten,true
+325,Daan,Utrecht,A,13,17.79,231.27,2026-10-12,in behandeling,false
+326,Finn,Groningen,B,49,78.68,3855.32,2026-04-22,open,false
+327,Noah,Eindhoven,B,45,84.2,3789.0,2026-05-27,in behandeling,true
+328,Iris,Utrecht,A,5,85.75,428.75,2026-08-10,in behandeling,false
+329,Carla,Groningen,B,31,42.77,1325.87,2026-01-18,in behandeling,false
+330,Lars,Groningen,B,27,36.12,975.24,2026-04-26,open,true
+331,Olga,Tilburg,B,24,7.63,183.12,2026-04-23,gesloten,true
+332,Mila,Rotterdam,D,45,89.25,4016.25,2026-11-10,open,false
+333,Jan,Amsterdam,B,20,26.99,539.8,2026-11-22,gesloten,true
+334,Anna,Groningen,B,50,38.87,1943.5,2026-09-10,in behandeling,true
+335,Noah,Amsterdam,C,19,70.43,1338.17,2026-02-20,open,true
+336,Finn,Breda,C,32,57.92,1853.44,2026-11-26,in behandeling,false
+337,Noah,Utrecht,D,26,55.81,1451.06,2026-03-14,gesloten,true
+338,Noah,Rotterdam,B,4,29.96,119.84,2026-11-03,gesloten,false
+339,Daan,Tilburg,B,39,42.81,1669.59,2026-10-15,in behandeling,false
+340,Anna,Rotterdam,C,44,90.31,3973.64,2026-08-21,gesloten,true
+341,Carla,Almere,D,19,14.76,280.44,2026-01-15,gesloten,true
+342,Mila,Breda,B,50,76.85,3842.5,2026-09-18,open,false
+343,Carla,Amsterdam,A,4,41.64,166.56,2026-08-21,open,false
+344,Bram,Rotterdam,A,40,4.92,196.8,2026-01-24,in behandeling,false
+345,Piet,Tilburg,C,23,31.48,724.04,2026-03-29,in behandeling,false
+346,Hugo,Amsterdam,B,34,25.74,875.16,2026-06-09,gesloten,false
+347,Anna,Breda,C,46,30.88,1420.48,2026-04-28,open,true
+348,Mila,Amsterdam,B,11,9.36,102.96,2026-03-26,in behandeling,true
+349,Gina,Groningen,A,21,39.22,823.62,2026-08-17,open,false
+350,Jan,Amsterdam,C,8,70.37,562.96,2026-09-19,in behandeling,false
+351,Carla,Amsterdam,A,22,9.26,203.72,2026-09-26,gesloten,false
+352,Finn,Breda,D,1,60.5,60.5,2026-10-04,open,true
+353,Gina,Eindhoven,C,1,25.1,25.1,2026-05-16,gesloten,false
+354,Anna,Breda,A,19,5.71,108.49,2026-04-16,open,false
+355,Daan,Amsterdam,A,29,66.52,1929.08,2026-04-09,open,true
+356,Anna,Breda,A,41,90.7,3718.7,2026-10-14,open,false
+357,Anna,Amsterdam,B,12,83.92,1007.04,2026-02-02,open,true
+358,Carla,Eindhoven,B,21,91.46,1920.66,2026-07-23,open,false
+359,Mila,Almere,D,23,26.64,612.72,2026-05-23,open,true
+360,Mila,Groningen,B,49,48.45,2374.05,2026-09-27,open,true
+361,Kim,Almere,A,21,15.33,321.93,2026-07-29,in behandeling,false
+362,Carla,Utrecht,B,33,88.03,2904.99,2026-10-12,gesloten,false
+363,Bram,Amsterdam,B,35,27.89,976.15,2026-06-05,in behandeling,false
+364,Anna,Eindhoven,B,20,91.05,1821.0,2026-10-02,in behandeling,true
+365,Piet,Groningen,A,15,9.71,145.65,2026-07-26,gesloten,true
+366,Bram,Almere,D,10,80.29,802.9,2026-03-31,open,false
+367,Mila,Amsterdam,A,43,93.58,4023.94,2026-03-07,gesloten,false
+368,Lars,Almere,B,32,51.71,1654.72,2026-08-15,gesloten,false
+369,Hugo,Almere,A,23,39.24,902.52,2026-04-03,in behandeling,false
+370,Piet,Utrecht,D,5,3.55,17.75,2026-02-26,in behandeling,true
+371,Carla,Tilburg,A,30,35.76,1072.8,2026-05-22,in behandeling,false
+372,Noah,Eindhoven,D,9,57.61,518.49,2026-05-05,gesloten,false
+373,Iris,Rotterdam,C,2,96.08,192.16,2026-05-13,open,true
+374,Finn,Amsterdam,C,21,62.9,1320.9,2026-02-11,open,false
+375,Olga,Breda,A,24,40.49,971.76,2026-10-16,gesloten,true
+376,Anna,Eindhoven,A,43,4.37,187.91,2026-05-18,gesloten,true
+377,Kim,Utrecht,D,35,48.26,1689.1,2026-06-25,open,true
+378,Bram,Utrecht,D,23,73.77,1696.71,2026-09-20,open,false
+379,Hugo,Rotterdam,D,10,99.35,993.5,2026-01-21,open,false
+380,Finn,Utrecht,D,1,45.96,45.96,2026-04-24,gesloten,false
+381,Mila,Almere,D,13,84.0,1092.0,2026-09-19,gesloten,false
+382,Anna,Rotterdam,D,29,34.36,996.44,2026-08-03,open,false
+383,Finn,Eindhoven,D,11,83.69,920.59,2026-09-04,gesloten,false
+384,Mila,Almere,C,46,46.21,2125.66,2026-05-03,gesloten,true
+385,Carla,Eindhoven,D,17,2.99,50.83,2026-03-24,gesloten,false
+386,Piet,Rotterdam,B,32,2.56,81.92,2026-03-19,open,false
+387,Daan,Breda,D,4,18.09,72.36,2026-01-13,open,false
+388,Gina,Tilburg,D,4,53.4,213.6,2026-02-26,gesloten,false
+389,Mila,Eindhoven,A,25,93.7,2342.5,2026-04-28,in behandeling,false
+390,Noah,Almere,D,36,35.6,1281.6,2026-10-28,gesloten,true
+391,Kim,Tilburg,D,10,85.84,858.4,2026-02-04,in behandeling,false
+392,Finn,Groningen,A,37,90.37,3343.69,2026-09-30,open,false
+393,Finn,Amsterdam,C,46,24.08,1107.68,2026-03-29,in behandeling,true
+394,Piet,Tilburg,A,42,40.6,1705.2,2026-09-30,open,true
+395,Gina,Almere,D,24,25.63,615.12,2026-09-19,in behandeling,false
+396,Kim,Breda,C,28,60.07,1681.96,2026-02-11,in behandeling,true
+397,Piet,Groningen,A,50,14.79,739.5,2026-01-05,open,true
+398,Olga,Almere,C,12,28.58,342.96,2026-05-16,in behandeling,false
+399,Olga,Amsterdam,A,7,71.07,497.49,2026-06-10,open,true
+400,Bram,Eindhoven,C,41,70.97,2909.77,2026-01-09,in behandeling,false
+401,Kim,Almere,A,21,58.9,1236.9,2026-10-26,in behandeling,false
+402,Daan,Almere,D,44,69.34,3050.96,2026-03-05,in behandeling,true
+403,Noah,Tilburg,B,1,91.58,91.58,2026-07-27,in behandeling,true
+404,Jan,Almere,B,10,92.91,929.1,2026-10-19,gesloten,false
+405,Iris,Utrecht,D,38,81.28,3088.64,2026-10-04,in behandeling,false
+406,Olga,Almere,B,10,33.08,330.8,2026-09-15,in behandeling,true
+407,Mila,Eindhoven,D,39,59.24,2310.36,2026-09-08,in behandeling,true
+408,Finn,Eindhoven,D,41,74.19,3041.79,2026-05-21,open,false
+409,Daan,Breda,B,1,97.06,97.06,2026-08-27,open,true
+410,Daan,Rotterdam,A,3,23.26,69.78,2026-10-24,in behandeling,true
+411,Eva,Tilburg,A,3,25.97,77.91,2026-01-26,gesloten,true
+412,Piet,Groningen,C,11,54.09,594.99,2026-11-06,gesloten,true
+413,Carla,Utrecht,A,21,53.48,1123.08,2026-10-22,gesloten,true
+414,Bram,Eindhoven,C,29,9.63,279.27,2026-10-30,in behandeling,false
+415,Hugo,Eindhoven,B,30,38.94,1168.2,2026-09-18,in behandeling,true
+416,Olga,Rotterdam,D,24,87.31,2095.44,2026-03-21,gesloten,true
+417,Gina,Tilburg,B,24,25.98,623.52,2026-10-13,open,true
+418,Piet,Tilburg,B,15,71.09,1066.35,2026-07-29,in behandeling,false
+419,Olga,Rotterdam,C,28,90.1,2522.8,2026-01-28,in behandeling,false
+420,Gina,Amsterdam,B,46,52.0,2392.0,2026-05-04,gesloten,false
+421,Piet,Groningen,D,17,87.26,1483.42,2026-09-05,open,false
+422,Noah,Almere,B,7,22.71,158.97,2026-02-28,in behandeling,false
+423,Gina,Groningen,B,34,66.97,2276.98,2026-05-20,gesloten,false
+424,Eva,Utrecht,B,23,74.95,1723.85,2026-05-12,gesloten,true
+425,Finn,Amsterdam,C,22,2.66,58.52,2026-11-26,open,true
+426,Lars,Amsterdam,A,28,69.12,1935.36,2026-01-03,gesloten,false
+427,Noah,Tilburg,C,37,33.65,1245.05,2026-07-26,in behandeling,false
+428,Carla,Almere,B,50,35.97,1798.5,2026-11-10,gesloten,false
+429,Anna,Rotterdam,A,50,29.0,1450.0,2026-03-29,in behandeling,true
+430,Olga,Eindhoven,D,50,88.24,4412.0,2026-07-24,in behandeling,true
+431,Gina,Breda,D,5,40.29,201.45,2026-09-10,open,false
+432,Piet,Amsterdam,C,42,92.14,3869.88,2026-10-13,open,false
+433,Iris,Eindhoven,D,19,79.01,1501.19,2026-03-10,gesloten,false
+434,Iris,Utrecht,C,34,32.8,1115.2,2026-09-15,in behandeling,false
+435,Finn,Eindhoven,C,32,30.6,979.2,2026-06-21,open,false
+436,Olga,Breda,B,25,88.27,2206.75,2026-07-16,open,true
+437,Kim,Utrecht,C,38,21.37,812.06,2026-01-21,gesloten,true
+438,Kim,Groningen,A,40,62.99,2519.6,2026-06-26,open,false
+439,Hugo,Rotterdam,A,34,44.02,1496.68,2026-06-21,open,false
+440,Iris,Amsterdam,D,2,17.68,35.36,2026-05-29,in behandeling,true
+441,Mila,Rotterdam,D,3,4.85,14.55,2026-05-28,gesloten,true
+442,Piet,Amsterdam,A,15,34.03,510.45,2026-06-22,in behandeling,false
+443,Hugo,Breda,A,42,18.75,787.5,2026-11-24,gesloten,false
+444,Anna,Eindhoven,A,14,26.31,368.34,2026-05-14,open,true
+445,Olga,Almere,C,40,26.01,1040.4,2026-02-21,gesloten,true
+446,Iris,Amsterdam,B,31,18.38,569.78,2026-01-22,in behandeling,false
+447,Jan,Utrecht,D,36,1.98,71.28,2026-06-24,open,false
+448,Gina,Rotterdam,B,11,60.18,661.98,2026-10-23,in behandeling,false
+449,Anna,Amsterdam,D,34,57.11,1941.74,2026-01-10,in behandeling,true
+450,Finn,Utrecht,D,34,42.15,1433.1,2026-08-01,open,true
+451,Olga,Tilburg,C,15,10.07,151.05,2026-04-09,in behandeling,false
+452,Jan,Eindhoven,B,25,25.49,637.25,2026-11-20,gesloten,false
+453,Hugo,Amsterdam,A,38,72.76,2764.88,2026-02-23,open,false
+454,Hugo,Groningen,A,11,74.08,814.88,2026-11-08,open,false
+455,Iris,Almere,A,17,26.49,450.33,2026-01-17,open,false
+456,Lars,Almere,C,28,30.83,863.24,2026-11-13,open,false
+457,Iris,Breda,B,18,80.21,1443.78,2026-10-25,gesloten,true
+458,Iris,Rotterdam,D,25,7.06,176.5,2026-04-17,gesloten,false
+459,Anna,Breda,D,3,27.62,82.86,2026-08-09,gesloten,false
+460,Gina,Almere,D,39,72.3,2819.7,2026-05-29,open,true
+461,Kim,Tilburg,D,47,16.95,796.65,2026-07-15,open,false
+462,Gina,Rotterdam,B,4,43.94,175.76,2026-09-02,gesloten,true
+463,Daan,Tilburg,C,44,14.17,623.48,2026-09-16,gesloten,true
+464,Piet,Groningen,A,25,63.45,1586.25,2026-09-15,open,true
+465,Iris,Utrecht,A,49,14.0,686.0,2026-07-10,gesloten,true
+466,Eva,Groningen,A,4,93.37,373.48,2026-03-22,in behandeling,false
+467,Eva,Rotterdam,B,18,76.76,1381.68,2026-03-24,in behandeling,false
+468,Piet,Groningen,A,14,78.37,1097.18,2026-09-13,open,true
+469,Hugo,Amsterdam,B,5,68.57,342.85,2026-10-08,gesloten,true
+470,Lars,Rotterdam,C,50,75.41,3770.5,2026-09-28,gesloten,true
+471,Noah,Amsterdam,B,43,57.13,2456.59,2026-10-11,in behandeling,true
+472,Lars,Amsterdam,D,28,74.42,2083.76,2026-10-15,gesloten,false
+473,Finn,Utrecht,A,43,57.15,2457.45,2026-07-08,in behandeling,false
+474,Olga,Tilburg,C,11,66.66,733.26,2026-03-21,gesloten,true
+475,Jan,Amsterdam,B,35,48.25,1688.75,2026-11-08,open,false
+476,Carla,Amsterdam,D,7,83.4,583.8,2026-09-20,open,false
+477,Mila,Amsterdam,A,32,71.97,2303.04,2026-06-08,in behandeling,false
+478,Anna,Breda,C,40,21.86,874.4,2026-08-03,open,true
+479,Mila,Groningen,A,11,51.03,561.33,2026-09-21,gesloten,false
+480,Noah,Utrecht,D,24,55.37,1328.88,2026-07-19,open,true
+481,Gina,Tilburg,A,36,63.08,2270.88,2026-03-11,gesloten,true
+482,Iris,Almere,A,29,15.49,449.21,2026-09-20,open,true
+483,Piet,Tilburg,B,45,94.76,4264.2,2026-01-20,in behandeling,false
+484,Gina,Groningen,B,15,96.34,1445.1,2026-04-11,in behandeling,false
+485,Piet,Amsterdam,B,42,69.91,2936.22,2026-05-25,open,true
+486,Kim,Rotterdam,B,49,4.63,226.87,2026-08-22,in behandeling,true
+487,Bram,Groningen,C,27,72.4,1954.8,2026-07-03,gesloten,true
+488,Carla,Almere,C,26,46.9,1219.4,2026-01-06,gesloten,true
+489,Anna,Rotterdam,D,38,36.25,1377.5,2026-07-27,gesloten,true
+490,Hugo,Tilburg,C,20,73.75,1475.0,2026-04-19,open,true
+491,Olga,Tilburg,A,2,71.02,142.04,2026-05-17,in behandeling,false
+492,Hugo,Utrecht,B,5,72.07,360.35,2026-07-31,gesloten,false
+493,Daan,Eindhoven,D,32,4.86,155.52,2026-05-08,open,false
+494,Anna,Groningen,D,37,27.13,1003.81,2026-03-18,gesloten,true
+495,Hugo,Groningen,B,39,98.4,3837.6,2026-07-25,open,false
+496,Daan,Groningen,A,13,13.82,179.66,2026-11-02,gesloten,false
+497,Eva,Utrecht,A,23,1.73,39.79,2026-08-22,in behandeling,false
+498,Eva,Almere,D,46,40.36,1856.56,2026-07-04,gesloten,false
+499,Finn,Eindhoven,A,19,88.57,1682.83,2026-06-09,open,true
+500,Anna,Rotterdam,D,32,6.91,221.12,2026-01-02,in behandeling,true
+501,Mila,Amsterdam,C,9,71.46,643.14,2026-04-04,in behandeling,true
+502,Kim,Tilburg,A,11,9.97,109.67,2026-03-04,in behandeling,true
+503,Olga,Rotterdam,D,14,33.53,469.42,2026-10-20,gesloten,true
+504,Lars,Groningen,D,12,62.18,746.16,2026-11-09,open,false
+505,Carla,Eindhoven,C,28,22.65,634.2,2026-07-20,gesloten,false
+506,Carla,Amsterdam,D,28,52.15,1460.2,2026-06-27,in behandeling,false
+507,Olga,Tilburg,A,23,69.64,1601.72,2026-04-26,gesloten,false
+508,Eva,Amsterdam,C,43,95.23,4094.89,2026-09-18,in behandeling,true
+509,Jan,Utrecht,A,11,84.52,929.72,2026-05-17,in behandeling,true
+510,Olga,Amsterdam,D,12,70.93,851.16,2026-08-09,open,true
+511,Lars,Eindhoven,D,32,80.71,2582.72,2026-02-15,in behandeling,false
+512,Hugo,Almere,D,9,68.82,619.38,2026-02-02,in behandeling,false
+513,Bram,Amsterdam,B,35,52.55,1839.25,2026-01-10,gesloten,true
+514,Noah,Almere,B,16,71.24,1139.84,2026-05-01,open,true
+515,Bram,Groningen,A,33,53.74,1773.42,2026-01-13,open,false
+516,Eva,Rotterdam,C,15,36.72,550.8,2026-07-31,gesloten,true
+517,Olga,Utrecht,C,36,7.15,257.4,2026-06-09,gesloten,false
+518,Piet,Eindhoven,A,20,79.51,1590.2,2026-10-27,in behandeling,true
+519,Carla,Amsterdam,A,46,11.47,527.62,2026-11-19,open,true
+520,Gina,Tilburg,B,31,91.43,2834.33,2026-06-01,gesloten,false
+521,Gina,Breda,D,30,69.94,2098.2,2026-02-12,in behandeling,true
+522,Olga,Amsterdam,C,5,96.87,484.35,2026-08-01,open,false
+523,Olga,Amsterdam,B,25,84.53,2113.25,2026-09-10,open,false
+524,Lars,Rotterdam,A,18,47.94,862.92,2026-04-20,in behandeling,false
+525,Bram,Groningen,D,25,22.29,557.25,2026-08-06,gesloten,true
+526,Finn,Utrecht,B,5,89.62,448.1,2026-09-15,in behandeling,false
+527,Jan,Breda,B,42,92.53,3886.26,2026-01-11,in behandeling,false
+528,Lars,Almere,C,28,99.08,2774.24,2026-04-22,gesloten,true
+529,Piet,Eindhoven,D,43,46.65,2005.95,2026-05-26,gesloten,false
+530,Kim,Breda,C,5,12.01,60.05,2026-09-23,open,false
+531,Iris,Amsterdam,D,16,16.35,261.6,2026-01-16,in behandeling,false
+532,Carla,Rotterdam,B,26,23.31,606.06,2026-08-28,in behandeling,false
+533,Mila,Eindhoven,A,15,29.92,448.8,2026-05-26,open,true
+534,Jan,Almere,A,48,43.67,2096.16,2026-03-18,open,true
+535,Noah,Rotterdam,A,34,49.26,1674.84,2026-07-03,in behandeling,false
+536,Jan,Breda,A,20,4.56,91.2,2026-06-26,gesloten,true
+537,Iris,Groningen,C,17,96.08,1633.36,2026-09-19,gesloten,true
+538,Eva,Almere,C,45,4.53,203.85,2026-06-23,gesloten,true
+539,Iris,Utrecht,A,19,3.7,70.3,2026-08-04,in behandeling,false
+540,Mila,Rotterdam,A,50,3.41,170.5,2026-10-22,in behandeling,true
+541,Gina,Tilburg,A,25,9.85,246.25,2026-07-29,gesloten,false
+542,Eva,Breda,D,13,98.0,1274.0,2026-05-09,gesloten,true
+543,Jan,Rotterdam,A,27,45.8,1236.6,2026-08-05,open,false
+544,Gina,Rotterdam,D,50,89.14,4457.0,2026-07-05,open,false
+545,Gina,Tilburg,B,43,10.98,472.14,2026-03-24,gesloten,true
+546,Jan,Rotterdam,D,14,74.94,1049.16,2026-10-17,gesloten,false
+547,Piet,Groningen,B,25,37.04,926.0,2026-01-01,open,false
+548,Eva,Amsterdam,B,12,65.51,786.12,2026-05-05,gesloten,true
+549,Mila,Almere,D,6,90.65,543.9,2026-10-06,in behandeling,false
+550,Eva,Amsterdam,D,31,28.73,890.63,2026-01-19,gesloten,true
+551,Mila,Breda,A,29,22.54,653.66,2026-06-27,in behandeling,true
+552,Piet,Tilburg,B,43,16.46,707.78,2026-11-04,in behandeling,true
+553,Mila,Rotterdam,A,43,82.51,3547.93,2026-01-01,open,true
+554,Eva,Eindhoven,A,6,87.87,527.22,2026-04-17,gesloten,false
+555,Lars,Amsterdam,B,44,28.58,1257.52,2026-07-29,open,false
+556,Kim,Rotterdam,A,8,42.85,342.8,2026-01-29,open,false
+557,Gina,Amsterdam,A,50,90.74,4537.0,2026-03-24,gesloten,true
+558,Jan,Eindhoven,B,21,70.29,1476.09,2026-08-20,open,true
+559,Anna,Tilburg,A,19,16.78,318.82,2026-03-17,gesloten,true
+560,Piet,Breda,B,15,26.39,395.85,2026-02-09,open,false
+561,Hugo,Groningen,B,2,64.64,129.28,2026-05-05,in behandeling,false
+562,Gina,Tilburg,B,7,1.34,9.38,2026-05-19,open,true
+563,Jan,Groningen,C,20,23.97,479.4,2026-03-13,gesloten,true
+564,Gina,Breda,D,20,52.8,1056.0,2026-11-24,open,true
+565,Anna,Eindhoven,D,26,48.2,1253.2,2026-08-29,gesloten,true
+566,Gina,Amsterdam,B,14,48.25,675.5,2026-08-10,in behandeling,true
+567,Hugo,Utrecht,B,46,37.1,1706.6,2026-02-28,gesloten,true
+568,Noah,Tilburg,D,45,5.22,234.9,2026-08-19,gesloten,false
+569,Olga,Tilburg,A,43,59.96,2578.28,2026-04-15,in behandeling,false
+570,Daan,Almere,B,9,82.83,745.47,2026-06-17,open,true
+571,Gina,Almere,B,48,64.55,3098.4,2026-06-05,gesloten,false
+572,Hugo,Eindhoven,C,15,99.01,1485.15,2026-04-03,in behandeling,true
+573,Eva,Almere,D,1,35.45,35.45,2026-08-22,in behandeling,true
+574,Bram,Rotterdam,B,15,60.34,905.1,2026-03-29,open,false
+575,Mila,Tilburg,A,9,74.93,674.37,2026-01-20,in behandeling,false
+576,Lars,Tilburg,C,37,36.01,1332.37,2026-01-06,open,false
+577,Bram,Breda,C,20,95.78,1915.6,2026-01-27,gesloten,false
+578,Olga,Amsterdam,B,46,43.4,1996.4,2026-09-19,open,false
+579,Gina,Rotterdam,B,17,19.99,339.83,2026-08-04,gesloten,false
+580,Carla,Eindhoven,B,39,72.8,2839.2,2026-05-24,in behandeling,true
+581,Anna,Groningen,C,30,82.3,2469.0,2026-09-19,open,true
+582,Piet,Utrecht,D,27,4.63,125.01,2026-02-24,in behandeling,false
+583,Noah,Almere,A,27,46.87,1265.49,2026-05-15,in behandeling,true
+584,Anna,Groningen,A,19,26.68,506.92,2026-04-22,gesloten,true
+585,Noah,Groningen,A,11,30.88,339.68,2026-09-26,gesloten,true
+586,Eva,Breda,D,28,37.19,1041.32,2026-11-10,gesloten,false
+587,Carla,Groningen,A,32,97.4,3116.8,2026-11-20,open,true
+588,Lars,Breda,B,39,59.9,2336.1,2026-03-31,in behandeling,true
+589,Carla,Tilburg,C,28,76.21,2133.88,2026-05-09,in behandeling,false
+590,Noah,Almere,D,24,93.29,2238.96,2026-08-13,gesloten,false
+591,Eva,Groningen,D,40,70.35,2814.0,2026-05-09,in behandeling,false
+592,Piet,Utrecht,C,28,96.12,2691.36,2026-09-29,gesloten,false
+593,Eva,Breda,B,32,14.01,448.32,2026-04-30,gesloten,true
+594,Lars,Groningen,D,44,55.78,2454.32,2026-11-17,gesloten,false
+595,Anna,Breda,C,18,22.86,411.48,2026-02-11,gesloten,false
+596,Bram,Almere,C,47,39.9,1875.3,2026-09-07,in behandeling,true
+597,Mila,Rotterdam,A,21,15.68,329.28,2026-06-14,open,false
+598,Olga,Groningen,D,41,52.58,2155.78,2026-03-21,open,true
+599,Iris,Breda,C,46,40.46,1861.16,2026-01-19,gesloten,true
+600,Kim,Almere,C,14,3.64,50.96,2026-05-07,gesloten,false
+601,Kim,Eindhoven,A,23,86.63,1992.49,2026-07-10,open,false
+602,Daan,Eindhoven,A,14,99.27,1389.78,2026-05-13,gesloten,true
+603,Jan,Eindhoven,C,26,90.08,2342.08,2026-03-15,gesloten,true
+604,Olga,Tilburg,A,7,38.51,269.57,2026-08-27,in behandeling,true
+605,Gina,Breda,B,9,32.05,288.45,2026-05-25,gesloten,true
+606,Gina,Utrecht,D,42,77.18,3241.56,2026-05-22,in behandeling,false
+607,Noah,Almere,A,30,47.5,1425.0,2026-04-26,gesloten,true
+608,Mila,Breda,C,21,11.29,237.09,2026-03-14,open,true
+609,Piet,Breda,C,18,50.19,903.42,2026-08-27,in behandeling,true
+610,Daan,Groningen,D,32,60.1,1923.2,2026-02-17,in behandeling,true
+611,Gina,Groningen,A,25,10.53,263.25,2026-10-14,in behandeling,true
+612,Kim,Rotterdam,C,7,9.11,63.77,2026-08-02,in behandeling,false
+613,Olga,Eindhoven,D,5,41.97,209.85,2026-08-14,gesloten,true
+614,Mila,Rotterdam,C,30,60.84,1825.2,2026-05-23,in behandeling,true
+615,Bram,Rotterdam,B,17,97.79,1662.43,2026-01-19,open,false
+616,Noah,Breda,A,22,5.08,111.76,2026-08-09,in behandeling,false
+617,Mila,Utrecht,A,8,87.38,699.04,2026-03-11,open,false
+618,Kim,Groningen,C,42,39.66,1665.72,2026-11-10,open,true
+619,Eva,Amsterdam,B,36,14.99,539.64,2026-01-16,open,false
+620,Lars,Breda,D,36,97.03,3493.08,2026-09-29,open,false
+621,Iris,Utrecht,C,16,71.35,1141.6,2026-02-25,in behandeling,true
+622,Olga,Tilburg,C,28,26.44,740.32,2026-03-04,in behandeling,true
+623,Olga,Tilburg,D,46,35.64,1639.44,2026-09-17,gesloten,false
+624,Bram,Breda,C,25,54.14,1353.5,2026-04-29,open,true
+625,Finn,Breda,A,23,8.63,198.49,2026-04-29,open,false
+626,Finn,Eindhoven,D,48,98.89,4746.72,2026-07-06,open,true
+627,Olga,Breda,C,3,29.94,89.82,2026-05-06,open,false
+628,Gina,Groningen,C,31,15.73,487.63,2026-02-06,gesloten,true
+629,Jan,Groningen,D,26,63.08,1640.08,2026-07-23,in behandeling,true
+630,Hugo,Utrecht,B,23,60.76,1397.48,2026-08-21,in behandeling,true
+631,Eva,Tilburg,C,19,92.64,1760.16,2026-05-09,open,true
+632,Anna,Utrecht,A,13,26.47,344.11,2026-08-24,gesloten,true
+633,Daan,Rotterdam,B,34,75.57,2569.38,2026-04-14,open,true
+634,Olga,Tilburg,A,28,16.53,462.84,2026-08-17,in behandeling,false
+635,Eva,Utrecht,B,46,29.41,1352.86,2026-02-28,gesloten,false
+636,Daan,Eindhoven,B,15,51.88,778.2,2026-05-17,in behandeling,false
+637,Anna,Tilburg,B,17,12.37,210.29,2026-01-30,gesloten,true
+638,Iris,Amsterdam,A,3,4.42,13.26,2026-05-30,gesloten,false
+639,Gina,Groningen,C,22,59.13,1300.86,2026-02-15,gesloten,true
+640,Olga,Almere,D,24,20.19,484.56,2026-06-27,in behandeling,true
+641,Hugo,Rotterdam,C,16,24.11,385.76,2026-09-25,gesloten,true
+642,Lars,Amsterdam,C,8,59.12,472.96,2026-11-19,gesloten,true
+643,Gina,Breda,B,11,71.84,790.24,2026-04-11,open,false
+644,Hugo,Eindhoven,C,5,38.73,193.65,2026-11-05,in behandeling,false
+645,Lars,Breda,D,25,12.62,315.5,2026-07-22,open,false
+646,Kim,Amsterdam,A,10,63.1,631.0,2026-07-26,gesloten,false
+647,Gina,Tilburg,D,7,63.48,444.36,2026-11-20,gesloten,true
+648,Eva,Breda,D,4,71.23,284.92,2026-09-18,open,false
+649,Jan,Rotterdam,C,17,61.92,1052.64,2026-04-25,gesloten,false
+650,Noah,Amsterdam,D,13,76.15,989.95,2026-03-10,in behandeling,true
+651,Eva,Almere,C,25,3.89,97.25,2026-11-13,in behandeling,false
+652,Carla,Amsterdam,B,39,15.48,603.72,2026-09-07,gesloten,false
+653,Iris,Utrecht,C,50,71.73,3586.5,2026-01-13,gesloten,false
+654,Iris,Rotterdam,D,10,17.88,178.8,2026-02-28,in behandeling,false
+655,Piet,Rotterdam,A,26,91.41,2376.66,2026-04-24,gesloten,false
+656,Kim,Tilburg,C,40,68.28,2731.2,2026-05-04,gesloten,true
+657,Mila,Utrecht,B,49,22.92,1123.08,2026-04-07,in behandeling,true
+658,Daan,Amsterdam,D,37,34.56,1278.72,2026-01-27,in behandeling,false
+659,Lars,Tilburg,D,35,75.87,2655.45,2026-04-27,gesloten,false
+660,Olga,Groningen,C,5,23.28,116.4,2026-11-17,gesloten,true
+661,Noah,Almere,C,30,52.03,1560.9,2026-02-07,gesloten,false
+662,Anna,Tilburg,D,43,15.77,678.11,2026-05-02,gesloten,false
+663,Anna,Groningen,B,22,44.63,981.86,2026-02-20,open,false
+664,Finn,Breda,C,24,23.17,556.08,2026-07-08,in behandeling,true
+665,Mila,Tilburg,C,45,67.42,3033.9,2026-10-10,in behandeling,false
+666,Olga,Rotterdam,A,20,51.4,1028.0,2026-02-23,in behandeling,false
+667,Gina,Almere,B,48,31.65,1519.2,2026-05-06,gesloten,true
+668,Jan,Eindhoven,D,27,39.83,1075.41,2026-02-17,gesloten,true
+669,Daan,Tilburg,A,45,20.79,935.55,2026-01-17,open,false
+670,Carla,Amsterdam,A,16,86.16,1378.56,2026-08-14,open,true
+671,Bram,Groningen,D,44,47.62,2095.28,2026-03-06,in behandeling,false
+672,Anna,Eindhoven,A,28,48.45,1356.6,2026-11-02,open,false
+673,Eva,Utrecht,D,3,24.09,72.27,2026-01-22,open,false
+674,Carla,Breda,C,43,38.93,1673.99,2026-06-17,open,false
+675,Iris,Utrecht,A,31,7.34,227.54,2026-06-04,in behandeling,true
+676,Anna,Almere,A,37,58.23,2154.51,2026-10-28,open,true
+677,Olga,Eindhoven,A,5,42.5,212.5,2026-03-15,gesloten,false
+678,Daan,Amsterdam,C,40,37.39,1495.6,2026-10-05,open,false
+679,Olga,Groningen,B,41,66.56,2728.96,2026-06-11,gesloten,false
+680,Olga,Tilburg,D,18,83.65,1505.7,2026-11-13,in behandeling,true
+681,Hugo,Amsterdam,C,2,22.36,44.72,2026-08-10,in behandeling,true
+682,Hugo,Tilburg,B,6,3.9,23.4,2026-04-13,in behandeling,true
+683,Finn,Utrecht,C,36,9.32,335.52,2026-11-23,gesloten,false
+684,Gina,Utrecht,D,23,42.95,987.85,2026-03-09,open,false
+685,Iris,Tilburg,B,1,19.05,19.05,2026-07-28,in behandeling,true
+686,Gina,Almere,D,16,42.39,678.24,2026-01-23,open,true
+687,Bram,Eindhoven,B,41,21.57,884.37,2026-10-08,gesloten,false
+688,Finn,Groningen,B,12,93.74,1124.88,2026-09-13,in behandeling,true
+689,Jan,Eindhoven,C,29,19.09,553.61,2026-08-15,open,true
+690,Gina,Eindhoven,B,47,98.96,4651.12,2026-08-09,in behandeling,false
+691,Lars,Breda,D,46,91.24,4197.04,2026-04-14,gesloten,false
+692,Eva,Almere,A,3,24.02,72.06,2026-10-06,open,false
+693,Olga,Rotterdam,B,28,51.75,1449.0,2026-01-31,gesloten,true
+694,Noah,Breda,C,35,70.39,2463.65,2026-11-24,open,false
+695,Jan,Tilburg,C,41,93.89,3849.49,2026-04-01,gesloten,true
+696,Hugo,Rotterdam,C,13,8.44,109.72,2026-08-04,in behandeling,true
+697,Bram,Almere,C,32,64.51,2064.32,2026-07-25,gesloten,false
+698,Hugo,Groningen,B,14,6.4,89.6,2026-06-22,in behandeling,false
+699,Olga,Almere,C,40,96.97,3878.8,2026-07-11,in behandeling,false
+700,Mila,Tilburg,A,17,23.5,399.5,2026-10-24,open,true
+701,Hugo,Tilburg,B,43,62.95,2706.85,2026-09-14,gesloten,false
+702,Noah,Tilburg,B,17,98.39,1672.63,2026-06-13,open,true
+703,Carla,Breda,B,25,21.83,545.75,2026-02-27,open,false
+704,Hugo,Breda,D,8,39.23,313.84,2026-10-06,open,true
+705,Lars,Utrecht,D,49,1.58,77.42,2026-03-11,gesloten,false
+706,Gina,Utrecht,C,13,85.11,1106.43,2026-04-11,gesloten,false
+707,Piet,Almere,A,48,18.69,897.12,2026-03-21,open,true
+708,Carla,Groningen,A,20,42.46,849.2,2026-07-12,gesloten,true
+709,Jan,Amsterdam,C,19,14.64,278.16,2026-08-18,in behandeling,true
+710,Bram,Amsterdam,D,33,20.24,667.92,2026-06-17,gesloten,false
+711,Mila,Rotterdam,B,50,5.37,268.5,2026-09-10,open,false
+712,Piet,Breda,C,20,18.9,378.0,2026-06-26,gesloten,true
+713,Hugo,Almere,A,50,54.83,2741.5,2026-05-03,gesloten,false
+714,Kim,Breda,A,35,90.14,3154.9,2026-09-09,in behandeling,false
+715,Mila,Groningen,C,9,3.63,32.67,2026-10-15,in behandeling,false
+716,Mila,Utrecht,B,13,87.5,1137.5,2026-11-26,gesloten,false
+717,Carla,Utrecht,C,24,45.07,1081.68,2026-03-22,open,true
+718,Bram,Utrecht,A,24,47.78,1146.72,2026-09-02,gesloten,false
+719,Mila,Groningen,A,50,43.5,2175.0,2026-05-05,gesloten,false
+720,Gina,Almere,C,15,3.48,52.2,2026-09-11,gesloten,false
+721,Eva,Eindhoven,C,8,63.47,507.76,2026-06-09,in behandeling,false
+722,Iris,Breda,B,3,30.4,91.2,2026-01-02,gesloten,false
+723,Lars,Eindhoven,A,8,7.39,59.12,2026-03-13,in behandeling,false
+724,Mila,Groningen,A,24,78.35,1880.4,2026-08-28,gesloten,true
+725,Piet,Groningen,D,39,23.72,925.08,2026-10-07,gesloten,true
+726,Carla,Breda,B,20,98.03,1960.6,2026-10-29,gesloten,false
+727,Carla,Utrecht,D,41,14.88,610.08,2026-10-20,in behandeling,true
+728,Jan,Almere,D,16,5.41,86.56,2026-05-12,in behandeling,false
+729,Lars,Utrecht,B,36,33.98,1223.28,2026-08-07,open,false
+730,Iris,Amsterdam,A,41,37.77,1548.57,2026-11-12,gesloten,false
+731,Jan,Breda,D,33,77.57,2559.81,2026-03-25,open,true
+732,Kim,Eindhoven,A,4,57.6,230.4,2026-10-12,in behandeling,true
+733,Eva,Almere,C,38,65.93,2505.34,2026-11-21,in behandeling,true
+734,Olga,Groningen,A,39,93.89,3661.71,2026-04-14,open,true
+735,Lars,Almere,B,5,39.3,196.5,2026-03-24,open,false
+736,Mila,Rotterdam,C,3,25.34,76.02,2026-07-11,in behandeling,true
+737,Daan,Tilburg,D,25,52.81,1320.25,2026-11-20,open,false
+738,Carla,Almere,D,16,99.57,1593.12,2026-01-10,gesloten,false
+739,Mila,Tilburg,A,15,40.44,606.6,2026-02-01,gesloten,false
+740,Eva,Tilburg,B,38,92.32,3508.16,2026-03-14,gesloten,false
+741,Anna,Tilburg,C,21,75.65,1588.65,2026-07-05,in behandeling,true
+742,Bram,Groningen,A,49,38.99,1910.51,2026-06-08,gesloten,false
+743,Eva,Amsterdam,C,3,8.84,26.52,2026-04-18,open,false
+744,Eva,Eindhoven,B,13,41.44,538.72,2026-08-24,open,true
+745,Daan,Utrecht,B,47,94.7,4450.9,2026-08-01,in behandeling,false
+746,Bram,Rotterdam,D,33,75.7,2498.1,2026-05-18,in behandeling,false
+747,Carla,Tilburg,A,36,44.66,1607.76,2026-06-03,open,true
+748,Finn,Almere,D,16,12.48,199.68,2026-11-21,open,true
+749,Piet,Groningen,A,36,64.57,2324.52,2026-07-16,gesloten,false
+750,Piet,Breda,A,43,3.08,132.44,2026-05-08,in behandeling,false
+751,Piet,Rotterdam,C,12,51.15,613.8,2026-02-14,gesloten,false
+752,Bram,Tilburg,A,44,13.84,608.96,2026-03-17,in behandeling,true
+753,Anna,Utrecht,A,12,66.84,802.08,2026-02-05,in behandeling,false
+754,Carla,Breda,D,31,5.75,178.25,2026-10-18,in behandeling,true
+755,Carla,Tilburg,A,18,36.23,652.14,2026-03-31,open,true
+756,Hugo,Groningen,D,37,40.07,1482.59,2026-03-04,gesloten,false
+757,Finn,Eindhoven,A,39,11.2,436.8,2026-06-03,open,true
+758,Olga,Eindhoven,D,37,32.9,1217.3,2026-05-28,in behandeling,false
+759,Eva,Eindhoven,C,35,46.7,1634.5,2026-02-09,in behandeling,false
+760,Mila,Groningen,D,3,57.25,171.75,2026-10-26,in behandeling,false
+761,Daan,Eindhoven,D,43,26.98,1160.14,2026-04-24,open,false
+762,Mila,Groningen,C,35,58.83,2059.05,2026-01-22,in behandeling,false
+763,Carla,Eindhoven,D,50,24.28,1214.0,2026-02-23,open,true
+764,Noah,Rotterdam,D,32,33.08,1058.56,2026-01-19,gesloten,true
+765,Iris,Groningen,B,26,57.0,1482.0,2026-07-13,open,true
+766,Olga,Utrecht,C,42,83.96,3526.32,2026-09-21,gesloten,false
+767,Gina,Breda,B,12,70.15,841.8,2026-04-13,gesloten,false
+768,Olga,Eindhoven,C,50,94.64,4732.0,2026-03-24,gesloten,true
+769,Carla,Breda,B,50,62.53,3126.5,2026-02-18,gesloten,true
+770,Finn,Rotterdam,C,29,51.06,1480.74,2026-09-25,in behandeling,false
+771,Daan,Breda,B,38,23.2,881.6,2026-02-27,open,false
+772,Jan,Utrecht,C,17,58.04,986.68,2026-11-06,in behandeling,false
+773,Olga,Rotterdam,D,16,43.69,699.04,2026-05-12,gesloten,true
+774,Mila,Rotterdam,C,46,13.1,602.6,2026-07-13,open,true
+775,Mila,Breda,D,35,35.07,1227.45,2026-11-27,in behandeling,true
+776,Mila,Almere,D,26,5.2,135.2,2026-08-20,open,true
+777,Piet,Almere,B,35,13.94,487.9,2026-02-24,in behandeling,false
+778,Mila,Almere,A,13,41.02,533.26,2026-05-24,open,true
+779,Eva,Groningen,B,32,74.3,2377.6,2026-09-16,gesloten,false
+780,Noah,Groningen,D,6,55.23,331.38,2026-03-23,gesloten,true
+781,Jan,Utrecht,C,42,30.77,1292.34,2026-05-31,open,false
+782,Mila,Breda,C,6,93.78,562.68,2026-08-18,open,false
+783,Bram,Tilburg,B,3,30.2,90.6,2026-06-25,open,true
+784,Bram,Rotterdam,B,9,94.42,849.78,2026-06-07,gesloten,false
+785,Piet,Utrecht,D,38,57.79,2196.02,2026-10-23,in behandeling,false
+786,Eva,Rotterdam,D,16,73.84,1181.44,2026-10-11,gesloten,true
+787,Kim,Almere,D,36,1.84,66.24,2026-10-13,in behandeling,true
+788,Finn,Rotterdam,A,9,44.28,398.52,2026-06-02,open,false
+789,Finn,Eindhoven,B,31,50.26,1558.06,2026-05-16,open,false
+790,Hugo,Eindhoven,B,16,65.88,1054.08,2026-11-23,open,true
+791,Hugo,Eindhoven,A,30,36.3,1089.0,2026-08-06,gesloten,false
+792,Mila,Breda,C,48,6.25,300.0,2026-06-07,gesloten,true
+793,Lars,Rotterdam,D,23,67.1,1543.3,2026-05-05,in behandeling,false
+794,Lars,Amsterdam,A,7,93.73,656.11,2026-07-07,in behandeling,false
+795,Lars,Utrecht,D,3,90.07,270.21,2026-02-19,open,true
+796,Daan,Amsterdam,C,37,18.73,693.01,2026-02-04,in behandeling,true
+797,Daan,Eindhoven,D,26,19.25,500.5,2026-04-04,gesloten,true
+798,Carla,Almere,B,8,65.19,521.52,2026-04-04,open,false
+799,Gina,Utrecht,B,7,5.88,41.16,2026-01-07,in behandeling,false
+800,Mila,Eindhoven,B,45,19.98,899.1,2026-06-23,gesloten,false
+801,Gina,Tilburg,A,7,88.55,619.85,2026-08-05,gesloten,true
+802,Iris,Breda,B,11,3.19,35.09,2026-02-12,open,true
+803,Hugo,Amsterdam,C,39,72.66,2833.74,2026-09-24,in behandeling,true
+804,Olga,Utrecht,A,37,51.82,1917.34,2026-03-31,gesloten,true
+805,Hugo,Amsterdam,A,44,81.4,3581.6,2026-07-10,open,true
+806,Hugo,Eindhoven,C,28,81.93,2294.04,2026-11-22,in behandeling,true
+807,Daan,Utrecht,C,19,59.71,1134.49,2026-06-06,in behandeling,true
+808,Kim,Eindhoven,A,48,13.46,646.08,2026-11-27,in behandeling,true
+809,Bram,Amsterdam,D,2,32.48,64.96,2026-02-20,gesloten,false
+810,Gina,Breda,A,32,54.34,1738.88,2026-11-23,open,true
+811,Iris,Utrecht,A,41,26.52,1087.32,2026-07-17,open,true
+812,Gina,Breda,B,33,33.95,1120.35,2026-08-20,open,false
+813,Bram,Utrecht,C,33,40.09,1322.97,2026-07-01,open,true
+814,Piet,Utrecht,B,30,56.3,1689.0,2026-03-02,gesloten,false
+815,Hugo,Groningen,C,28,73.5,2058.0,2026-10-29,gesloten,false
+816,Lars,Almere,D,7,66.11,462.77,2026-08-20,gesloten,true
+817,Olga,Breda,A,7,18.5,129.5,2026-02-22,open,false
+818,Gina,Breda,C,26,75.61,1965.86,2026-11-01,gesloten,true
+819,Piet,Almere,C,38,2.23,84.74,2026-11-11,gesloten,true
+820,Daan,Utrecht,B,11,40.0,440.0,2026-06-26,open,true
+821,Hugo,Utrecht,D,19,56.86,1080.34,2026-05-28,open,true
+822,Kim,Amsterdam,A,38,14.21,539.98,2026-06-21,in behandeling,false
+823,Bram,Amsterdam,B,13,31.92,414.96,2026-06-19,in behandeling,true
+824,Noah,Rotterdam,C,13,95.6,1242.8,2026-10-26,in behandeling,false
+825,Jan,Almere,D,12,1.26,15.12,2026-07-26,open,false
+826,Iris,Breda,B,22,14.35,315.7,2026-08-25,open,false
+827,Olga,Rotterdam,B,31,10.25,317.75,2026-05-12,gesloten,false
+828,Jan,Amsterdam,C,19,74.53,1416.07,2026-03-08,in behandeling,true
+829,Daan,Almere,B,35,87.53,3063.55,2026-05-15,in behandeling,true
+830,Carla,Tilburg,A,9,66.81,601.29,2026-08-17,gesloten,true
+831,Hugo,Utrecht,C,43,88.28,3796.04,2026-02-17,open,true
+832,Bram,Utrecht,D,13,19.56,254.28,2026-09-10,in behandeling,true
+833,Hugo,Rotterdam,C,35,88.06,3082.1,2026-08-07,open,true
+834,Jan,Tilburg,A,33,62.13,2050.29,2026-08-24,gesloten,false
+835,Lars,Groningen,D,29,50.39,1461.31,2026-02-01,in behandeling,false
+836,Anna,Almere,B,17,57.3,974.1,2026-09-01,open,false
+837,Olga,Groningen,B,35,61.37,2147.95,2026-09-21,open,true
+838,Anna,Amsterdam,A,27,45.87,1238.49,2026-10-18,in behandeling,false
+839,Mila,Utrecht,B,5,94.51,472.55,2026-04-26,in behandeling,false
+840,Mila,Tilburg,A,22,21.61,475.42,2026-11-03,open,true
+841,Lars,Utrecht,D,23,97.74,2248.02,2026-10-31,gesloten,false
+842,Finn,Groningen,B,19,65.43,1243.17,2026-01-07,in behandeling,true
+843,Hugo,Breda,A,28,22.3,624.4,2026-01-04,gesloten,true
+844,Olga,Groningen,D,36,29.51,1062.36,2026-04-09,in behandeling,false
+845,Daan,Rotterdam,D,21,12.38,259.98,2026-01-27,in behandeling,false
+846,Bram,Rotterdam,D,23,56.4,1297.2,2026-05-17,open,false
+847,Jan,Breda,A,47,44.32,2083.04,2026-03-06,gesloten,true
+848,Carla,Almere,D,38,13.11,498.18,2026-09-18,open,false
+849,Finn,Breda,D,23,56.4,1297.2,2026-11-08,in behandeling,false
+850,Olga,Amsterdam,B,19,75.4,1432.6,2026-10-29,in behandeling,true
+851,Iris,Utrecht,D,9,7.15,64.35,2026-08-18,in behandeling,true
+852,Jan,Groningen,A,14,29.64,414.96,2026-04-05,in behandeling,true
+853,Noah,Groningen,B,43,17.5,752.5,2026-08-04,gesloten,false
+854,Hugo,Almere,C,50,66.34,3317.0,2026-01-06,in behandeling,true
+855,Bram,Rotterdam,B,11,63.58,699.38,2026-11-16,in behandeling,true
+856,Bram,Groningen,A,28,59.47,1665.16,2026-10-03,gesloten,false
+857,Lars,Almere,B,41,15.51,635.91,2026-10-16,gesloten,false
+858,Jan,Utrecht,C,8,50.71,405.68,2026-11-21,in behandeling,true
+859,Lars,Tilburg,A,19,6.44,122.36,2026-09-16,gesloten,false
+860,Iris,Tilburg,C,46,4.4,202.4,2026-05-06,gesloten,false
+861,Carla,Amsterdam,D,17,76.29,1296.93,2026-07-14,gesloten,true
+862,Noah,Amsterdam,D,40,41.88,1675.2,2026-09-20,in behandeling,true
+863,Mila,Amsterdam,B,48,51.26,2460.48,2026-11-14,open,true
+864,Lars,Tilburg,A,41,15.16,621.56,2026-05-10,open,false
+865,Iris,Almere,D,20,2.75,55.0,2026-05-16,in behandeling,false
+866,Anna,Eindhoven,D,46,70.87,3260.02,2026-03-21,open,false
+867,Anna,Amsterdam,B,40,39.13,1565.2,2026-04-24,in behandeling,true
+868,Gina,Amsterdam,A,13,85.16,1107.08,2026-07-31,in behandeling,false
+869,Anna,Breda,B,10,72.51,725.1,2026-02-01,in behandeling,true
+870,Bram,Amsterdam,C,46,76.41,3514.86,2026-02-02,gesloten,true
+871,Mila,Eindhoven,B,44,32.52,1430.88,2026-11-01,gesloten,false
+872,Lars,Amsterdam,B,18,58.65,1055.7,2026-03-03,in behandeling,false
+873,Jan,Tilburg,C,10,36.64,366.4,2026-01-27,in behandeling,true
+874,Kim,Tilburg,B,6,86.04,516.24,2026-06-06,in behandeling,false
+875,Kim,Groningen,B,25,52.15,1303.75,2026-10-02,open,true
+876,Jan,Almere,D,43,23.03,990.29,2026-05-15,in behandeling,false
+877,Bram,Breda,D,20,44.82,896.4,2026-01-01,in behandeling,true
+878,Finn,Rotterdam,A,20,62.01,1240.2,2026-05-03,gesloten,false
+879,Jan,Groningen,C,24,66.6,1598.4,2026-02-22,in behandeling,true
+880,Kim,Amsterdam,C,44,49.4,2173.6,2026-01-20,open,true
+881,Carla,Almere,A,12,50.2,602.4,2026-10-21,in behandeling,true
+882,Olga,Amsterdam,B,5,31.09,155.45,2026-04-21,in behandeling,true
+883,Eva,Groningen,B,36,58.48,2105.28,2026-07-01,in behandeling,true
+884,Piet,Breda,A,24,3.9,93.6,2026-01-18,in behandeling,false
+885,Iris,Utrecht,A,9,38.87,349.83,2026-09-26,open,true
+886,Jan,Rotterdam,C,15,61.74,926.1,2026-04-05,open,true
+887,Iris,Rotterdam,A,31,15.71,487.01,2026-06-18,open,true
+888,Olga,Tilburg,A,15,34.29,514.35,2026-10-18,open,false
+889,Finn,Utrecht,C,37,55.48,2052.76,2026-11-01,gesloten,true
+890,Piet,Groningen,C,41,2.13,87.33,2026-10-23,in behandeling,false
+891,Noah,Breda,D,45,76.6,3447.0,2026-06-26,gesloten,true
+892,Hugo,Tilburg,B,44,8.49,373.56,2026-01-20,in behandeling,true
+893,Hugo,Almere,D,38,99.38,3776.44,2026-01-27,in behandeling,true
+894,Iris,Tilburg,A,28,76.44,2140.32,2026-02-22,gesloten,true
+895,Finn,Groningen,D,23,39.45,907.35,2026-08-30,open,true
+896,Finn,Amsterdam,B,33,75.17,2480.61,2026-02-11,in behandeling,true
+897,Iris,Utrecht,D,6,19.88,119.28,2026-05-19,gesloten,true
+898,Gina,Amsterdam,B,29,13.29,385.41,2026-01-16,open,false
+899,Olga,Tilburg,B,41,84.08,3447.28,2026-04-09,gesloten,true
+900,Lars,Rotterdam,D,25,69.78,1744.5,2026-09-29,in behandeling,true
+901,Lars,Utrecht,B,13,28.63,372.19,2026-05-06,gesloten,false
+902,Olga,Breda,A,24,94.64,2271.36,2026-10-10,open,true
+903,Noah,Eindhoven,B,50,34.9,1745.0,2026-01-30,gesloten,true
+904,Eva,Almere,C,20,56.86,1137.2,2026-09-22,open,false
+905,Finn,Amsterdam,A,5,44.8,224.0,2026-10-01,open,true
+906,Carla,Almere,D,14,33.46,468.44,2026-09-18,in behandeling,false
+907,Mila,Breda,C,43,57.41,2468.63,2026-09-21,gesloten,true
+908,Jan,Rotterdam,D,9,94.92,854.28,2026-06-29,gesloten,true
+909,Piet,Utrecht,D,43,4.27,183.61,2026-03-21,in behandeling,true
+910,Mila,Amsterdam,D,12,51.82,621.84,2026-07-01,in behandeling,false
+911,Iris,Amsterdam,C,12,92.47,1109.64,2026-11-10,in behandeling,true
+912,Jan,Eindhoven,B,49,69.9,3425.1,2026-04-16,gesloten,true
+913,Carla,Utrecht,A,50,27.82,1391.0,2026-09-12,open,false
+914,Hugo,Utrecht,D,30,62.01,1860.3,2026-03-28,open,false
+915,Gina,Amsterdam,B,30,5.44,163.2,2026-04-20,open,true
+916,Mila,Tilburg,C,25,63.22,1580.5,2026-06-20,open,false
+917,Kim,Utrecht,C,21,53.64,1126.44,2026-08-21,open,true
+918,Piet,Rotterdam,B,1,72.76,72.76,2026-07-19,in behandeling,false
+919,Noah,Utrecht,D,39,11.86,462.54,2026-04-21,open,true
+920,Jan,Almere,A,45,73.15,3291.75,2026-06-21,gesloten,false
+921,Iris,Groningen,B,4,89.4,357.6,2026-01-07,open,false
+922,Noah,Rotterdam,A,4,61.58,246.32,2026-09-28,open,false
+923,Anna,Groningen,B,5,2.14,10.7,2026-01-02,in behandeling,true
+924,Hugo,Almere,A,33,98.55,3252.15,2026-09-07,gesloten,false
+925,Gina,Amsterdam,A,11,72.46,797.06,2026-04-22,open,false
+926,Gina,Groningen,A,6,8.79,52.74,2026-08-19,gesloten,false
+927,Hugo,Almere,A,16,14.96,239.36,2026-07-10,in behandeling,true
+928,Bram,Eindhoven,A,50,6.96,348.0,2026-10-13,in behandeling,false
+929,Daan,Tilburg,C,27,20.01,540.27,2026-09-14,in behandeling,false
+930,Jan,Eindhoven,D,11,74.3,817.3,2026-09-18,gesloten,false
+931,Carla,Eindhoven,D,8,5.75,46.0,2026-11-25,gesloten,false
+932,Eva,Breda,D,22,58.06,1277.32,2026-04-26,in behandeling,false
+933,Jan,Groningen,A,48,42.04,2017.92,2026-02-27,in behandeling,true
+934,Piet,Tilburg,C,29,13.04,378.16,2026-03-03,gesloten,false
+935,Olga,Rotterdam,D,8,17.27,138.16,2026-06-25,in behandeling,true
+936,Daan,Amsterdam,D,21,98.04,2058.84,2026-05-05,gesloten,false
+937,Bram,Utrecht,D,3,17.48,52.44,2026-06-19,gesloten,true
+938,Carla,Amsterdam,A,23,15.47,355.81,2026-04-01,in behandeling,false
+939,Iris,Amsterdam,B,28,95.28,2667.84,2026-04-18,gesloten,true
+940,Olga,Groningen,C,12,24.67,296.04,2026-10-16,gesloten,true
+941,Kim,Eindhoven,B,44,95.42,4198.48,2026-04-10,open,false
+942,Anna,Almere,A,3,15.08,45.24,2026-06-29,in behandeling,false
+943,Finn,Tilburg,B,10,43.37,433.7,2026-02-05,in behandeling,false
+944,Jan,Groningen,D,24,34.23,821.52,2026-11-27,open,false
+945,Carla,Utrecht,A,41,77.95,3195.95,2026-01-23,open,true
+946,Gina,Breda,A,50,22.3,1115.0,2026-01-26,open,false
+947,Finn,Amsterdam,B,13,56.31,732.03,2026-07-10,in behandeling,true
+948,Daan,Tilburg,B,47,14.41,677.27,2026-10-07,in behandeling,false
+949,Piet,Rotterdam,A,43,50.41,2167.63,2026-08-21,gesloten,false
+950,Eva,Rotterdam,A,23,41.73,959.79,2026-08-25,in behandeling,false
+951,Mila,Utrecht,D,11,65.03,715.33,2026-01-01,in behandeling,true
+952,Jan,Utrecht,D,19,79.31,1506.89,2026-09-01,open,true
+953,Noah,Utrecht,B,1,50.21,50.21,2026-03-01,in behandeling,false
+954,Anna,Eindhoven,A,44,96.62,4251.28,2026-01-12,open,false
+955,Anna,Amsterdam,D,18,63.15,1136.7,2026-04-20,in behandeling,false
+956,Eva,Eindhoven,A,33,77.13,2545.29,2026-02-19,gesloten,true
+957,Piet,Groningen,A,4,49.99,199.96,2026-09-08,gesloten,true
+958,Olga,Rotterdam,B,4,11.73,46.92,2026-06-22,gesloten,true
+959,Lars,Eindhoven,C,46,49.28,2266.88,2026-09-05,open,false
+960,Hugo,Rotterdam,D,34,3.88,131.92,2026-02-09,open,false
+961,Hugo,Groningen,C,45,10.78,485.1,2026-02-24,gesloten,true
+962,Carla,Breda,D,21,52.49,1102.29,2026-02-14,in behandeling,true
+963,Iris,Almere,D,30,60.29,1808.7,2026-08-31,gesloten,false
+964,Anna,Rotterdam,B,7,38.23,267.61,2026-09-10,gesloten,true
+965,Kim,Utrecht,A,6,73.44,440.64,2026-09-16,in behandeling,true
+966,Finn,Breda,C,29,75.08,2177.32,2026-07-28,open,true
+967,Noah,Almere,A,28,32.5,910.0,2026-10-19,in behandeling,true
+968,Eva,Eindhoven,B,11,76.82,845.02,2026-09-11,in behandeling,true
+969,Daan,Groningen,D,22,72.65,1598.3,2026-01-10,gesloten,true
+970,Iris,Breda,B,43,55.07,2368.01,2026-07-30,gesloten,false
+971,Finn,Amsterdam,A,19,33.05,627.95,2026-11-06,open,false
+972,Eva,Breda,A,8,21.04,168.32,2026-10-04,in behandeling,true
+973,Finn,Utrecht,C,12,42.34,508.08,2026-01-07,gesloten,true
+974,Hugo,Utrecht,D,10,37.48,374.8,2026-03-22,gesloten,true
+975,Jan,Eindhoven,D,41,25.12,1029.92,2026-04-25,open,true
+976,Eva,Almere,B,37,25.69,950.53,2026-01-11,in behandeling,true
+977,Bram,Breda,D,48,6.64,318.72,2026-01-13,gesloten,false
+978,Mila,Breda,A,19,28.31,537.89,2026-02-14,gesloten,false
+979,Hugo,Groningen,A,28,94.49,2645.72,2026-05-29,open,true
+980,Eva,Amsterdam,C,23,76.68,1763.64,2026-06-29,open,true
+981,Gina,Eindhoven,B,7,73.42,513.94,2026-11-21,open,true
+982,Mila,Amsterdam,C,22,60.6,1333.2,2026-11-09,in behandeling,true
+983,Kim,Eindhoven,C,49,46.44,2275.56,2026-09-25,open,true
+984,Anna,Amsterdam,B,9,17.38,156.42,2026-08-10,gesloten,true
+985,Anna,Amsterdam,A,7,38.19,267.33,2026-04-22,open,false
+986,Kim,Amsterdam,C,14,77.74,1088.36,2026-06-27,gesloten,false
+987,Gina,Rotterdam,D,4,82.95,331.8,2026-03-21,gesloten,false
+988,Hugo,Breda,D,14,32.07,448.98,2026-07-24,in behandeling,true
+989,Piet,Tilburg,A,30,35.82,1074.6,2026-08-15,gesloten,false
+990,Jan,Utrecht,D,32,71.1,2275.2,2026-04-29,open,false
+991,Gina,Eindhoven,B,42,17.14,719.88,2026-10-05,gesloten,false
+992,Piet,Utrecht,C,1,19.64,19.64,2026-11-22,in behandeling,false
+993,Mila,Utrecht,A,36,26.7,961.2,2026-04-11,in behandeling,false
+994,Kim,Eindhoven,D,49,22.41,1098.09,2026-11-16,in behandeling,false
+995,Finn,Almere,D,46,80.78,3715.88,2026-09-13,in behandeling,true
+996,Olga,Rotterdam,D,16,41.25,660.0,2026-01-29,open,true
+997,Bram,Breda,B,23,20.51,471.73,2026-01-28,in behandeling,true
+998,Iris,Amsterdam,B,21,5.23,109.83,2026-07-28,in behandeling,true
+999,Bram,Groningen,A,37,18.78,694.86,2026-01-31,in behandeling,true
+1000,Eva,Groningen,D,48,18.33,879.84,2026-10-24,open,true

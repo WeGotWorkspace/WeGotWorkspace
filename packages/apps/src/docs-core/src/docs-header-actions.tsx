@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { EllipsisVertical } from "lucide-react";
 import type { ActionBarAction } from "@/action-bar/src/action-bar";
 import { Button, IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -205,7 +205,7 @@ export function DocsHeaderActions({
               trigger={
                 <IconButton
                   label={menuLabel}
-                  icon={<MoreHorizontal />}
+                  icon={<EllipsisVertical />}
                   variant="outline"
                   size="md"
                   className="docs-workspace__header-actions-menu-trigger"

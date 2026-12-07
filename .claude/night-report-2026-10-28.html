@@ -1,0 +1,231 @@
+<title>Night Shift 28 October</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;750&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; summary strip, then one table per group of PRs, then filed issues and open questions. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1b2230;
+  --muted: #5a6577;
+  --line: #dde2ea;
+  --accent: #2f5bd3;
+  --ok: #1d7a46;   --ok-bg: #e3f4ea;
+  --q: #2f5bd3;    --q-bg: #e6edfc;
+  --rev: #8a5a00;  --rev-bg: #fbf0d9;
+  --you: #7a3fb0;  --you-bg: #f1e7fa;
+  --bad: #b3261e;  --bad-bg: #fbe5e3;
+  --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --surface: #181d26; --fg: #e4e8ef; --muted: #98a2b3; --line: #2a313d; --accent: #7d9cf0;
+  --ok: #6fd39a; --ok-bg: #173325; --q: #8fb0ff; --q-bg: #1b2747; --rev: #f0c060; --rev-bg: #3a2e12;
+  --you: #cfa4f5; --you-bg: #2f2040; --bad: #ff8f86; --bad-bg: #3d1a18; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #181d26; --fg: #e4e8ef; --muted: #98a2b3; --line: #2a313d; --accent: #7d9cf0;
+  --ok: #6fd39a; --ok-bg: #173325; --q: #8fb0ff; --q-bg: #1b2747; --rev: #f0c060; --rev-bg: #3a2e12;
+  --you: #cfa4f5; --you-bg: #2f2040; --bad: #ff8f86; --bad-bg: #3d1a18; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: 30px; font-weight: 750; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font-size: 18px; font-weight: 750; margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.stat b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--muted); }
+.kort { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.kort strong { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+section { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+td.num { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+td.num a { color: var(--accent); text-decoration: none; }
+td.num a:hover, td.num a:focus-visible { text-decoration: underline; }
+td small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.merged { color: var(--ok); background: var(--ok-bg); }
+.queued { color: var(--q); background: var(--q-bg); }
+.review { color: var(--rev); background: var(--rev-bg); }
+.you { color: var(--you); background: var(--you-bg); }
+.blocked { color: var(--bad); background: var(--bad-bg); }
+code { font-family: var(--mono); font-size: 13px; }
+ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 75ch; }
+footer { color: var(--muted); font-size: 13px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Pioneer programme · night of 28 → 29 October and day of 29 October 2026 · updated <span id="upd">13:30 UTC (30 Oct)</span></div>
+    <h1>What happened overnight and today</h1>
+    <p class="lede">Bugs in the Pioneer programme milestone, fixed and merged under the overnight mandate: fix, wait for the review bot's approval, run my own e2e in a real browser, then merge through the queue. #1529 waits for you, as agreed. Since this morning the mandate also covers bugs without a milestone; fixes that add UI wait for your user test.</p>
+  </header>
+
+  <div class="kort">
+    <strong>Kort gezegd</strong>
+    <p id="kort">Alles van vannacht zit in main, en de Edge build is weer groen. Twee van mijn fixes (#1772 en #1798) zetten bij een verse ZIP-installatie een datamap in de webroot. De install-test die dat vangt draait alleen op main, dus beide kwamen groen binnen. #1804 lost dat op. Daarnaast is #1802 gemerged: een wijziging vlak voor een reload gaat niet meer verloren.</p>
+  </div>
+
+  <div class="strip" aria-label="Totals">
+    <div class="stat"><b id="n-merged">5</b><span>merged tonight</span></div>
+    <div class="stat"><b id="n-queued">4</b><span>in the merge queue</span></div>
+    <div class="stat"><b id="n-review">7</b><span>in review or being fixed</span></div>
+    <div class="stat"><b>7</b><span>new bugs filed</span></div>
+    <div class="stat"><b>1</b><span>waits for you</span></div>
+  </div>
+
+  <section>
+    <h2>Pull requests</h2>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>PR</th><th>Fixes</th><th>What I did</th><th>Test evidence</th><th>State</th></tr></thead>
+        <tbody id="prs"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Bugs filed tonight</h2>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Issue</th><th>Severity</th><th>What</th><th>Fix</th></tr></thead>
+        <tbody id="issues"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Open questions for you</h2>
+    <ul id="questions"></ul>
+  </section>
+
+  <section>
+    <h2>Other things to know</h2>
+    <ul id="notes"></ul>
+  </section>
+
+  <footer>Test environments: env 1 (API :9090, dev :5190, preview :4190 still on #1529's build) and env 2 (API :9091, dev :5191). Agents used their own ports and stopped their servers afterwards.</footer>
+</div>
+
+<script>
+const GH = "https://github.com/WeGotWorkspace/WeGotWorkspace/";
+const S = { merged: ["merged", "Merged"], queued: ["queued", "In merge queue"], review: ["review", "In review"], you: ["you", "Waits for you"], blocked: ["blocked", "Blocked"] };
+const prs = [
+  ["1706", "1517", "Merged with your approval after your test.", "My e2e: Drive upload replace/upload flows pass; one run hit a 429 from my test pace, rerun passed.", "merged"],
+  ["1673", "docs author leak", "Queued after review approval.", "Legacy sidecar created on env 1 and read on env 2: author names no longer leak on new sidecars. Old sidecars keep names (you said no follow-up).", "merged"],
+  ["1718", "1712", "Queued after review approval.", "Guest with edit rights on a public share: 9/9 pass on the PR, main fails New folder and Rename/Move/Delete.", "merged"],
+  ["1647", "", "Queued at your request.", "CI and review green.", "merged"],
+  ["1652", "", "Queued at your request.", "CI and review green.", "merged"],
+  ["1651", "", "Queued at your request.", "CI and review green.", "merged"],
+  ["1719", "1713", "Queued after review approval.", "Guest in a shared folder: 9/9 pass on the PR, main fails the notice, Rename and New document checks.", "merged"],
+  ["1657", "tab sync", "You approved merging after my e2e. Merged main, ran e2e on env 2, queued.", "3 runs on PR vs 3 on main: live sync between leader/follower tabs 3/3 on the PR, 0–2/3 on main; a fresh browser always has every edit. A new tab opened within ~2 s of typing can miss that text (1/3 PR, 1/2 main, so not caused by this PR; sent to the #1722 work).", "merged"],
+  ["1678", "live e2e specs", "Fixed the merge-queue failure (a main change renamed a helper in <code>notes-collab-rooms.ts</code>), pushed, re-reviewed, re-queued.", "<code>pnpm run typecheck</code> and 130/130 notes offline tests pass.", "merged"],
+  ["1702", "1605", "Dropped from the queue twice by conflicts (#1673's OpenAPI files, then the docs). Merged main, kept this PR's delivery tiers in <code>suite-notify.md</code> and added main's sweep retry rules. Re-reviewed and re-queued.", "<code>pnpm run check:api-types</code> passes after the merge. CI and review green.", "merged"],
+  ["1720", "1711", "The review bot asked for a live spec for saves in flight; its fix job timed out, so the #1711 session wrote it. Two more bot rounds fixed a move or newer field lost during a create. Approved at <code>c5dc737</code>, queued.", "Production build, create held 8 s while I add a tag and move the note to Work: main loses both in 3 of 3 runs, the PR keeps both in 3 of 3 (server, reload, outbox empty). My first runs were wrong: tags only take a–z and -, and the move needs its confirm dialog. Fixed the script and re-ran both builds.", "merged"],
+  ["1721", "1714", "The review bot asked for pending-dot fixes and a live spec. The bot fixed most of it; the #1714 session merged main. A later bot round added an O(n²) poll, which the review caught and the bot fixed. Approved at <code>8d0a7bb</code>, queued.", "1000 notes, production build, typing 40 chars: main 41–44 long frames, up to 331 ms each (4.5–4.8 s blocked); PR 0 long frames in 3 of 3 runs. Idle 12 s: 667 → 169 ms blocked. Typed text reaches the server.", "merged"],
+  ["1731", "1726", "Agent fix: Drive fetches folders past 500 items in chunks, and a failed load shows an error with Try again.", "My e2e on a production build, 1012-file folder: main 0 files and “This folder is empty”; PR shows all 1012 in 1.9–2.7 s, 3 of 3 runs (one with background sync on), no 429s.", "merged"],
+  ["1732", "1728", "Agent fix: the Contacts list keeps listening to scroll after the list is rebuilt on first load. The review first failed only because the PR text said “Fixes #1726” by mistake; I corrected it and it was approved.", "My e2e on a production build, 1000 contacts, fresh browser: main FAIL 6/6 (visible rows drop to 0), PR PASS 6/6 (9–10 rows at every sample). Opening a contact after scrolling works.", "merged"],
+  ["1735", "1727", "Agent fix: background Drive/Docs sync paced to 120 requests/min per tab, backs off on 429, pauses for user actions, skips unchanged files, previews only for tiles in view, one request per text file. Landed after #1731. CI then failed on a flaky Drive Storybook pair; I showed it was a flake (6 of 6 full runs pass on the PR and main) and re-triggered. Dropped from the queue once by a one-line test-list conflict (see notes), fixed, re-approved, merged.", "3 min after first sign-in, 1012-file folder: main 2504 requests, 490 rate-limit errors, Tasks probe 15/17 blocked; PR 412, 0, 0/17. Large folder with sync on passes. Making a file available offline: 1 request (main 2). Opening it offline fails on main and the PR alike in a fresh headless browser; not caused by this PR, not dug into. After the merge, main itself: 410 requests, 0 rate-limit errors, Tasks probe 17/17, large folder and Docs open fine.", "merged"],
+  ["1736", "1722", "Session fix: a new tab keeps items that were typed on top of server content and drops only real stale seeds. Approved, queued, merged.", "PR's live spec: main 0 of 3, PR 3 of 3. My three-tab, two-user check: 30 of 30 on the PR (\"new admin tab shows all edits\" used to fail). Old stale offline seed is still dropped: 3 of 3, line shows once after reload and in a fresh browser (run with #1739, since main can't open Docs).", "merged"],
+  ["1739", "1738", "Found while testing #1736: since #1673 merged (22:43 UTC), every Doc crashes on open. Bisected to #1673, filed #1738 as critical, fixed it myself: skip a destroyed editor in the effects and the track-changes helpers. New jsdom test fails on main, passes here. Approved, then CI hit the same flaky Drive stories; re-triggered, re-approved, merged. After the merge I checked main again: Docs open from Drive and from a link, typing survives a reload.", "Fresh Doc from Drive and from a link: main 0 of 4 (dev and production), PR 6 of 6 dev and 3 of 3 production; typed text survives reload and reaches the server file. 395 jsdom + 529 unit tests pass.", "merged"],
+  ["1740", "flaky stories", "The two <code>drive-structure-access</code> stories failed CI on #1735 and #1739 (PRs that don't touch the stories). Gave the tile wait 15 s and fixed a <code>waitFor</code> on a fixed value. Likely fix, not proven: I could not reproduce the failure locally. Merged.", "Lint, typecheck, 3 of 3 local runs.", "merged"],
+  ["1741", "1733", "Agent fix after #1732 merged: the Contacts list sat in a new wrapper once the import drop zone turned on, so the scroller was rebuilt and jumped to the top. Now one wrapper stays and only the drop zone switches. Its first CI run predated #1740 and hit the old flaky stories; re-triggered, merged.", "Production build, 1000 contacts, scroll 3000 px while 440 are loaded: main jumps to 0 in 4 of 4 runs, PR stays at 3000 in 4 of 4. #1728 check still passes; Contacts drop zone and Notes list look normal.", "merged"],
+  ["1742", "1737", "Kept as a safety net (your call). The review bot had already fixed both design problems (pull back only from writers; send deletions after a typing pause). I made the live spec deterministic: the second browser drops every incoming update while the other types, so only the repair can bring it up to date. Trimmed a comment to stay within the new hook-size check. Merged.", "Production build: spec passes 6/6, and fails at the right step with either repair switched off. Later runs failed 0/3 until I found the cause: your VPN was the default route, which blocks every local WebRTC link (main too). With the VPN off: 3/3 plus four neighbouring Notes/Docs live specs.", "merged"],
+  ["1746", "1744", "Session build (your request): tag pencils removed from the sidebar, an Edit tag button left of refresh on a tag view. Two review rounds. Merged after your OK.", "Production build, 1000 notes, 44 tags: 10/10 checks (no button on All/Starred, tags side by side, button left of refresh with tooltip, opens rename with the tag, survives reload). Screenshot checked.", "merged"],
+  ["1762", "1505", "Agent fix: only the one-time migrator container gets the headless admin password; web and scheduler no longer carry it. Docs and the e2e install script updated.", "Real Docker headless install of the PR (own Compose project): install completes, admin signs in, password present in the migrator only (inspect and printenv on web/scheduler show nothing). Compose test: 2/4 fail before, 4/4 after.", "merged"],
+  ["1765", "1216", "Agent fix: only your own camera preview is mirrored; every remote camera (guest or member) and screen share is shown the right way round. No controls or layout changed.", "New live spec with a member and a guest (fake camera, video playing): fails before, passes 4/4 for the agent and 2/2 for me on a production build; the other Meet live specs pass.", "merged"],
+  ["1747", "1745", "Session fix: the Contacts header shows the full count from the start (groups excluded) instead of climbing per page.", "Branch API on a copy of env 2's data (1000 contacts), production build: the header shows 1000 from the first page, also after a reload and a delete.", "merged"],
+  ["1749", "1748", "Session fix, follows #1747: a half-finished first Contacts download is kept and resumed after a reload.", "My e2e with 1000 contacts, download held after 5 pages: a reload keeps the 200 stored, offline shows them, and the resume asks for none of the stored ones again; all 1002 end up stored. After merging #1747 in: the header shows 1000 during the resume, apart from the (0) of the loading spinner, as on main. 20/20 checks.", "merged"],
+  ["1758", "1752", "Session fix: clicking a sidebar tag from Starred, Archived or a notebook opened All Items instead of the tag (route params lagged one render behind the path).", "Production build, 1000 notes: 19/19 checks (tag click from Starred, Archived, a notebook, All Items and another tag; header; active tag back to All Items; Back from a note; reload). The same test on main fails from Starred, Archived and a notebook.", "merged"],
+  ["1768", "1063", "Agent fix: search reindex no longer fails on accented text.", "Agent e2e on a throwaway MySQL 8.0 (utf8mb4_unicode_ci), real install and HTTP API: main fails Re-index with 1062 on één/een; the PR completes it and both spellings are found. Together with #1771 everything passes.", "merged"],
+  ["1771", "1769", "Agent fix, found while fixing #1063: search reindex no longer fails on values longer than their column.", "Same MySQL e2e: main fails Re-index with 1406 (200-char token, long title/extension/key); the PR completes it and the values are found; a file nested too deep for its key column is left out of search on purpose.", "merged"],
+  ["1770", "1767", "Agent fix, found while testing #1762: the Docker scheduler is no longer always unhealthy and can write its log on first start.", "Approved. My Docker e2e is blocked: Docker Desktop answers 500 / not at all. Needs a manual restart.", "review"],
+  ["1772", "1076", "Agent fix: reproduced with the real 0.1.70 ZIP and its own updater, which fails halfway and still reports the new version. Now the server finishes unfinished migrations itself on the first request.", "Upgrade e2e on the final head: the 0.1.70 updater stops halfway as expected, then the first requests finish the rest (71/71). 10 clients at once all get 200. Calendar, Drive, Tasks and CalDAV notes load and save.", "merged"],
+  ["1774", "1759", "Agent fix: the flaky Docs collab speed test now counts document copies instead of timing them.", "10/10 local runs pass; when I force the editor path to copy, it fails.", "merged"],
+  ["1777", "1776", "Agent fix: main failed the duplicate-code check after the four private-fork merges (+3 lines in the advisory code), which blocked the merge queue. Merged two copies of the task update code elsewhere (2911 → 2863 lines), no baseline edit, advisory code untouched.", "Same 16 REST task calls (create, PUT, PATCH, 412/404/400 cases) on main and on the PR: identical responses.", "merged"],
+  ["1529", "1501", "Untouched, as agreed. :4190 still serves its build.", "Your test.", "you"],
+  ["1783", "1782", "Agent build (your fork-merge question): a check on every push to main runs the size and copy-paste checks, opens one issue when main fails, and comments once when it passes again.", "First real run on main after the merge: all checks pass, logged \"action: none\" (no issue, no comment).", "merged"],
+  ["1786", "1675", "Agent fix: Calendar loads weeks outside the 12-months-back/24-ahead window when you open them, and events created far ahead or back no longer disappear.", "Three rounds. My e2e found that UTC events (as Apple and Google save them) fell out of the offline copy on reload. The review found recurring series that could vanish, and deleted series that stayed. All fixed; on the latest code all my checks pass (far events, a monthly series and a deleted weekly series behave right online and offline), and the Calendar live tests pass 3/3 and 5/5.", "merged"],
+  ["1788", "1787", "Agent fix: Docs shows a document replaced from outside instead of the old text with a false \"unsaved changes\" prompt.", "My e2e on a production build: outside-write test 6/6 (fails on main); Notes and Docs live tests pass.", "merged"],
+  ["1781", "1780", "Another session's fix: the background Drive sync no longer fails on accounts with more than 500 files.", "My e2e on a production build: its live test passes (520 files, rename and delete show up offline), and a fresh browser on an account with 612 entries gives every entry its id, with no request over 500 ids. Approved after main was merged in; the merge only changed the shared test-name line.", "merged"],
+  ["1797", "1779", "Agent fix: notes a CalDAV app saved in the default calendar of an old install are moved back into Notes on the next update.", "My e2e: an instance that went 0.1.70 → 0.1.115 with a stranded note, swapped to this build. The first request ran 22 migrations, the note shows in Notes with title and body, an edit saves, and CalDAV finds it only in the notebook. A rerun moves nothing.", "merged"],
+  ["1798", "1773", "Agent fix: notes from v0.1.96 and older (Markdown files) are imported automatically during the update, exactly once, without a server command.", "My e2e on the final code, from a 0.1.70 install: the first request runs the missing migrations and imports the note once, with its tag. An edit survives a rerun, a rerun adds nothing, a deleted note doesn't come back, and an unreadable file is skipped while the rest import, then picked up on a later run. Known limit: if an admin already ran the old import command by hand and then edited or deleted such a note, it can be imported again.", "merged"],
+  ["1800", "1799", "Test fix: the nightly Notes failure was the test, not the app. Its server check only looked in the default notebook, while the note was in another one.", "Test-only change; CI passes.", "merged"],
+  ["1802", "1794", "Agent fix: a change made just before a reload, closing the tab or switching apps is now saved. Undo keeps working while the page stays open.", "My browser test on a production build: unstar in Drive then reload at once, delete in Tasks then reload after 0.7 s, and unstar then switch apps are all saved on the server. Undo after switching apps I could not click reliably in my browser pane; the agent's live test covers it in CI.", "merged"],
+  ["1804", "1803", "My fix for the red Edge build on main. Two of last night's fixes (#1772 and #1798) wrote a data folder into the web root during a fresh ZIP install.", "The real install gate run locally on the CI ZIP: the last green build passes, current main fails like CI, with both fixes it passes. An update from 0.1.70 still runs its migrations and imports the old note once. After the merge, the Edge build on main is green again.", "merged"],
+];
+const issues = [
+  ["1722", "major", "Opening a note in a new tab deletes text typed in the last two seconds", "#1736"],
+  ["1726", "major", "Drive folders with more than 500 items open as empty", "#1731"],
+  ["1727", "major", "First Drive sync on a new device uses up the request budget and blocks every app for about two minutes", "#1735"],
+  ["1728", "minor", "Contacts list goes blank when scrolling on the first visit", "#1732"],
+  ["1733", "cosmetic", "Contacts list jumps back to the top when the first load finishes", "#1741"],
+  ["1738", "critical", "Opening any Doc shows “Something went wrong!” on main since #1673", "#1739"],
+  ["1737", "minor", "A collaborator in another browser can miss the last characters typed in a note until reload (found while testing #1736).", "#1742 (merged)"],
+  ["1745", "minor", "Contacts header count climbs in steps of 200 while the address book downloads (you reported it)", "#1747"],
+  ["1748", "minor", "Contacts first download keeps nothing until the last page arrives", "#1749"],
+  ["1752", "minor", "Clicking a tag from Starred, Archived or a notebook opens All Items", "#1758 (merged)"],
+  ["1063", "minor", "Search reindex fails on accented text", "#1768 (merged)"],
+  ["1769", "minor", "Search reindex fails on values longer than their column (found while fixing #1063)", "#1771 (merged)"],
+  ["1767", "minor", "Docker scheduler is always unhealthy and can't write its log on first start (found while testing #1762)", "#1770"],
+  ["1076", "major", "Update from 0.1.70 leaves calendar, files and tasks broken", "#1772 (merged)"],
+  ["1773", "major", "Notes from 0.1.96 or older don't show up after an update until an admin runs a server command (found while fixing #1076)", "#1798"],
+  ["1759", "minor", "Docs collab speed test fails at random on CI", "#1774 (merged)"],
+  ["1776", "major", "main fails the duplicate-code check after four merges that skipped CI (blocked the merge queue)", "#1777 (merged)"],
+  ["1779", "major", "Notes saved by a CalDAV app in an older default calendar disappear after updating (found while fixing #1076)", "#1797"],
+  ["1787", "minor", "Docs shows the old text and a false 'unsaved changes' prompt after an outside write (found by a live test on a production build)", "#1788 (merged)"],
+  ["1799", "minor", "Nightly Notes offline test fails: its server check only looks in the default notebook", "#1800"],
+  ["1794", "major", "A change made just before a reload or leaving the page is not saved", "#1802 (merged)"],
+  ["1803", "major", "A fresh ZIP install leaves wgw-content in the web root, so the Edge build fails (caused by #1772 and #1798)", "#1804 (merged)"],
+];
+const questions = [
+  "#1735 makes a full first Drive sync take about 15–20 minutes in the background instead of about 2, to keep the other apps usable. Is that the right trade-off, or should the rate be higher?",
+  "Tasks with 1000 items stutters 0.5–0.8 s on every save or tick (not while typing). I put the numbers on #1641 and did not file a bug. Do you want a quick fix now (memoized rows, cached date formatter) or wait for the shared list component?",
+];
+const notes = [
+  "Measured Contacts, Tasks and Drive at about 1000 items (numbers on #1641). Contacts is fine. Tasks hitches on changes. Drive was the problem, which led to #1726 and #1727.",
+  "A third Drive item, previews downloaded for every image in a folder instead of only the visible ones, is not fixed: <code>drive-browser.tsx</code> is at its size cap. It fits with the Drive list windowing step on #1641.",
+  "The review bot's approval drops when I push; I re-trigger it with draft → ready. That is why some PRs show a second review round. Draft → ready also drops auto-merge, so I queue again afterwards.",
+  "I tried to cancel a bot fix run on #1736 (it would overlap the session's work). The permission check refused it, so I left it running and told the session to keep or reuse any bot push.",
+  "Not filed, not verified: a note made with “New note” before the notebooks have loaded might land in the wrong notebook. My repro was inconclusive.",
+  "#1735 and #1736 dropped out of the queue once: both, plus #1720, add a test name to the same line in <code>live-tier.mjs</code>. After #1720 merged I merged main into both and gave them the identical line, so they land in either order. Re-reviewed and re-queued; their own code did not change.",
+  "Today: four older bugs without a milestone. #1505 and #1216 are done (above). #1063 (search reindex fails on accented words) and #1076 (update from 0.1.70 breaks Calendar, Drive and Tasks) are still with their agents; #1076 first has to reproduce the upgrade.",
+  "Local WebRTC tests only work with your VPN off: with the VPN as default route, Chrome offers only the tunnel address and two local browsers cannot reach each other.",
+  "For the #1762 test I started Docker Desktop; your Supabase stack started with it. I quit Docker afterwards. The install's scheduler container reports unhealthy because its image health check curls port 80; the same on main, not caused by #1762.",
+  "You had an allow rule for <code>gh pr merge</code> added to <code>.claude/settings.local.json</code> so queueing doesn't stall.",
+  "Env 2 (:4191) now serves current main. Env 1 and :4190 are untouched (#1529).",
+  "Tonight's mandate: non-UI issues fixed, CI green, own e2e, then merge. #1529 was only resolved and rebuilt on :4190 for your test (46 pass, 0 fail, 1 known limit), not merged.",
+  "Coordination: the push session owns #1661, #1668, #1490 and #1677. The Technical debt session took #1565 (one sync engine for all offline data, with your OK) and asked others to avoid broad lib/offline refactors. #1786 is a focused fix there, and they know about it.",
+  "#1676 is closed: #1736 already fixed it (evidence in the close comment).",
+  "Merge queue: <code>gh pr merge</code> sometimes only sets auto-merge, and a PR that turns green afterwards doesn't always join the queue (seen on #1747). I add it to the queue directly when that happens.",
+  "Not filed: <code>docs-offline-sync</code> is flaky on production builds of main too (about 3 of 11 fail, different tests each time, timing of the pending dot and reconnect).",
+  "Nightly live e2e on main: the only failing test on 29 Oct was a Notes case (an offline edit to a note you then leave did not reach the server in 45 s). The push session flagged it; an agent is reproducing it on dev and production builds and will file and fix it.",
+  "Suggestion, not done: <code>live-tier.mjs</code> keeps every live test name on one line, so any two PRs that add a test conflict, and each conflict costs a review round. Tonight that hit #1735/#1736, #1747/#1749, #1781 and #1786. One name per line, sorted, would avoid most of these.",
+  "The Notes failure in the nightly (an offline edit that seemed not to reach the server) turned out to be a test bug, not an app bug: filed as #1799, fixed by #1800.",
+  "Merge queue stalled for about 40 minutes on #1755 (another session's search fix): it and #1772 both raised the schema version from 70 to 71, git merged that cleanly, and the tests then counted 72 migrations against 71. The queue caught it as designed; the owning session took #1755 out and fixed the number.",
+  "Still open from my list: #1770 (Docker scheduler health check) needs Docker Desktop, which is down here. #1792 (Notes/chat sync stops past 500 records) is half fixed in the push session's #1785; the other half touches the same code, so I left it for after #1785.",
+  "Edge build on main was red from 23:55 to 13:00, caused by my #1772 and #1798. The install check that caught it only runs on main, not on pull requests, so both merged green. Fixed by #1804; main is green again.",
+];
+const link = (n) => /^\d+$/.test(n) ? `<a href="${GH}${n.length ? "pull/" : ""}${n}">#${n}</a>` : n;
+document.getElementById("prs").innerHTML = prs.map(([n, f, did, ev, st]) =>
+  `<tr><td class="num"><a href="${GH}pull/${n}">#${n}</a></td><td>${/^\d+$/.test(f) ? `<a href="${GH}issues/${f}">#${f}</a>` : f}</td><td>${did}</td><td>${ev}</td><td><span class="pill ${S[st][0]}">${S[st][1]}</span></td></tr>`).join("");
+document.getElementById("issues").innerHTML = issues.map(([n, sev, what, fix]) =>
+  `<tr><td class="num"><a href="${GH}issues/${n}">#${n}</a></td><td><span class="pill ${sev === "critical" || sev === "major" ? "blocked" : sev === "minor" ? "review" : "queued"}">${sev}</span></td><td>${what}</td><td>${fix}</td></tr>`).join("");
+document.getElementById("questions").innerHTML = questions.map((q) => `<li>${q}</li>`).join("");
+document.getElementById("notes").innerHTML = notes.map((q) => `<li>${q}</li>`).join("");
+const count = (st) => prs.filter((r) => r[4] === st).length;
+document.getElementById("n-merged").textContent = count("merged");
+document.getElementById("n-queued").textContent = count("queued");
+document.getElementById("n-review").textContent = count("review");
+</script>

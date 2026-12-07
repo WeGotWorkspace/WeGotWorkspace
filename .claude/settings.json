@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch *)",
+      "Bash(npm run typecheck)",
+      "Bash(pnpm run typecheck)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm run check:hook-size)",
+      "Bash(pnpm run check:agent-docs)",
+      "Bash(pnpm run check:file-size)",
+      "Bash(pnpm run check:duplicate-code)",
+      "mcp__ccd_session_mgmt__list_events",
+      "mcp__ccd_pr__get_status",
+      "mcp__ccd_session_mgmt__list_sessions",
+      "mcp__ccd_session_mgmt__get_session",
+      "mcp__ccd_session_mgmt__search_session_transcripts",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__read"
+    ]
+  }
+}

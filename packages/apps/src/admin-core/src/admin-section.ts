@@ -12,6 +12,7 @@ export const ADMIN_SECTIONS = [
   "backups",
   "updates",
   "search",
+  "storage",
   "mcp",
 ] as const satisfies readonly AdminSection[];
 

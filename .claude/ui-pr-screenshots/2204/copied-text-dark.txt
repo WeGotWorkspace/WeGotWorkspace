@@ -1,0 +1,39 @@
+WeGotWorkspace diagnostics
+Build: 0.1.124-beta.3 (ca4543349)
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.18 Safari/537.36
+Copied: 2026-11-16T18:02:14.953Z
+Errors: 3, newest first
+
+--- Error 1 ---
+Time: 2026-11-16T18:02:13.233Z
+App: calendar
+Route: /calendar/month/2026-11-16
+Source: unhandled promise rejection
+Message: RangeError: Invalid time value
+Stack:
+RangeError: Invalid time value
+    at eval (eval at evaluate (:370:30), <anonymous>:3:25)
+    at UtilityScript.evaluate (<anonymous>:372:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+
+--- Error 2 ---
+Time: 2026-11-16T18:02:13.233Z
+App: calendar
+Route: /calendar/month/2026-11-16
+Source: unhandled promise rejection
+Message: Error: GET /api/v1/files failed
+Stack:
+Error: GET /api/v1/files failed
+    at eval (eval at evaluate (:370:30), <anonymous>:2:25)
+    at UtilityScript.evaluate (<anonymous>:372:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+
+--- Error 3 ---
+Time: 2026-11-16T18:02:09.991Z (3 times, last shown)
+App: notes
+Route: /notes/all
+Source: uncaught error
+Message: TypeError: Cannot read properties of undefined (reading 'title')
+Stack:
+TypeError: Cannot read properties of undefined (reading 'title')
+    at eval (eval at evaluate (:370:30), <anonymous>:3:32)

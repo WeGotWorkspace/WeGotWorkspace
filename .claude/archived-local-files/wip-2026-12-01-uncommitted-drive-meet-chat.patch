@@ -1,0 +1,1304 @@
+diff --git a/packages/apps/src/chat-ui/src/chat-message-list.tsx b/packages/apps/src/chat-ui/src/chat-message-list.tsx
+index f9155735d..e117ec2f8 100644
+--- a/packages/apps/src/chat-ui/src/chat-message-list.tsx
++++ b/packages/apps/src/chat-ui/src/chat-message-list.tsx
+@@ -47,6 +47,8 @@ export type ChatMessageListProps = {
+   authorPresence?: ChatAuthorPresenceMap;
+   editingMessageId?: string | null;
+   editComposer?: (message: ChatMessageModel) => ReactNode;
++  /** A thread shown inline under one message of the list. */
++  inlineThread?: { messageId: string; node: ReactNode } | null;
+   className?: string;
+   allowThread?: boolean;
+   onCaughtUpChange?: (caughtUp: boolean) => void;
+@@ -97,6 +99,7 @@ export function ChatMessageList({
+   authorPresence,
+   editingMessageId,
+   editComposer,
++  inlineThread,
+   className,
+   allowThread = true,
+   onCaughtUpChange,
+@@ -172,6 +175,7 @@ export function ChatMessageList({
+         actionsFor={actionsForMessage ? actionsFor : undefined}
+         toggleReaction={onToggleReaction ? toggleReaction : undefined}
+         openThread={onOpenThread ? openThread : undefined}
++        inlineThread={inlineThread?.messageId === message.id ? inlineThread.node : undefined}
+       />
+     );
+   };
+@@ -186,8 +190,8 @@ export function ChatMessageList({
+     </div>
+   );
+   const pinnedKeys = useMemo(
+-    () => (editingMessageId ? [editingMessageId] : []),
+-    [editingMessageId],
++    () => [editingMessageId, inlineThread?.messageId].filter((id): id is string => Boolean(id)),
++    [editingMessageId, inlineThread?.messageId],
+   );
+   const followEnd = useCallback(() => stickRef.current, []);
+ 
+diff --git a/packages/apps/src/chat-ui/src/chat-message-row.tsx b/packages/apps/src/chat-ui/src/chat-message-row.tsx
+index 4460ca6dc..73801f050 100644
+--- a/packages/apps/src/chat-ui/src/chat-message-row.tsx
++++ b/packages/apps/src/chat-ui/src/chat-message-row.tsx
+@@ -20,6 +20,8 @@ export type ChatMessageRowProps = {
+   actionsFor?: (message: ChatMessageModel) => ChatMessageAction[] | undefined;
+   toggleReaction?: (messageId: string, emoji: string) => void;
+   openThread?: (message: ChatMessageModel) => void;
++  /** An open thread shown under this message. Only the expanded row gets one. */
++  inlineThread?: ReactNode;
+ };
+ 
+ /**
+@@ -39,6 +41,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
+   actionsFor,
+   toggleReaction,
+   openThread,
++  inlineThread,
+ }: ChatMessageRowProps) {
+   return (
+     <div
+@@ -58,6 +61,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
+         onOpenThread={openThread ? () => openThread(message) : undefined}
+         onToggleReaction={toggleReaction ? (emoji) => toggleReaction(message.id, emoji) : undefined}
+       />
++      {inlineThread}
+     </div>
+   );
+ }, workspaceListRowPropsEqual);
+diff --git a/packages/apps/src/docs-core/src/docs-header-actions.tsx b/packages/apps/src/docs-core/src/docs-header-actions.tsx
+index 9f67a7a32..3ab51e584 100644
+--- a/packages/apps/src/docs-core/src/docs-header-actions.tsx
++++ b/packages/apps/src/docs-core/src/docs-header-actions.tsx
+@@ -1,5 +1,5 @@
+ import type { ReactNode } from "react";
+-import { MoreHorizontal } from "lucide-react";
++import { EllipsisVertical } from "lucide-react";
+ import type { ActionBarAction } from "@/action-bar/src/action-bar";
+ import { Button, IconButton } from "@/button/src/button";
+ import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+@@ -205,7 +205,7 @@ export function DocsHeaderActions({
+               trigger={
+                 <IconButton
+                   label={menuLabel}
+-                  icon={<MoreHorizontal />}
++                  icon={<EllipsisVertical />}
+                   variant="outline"
+                   size="md"
+                   className="docs-workspace__header-actions-menu-trigger"
+diff --git a/packages/apps/src/drive-core/src/drive-detail-action-bar.tsx b/packages/apps/src/drive-core/src/drive-detail-action-bar.tsx
+index 5add04d37..a3c8da367 100644
+--- a/packages/apps/src/drive-core/src/drive-detail-action-bar.tsx
++++ b/packages/apps/src/drive-core/src/drive-detail-action-bar.tsx
+@@ -1,4 +1,4 @@
+-import { MoreHorizontal } from "lucide-react";
++import { EllipsisVertical } from "lucide-react";
+ import type { ActionBarAction } from "@/action-bar/src/action-bar";
+ import { IconButton } from "@/button/src/button";
+ import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
+@@ -30,7 +30,7 @@ export function DriveDetailActionBar({ actions }: DriveDetailActionBarProps) {
+         }))}
+         contentClassName="min-w-[11rem] p-1.5"
+         trigger={
+-          <IconButton label="More actions" icon={<MoreHorizontal />} size="md" variant="outline" />
++          <IconButton label="More actions" icon={<EllipsisVertical />} size="md" variant="outline" />
+         }
+       />
+     </div>
+diff --git a/packages/apps/src/drive-core/src/drive-file-actions.tsx b/packages/apps/src/drive-core/src/drive-file-actions.tsx
+index 67f4e689b..5c7dbf5f8 100644
+--- a/packages/apps/src/drive-core/src/drive-file-actions.tsx
++++ b/packages/apps/src/drive-core/src/drive-file-actions.tsx
+@@ -1,4 +1,4 @@
+-import { MoreHorizontal } from "lucide-react";
++import { EllipsisVertical } from "lucide-react";
+ import type { ActionBarAction } from "@/action-bar/src/action-bar";
+ import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+ import { DriveItemIconButton } from "@/drive-core/src/drive-item-icon-button";
+@@ -63,7 +63,7 @@ export function DriveFileItemActionsMenu({
+       trigger={
+         <DriveItemIconButton
+           label="More actions"
+-          icon={<MoreHorizontal />}
++          icon={<EllipsisVertical />}
+           showTooltip={false}
+           disabled={disabled}
+         />
+diff --git a/packages/apps/src/drive-core/src/drive-labels.ts b/packages/apps/src/drive-core/src/drive-labels.ts
+index a3492c4a4..06d30b7b1 100644
+--- a/packages/apps/src/drive-core/src/drive-labels.ts
++++ b/packages/apps/src/drive-core/src/drive-labels.ts
+@@ -45,6 +45,7 @@ export const driveLabels = {
+   listColumnKind: "Kind",
+   listColumnSize: "Size",
+   listColumnActions: "Actions",
++  uploadsColumnStatus: "Status",
+   listColumnOffline: "Offline",
+   emptyFolder: "This folder is empty",
+   allFilesEmpty: "No files yet",
+@@ -135,6 +136,8 @@ export const driveLabels = {
+     failed > 0 ? `${fileCount(count)}, ${failed} failed` : fileCount(count),
+   uploadsSummary: (count: number, failed: number) =>
+     failed > 0 ? `${fileCount(count)} · ${failed} failed` : fileCount(count),
++  uploadsCount: (count: number) => fileCount(count),
++  uploadsFailedCount: (failed: number) => `${failed} failed`,
+   uploadsAllDone: "All uploads are done",
+   uploadsTargetFolder: (folder: string) => `Uploading to ${folder}`,
+   uploadsNoMatch: "No uploads match your search",
+diff --git a/packages/apps/src/drive-core/src/drive-uploads-pane.test.tsx b/packages/apps/src/drive-core/src/drive-uploads-pane.test.tsx
+index d41108115..a2f77dd97 100644
+--- a/packages/apps/src/drive-core/src/drive-uploads-pane.test.tsx
++++ b/packages/apps/src/drive-core/src/drive-uploads-pane.test.tsx
+@@ -1,6 +1,7 @@
+ /** @vitest-environment jsdom */
+ import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+ import { afterEach, describe, expect, it, vi } from "vitest";
++import { TooltipProvider } from "@/ui/tooltip";
+ import { driveFilesFromUploadQueue } from "@/drive-core/src/drive-upload-files";
+ import {
+   buildDriveUploadQueueModel,
+@@ -15,6 +16,17 @@ import type { DriveUploadQueueSnapshot } from "@/lib/offline/drive/upload/drive-
+ 
+ afterEach(cleanup);
+ 
++/** Open the row's ⋯ menu; its items render in a portal. */
++function openMenu(row: HTMLElement) {
++  fireEvent.keyDown(within(row).getByRole("button", { name: "More actions" }), { key: "Enter" });
++}
++
++/** Hover the row's status tag: its explanation shows in a tooltip. */
++async function statusTip(row: HTMLElement, text: RegExp) {
++  fireEvent.focus(within(row).getByRole("status"));
++  expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
++}
++
+ function renderPane(snapshot: DriveUploadQueueSnapshot) {
+   const actions = {
+     retry: vi.fn(),
+@@ -27,11 +39,13 @@ function renderPane(snapshot: DriveUploadQueueSnapshot) {
+   const files = driveFilesFromUploadQueue(snapshot, "demo.user");
+   const ui = (next: DriveUploadQueueSnapshot) => (
+     <DriveUploadQueueProvider value={buildDriveUploadQueueModel(next, actions)}>
+-      <DriveUploadsPane
+-        files={driveFilesFromUploadQueue(next, "demo.user")}
+-        searchActive={false}
+-        onOpenFolder={onOpenFolder}
+-      />
++      <TooltipProvider>
++        <DriveUploadsPane
++          files={driveFilesFromUploadQueue(next, "demo.user")}
++          searchActive={false}
++          onOpenFolder={onOpenFolder}
++        />
++      </TooltipProvider>
+     </DriveUploadQueueProvider>
+   );
+   const view = render(ui(snapshot));
+@@ -44,35 +58,35 @@ function renderPane(snapshot: DriveUploadQueueSnapshot) {
+ }
+ 
+ describe("DriveUploadsPane", () => {
+-  it("lists every file with its folder, status, and the actions that apply", () => {
++  it("lists every file with its folder, status, and the actions that apply", async () => {
+     const { retry, remove, retryAllFailed, onOpenFolder } = renderPane(driveUploadStorySnapshot());
+ 
+-    expect(screen.getByText("8 files · 2 failed")).toBeTruthy();
+-    expect(screen.getAllByRole("listitem")).toHaveLength(8);
++    expect(screen.getByText("8 files")).toBeTruthy();
++    expect(screen.getByText("2 failed")).toBeTruthy();
++    expect(screen.getAllByRole("row")).toHaveLength(9);
+ 
+-    const failed = screen.getByText("Scan 0042.png").closest("li")!;
+-    fireEvent.click(within(failed).getByRole("button", { name: "Retry Scan 0042.png" }));
++    const failed = screen.getByText("Scan 0042.png").closest("tr")!;
++    openMenu(failed);
++    fireEvent.click(screen.getByRole("menuitem", { name: "Retry" }));
+     expect(retry).toHaveBeenCalledWith(driveUploadStoryItemId("failed"));
+ 
+-    const gone = screen.getByText("Interview notes.txt").closest("li")!;
+-    expect(within(gone).queryByRole("button", { name: /Retry/ })).toBeNull();
+-    expect(within(gone).getByText(/Add the file again/)).toBeTruthy();
+-    fireEvent.click(within(gone).getByRole("button", { name: "Remove Interview notes.txt" }));
++    const gone = screen.getByText("Interview notes.txt").closest("tr")!;
++    await statusTip(gone, /Add the file again/);
++    openMenu(gone);
++    expect(screen.queryByRole("menuitem", { name: "Retry" })).toBeNull();
++    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+     expect(remove).toHaveBeenCalledWith(driveUploadStoryItemId("noLocalCopy"));
+ 
+-    const busy = screen.getByText("Launch video.mp4").closest("li")!;
+-    expect(within(busy).queryByRole("button", { name: /Remove/ })).toBeNull();
+-    const ring = within(busy).getByRole("progressbar", { name: "Upload of Launch video.mp4" });
+-    expect(ring.getAttribute("aria-valuenow")).toBe("45");
+-    // Uploading: the percentage beside the ring, no status line under the name.
+-    expect(within(busy).getByText("45%")).toBeTruthy();
+-    expect(within(busy).queryByText(/^Uploading/)).toBeNull();
+-    // Failed: only the reason, beside the icon; no "Upload failed" line.
++    const busy = screen.getByText("Launch video.mp4").closest("tr")!;
++    expect(within(busy).queryByRole("button", { name: "More actions" })).toBeNull();
++    // Uploading: the tag carries the percentage.
++    expect(within(busy).getByRole("status").textContent).toBe("Uploading · 45%");
++    // Failed: only the reason, no "Upload failed" line.
+     expect(within(failed).queryByText(/^Upload failed/)).toBeNull();
+-    expect(within(failed).getByRole("img", { name: /Upload failed/ })).toBeTruthy();
++    expect(within(failed).getByText("Server did not accept it")).toBeTruthy();
+ 
+-    const device = screen.getByText("Contract draft.docx").closest("li")!;
+-    expect(within(device).getByText(/won't survive/i)).toBeTruthy();
++    const device = screen.getByText("Contract draft.docx").closest("tr")!;
++    await statusTip(device, /won't survive/i);
+ 
+     fireEvent.click(screen.getByRole("button", { name: "Retry all failed" }));
+     expect(retryAllFailed).toHaveBeenCalled();
+@@ -91,6 +105,24 @@ describe("DriveUploadsPane", () => {
+     expect(screen.queryByRole("button", { name: /^Go to / })).toBeNull();
+   });
+ 
++  it("sorts by the column headers, status first by default", () => {
++    renderPane(driveUploadStorySnapshot());
++    const names = () =>
++      screen
++        .getAllByRole("row")
++        .slice(1)
++        .map((row) => row.querySelector(".font-medium")!.textContent);
++    // Failed first, then waiting for an answer, then moving, then waiting.
++    expect(names().slice(0, 2)).toEqual(["Interview notes.txt", "Scan 0042.png"].sort());
++    fireEvent.click(screen.getByRole("button", { name: /^Name/ }));
++    expect(names()).toEqual([...names()].sort((a, b) => a!.localeCompare(b!)));
++    fireEvent.click(screen.getByRole("button", { name: /^Name/ }));
++    expect(names()).toEqual([...names()].sort((a, b) => b!.localeCompare(a!)));
++    expect(screen.getByRole("columnheader", { name: /Name/ }).getAttribute("aria-sort")).toBe(
++      "descending",
++    );
++  });
++
+   it("hides Retry all failed when no failed file can be retried", () => {
+     renderPane(driveUploadStorySnapshot({ cases: ["waiting", "noLocalCopy"] }));
+     expect(screen.queryByRole("button", { name: "Retry all failed" })).toBeNull();
+@@ -113,31 +145,34 @@ describe("DriveUploadsPane", () => {
+       expect(screen.queryByText("Uploads are paused: the server is full")).toBeNull();
+     });
+ 
+-    it("offers Choose another folder on a file whose folder is gone or not writable", () => {
++    it("offers Choose another folder on a file whose folder is gone or not writable", async () => {
+       const { chooseFolder } = renderPane(
+         driveUploadStorySnapshot({ cases: ["targetMissing", "forbidden"], state: "idle" }),
+       );
+-      fireEvent.click(screen.getByRole("button", { name: "Choose another folder: Minutes.docx" }));
++      openMenu(screen.getByText("Minutes.docx").closest("tr")!);
++      fireEvent.click(screen.getByRole("menuitem", { name: "Choose another folder" }));
+       expect(chooseFolder).toHaveBeenCalledWith(driveUploadStoryItemId("targetMissing"));
+-      expect(
+-        screen.getByRole("button", { name: "Choose another folder: Floor plan.pdf" }),
+-      ).toBeTruthy();
+-      expect(screen.getByText(/Ask the owner to share the folder/)).toBeTruthy();
++      await statusTip(
++        screen.getByText("Floor plan.pdf").closest("tr")!,
++        /Ask the owner to share the folder/,
++      );
+     });
+ 
+     it("offers only Remove on a file that needs https, with the way to Admin", () => {
+       renderPane(driveUploadStorySnapshot({ cases: ["insecureContext"], state: "idle" }));
+       expect(screen.getByText("Large files need a secure connection (https)")).toBeTruthy();
+-      expect(screen.queryByRole("button", { name: "Retry Backup.tar" })).toBeNull();
+-      expect(screen.queryByRole("button", { name: /Choose another folder/ })).toBeNull();
+-      expect(screen.getByRole("button", { name: "Remove Backup.tar" })).toBeTruthy();
+-      expect(screen.getByRole("link", { name: "Open Admin" }).getAttribute("href")).toBe("/admin");
++      openMenu(screen.getByText("Backup.tar").closest("tr")!);
++      expect(screen.queryByRole("menuitem", { name: "Retry" })).toBeNull();
++      expect(screen.queryByRole("menuitem", { name: /Choose another folder/ })).toBeNull();
++      expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
++      expect(screen.getByRole("menuitem", { name: "Open Admin" })).toBeTruthy();
+     });
+ 
+-    it("says Retry on a signed-out file goes through sign-in", () => {
++    it("says Retry on a signed-out file goes through sign-in", async () => {
+       renderPane(driveUploadStorySnapshot({ cases: ["auth"], state: "idle" }));
+-      expect(screen.getByText(/Retry takes you to sign in/)).toBeTruthy();
+-      expect(screen.getByRole("button", { name: "Retry Logo.svg" })).toBeTruthy();
++      await statusTip(screen.getByText("Logo.svg").closest("tr")!, /Retry takes you to sign in/);
++      openMenu(screen.getByText("Logo.svg").closest("tr")!);
++      expect(screen.getByRole("menuitem", { name: "Retry" })).toBeTruthy();
+     });
+   });
+ });
+diff --git a/packages/apps/src/drive-core/src/drive-uploads-pane.tsx b/packages/apps/src/drive-core/src/drive-uploads-pane.tsx
+index 7debddbe5..2fd853de0 100644
+--- a/packages/apps/src/drive-core/src/drive-uploads-pane.tsx
++++ b/packages/apps/src/drive-core/src/drive-uploads-pane.tsx
+@@ -1,9 +1,24 @@
+-import { CircleCheck, CirclePause, FolderInput, RotateCcw, ShieldAlert, X } from "lucide-react";
++import { useMemo } from "react";
++import {
++  CircleCheck,
++  CirclePause,
++  FolderInput,
++  HardDrive,
++  RotateCcw,
++  ShieldAlert,
++  X,
++} from "lucide-react";
+ import { useShowAdminApp } from "@/app-switch-button/src/use-show-admin-app";
+-import { Button, buttonVariants } from "@/button/src/button";
++import { Button } from "@/button/src/button";
+ import { Callout } from "@/callout/src/callout";
+ import { CollectionState } from "@/collection-state/src/collection-state";
+-import { kindIcon } from "@/lib/files/file-kind-icons";
++import { DriveFileAvatar } from "@/drive-core/src/drive-file-avatar";
++import {
++  DriveFileItemActionsMenu,
++  segmentDriveFileMenu,
++  type DriveFileMenuAction,
++} from "@/drive-core/src/drive-file-actions";
++import { driveFolderIcon, useProjectFolders } from "@/drive-core/src/drive-project-folder";
+ import { driveLabels } from "@/drive-core/src/drive-labels";
+ import type { DriveFile } from "@/lib/files/drive-models";
+ import {
+@@ -11,13 +26,26 @@ import {
+   driveUploadIssueLabels as issueLabels,
+   driveUploadReasonDetail,
+ } from "@/drive-core/src/drive-upload-issue-labels";
+-import { DriveUploadRingView } from "@/drive-core/src/drive-upload-ring";
++import type { DriveUploadRowState } from "@/drive-core/src/drive-upload-row-state";
+ import {
+   driveUploadRowStateFor,
+   useDriveUploadQueueContext,
+   type DriveUploadQueueModel,
+ } from "@/drive-core/src/drive-upload-queue";
++import { useListSort } from "@/hooks/use-list-sort";
++import {
++  compareListNumber,
++  compareListText,
++  listSortAria,
++  type ListSort,
++  type ListSortDirection,
++} from "@/lib/list-sort";
++import { Tag, type TagTone } from "@/tag/src/tag";
++import { SortableColumnHeader } from "@/ui/sortable-column-header";
++import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip";
+ import { cn } from "@/lib/utils";
++import "@/ui/list-table.css";
++import "@/drive-core/src/drive-browser.css";
+ import "@/drive-core/src/drive-uploads.css";
+ 
+ type DriveUploadsPaneProps = {
+@@ -27,6 +55,45 @@ type DriveUploadsPaneProps = {
+   onOpenFolder: (uiPath: string) => void;
+ };
+ 
++type UploadsSortKey = "name" | "location" | "status" | "size";
++
++const UPLOADS_SORT_COLUMNS: Readonly<Record<UploadsSortKey, ListSortDirection>> = {
++  name: "asc",
++  location: "asc",
++  status: "asc",
++  size: "desc",
++};
++
++/** Status order, first click: what needs a person first, then what is moving, then waiting. */
++const STATUS_RANK: Record<DriveUploadRowState["kind"], number> = {
++  failed: 0,
++  waitingForAnswer: 1,
++  uploading: 2,
++  assembling: 3,
++  waitingServerFull: 4,
++  waitingOffline: 5,
++  waiting: 6,
++};
++
++function sortUploadFiles(
++  files: DriveFile[],
++  model: DriveUploadQueueModel,
++  sort: ListSort<UploadsSortKey>,
++): DriveFile[] {
++  const rank = (file: DriveFile) =>
++    file.upload ? STATUS_RANK[driveUploadRowStateFor(file.upload, model).kind] : 99;
++  const sign = sort.direction === "asc" ? 1 : -1;
++  return [...files].sort((a, b) => {
++    let result = 0;
++    if (sort.key === "name") result = sign * compareListText(a.title, b.title);
++    else if (sort.key === "location")
++      result = sign * compareListText(a.location ?? "", b.location ?? "");
++    else if (sort.key === "status") result = sign * (rank(a) - rank(b));
++    else result = compareListNumber(a.sizeBytes, b.sizeBytes, sort.direction);
++    return result || compareListText(a.title, b.title);
++  });
++}
++
+ /**
+  * The Uploads view: every queued, uploading, and failed file across folders,
+  * with its target folder, progress, status, and *Retry* / *Remove*. When the
+@@ -36,6 +103,16 @@ type DriveUploadsPaneProps = {
+  */
+ export function DriveUploadsPane({ files, searchActive, onOpenFolder }: DriveUploadsPaneProps) {
+   const model = useDriveUploadQueueContext();
++  // One check for the whole list; only administrators get the way to Admin.
++  const showAdmin = useShowAdminApp();
++  const { sort, toggleSort } = useListSort<UploadsSortKey>({
++    columns: UPLOADS_SORT_COLUMNS,
++    defaultSort: { key: "status", direction: "asc" },
++  });
++  const sortedFiles = useMemo(
++    () => (model ? sortUploadFiles(files, model, sort) : files),
++    [files, model, sort],
++  );
+ 
+   // No model yet means the first queue read is still pending, not an empty queue.
+   if (!model) return null;
+@@ -69,12 +146,14 @@ export function DriveUploadsPane({ files, searchActive, onOpenFolder }: DriveUpl
+         />
+       ) : null}
+       <div className="drive-uploads__header">
+-        <p id="drive-uploads-summary" className="drive-uploads__summary">
+-          {driveLabels.uploadsSummary(model.snapshot.items.length, model.failedCount)}
+-        </p>
++        <div id="drive-uploads-summary" className="drive-uploads__counts">
++          <Tag label={driveLabels.uploadsCount(model.snapshot.items.length)} />
++          {model.failedCount > 0 ? (
++            <Tag label={driveLabels.uploadsFailedCount(model.failedCount)} />
++          ) : null}
++        </div>
+         {model.retryableCount > 0 && model.retryAllFailed ? (
+           <Button variant="secondary" size="sm" onClick={model.retryAllFailed}>
+-            <RotateCcw className="size-4" aria-hidden="true" />
+             {driveLabels.uploadRetryAll}
+           </Button>
+         ) : null}
+@@ -82,11 +161,62 @@ export function DriveUploadsPane({ files, searchActive, onOpenFolder }: DriveUpl
+       {files.length === 0 && searchActive ? (
+         <CollectionState>{driveLabels.uploadsNoMatch}</CollectionState>
+       ) : (
+-        <ul className="drive-uploads__list">
+-          {files.map((file) => (
+-            <DriveUploadsRow key={file.id} file={file} model={model} onOpenFolder={onOpenFolder} />
+-          ))}
+-        </ul>
++        <div className="drive-list-view">
++          <table className="drive-list-table list-table" aria-labelledby="drive-uploads-summary">
++            <thead className="list-head-bar">
++              <tr className="drive-list-head">
++                {(
++                  [
++                    ["name", "drive-list-col-name", driveLabels.listColumnName],
++                    ["location", "drive-list-col-location", driveLabels.listColumnLocation],
++                    ["status", "drive-uploads-col-status", driveLabels.uploadsColumnStatus],
++                  ] as const
++                ).map(([key, className, label]) => (
++                  <th
++                    key={key}
++                    className={cn(className, "list-table__head-cell")}
++                    aria-sort={listSortAria(sort, key)}
++                  >
++                    <SortableColumnHeader
++                      label={label}
++                      sortKey={key}
++                      sort={sort}
++                      onSort={toggleSort}
++                      firstDirection={UPLOADS_SORT_COLUMNS[key]}
++                    />
++                  </th>
++                ))}
++                <th
++                  className="drive-list-col-size list-table__head-cell list-table__cell--end"
++                  aria-sort={listSortAria(sort, "size")}
++                >
++                  <SortableColumnHeader
++                    label={driveLabels.listColumnSize}
++                    sortKey="size"
++                    sort={sort}
++                    onSort={toggleSort}
++                    firstDirection={UPLOADS_SORT_COLUMNS.size}
++                    align="end"
++                  />
++                </th>
++                <th className="drive-list-col-actions list-table__head-cell list-table__cell--end">
++                  {driveLabels.listColumnActions}
++                </th>
++              </tr>
++            </thead>
++            <tbody>
++              {sortedFiles.map((file) => (
++                <DriveUploadsRow
++                  key={file.id}
++                  file={file}
++                  model={model}
++                  showAdmin={showAdmin}
++                  onOpenFolder={onOpenFolder}
++                />
++              ))}
++            </tbody>
++          </table>
++        </div>
+       )}
+     </section>
+   );
+@@ -95,9 +225,11 @@ export function DriveUploadsPane({ files, searchActive, onOpenFolder }: DriveUpl
+ function DriveUploadsRow({
+   file,
+   model,
++  showAdmin,
+   onOpenFolder,
+ }: {
+   file: DriveFile;
++  showAdmin: boolean;
+   model: DriveUploadQueueModel;
+   onOpenFolder: (uiPath: string) => void;
+ }) {
+@@ -105,110 +237,141 @@ function DriveUploadsRow({
+   const itemId = file.upload.id;
+   const state = driveUploadRowStateFor(file.upload, model);
+   const reasonDetail = state.kind === "failed" ? driveUploadReasonDetail(state.reason) : null;
++  const statusText =
++    state.kind === "failed"
++      ? (state.reasonText ?? driveLabels.uploadState.failed)
++      : state.kind === "uploading" && state.percent !== null
++        ? `${driveLabels.uploadState.uploading} · ${driveLabels.uploadPercent(state.percent)}`
++        : driveLabels.uploadState[state.kind];
++  // The longer explanation sits in the tooltip, not on a second line.
++  const detail = [
++    state.statusText !== statusText ? state.statusText : null,
++    state.kind === "failed" && state.addAgain ? driveLabels.uploadAddAgain : null,
++    state.notOnDevice ? driveLabels.uploadNotOnDeviceDetail : null,
++    reasonDetail,
++  ]
++    .filter(Boolean)
++    .join(" ");
++  const menuActions: DriveFileMenuAction[] = [];
++  if (state.canRetry && model.retry) {
++    menuActions.push({
++      id: "retry",
++      label: driveLabels.uploadRetry,
++      icon: <RotateCcw />,
++      onClick: () => model.retry?.(itemId),
++    });
++  }
++  if (state.kind === "failed" && canChooseDriveUploadFolder(state.reason) && model.chooseFolder) {
++    menuActions.push({
++      id: "choose-folder",
++      label: issueLabels.chooseFolder,
++      icon: <FolderInput />,
++      onClick: () => model.chooseFolder?.(itemId),
++    });
++  }
++  if (state.canRemove && model.remove) {
++    menuActions.push({
++      id: "delete",
++      label: driveLabels.uploadRemove,
++      icon: <X />,
++      severity: "danger",
++      onClick: () => model.remove?.(itemId),
++    });
++  }
++  if (state.kind === "failed" && state.reason === "insecure_context" && showAdmin) {
++    menuActions.push({
++      id: "open-admin",
++      label: issueLabels.openAdmin,
++      icon: <ShieldAlert />,
++      onClick: () => window.location.assign("/admin"),
++    });
++  }
+   return (
+-    <li className={cn("drive-uploads__row", `drive-uploads__row--${state.kind}`)}>
+-      <span className="drive-uploads__kind" aria-hidden="true">
+-        {kindIcon[file.kind]}
+-      </span>
+-      <div className="drive-uploads__text">
+-        <span className="drive-uploads__name">{file.title}</span>
+-        <span className="drive-uploads__meta">
+-          {file.location ? (
+-            <button
+-              type="button"
+-              className="drive-uploads__folder"
+-              aria-label={driveLabels.uploadsTargetFolder(file.location)}
+-              onClick={() => onOpenFolder(file.parent)}
+-            >
+-              {file.location}
+-            </button>
+-          ) : null}
+-          <span className="drive-uploads__size">{file.size}</span>
+-        </span>
+-        {/* A failed row, and an uploading row once it has a percentage, say it beside the ring. */}
+-        {(state.kind === "uploading" && state.percent !== null) ||
+-        state.kind === "failed" ? null : (
+-          <span className={cn("drive-upload-status", `drive-upload-status--${state.kind}`)}>
+-            {state.statusText}
+-          </span>
+-        )}
+-        {state.kind === "failed" && state.addAgain ? (
+-          <span className="drive-uploads__note">{driveLabels.uploadAddAgain}</span>
+-        ) : null}
+-        {state.notOnDevice ? (
+-          <span className="drive-uploads__note">{driveLabels.uploadNotOnDeviceDetail}</span>
+-        ) : null}
+-        {reasonDetail ? <span className="drive-uploads__note">{reasonDetail}</span> : null}
+-        {state.kind === "failed" && state.reason === "insecure_context" ? (
+-          <DriveUploadAdminLink />
+-        ) : null}
+-      </div>
+-      <div className="drive-uploads__progress">
+-        {/* The ring tells screen readers the same. */}
+-        {state.kind === "uploading" && state.percent !== null ? (
+-          <span className="drive-uploads__percent" aria-hidden="true">
+-            {driveLabels.uploadPercent(state.percent)}
+-          </span>
+-        ) : null}
+-        {state.kind === "failed" ? (
+-          <span className="drive-uploads__reason" aria-hidden="true">
+-            {state.reasonText ?? driveLabels.uploadState.failed}
+-          </span>
+-        ) : null}
+-        <DriveUploadRingView fileName={file.title} state={state} />
+-      </div>
+-      <div className="drive-uploads__actions">
+-        {state.canRetry && model.retry ? (
+-          <Button
+-            variant="secondary"
+-            size="sm"
+-            aria-label={`${driveLabels.uploadRetry} ${file.title}`}
+-            onClick={() => model.retry?.(itemId)}
+-          >
+-            <RotateCcw className="size-4" aria-hidden="true" />
+-            {driveLabels.uploadRetry}
+-          </Button>
+-        ) : null}
+-        {state.kind === "failed" &&
+-        canChooseDriveUploadFolder(state.reason) &&
+-        model.chooseFolder ? (
+-          <Button
+-            variant="secondary"
+-            size="sm"
+-            aria-label={`${issueLabels.chooseFolder}: ${file.title}`}
+-            onClick={() => model.chooseFolder?.(itemId)}
+-          >
+-            <FolderInput className="size-4" aria-hidden="true" />
+-            {issueLabels.chooseFolder}
+-          </Button>
+-        ) : null}
+-        {state.canRemove && model.remove ? (
+-          <Button
+-            variant="ghost"
+-            size="sm"
+-            aria-label={`${driveLabels.uploadRemove} ${file.title}`}
+-            onClick={() => model.remove?.(itemId)}
++    <tr className={cn("drive-list-row list-table__row", `drive-uploads__row--${state.kind}`)}>
++      <td className="drive-list-col-name py-2 min-w-0">
++        <div className="drive-list-row__name flex items-center gap-2.5 min-w-0">
++          <DriveFileAvatar file={file} size="sm" />
++          <span className="min-w-0 truncate font-medium">{file.title}</span>
++        </div>
++      </td>
++      <td className="drive-list-col-location py-2 list-table__muted min-w-0">
++        {file.location ? (
++          <button
++            type="button"
++            className="drive-uploads__folder"
++            aria-label={driveLabels.uploadsTargetFolder(file.location)}
++            onClick={() => onOpenFolder(file.parent)}
+           >
+-            <X className="size-4" aria-hidden="true" />
+-            {driveLabels.uploadRemove}
+-          </Button>
+-        ) : null}
+-      </div>
+-    </li>
++            <UploadLocation file={file} />
++          </button>
++        ) : (
++          <UploadLocation file={file} />
++        )}
++      </td>
++      <td className="drive-uploads-col-status py-2">
++        <DriveUploadStatusTag state={state} label={statusText} detail={detail} />
++      </td>
++      <td className="drive-list-col-size py-2 text-right tabular-nums list-table__muted">
++        {file.size}
++      </td>
++      <td className="drive-list-col-actions py-2">
++        <div className="flex justify-end">
++          {menuActions.length > 0 ? (
++            <DriveFileItemActionsMenu actions={segmentDriveFileMenu(menuActions)} />
++          ) : null}
++        </div>
++      </td>
++    </tr>
+   );
+ }
+ 
+-/** Only administrators see the way to the https notice in Admin (#1526). */
+-function DriveUploadAdminLink() {
+-  const showAdmin = useShowAdminApp();
+-  if (!showAdmin) return null;
++/**
++ * Where the file is going: just the folder it lands in, with the icon of where that
++ * is (a drive, a Project, or a plain folder). Dash when this device does not know it.
++ */
++function UploadLocation({ file }: { file: DriveFile }) {
++  const projectFolders = useProjectFolders();
++  if (!file.location) return <>—</>;
++  const parts = file.location.split(" / ");
++  const Icon =
++    parts.length === 1
++      ? HardDrive
++      : driveFolderIcon(projectFolders.isProjectFolderUiPath(file.parent));
++  return (
++    <span className="drive-location-label" title={file.location}>
++      <Icon className="drive-location-label__icon" aria-hidden />
++      <span className="drive-location-label__text">{parts[parts.length - 1]}</span>
++    </span>
++  );
++}
++
++const STATUS_TONE: Partial<Record<DriveUploadRowState["kind"], TagTone>> = {
++  uploading: "pending",
++  assembling: "pending",
++  waitingForAnswer: "warning",
++  failed: "danger",
++};
++
++/** The status as a tag (the one saving and saved use); the longer explanation is its tooltip. */
++function DriveUploadStatusTag({
++  state,
++  label,
++  detail,
++}: {
++  state: DriveUploadRowState;
++  label: string;
++  detail: string;
++}) {
++  const tag = (
++    <span className="drive-uploads__status" role="status">
++      <Tag label={label} tone={STATUS_TONE[state.kind]} dot />
++    </span>
++  );
++  if (!detail) return tag;
+   return (
+-    <a
+-      href="/admin"
+-      className={cn(buttonVariants({ variant: "link", size: "sm" }), "drive-uploads__admin")}
+-    >
+-      <ShieldAlert className="size-4" aria-hidden="true" />
+-      {issueLabels.openAdmin}
+-    </a>
++    <Tooltip>
++      <TooltipTrigger asChild>{tag}</TooltipTrigger>
++      <TooltipContent>{detail}</TooltipContent>
++    </Tooltip>
+   );
+ }
+diff --git a/packages/apps/src/drive-core/src/drive-uploads.css b/packages/apps/src/drive-core/src/drive-uploads.css
+index 2cf35e50a..fafdb0014 100644
+--- a/packages/apps/src/drive-core/src/drive-uploads.css
++++ b/packages/apps/src/drive-core/src/drive-uploads.css
+@@ -72,61 +72,27 @@
+ /* ----- Uploads view ----- */
+ 
+ .drive-uploads {
+-  @apply flex flex-col gap-3 px-4 pb-6 pt-2 md:px-6;
++  /* Same side inset as the list below (drive-browser.css). */
++  --drive-uploads-inset: 1rem;
++  @apply flex flex-col gap-3 pb-6 pt-2;
+ }
+ 
++/* Lines up with the list rows below: same inset as the first and last cell. */
+ .drive-uploads__header {
+-  @apply flex flex-wrap items-center justify-between gap-2;
++  @apply flex flex-wrap items-center justify-end gap-3;
++  /* The list's own side inset, then the button's padding backed out so its label ends
++     where the Actions heading ends. */
++  padding-inline: var(--drive-uploads-inset);
++  padding-inline-end: calc(var(--drive-uploads-inset) + var(--list-row-padding-x, 1rem) - 0.625rem);
+ }
+ 
+-.drive-uploads__summary {
+-  @apply text-sm font-medium;
+-  color: var(--drive-upload-muted-fg);
+-}
+-
+-.drive-uploads__list {
+-  @apply flex flex-col;
+-  border-top: 1px solid var(--border);
+-}
+-
+-.drive-uploads__row {
+-  @apply grid items-center gap-x-3 gap-y-1 py-2.5;
+-  grid-template-columns: auto minmax(0, 1fr) auto;
+-  grid-template-areas:
+-    "kind text ring"
+-    "kind actions actions";
+-  border-bottom: 1px solid var(--border);
+-}
+-
+-@media (min-width: 640px) {
+-  .drive-uploads__row {
+-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+-    grid-template-areas: "kind text ring actions";
+-  }
+-}
+-
+-.drive-uploads__kind {
+-  grid-area: kind;
+-  @apply flex size-8 items-center justify-center self-start [&>svg]:size-4;
+-  color: var(--workspace-accent);
+-}
+-
+-.drive-uploads__text {
+-  grid-area: text;
+-  @apply flex min-w-0 flex-col gap-0.5;
+-}
+-
+-.drive-uploads__name {
+-  @apply truncate text-sm font-medium;
+-}
+-
+-.drive-uploads__meta {
+-  @apply flex min-w-0 items-center gap-2 text-xs;
+-  color: var(--drive-upload-muted-fg);
++/* The counts sit just left of Retry all, a little dimmed. */
++.drive-uploads__counts {
++  @apply flex items-center gap-1.5 opacity-70;
+ }
+ 
+ .drive-uploads__folder {
+-  @apply min-w-0 truncate rounded-sm underline underline-offset-2;
++  @apply block w-full min-w-0 rounded-sm text-left;
+   color: inherit;
+ }
+ 
+@@ -139,45 +105,31 @@
+   outline-offset: 2px;
+ }
+ 
+-.drive-uploads__size {
+-  @apply shrink-0 tabular-nums;
++/* Status column: always shown, ring then text. */
++.drive-workspace .drive-uploads-col-status {
++  width: 15rem;
+ }
+ 
+-.drive-uploads .drive-upload-status {
+-  @apply whitespace-normal;
+-}
+-
+-.drive-uploads__note {
+-  @apply text-xs;
+-  color: var(--drive-upload-muted-fg);
+-}
+-
+-.drive-uploads__progress {
+-  grid-area: ring;
+-  @apply flex items-center justify-end gap-1;
+-}
+-
+-.drive-uploads__percent {
+-  @apply text-xs tabular-nums;
+-  color: var(--drive-upload-muted-fg);
+-}
++/* Location and Size are the point of this list: show them as soon as there is room. */
++@container drive-list (min-width: 40rem) {
++  .drive-workspace .drive-uploads .drive-list-col-location,
++  .drive-workspace .drive-uploads .drive-list-col-size {
++    display: table-cell;
++  }
+ 
+-/* A long reason wraps instead of squeezing the file name. */
+-.drive-uploads__reason {
+-  @apply text-right text-xs;
+-  max-width: 9rem;
+-  color: var(--drive-upload-error-fg);
++  .drive-workspace .drive-uploads .drive-list-col-location {
++    width: 13rem;
++  }
+ }
+ 
+-@media (min-width: 640px) {
+-  .drive-uploads__reason {
+-    max-width: 16rem;
++@media (max-width: 639px) {
++  .drive-workspace .drive-uploads-col-status {
++    width: 9rem;
+   }
+ }
+ 
+-.drive-uploads__actions {
+-  grid-area: actions;
+-  @apply flex flex-wrap items-center justify-end gap-1.5;
++.drive-uploads__status {
++  @apply inline-flex min-w-0 max-w-full;
+ }
+ 
+ /* Administrators only: the way to the https notice in Admin. */
+@@ -206,3 +158,13 @@
+ .drive-upload-notices__list {
+   @apply m-0 flex list-none flex-col gap-1 p-0;
+ }
++
++.drive-uploads__paused {
++  margin-inline: var(--drive-uploads-inset, 1rem);
++}
++
++@media (min-width: 48rem) {
++  .drive-uploads {
++    --drive-uploads-inset: 1.5rem;
++  }
++}
+diff --git a/packages/apps/src/drive-core/stories/drive-upload-issues.stories.tsx b/packages/apps/src/drive-core/stories/drive-upload-issues.stories.tsx
+index b93ebfe81..6c8ff059f 100644
+--- a/packages/apps/src/drive-core/stories/drive-upload-issues.stories.tsx
++++ b/packages/apps/src/drive-core/stories/drive-upload-issues.stories.tsx
+@@ -123,27 +123,48 @@ const problems: Story = {
+   ),
+   play: async ({ canvasElement, args }) => {
+     const canvas = within(canvasElement);
++    // Row actions live in the row's ⋯ menu; the explanation is its tooltip.
++    const rowOf = (name: string) => canvas.getByText(name).closest("tr") as HTMLElement;
++    const openMenu = (name: string) =>
++      userEvent.click(within(rowOf(name)).getByRole("button", { name: "More actions" }));
++    const closeMenu = async () => {
++      await userEvent.keyboard("{Escape}");
++      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
++    };
+     // Folder gone: choose another folder or remove.
+     await expect(await canvas.findByText("The folder no longer exists")).toBeInTheDocument();
+-    await userEvent.click(
+-      canvas.getByRole("button", { name: "Choose another folder: Minutes.docx" }),
+-    );
++    await openMenu("Minutes.docx");
++    await userEvent.click(await screen.findByRole("menuitem", { name: "Choose another folder" }));
+     await expect(args.chooseFolder).toHaveBeenCalledWith(driveUploadStoryItemId("targetMissing"));
+     // No access: explained, no sign-in, another folder offered.
+-    await expect(canvas.getByText(/Ask the owner to share the folder/)).toBeInTheDocument();
++    await userEvent.hover(within(rowOf("Floor plan.pdf")).getByRole("status"));
++    await expect(
++      (await screen.findAllByText(/Ask the owner to share the folder/)).length,
++    ).toBeGreaterThan(0);
++    await openMenu("Floor plan.pdf");
+     await expect(
+-      canvas.getByRole("button", { name: "Choose another folder: Floor plan.pdf" }),
++      await screen.findByRole("menuitem", { name: "Choose another folder" }),
+     ).toBeInTheDocument();
++    await closeMenu();
+     // No https: only Remove, and the way to Admin for an administrator.
+-    await expect(canvas.getByText(/Ask your administrator to set up https/)).toBeInTheDocument();
+-    await expect(canvas.queryByRole("button", { name: "Retry Backup.tar" })).toBeNull();
+-    await expect(canvas.getByRole("button", { name: "Remove Backup.tar" })).toBeInTheDocument();
++    await userEvent.hover(within(rowOf("Backup.tar")).getByRole("status"));
++    await expect(
++      (await screen.findAllByText(/Ask your administrator to set up https/)).length,
++    ).toBeGreaterThan(0);
++    await openMenu("Backup.tar");
++    await expect(await screen.findByRole("menuitem", { name: "Remove" })).toBeInTheDocument();
++    await expect(screen.queryByRole("menuitem", { name: "Retry" })).toBeNull();
+     await expect(
+-      await canvas.findByRole("link", { name: "Open Admin" }, { timeout: 5000 }),
+-    ).toHaveAttribute("href", "/admin");
++      await screen.findByRole("menuitem", { name: "Open Admin" }, { timeout: 5000 }),
++    ).toBeInTheDocument();
++    await closeMenu();
+     // Signed out: Retry says it goes through sign-in.
+-    await expect(canvas.getByText(/Retry takes you to sign in/)).toBeInTheDocument();
+-    await expect(canvas.getByRole("button", { name: "Retry Logo.svg" })).toBeInTheDocument();
++    await userEvent.hover(within(rowOf("Logo.svg")).getByRole("status"));
++    await expect((await screen.findAllByText(/Retry takes you to sign in/)).length).toBeGreaterThan(
++      0,
++    );
++    await openMenu("Logo.svg");
++    await expect(await screen.findByRole("menuitem", { name: "Retry" })).toBeInTheDocument();
+   },
+ };
+ 
+diff --git a/packages/apps/src/drive-core/stories/drive-upload-progress.stories.tsx b/packages/apps/src/drive-core/stories/drive-upload-progress.stories.tsx
+index 3f6916ecd..353fc46d7 100644
+--- a/packages/apps/src/drive-core/stories/drive-upload-progress.stories.tsx
++++ b/packages/apps/src/drive-core/stories/drive-upload-progress.stories.tsx
+@@ -300,10 +300,11 @@ export const UploadsView: Story = {
+   render: () => <UploadsViewHarness />,
+   play: async ({ canvasElement }) => {
+     const canvas = within(canvasElement);
+-    await expect(canvas.getByText("8 files · 2 failed")).toBeInTheDocument();
++    await expect(canvas.getByText("8 files")).toBeInTheDocument();
++    await expect(canvas.getByText("2 failed")).toBeInTheDocument();
+     await expect(canvas.getByRole("button", { name: "Retry all failed" })).toBeInTheDocument();
+-    await expect(canvas.getByRole("button", { name: "Retry Scan 0042.png" })).toBeInTheDocument();
+-    await expect(canvas.queryByRole("button", { name: "Retry Interview notes.txt" })).toBeNull();
++    // Row actions live in each row's ⋯ menu; only rows that can act have one.
++    await expect(canvas.getAllByRole("button", { name: "More actions" })).toHaveLength(5);
+   },
+ };
+ 
+@@ -312,7 +313,10 @@ export const UploadsViewDark: Story = {
+   tags: ["vitest-ci"],
+   decorators: [withDarkTheme],
+   render: () => <UploadsViewHarness />,
+-  play: async ({ canvasElement }) => expectRings(canvasElement, 6),
++  play: async ({ canvasElement }) => {
++    // One status tag per file.
++    await expect(await within(canvasElement).findAllByRole("status")).toHaveLength(8);
++  },
+ };
+ 
+ export const UploadsAllDone: Story = {
+diff --git a/packages/apps/src/meet-core/src/meet-workspace.css b/packages/apps/src/meet-core/src/meet-workspace.css
+index 45e6ef4b4..ddf3a4c71 100644
+--- a/packages/apps/src/meet-core/src/meet-workspace.css
++++ b/packages/apps/src/meet-core/src/meet-workspace.css
+@@ -731,9 +731,8 @@
+   --app-switch-label-color: var(--workspace-foreground);
+   --app-switch-lockup-bg: var(--app-sidebar-bg);
+   --sidebar-logo-close-button-color: var(--workspace-foreground);
+-  --sidebar-badge-fg: var(--workspace-accent-foreground);
+-  --meet-unread-bg: var(--workspace-accent-strong);
+-  --meet-unread-fg: var(--workspace-accent-foreground);
++  --meet-unread-bg: color-mix(in oklab, var(--workspace-foreground) 16%, transparent);
++  --meet-unread-fg: color-mix(in oklab, var(--workspace-foreground) 85%, transparent);
+   --workspace-user-footer-text-color: color-mix(
+     in oklch,
+     var(--workspace-foreground) 70%,
+@@ -1755,3 +1754,32 @@
+     var(--workspace-surface) calc(100% - var(--chat-dock-height, 0px) / 2)
+   );
+ }
++
++/* A thread under its message in the main chat, indented past the avatar column. */
++.meet-inline-thread {
++  @apply flex flex-col gap-1 pb-2;
++  padding-inline-start: 2.875rem;
++}
++
++.meet-inline-thread__count {
++  @apply flex items-center gap-3 pt-1 text-xs font-medium;
++  padding-inline-start: var(--list-item-padding-x, 1.25rem);
++  color: var(--chat-muted, var(--workspace-label-color));
++}
++
++.meet-inline-thread__count::after {
++  content: "";
++  @apply h-px flex-1;
++  background-color: color-mix(in oklab, var(--workspace-foreground) 12%, transparent);
++}
++
++.meet-inline-thread__composer {
++  @apply pt-1;
++  padding-inline: var(--list-item-padding-x, 1.25rem);
++}
++
++/* Dark mode keeps the high-contrast unread count. */
++:root[data-theme="dark"] .meet-workspace__unread {
++  background-color: var(--workspace-accent-strong);
++  color: var(--workspace-accent-foreground);
++}
+diff --git a/packages/apps/src/meet-core/src/meet-workspace.tsx b/packages/apps/src/meet-core/src/meet-workspace.tsx
+index e59fd327d..df360e83e 100644
+--- a/packages/apps/src/meet-core/src/meet-workspace.tsx
++++ b/packages/apps/src/meet-core/src/meet-workspace.tsx
+@@ -60,6 +60,8 @@ import {
+ } from "@/meet-core/src/meet-call-stage-layout";
+ import { meetThreadRailShowsBack } from "@/meet-core/src/meet-thread-placement";
+ import { MeetChatColumn } from "@/meet-core/src/meet-chat-column";
++import { MeetInlineThread } from "@/meet-core/src/meet-inline-thread";
++import { useMeetThreadDisplay } from "@/lib/meet-thread-display";
+ import { meetLabels } from "@/meet-core/src/meet-labels";
+ import {
+   findMeetDirectMessagePerson,
+@@ -505,12 +507,34 @@ export function MeetWorkspace({
+     onCancelEdit: chatWiring.onCancelEdit,
+     onCaughtUpChange: setThreadCaughtUp,
+   });
+-  const threadVisible = Boolean(resolvedOpen && threadContent);
++  const threadOpenInRail = Boolean(resolvedOpen && threadContent);
++  const threadDisplay = useMeetThreadDisplay();
+   const callToggle = onToggleCall ?? call.toggleCall;
+   const visitCallToggle = visitOwnsLayout ? leaveVisitCall : callToggle;
+   const showExpandedStage = Boolean(
+     resolvedStage && resolvedCallActive && meetCallStageShowsStage(resolvedStageLayout),
+   );
++  // Inline threads are for the main chat window only: in an expanded call the chat
++  // lives in the rail, and the thread stays there.
++  const threadInline = threadDisplay === "inline" && !showExpandedStage && !threadPanel;
++  const threadVisible = threadOpenInRail && !threadInline;
++  const inlineThread =
++    threadInline && resolvedOpen && resolvedParent
++      ? {
++          messageId: resolvedParent.id,
++          node: (
++            <MeetInlineThread
++              parentId={resolvedParent.id}
++              replies={resolvedReplies}
++              currentUserId={currentUserId}
++              mentionPrincipals={mentionPrincipals}
++              authorPresence={data.authorPresence}
++              onSendReply={chatWiring.sendThreadReply}
++              onToggleReaction={chatWiring.onToggleThreadReaction}
++            />
++          ),
++        }
++      : null;
+   const channelCallActive = meetSelectedConversationLive(selected, selectedId, callActiveByChannel);
+   const meetingLive = meetChannelMeetingLive({
+     channelCallActive: channelCallActive || scheduledWindowLive,
+@@ -549,6 +573,7 @@ export function MeetWorkspace({
+     <MeetChatColumn
+       key={selectedId}
+       {...chatWiring.chatColumnProps}
++      inlineThread={inlineThread}
+       onCaughtUpChange={showExpandedStage ? undefined : setChannelCaughtUp}
+     />
+   );
+diff --git a/packages/apps/src/menu-item/src/menu-item.css b/packages/apps/src/menu-item/src/menu-item.css
+index 6c4ac5c4b..00d154ee1 100644
+--- a/packages/apps/src/menu-item/src/menu-item.css
++++ b/packages/apps/src/menu-item/src/menu-item.css
+@@ -200,8 +200,14 @@
+ }
+ 
+ .sidebar-section .menu-item.menu-item--selected .menu-item__badge {
+-  background-color: var(--sidebar-badge-bg, var(--workspace-foreground));
+-  color: var(--sidebar-badge-fg, var(--workspace-surface));
++  background-color: var(
++    --sidebar-badge-bg,
++    color-mix(in oklab, var(--workspace-foreground) 16%, transparent)
++  );
++  color: var(
++    --sidebar-badge-fg,
++    color-mix(in oklab, var(--workspace-foreground) 85%, transparent)
++  );
+ }
+ 
+ /* ----- Checked ----- */
+@@ -213,3 +219,9 @@
+ .menu-item__check--off {
+   @apply invisible;
+ }
++
++/* Dark mode keeps the high-contrast selected count (light fill, dark ink). */
++:root[data-theme="dark"] .sidebar-section .menu-item.menu-item--selected .menu-item__badge {
++  background-color: var(--sidebar-badge-bg, var(--workspace-foreground));
++  color: var(--sidebar-badge-fg, var(--workspace-surface));
++}
+diff --git a/packages/apps/src/settings-core/src/settings-meet-pane.tsx b/packages/apps/src/settings-core/src/settings-meet-pane.tsx
+index e02525ac9..0d45d223c 100644
+--- a/packages/apps/src/settings-core/src/settings-meet-pane.tsx
++++ b/packages/apps/src/settings-core/src/settings-meet-pane.tsx
+@@ -1,11 +1,14 @@
+ import { meetLowDataLabels } from "@/lib/meet-low-data";
++import { isMeetThreadDisplay, meetThreadDisplayLabels } from "@/lib/meet-thread-display";
+ import { SettingsPrefsFormPane } from "@/settings-core/src/settings-prefs-form-pane";
+ import { useSettingsMeetForm } from "@/settings-core/src/use-settings-meet-form";
+ import { FieldLabelRow } from "@/ui/field-label-row";
+ import { FormField } from "@/ui/form";
++import { CollectionGhostSelectTrigger } from "@/ui/collection-ghost-select";
++import { Select, SelectContent, SelectItem, SelectValue } from "@/ui/select";
+ import { Switch } from "@/ui/switch";
+ 
+-/** Device setting for Meet. Stored on this browser, not on the account. */
++/** Device settings for Meet. Stored on this browser, not on the account. */
+ export function SettingsMeetPane() {
+   const controller = useSettingsMeetForm();
+   return (
+@@ -24,6 +27,33 @@ export function SettingsMeetPane() {
+           </FieldLabelRow>
+         )}
+       />
++      <FormField
++        control={controller.form.control}
++        name="threadDisplay"
++        render={({ field }) => (
++          <FieldLabelRow
++            layout="inline"
++            label={meetThreadDisplayLabels.label}
++            description={meetThreadDisplayLabels.hint}
++          >
++            <Select
++              value={field.value}
++              onValueChange={(value) => {
++                if (isMeetThreadDisplay(value)) field.onChange(value);
++              }}
++            >
++              <CollectionGhostSelectTrigger
++                aria-label={meetThreadDisplayLabels.label}
++                label={<SelectValue />}
++              />
++              <SelectContent align="end">
++                <SelectItem value="panel">{meetThreadDisplayLabels.panel}</SelectItem>
++                <SelectItem value="inline">{meetThreadDisplayLabels.inline}</SelectItem>
++              </SelectContent>
++            </Select>
++          </FieldLabelRow>
++        )}
++      />
+     </SettingsPrefsFormPane>
+   );
+ }
+diff --git a/packages/apps/src/settings-core/src/use-settings-meet-form.tsx b/packages/apps/src/settings-core/src/use-settings-meet-form.tsx
+index 2b24c2fcb..ea9fe49ff 100644
+--- a/packages/apps/src/settings-core/src/use-settings-meet-form.tsx
++++ b/packages/apps/src/settings-core/src/use-settings-meet-form.tsx
+@@ -6,25 +6,49 @@ import {
+   subscribeMeetLowData,
+   writeMeetLowData,
+ } from "@/lib/meet-low-data";
++import {
++  readMeetThreadDisplay,
++  subscribeMeetThreadDisplay,
++  writeMeetThreadDisplay,
++} from "@/lib/meet-thread-display";
+ import { useSettingsPrefsForm } from "@/settings-core/src/use-settings-prefs-form";
+ 
+-export const settingsMeetFormSchema = z.object({ lowData: z.boolean() });
++export const settingsMeetFormSchema = z.object({
++  lowData: z.boolean(),
++  threadDisplay: z.enum(["panel", "inline"]),
++});
+ 
+ export type SettingsMeetFormValues = z.infer<typeof settingsMeetFormSchema>;
+ 
+ const resolver = zodResolver(settingsMeetFormSchema);
+ 
+-const readMeetForm = (): SettingsMeetFormValues => ({ lowData: readMeetLowData() });
++const readMeetForm = (): SettingsMeetFormValues => ({
++  lowData: readMeetLowData(),
++  threadDisplay: readMeetThreadDisplay(),
++});
++
++const writeMeetForm = (values: SettingsMeetFormValues) => {
++  const lowDataStored = writeMeetLowData(values.lowData);
++  const threadStored = writeMeetThreadDisplay(values.threadDisplay);
++  return lowDataStored && threadStored;
++};
+ 
+-const writeMeetForm = (values: SettingsMeetFormValues) => writeMeetLowData(values.lowData);
++const subscribeMeetForm = (listener: () => void) => {
++  const offLowData = subscribeMeetLowData(listener);
++  const offThreads = subscribeMeetThreadDisplay(listener);
++  return () => {
++    offLowData();
++    offThreads();
++  };
++};
+ 
+-/** Meet device setting: low data mode on this browser. */
++/** Meet device settings: low data mode and where threads open, on this browser. */
+ export function useSettingsMeetForm() {
+   return useSettingsPrefsForm<SettingsMeetFormValues>({
+     resolver,
+     read: readMeetForm,
+     write: writeMeetForm,
+-    subscribe: subscribeMeetLowData,
++    subscribe: subscribeMeetForm,
+     saved: { panelId: "meet", sliceId: "meet-device" },
+     saveError: meetLowDataLabels.settingsSaveError,
+   });
+diff --git a/packages/apps/src/workspace-shell/src/workspace-derive.css b/packages/apps/src/workspace-shell/src/workspace-derive.css
+index 2c026b238..2d859244e 100644
+--- a/packages/apps/src/workspace-shell/src/workspace-derive.css
++++ b/packages/apps/src/workspace-shell/src/workspace-derive.css
+@@ -202,8 +202,6 @@
+   --switch-on-bg: var(--workspace-selected-mark-background);
+   --switch-on-thumb-bg: oklch(1 0 0);
+   --list-sticky-header-color: var(--workspace-foreground);
+-  /* Selected sidebar count: default fill is foreground, so ink is the surface. */
+-  --sidebar-badge-fg: var(--workspace-surface);
+ 
+   --background: var(--workspace-surface);
+   --foreground: var(--workspace-foreground);
