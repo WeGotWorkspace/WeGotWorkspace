@@ -23,7 +23,8 @@ export const THREAD_PULL_GAP_MS = LIVE_SOURCES.ThreadEntry.coalesce.minGapMs;
  * Keeps an open thread fresh without asking on a timer while push works: a `ThreadEntry` ring
  * pulls the thread's `/changes` once (coalesced), and the 15 s backup poll runs only while push
  * is down. A hidden tab pulls nothing on a ring; when the tab comes back, both the coalescer and
- * the visibility handler below pull (two pulls, which the caller's `pull` must tolerate). `pushHub` null (mock data) leaves no poll and no ring.
+ * the visibility handler below pull (two pulls, which the caller's `pull` must tolerate).
+ * `pushHub` null (mock data) leaves no poll and no ring.
  */
 export function useThreadLive(
   pull: () => Promise<boolean | void>,
