@@ -43,13 +43,17 @@ function movingCanvas(): { track: MediaStreamTrack; stop(): void } {
     context.fillRect((tick * 17) % 1180, (tick * 7) % 620, 100, 100);
     tick += 1;
   };
-  draw();
-  const timer = window.setInterval(draw, 33);
+  let frame = 0;
+  const loop = (): void => {
+    draw();
+    frame = window.requestAnimationFrame(loop);
+  };
+  loop();
   const [track] = canvas.captureStream(30).getVideoTracks();
   return {
     track,
     stop() {
-      window.clearInterval(timer);
+      window.cancelAnimationFrame(frame);
       track.stop();
     },
   };
