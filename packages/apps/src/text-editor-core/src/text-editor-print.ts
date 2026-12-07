@@ -116,9 +116,10 @@ async function buildPrintFrame(
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
-  // Not `display:none`: browsers print a frame that is not rendered as blank.
+  // Not `display:none`, and not 0x0: browsers (iOS Safari) print a frame that is not
+  // laid out as a blank page. A page-sized frame parked off screen is laid out and unseen.
   frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;pointer-events:none;";
+    "position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0;pointer-events:none;";
   activePrintFrame = frame;
   document.body.appendChild(frame);
 
