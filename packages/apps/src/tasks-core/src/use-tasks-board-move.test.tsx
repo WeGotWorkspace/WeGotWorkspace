@@ -115,4 +115,18 @@ describe("moveBoardTask", () => {
     act(() => result.current.moveBoardTask("b", "needs-action", null));
     expect(queued).toHaveLength(0);
   });
+
+  it("never writes a task of another list when it numbers the column", async () => {
+    const other = { ...task("z", 0), taskListId: "other" };
+    const { result } = render([task("a", 0), task("b", 0), task("c", 0), other]);
+    act(() =>
+      result.current.moveBoardTask("c", "needs-action", { targetTaskId: "b", edge: "top" }),
+    );
+    await act(async () => {
+      await queued[0]!.execute(new AbortController().signal, vi.fn());
+    });
+    const patched = patchTask.mock.calls.map((call) => call[0]);
+    expect(patched.length).toBeGreaterThan(0);
+    expect(patched).not.toContain("z");
+  });
 });

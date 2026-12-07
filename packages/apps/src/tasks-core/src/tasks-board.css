@@ -245,7 +245,7 @@
 
 .tasks-board-card--ghost {
   @apply pointer-events-none fixed z-[60] m-0;
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.22);
+  box-shadow: 0 0.75rem 2rem color-mix(in oklch, var(--workspace-foreground) 22%, transparent);
   transform: scale(1.02);
   transition: none;
 }

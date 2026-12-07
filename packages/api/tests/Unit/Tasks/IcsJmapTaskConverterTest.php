@@ -315,4 +315,25 @@ final class IcsJmapTaskConverterTest extends TestCase
         $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
         $this->assertStringContainsString('COMPLETED:20260610T120000Z', $roundTripIcs);
     }
+
+    public function test_unparsed_sort_order_survives_a_round_trip(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:sort-neg\r\nSUMMARY:Odd order\r\nX-APPLE-SORT-ORDER:-3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $tasks = $this->reader->tasksFromIcs($ics);
+        $this->assertSame(0, $tasks[0]['sortOrder']);
+        $tasks[0]['title'] = 'Renamed';
+
+        $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
+        $this->assertSame(1, substr_count($roundTripIcs, 'X-APPLE-SORT-ORDER:-3'));
+    }
+
+    public function test_parsed_sort_order_is_written_once(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:sort-ok\r\nSUMMARY:Placed\r\nX-APPLE-SORT-ORDER:2048\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $tasks = $this->reader->tasksFromIcs($ics);
+        $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
+        $this->assertSame(1, substr_count($roundTripIcs, 'X-APPLE-SORT-ORDER'));
+    }
 }

@@ -21,7 +21,8 @@ type Args = {
 /**
  * The board's drop: a card to a column (its status) and a place in it (its sortOrder),
  * one undoable write on each task's save chain. Usually only the dropped card is
- * written; a column with no room between two cards is numbered once.
+ * written; a column with no room between two cards is numbered once. The column is the dropped
+ * card's own list: a sortable board shows one list, and other lists are never renumbered.
  */
 export function useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }: Args) {
   const { L, operations, tasks, taskLists, setTasks } = shell;
@@ -38,7 +39,11 @@ export function useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }: Arg
       const writable = (item: Task) =>
         canWriteTaskList(taskLists.find((list) => list.id === item.taskListId));
       const column = sortColumnTasks(
-        tasks.filter((item) => (item.workflowStatus ?? "needs-action") === status),
+        tasks.filter(
+          (item) =>
+            item.taskListId === task.taskListId &&
+            (item.workflowStatus ?? "needs-action") === status,
+        ),
       );
       const writes = (placement === undefined ? [] : orderWrites(column, taskId, placement)).filter(
         (write) => writable(tasks.find((item) => item.id === write.taskId) ?? task),
