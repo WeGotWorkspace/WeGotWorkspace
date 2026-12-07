@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { Editor } from "@tiptap/react";
-import { printTextEditorSheet, PRINT_IMAGE_WAIT_MS, waitForSheetImages } from "./text-editor-print";
+import {
+  cancelPreparedTextEditorPrint,
+  prepareTextEditorPrint,
+  printTextEditorSheet,
+  PRINT_IMAGE_WAIT_MS,
+  waitForSheetImages,
+} from "./text-editor-print";
 
 function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): Editor {
   const dom = proseMirror ?? editorRoot.querySelector(".ProseMirror") ?? editorRoot;
@@ -204,6 +210,55 @@ describe("printTextEditorSheet", () => {
 
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     editorRoot.remove();
+  });
+  describe("prepared frame (iOS needs print() inside the tap)", () => {
+    it("builds the frame without printing, then prints synchronously on Print", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(printFrame()).toBeTruthy();
+        expect(printSpy).not.toHaveBeenCalled();
+
+        printTextEditorSheet(editor);
+        // No await: the dialog opens in the same tick as the tap.
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(document.querySelectorAll("iframe")).toHaveLength(1);
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("rebuilds when the document changed after the menu opened", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        prose.textContent = "Edited after the menu opened";
+
+        printTextEditorSheet(editor);
+        expect(printSpy).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(300);
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(printFrame()!.contentDocument!.body.textContent).toContain("Edited after");
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("drops an unused frame when the menu closes", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        prepareTextEditorPrint(createMockEditor(editorRoot, prose));
+        await vi.advanceTimersByTimeAsync(300);
+        cancelPreparedTextEditorPrint();
+        expect(printFrame()).toBeNull();
+      } finally {
+        editorRoot.remove();
+      }
+    });
   });
 });
 
