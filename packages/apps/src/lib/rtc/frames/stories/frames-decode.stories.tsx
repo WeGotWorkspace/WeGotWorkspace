@@ -52,7 +52,8 @@ export const MainThreadGenerator: Story = {
     if (!hasWebCodecs() || !("MediaStreamTrackGenerator" in globalThis)) return;
     const result = await run(canvasElement, "generator-main");
     await expect(result.decoded).toBe(result.encoded);
-    await expect(result.presented).toBeGreaterThanOrEqual(15);
+    await expect(result.rendered).toBeGreaterThan(0);
+    await expect(result.picture).toEqual({ width: 320, height: 180 });
   },
 };
 
@@ -62,8 +63,8 @@ export const CanvasCapture: Story = {
     if (!hasWebCodecs()) return;
     const result = await run(canvasElement, "canvas");
     await expect(result.decoded).toBe(result.encoded);
-    // Headless canvas capture presents fewer frames than it draws.
-    await expect(result.presented).toBeGreaterThanOrEqual(5);
+    await expect(result.rendered).toBe(result.decoded);
+    await expect(result.picture).toEqual({ width: 320, height: 180 });
   },
 };
 
@@ -78,7 +79,9 @@ export const LostUpperLayers: Story = {
     await expect(result.skipped[0]).toBe(0);
     // Only the announce asked for a keyframe.
     await expect(result.keyAsks).toBe(1);
-    await expect(result.presented).toBeGreaterThanOrEqual(10);
+    await expect(result.skipped[2]).toBeGreaterThan(0);
+    await expect(result.decoded).toBe(result.encoded - result.lost - result.skipped[2]);
+    await expect(result.picture).toEqual({ width: 320, height: 180 });
   },
 };
 
@@ -90,7 +93,9 @@ export const LostBaseLayer: Story = {
       return layer === 0 && seq === 12;
     });
     await expect(result.keyAsks).toBeGreaterThanOrEqual(2);
+    await expect(result.skipped[0]).toBeGreaterThan(0);
+    // Decoding resumed after the asked-for keyframe.
     await expect(result.decoded).toBeGreaterThan(result.encoded - 12);
-    await expect(result.presented).toBeGreaterThanOrEqual(10);
+    await expect(result.picture).toEqual({ width: 320, height: 180 });
   },
 };

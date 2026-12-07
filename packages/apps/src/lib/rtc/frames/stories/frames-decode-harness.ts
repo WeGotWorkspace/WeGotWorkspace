@@ -2,6 +2,7 @@ import { FramesDecodeClient } from "@/lib/rtc/frames/frames-decode-client";
 import { parseFramesControl } from "@/lib/rtc/frames/frames-control";
 import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
 import type { FramesRenderPath } from "@/lib/rtc/frames/frames-render";
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
 import {
   encodeFramePieces,
@@ -22,8 +23,10 @@ export type FramesDecodeRun = {
   encoded: number;
   /** Frames handed to the decoder. */
   decoded: number;
-  /** Frames the `<video>` presented. */
-  presented: number;
+  /** Decoded frames the track generator or canvas took. */
+  rendered: number;
+  /** The `<video>`'s picture size once it had one; 0 × 0 if it never did. */
+  picture: { width: number; height: number };
   keyAsks: number;
   skipped: [number, number, number];
   lost: number;
@@ -40,27 +43,24 @@ export type FramesDecodeRunOptions = {
 const WIDTH = 320;
 const HEIGHT = 180;
 
-function nextVideoFrames(video: HTMLVideoElement, count: number, timeoutMs: number) {
-  return new Promise<number>((resolve) => {
-    let seen = 0;
-    const timer = setTimeout(() => resolve(seen), timeoutMs);
-    const onFrame = () => {
-      seen += 1;
-      if (seen >= count) {
-        clearTimeout(timer);
-        resolve(seen);
-        return;
-      }
-      video.requestVideoFrameCallback(onFrame);
-    };
-    video.requestVideoFrameCallback(onFrame);
-  });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Poll until `done` holds or `timeoutMs` passed. */
+async function waitFor(done: () => boolean, timeoutMs: number): Promise<void> {
+  const until = performance.now() + timeoutMs;
+  while (!done() && performance.now() < until) await sleep(20);
 }
 
-/** Encode `frames` frames, decode them on `path`, and count what the `<video>` shows. */
+/**
+ * Encode `frames` frames, decode them on `path`, and report what reached the
+ * track and the `<video>`. Frame-rate counts are left out on purpose: under a
+ * busy test runner they say more about the machine than about the code.
+ */
 export async function runFramesDecode(options: FramesDecodeRunOptions): Promise<FramesDecodeRun> {
   const { video, path } = options;
   const client = new FramesDecodeClient();
+  // The worker answers once its module loaded; a cold dev server can take seconds.
+  await client.probe();
   const reassembler = new FramesReassembler();
   let keyWanted = false;
   let keyAsks = 0;
@@ -125,7 +125,6 @@ export async function runFramesDecode(options: FramesDecodeRunOptions): Promise<
     scalabilityMode: "L1T3",
   });
 
-  const showing = nextVideoFrames(video, Math.floor(options.frames / 3), 10_000);
   for (let index = 0; index < options.frames; index += 1) {
     draw.fillStyle = `hsl(${(index * 12) % 360} 70% 50%)`;
     draw.fillRect(0, 0, WIDTH, HEIGHT);
@@ -137,16 +136,27 @@ export async function runFramesDecode(options: FramesDecodeRunOptions): Promise<
     frame.close();
     await encoder.flush();
     videoIn.tick();
-    await new Promise((resolve) => setTimeout(resolve, 33));
+    // Real time: the receiver's gap timer and key-ask throttle run on the clock.
+    await sleep(33);
   }
-  const presented = await showing;
+  // Frames after a last gap wait for the gap timer.
+  await sleep(FRAMES_TUNING.gapWaitMs + 10);
+  videoIn.tick();
   encoder.close();
   const stats = videoIn.receiver.stats;
+  const renderStats = videoIn.renderer?.stats;
+  // The worker answers asynchronously: wait until every decoded frame reached the renderer.
+  await waitFor(
+    () => !renderStats || renderStats.written + renderStats.dropped >= stats.decoded,
+    5_000,
+  );
+  await waitFor(() => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA, 5_000);
   const run: FramesDecodeRun = {
     path,
     encoded,
     decoded: stats.decoded,
-    presented,
+    rendered: renderStats?.written ?? 0,
+    picture: { width: video.videoWidth, height: video.videoHeight },
     keyAsks,
     skipped: [...stats.skipped],
     lost: stats.lost,
