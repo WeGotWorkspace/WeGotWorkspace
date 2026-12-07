@@ -13,11 +13,11 @@ Draws from Epic #2630 under Goal WeGotWorkspace/Product#77, milestone 19 step 6.
 It displaces:
 - the hybrid #2566, which closes as not planned once chunk E lands (decided);
 - the encoded-transform share #2564, which closes as not planned (decided; replaced by chunk K);
-- #2565 (default-on of the re-encode tree), which closes at release if Epic open question 7 is answered as proposed.
+- #2565 (default-on of the re-encode tree), which closes as not planned at release (decided).
 
 It does not displace:
 - the RTP relay tree (#2562, #2563, #2602). It stays the fallback for senders that cannot encode frames, and the path for beta and stable installs until release.
-- the room cap rule of #2627, which follows forwarding instead of the switch (proposal, chunk D).
+- the room cap rule of #2627/#2628 before release. At release its switch link goes and the cap becomes a plain default of 12 (decided, chunk L).
 
 #2629 (peer forwarding instead of TURN) waits for chunks E and G.
 
@@ -100,9 +100,7 @@ Considered: the existing relay tree (#2562) is kept as planner, trust model and 
 
 ## Open decisions
 
-- [ ] `chunk-d-rollout-gate`: what happens to "Pass video on in large calls" and the 8 / 12 cap (Epic open question 7). Proposal: wherever frames are on, the tree runs without the switch and the cap is 12; at release the switch row and `meet_relay_tree` go and #2565 closes. The `videoFrames` edge gate itself is decided and can be built first; the cap and switch part waits.
-
-Every other choice is made. The values in the tuning object stay open for retuning in chunk L, which is its job.
+None — every choice is made. The old switch and the cap were the last question; Wouter decided on 2026-12-07 that both go at release (chunk L). The values in the tuning object stay open for retuning in chunk L, which is its job.
 
 ## Removed since previous revision
 
@@ -176,7 +174,7 @@ Every other choice is made. The values in the tuning object stay open for retuni
   - The join result carries `rtc.limits.videoFrames`: true on an edge or development build, or when the released constant is true (false in this chunk). There is no stored setting.
   - OpenAPI comes first, with failing feature tests for an edge version, a release version and a development build.
   - The client reads `videoFrames`, defaulting to false.
-  - Once open decision `chunk-d-rollout-gate` is answered as proposed: `relayTree` is served true wherever `videoFrames` is true, the cap is 12 when forwarding is available, else 8, and the greying-out of "People per call" follows forwarding.
+  - `relayTree` is served true wherever `videoFrames` is true. The cap rule of #2628 does not change in this chunk.
 - **Verify with:** `php scripts/done-gate.php` in `packages/api` (or the CI shards), and `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-video-sender.test.ts src/admin-core`
 - **Parallel with:** `chunk-a-wire`, `chunk-b-encode`, `chunk-c-decode`
 
@@ -274,8 +272,8 @@ Every other choice is made. The values in the tuning object stay open for retuni
   - The per-browser audio output corrections are measured and stored.
   - `FRAMES_TUNING` and the relay rules are reviewed against them, and the VP9 answer is posted.
   - The release bar of #2640 holds: ±30 ms lip sync everywhere, 120 ms p95, 0 freezes steady, and Wouter's OK.
-  - Then, in one change: the released constant is set to true. As decided for open decision `chunk-d-rollout-gate`, the old switch row and `meet_relay_tree` are removed and #2565 is closed.
-- **Verify with:** checklist in #2640
+  - Then, in one change: the released constant is set to true; the "Pass video on in large calls" row, `meet_relay_tree` and the join result's `relayTree` are removed; the cap becomes a plain default of 12 with no switch link ("People per call" no longer greys out 12); OpenAPI, `docs/realtime-capacity.md` and the Meet app description match; #2565 is closed.
+- **Verify with:** checklist in #2640, and for the release change `php scripts/done-gate.php` in `packages/api` plus `pnpm --dir packages/apps exec vitest run src/admin-core src/meet-core`
 - **Parallel with:** none
 
 **Chunk V: cross-chunk verify.** A read-only verifier subagent, with the prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md), runs after E and again after K. Done when the verifier says `PASS` or `PASS_WITH_NITS` and the parent ran [done-checklist](../../skills/developer/done-checklist.md).

@@ -22,7 +22,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `chunk-i-codec` | #2637 | small | builder | workspace | `src/lib/rtc/frames/frames-codec-choice.ts` | `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-codec-choice.test.ts` |
 | `chunk-j-small-rung` | #2638 | medium | builder | workspace | `src/lib/rtc/frames/frames-encoder.ts`, `src/meet-core/src/meet-relay-frames-carrier.ts` | `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames src/meet-core/src/meet-relay-tree.test.ts` |
 | `chunk-k-share` | #2639 | medium | builder | workspace | `src/meet-core/src/meet-relay-frames-carrier.ts`, `src/lib/rtc/frames/frames-capture.ts`; `e2e/meet-video-frames-share.spec.ts` | `playwright test --config playwright.live.config.mjs e2e/meet-video-frames-share.spec.ts` |
-| `chunk-l-gate` | #2640 | medium | lead + Wouter (devices, release OK) | testing | `.agents/specs/2630-meet-video-frames/measurements-2640.md`; the released constant in `packages/api`; at release the old switch row in `src/admin-core/` | checklist in #2640 |
+| `chunk-l-gate` | #2640 | medium | lead + Wouter (devices, release OK) | testing | `.agents/specs/2630-meet-video-frames/measurements-2640.md`; the released constant in `packages/api`; at release the old switch (`SettingKeys.php`, `RtcSettingsService.php`, OpenAPI) and its row in `src/admin-core/`, and the cap link | checklist in #2640 |
 
 ## Order
 

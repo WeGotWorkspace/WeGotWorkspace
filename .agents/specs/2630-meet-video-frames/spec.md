@@ -1,4 +1,4 @@
-Source: #2630 (body-hash: 58ce0dab)
+Source: #2630 (body-hash: 48f7a05c)
 Goal: WeGotWorkspace/Product#77
 
 # Meet video passed on as encoded frames over the data channel
@@ -38,10 +38,10 @@ Safari (real, through safaridriver) ran as viewer, relay and speaker. An iPhone 
   - AV1 wins at low bitrates (Chrome 42.6 dB at 231 kbps against VP9 40.9 at 203);
   - it wins for a Firefox sender (~445 kbps for 45 dB against VP8 ~930);
   - it encodes in software everywhere (144 ms/s against VP8 98 on an M5);
-  - Safari 26.6's AV1 encoder is broken (about 30 dB at every bitrate), so a later AV1 step needs a check against it.
+  - Safari 26.6's AV1 encoder is broken (about 30 dB at every bitrate; filed with WebKit as bug 334695), so a later AV1 step needs a check against it.
 - Sending two codecs at once for mixed rooms (decided: mixed rooms fall to VP8).
 - An admin setting for this path (decided by Wouter).
-- Raising the room cap above 12 (#2627 keeps 8 or 12).
+- Raising the room cap above 12 (decided after the real-device gate).
 - Peer forwarding instead of TURN (#2629). It is a follow-up on top of this Epic.
 - Phones or tablets as relays. The relay rules of #2562 stay.
 
@@ -50,7 +50,7 @@ Safari (real, through safaridriver) ran as viewer, relay and speaker. An iPhone 
 - **packages/apps**
   - New shared module `src/lib/rtc/frames/`: wire format, per-link sender, reassembler, receiver, capture and render adapters, codec worker, codec choice, clock sync. It has no Meet imports, so a later call from Docs or Sheets can use it.
   - `src/meet-core/`: the relay tree gets a frames carrier next to its RTP relay slot; session wiring; tuning.
-  - Admin UI: no new row. At release, the "Pass video on in large calls" row goes (proposal, Epic open question 7).
+  - Admin UI: no new row. At release, the "Pass video on in large calls" row goes (decided).
 - **packages/api**: the build-based rollout gate and the room cap rule, served in the Meet join result; OpenAPI.
 
 ## Rollout: edge builds first, no admin setting
@@ -70,15 +70,14 @@ Decided by Wouter (2026-12-07): frames are **not an admin setting**. They replac
   - an old client on either side of a link keeps direct WebRTC video;
   - a sender that fails the encode-cost gate steps down to VP8, then to 640×360, then to the existing RTP path: the re-encode tree where it runs, else direct video.
 
-**Proposal for the old switch and the cap** (Epic open question 7, waiting for Wouter):
+**The old switch and the cap** (decided by Wouter, 2026-12-07: it is no longer needed once frames replace the re-encode method):
 
-- **The tree follows frames.** Wherever `videoFrames` is true, the relay tree runs without "Pass video on in large calls": the server also serves `relayTree: true`, frames are the carrier, and the re-encode tree is only the fallback for a sender that cannot encode frames.
-- **The cap follows forwarding.** The cap of #2627/#2628 is 12 when forwarding is available (`videoFrames` or the old switch), else 8. On edge builds that is 12 at once. "People per call" stays an admin choice of 8 or 12; only its greying-out follows forwarding.
-- **At release,** in the change that flips the constant:
-  - the "Pass video on in large calls" row and the `meet_relay_tree` setting are removed;
-  - #2565 (default-on of the re-encode tree) closes as not planned;
-  - #2602 stays only for the re-encode fallback.
-- **Whether the re-encode fallback can go** is decided from #2640's numbers.
+- **Before release.** The #2628 rule stays exactly as it is: the cap is 12 with "Pass video on in large calls" on, else 8. Wherever `videoFrames` is true (edge and development builds), the server also serves `relayTree: true`, so the tree runs and edge builds test frames without the switch. The cap on edge builds still follows the #2628 rule.
+- **At release**, in the change that flips the constant (#2640):
+  - the "Pass video on in large calls" row, the `meet_relay_tree` setting and the join result's `relayTree` are removed;
+  - the cap loses its switch link and becomes a plain default of 12, still served as `rtc.limits.maxPeers`. "People per call" no longer greys out 12. Any raise above 12 is decided after the real-device gate;
+  - #2565 (default-on of the re-encode tree) closes as not planned.
+- **The re-encode tree** stays only as the fallback for a sender that fails the frames encode-cost gate, until #2640's numbers show it can go.
 
 ## When frames are used
 
@@ -236,7 +235,7 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
 
 ## Lip sync
 
-Lip sync is a **first-class requirement and a release blocker** (decided by Wouter: "doe dit goed"). Video and audio stay within **±30 ms** of each other in every browser and device: Chrome, Safari on a Mac and an iPhone, Firefox, and Chrome on Android, both direct and relayed.
+Lip sync is a **first-class requirement and a release blocker** (decided by Wouter: do it well). Video and audio stay within **±30 ms** of each other in every browser and device: Chrome, Safari on a Mac and an iPhone, Firefox, and Chrome on Android, both direct and relayed.
 
 - **Clock.** Each viewer estimates its offset to each frame sender's clock with ping/pong on `vctl`, over its own direct link to that sender (the mesh has every pair). It pings every 2 s and keeps the median offset of the 5 lowest round trips of the last 30 s. Relays never touch capture times.
 - **Target.** A decoded frame is shown at `capture time + offset + target`. The target is the larger of:
