@@ -69,7 +69,7 @@ test.describe("Tasks board order (live app)", () => {
           const find = (title: string) => items.find((item) => item.title === title);
           const cOrder = find(c!)?.sortOrder ?? 0;
           const aOrder = find(a!)?.sortOrder;
-          const cFirst = cOrder > 0 && (aOrder === undefined || aOrder === null || cOrder < aOrder);
+          const cFirst = cOrder > 0 && (!aOrder || cOrder < aOrder);
           return cFirst && find(b!)?.workflowStatus === "in-process";
         },
         { timeout: 20_000 },
