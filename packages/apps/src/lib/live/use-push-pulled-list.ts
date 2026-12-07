@@ -6,13 +6,10 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { ApiError } from "@/lib/api/api-error";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
-import {
-  useJmapPushConnected,
-  useJmapStateChange,
-  type JmapPushHubLike,
-} from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapStateChange, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 
 /**
  * A list that follows the doorbell pattern (#2286, #2298): the list for one
@@ -224,16 +221,14 @@ export function usePushPulledList<T>({
   // Push is the doorbell: a state change of `pushType` means something this
   // user can read changed somewhere, so the scope pulls its changes once. A
   // failed or capped pull resolves false, so the hub offers the state again.
-  const pushConnected = useJmapPushConnected(pushHub);
   const pushTypes = usePushTypes(following ? pushType : null);
   useJmapStateChange(pushTypes, () => pullRef.current(), pushHub);
 
-  // The interval poll is only the backup while push is down.
-  useEffect(() => {
-    if (!following || pushConnected) return;
-    const id = window.setInterval(() => void pullRef.current(), pollMs);
-    return () => window.clearInterval(id);
-  }, [client, following, scope, pushConnected, pollMs]);
+  // The interval poll is only the backup while push is down (one rule for all
+  // push-health fallbacks: hidden tabs spread their start, #2580).
+  const pullTick = useCallback(() => void pullRef.current(), []);
+  const pollTarget = useIntervalPollTarget(following ? pullTick : null);
+  usePushBackupPoll(pollTarget, pollMs, pushHub);
 
   return { items, setItems, loaded, reload };
 }
