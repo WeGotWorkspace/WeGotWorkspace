@@ -1,0 +1,1471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>#2567 WebCodecs + data channel probe</title>
+    <style>
+      body {
+        font:
+          14px/1.4 -apple-system,
+          system-ui,
+          sans-serif;
+        margin: 12px;
+        background: #fff;
+        color: #111;
+      }
+      button {
+        font-size: 16px;
+        padding: 10px 14px;
+        margin: 4px 4px 4px 0;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      td,
+      th {
+        border: 1px solid #ccc;
+        padding: 2px 5px;
+        text-align: left;
+        vertical-align: top;
+      }
+      #log {
+        white-space: pre-wrap;
+        font:
+          11px ui-monospace,
+          monospace;
+      }
+      .ok {
+        color: #0a6b2a;
+      }
+      .no {
+        color: #b00020;
+      }
+      #hidden {
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        width: 2px;
+        height: 2px;
+        opacity: 0.01;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>#2567 probe: WebCodecs + data channel</h3>
+    <p>Runs on its own. Keep this page in front until it says DONE; the result goes to the Mac.</p>
+    <button id="go">Start (with camera)</button>
+    <button id="goCanvas">Start (no camera)</button>
+    <button id="goDecode">Decode test only</button>
+    <button id="goCodec">Codec tests (decode + encode + quality)</button>
+    <div id="status">idle</div>
+    <table id="table"></table>
+    <div id="log"></div>
+    <video id="hidden" muted playsinline autoplay></video>
+    <script>
+      "use strict";
+      const params = new URLSearchParams(location.search);
+      const R = {
+        kind: "wgw-2567-probe",
+        ua: navigator.userAgent,
+        startedAt: new Date().toISOString(),
+        cores: navigator.hardwareConcurrency,
+        results: {},
+        errors: [],
+        done: false,
+      };
+      const logEl = document.getElementById("log");
+      function log(...a) {
+        const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ");
+        logEl.textContent += s + "\n";
+        console.log(s);
+      }
+      function status(s) {
+        document.getElementById("status").textContent = s;
+      }
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const median = (a) => {
+        if (!a.length) return null;
+        const s = [...a].sort((x, y) => x - y);
+        return +s[Math.floor(s.length / 2)].toFixed(2);
+      };
+      const p95 = (a) => {
+        if (!a.length) return null;
+        const s = [...a].sort((x, y) => x - y);
+        return +s[Math.min(s.length - 1, Math.floor(s.length * 0.95))].toFixed(2);
+      };
+      function withTimeout(p, ms, what) {
+        return Promise.race([
+          p,
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout " + what)), ms)),
+        ]);
+      }
+      async function post() {
+        try {
+          await fetch("/result", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(R),
+          });
+        } catch (e) {
+          log("post failed", String(e));
+        }
+      }
+
+      // ---------- sources ----------
+      let canvas,
+        ctx2d,
+        canvasTimer,
+        frameNo = 0;
+      function canvasSource(w = 640, h = 360) {
+        canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        ctx2d = canvas.getContext("2d");
+        const draw = () => {
+          frameNo++;
+          ctx2d.fillStyle = `hsl(${(frameNo * 3) % 360} 60% 50%)`;
+          ctx2d.fillRect(0, 0, w, h);
+          ctx2d.fillStyle = "#fff";
+          ctx2d.font = "48px sans-serif";
+          ctx2d.fillText(String(frameNo), 20 + ((frameNo * 7) % (w - 200)), h / 2);
+          for (let i = 0; i < 40; i++) {
+            ctx2d.fillStyle = `rgb(${(i * 37 + frameNo) % 255},${(i * 91) % 255},${(i * 13 + frameNo * 5) % 255})`;
+            ctx2d.fillRect((i * 53 + frameNo * 3) % w, (i * 29) % h, 30, 30);
+          }
+        };
+        draw();
+        canvasTimer = setInterval(draw, 33);
+        return canvas.captureStream(30).getVideoTracks()[0];
+      }
+      async function cameraSource() {
+        const s = await withTimeout(
+          navigator.mediaDevices.getUserMedia({
+            video: { width: 640, height: 360, frameRate: 30 },
+            audio: false,
+          }),
+          20000,
+          "getUserMedia",
+        );
+        return s.getVideoTracks()[0];
+      }
+
+      // ---------- 1. MediaStreamTrackProcessor on the main thread ----------
+      async function testMstpMain(track, label) {
+        const r = { exists: typeof MediaStreamTrackProcessor !== "undefined" };
+        if (!r.exists) return r;
+        try {
+          const proc = new MediaStreamTrackProcessor({ track: track.clone() });
+          const reader = proc.readable.getReader();
+          const t0 = performance.now();
+          let n = 0,
+            fmt = null,
+            size = null;
+          while (n < 30) {
+            const { value, done } = await withTimeout(reader.read(), 5000, "mstp read");
+            if (done) break;
+            fmt = value.format;
+            size = `${value.displayWidth}x${value.displayHeight}`;
+            n++;
+            value.close();
+          }
+          reader.cancel();
+          r.works = n === 30;
+          r.frames = n;
+          r.fps = +(n / ((performance.now() - t0) / 1000)).toFixed(1);
+          r.format = fmt;
+          r.size = size;
+        } catch (e) {
+          r.works = false;
+          r.error = String(e);
+        }
+        return r;
+      }
+
+      // ---------- 2. Worker: what exists, processor on a transferred track, generator ----------
+      const workerSrc = `
+self.onmessage = async (ev) => {
+  const m = ev.data;
+  if (m.op === "exists") {
+    self.postMessage({ op: "exists", r: {
+      MediaStreamTrackProcessor: typeof MediaStreamTrackProcessor !== "undefined",
+      VideoTrackGenerator: typeof VideoTrackGenerator !== "undefined",
+      MediaStreamTrackGenerator: typeof MediaStreamTrackGenerator !== "undefined",
+      VideoEncoder: typeof VideoEncoder !== "undefined",
+      VideoDecoder: typeof VideoDecoder !== "undefined",
+      RTCDataChannel: typeof RTCDataChannel !== "undefined",
+      OffscreenCanvas: typeof OffscreenCanvas !== "undefined",
+    }});
+    return;
+  }
+  if (m.op === "mstp") {
+    const r = {};
+    try {
+      const proc = new MediaStreamTrackProcessor({ track: m.track });
+      const reader = proc.readable.getReader();
+      const t0 = performance.now(); let n = 0, fmt = null;
+      while (n < 30) { const { value, done } = await reader.read(); if (done) break; fmt = value.format; n++; value.close(); }
+      reader.cancel(); m.track.stop();
+      r.works = n === 30; r.frames = n; r.fps = +(n / ((performance.now() - t0) / 1000)).toFixed(1); r.format = fmt;
+    } catch (e) { r.works = false; r.error = String(e); }
+    self.postMessage({ op: "mstp", r });
+    return;
+  }
+  if (m.op === "vtg") {
+    // VideoTrackGenerator in the worker: write frames, hand its track to the page.
+    try {
+      const gen = new VideoTrackGenerator();
+      const writer = gen.writable.getWriter();
+      const oc = new OffscreenCanvas(320, 180); const c = oc.getContext("2d");
+      self.postMessage({ op: "vtg-track", track: gen.track }, [gen.track]);
+      for (let i = 0; i < 90; i++) {
+        c.fillStyle = "hsl(" + (i * 4) + " 70% 50%)"; c.fillRect(0, 0, 320, 180);
+        const f = new VideoFrame(oc, { timestamp: i * 33333 });
+        await writer.write(f); f.close?.();
+        await new Promise(r => setTimeout(r, 33));
+      }
+      self.postMessage({ op: "vtg", r: { wrote: 90 } });
+    } catch (e) { self.postMessage({ op: "vtg", r: { error: String(e) } }); }
+    return;
+  }
+  if (m.op === "dc") {
+    // A data channel transferred into the worker: can we send from here?
+    try {
+      const dc = m.dc; let sent = 0;
+      const go = () => { for (let i = 0; i < 20; i++) { dc.send(new Uint8Array(1000)); sent++; } self.postMessage({ op: "dc", r: { sent, readyState: dc.readyState } }); };
+      if (dc.readyState === "open") go(); else dc.onopen = go;
+    } catch (e) { self.postMessage({ op: "dc", r: { error: String(e) } }); }
+  }
+};`;
+      function makeWorker() {
+        return new Worker(URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" })));
+      }
+      function ask(w, msg, transfer, op, ms = 8000) {
+        return withTimeout(
+          new Promise((res) => {
+            const h = (ev) => {
+              if (ev.data.op === op) {
+                w.removeEventListener("message", h);
+                res(ev.data);
+              }
+            };
+            w.addEventListener("message", h);
+            w.postMessage(msg, transfer || []);
+          }),
+          ms,
+          op,
+        );
+      }
+      async function testWorker(track) {
+        const w = makeWorker();
+        const r = {};
+        r.exists = (await ask(w, { op: "exists" }, [], "exists")).r;
+        // Transfer a video track into the worker
+        try {
+          const t = track.clone();
+          const res = await ask(w, { op: "mstp", track: t }, [t], "mstp");
+          r.trackTransfer = true;
+          r.mstp = res.r;
+        } catch (e) {
+          r.trackTransfer = false;
+          r.trackTransferError = String(e);
+        }
+        if (r.exists.VideoTrackGenerator) {
+          try {
+            const got = await new Promise((res, rej) => {
+              const h = (ev) => {
+                if (ev.data.op === "vtg-track") {
+                  w.removeEventListener("message", h);
+                  res(ev.data.track);
+                }
+                if (ev.data.op === "vtg" && ev.data.r.error) rej(new Error(ev.data.r.error));
+              };
+              w.addEventListener("message", h);
+              w.postMessage({ op: "vtg" });
+              setTimeout(() => rej(new Error("timeout vtg")), 8000);
+            });
+            r.vtg = await playsTrack(got);
+          } catch (e) {
+            r.vtg = { error: String(e) };
+          }
+        }
+        w.terminate();
+        return r;
+      }
+      // Does a track render in a <video>? Count rVFC callbacks over 2 s.
+      async function playsTrack(track) {
+        const v = document.createElement("video");
+        v.muted = true;
+        v.playsInline = true;
+        v.autoplay = true;
+        v.style.cssText = "width:160px;height:90px";
+        document.body.appendChild(v);
+        v.srcObject = new MediaStream([track]);
+        try {
+          await v.play();
+        } catch {}
+        let n = 0;
+        const hasRvfc = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+        if (hasRvfc) {
+          const cb = () => {
+            n++;
+            v.requestVideoFrameCallback(cb);
+          };
+          v.requestVideoFrameCallback(cb);
+        }
+        await sleep(2000);
+        const r = {
+          renders: hasRvfc ? n > 5 : v.videoWidth > 0,
+          frames2s: n,
+          videoWidth: v.videoWidth,
+        };
+        track.stop();
+        v.remove();
+        return r;
+      }
+
+      // ---------- 3. MediaStreamTrackGenerator on the main thread (Chromium) ----------
+      async function testMstgMain() {
+        const r = { exists: typeof MediaStreamTrackGenerator !== "undefined" };
+        if (!r.exists) return r;
+        try {
+          const gen = new MediaStreamTrackGenerator({ kind: "video" });
+          const writer = gen.writable.getWriter();
+          const oc = document.createElement("canvas");
+          oc.width = 320;
+          oc.height = 180;
+          const c = oc.getContext("2d");
+          let stop = false,
+            wrote = 0;
+          (async () => {
+            for (let i = 0; !stop && i < 300; i++) {
+              c.fillStyle = `hsl(${i * 6} 70% 50%)`;
+              c.fillRect(0, 0, 320, 180);
+              const f = new VideoFrame(oc, { timestamp: i * 33333 });
+              try {
+                await writer.write(f);
+                wrote++;
+              } catch {
+                break;
+              }
+              await sleep(33);
+            }
+          })();
+          Object.assign(r, await playsTrack(gen));
+          stop = true;
+          r.wrote = wrote;
+        } catch (e) {
+          r.error = String(e);
+        }
+        return r;
+      }
+
+      // ---------- 4. Hidden <video> + rVFC + new VideoFrame(video) ----------
+      async function testHiddenVideo(track) {
+        const v = document.getElementById("hidden");
+        const r = {
+          rvfc: "requestVideoFrameCallback" in HTMLVideoElement.prototype,
+          VideoFrameFromVideo: null,
+        };
+        v.srcObject = new MediaStream([track.clone()]);
+        try {
+          await v.play();
+        } catch (e) {
+          r.playError = String(e);
+        }
+        if (!r.rvfc) return r;
+        const times = [];
+        let made = 0,
+          err = null,
+          size = null;
+        const t0 = performance.now();
+        await withTimeout(
+          new Promise((res) => {
+            const cb = (now, meta) => {
+              try {
+                const f = new VideoFrame(v, { timestamp: Math.round(meta.mediaTime * 1e6) });
+                size = `${f.displayWidth}x${f.displayHeight}`;
+                made++;
+                f.close();
+              } catch (e) {
+                err = String(e);
+              }
+              times.push(now);
+              if (times.length >= 60) res();
+              else v.requestVideoFrameCallback(cb);
+            };
+            v.requestVideoFrameCallback(cb);
+          }),
+          10000,
+          "rvfc",
+        ).catch((e) => {
+          r.timeout = String(e);
+        });
+        r.callbacks = times.length;
+        r.VideoFrameFromVideo = made > 0 && !err;
+        r.made = made;
+        r.size = size;
+        if (err) r.error = err;
+        r.fps = +(times.length / ((performance.now() - t0) / 1000)).toFixed(1);
+        v.srcObject.getTracks().forEach((t) => t.stop());
+        v.srcObject = null;
+        return r;
+      }
+
+      // ---------- 5. Codecs ----------
+      const CODECS = [
+        ["VP8", "vp8"],
+        ["VP9", "vp09.00.10.08"],
+        ["H.264 base", "avc1.42001f"],
+        ["H.264 high", "avc1.640028"],
+        ["AV1", "av01.0.04M.08"],
+      ];
+      function encCfg(codec, w, h, hw) {
+        const c = {
+          codec,
+          width: w,
+          height: h,
+          bitrate: w >= 1280 ? 1_500_000 : 700_000,
+          framerate: 30,
+          latencyMode: "realtime",
+        };
+        if (hw) c.hardwareAcceleration = hw;
+        if (codec.startsWith("avc1")) c.avc = { format: "annexb" };
+        return c;
+      }
+      async function supported(fn, cfg) {
+        try {
+          const s = await fn(cfg);
+          return {
+            ok: !!s.supported,
+            latencyMode: s.config?.latencyMode,
+            hw: s.config?.hardwareAcceleration,
+          };
+        } catch (e) {
+          return { ok: false, error: String(e).slice(0, 120) };
+        }
+      }
+      function frameFromCanvas(i, w, h) {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const x = c.getContext("2d");
+        x.fillStyle = `hsl(${(i * 5) % 360} 60% 50%)`;
+        x.fillRect(0, 0, w, h);
+        for (let k = 0; k < 60; k++) {
+          x.fillStyle = `rgb(${(k * 37 + i * 3) % 255},${(k * 91) % 255},${(k * 13 + i * 5) % 255})`;
+          x.fillRect((k * 53 + i * 6) % w, (k * 29 + i) % h, w / 16, h / 9);
+        }
+        x.fillStyle = "#fff";
+        x.font = `${h / 6}px sans-serif`;
+        x.fillText(String(i), 20, h / 2);
+        return new VideoFrame(c, { timestamp: i * 33333, duration: 33333 });
+      }
+      // Encode 60 frames (key at 0 and forced at 30), decode them all back.
+      async function encodeDecode(codec, w, h, hw) {
+        const r = {};
+        if (typeof VideoEncoder === "undefined") return { error: "no VideoEncoder" };
+        const chunks = [],
+          encLat = [],
+          sent = new Map();
+        let decoderConfig = null,
+          encErr = null;
+        const enc = new VideoEncoder({
+          output: (chunk, meta) => {
+            const t = performance.now();
+            encLat.push(t - sent.get(chunk.timestamp));
+            const buf = new Uint8Array(chunk.byteLength);
+            chunk.copyTo(buf);
+            chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: buf });
+            if (meta?.decoderConfig) decoderConfig = meta.decoderConfig;
+          },
+          error: (e) => {
+            encErr = String(e);
+          },
+        });
+        try {
+          enc.configure(encCfg(codec, w, h, hw));
+        } catch (e) {
+          return { error: "configure: " + String(e).slice(0, 120) };
+        }
+        const frames = [];
+        for (let i = 0; i < 60; i++) frames.push(frameFromCanvas(i, w, h));
+        for (let i = 0; i < 60; i++) {
+          sent.set(frames[i].timestamp, performance.now());
+          enc.encode(frames[i], { keyFrame: i === 0 || i === 30 });
+          frames[i].close();
+          await sleep(33);
+        }
+        try {
+          await withTimeout(enc.flush(), 10000, "flush");
+        } catch (e) {
+          encErr = encErr || String(e);
+        }
+        try {
+          enc.close();
+        } catch {}
+        if (encErr) r.encodeError = encErr.slice(0, 160);
+        r.chunks = chunks.length;
+        r.encMedianMs = median(encLat);
+        r.encP95Ms = p95(encLat);
+        r.keyAt30 = chunks[30]?.type === "key";
+        r.keys = chunks.filter((c) => c.type === "key").length;
+        const deltas = chunks.filter((c) => c.type === "delta").map((c) => c.data.byteLength);
+        const keys = chunks.filter((c) => c.type === "key").map((c) => c.data.byteLength);
+        r.keyBytes = median(keys);
+        r.deltaBytes = median(deltas);
+        r.maxChunk = Math.max(0, ...chunks.map((c) => c.data.byteLength));
+        if (!chunks.length) return r;
+        // decode
+        const decLat = [],
+          decSent = new Map();
+        let outs = 0,
+          decErr = null,
+          outFmt = null;
+        const dec = new VideoDecoder({
+          output: (f) => {
+            decLat.push(performance.now() - decSent.get(f.timestamp));
+            outs++;
+            outFmt = f.format;
+            f.close();
+          },
+          error: (e) => {
+            decErr = String(e);
+          },
+        });
+        try {
+          const dcfg = decoderConfig || { codec };
+          if (hw) dcfg.hardwareAcceleration = hw;
+          dec.configure(dcfg);
+          for (const c of chunks) {
+            decSent.set(c.timestamp, performance.now());
+            dec.decode(
+              new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }),
+            );
+          }
+          await withTimeout(dec.flush(), 10000, "dec flush");
+        } catch (e) {
+          decErr = decErr || String(e);
+        }
+        try {
+          dec.close();
+        } catch {}
+        r.decoded = outs;
+        r.decMedianMs = median(decLat);
+        r.decFormat = outFmt;
+        if (decErr) r.decodeError = decErr.slice(0, 160);
+        r.decoderHasDescription = !!decoderConfig?.description;
+        // Decode from the forced keyframe at 30 only (a viewer joining mid-stream).
+        try {
+          let n = 0;
+          const d2 = new VideoDecoder({
+            output: (f) => {
+              n++;
+              f.close();
+            },
+            error: () => {},
+          });
+          d2.configure(decoderConfig || { codec });
+          for (const c of chunks.slice(30))
+            d2.decode(
+              new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }),
+            );
+          await withTimeout(d2.flush(), 10000, "d2 flush");
+          d2.close();
+          r.joinAtKeyDecoded = n;
+        } catch (e) {
+          r.joinAtKeyError = String(e).slice(0, 120);
+        }
+        return r;
+      }
+      // ---------- 5b. Paced decode: one chunk every 33 ms, like a live stream ----------
+      // The codec test above decodes 60 chunks back to back, so its decode time includes
+      // queueing behind earlier frames (burst throughput, not per-frame delay). Here each chunk
+      // is decoded on its own 33 ms slot. Per frame: decode() call -> output.
+      async function encodeChunks(codec, w, h, n = 90) {
+        const chunks = [];
+        let decoderConfig = null,
+          err = null;
+        const enc = new VideoEncoder({
+          output: (chunk, meta) => {
+            const b = new Uint8Array(chunk.byteLength);
+            chunk.copyTo(b);
+            chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data: b });
+            if (meta?.decoderConfig) decoderConfig = meta.decoderConfig;
+          },
+          error: (e) => {
+            err = String(e);
+          },
+        });
+        enc.configure(encCfg(codec, w, h));
+        for (let i = 0; i < n; i++) {
+          const f = frameFromCanvas(i, w, h);
+          enc.encode(f, { keyFrame: i === 0 });
+          f.close();
+          if (i % 10 === 9) await sleep(10);
+        }
+        await withTimeout(enc.flush(), 15000, "flush");
+        enc.close();
+        if (err) throw new Error(err);
+        return { chunks, decoderConfig: decoderConfig || { codec } };
+      }
+      async function pacedDecodeRun(chunks, decoderConfig, hw) {
+        const cfg = { ...decoderConfig, optimizeForLatency: true };
+        if (hw) cfg.hardwareAcceleration = hw;
+        const sup = await VideoDecoder.isConfigSupported(cfg).catch(() => ({ supported: false }));
+        if (!sup.supported) return { supported: false };
+        const lat = [],
+          callAt = new Map();
+        let outs = 0,
+          err = null,
+          maxQueue = 0;
+        const dec = new VideoDecoder({
+          output: (f) => {
+            lat.push(performance.now() - callAt.get(f.timestamp));
+            outs++;
+            f.close();
+          },
+          error: (e) => {
+            err = String(e);
+          },
+        });
+        dec.configure(cfg);
+        const t0 = performance.now();
+        for (let i = 0; i < chunks.length; i++) {
+          const c = chunks[i];
+          callAt.set(c.timestamp, performance.now());
+          try {
+            dec.decode(
+              new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }),
+            );
+          } catch (e) {
+            err = String(e);
+            break;
+          }
+          maxQueue = Math.max(maxQueue, dec.decodeQueueSize);
+          const next = t0 + (i + 1) * 33.33;
+          await sleep(Math.max(0, next - performance.now()));
+        }
+        await sleep(300);
+        const pending = chunks.length - outs;
+        try {
+          await withTimeout(dec.flush(), 5000, "flush");
+        } catch {}
+        dec.close();
+        // Burst throughput on a fresh decoder: all chunks at once, frames per second out.
+        let burstFps = null;
+        try {
+          let n = 0;
+          const d2 = new VideoDecoder({
+            output: (f) => {
+              n++;
+              f.close();
+            },
+            error: () => {},
+          });
+          d2.configure(cfg);
+          const b0 = performance.now();
+          for (const c of chunks)
+            d2.decode(
+              new EncodedVideoChunk({ type: c.type, timestamp: c.timestamp, data: c.data }),
+            );
+          await withTimeout(d2.flush(), 15000, "burst");
+          d2.close();
+          burstFps = Math.round(n / ((performance.now() - b0) / 1000));
+        } catch {}
+        return {
+          supported: true,
+          frames: chunks.length,
+          out: outs,
+          // "held" = no output within 300 ms after the last decode() call (before flush): a decoder that holds frames back.
+          heldUntilFlush: pending,
+          p50: median(lat),
+          p95: p95(lat),
+          max: lat.length ? +Math.max(...lat).toFixed(1) : null,
+          late: lat.filter((x) => x > 33.3).length,
+          maxQueue,
+          burstFps,
+          error: err ? err.slice(0, 120) : undefined,
+          // Per frame, in decode order (ms, rounded): shows whether slow ones are the first frames or a timer step.
+          perFrame: lat.map((x) => Math.round(x)).join(","),
+        };
+      }
+      // ---------- 5c. Is the encoder really hardware? ----------
+      // isConfigSupported(prefer-hardware) can say yes and still hand out a software encoder.
+      // Encode the same 60 frames with prefer-hardware and prefer-software, paced at 30 fps.
+      // Same chunk sizes byte for byte = the same encoder. VP8 is software everywhere and
+      // H.264 is hardware on Apple, so those two rows show whether the browser honours the hint.
+      async function encodeRun(codec, w, h, hw, n = 60) {
+        const lat = [],
+          sent = new Map(),
+          sizes = [];
+        let err = null,
+          keys = 0;
+        const enc = new VideoEncoder({
+          output: (chunk) => {
+            lat.push(performance.now() - sent.get(chunk.timestamp));
+            sizes.push(chunk.byteLength);
+            if (chunk.type === "key") keys++;
+          },
+          error: (e) => {
+            err = String(e);
+          },
+        });
+        const cfg = encCfg(codec, w, h, hw);
+        const sup = await VideoEncoder.isConfigSupported(cfg).catch((e) => ({
+          supported: false,
+          e: String(e),
+        }));
+        try {
+          enc.configure(cfg);
+        } catch (e) {
+          return { supportedSays: !!sup.supported, configureError: String(e).slice(0, 120) };
+        }
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) {
+          const f = frameFromCanvas(i, w, h);
+          sent.set(f.timestamp, performance.now());
+          try {
+            enc.encode(f, { keyFrame: i === 0 });
+          } catch (e) {
+            err = String(e);
+            f.close();
+            break;
+          }
+          f.close();
+          await sleep(Math.max(0, t0 + (i + 1) * 33.33 - performance.now()));
+        }
+        try {
+          await withTimeout(enc.flush(), 10000, "flush");
+        } catch (e) {
+          err = err || String(e);
+        }
+        try {
+          enc.close();
+        } catch {}
+        const bytes = sizes.reduce((a, b) => a + b, 0);
+        return {
+          supportedSays: !!sup.supported,
+          chunks: sizes.length,
+          keys,
+          p50: median(lat),
+          p95: p95(lat),
+          kbps: Math.round((bytes * 8) / (n / 30) / 1000),
+          sizes: sizes.join(","),
+          error: err ? err.slice(0, 120) : undefined,
+        };
+      }
+      async function testEncodeHw() {
+        const out = {};
+        for (const [name, codec] of CODECS.filter((c) => c[0] !== "H.264 high")) {
+          for (const [w, h] of [
+            [640, 360],
+            [1280, 720],
+          ]) {
+            const key = `${name} ${h}p`;
+            status(`encode hw/sw ${key}`);
+            try {
+              const hw = await encodeRun(codec, w, h, "prefer-hardware");
+              const sw = await encodeRun(codec, w, h, "prefer-software");
+              const sameBytes = !!hw.sizes && hw.sizes === sw.sizes;
+              out[key] = {
+                hw: { ...hw, sizes: undefined },
+                sw: { ...sw, sizes: undefined },
+                sameBytes,
+                verdict:
+                  hw.configureError || hw.error
+                    ? "no hardware (prefer-hardware fails)"
+                    : sameBytes
+                      ? "same output as software"
+                      : "different encoder than software",
+              };
+            } catch (e) {
+              out[key] = { error: String(e).slice(0, 160) };
+            }
+            log(key, JSON.stringify(out[key]));
+            R.results.encodeHw = out;
+            render();
+            await post();
+          }
+        }
+        return out;
+      }
+
+      // ---------- 5d. Bitrate at equal quality ----------
+      // Encode the same 90 frames at several bitrates (960x540, realtime, browser default
+      // encoder), decode, and compare with the source: luma PSNR over frames 30..89.
+      // Synthetic content (moving blocks + text), so compare codecs, not absolute numbers.
+      function lumaOf(src, w, h, g) {
+        g.drawImage(src, 0, 0, w, h);
+        const d = g.getImageData(0, 0, w, h).data;
+        const y = new Float32Array(w * h);
+        for (let i = 0, j = 0; j < y.length; i += 4, j++)
+          y[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        return y;
+      }
+      // Source frames: real camera frames when a camera track is given (captured once, reused for
+      // every codec and bitrate), else the synthetic canvas pattern.
+      let QSRC = null;
+      async function qualitySource(track, w, h, n) {
+        if (!track || track.kind !== "video" || !R.camera) return null;
+        if (typeof MediaStreamTrackProcessor !== "undefined") {
+          // Chrome: read camera frames directly (a detached <video> may never start playing).
+          status("quality: camera frames (processor)");
+          const t = track.clone();
+          const reader = new MediaStreamTrackProcessor({ track: t }).readable.getReader();
+          const bitmaps = [];
+          while (bitmaps.length < n) {
+            const { value: f, done } = await reader.read();
+            if (done) break;
+            bitmaps.push(await createImageBitmap(f, { resizeWidth: w, resizeHeight: h }));
+            f.close();
+          }
+          reader.cancel();
+          t.stop();
+          return bitmaps;
+        }
+        const v = document.createElement("video");
+        v.muted = true;
+        v.playsInline = true;
+        v.srcObject = new MediaStream([track]);
+        status("quality: camera frames");
+        await withTimeout(v.play(), 5000, "camera play");
+        const bitmaps = [];
+        await withTimeout(
+          new Promise((res) => {
+            const cb = async () => {
+              bitmaps.push(await createImageBitmap(v, { resizeWidth: w, resizeHeight: h }));
+              status(`quality: camera frame ${bitmaps.length}`);
+              if (bitmaps.length >= n) res();
+              else v.requestVideoFrameCallback(cb);
+            };
+            v.requestVideoFrameCallback(cb);
+          }),
+          20000,
+          "camera frames",
+        );
+        v.srcObject = null;
+        return bitmaps;
+      }
+      function qFrame(i, w, h) {
+        return QSRC
+          ? new VideoFrame(QSRC[i], { timestamp: i * 33333, duration: 33333 })
+          : frameFromCanvas(i, w, h);
+      }
+      async function qualityRun(codec, kbps, w = 960, h = 540, n = 90) {
+        const chunks = [];
+        let decoderConfig = null,
+          err = null;
+        const enc = new VideoEncoder({
+          output: (c, meta) => {
+            const b = new Uint8Array(c.byteLength);
+            c.copyTo(b);
+            chunks.push({ type: c.type, timestamp: c.timestamp, data: b });
+            if (meta?.decoderConfig) decoderConfig = meta.decoderConfig;
+          },
+          error: (e) => {
+            err = String(e);
+          },
+        });
+        enc.configure({ ...encCfg(codec, w, h), bitrate: kbps * 1000 });
+        // Real-time pace (one frame per 33 ms), so realtime rate control behaves like in a call.
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) {
+          const f = qFrame(i, w, h);
+          enc.encode(f, { keyFrame: i === 0 });
+          f.close();
+          await sleep(Math.max(0, t0 + (i + 1) * 33.33 - performance.now()));
+        }
+        await withTimeout(enc.flush(), 15000, "flush");
+        enc.close();
+        if (err) throw new Error(err);
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const g = cv.getContext("2d", { willReadFrequently: true });
+        const decoded = new Map();
+        const dec = new VideoDecoder({
+          output: (f) => {
+            decoded.set(f.timestamp, lumaOf(f, w, h, g));
+            f.close();
+          },
+          error: (e) => {
+            err = String(e);
+          },
+        });
+        dec.configure(decoderConfig || { codec });
+        for (const c of chunks) dec.decode(new EncodedVideoChunk(c));
+        await withTimeout(dec.flush(), 15000, "dflush");
+        dec.close();
+        // PSNR over frames 30..89 that came out; a frame the encoder dropped counts as the last shown one.
+        const psnr = [];
+        let last = null;
+        for (let i = 0; i < n; i++) {
+          const y = decoded.get(i * 33333) || last;
+          last = y;
+          if (i < 30 || !y) continue;
+          const s = qFrame(i, w, h);
+          const ys = lumaOf(s, w, h, g);
+          s.close();
+          let mse = 0;
+          for (let k = 0; k < y.length; k++) {
+            const e = y[k] - ys[k];
+            mse += e * e;
+          }
+          mse /= y.length;
+          psnr.push(mse ? 10 * Math.log10(65025 / mse) : 99);
+        }
+        const late = chunks.filter((c) => c.timestamp >= 30 * 33333);
+        const bytes = late.reduce((a, c) => a + c.data.byteLength, 0);
+        return {
+          target: kbps,
+          kbps: Math.round((bytes * 8) / ((n - 30) / 30) / 1000),
+          psnr: +(psnr.reduce((a, b) => a + b, 0) / psnr.length).toFixed(2),
+          coded: chunks.length,
+          frames: psnr.length,
+        };
+      }
+      async function testQuality(track) {
+        const out = { source: "canvas" };
+        try {
+          QSRC = await withTimeout(qualitySource(track, 960, 540, 90), 30000, "camera source");
+          if (QSRC) out.source = "camera";
+        } catch (e) {
+          out.sourceError = String(e).slice(0, 100);
+        }
+        for (const [name, codec] of CODECS.filter((c) => c[0] !== "H.264 high")) {
+          out[name] = [];
+          for (const kbps of [250, 400, 600, 900, 1200, 1800]) {
+            status(`quality ${name} ${kbps}`);
+            try {
+              out[name].push(await qualityRun(codec, kbps));
+            } catch (e) {
+              out[name].push({ target: kbps, error: String(e).slice(0, 120) });
+            }
+          }
+          log(name, JSON.stringify(out[name]));
+          R.results.quality = out;
+          render();
+          await post();
+        }
+        return out;
+      }
+
+      // ---------- 5e. mediaCapabilities: what the browser says about each codec ----------
+      // This is what a device would announce when it joins: can it decode or encode this codec,
+      // smoothly, and power-efficiently (hardware)?
+      async function testMediaCaps() {
+        const out = {};
+        const mc = navigator.mediaCapabilities;
+        if (!mc) return { error: "no navigator.mediaCapabilities" };
+        const mime = {
+          vp8: "video/VP8",
+          "vp09.00.10.08": "video/VP9",
+          "avc1.42001f": "video/H264",
+          "avc1.640028": "video/H264",
+          "av01.0.04M.08": "video/AV1",
+        };
+        for (const [name, codec] of CODECS) {
+          for (const [w, h] of [
+            [640, 360],
+            [1280, 720],
+          ]) {
+            const key = `${name} ${h}p`;
+            const r = {};
+            const bitrate = w >= 1280 ? 1_500_000 : 700_000;
+            const variants = {
+              webrtc: {
+                type: "webrtc",
+                video: {
+                  contentType:
+                    mime[codec] +
+                    (codec.startsWith("avc1") ? `;profile-level-id=${codec.slice(5)}` : ""),
+                  width: w,
+                  height: h,
+                  bitrate,
+                  framerate: 30,
+                },
+              },
+              file: {
+                type: "file",
+                video: {
+                  contentType: `video/mp4; codecs="${codec}"`,
+                  width: w,
+                  height: h,
+                  bitrate,
+                  framerate: 30,
+                },
+              },
+            };
+            for (const [t, cfg] of Object.entries(variants)) {
+              for (const dir of ["decodingInfo", "encodingInfo"]) {
+                let c = cfg;
+                if (dir === "encodingInfo" && t === "file") c = { ...cfg, type: "record" };
+                try {
+                  const i = await mc[dir](c);
+                  r[`${dir.slice(0, 3)} ${c.type}`] =
+                    `${i.supported ? "S" : "-"}${i.smooth ? "s" : "-"}${i.powerEfficient ? "P" : "-"}`;
+                } catch (e) {
+                  r[`${dir.slice(0, 3)} ${c.type}`] = "err: " + String(e).slice(0, 60);
+                }
+              }
+            }
+            out[key] = r;
+          }
+        }
+        return out;
+      }
+
+      async function testPacedDecode() {
+        const out = {};
+        for (const [name, codec] of CODECS) {
+          for (const [w, h] of [
+            [640, 360],
+            [1280, 720],
+          ]) {
+            status(`paced decode ${name} ${h}p`);
+            const key = `${name} ${h}p`;
+            try {
+              const sup = await VideoEncoder.isConfigSupported(encCfg(codec, w, h)).catch(
+                () => ({}),
+              );
+              if (!sup.supported) {
+                out[key] = { encode: "unsupported" };
+                continue;
+              }
+              const { chunks, decoderConfig } = await encodeChunks(codec, w, h);
+              out[key] = {
+                hw: await pacedDecodeRun(chunks, decoderConfig, "prefer-hardware"),
+                sw: await pacedDecodeRun(chunks, decoderConfig, "prefer-software"),
+              };
+            } catch (e) {
+              out[key] = { error: String(e).slice(0, 160) };
+            }
+            log(key, JSON.stringify(out[key]));
+            R.results.pacedDecode = out;
+            render();
+            await post();
+          }
+        }
+        return out;
+      }
+
+      async function testCodecs() {
+        const out = {};
+        for (const [name, codec] of CODECS) {
+          status("codec " + name);
+          const o = { codec };
+          if (typeof VideoEncoder !== "undefined") {
+            for (const [w, h] of [
+              [640, 360],
+              [1280, 720],
+            ]) {
+              o[`enc${h}`] = {
+                any: await supported((c) => VideoEncoder.isConfigSupported(c), encCfg(codec, w, h)),
+                hw: await supported(
+                  (c) => VideoEncoder.isConfigSupported(c),
+                  encCfg(codec, w, h, "prefer-hardware"),
+                ),
+                sw: await supported(
+                  (c) => VideoEncoder.isConfigSupported(c),
+                  encCfg(codec, w, h, "prefer-software"),
+                ),
+              };
+            }
+            // quality vs realtime
+            o.encQualityMode = await supported((c) => VideoEncoder.isConfigSupported(c), {
+              ...encCfg(codec, 640, 360),
+              latencyMode: "quality",
+            });
+            for (const sm of ["L1T2", "L1T3"])
+              o[`scalability_${sm}`] = await supported((c) => VideoEncoder.isConfigSupported(c), {
+                ...encCfg(codec, 640, 360),
+                scalabilityMode: sm,
+              });
+          }
+          if (typeof VideoDecoder !== "undefined") {
+            o.dec = {
+              any: await supported((c) => VideoDecoder.isConfigSupported(c), { codec }),
+              hw: await supported((c) => VideoDecoder.isConfigSupported(c), {
+                codec,
+                hardwareAcceleration: "prefer-hardware",
+              }),
+              sw: await supported((c) => VideoDecoder.isConfigSupported(c), {
+                codec,
+                hardwareAcceleration: "prefer-software",
+              }),
+            };
+          }
+          if (o.enc360?.any?.ok) {
+            o.run360 = await encodeDecode(codec, 640, 360);
+            if (o.enc360.hw.ok) o.run360hw = await encodeDecode(codec, 640, 360, "prefer-hardware");
+            if (o.enc360.sw.ok) o.run360sw = await encodeDecode(codec, 640, 360, "prefer-software");
+            if (o.enc720?.any?.ok) o.run720 = await encodeDecode(codec, 1280, 720);
+          }
+          out[name] = o;
+          log(name, JSON.stringify(o).slice(0, 400));
+        }
+        return out;
+      }
+
+      // ---------- 6. Data channels ----------
+      async function loopback() {
+        const a = new RTCPeerConnection(),
+          b = new RTCPeerConnection();
+        a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {});
+        b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {});
+        return { a, b };
+      }
+      async function testDataChannel() {
+        const r = { RTCDataChannel: typeof RTCDataChannel !== "undefined" };
+        const { a, b } = await loopback();
+        const deltas = a.createDataChannel("deltas", { ordered: false, maxRetransmits: 0 });
+        const keys = a.createDataChannel("keys", { ordered: true });
+        const forWorker = a.createDataChannel("worker", { ordered: false, maxRetransmits: 0 });
+        deltas.binaryType = "arraybuffer";
+        const remote = {};
+        b.ondatachannel = (e) => {
+          remote[e.channel.label] = e.channel;
+          e.channel.binaryType = "arraybuffer";
+        };
+        const gathered = (pc) =>
+          withTimeout(
+            new Promise((res) => {
+              if (pc.iceGatheringState === "complete") res();
+              pc.addEventListener(
+                "icegatheringstatechange",
+                () => pc.iceGatheringState === "complete" && res(),
+              );
+            }),
+            8000,
+            "gather",
+          ).catch(() => {});
+        a.onicecandidate = b.onicecandidate = null; // full SDP instead of trickle
+        // mDNS names do not resolve with the VPN on; same page, so point them at 127.0.0.1.
+        const local = (d) =>
+          params.get("mdnsfix") === "1"
+            ? { type: d.type, sdp: d.sdp.replace(/[0-9a-f-]{36}\.local/g, "127.0.0.1") }
+            : d;
+        r.mdnsfix = params.get("mdnsfix") === "1";
+        await a.setLocalDescription(await a.createOffer());
+        await gathered(a);
+        await b.setRemoteDescription(local(a.localDescription));
+        await b.setLocalDescription(await b.createAnswer());
+        await gathered(b);
+        await a.setRemoteDescription(local(b.localDescription));
+        r.candidates = (a.localDescription.sdp.match(/a=candidate:.*/g) || [])
+          .map((c) => c.split(" ").slice(4, 8).join(" "))
+          .slice(0, 6);
+        setTimeout(() => {
+          r.iceState = a.iceConnectionState;
+        }, 9000);
+        try {
+          await withTimeout(
+            new Promise((res) => {
+              const chk = () =>
+                deltas.readyState === "open" && keys.readyState === "open"
+                  ? res()
+                  : setTimeout(chk, 50);
+              chk();
+            }),
+            10000,
+            "dc open",
+          );
+        } catch (e) {
+          r.error = String(e);
+          r.iceState = a.iceConnectionState;
+          r.connState = a.connectionState;
+          r.sctpState = a.sctp?.state;
+          r.dcStates = [deltas.readyState, keys.readyState];
+          r.answerCandidates = (b.localDescription.sdp.match(/a=candidate:.*/g) || []).length;
+          a.close();
+          b.close();
+          return r;
+        }
+        await withTimeout(
+          new Promise((res) => {
+            const chk = () => (remote.deltas && remote.keys ? res() : setTimeout(chk, 50));
+            chk();
+          }),
+          5000,
+          "remote dc",
+        );
+        r.deltas = {
+          ordered: deltas.ordered,
+          maxRetransmits: deltas.maxRetransmits,
+          maxPacketLifeTime: deltas.maxPacketLifeTime,
+          remoteOrdered: remote.deltas.ordered,
+          remoteMaxRetransmits: remote.deltas.maxRetransmits,
+        };
+        r.keys = { ordered: keys.ordered, maxRetransmits: keys.maxRetransmits };
+        r.maxMessageSize = a.sctp?.maxMessageSize ?? null;
+        r.thresholdProp = "bufferedAmountLowThreshold" in deltas;
+        // Paced like a video stream: 30 fps for 6 s, frame = 6250 B (1.5 Mbps), a 40 KB "keyframe" every 2 s.
+        // Each message carries its send time (same clock: same page) -> one-way delay and loss.
+        async function paced(ch, rch, label, kbps) {
+          const per = Math.round((kbps * 1000) / 8 / 30);
+          const lat = [];
+          let got = 0,
+            maxBuf = 0,
+            skipped = 0;
+          rch.onmessage = (e) => {
+            const v = new DataView(e.data);
+            lat.push(performance.now() - v.getFloat64(0));
+            got++;
+          };
+          const n = 180,
+            t0 = performance.now();
+          let sent = 0;
+          for (let i = 0; i < n; i++) {
+            const size = i % 60 === 0 ? 40000 : per;
+            if (ch.bufferedAmount > 256 * 1024 && i % 60 !== 0) {
+              skipped++;
+            } else {
+              const buf = new ArrayBuffer(size);
+              new DataView(buf).setFloat64(0, performance.now());
+              ch.send(buf);
+              sent++;
+            }
+            maxBuf = Math.max(maxBuf, ch.bufferedAmount);
+            const next = t0 + (i + 1) * 33.33;
+            await sleep(Math.max(0, next - performance.now()));
+          }
+          await sleep(1500);
+          return {
+            label,
+            kbps,
+            sent,
+            got,
+            lost: sent - got,
+            skippedByBuffer: skipped,
+            maxBuffered: maxBuf,
+            delayMedianMs: median(lat),
+            delayP95Ms: p95(lat),
+            delayMaxMs: lat.length ? +Math.max(...lat).toFixed(1) : null,
+          };
+        }
+        remote.keys.binaryType = "arraybuffer";
+        r.paced = [];
+        for (const kbps of [1500, 4000]) {
+          r.paced.push(await paced(deltas, remote.deltas, "unreliable", kbps));
+          r.paced.push(await paced(keys, remote.keys, "reliable", kbps));
+        }
+        // Burst: 400 x 16 KB, threshold 256 KB; watch bufferedAmount and the low event.
+        deltas.bufferedAmountLowThreshold = 256 * 1024;
+        let lowEvents = 0,
+          maxBuffered = 0,
+          recv = 0,
+          recvBytes = 0;
+        deltas.onbufferedamountlow = () => lowEvents++;
+        remote.deltas.onmessage = (e) => {
+          recv++;
+          recvBytes += e.data.byteLength;
+        };
+        const t0 = performance.now();
+        for (let i = 0; i < 400; i++) {
+          deltas.send(new Uint8Array(16 * 1024));
+          maxBuffered = Math.max(maxBuffered, deltas.bufferedAmount);
+        }
+        r.bufferedRightAfterBurst = deltas.bufferedAmount;
+        r.burstSendLoopMs = +(performance.now() - t0).toFixed(1);
+        await withTimeout(
+          new Promise((res) => {
+            const chk = () => (deltas.bufferedAmount === 0 ? res() : setTimeout(chk, 10));
+            chk();
+          }),
+          15000,
+          "drain",
+        ).catch((e) => {
+          r.drainError = String(e);
+        });
+        await sleep(300);
+        r.burst = {
+          sent: 400,
+          recv,
+          recvBytes,
+          maxBuffered,
+          lowEvents,
+          drainMs: +(performance.now() - t0).toFixed(0),
+          mbps: +((recvBytes * 8) / ((performance.now() - t0) * 1000)).toFixed(1),
+        };
+        // Large messages: does 64 KB / 256 KB / 1 MB go through in one piece (keyframes)?
+        r.bigMessage = {};
+        remote.keys.binaryType = "arraybuffer";
+        for (const size of [65536, 262144, 1048576]) {
+          try {
+            const got = new Promise((res) => {
+              remote.keys.onmessage = (e) => res(e.data.byteLength);
+            });
+            keys.send(new Uint8Array(size));
+            r.bigMessage[size] = (await withTimeout(got, 5000, "big")) === size;
+          } catch (e) {
+            r.bigMessage[size] = String(e).slice(0, 80);
+          }
+        }
+        // Transfer a data channel to a worker (send off the main thread)
+        try {
+          const w = makeWorker();
+          const res = await ask(w, { op: "dc", dc: forWorker }, [forWorker], "dc", 5000);
+          r.transferToWorker = res.r;
+          w.terminate();
+        } catch (e) {
+          r.transferToWorker = { error: String(e).slice(0, 120) };
+        }
+        a.close();
+        b.close();
+        return r;
+      }
+
+      function misc() {
+        return {
+          RTCRtpScriptTransform: typeof RTCRtpScriptTransform !== "undefined",
+          createEncodedStreams:
+            typeof RTCRtpSender !== "undefined" && "createEncodedStreams" in RTCRtpSender.prototype,
+          MediaStreamTrackGenerator: typeof MediaStreamTrackGenerator !== "undefined",
+          VideoTrackGenerator: typeof VideoTrackGenerator !== "undefined",
+          VideoEncoder: typeof VideoEncoder !== "undefined",
+          VideoDecoder: typeof VideoDecoder !== "undefined",
+          AudioEncoder: typeof AudioEncoder !== "undefined",
+          rvfc: "requestVideoFrameCallback" in HTMLVideoElement.prototype,
+          trackTransferable: (() => {
+            try {
+              const c = document.createElement("canvas");
+              const t = c.captureStream().getVideoTracks()[0];
+              const ch = new MessageChannel();
+              ch.port1.postMessage(t, [t]);
+              return true;
+            } catch (e) {
+              return String(e).slice(0, 80);
+            }
+          })(),
+        };
+      }
+
+      function render() {
+        const t = document.getElementById("table");
+        const rows = [];
+        const yes = (v) =>
+          v === true
+            ? '<span class="ok">yes</span>'
+            : v === false
+              ? '<span class="no">no</span>'
+              : v == null
+                ? "-"
+                : String(v);
+        const res = R.results;
+        const src = res.source || {};
+        rows.push(["Source", src.kind + " " + (src.error || "")]);
+        for (const k of ["mstpMain", "mstgMain", "hiddenVideo"])
+          if (res[k])
+            rows.push([
+              k,
+              Object.entries(res[k])
+                .map(([a, b]) => `${a}=${yes(b)}`)
+                .join(" · "),
+            ]);
+        if (res.worker) rows.push(["worker", JSON.stringify(res.worker)]);
+        if (res.dc) rows.push(["data channel", JSON.stringify(res.dc)]);
+        for (const [name, o] of Object.entries(res.codecs || {})) {
+          const e = o.enc360 || {};
+          const run = o.run360 || {};
+          rows.push([
+            name,
+            `enc360 ${yes(e.any?.ok)} hw ${yes(e.hw?.ok)} sw ${yes(e.sw?.ok)} · 720 ${yes(o.enc720?.any?.ok)} · dec ${yes(o.dec?.any?.ok)} hw ${yes(o.dec?.hw?.ok)} · enc ${run.encMedianMs ?? "-"} ms · dec ${run.decMedianMs ?? "-"} ms · key@30 ${yes(run.keyAt30)} · L1T3 ${yes(o.scalability_L1T3?.ok)}`,
+          ]);
+        }
+        for (const [k, o] of Object.entries(res.pacedDecode || {})) {
+          const f = (x) =>
+            !x
+              ? "-"
+              : x.supported === false
+                ? "no"
+                : `${x.p50}/${x.p95} ms, late ${x.late}, held ${x.heldUntilFlush}, burst ${x.burstFps} fps`;
+          rows.push([
+            `decode ${k}`,
+            `hw ${f(o.hw)} · sw ${f(o.sw)}${o.error ? " " + o.error : ""}`,
+          ]);
+        }
+        t.innerHTML = rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join("");
+      }
+
+      async function run(useCamera) {
+        document.getElementById("go").disabled =
+          document.getElementById("goCanvas").disabled =
+          document.getElementById("goDecode").disabled =
+            true;
+        R.camera = useCamera;
+        R.only = params.get("only") || undefined;
+        R.misc = misc();
+        log("misc", R.misc);
+        let track;
+        try {
+          if (useCamera) {
+            status("camera");
+            track = await cameraSource();
+            R.results.source = { kind: "camera", settings: track.getSettings() };
+          }
+        } catch (e) {
+          R.results.source = { kind: "canvas", error: "camera failed: " + String(e).slice(0, 100) };
+        }
+        if (!track) {
+          track = canvasSource();
+          R.results.source = R.results.source || { kind: "canvas" };
+        }
+        const steps = [
+          ["mstpMain", () => testMstpMain(track)],
+          ["worker", () => testWorker(track)],
+          ["mstgMain", () => testMstgMain()],
+          ["hiddenVideo", () => testHiddenVideo(track)],
+          ["dc", () => testDataChannel()],
+          ["codecs", () => testCodecs()],
+          ["pacedDecode", () => testPacedDecode()],
+          // Opt-in (only=...): the AV1 questions.
+          ["mediaCaps", () => testMediaCaps(), true],
+          ["encodeHw", () => testEncodeHw(), true],
+          ["quality", () => testQuality(track), true],
+        ];
+        const only = params.get("only");
+        for (const [name, fn, optIn] of steps) {
+          if (only ? !only.split(",").includes(name) : optIn) continue;
+          status("running " + name);
+          try {
+            R.results[name] = await withTimeout(
+              fn(),
+              name === "quality"
+                ? 1500000
+                : ["pacedDecode", "encodeHw"].includes(name)
+                  ? 600000
+                  : 120000,
+              name,
+            );
+          } catch (e) {
+            R.results[name] = { error: String(e) };
+            R.errors.push(name + ": " + String(e));
+          }
+          log(name, JSON.stringify(R.results[name]).slice(0, 600));
+          render();
+          await post();
+        }
+        R.done = true;
+        R.finishedAt = new Date().toISOString();
+        render();
+        await post();
+        status("DONE");
+        log("DONE");
+        track.stop();
+        clearInterval(canvasTimer);
+      }
+      document.getElementById("go").onclick = () => run(true);
+      document.getElementById("goCanvas").onclick = () => run(false);
+      document.getElementById("goDecode").onclick = () => {
+        location.search = "?auto=1&only=pacedDecode";
+      };
+      document.getElementById("goCodec").onclick = () => {
+        location.search = "?auto=1&only=mediaCaps,pacedDecode,encodeHw,quality";
+      };
+      if (params.get("auto") === "1") run(params.get("camera") === "1");
+    </script>
+  </body>
+</html>

@@ -64,3 +64,19 @@ What a second level would need:
 - each relay's rate control works per link already, so a slow grandchild only thins its own link.
 
 The cost per level is one more 16 KB-piece copy and roughly the measured ~0 ms of delay per hop.
+
+## Probe (phase 1 and codec tests)
+
+`probe/probe.html` is the browser check from phase 1 plus the codec tests. It covers:
+
+- capture and display paths;
+- data channels;
+- WebCodecs support;
+- paced decode;
+- `mediaCapabilities`;
+- whether an encoder is really hardware;
+- PSNR against bitrate.
+
+Serve the folder over HTTP and open it with `?auto=1&only=mediaCaps,pacedDecode,encodeHw,quality`. Results go to `POST /result`, so without the phase 1 server (kept outside the repo) they only appear on the page.
+
+`probe/dual-encode.mjs` measures the speaker's CPU for one and for two encoders. It expects the probe page on `127.0.0.1:47567`.

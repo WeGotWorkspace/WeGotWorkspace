@@ -1,0 +1,63 @@
+{
+  "mode": "viewer",
+  "room": "smxdf3rfo",
+  "visibility": "visible",
+  "safari": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+    "capturePath": null,
+    "renderPath": "generator-worker",
+    "encoderCfg": null,
+    "encoder": null,
+    "receiver": {
+      "frames": 881,
+      "keys": 1,
+      "decoded": 881,
+      "shown": 879,
+      "undecodable": 0,
+      "late": 0,
+      "skippedGaps": 0,
+      "broken": 0,
+      "decodeMs": 781.0000000000252,
+      "decodeErrors": 0,
+      "recoveries": [3],
+      "target": 55.5,
+      "audioDelay": 55.5
+    },
+    "outs": {},
+    "target": [55, 55, 55, 56, 55],
+    "audioEst": [55, 55, 56, 55, 56],
+    "forwardMs": 3.999999999992724
+  },
+  "rows": [
+    {
+      "who": "hint-2 chrome",
+      "parent": "hint-1",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 84,
+      "videoP95": 101,
+      "audioP50": 87,
+      "n": 200
+    },
+    {
+      "who": "hint-3 chrome",
+      "parent": "hint-2",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 77,
+      "videoP95": 97,
+      "audioP50": 73,
+      "n": 200
+    },
+    {
+      "who": "hint-4 SAFARI",
+      "parent": "hint-2",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 58,
+      "videoP95": 62,
+      "audioP50": 119,
+      "n": 200
+    }
+  ]
+}

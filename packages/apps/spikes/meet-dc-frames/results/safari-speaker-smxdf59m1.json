@@ -1,0 +1,80 @@
+{
+  "mode": "speaker",
+  "room": "smxdf59m1",
+  "visibility": "visible",
+  "safari": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+    "capturePath": "processor-worker",
+    "renderPath": null,
+    "encoderCfg": {
+      "codec": "vp8",
+      "width": 960,
+      "height": 540,
+      "bitrate": 1200000,
+      "framerate": 30,
+      "latencyMode": "realtime",
+      "scalabilityMode": "L1T3"
+    },
+    "encoder": {
+      "tl": [220, 218, 435],
+      "in": 873,
+      "out": 873,
+      "keys": 4,
+      "keyForced": 4,
+      "bytes": 3946949,
+      "encodeMs": 2674.0000000000273,
+      "dropped": 0,
+      "maxQueue": 0,
+      "errors": 0
+    },
+    "receiver": null,
+    "outs": {
+      "hint-2": {
+        "frames": 850,
+        "bytes": 3902110,
+        "keys": 3,
+        "skipped": [0, 0, 0],
+        "waitKey": 2,
+        "lostSim": 0,
+        "keyAsks": 3,
+        "rateKbps": null,
+        "queued": 0
+      }
+    },
+    "target": [],
+    "audioEst": [],
+    "forwardMs": 112.0000000000382
+  },
+  "rows": [
+    {
+      "who": "hint-2 chrome",
+      "parent": "hint-1",
+      "fps": 27.9,
+      "freezes": 0,
+      "videoP50": 36,
+      "videoP95": 44,
+      "audioP50": null,
+      "n": 185
+    },
+    {
+      "who": "hint-3 chrome",
+      "parent": "hint-2",
+      "fps": 27.9,
+      "freezes": 0,
+      "videoP50": 35,
+      "videoP95": 44,
+      "audioP50": null,
+      "n": 185
+    },
+    {
+      "who": "hint-4 chrome",
+      "parent": "hint-2",
+      "fps": 27.9,
+      "freezes": 0,
+      "videoP50": 37,
+      "videoP95": 44,
+      "audioP50": null,
+      "n": 185
+    }
+  ]
+}

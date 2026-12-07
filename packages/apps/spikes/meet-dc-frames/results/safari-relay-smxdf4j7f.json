@@ -1,0 +1,86 @@
+{
+  "mode": "relay",
+  "room": "smxdf4j7f",
+  "visibility": "visible",
+  "safari": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+    "capturePath": null,
+    "renderPath": "generator-worker",
+    "encoderCfg": null,
+    "encoder": null,
+    "receiver": {
+      "frames": 923,
+      "keys": 3,
+      "decoded": 923,
+      "shown": 922,
+      "undecodable": 0,
+      "late": 0,
+      "skippedGaps": 0,
+      "broken": 0,
+      "decodeMs": 942.999999999968,
+      "decodeErrors": 0,
+      "recoveries": [1],
+      "target": 53.04901960784311,
+      "audioDelay": 53.04901960784311
+    },
+    "outs": {
+      "hint-3": {
+        "frames": 900,
+        "bytes": 2237354,
+        "keys": 2,
+        "skipped": [0, 0, 0],
+        "waitKey": 0,
+        "lostSim": 0,
+        "keyAsks": 1,
+        "rateKbps": null,
+        "queued": 0
+      },
+      "hint-4": {
+        "frames": 881,
+        "bytes": 2190935,
+        "keys": 1,
+        "skipped": [0, 0, 0],
+        "waitKey": 0,
+        "lostSim": 0,
+        "keyAsks": 1,
+        "rateKbps": null,
+        "queued": 0
+      }
+    },
+    "target": [53, 53, 54, 54, 54],
+    "audioEst": [53, 54, 54, 54, 53],
+    "forwardMs": 135
+  },
+  "rows": [
+    {
+      "who": "hint-3 chrome",
+      "parent": "hint-2",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 66,
+      "videoP95": 86,
+      "audioP50": 82,
+      "n": 200
+    },
+    {
+      "who": "hint-4 chrome",
+      "parent": "hint-2",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 67,
+      "videoP95": 90,
+      "audioP50": 77,
+      "n": 200
+    },
+    {
+      "who": "hint-2 SAFARI",
+      "parent": "hint-1",
+      "fps": 30.1,
+      "freezes": 0,
+      "videoP50": 44,
+      "videoP95": 55,
+      "audioP50": null,
+      "n": 200
+    }
+  ]
+}
