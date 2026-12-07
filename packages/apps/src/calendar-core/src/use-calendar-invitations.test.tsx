@@ -1,10 +1,7 @@
 import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  CALENDAR_BACKGROUND_POLL_MS,
-  CALENDAR_PUSH_POLL_MS,
-} from "@/calendar-core/src/calendar-refresh";
+import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
 import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 import type { CalendarAPIOperations } from "@/lib/models/calendar-types";
 import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
@@ -171,24 +168,26 @@ describe("useCalendarInvitations", () => {
     expect(listInvitees).toHaveBeenCalledTimes(2);
   });
 
-  it("polls on the slow interval while push is connected (#2287)", async () => {
+  it("runs no timer while push is healthy, and polls again when it is down (#2582)", async () => {
     vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
     const operations = operationsWithList(listSchedulingNotifications);
-    renderHook(() => useCalendarInvitations(operations));
+    const { rerender } = renderHook(() => useCalendarInvitations(operations));
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(CALENDAR_PUSH_POLL_MS - 1);
+      await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS * 20);
     });
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(1);
 
+    vi.mocked(useJmapPushConnected).mockReturnValue(false);
+    rerender();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(CALENDAR_BACKGROUND_POLL_MS);
     });
     expect(listSchedulingNotifications).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes invitations when a CalendarEvent state is pushed, before the slow poll", async () => {
+  it("refreshes invitations when a CalendarEvent state is pushed, with no timer behind it", async () => {
     vi.mocked(useJmapPushConnected).mockReturnValue(true);
     const listSchedulingNotifications = vi.fn().mockResolvedValue([]);
     const operations = operationsWithList(listSchedulingNotifications);
