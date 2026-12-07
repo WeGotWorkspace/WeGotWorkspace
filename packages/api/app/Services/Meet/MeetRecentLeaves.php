@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\Cache;
  * A reload sends the leave beacon on `pagehide`, which deletes the peer row,
  * and then joins with a new peer id. When the room cap dropped under a running
  * call (the relay tree switch, a lower admin choice), that rejoin would get
- * `room_full`. The record is keyed on the browser and its owner, so the same
- * account on another device still counts as a newcomer. It lasts as long as a
+ * `room_full`. A guest's session key lives only in memory, so a reload mints a
+ * new one: a guest's record is keyed on the browser alone. A Team member's
+ * record also carries the account, so the same account on another device still
+ * counts as a newcomer. It lasts as long as a
  * silent peer would have kept its seat (the Meet peer timeout) and is used once.
  */
 final class MeetRecentLeaves
@@ -40,6 +42,8 @@ final class MeetRecentLeaves
 
     private function key(string $room, string $browserId, string $ownerMarker): string
     {
-        return 'meet:recent-leave:'.hash('sha256', $room."\0".$browserId."\0".$ownerMarker);
+        $owner = str_starts_with($ownerMarker, 'u:') ? $ownerMarker : '';
+
+        return 'meet:recent-leave:'.hash('sha256', $room."\0".$browserId."\0".$owner);
     }
 }

@@ -77,12 +77,18 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->postJson($this->meetRoomPath('/participants'), [
             'peerId' => 'peer-3-reloaded',
             'name' => 'Peer 3',
-            'sessionKey' => $sessionKeys[3],
             'browserId' => $this->browserId(3),
         ])
             ->assertOk()
             ->assertJsonPath('rtc.limits.maxPeers', 8)
             ->assertJsonCount(9, 'peers');
+
+        // Another browser never left, so it is a newcomer.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-other-browser',
+            'name' => 'Other',
+            'browserId' => $this->browserId(200),
+        ])->assertStatus(409)->assertJsonPath('error', 'room_full');
 
         $this->assertRoomFull('peer-12');
     }
