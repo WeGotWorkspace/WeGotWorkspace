@@ -96,6 +96,7 @@ final class FileNodeSyncState
         if ($appKey === '') {
             throw new JmapMethodException('serverFail', 'The application key is not set.');
         }
+
         // Remembered for one JMAP batch only, so a rotated application key is never served stale.
         return $this->context->remember('filenode.state-key.'.$username, function () use ($appKey, $username): string {
             $id = User::query()->where('username', $username)->value('id');
