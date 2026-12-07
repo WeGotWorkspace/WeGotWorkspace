@@ -44,6 +44,7 @@ function diagnosticsText(
   rows: readonly ErrorDiagnosticEntry[],
   copiedAt: Date,
   tierHealth: TierHealth | null,
+  unreadable: boolean,
 ): string {
   return formatErrorDiagnosticsText(
     rows,
@@ -53,6 +54,7 @@ function diagnosticsText(
       copiedAt,
     },
     tierHealth,
+    unreadable,
   );
 }
 
@@ -105,7 +107,7 @@ export function SettingsDiagnosticsPane({
   const handleCopy = async () => {
     if (!entries) return;
     const copiedAt = now();
-    const next = diagnosticsText(entries, copiedAt, readTierHealth(copiedAt.getTime()));
+    const next = diagnosticsText(entries, copiedAt, readTierHealth(copiedAt.getTime()), unreadable);
     setCopiedText(next);
     if (await copyText(next)) {
       setCopyBlocked(false);
@@ -121,7 +123,9 @@ export function SettingsDiagnosticsPane({
   /** Exactly what Copy puts on the clipboard: what was copied last, else the text as of opening. */
   const text =
     copiedText ??
-    (entries ? diagnosticsText(entries, openedAt, readTierHealth(openedAt.getTime())) : "");
+    (entries
+      ? diagnosticsText(entries, openedAt, readTierHealth(openedAt.getTime()), unreadable)
+      : "");
 
   return (
     <SettingsPaneCard>

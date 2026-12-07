@@ -331,6 +331,9 @@ export class JmapPushHub {
         return busy !== null && busy.size === 0;
       },
       onStatus: (connected) => {
+        // Counted here, not in `#setConnected`: a handover or a stop also flips
+        // the shared status, and neither is a failed stream.
+        recordTierEvent(connected ? "streamUp" : "streamDown");
         this.#leaderStatus = connected;
         this.#publish({ v: 1, kind: "status", connected });
       },
@@ -466,7 +469,6 @@ export class JmapPushHub {
   #setConnected(connected: boolean): void {
     if (this.#connected === connected) return;
     this.#connected = connected;
-    recordTierEvent(connected ? "streamUp" : "streamDown");
     for (const listener of this.#statusListeners) listener(connected);
   }
 }
