@@ -66,6 +66,18 @@ final class WorkspaceAddressTest extends TestCase
         $this->assertNull(WorkspaceAddress::normalize($typed));
     }
 
+    public function test_an_origin_that_does_not_fit_the_columns_is_refused(): void
+    {
+        // 251 characters: a valid host, but "https://" pushes the origin past 255.
+        $host = str_repeat(str_repeat('a', 60).'.', 4).'com';
+        $this->assertSame(247, strlen($host));
+        $host = 'a'.$host.'bbb';
+        $this->assertGreaterThan(247, strlen($host));
+        $this->assertLessThanOrEqual(253, strlen($host));
+        $this->assertNull(WorkspaceAddress::normalize($host));
+        $this->assertSame('https://'.substr($host, 0, 10).'.example', WorkspaceAddress::normalize(substr($host, 0, 10).'.example'));
+    }
+
     public function test_loopback_is_only_allowed_in_local_and_testing(): void
     {
         $this->assertSame('http://localhost:8001', WorkspaceAddress::normalize('http://localhost:8001'));

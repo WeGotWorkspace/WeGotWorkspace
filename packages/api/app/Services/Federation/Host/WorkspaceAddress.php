@@ -60,7 +60,10 @@ final class WorkspaceAddress
         $defaultPort = $scheme === 'http' ? 80 : 443;
         $hostPart = str_contains($host, ':') ? '['.$host.']' : $host;
 
-        return $scheme.'://'.$hostPart.($port !== null && $port !== $defaultPort ? ':'.$port : '');
+        $origin = $scheme.'://'.$hostPart.($port !== null && $port !== $defaultPort ? ':'.$port : '');
+
+        // The origin is stored in string(255) columns.
+        return strlen($origin) > self::MAX_LENGTH ? null : $origin;
     }
 
     /** `https://work.example:8443` becomes `work.example:8443`: the part after `@` in a home address. */

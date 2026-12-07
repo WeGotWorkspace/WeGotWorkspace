@@ -168,6 +168,19 @@ final class FederationInviteTest extends WgwDatabaseTestCase
         $this->assertSame('revoked', FederationInvite::query()->firstOrFail()->state);
     }
 
+    public function test_a_stale_approved_partner_object_cannot_accept_after_a_suspend(): void
+    {
+        $created = $this->invites()->create($this->partner, 'anna', [], 'alice');
+        $stale = Partner::query()->findOrFail($this->partner->id);
+        $this->assertTrue($stale->isApproved());
+
+        $this->app->make(PartnerService::class)->suspend($this->partner->id);
+
+        $this->assertRefused(fn () => $this->acceptance()->accept($stale, $created['token'], 'sub-1', 'anna', 'Anna'), 'stale partner');
+        $this->assertSame(0, FederatedIdentity::query()->count());
+        $this->assertSame(FederationInvite::PENDING, FederationInvite::query()->firstOrFail()->state);
+    }
+
     public function test_a_pending_partner_cannot_invite(): void
     {
         $this->discovery->serve('https://new.example', FakePartnerDiscovery::documentFor('https://new.example'));

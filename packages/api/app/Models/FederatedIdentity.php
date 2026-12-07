@@ -51,6 +51,9 @@ final class FederatedIdentity extends Model
     /** The longest `sub` the host stores, in bytes. */
     public const MAX_SUBJECT_BYTES = 255;
 
+    /** `username@host`: up to 63 + 1 + 255 bytes, more than string(255) holds. */
+    public const MAX_HOME_ADDRESS_BYTES = 320;
+
     protected $table = 'federated_identities';
 
     /** @var list<string> */
