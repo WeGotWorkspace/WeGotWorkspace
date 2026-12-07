@@ -1,0 +1,43 @@
+/**
+ * Every value of the video frames path in one place (#2630, spec
+ * `.agents/specs/2630-meet-video-frames/`). Chunk L retunes these on real
+ * devices; nothing else in `src/lib/rtc/frames/` hard-codes a limit.
+ */
+export const FRAMES_TUNING = {
+  /** Wire: a piece is at most this many bytes, header included. Safari loses larger messages. */
+  pieceMaxBytes: 16 * 1024,
+  /** Wire: one frame travels as at most this many pieces. */
+  maxPieces: 64,
+  /** Wire: a declared frame length above this is dropped before anything is allocated. */
+  maxFrameBytes: 1024 * 1024,
+
+  /** Reassembler: incomplete frames kept per stream; the oldest goes first. */
+  maxIncompletePerStream: 8,
+  /** Reassembler: an incomplete frame is dropped after this long. */
+  incompleteTtlMs: 1000,
+
+  /** `vctl`: a longer control message is dropped before `JSON.parse`. */
+  controlMaxBytes: 256,
+  /** `frames-cap` on the `meet` channel: same rule. */
+  capMaxBytes: 128,
+
+  /** Pacing: the budget is this much of what the link drained lately. */
+  budgetMs: 120,
+  budgetMinBytes: 4 * 1024,
+  budgetMaxBytes: 24 * 1024,
+  /** Pacing: a layer is dropped when the queue is above this share of the budget. */
+  dropAbove: [3, 1, 0.5] as readonly [t0: number, t1: number, t2: number],
+  /** Pacing: weight of a new drain-rate sample (EWMA). */
+  rateSampleWeight: 0.2,
+  /** Pacing: a rate sample needs at least this much time between two looks. */
+  rateSampleMinMs: 20,
+  /** Pacing: an idle link forgets a low rate by this factor per sample. */
+  rateIdleGrowth: 1.05,
+
+  /** Keyframe asks from one link: at most one per this many ms. */
+  keyAskIntervalMs: 500,
+  /** Keyframe asks wait until the queue is below this share of the budget. */
+  keyAskQueueShare: 0.25,
+  /** A link remembers this many recently sent seqs, to tell whether a delta's ref went out. */
+  sentSeqMemory: 16,
+} as const;
