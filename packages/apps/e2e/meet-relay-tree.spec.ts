@@ -67,7 +67,11 @@ async function sixInACall(
       beforeOpen: relayTreeInit(override),
     });
     tab.page.on("response", async (res) => {
-      if (res.request().method() !== "POST" || !res.url().includes("/meet/")) return;
+      if (
+        res.request().method() !== "POST" ||
+        !new URL(res.url()).pathname.endsWith("/participants")
+      )
+        return;
       const json = (await res.json().catch(() => null)) as {
         rtc?: { limits?: Record<string, unknown> };
       } | null;

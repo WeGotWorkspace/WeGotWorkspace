@@ -179,13 +179,11 @@ final class RtcSettingsService
      */
     public function videoLimits(): array
     {
-        $videoFrames = $this->videoFrames();
-
         return [
             'maxVideoProfile' => $this->maxVideoProfile(),
             'maxVideoProfileRelay' => $this->maxVideoProfileRelay(),
             'relayTree' => $this->effectiveRelayTree(),
-            'videoFrames' => $videoFrames,
+            'videoFrames' => $this->videoFrames(),
         ];
     }
 
