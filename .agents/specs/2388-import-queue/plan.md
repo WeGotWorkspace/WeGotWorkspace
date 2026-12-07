@@ -60,14 +60,16 @@ Considered: the server queue (#2577 job tables, `Import/step`, #2576 client core
 3. Chunk E (Contacts UI) needs A, B, C and D.
 4. Chunk F (hidden-tab behaviour) needs E and its open decision.
 5. Chunk H (Notes) needs A, D and G. Chunk I (Tasks) needs A and G. Chunk J (Calendar) needs A, D and G.
-6. Chunk L (`.abbu` adapter) needs K. Chunk M (`.abbu` dialog) needs L and E. Chunk N (`.icbu` adapter) needs K and J.
+6. Chunk L (`.abbu` adapter) needs K and, for the larger caps, the separate server change named under Open decisions. Chunk M (`.abbu` dialog) needs L and E. Chunk N (`.icbu` adapter) needs K and J.
 7. Chunk V runs last.
 
 ## Open decisions
 
 - [ ] **Hidden tab (chunk F).** If every tab of the app is hidden, the browser slows the sync to about one batch a minute (spike: 18,179 of 18,854 synced after 30 minutes). Chunk E ships the visible-tab takeover only. Whether chunk F adds a notice in the status chip, or something more, is for the product lead. Chunk F does not start until this is answered.
 
-Decided, not open: all BDAY-like fields convert on the device immediately, proven by the golden gate (chunk C). The `Note/set` and every `*/set` duplicate answer is `alreadyExists` with `properties: ["uid"]` (chunks D and G). With local-first there is no separate import view; the app stays on its list with the chip (spec decision 8).
+- [ ] **To verify (chunks D and L).** The separate server change that raises the card caps to 2 MiB (normal) and 4 MiB (group, members not counted in the 512-property cap) is reported as in progress by the product lead on 2026-12-08; its number and landing are not cited here. Until it lands, the device pre-check, fixtures and tests use today's caps and read them from the server.
+
+Decided, not open: external photos are embedded and photos are downscaled, never dropped; big groups are imported and only an exact all-contacts group is skipped; every converter escapes every property value; the dialog has a per-source target and an overlap note (spec decisions 9 to 13). All BDAY-like fields convert on the device immediately, proven by the golden gate (chunk C). The `Note/set` and every `*/set` duplicate answer is `alreadyExists` with `properties: ["uid"]` (chunks D and G). With local-first there is no separate import view; the app stays on its list with the chip (spec decision 8).
 
 ## Invariants
 
@@ -89,6 +91,9 @@ Decided, not open: all BDAY-like fields convert on the device immediately, prove
 - A calendar import never sends invitations. A wrong change emails every attendee of an old event. Proof: `path: packages/api/tests/Feature/Calendars/CalendarEventImportNoSchedulingTest.php` assertion `import create sends no scheduling messages`.
 - A UID group (master plus overrides) is never split across requests. A wrong change loses overrides. Proof: `path: packages/apps/src/lib/local-import/ics/ics-chunking.test.ts` assertion `keeps a master and its overrides in one batch`.
 - A pending imported note keeps its alt text when the person edited it before images upload. A wrong change overwrites their edit. Proof: `path: packages/apps/src/lib/local-import/notes/note-image-job.test.ts` assertion `does not swap images into an edited note`.
+- Photos are never dropped by the archive adapter: an external photo is embedded, an over-cap card gets its photo downscaled, and the report lists "photo reduced". A wrong change loses photos silently. Proof: `path: packages/api/tests/Feature/AppleArchiveContactsPhotoTest.php` assertions `embeds an external photo` and `downscales only the photo of an over-cap card and reports it`.
+- A big group is imported and only an exact all-contacts group is skipped. A wrong change drops a large real group, or imports the catch-all. Proof: `path: packages/api/tests/Feature/AppleArchiveContactsGroupTest.php` assertions `imports a group of many thousand members` and `skips only a group equal to every contact and reports it`.
+- A raw line break or control character in any property value cannot break a card. A wrong change produces a card the parser rejects. Proof: `path: packages/api/tests/Feature/AppleArchiveEscapingTest.php` assertion `an email value with a raw newline yields one valid card`; `path: packages/apps/src/lib/local-import/vcard/vcard-fuzz.test.ts` assertion `a bad line never drops a card`.
 - A zip entry with `..`, an absolute path or a symlink never writes outside the temp directory. A wrong change is an arbitrary file write. Proof: `path: packages/api/tests/Feature/AppleArchiveExtractionTest.php` assertion `rejects_path_traversal`.
 - Data that lives only in the `-wal` file is converted. A wrong change silently drops recent edits. Proof: `path: packages/api/tests/Feature/AppleArchiveWalTest.php` assertion `reads_wal_only_contact`.
 - After chunk A, main still works without chunk B: the foundation has no caller and the apps done gate passes. Proof: `cmd: pnpm test:apps-done-gate`.
@@ -114,7 +119,7 @@ Decided, not open: all BDAY-like fields convert on the device immediately, prove
 ### Chunk C: vcard-quality-gate
 - **Skill:** testing, workspace
 - **Inputs:** golden fixtures and test — `path: packages/apps/src/lib/contacts-import/vcard-golden.test.ts:21` (branch `spike-local-first-import`); spike compare tooling — `path: .claude/spike-local-first-import/convert.php` (same branch)
-- **Done when:** CI runs the golden compare (PHP converter output committed as NDJSON next to synthetic fixtures, regenerated by a script and checked for drift in CI), the round trip, the fuzz and garbage test, the unknown-property test, and the import report test; any difference fails; the only exceptions are the two Apple shapes the server cannot read, each named in the test. A local-only script runs the reader on real Apple, Google and Outlook exports, prints the report, never writes the data anywhere in the repo, and the run is recorded in the PR as numbers only.
+- **Done when:** the fixtures include a card whose value breaks across a raw line (as the escaping bug produced) and the reader keeps that card; CI runs the golden compare (PHP converter output committed as NDJSON next to synthetic fixtures, regenerated by a script and checked for drift in CI), the round trip, the fuzz and garbage test, the unknown-property test, and the import report test; any difference fails; the only exceptions are the two Apple shapes the server cannot read, each named in the test. A local-only script runs the reader on real Apple, Google and Outlook exports, prints the report, never writes the data anywhere in the repo, and the run is recorded in the PR as numbers only.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/local-import/vcard`; `pnpm test:apps-done-gate`; the local run on real exports, reported as counts.
 - **Parallel with:** none (after B)
 
@@ -177,14 +182,14 @@ Decided, not open: all BDAY-like fields convert on the device immediately, prove
 ### Chunk L: abbu-contacts-adapter
 - **Skill:** api
 - **Inputs:** vCard import order — `path: packages/api/app/Services/Contacts/ContactCardRepository.php:143`; group recognition — `path: packages/api/app/Services/Contacts/ContactCardKindFilter.php:15`; member URIs — `path: packages/api/app/Services/Contacts/MemberUriSanitizer.php:20`
-- **Done when:** a JMAP vendor capability lists the sources of an uploaded archive blob (name, contact count) and converts one source in budgeted steps to vCard text plus a cursor: contacts first, then groups as real group cards, catch-all group skipped, photos inline and external, `FN` fallback, year-less birthdays, Apple labels, UID from `ZUNIQUEID`; OpenAPI; `pdo_sqlite` and `zip` show as optional installer checks on mysql installs and the calls answer a clear error when missing; the blob must belong to the caller.
+- **Done when:** a JMAP vendor capability lists the sources of an uploaded archive blob (name, contact count) and converts one source in budgeted steps to vCard text plus a cursor: contacts first, then groups as real group cards of any size (only a group equal to every contact of its source is skipped, and reported), photos inline and external (external ones embedded), a photo downscaled to 2048 px long side only when its card would exceed the cap and listed as "photo reduced", every property value escaped (a test with a raw newline in an email value), `FN` fallback, year-less birthdays, Apple labels, UID from `ZUNIQUEID`; OpenAPI; `pdo_sqlite`, `zip` and an image library (GD or Imagick) show as optional installer checks on mysql installs and the calls answer a clear error when missing; the blob must belong to the caller.
 - **Verify with:** feature test with a generated fixture `.abcddb`; converted output passes the golden gate of chunk C when read by the TS reader; a re-import counts every card as a duplicate; `pnpm test:api-done-gate`.
 - **Parallel with:** none (after K)
 
 ### Chunk M: abbu-import-dialog
 - **Skill:** apps-ui, storybook
 - **Inputs:** dialog — `path: packages/apps/src/contacts-core/src/contacts-import-dialog.tsx:51`; chunked upload — `path: packages/apps/src/lib/offline/drive/upload/drive-upload-chunked.ts:87`
-- **Done when:** the dialog accepts a `.zip` / `.abbu` archive, uploads it with the chunked upload, lists non-empty sources with counts and a target address-book dropdown per source (default: the top choice), runs the conversion steps with the cursor in the import record, and feeds each converted chunk to the local reader and writer; a missing-SQLite error points to Contacts' own vCard export. A story and tests cover one and several sources.
+- **Done when:** the dialog accepts a `.zip` / `.abbu` archive, uploads it with the chunked upload, lists non-empty sources with counts and a target address-book dropdown per source (default: the top choice), notes that contacts present in two sources import twice, notes a skipped catch-all group, runs the conversion steps with the cursor in the import record, and feeds each converted chunk to the local reader and writer; a missing-SQLite error points to Contacts' own vCard export. A story and tests cover one and several sources.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/contacts-core`; browser e2e with a generated archive, a reload mid-conversion and a re-import; screenshots for the product lead (UI waits for review).
 - **Parallel with:** N (after L and E)
 
