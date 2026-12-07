@@ -1,59 +1,93 @@
-Source: #2388 (body-hash: 9b7cabe3)
+Source: #2388 (body-hash: 279f8f6e)
 Goal: WeGotWorkspace/Product#154
 
-# One resumable import queue for Contacts, Calendar, Tasks and Notes
+# Imports run on the device first: one local-first import for Contacts, Notes, Tasks and Calendar
 
-Technical translation of Epic [#2388](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/2388). Product decisions from the product lead (2026-11-26) are in the Goal and repeated under Decisions below.
+Technical translation of Epic [#2388](https://github.com/WeGotWorkspace/WeGotWorkspace/issues/2388), rewritten on 2026-12-07 from a server-side resumable queue to a hybrid local-first design. The folder keeps its name (`2388-import-queue`) so links stay valid. The measured spike behind the change is `.claude/reports/2026-12-04-local-first-import-spike.md` on branch `spike-local-first-import` (synthetic fixtures only). It also holds the ical.js addendum.
 
 ## Goal
 
-A file a person imports into Contacts (`.vcf`), Calendar (`.ics`), Tasks (`.ics`) or Notes (`.md`, `.markdown`, `.txt`, as `MARKDOWN_IMPORT_ACCEPT` allows today) becomes a job in one per-account import queue in the browser. The queue keeps the file in IndexedDB until the job finishes, survives reloads, closed tabs and going offline, and runs in one tab at a time. For vCard and ICS, the file goes to the server once with Drive's chunked upload, and the server imports it in short steps that each fit the step budget, so no request grows with the file. Notes keeps its browser-side conversion and runs one file per step. Each app shows a temporary `Import` sidebar item with progress and a per-job result: imported, already there, too large, failed.
+A person imports a file into Contacts (`.vcf`), Notes (`.md`, `.markdown`, `.txt`), Tasks (`.ics`, VTODO) or Calendar (`.ics`, VEVENT). The browser reads the file in a worker, turns each item into a local object marked `pendingSync`, writes the objects to the account's IndexedDB in chunks, and queues them for the server in batches through the existing offline outbox (one new outbox kind, `createBatch`). The items are in the list within seconds and the import works offline. The list shows a status chip and a "Not synced yet" filter. There is no separate import view or sidebar item.
 
-## Decisions (product lead, 2026-11-26)
+Sources the browser cannot or should not read (Apple `.abbu` contacts archive, `.icbu` calendar archive) are converted on the server to vCard or ICS in budgeted steps. The browser feeds the converted text to the same reader and writer as a plain file.
 
-1. **Resume on an open tab.** An import continues only while a tab of the app is open; it resumes when one opens again. No server worker or cron.
-2. **Sidebar item lifetime.** An app shows its `Import` item while that app has an unfinished import, or while its Import view is open. The item and the view count and list only that app's jobs: a Contacts job does not show the item in Calendar, Tasks or Notes. Finished jobs are cleared when the person leaves the view. Same rule as Drive's `Uploads` item.
-3. **Notes on the same queue.** Notes uses the same queue, item and view; its conversion stays in the browser.
+## Decisions
+
+Product lead, 2026-12-07 (this revision):
+
+1. **Hybrid.** Text formats are read on the device. Non-text archives are converted on the server and then imported on the device.
+2. **Offline.** Once the data is vCard or ICS, the whole import works offline and syncs when the browser is online.
+3. **Hidden tab.** A visible tab takes over the sync lock from a hidden tab, if technically possible.
+4. **Per-card errors.** A card that fails shows its error in the list and in the detail.
+5. **Lossless reader.** No data loss. Our own tokenizer is kept; ical.js was tested and rejected because it drops or alters data (spike addendum: bare type parameters throw, quoted-printable is not decoded, a REV in extended form is garbled, one bad line fails the whole card).
+6. **Notes offline.** The note is created with the image's alt text; images upload when online and replace the placeholders.
+7. **All BDAY-like fields convert on the device at once** (anniversaries, places, online services, languages, keys, related people, directories, personal info, localizations). The golden compare is what proves it.
+8. **Same behaviour in every app.** After you start an import the dialog closes and the app stays on its list. Nothing opens a queue view, because none exists: the new items are in the list, the status chip shows progress, and the "Not synced yet" filter lists the rest. This replaces the Import sidebar item and view of the previous revision.
+
+Product lead, 2026-11-26, kept: **resume on an open tab only** (an import continues while a tab of the app is open and resumes when one opens again; no server worker or cron).
+
+Product lead, 2026-12-03 (Apple archives, moved here from the ad-hoc spec `000-apple-archive-import`): entry point is the existing Contacts import dialog with the target address book chosen per source; groups become real group cards, not categories; the catch-all group is skipped; output is vCard through the normal import, with no second write path; no `pdo_sqlite` means a clear message that points to Contacts' own vCard export, with no browser SQLite fallback; archive reading is shared with Calendar.
 
 ## Non-goals
 
 - A server worker, cron, or any import progress without an open tab.
-- Showing a job on a device other than the one that started it.
+- Showing an import on a device other than the one that started it.
 - Direct import from Google or iCloud accounts (WeGotWorkspace/Product#101–#104, #111).
-- Removing or changing the REST import endpoints (`POST contacts/cards/import`, `calendars/events/import`, `tasks/items/import`). API clients keep them, with their current limits.
+- Removing or changing the REST import endpoints (`POST contacts/cards/import`, `calendars/events/import`, `tasks/items/import`). API clients keep them with their current limits.
+- Reading `.abbu` or `.icbu` in the browser (a WAL SQLite file cannot be read there without silent loss, see the spike report section 8).
+- Replacing our tokenizer with ical.js.
 - Word, Pages or OpenDocument import (Docs).
-- Moving Notes' Markdown conversion to the server.
+- Auto-created address books; Memoji, wallpaper and sync metadata in Apple archives.
+- Cleaning up duplicates created before the UID seed change.
 
 ## Affected packages
 
-- `packages/api`: import job storage, JMAP vendor capability `urn:wgw:jmap:import` with `Import/set`, `Import/get`, `Import/step`, format adapters, blob reference checker, OpenAPI.
-- `packages/apps`: `src/lib/offline/import/` (queue core), shared Import sidebar item and view, Contacts, Calendar, Tasks and Notes wiring.
-- `docs`: an architecture page for the import queue once the core lands.
+- `packages/apps`: `src/lib/local-import/` (foundation, readers, writer, report), small edits to the Contacts, Notes, Tasks and Calendar offline stores and import dialogs, the status chip and the filter per app.
+- `packages/api`: typed duplicate answer in `JmapSetErrors`, a UID-exists query, one UID seed, vCard quoted-printable fixes, Tasks batch create, `Note/set` answers, `AppleArchive` layer with `.abbu` and `.icbu` mappers, OpenAPI.
+- `docs`: an architecture page for local-first import once the foundation lands.
 
 ## Technical constraints
 
-- **One upload path.** The source file goes up with `sendDriveUploadBytes` (`packages/apps/src/lib/offline/drive/upload/drive-upload-chunked.ts:87`), which returns a `blobId` and stores resumable part state. No import-specific upload protocol.
-- **Bounded steps.** `Import/step` stops when `wgw.jmap.step_max_seconds` (5 s by default, `packages/api/config/wgw.php:36`) is spent. A step reads only the byte ranges of the items it imports. It never loads or parses the whole file. Memory per step must not grow with the file size.
-- **Index once, as byte ranges.** `Import/set` scans the blob once and stores one row per item with byte ranges only: a vCard block, or an ICS UID group with the same grouping `ICalendarUidGroupSplitter` uses today (master plus overrides, the VTIMEZONEs those components reference, and skipped-component counts). ICS needs the whole-file scan because overrides of one UID can be anywhere in the file. The index must not call `ICalendarUidGroupSplitter::split` or `Reader::read` on the whole blob, since both hold the parsed calendar in memory; it reads the blob as a stream, and `Import/step` parses one item from its ranges. The memory bound below applies to the index request too.
-- **Exactly once per item.** An item's write and the job cursor commit in one database transaction. A step that dies is repeated from the cursor. Items written before the crash are not written twice. For card and calendar object writes outside that transaction (search index, mutation events), a repeat must be harmless.
-- **Per-item limits stay.** The 512 KiB / 512 property / 64 component caps from #162 apply per item; an over-cap item is counted as too large and its siblings continue. The whole-body cap `VObjectPayloadGuard::MAX_ICS_BYTES` (`packages/api/app/Services/VObject/VObjectPayloadGuard.php:22`) does not apply to this path.
-- **Blob lifetime.** Unreferenced blobs expire after `wgw.jmap.blob_ttl_hours` (24 h, `packages/api/config/wgw.php:26`). An open import job keeps its blob through a `JmapBlobReferenceCheckerInterface` implementation (`packages/api/app/Services/Jmap/Blobs/JmapBlobReferenceCheckerInterface.php:16`). A finished or abandoned job releases it. Jobs untouched for the assembly TTL are swept.
-- **Authorization.** A job belongs to one principal. `Import/set` checks write access to the target collection, and every `Import/step` checks it again, so a share revoked mid-import stops the job.
-- **One importer per account.** Cross-tab exclusion with `withCrossTabLock` (`packages/apps/src/lib/cross-tab/cross-tab-lock.ts:321`) under `wgw-importer:<account>`, separate from `wgw-drive-uploader:<account>` (`packages/apps/src/lib/offline/drive/upload/drive-upload-lock-name.ts:9`), so a long upload does not block an import or the reverse.
-- **Traffic.** Steps go through `wgwFetch` and the same request pacing as other background traffic (Epic #2284). Shared hosts ban an IP above about 60 requests per minute, so one importer runs one request at a time and waits between steps when the budget asks for it.
-- **Idempotent re-import.** A vCard without `UID` gets one from a hash of the card text with `PRODID` and `REV` left out, so the same contact from a later export keeps its UID. The server keeps the existing card and counts it as already there.
-- **Already there for ICS.** For `ics-events` and `ics-tasks`, a UID group whose UID already exists in the target calendar or task list is already there: the step skips the insert, commits the count and the cursor, and goes on. Today the Calendar importer reaches the unique `calendarid_uid` key and Tasks throws a 409 `already_exists`; on this path neither may end the step or roll the cursor back, or the client repeats that item forever.
-- **Offline.** A job picked while offline is stored as queued; the queue starts it on `online`. No step is sent while `navigator.onLine` is false.
+- **Reader runs off the main thread.** vCard (and later ICS and Markdown) parsing runs in a module worker in chunks of at most 200 objects with an acknowledgement per chunk, so memory stays bounded. When the worker script cannot load (offline first visit, blocked worker) the same loop runs on the main thread in chunks. The worker chunk must be precached by the service worker in the production build; this is verified, not assumed.
+- **One chunked writer.** One IndexedDB transaction per chunk writes the objects, one outbox row `createBatch` that names them, and the import record bump. A chunk is at most 200 objects and about 1.5 MB.
+- **Batched sync.** Each domain sends its `createBatch` rows through its JMAP set method, one request at a time through the browser-wide pacer (`BACKGROUND_SYNC_REQUESTS_PER_MINUTE`, 20) with the 429 back-off. Batches stay within `maxObjectsInSet` (200) and `maxSizeRequest` (2,000,000 bytes). Created ids are re-keyed to the server id; a duplicate drops the local copy; a refusal keeps the object with `syncError`. A UID group of events (master plus overrides) is never split across chunks or requests.
+- **Server stays the truth for limits.** The device pre-checks the per-object caps (512 KiB, 512 vCard properties, 64 iCalendar components) and shows the card as failed; the server enforces them again and answers per object.
+- **Lossless.** Every vCard property the reader does not map is kept in `vCardProps`, never dropped. A line the reader cannot parse is kept raw on the card and the card stays; a card that cannot be turned into an object at all is stored as a visible error card with its original text. The original source text is kept in the account database until the server has confirmed every object of the import.
+- **Quality gate.** Four checks run in CI and must pass before any UI chunk merges: golden compare of the PHP `VCardJsContactConverter` against the TS reader on committed synthetic fixtures with zero allowed differences; a round trip vCard to JSContact to vCard compared with the original; a fuzz and garbage-input test; an import report that adds up. A local-only run on real exports (Apple, Google, Outlook) is part of the gate; the data stays on the machine and is never committed.
+- **Import report.** Per import: in file, saved, duplicates, failed, unconverted fields. The import is never shown as done unless in file equals saved plus duplicates plus failed.
+- **One UID seed.** A vCard without `UID` gets `urn:uuid:` plus the sha256 of the card text with `PRODID` and `REV` removed and line endings normalised, computed identically in the client reader, `ContactCardVcfImportSupport` / the REST importer and any server path. A test feeds the same cards to both and compares UIDs. Cards imported before this change keep their stored UID (changing a UID would break DAV clients that synced it); the one-time duplicate this can cause is accepted.
+- **One typed duplicate answer.** Every `*/set` that creates by UID answers a duplicate with the same SetError: type `alreadyExists`, `properties: ["uid"]`. Today `JmapSetErrors` flattens `alreadyExists` to `invalidProperties` and the client has to match the description text. The client keeps the text match as a fallback for older servers.
+- **UID-exists query.** A cheap vendor query answers which of up to 200 UIDs already exist in a collection, so a fresh device does not upload a whole book to learn that every card is a duplicate (spike: 95 requests and about 390 s wasted).
+- **Request budget.** Sync of one import stays below 60 requests per minute per IP, including page loads, live pulls and a reload mid-import. While this tab sends batches, live `/changes` pulls pause and the list re-read notice is throttled to once per 15 s. The one spike run that reached 70 requests in a minute (reload, resume and page start together) is a defect to fix, not to accept.
+- **One sender per account.** One tab sends at a time under a cross-tab lock. A visible tab takes the lock over from a hidden one (hidden tabs throttle timers to about one batch a minute). Other tabs show the same status live and send nothing.
+- **Offline.** An import started offline writes everything locally and the status shows "Waiting for connection". Nothing is sent while `navigator.onLine` is false. The list must refresh from the local cache while offline (the spike found it did not).
+- **Tasks.** Tasks have REST only: `POST tasks/items` creates one task per request and there is no `Task/set`. A batch create (one request, up to 200 tasks) is added before Tasks can be local-first. The ICS reader groups a VTODO and its subtasks by UID.
+- **Calendar.** The browser needs an ICS to JSCalendar converter: whole-file UID grouping (master plus `RECURRENCE-ID` overrides in one object), VTIMEZONE mapped to IANA ids or carried as `timeZones`, RRULE / EXDATE / RDATE, VALARM, ATTENDEE and ORGANIZER. A local import **never sends invitations**: the create path used by import carries a "no scheduling side effects" switch that the server enforces. The golden compare is repeated for ICS.
+- **Notes.** Markdown is parsed on the device with the existing parser; the UID is deterministic from file name and text, so a second import adds nothing. Chunks are limited by count and by bytes (bodies travel inline within the 2,000,000-byte request cap). Offline, the note is created with the alt text and an `uploadNoteImages` outbox job is queued in the same transaction; the swap to the Drive image only happens while the note still has the body it was created with (compare-and-swap); an edited note keeps its alt text and the person gets a notice. A pending imported note opened offline needs its local-only collab room seeded with the body.
+- **Apple archives (server).** One `AppleArchive` layer: zip-safe extraction (only `AddressBook-v22.abcddb`, `-wal`, `-shm` per `Sources/<uuid>/` and `.AddressBook-v22_SUPPORT/_EXTERNAL_DATA/*`; for `.icbu` `Calendar.sqlitedb`, `-wal`, `-shm`, `Info.plist`), to a temp directory under the data directory, never the web root; no `..`, no absolute paths, no symlinks, a total uncompressed size cap; the temp directory is removed when the work ends or is swept. Database, `-wal` and `-shm` are copied together and opened from the copy so SQLite replays the WAL; a database opened without its WAL silently misses recent edits. Also in the layer: Apple epoch conversion, `listSources()` (`.abbu` several sources with a root fallback; `.icbu` one source), and a mapper interface `(db, cursor, limit) -> {text, nextCursor}`.
+- **Archive transport and steps.** The archive uploads with Drive's chunked upload (`sendDriveUploadBytes`) and returns a `blobId`. Two server calls follow: list the sources with counts, then convert one source in budgeted steps (`wgw.jmap.step_max_seconds`) that return vCard or ICS text and a cursor. The cursor lives in the local import record, so a reload resumes the conversion. The converted text goes through the normal reader and writer. Memory per step does not grow with the archive. A job-less design: the server keeps no import tables.
+- **`.abbu` mapping.** Contacts are emitted before groups so member UIDs resolve. UIDs come from Apple's `ZUNIQUEID` with the `:ABPerson` / `:ABGroup` suffix removed, so a re-import adds nothing. Groups become `X-ADDRESSBOOKSERVER-KIND:group` with `X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:<uid>`; a group that contains every contact (iCloud's `card`) is skipped; a group whose members are all missing is skipped. Inline images (first byte `0x01`) become `PHOTO`; external images (`0x02` plus uuid) are read from `_EXTERNAL_DATA`; a photo over the per-card cap is dropped and counted, the card is kept. `_$!<Home>!$_` labels map to `TYPE`; free labels use `itemN.X-ABLabel`. Year-less birthdays map to `--MMDD`. The target address book is chosen per source in the import dialog, defaulting to the book chosen at the top.
+- **Authorization.** Existing set methods already check write access per collection; the archive calls check that the blob belongs to the caller and that the caller can write to the chosen target.
 
 ## Edge cases
 
-- Reload during the upload: the upload resumes from the next part (`drive-upload-runner-chunked.test.ts:147` covers this for Drive).
-- Reload during the import: the job resumes with the next `Import/step`; the server cursor is the truth.
-- Two tabs: only the lock holder sends requests; the other shows the same rows live and takes over when the holder closes.
-- The device runs out of room for the file Blob: the job stays in tab memory only and fails with a clear reason after a reload, like Drive's `no_local_copy`.
-- A job nobody steps for the assembly TTL (device offline for days): the server sweeps the job, and its blob expires after that. The next step gets "job not found"; the job fails with "upload again", and a retry uploads again from the local Blob, which the queue keeps until the job finishes, fails for good, or is removed.
-- The target collection is deleted or unshared mid-import: the step fails with 403/404; the job stops and names the reason; created items stay.
-- A file with zero importable items: `Import/set` answers with an error, and no job is created.
-- Cards that are exact duplicates within one file: the second counts as already there.
-- A Notes file whose image upload fails: same rule as today (`notes-markdown-import-run.test.ts:189`): the note is imported with the image's alt text and counted under images not imported; the batch goes on. A file that cannot be read or created is skipped with a reason, as today (`notes-markdown-import-run.test.ts:124`).
-- Sign out with an unfinished job: sign-out deletes the account's offline databases (`wipeOfflineAccountData`, `packages/apps/src/lib/offline/core/offline-wipe.ts:103`), so the local job and its Blob are discarded. The sign-out confirm already asks when `countDiscardedQueuedUploads` (`offline-wipe.ts:148`) is non-zero; it counts unfinished imports the same way. The server job is not resumed later: the untouched-job sweep removes it.
+- Reload during parse or save: the import record and the stored source text resume the run; objects already saved are skipped by UID; a batch whose answer was lost comes back as "already exists" and counts as a duplicate.
+- Reload during sync: the outbox rows are in IndexedDB and the sender continues.
+- Two tabs: only the lock holder sends; the other shows the chip and takes over when the holder closes or when it is the visible one.
+- All tabs hidden: the sync slows to the browser's timer throttling. The product behaviour is an open decision (plan, Open decisions).
+- A file with duplicate UIDs inside it: the second counts as a duplicate, not as failed.
+- A card over 512 KiB or 512 properties: stays on the device as a failed card with its original text; the server's per-object answer is the same.
+- Unreadable card (garbage bytes, broken folding): stays as a visible error card; the rest of the file imports.
+- The device runs out of room: the import stops with a clear reason, keeps what is saved, and the report says how many cards were not saved.
+- Sign out with unsynced import objects: sign-out deletes the account's offline databases (`wipeOfflineAccountData`) and the confirm already asks when queued uploads would be discarded; it counts objects that are still `pendingSync` the same way.
+- The target collection is deleted or unshared mid-sync: the batch is refused per object; objects stay with `syncError` and the chip names the reason.
+- Editing a card that is still `pendingSync`: the edit applies to the local object; the batch carries the current text. Not covered by the spike; chunk A adds a test.
+- Archive with several sources, some empty: empty ones are hidden; zero importable items overall is an error and nothing is converted. No `Sources/` folder: fall back to the root `AddressBook-v22.abcddb`. Unknown schema (not `v22`): refuse with a clear message. Contact without a name: `FN` falls back to organization; fully empty contacts are skipped and counted. A corrupt or non-SQLite entry fails that source; the others continue.
+- No `pdo_sqlite` or `zip`: the archive call answers a clear error and the dialog points to Contacts' own vCard export.
+
+## Removed since previous revision
+
+- renamed Decisions (product lead, 2026-11-26) → Decisions — the 2026-11-26 decisions are now one block inside the single Decisions section; resume on an open tab is kept, the other two are replaced.
+- Decision "Sidebar item lifetime" (2026-11-26) and decision "Notes on the same queue": replaced by decisions 8 and 6 above. There is no Import sidebar item or view.
+- Technical constraints "One upload path", "Bounded steps", "Index once, as byte ranges", "Exactly once per item", "Blob lifetime", "One importer per account" (`wgw-importer` lock), "Already there for ICS": removed with the server queue (paused drafts #2577 and #2576). The per-item limits, idempotent re-import and traffic constraints are kept in new form above. The upload, step budget and blob reference pieces are kept only for archive conversion.
+- Edge cases for reload during upload, job sweep, blob TTL, zero-item `Import/set` and the Notes image failure note: removed with the queue; the Notes image rule is kept under Technical constraints.
