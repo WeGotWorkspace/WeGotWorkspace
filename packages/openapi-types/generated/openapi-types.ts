@@ -12047,6 +12047,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redirect URI of the OIDC relying-party layer
+         * @description Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    code?: string;
+                    state?: string;
+                    iss?: string;
+                    error?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The purpose handler's answer (success or its own failure page) */
+                302: {
+                    headers: {
+                        /** @description Clears the `wgw_oidc_flow` cookie. */
+                        "Set-Cookie"?: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No usable flow, or no purpose handler (`oidc_failed`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many callbacks from this address (`rate_limited`). Carries `Retry-After`. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
