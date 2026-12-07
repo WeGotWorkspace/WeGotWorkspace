@@ -78,7 +78,8 @@ final class FileNodeSyncState
         if (! is_string($block) || strlen($block) !== 16 || ! hash_equals(self::TAG, substr($block, 8))) {
             return null;
         }
-        $seq = unpack('J', substr($block, 0, 8))[1];
+        $unpacked = unpack('J', substr($block, 0, 8));
+        $seq = is_array($unpacked) ? $unpacked[1] : -1;
 
         return $seq >= 0 ? $seq : null;
     }
