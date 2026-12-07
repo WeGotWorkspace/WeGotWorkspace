@@ -7,8 +7,8 @@ import { createPullCoalescer, type PullCoalescer } from "./pull-coalescer";
  * A doorbell source that pulls through the coalescer (#2520): subscribes to `types` only while
  * `enabled`, and turns every ring into one coalesced pull. The listener answers at once (`true`),
  * so the push hub confirms the state and does not offer it again; a failed pull stays dirty in
- * the coalescer and is retried on the next gap. Returns the coalescer so a pull made elsewhere
- * (the first one on mount, a backup poll) can count towards the gap.
+ * the coalescer and is retried on the next gap. Returns the coalescer, so the first pull on mount
+ * and a backup poll go through `pullNow`.
  */
 export function useCoalescedDoorbell({
   types,

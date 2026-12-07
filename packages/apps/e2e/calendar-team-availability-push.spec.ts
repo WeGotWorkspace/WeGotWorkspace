@@ -2,9 +2,9 @@ import { expect, test } from "./helpers/live-test";
 import { openCalendarWeek } from "./helpers/calendar-live";
 import { api, openUser, OWNER, sleep, TEAMMATE } from "./helpers/live-matrix";
 
-/** A far-future week, so install seeds and the prefetch window stay out of it. */
 /** The gap between pulls after a ring (`TEAM_AVAILABILITY_TICK_MS`). */
 const TEAM_AVAILABILITY_TICK_MS = 60_000;
+/** A far-future week, so install seeds and the prefetch window stay out of it. */
 const WEEK = "2033-01-12";
 const TEAM = { slug: "e2e-availability-bell-team", displayName: "E2E availability bell" };
 
@@ -124,8 +124,9 @@ test("a colleague's new appointment shows up in an untouched Calendar tab on pus
       .toBeGreaterThan(beforeSubscriptionRing);
 
     // Nobody touches the tab for longer than the gap: push is healthy, so no timer pulls.
+    const settled = pulls.length;
     await sleep(TEAM_AVAILABILITY_TICK_MS + 10_000);
-    const quiet = pulls.length;
+    expect(pulls.length, "no timer while push is healthy").toBe(settled);
     await expect(busyBlocks).toHaveCount(0);
 
     // The colleague writes; the block appears without any input, on exactly one more pull.
@@ -134,7 +135,7 @@ test("a colleague's new appointment shows up in an untouched Calendar tab on pus
     await expect(busyBlocks.first()).toBeVisible({ timeout: 25_000 });
     const seenAfter = Date.now() - sentAt;
     expect(seenAfter, "well inside the 60 s timer it replaces").toBeLessThan(25_000);
-    expect(pulls.length, "one pull for the ring").toBe(quiet + 1);
+    expect(pulls.length, "one pull for the ring").toBe(settled + 1);
     console.log(`availability bell: block after ${seenAfter} ms, pulls ${pulls.length}`);
   } finally {
     if (eventId) await destroyTeammateEvent(eventId);
