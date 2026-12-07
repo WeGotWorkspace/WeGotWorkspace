@@ -48,15 +48,18 @@ export function formatErrorDiagnosticsText(
   entries: readonly ErrorDiagnosticEntry[],
   header: ErrorDiagnosticsTextHeader,
   tierHealth: TierHealth | null = null,
+  unreadable = false,
 ): string {
   const lines = [
     "WeGotWorkspace diagnostics",
     `Build: ${header.build}`,
     `Browser: ${header.userAgent}`,
     `Copied: ${header.copiedAt.toISOString()}`,
-    entries.length > 0
-      ? `Errors: ${entries.length}, newest first`
-      : "Errors: none recorded on this device",
+    unreadable
+      ? "Errors: Could not read the errors kept on this device."
+      : entries.length > 0
+        ? `Errors: ${entries.length}, newest first`
+        : "Errors: none recorded on this device",
     ...(tierHealth ? formatTierHealthLines(tierHealth) : []),
     "",
   ];

@@ -309,11 +309,11 @@ Tier 1 Doorbell (push stream): healthy, answering
 Tier 2 Backup poll: healthy, standing by (the doorbell works)
 ```
 
-| Tier | Healthy when                                                       | Counters                                                      |
-| ---- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| 0    | this browser's mesh has an open channel to a peer of another user  | `check-now` wakes (counted in the tab that holds the stream)  |
-| 1    | the doorbell answered in the last two rounds (`hub.connected`)     | state changes received, times it turned healthy and unhealthy |
-| 2    | the doorbell works (poll stands by), or it is down and a poll runs | poll rounds                                                   |
+| Tier | Healthy when                                                       | Counters                                                                                                 |
+| ---- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 0    | this browser's mesh has an open channel to a peer of another user  | `check-now` wakes (counted in the tab that holds the stream)                                             |
+| 1    | the doorbell answered in the last two rounds (`hub.connected`)     | state changes received, times it turned healthy and unhealthy (counted in the tab that holds the stream) |
+| 2    | the doorbell works (poll stands by), or it is down and a poll runs | poll rounds                                                                                              |
 
 An unhealthy tier 0 only costs latency (the mesh is optional). An unhealthy tier 1 with a healthy tier 2 means the polls cover for it, at the slower cadence of section "Measured". An unhealthy tier 2 means the doorbell is down and nothing polls: changes show up only after a reload. The code is `src/lib/live/tier-health.ts` (the object and the text) and `src/lib/jmap-client/push/tier-counters.ts` (the counters, fed by the push hub, the mesh transport and the backup poll).
 

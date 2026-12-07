@@ -64,6 +64,29 @@ describe("SettingsDiagnosticsPane", () => {
     expect(copied).toContain("Tier 1 Doorbell (push stream): UNHEALTHY, down");
   });
 
+  it("says the log could not be read, and still copies the live-update block", async () => {
+    const copyText = vi.fn(async (_text: string) => true);
+    render(
+      <SettingsDiagnosticsPane
+        load={async () => {
+          throw new Error("idb down");
+        }}
+        copyText={copyText}
+        now={() => new Date("2026-11-16T10:45:00.000Z")}
+        readTierHealth={(at) => ({ at, tabVisible: true, leading: true, tiers: [] })}
+      />,
+    );
+
+    expect(await screen.findByText("Could not read the errors kept on this device.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+
+    await waitFor(() => expect(copyText).toHaveBeenCalledOnce());
+    const copied = copyText.mock.calls[0]?.[0] ?? "";
+    expect(copied).toContain("Could not read the errors kept on this device.");
+    expect(copied).not.toContain("none recorded");
+    expect(copied).toContain("Live updates: tab visible, holds the push stream");
+  });
+
   it("copies the recorded errors as plain text and shows what was copied", async () => {
     const copyText = vi.fn(async (_text: string) => true);
     render(
