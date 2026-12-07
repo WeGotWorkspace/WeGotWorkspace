@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Federation\Host;
 
+use App\Services\Federation\Provider\OriginNormalizer;
 use App\Support\Net\HostNormalizer;
 
 /**
@@ -27,17 +28,8 @@ final class WorkspaceAddress
             $raw = 'https://'.$raw;
         }
 
-        $parts = parse_url($raw);
-        if (! is_array($parts)) {
-            return null;
-        }
-        foreach (['user', 'pass', 'query', 'fragment'] as $forbidden) {
-            if (isset($parts[$forbidden])) {
-                return null;
-            }
-        }
-        $path = (string) ($parts['path'] ?? '');
-        if ($path !== '' && $path !== '/') {
+        $parts = OriginNormalizer::originParts($raw);
+        if ($parts === null) {
             return null;
         }
         if (str_ends_with($raw, '?') || str_ends_with($raw, '#')) {
