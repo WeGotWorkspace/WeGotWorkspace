@@ -20,6 +20,7 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
+  Printer,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -82,6 +83,8 @@ import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
+import { useSheetsPrint } from "@/sheets-core/src/use-sheets-print";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
 import { useSheetsMerge } from "@/sheets-core/src/use-sheets-merge";
@@ -414,6 +417,14 @@ export function SheetsWorkspace({
     toast,
   });
 
+  const { printOpen, setPrintOpen, print } = useSheetsPrint({
+    doc,
+    book,
+    values,
+    activeId,
+    title: fileTitle ?? title,
+  });
+
   // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
@@ -431,6 +442,13 @@ export function SheetsWorkspace({
       icon: <FileDown aria-hidden />,
       disabled: page !== "sheet",
       onClick: () => setCsvOpen(true),
+    },
+    {
+      id: "print",
+      label: labels.print,
+      icon: <Printer aria-hidden />,
+      disabled: page !== "sheet",
+      onClick: () => setPrintOpen(true),
     },
     { type: "separator", id: "download-sep" },
     {
@@ -740,6 +758,13 @@ export function SheetsWorkspace({
         }
         onDownload={downloadCsv}
         surfaceClassName="sheets-dialog-surface"
+      />
+      <SheetsPrintDialog
+        open={printOpen}
+        onOpenChange={setPrintOpen}
+        rowCount={rowCount}
+        onPrint={print}
+        labels={labels}
       />
       <RenameFileDialog
         open={renameDraft !== null}
