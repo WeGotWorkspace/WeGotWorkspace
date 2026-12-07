@@ -7,7 +7,7 @@ import { TrafficMeter } from "./helpers/traffic-meter";
 
 /**
  * Manual measurement for #2545, skipped unless `WGW_MEET_MEASURE=1`: the join
- * budget behind the default room cap of 12 (docs/realtime-capacity.md).
+ * budget behind a room cap of 12, the default with Pass video on (docs/realtime-capacity.md).
  *
  * N fresh Team members open one Team channel in Meet, wait until each holds a
  * presence link to every other, then join the call audio only, 3 s apart. For
@@ -82,8 +82,11 @@ for (const people of SIZES) {
     test.setTimeout(20 * 60_000);
     const users = await budgetUsers(Math.max(...SIZES));
     const members = users.slice(0, people);
-    // Default cap: this measures what a new install allows.
-    await api(OWNER, "PUT", "/admin/settings", { values: { meet_max_peers: "" } });
+    // No admin choice: the cap is 8, or 12 with Pass video on (#2627), so more
+    // than 8 people need the switch on.
+    await api(OWNER, "PUT", "/admin/settings", {
+      values: { meet_max_peers: "", meet_relay_tree: people > 8 },
+    });
     const channelId = await teamChannel(`Join budget ${people} ${Date.now().toString(36)}`);
     const opened: Person[] = [];
 

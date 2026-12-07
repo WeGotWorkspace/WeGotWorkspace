@@ -79,7 +79,7 @@ const WORKSPACE_PWA_META: Record<WorkspacePwaAppKey, WorkspacePwaMeta> = {
   },
   meet: {
     title: "Meet",
-    description: "Video conferencing for up to 12 people.",
+    description: "Video conferencing for small groups.",
     appTitle: "Meet",
     manifest: "/manifests/meet.webmanifest",
   },
