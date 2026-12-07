@@ -52,11 +52,6 @@ export type FramesCostMemory = {
   set(step: FramesSendStep, p90Ms: number): void;
 };
 
-export const FRAMES_NO_COST_MEMORY: FramesCostMemory = {
-  get: () => null,
-  set: () => {},
-};
-
 /**
  * Engine from the user agent. Encode quality differs per engine and cannot be
  * feature-detected, so this is the one place the frames path reads it.
@@ -132,7 +127,12 @@ export type FramesEncodeSample = FramesSendStep & {
 export type FramesCodecChoiceOptions = {
   engine: FramesEngine;
   encodable: readonly FramesCodecId[];
-  memory?: FramesCostMemory;
+  /**
+   * Required: the gate steps up only to steps whose remembered cost fits, so
+   * without memory it would retry a step that just failed every 60 s.
+   * `framesCostMemory()` in `frames-codec-probe.ts` keeps it in `localStorage`.
+   */
+  memory: FramesCostMemory;
   /** Monotonic ms. */
   now?: () => number;
   tuning?: CodecTuning;
@@ -168,7 +168,7 @@ export class FramesCodecChoice {
   constructor(options: FramesCodecChoiceOptions) {
     this.engine = options.engine;
     this.encodable = options.encodable;
-    this.memory = options.memory ?? FRAMES_NO_COST_MEMORY;
+    this.memory = options.memory;
     this.now = options.now ?? (() => performance.now());
     this.tuning = options.tuning ?? FRAMES_CODEC_TUNING;
     this.ladder = framesStepLadder(this.tuning);
