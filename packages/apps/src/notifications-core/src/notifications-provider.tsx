@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { listNotifications } from "@/lib/api/wgw/notifications";
-import { randomSpreadMs } from "@/lib/traffic/jitter";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { wgwHasAuthenticatedSession, wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
@@ -273,37 +273,14 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     );
   }, [refresh]);
 
-  useEffect(() => {
-    // The backup poll: armed only while push is down. While push is connected
-    // the `Notification` state is the doorbell for the inbox, so no timer runs
-    // (#2582). A read ack that failed keeps retrying on its own timer until the
-    // server confirms it, so it needs no beat either.
-    if (pushConnected) return;
-    const tick = () => {
-      // Offline the poll cannot arrive; the reachability probe brings the tab
-      // back, so a lost connection is not five polls every 15 s (#2284).
-      if (!getConnectivitySnapshot()) return;
-      void refresh();
-    };
-    // Tabs share the moment push goes down: spread the first poll over one interval (#2284).
-    let timer: number | undefined;
-    const begin = () => {
-      timer = window.setInterval(tick, NOTIFICATIONS_INBOX_POLL_MS);
-    };
-    const wait = randomSpreadMs(NOTIFICATIONS_INBOX_POLL_MS);
-    const start =
-      wait > 0
-        ? window.setTimeout(() => {
-            tick();
-            begin();
-          }, wait)
-        : undefined;
-    if (start === undefined) begin();
-    return () => {
-      if (start !== undefined) window.clearTimeout(start);
-      if (timer !== undefined) window.clearInterval(timer);
-    };
-  }, [refresh, pushConnected]);
+  // The inbox poll is only the backup while push is down: one rule for every
+  // tab (hidden tabs spread their start, #2284/#2580). Offline the poll cannot
+  // arrive; the reachability probe brings the tab back.
+  const inboxPollTick = useCallback(() => {
+    if (!getConnectivitySnapshot()) return;
+    void refresh();
+  }, [refresh]);
+  usePushBackupPoll(useIntervalPollTarget(inboxPollTick), NOTIFICATIONS_INBOX_POLL_MS);
 
   useEffect(() => {
     void refresh();
