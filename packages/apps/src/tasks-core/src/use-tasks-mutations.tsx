@@ -37,7 +37,6 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
   } = shell;
   const { queueMutation } = list;
   const { beginTaskExit, cancelTaskExit } = exitAnimation;
-
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "tasks-dialog-surface",
   });

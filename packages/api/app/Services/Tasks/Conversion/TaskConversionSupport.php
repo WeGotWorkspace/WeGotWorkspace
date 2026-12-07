@@ -94,7 +94,7 @@ final class TaskConversionSupport
     /** The stored place of a VTODO: a non-negative whole number, else 0 (none). */
     public static function sortOrderFromVtodo(VTodo $todo): int
     {
-        $property = $todo->{self::SORT_ORDER_PROPERTY};
+        $property = $todo->select(self::SORT_ORDER_PROPERTY)[0] ?? null;
         if ($property === null) {
             return 0;
         }
@@ -103,6 +103,7 @@ final class TaskConversionSupport
         return preg_match('/^\d{1,15}$/', $value) === 1 ? (int) $value : 0;
     }
 
+    /** @param array<string, mixed> $task */
     public static function writeSortOrderToVtodo(VTodo $todo, array $task): void
     {
         $order = $task['sortOrder'] ?? null;
@@ -479,7 +480,7 @@ final class TaskConversionSupport
             // Mapped properties have their own fields (and guards); icsProps only carries the rest.
             if (in_array($name, self::KNOWN_VTODO_PROPERTIES, true)) {
                 // Only an unparsed sort order rides in icsProps, and only when none was written.
-                if ($name !== self::SORT_ORDER_PROPERTY || $todo->{self::SORT_ORDER_PROPERTY} !== null) {
+                if ($name !== self::SORT_ORDER_PROPERTY || $todo->select(self::SORT_ORDER_PROPERTY) !== []) {
                     continue;
                 }
             }
