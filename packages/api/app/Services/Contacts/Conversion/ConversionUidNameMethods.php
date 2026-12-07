@@ -32,6 +32,30 @@ final class ConversionUidNameMethods
     }
 
     /**
+     * The one UID for a vCard that arrived without one (#2388). Seed: the card
+     * text with the BOM dropped, line endings as LF, folded lines joined, blank
+     * lines and PRODID/REV lines (every export rewrites them) left out, each
+     * line right-trimmed, lines joined with LF and no trailing LF. UID:
+     * `urn:uuid:` + the first 32 hex digits of the seed's sha256 as 8-4-4-4-12.
+     * The browser reader uses the same rule.
+     */
+    public static function seedVCardUid(string $vcardText): string
+    {
+        $text = preg_replace("/^\xEF\xBB\xBF/", '', str_replace(["\r\n", "\r"], "\n", $vcardText)) ?? $vcardText;
+        $text = preg_replace('/\n[ \t]/', '', $text) ?? $text;
+        $lines = [];
+        foreach (explode("\n", $text) as $line) {
+            $line = rtrim($line);
+            if ($line === '' || preg_match('/^(PRODID|REV)[:;]/i', $line) === 1) {
+                continue;
+            }
+            $lines[] = $line;
+        }
+
+        return ICalendarUid::fromSeed(implode("\n", $lines));
+    }
+
+    /**
      * Canonical group member uid for JSContact and vCard writes.
      *
      * macOS AddressBookCore CardDAV PUT may emit corrupt values such as
