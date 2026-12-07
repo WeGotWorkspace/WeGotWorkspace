@@ -11,6 +11,7 @@ use App\Services\Contacts\AddressBookCollectionUris;
 use App\Services\Contacts\AddressBookRepository;
 use App\Services\Contacts\CardUid;
 use App\Services\Contacts\ContactCardRepository;
+use App\Services\VObject\VObjectPayloadGuard;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -601,7 +602,7 @@ final class ContactCardRepositoryTest extends WgwDatabaseTestCase
 
     private function oversizedVcard(): string
     {
-        $note = str_repeat('x', (int) config('wgw.vobject.max_bytes', 1_048_576) + 1);
+        $note = str_repeat('x', VObjectPayloadGuard::MAX_VCARD_BYTES + 1);
 
         return "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:urn:uuid:huge\r\nFN:Huge\r\nNOTE:{$note}\r\nEND:VCARD\r\n";
     }

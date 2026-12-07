@@ -17,7 +17,12 @@ use Sabre\VObject\Reader;
 final class VObjectPayloadGuard
 {
     /** 512 KiB — aligned with docs collaboration markdown cap order-of-magnitude. */
-    public const MAX_VCARD_BYTES = 524_288;
+    /**
+     * Byte cap for an ordinary card: 2 MiB, so a contact photo of a few MB
+     * (about 4.3 MB as base64 in the worst real case is downscaled by the
+     * importer, not rejected) fits. Group cards use {@see MAX_GROUP_VCARD_BYTES}.
+     */
+    public const MAX_VCARD_BYTES = 2_097_152;
 
     public const MAX_ICS_BYTES = 524_288;
 

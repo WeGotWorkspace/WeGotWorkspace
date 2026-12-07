@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Jmap;
 
+use App\Services\Contacts\ContactCardSetService;
 use App\Services\VObject\VObjectPayloadGuard;
 use Tests\Support\ContactsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -23,29 +24,23 @@ final class JmapContactsPayloadBoundsTest extends WgwDatabaseTestCase
 
     public function test_oversized_contact_create_is_too_large(): void
     {
+        // JMAP's maxSizeRequest (2,000,000) is below the 2 MiB card cap, so a
+        // single note cannot reach the card cap through the envelope; the set
+        // service is the layer that answers tooLarge.
         $note = str_repeat('x', VObjectPayloadGuard::MAX_VCARD_BYTES);
 
-        $response = $this->jmapContacts([
-            ['ContactCard/set', [
-                'accountId' => 'bob',
-                'create' => ['k0' => [
-                    'addressBookIds' => ['default' => true],
-                    'name' => ['full' => 'Oversized Contact'],
-                    'notes' => [
-                        '550e8400-e29b-41d4-a716-446655440099' => ['note' => $note],
-                    ],
-                ]],
-            ], 'c0'],
-            ['ContactCard/get', ['accountId' => 'bob', 'ids' => null], 'c1'],
-        ])->assertOk();
+        $result = app(ContactCardSetService::class)->set('bob', ['create' => ['k0' => [
+            'addressBookIds' => ['default' => true],
+            'name' => ['full' => 'Oversized Contact'],
+            'notes' => ['550e8400-e29b-41d4-a716-446655440099' => ['note' => $note]],
+        ]]]);
 
-        $this->assertNull($response->json('methodResponses.0.1.created.k0'));
-        $this->assertSame('tooLarge', $response->json('methodResponses.0.1.notCreated.k0.type'));
-        $this->assertStringContainsString(
-            (string) VObjectPayloadGuard::MAX_VCARD_BYTES,
-            (string) $response->json('methodResponses.0.1.notCreated.k0.description'),
-        );
-        $this->assertSame([], $response->json('methodResponses.1.1.list'));
+        $this->assertArrayNotHasKey('k0', $result['created']);
+        $this->assertSame('payload_too_large', $result['notCreated']['k0']['type']);
+        $this->assertStringContainsString((string) VObjectPayloadGuard::MAX_VCARD_BYTES, $result['notCreated']['k0']['description']);
+        $this->assertSame([], $this->jmapContacts([
+            ['ContactCard/get', ['accountId' => 'bob', 'ids' => null], 'c1'],
+        ])->assertOk()->json('methodResponses.0.1.list'));
     }
 
     public function test_oversized_stored_contact_read_is_not_found(): void

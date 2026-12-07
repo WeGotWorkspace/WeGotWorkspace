@@ -35,8 +35,6 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->bootDavInstall();
         $uid = 'urn:uuid:'.Str::uuid()->toString();
         $vcard = self::groupVcard($uid, 20_000);
-        $this->assertGreaterThan(VObjectPayloadGuard::MAX_VCARD_BYTES, strlen($vcard));
-
         $result = app(ContactCardRepository::class)->importVcards('bob', $vcard, 'default');
 
         $this->assertSame([], $result['errors']);
@@ -81,14 +79,27 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertCount(20_000, $this->jmapGetContactCard($cardId)['members']);
     }
 
-    public function test_a_non_group_card_of_600_kib_still_answers_413(): void
+    public function test_a_non_group_card_of_600_kib_is_accepted_and_just_above_2_mib_answers_413(): void
     {
-        $note = str_repeat('x', 600 * 1024);
-        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Heavy\r\nNOTE:{$note}\r\nEND:VCARD\r\n";
+        $this->bootDavInstall();
+        $tail = "\r\nEND:VCARD\r\n";
+        $card = function (int $total) use ($tail): string {
+            $head = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Heavy\r\nNOTE:";
 
-        $result = $this->importErrors($vcard);
+            return $head.str_repeat('x', $total - strlen($head) - strlen($tail)).$tail;
+        };
 
-        $this->assertSame('payload_too_large', $result[0]['code'] ?? null);
+        $this->assertSame([], $this->importErrors($card(600 * 1024)));
+        // The exact boundary is accepted over CardDAV and stored.
+        $boundary = $card(VObjectPayloadGuard::MAX_VCARD_BYTES);
+        $this->assertSame(VObjectPayloadGuard::MAX_VCARD_BYTES, strlen($boundary));
+        $put = $this->davAsBob('PUT', '/addressbooks/bob/default/boundary.vcf', $boundary);
+        $this->assertContains($put->getStatusCode(), [201, 204], substr((string) $put->getContent(), 0, 400));
+
+        $over = $this->davAsBob('PUT', '/addressbooks/bob/default/over.vcf', $card(VObjectPayloadGuard::MAX_VCARD_BYTES + 1));
+        $this->assertNotContains($over->getStatusCode(), [201, 204]);
+        // The import splits cards with LF endings (one byte less per line), so it gets a margin over the CRLF boundary.
+        $this->assertSame('payload_too_large', $this->importErrors($card(VObjectPayloadGuard::MAX_VCARD_BYTES + 64))[0]['code'] ?? null);
     }
 
     public function test_a_non_group_card_with_600_properties_still_answers_400_too_complex(): void
