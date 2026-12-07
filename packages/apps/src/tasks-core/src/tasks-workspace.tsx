@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -51,7 +52,11 @@ import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-de
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
 import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
-import { isProjectOwnedTaskList } from "@/tasks-core/src/tasks-task-utils";
+import {
+  DEFAULT_BOARD_STATUS_FILTER,
+  DEFAULT_TASK_STATUS_FILTER,
+  isProjectOwnedTaskList,
+} from "@/tasks-core/src/tasks-task-utils";
 import {
   canWriteTaskList,
   taskListDotColor,
@@ -195,6 +200,7 @@ export function TasksWorkspace({
     hiddenTaskListIds,
     toggleTaskListVisibility,
     statusFilter,
+    setStatusFilter,
     priorityFilter,
     statusFilterApplies,
     assigneePeople,
@@ -232,10 +238,25 @@ export function TasksWorkspace({
   const [viewMode, setViewModeState] = useState<TasksViewMode>(
     () => tasksViewPrefs.read()?.viewMode ?? "list",
   );
-  const setViewMode = useCallback((mode: TasksViewMode) => {
-    setViewModeState(mode);
-    tasksViewPrefs.patch({ viewMode: mode });
+  // Opening straight into the board starts with the board's default filter.
+  useEffect(() => {
+    if (viewMode === "board") setStatusFilter(DEFAULT_BOARD_STATUS_FILTER);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first render only
   }, []);
+  const setViewMode = useCallback(
+    (mode: TasksViewMode) => {
+      // Each view has its own default (list: open work, board: all but cancelled). An
+      // untouched filter follows the switch; one the user changed stays as it is.
+      const defaultOf = (m: TasksViewMode) =>
+        m === "board" ? DEFAULT_BOARD_STATUS_FILTER : DEFAULT_TASK_STATUS_FILTER;
+      const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+        a.size === b.size && [...a].every((x) => b.has(x));
+      if (same(statusFilter, defaultOf(viewMode))) setStatusFilter(defaultOf(mode));
+      setViewModeState(mode);
+      tasksViewPrefs.patch({ viewMode: mode });
+    },
+    [statusFilter, viewMode, setStatusFilter],
+  );
 
   const quickAddTarget = useQuickAddTarget({
     view,
@@ -465,6 +486,7 @@ export function TasksWorkspace({
                   }
                   notice={notice}
                   tasks={boardTasks}
+                  statuses={statusFilterApplies ? statusFilter : null}
                   taskLists={taskLists}
                   writableTaskLists={writableTaskLists}
                   isTouch={isTouch}

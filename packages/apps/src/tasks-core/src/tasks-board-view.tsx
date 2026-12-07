@@ -26,6 +26,8 @@ export type TasksBoardViewProps = {
   header: ReactNode;
   notice?: ReactNode;
   tasks: Task[];
+  /** The statuses that get a column; null for all four. */
+  statuses: ReadonlySet<TaskWorkflowStatus> | null;
   taskLists: TaskList[];
   writableTaskLists: TaskList[];
   isTouch: boolean;
@@ -62,6 +64,7 @@ export function TasksBoardView({
   header,
   notice,
   tasks: unordered,
+  statuses,
   taskLists,
   writableTaskLists,
   isTouch,
@@ -130,6 +133,7 @@ export function TasksBoardView({
         {notice}
         <TasksBoard
           tasks={tasks}
+          statuses={statuses}
           taskLists={taskLists}
           L={L}
           selectedTaskId={detailId ?? openId}

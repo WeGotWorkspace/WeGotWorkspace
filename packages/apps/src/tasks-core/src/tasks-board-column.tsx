@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import type { Task } from "@/lib/models/tasks-types";
 import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
@@ -7,6 +7,7 @@ import { workflowStatusLabel } from "@/tasks-core/src/tasks-workflow-status";
 import { TasksQuickAdd } from "@/tasks-core/src/tasks-list-panel";
 import { dropPlacementAt } from "@/tasks-core/src/tasks-board-drop";
 import { BOARD_CARD_DRAG_TYPE } from "@/tasks-core/src/tasks-board-card";
+import { BOARD_TOUCH_EVENT, type BoardTouchDetail } from "@/tasks-core/src/use-board-touch-drag";
 import "@/tasks-core/src/tasks-board.css";
 
 /** What a column carries as a drop target. */
@@ -51,11 +52,9 @@ export const TasksBoardColumn = memo(function TasksBoardColumn({
   // Where the drop line sits while a card is dragged over the column (px in the card list).
   const [lineTop, setLineTop] = useState<number | null>(null);
 
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || !canDrop) return;
-    /** The slot under the pointer among the cards the dragged one is not. */
-    const slotAt = (clientY: number, draggedId: string) => {
+  /** The slot under the pointer among the cards the dragged one is not. */
+  const slotAt = useCallback(
+    (clientY: number, draggedId: string) => {
       const list = cardsRef.current;
       if (!list) return null;
       const listTop = list.getBoundingClientRect().top - list.scrollTop;
@@ -73,8 +72,34 @@ export const TasksBoardColumn = memo(function TasksBoardColumn({
         boxes,
         sortable ? clientY - listTop : Number.POSITIVE_INFINITY,
       );
-      return { ...result, lineY: result.lineY ?? 0 };
+      // An empty column draws it where the first card would start; never so near the top
+      // that the list's own clip cuts the line in half.
+      return { ...result, lineY: Math.max(result.lineY ?? 6, 3) };
+    },
+    [sortable],
+  );
+
+  // A finger drag (`use-board-touch-drag`): the board tells the column where the finger is.
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const onTouch = (event: Event) => {
+      const detail = (event as CustomEvent<BoardTouchDetail>).detail;
+      if (detail.phase === "leave") {
+        setLineTop(null);
+        return;
+      }
+      const slot = slotAt(detail.y, detail.taskId);
+      if (detail.phase === "over") setLineTop(slot?.lineY ?? null);
+      else detail.result = { status, placement: slot?.placement ?? null };
     };
+    element.addEventListener(BOARD_TOUCH_EVENT, onTouch);
+    return () => element.removeEventListener(BOARD_TOUCH_EVENT, onTouch);
+  }, [slotAt, status]);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !canDrop) return;
     return dropTargetForElements({
       element,
       canDrop: ({ source }) => source.data.type === BOARD_CARD_DRAG_TYPE,
@@ -94,7 +119,7 @@ export const TasksBoardColumn = memo(function TasksBoardColumn({
       onDragLeave: () => setLineTop(null),
       onDrop: () => setLineTop(null),
     });
-  }, [canDrop, sortable, status]);
+  }, [canDrop, slotAt, status]);
 
   const name = workflowStatusLabel(status, L);
   return (

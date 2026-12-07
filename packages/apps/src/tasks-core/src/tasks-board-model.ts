@@ -1,11 +1,12 @@
 import type { Task } from "@/lib/models/tasks-types";
 import type { TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
 
-/** The columns every board has, left to right. */
+/** Every status a board can show, left to right. */
 export const BOARD_STATUSES: readonly TaskWorkflowStatus[] = [
   "needs-action",
   "in-process",
   "completed",
+  "cancelled",
 ];
 
 export type TasksBoardColumnData = { status: TaskWorkflowStatus; tasks: Task[] };
@@ -14,15 +15,12 @@ function taskStatus(task: Task): TaskWorkflowStatus {
   return (task.workflowStatus ?? "needs-action") as TaskWorkflowStatus;
 }
 
-/**
- * One column per status, in the order the tasks arrive. A Cancelled column joins
- * only while a task has that status, so most boards keep three columns.
- */
-export function boardColumns(tasks: readonly Task[]): TasksBoardColumnData[] {
-  const statuses: TaskWorkflowStatus[] = tasks.some((task) => taskStatus(task) === "cancelled")
-    ? [...BOARD_STATUSES, "cancelled"]
-    : [...BOARD_STATUSES];
-  return statuses.map((status) => ({
+/** One column per shown status (all four by default), in the order the tasks arrive. */
+export function boardColumns(
+  tasks: readonly Task[],
+  shown: ReadonlySet<TaskWorkflowStatus> | null = null,
+): TasksBoardColumnData[] {
+  return BOARD_STATUSES.filter((status) => shown == null || shown.has(status)).map((status) => ({
     status,
     tasks: tasks.filter((task) => taskStatus(task) === status),
   }));

@@ -459,6 +459,13 @@ export const DEFAULT_TASK_STATUS_FILTER: ReadonlySet<TaskWorkflowStatus> = new S
   "in-process",
 ]);
 
+/** The board shows the whole flow by default; only cancelled stays out until asked for. */
+export const DEFAULT_BOARD_STATUS_FILTER: ReadonlySet<TaskWorkflowStatus> = new Set([
+  "needs-action",
+  "in-process",
+  "completed",
+]);
+
 /** Every priority shows by default. */
 export const DEFAULT_TASK_PRIORITY_FILTER: ReadonlySet<PriorityFilterSlug> = new Set(
   PRIORITY_FILTER_SLUGS,
