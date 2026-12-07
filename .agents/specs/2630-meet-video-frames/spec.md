@@ -1,4 +1,4 @@
-Source: #2630 (body-hash: 9401efcd)
+Source: #2630 (body-hash: dd0546da)
 Goal: WeGotWorkspace/Product#77
 
 # Meet video passed on as encoded frames over the data channel
@@ -229,9 +229,11 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
 - **The pick.** The sender picks the first codec in the order that:
   - every receiver of its frames lists (direct viewers and relays, and each relay's children);
   - its encoder supports with `L1T3`;
+  - passes the encode self-check;
   - passes the encode-cost gate.
 
   Relays copy bytes, so the whole subtree must decode the same codec.
+- **Encode self-check.** A supported encoder is not always a correct one: Safari 26.6's AV1 encoder gives about 27–30 dB at every bitrate, in Safari's and Chrome's decoder alike (it tags full-range input as limited-range BT.709), while its AV1 decoder is fine. So once per device, browser version and codec, the sender encodes a short synthetic clip at 960×540, decodes it with its own `VideoDecoder`, and measures PSNR. A codec below 35 dB is left out of what this device sends, but stays in its `dec` list. The result is remembered like the encode cost. No browser-name rule: a fixed encoder passes by itself.
 - **Encode-cost gate.** AV1 and VP9 encoding is software even on an M5, so `powerEfficient` encode answers are not trusted; Firefox even claims a power-efficient AV1 encode that is software. The sender measures its own encode time.
   - When the p90 per frame stays above 40% of the frame interval for 3 s, it steps down: AV1 → VP9 → VP8, then the main rung to 640×360.
   - When even that is too slow, the sender leaves the frames path and uses the RTP relay tree.
@@ -239,9 +241,11 @@ The relay tree of #2562 stays the planner and the trust model. In frames mode:
 - **Joiners.** A viewer joining with a shorter `dec` list moves the sender down at once. The sender moves back up only after that viewer has been gone for 30 s.
 - **Switching.** A codec change happens at a keyframe with the config-change flag, announced on `vctl` first.
 
-Measured cost per encoder in the spike (Chromium, 960×540, 30 fps): camera only 28, VP8 98, VP9 116, AV1 144 ms/s. Quality at the same picture: AV1 matched VP8 with about 10–15% fewer bits. Chrome's real-time VP9 did worse than VP8 on synthetic frames (open question).
+Measured cost per encoder in the spike (Chromium, 960×540, 30 fps): camera only 28, VP8 98, VP9 116, AV1 144 ms/s.
 
-What browsers announce (`mediaCapabilities`, `webrtc`): Chrome lists AV1, VP9 and H.264 decode as power-efficient, not VP8. Safari on a Mac lists VP9, not AV1. A room with a Safari Mac therefore lands on VP9.
+Quality on real camera content (Chrome, M5 Pro, 2026-12-07), bitrate for about 45 dB PSNR: VP8 ~920, H.264 ~770, VP9 ~515, AV1 ~460 kbps. AV1 leads at low rates (42.6 dB at 231 kbps); its real-time rate control tops out near 880 kbps (47.0 dB), where VP9 keeps going. An earlier synthetic test, where VP9 did worse than VP8, does not hold on camera content. In Safari 26.6, VP9 beats VP8 at low rates (40.4 against 38.0 dB at about 230 kbps), and AV1 encode is broken (see the self-check).
+
+What browsers announce (`mediaCapabilities`, `webrtc`): Chrome lists AV1, VP9 and H.264 decode as power-efficient, not VP8. Safari on a Mac lists VP9, not AV1. A room with a Safari Mac viewer therefore lands on VP9, and a Safari speaker sends VP9 or VP8 because of the self-check.
 
 ## Small rung
 
