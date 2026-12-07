@@ -53,7 +53,11 @@ final class JmapSetErrors
             'description' => $e->getMessage(),
         ];
         if ($type === 'invalidProperties') {
-            $shape['properties'] = $e->errorCode() === 'alreadyExists' ? ['id'] : $e->invalidProperties();
+            // A duplicate UID names `uid` (the exception carries it); other
+            // duplicates (collection ids) keep naming `id`.
+            $shape['properties'] = $e->errorCode() === 'alreadyExists' && $e->invalidProperties() === []
+                ? ['id']
+                : $e->invalidProperties();
         }
 
         return $shape;
@@ -103,7 +107,8 @@ final class JmapSetErrors
 
         $normalized = ['type' => $type, 'description' => $description];
         if ($type === 'invalidProperties') {
-            $normalized['properties'] = [];
+            $properties = $shape['properties'] ?? [];
+            $normalized['properties'] = is_array($properties) ? array_values(array_filter($properties, is_string(...))) : [];
         }
 
         return $normalized;

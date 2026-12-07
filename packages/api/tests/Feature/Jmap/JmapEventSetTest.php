@@ -58,6 +58,28 @@ final class JmapEventSetTest extends WgwDatabaseTestCase
         return array_column($list, 'id');
     }
 
+    public function test_set_create_with_an_existing_uid_answers_invalid_properties_naming_uid(): void
+    {
+        $uid = 'dup-uid-0001@example.test';
+        $first = $this->jmap([
+            ['CalendarEvent/set', [
+                'accountId' => 'bob',
+                'create' => ['a' => ['uid' => $uid] + $this->sampleCalendarEventPayload()],
+            ], 'c0'],
+        ])->assertOk()->json('methodResponses.0.1');
+        $this->assertArrayHasKey('a', $first['created'] ?? []);
+
+        $second = $this->jmap([
+            ['CalendarEvent/set', [
+                'accountId' => 'bob',
+                'create' => ['b' => ['uid' => $uid] + $this->sampleCalendarEventPayload()],
+            ], 'c1'],
+        ])->assertOk()->json('methodResponses.0.1');
+
+        $this->assertSame('invalidProperties', $second['notCreated']['b']['type']);
+        $this->assertSame(['uid'], $second['notCreated']['b']['properties']);
+    }
+
     public function test_set_without_if_in_state_creates_with_rfc_shapes_and_account_wide_states(): void
     {
         $args = $this->jmap([
