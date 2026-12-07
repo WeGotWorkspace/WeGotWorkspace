@@ -104,6 +104,9 @@ function shallowCopy(source: Element, into: Document): HTMLElement {
   return copy;
 }
 
+/** `buildPrintFrame` could not create a frame document; `null` means it was superseded. */
+const NO_FRAME_DOCUMENT = "no-frame-document";
+
 /**
  * Print the editor sheet in its own hidden frame, so the page itself never changes:
  * no switch to light mode, no print-only layout on the live document. The frame holds
@@ -114,7 +117,7 @@ async function buildPrintFrame(
   surface: HTMLElement,
   editorRoot: Element | null,
   options: PrintOptions | undefined,
-): Promise<HTMLIFrameElement | null> {
+): Promise<HTMLIFrameElement | typeof NO_FRAME_DOCUMENT | null> {
   removePrintFrame(activePrintFrame);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
@@ -131,7 +134,7 @@ async function buildPrintFrame(
   const win = frame.contentWindow;
   if (!doc || !win) {
     removePrintFrame(frame);
-    return null;
+    return NO_FRAME_DOCUMENT;
   }
 
   doc.open();
@@ -202,16 +205,21 @@ export type PrintOptions = {
 };
 
 type PreparedPrint = {
-  signature: string;
+  doc: Editor["state"]["doc"];
+  title: string;
+  pageMargin: string;
   frame: HTMLIFrameElement | null;
-  ready: boolean;
-  pending: Promise<HTMLIFrameElement | null>;
 };
 
 let prepared: PreparedPrint | null = null;
 
-function printSignature(surface: HTMLElement, options?: PrintOptions): string {
-  return `${options?.title ?? ""}\u0000${options?.pageMargin ?? ""}\u0000${surface.innerHTML}`;
+/** ProseMirror docs are immutable, so identity is an exact, cheap "unchanged" check. */
+function isCurrentPrint(entry: PreparedPrint, editor: Editor, options?: PrintOptions): boolean {
+  return (
+    entry.doc === editor.state.doc &&
+    entry.title === (options?.title ?? "") &&
+    entry.pageMargin === (options?.pageMargin ?? "")
+  );
 }
 
 function discardPrepared() {
@@ -231,21 +239,24 @@ export function prepareTextEditorPrint(editor: Editor | null, options?: PrintOpt
   if (!surface) return;
   discardPrepared();
   const entry: PreparedPrint = {
-    signature: printSignature(surface, options),
+    doc: editor.state.doc,
+    title: options?.title ?? "",
+    pageMargin: options?.pageMargin ?? "",
     frame: null,
-    ready: false,
-    pending: Promise.resolve(null),
   };
   prepared = entry;
-  entry.pending = waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, () => !surface.isConnected)
+  const cancelled = () => prepared !== entry || !surface.isConnected;
+  void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
     .then(() =>
-      surface.isConnected
-        ? buildPrintFrame(surface, surface.closest(".text-editor"), options)
-        : null,
+      !cancelled() ? buildPrintFrame(surface, surface.closest(".text-editor"), options) : null,
     )
-    .then((frame) => {
+    .then((built) => {
+      const frame = built instanceof HTMLIFrameElement ? built : null;
+      if (frame && prepared !== entry) {
+        removePrintFrame(frame);
+        return null;
+      }
       entry.frame = frame;
-      entry.ready = frame !== null;
       return frame;
     })
     .catch(() => null);
@@ -277,11 +288,7 @@ export function printTextEditorSheet(editor: Editor | null, options?: PrintOptio
     return;
   }
   const entry = prepared;
-  if (
-    entry?.ready &&
-    entry.frame?.isConnected &&
-    entry.signature === printSignature(surface, options)
-  ) {
+  if (entry?.frame?.isConnected && isCurrentPrint(entry, editor, options)) {
     prepared = null;
     printFrame(entry.frame);
     return;
@@ -292,8 +299,8 @@ export function printTextEditorSheet(editor: Editor | null, options?: PrintOptio
   void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
     .then(() => (cancelled() ? null : buildPrintFrame(surface, editorRoot, options)))
     .then((frame) => {
-      if (frame) printFrame(frame);
-      else if (!cancelled()) window.print();
+      if (frame === NO_FRAME_DOCUMENT) window.print();
+      else if (frame) printFrame(frame);
     })
     .catch(() => removePrintFrame(activePrintFrame));
 }

@@ -11,8 +11,7 @@ let boundEditor: unknown = editor;
 
 vi.mock("@/text-editor-core/src/text-editor-print", () => ({
   printTextEditorSheet: (...a: unknown[]) => print(...a),
-  prepareTextEditorPrint: () => {},
-  cancelPreparedTextEditorPrint: () => {},
+  printMenuOpenChange: () => () => {},
 }));
 vi.mock("@/notes-core/src/notes-markdown-export", () => ({
   downloadNoteAsMarkdown: (...args: unknown[]) => downloadMarkdown(...args),

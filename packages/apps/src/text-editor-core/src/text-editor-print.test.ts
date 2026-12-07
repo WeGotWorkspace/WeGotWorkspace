@@ -15,7 +15,8 @@ function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): E
     view: {
       dom,
     },
-  } as Editor;
+    state: { doc: {} },
+  } as unknown as Editor;
 }
 
 function buildEditorDom(options?: { viewSource?: boolean; hideFormatted?: boolean }) {
@@ -241,6 +242,7 @@ describe("printTextEditorSheet", () => {
         prepareTextEditorPrint(editor);
         await vi.advanceTimersByTimeAsync(300);
         prose.textContent = "Edited after the menu opened";
+        (editor.state as { doc: unknown }).doc = {};
 
         printTextEditorSheet(editor);
         expect(printSpy).not.toHaveBeenCalled();
@@ -248,6 +250,70 @@ describe("printTextEditorSheet", () => {
         expect(printSpy).toHaveBeenCalledTimes(1);
         expect(printFrame()!.contentDocument!.body.textContent).toContain("Edited after");
       } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("still prints synchronously when only the editor's DOM class changed (focus, carets)", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        prose.classList.add("ProseMirror-focused");
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        prose.classList.remove("ProseMirror-focused");
+
+        printTextEditorSheet(editor);
+        expect(printSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("does not print the live page when a pending build is superseded", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const img = document.createElement("img");
+        img.dataset.loading = "true";
+        prose.appendChild(img);
+        const editor = createMockEditor(editorRoot, prose);
+
+        printTextEditorSheet(editor);
+        await vi.advanceTimersByTimeAsync(100);
+        delete img.dataset.loading;
+        // Reopening the menu supersedes the print that was waiting.
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(window.print).not.toHaveBeenCalled();
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("a stale prepare does not remove the frame the Print tap is building", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/x.css";
+      document.head.appendChild(link);
+      try {
+        const img = document.createElement("img");
+        img.dataset.loading = "true";
+        prose.appendChild(img);
+        const editor = createMockEditor(editorRoot, prose);
+
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(50);
+        printTextEditorSheet(editor);
+        await vi.advanceTimersByTimeAsync(70);
+        delete img.dataset.loading;
+        await vi.advanceTimersByTimeAsync(6_000);
+
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(window.print).not.toHaveBeenCalled();
+      } finally {
+        link.remove();
         editorRoot.remove();
       }
     });
