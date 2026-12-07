@@ -77,11 +77,39 @@ final class TaskConversionSupport
     ];
 
     /** @var list<string> */
+    /**
+     * Where a task's place among its siblings lives: the property Apple Reminders
+     * writes, so a drag on the board and a drag in Reminders order the same list.
+     * A whole number; a task without it (or with 0) has no stored place.
+     */
+    public const SORT_ORDER_PROPERTY = 'X-APPLE-SORT-ORDER';
+
     private const KNOWN_VTODO_PROPERTIES = [
         'UID', 'SUMMARY', 'DESCRIPTION', 'DTSTART', 'DUE', 'COMPLETED', 'STATUS',
         'PERCENT-COMPLETE', 'PRIORITY', 'CATEGORIES', 'CLASS', 'CREATED', 'LAST-MODIFIED',
         'RRULE', 'EXDATE', 'RECURRENCE-ID', 'ORGANIZER', 'ATTENDEE', 'DTSTAMP', 'SEQUENCE',
+        self::SORT_ORDER_PROPERTY,
     ];
+
+    /** The stored place of a VTODO: a non-negative whole number, else 0 (none). */
+    public static function sortOrderFromVtodo(VTodo $todo): int
+    {
+        $property = $todo->{self::SORT_ORDER_PROPERTY};
+        if ($property === null) {
+            return 0;
+        }
+        $value = trim((string) $property->getValue());
+
+        return preg_match('/^\d{1,15}$/', $value) === 1 ? (int) $value : 0;
+    }
+
+    public static function writeSortOrderToVtodo(VTodo $todo, array $task): void
+    {
+        $order = $task['sortOrder'] ?? null;
+        if (is_int($order) && $order > 0) {
+            $todo->add(self::SORT_ORDER_PROPERTY, (string) $order);
+        }
+    }
 
     public static function workflowFromStatus(?string $status): ?string
     {

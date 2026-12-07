@@ -14512,6 +14512,8 @@ export interface components {
             timeZone?: string | null;
             workflowStatus?: string | null;
             progress?: number | null;
+            /** @description The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER. */
+            sortOrder?: number;
             priority?: number | null;
             categories?: string[];
             privacy?: string | null;
