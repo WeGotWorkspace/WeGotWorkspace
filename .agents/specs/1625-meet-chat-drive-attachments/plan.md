@@ -90,7 +90,7 @@ See spec.md. In short: no device uploads here, no records, no "Shared with me", 
 - **Inputs:** spec.md §Client
 - **Done when:**
   - The "Attach file" action opens the generalised picker on own and Team drives, starting in the right place.
-  - The file chip joins the tray at once on pick or paste. The access dialog (Team row in Team channels, people list elsewhere) shows at Send only, after a fresh access check (in a Team channel it still opens when `team.missing` is true and `missing` is empty or absent; a refused or `notFound` chip refuses the whole Send and no dialog opens), with "Share and send" and a Cancel that keeps text and chips.
+  - The file chip joins the tray at once on pick or paste. The access dialog (one Team choice in Team channels, one combined people list elsewhere, for all files in the question) shows at Send only, after a fresh access check (in a Team channel it still opens when `team.missing` is true and `missing` is empty or absent; a refused or `notFound` chip refuses the whole Send and no dialog opens; a `notFound` chip is removed with the neutral message), with "Share and send" and a Cancel that keeps text and chips.
   - File tray chips, file cards and states render. Wire mapping and guest echo carry files.
   - The image button is device-only.
   - A pasted file link (`/docs?id=fn-…` or `/sheets?id=fn-…` on this instance) becomes a file chip through the access check, shows the file icon and name inline with an underline once sent, and falls back to plain link text when the reader has no access. Drive path links and links to other hosts stay plain.

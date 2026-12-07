@@ -23,7 +23,7 @@ final class PushSourceRegistryTest extends TestCase
         $this->assertSame([
             'Note', 'Notebook', 'CalendarEvent', 'Calendar', 'ContactCard', 'AddressBook',
             'ChatMessage', 'ChatChannel', 'FileNode', 'Task', 'TaskList', 'Notification',
-            'DocThread', 'RtcRoom', 'Project', 'MeetCall',
+            'DocThread', 'ThreadEntry', 'RtcRoom', 'Project', 'MeetCall',
         ], $registry->types());
         foreach ($registry->sources() as $source) {
             $this->assertInstanceOf(PushStateSource::class, $source);

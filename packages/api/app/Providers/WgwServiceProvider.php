@@ -40,6 +40,7 @@ use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
 use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
+use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
 use App\Services\Projects\ProjectRegistry;
@@ -73,6 +74,7 @@ final class WgwServiceProvider extends ServiceProvider
         TasksPushSource::class,
         InboxPushSource::class,
         DocThreadsPushSource::class,
+        ThreadEntriesPushSource::class,
         RtcRoomsPushSource::class,
         ProjectsPushSource::class,
         MeetCallsPushSource::class,
