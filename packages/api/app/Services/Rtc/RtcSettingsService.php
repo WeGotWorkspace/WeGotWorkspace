@@ -184,7 +184,7 @@ final class RtcSettingsService
         return [
             'maxVideoProfile' => $this->maxVideoProfile(),
             'maxVideoProfileRelay' => $this->maxVideoProfileRelay(),
-            'relayTree' => $this->relayTree() || $videoFrames,
+            'relayTree' => $this->effectiveRelayTree(),
             'videoFrames' => $videoFrames,
         ];
     }
