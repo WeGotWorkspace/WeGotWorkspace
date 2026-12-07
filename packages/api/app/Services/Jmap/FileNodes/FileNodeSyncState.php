@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Services\Jmap\FileNodes;
 
+use App\Models\User;
 use App\Services\Jmap\JmapMethodException;
 use App\Services\Jmap\JmapRequestContext;
 use App\Services\Jmap\Push\JmapPushEventId;
 
 /**
- * The FileNode state every method returns: `<seq>.<scopeHash>` (#1926, #2063).
+ * The FileNode state every method returns: `<token>.<scopeHash>` (#1926, #2063, #2584).
  *
- * `seq` is the global change sequence. `scopeHash` is a 128-bit hash of what the user can see
+ * `token` is the global change sequence, encrypted for this user (see {@see self::encodeSeq()}),
+ * so the state no longer shows how much is written on the whole server. A plain all-digit
+ * `<seq>.<scopeHash>` from an older server is still accepted as a cursor, so no client resyncs.
+ * `scopeHash` is a 128-bit hash of what the user can see
  * apart from file changes: the sorted account roots (own tree plus member Teams) and the sorted
  * `(grant id, access)` pairs of the user's live, visible member grants. Joining or leaving a
  * Team, or a grant that is hidden (Epic #1915), added, revoked or changed in place, gives a new
@@ -27,9 +31,12 @@ final class FileNodeSyncState
         private readonly JmapRequestContext $context,
     ) {}
 
+    private const TAG = 'WGWFNSEQ';
+
+
     public function current(string $username): string
     {
-        return $this->seq().'.'.$this->scopeHash($username);
+        return $this->encodeSeq($username, $this->seq()).'.'.$this->scopeHash($username);
     }
 
     /**
@@ -39,9 +46,57 @@ final class FileNodeSyncState
      *
      * @param  list<string>  $accountRoots
      */
-    public function forScope(array $accountRoots, string $grantPairs): string
+    public function forScope(string $username, array $accountRoots, string $grantPairs): string
     {
-        return $this->seq().'.'.self::hashScope($accountRoots, $grantPairs);
+        return $this->encodeSeq($username, $this->seq()).'.'.self::hashScope($accountRoots, $grantPairs);
+    }
+
+    /**
+     * The sequence as a deterministic per-user token: AES-256 over one 16-byte block, the
+     * sequence (8 bytes) plus a fixed 64-bit tag, hex encoded. Equal sequence gives an equal
+     * token for one user (the push rings are unchanged); another user's key gives another token.
+     * The key comes from the application key and the immutable user id (HKDF), so a rename does
+     * not move it; rotating the application key makes every token fail, which is one resync.
+     */
+    private function encodeSeq(string $username, int $seq): string
+    {
+        $block = openssl_encrypt(pack('J', $seq).self::TAG, 'aes-256-ecb', $this->key($username), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+
+        return bin2hex((string) $block);
+    }
+
+    /** The sequence in a token, or null when it was not made with this user's key (forged, edited, other user, rotated key). */
+    private function decodeSeq(string $username, string $token): ?int
+    {
+        if (preg_match('/^\d{1,19}$/', $token) === 1) {
+            return (int) $token; // a plain cursor from before #2584
+        }
+        if (preg_match('/^[0-9a-f]{32}$/', $token) !== 1) {
+            return null;
+        }
+        $block = openssl_decrypt((string) hex2bin($token), 'aes-256-ecb', $this->key($username), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+        if (! is_string($block) || strlen($block) !== 16 || ! hash_equals(self::TAG, substr($block, 8))) {
+            return null;
+        }
+        $seq = unpack('J', substr($block, 0, 8))[1];
+
+        return $seq >= 0 ? $seq : null;
+    }
+
+    private function key(string $username): string
+    {
+        $appKey = (string) config('app.key');
+        if ($appKey === '') {
+            throw new JmapMethodException('serverFail', 'The application key is not set.');
+        }
+        // Remembered for one JMAP batch only, so a rotated application key is never served stale.
+        return $this->context->remember('filenode.state-key.'.$username, function () use ($appKey, $username): string {
+            $id = User::query()->where('username', $username)->value('id');
+            // No user row (a guest identity): the name is the only identity it has.
+            $identity = $id !== null ? 'id:'.$id : 'name:'.$username;
+
+            return hash_hkdf('sha256', $appKey, 32, 'wgw.filenode.state.v1|'.$identity);
+        });
     }
 
     /** The change sequence, read once per JMAP batch; a write forgets it (FileNodeSequence::next, the dispatcher). */
@@ -65,12 +120,16 @@ final class FileNodeSyncState
      */
     public function sinceSeq(string $username, string $state): int
     {
-        if (preg_match('/^(\d+)\.([0-9a-f]{32})$/', $state, $matches) !== 1
+        if (preg_match('/^([0-9a-f]{32}|\d{1,19})\.([0-9a-f]{32})$/', $state, $matches) !== 1
             || ! hash_equals($this->scopeHash($username), $matches[2])) {
             throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
         }
+        $seq = $this->decodeSeq($username, $matches[1]);
+        if ($seq === null) {
+            throw new JmapMethodException('cannotCalculateChanges', 'Sync state is invalid or expired.');
+        }
 
-        return (int) $matches[1];
+        return $seq;
     }
 
     /**
@@ -80,13 +139,16 @@ final class FileNodeSyncState
      *
      * @throws JmapMethodException invalidArguments when the string is not a FileNode state
      */
-    public function seqOf(string $state): int
+    public function seqOf(string $username, string $state): int
     {
-        if (preg_match('/^(\d{1,19})\.[0-9a-f]{32}(?:\.|$)/', $state, $matches) !== 1) {
+        $seq = preg_match('/^([0-9a-f]{32}|\d{1,19})\.[0-9a-f]{32}(?:\.|$)/', $state, $matches) === 1
+            ? $this->decodeSeq($username, $matches[1])
+            : null;
+        if ($seq === null) {
             throw new JmapMethodException('invalidArguments', 'asOfState must be a FileNode state.');
         }
 
-        return (int) $matches[1];
+        return $seq;
     }
 
     /**

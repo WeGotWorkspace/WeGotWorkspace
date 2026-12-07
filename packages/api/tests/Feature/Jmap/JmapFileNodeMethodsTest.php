@@ -8,6 +8,7 @@ use App\Dav\Server\FileNodeIndexPlugin;
 use App\Models\JmapFileNode;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
+use App\Services\Jmap\FileNodes\FileNodeSequence;
 use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\JmapCapabilities;
 use App\Storage\WgwStorage;
@@ -680,6 +681,65 @@ final class JmapFileNodeMethodsTest extends WgwDatabaseTestCase
 
         $this->jmap([
             ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $oldState], 'c1'],
+        ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
+    }
+
+    public function test_the_state_carries_an_encrypted_sequence_not_the_raw_one(): void
+    {
+        $this->seedPrivateFile('bob', 'a.txt');
+        $this->getAll();
+        $syncState = app(FileNodeSyncState::class);
+        $state = $syncState->current('bob');
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\.[0-9a-f]{32}$/', $state);
+        $this->assertSame($state, $syncState->current('bob'), 'equal sequence gives an equal token');
+        $this->assertNotSame(explode('.', $state)[0], explode('.', $syncState->current('alice'))[0], 'another user has another key');
+        $this->assertSame(
+            app(FileNodeSequence::class)->current(),
+            $syncState->seqOf('bob', $state),
+        );
+    }
+
+    public function test_an_old_plain_cursor_still_works_without_a_resync(): void
+    {
+        $this->seedPrivateFile('bob', 'a.txt');
+        $this->getAll();
+        $scope = explode('.', app(FileNodeSyncState::class)->current('bob'))[1];
+        $plain = '0.'.$scope;
+
+        $this->seedPrivateFile('bob', 'b.txt');
+        $this->jmap([
+            ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $plain], 'c0'],
+        ])->assertOk()->assertJsonMissingPath('methodResponses.0.1.type');
+    }
+
+    public function test_forged_foreign_and_rotated_tokens_fail_safe(): void
+    {
+        $this->seedPrivateFile('bob', 'a.txt');
+        $this->getAll();
+        $syncState = app(FileNodeSyncState::class);
+        $state = $syncState->current('bob');
+        [$token, $scope] = explode('.', $state);
+
+        $forged = [
+            'flipped bit' => (dechex(hexdec($token[0]) ^ 1)).substr($token, 1).'.'.$scope,
+            'zero block' => str_repeat('0', 32).'.'.$scope,
+            "alice's token" => $syncState->current('alice'),
+            'truncated' => substr($token, 0, 30).'.'.$scope,
+        ];
+        foreach ($forged as $label => $bad) {
+            $this->jmap([
+                ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $bad], 'c0'],
+            ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges', $label);
+        }
+        $this->jmap([
+            ['FileNode/query', ['accountId' => 'bob', 'asOfState' => $forged['flipped bit'], 'idAfter' => null, 'filter' => null, 'limit' => 5], 'c1'],
+        ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'invalidArguments');
+
+        // Key rotation: every token made under the old application key fails, one resync.
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->jmap([
+            ['FileNode/changes', ['accountId' => 'bob', 'sinceState' => $state], 'c2'],
         ])->assertOk()->assertJsonPath('methodResponses.0.1.type', 'cannotCalculateChanges');
     }
 }
