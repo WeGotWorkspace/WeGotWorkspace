@@ -55,8 +55,6 @@ const ALLOWED = {
     "Meet chat /changes backup poll while push is down",
   "notifications-core/src/notifications-provider.tsx::NOTIFICATIONS_INBOX_POLL_MS":
     "inbox poll while push is down",
-  "notifications-core/src/notifications-provider.tsx::setInterval":
-    "inbox backup poll timer, armed only while push is down",
   "lib/jmap-client/adapter/JmapInboundAdapter.ts::setInterval":
     "the inbound adapter's poll timer, driven by startPolling(ms) from each app",
   "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS":
