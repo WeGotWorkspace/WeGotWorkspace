@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import { BookA, Sheet } from "lucide-react";
 import { CollectionSidebarRow } from "@/collection-sidebar/src/collection-sidebar-row";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -7,7 +7,7 @@ import { SheetsDeleteSheetDialog } from "@/sheets-core/src/sheets-delete-sheet-d
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import "./sheets-sheet-nav.css";
 
-export type SheetsNavItem = { id: string; name: string };
+export type SheetsNavItem = { id: string; name: string; tabColor?: string };
 
 export type SheetsSheetNavProps = {
   sheets: readonly SheetsNavItem[];
@@ -95,7 +95,17 @@ export function SheetsSheetNav({
               blockName="sheets-sheet-nav__row"
               name={sheet.name}
               color=""
-              leading={<Sheet className="size-3.5" />}
+              leading={
+                <Sheet
+                  className="size-3.5 sheets-sheet-nav__icon"
+                  style={
+                    sheet.tabColor
+                      ? ({ "--tab-color": sheet.tabColor } as CSSProperties)
+                      : undefined
+                  }
+                  data-tab-color={sheet.tabColor}
+                />
+              }
               selected={!namedValuesOpen && sheet.id === activeSheetId}
               onSelect={() => onSelect(sheet.id)}
               menuItems={readOnly ? undefined : menuItems}

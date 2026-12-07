@@ -266,7 +266,7 @@ export function SheetsWorkspace({
 
   const navItems: SheetsNavItem[] = ids.map((id) => {
     const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id };
+    return { id, name: sheetView?.name ?? id, tabColor: sheetView?.tabColor };
   });
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
@@ -297,6 +297,7 @@ export function SheetsWorkspace({
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
+    if ("tabColor" in patch) setSheetField(doc, sheetId, "tab_color", patch.tabColor);
     if (patch.header === undefined) return;
     // Refused (row 1 has a formula): nothing changed, so no Undo on the toast.
     if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) toast.show(labels.headerRowFormula);
@@ -725,6 +726,7 @@ export function SheetsWorkspace({
                 name: editingView.name,
                 ref: editingView.ref,
                 header: columnNamesShown({ doc, id: editingSheetId }),
+                tabColor: editingView.tabColor,
               }
             : undefined
         }

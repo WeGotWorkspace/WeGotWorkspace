@@ -18,6 +18,7 @@ import { bookToDoc, docToYcsv, type ParsedBook, type ParsedSheet } from "../mode
 import { refsThatMustBeQuoted } from "../model/id-refs";
 import { resolveOrder } from "../model/order";
 import { slugSheetRef } from "../model/sheet-ref";
+import { tabColorFromArgb } from "../model/tab-color";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
@@ -65,6 +66,8 @@ export type SourceCell = {
 export type SourceSheet = {
   name: string;
   hidden: boolean;
+  /** Sheet tab colour as `#rrggbb` (YCSV §3.2 `tab_color`). */
+  tabColor?: string;
   /** Dense grid, row-major, A1 row 1 first. */
   grid: (SourceCell | undefined)[][];
   merges: string[];
@@ -200,6 +203,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     return {
       name: ws.name,
       hidden: ws.state !== "visible" && ws.state !== undefined,
+      tabColor: tabColorFromArgb(ws.properties?.tabColor?.argb),
       grid,
       merges: ((ws.model as { merges?: string[] }).merges ?? []).slice(),
       freeze:
@@ -705,6 +709,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       );
     if (source.hidden) report.add("changed", `A hidden sheet is shown (${source.name})`);
     const meta: Record<string, unknown> = { header: info.header };
+    if (source.tabColor) meta.tab_color = source.tabColor;
     if (source.freeze && (source.freeze.rows > 0 || source.freeze.columns > 0)) {
       const rowsFrozen = source.freeze.rows + (info.header ? 0 : 1);
       const freeze: Record<string, number> = {};

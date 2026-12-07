@@ -123,6 +123,8 @@ export const sheetsLabels = {
   sheetName: "Name",
   sheetRef: "Reference",
   sheetRefDescription: "Used in formulas.",
+  tabColor: "Colour",
+  noTabColor: "No colour",
   headerRow: "First row is column names",
   headerRowDescription: "Off: the column names become row 1. Formulas keep their results.",
   headerRowOn: "Row 1 is now the column names",

@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import type { ColumnType } from "../ycsv/types";
 import { resolveOrder } from "./order";
+import { normalizeTabColor } from "./tab-color";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
 /** Spec §3.3.1 style fields the grid draws today (bold, italic, align). */
@@ -177,6 +178,10 @@ export class SheetView {
     const name = this.parts.map.get("name");
     return typeof name === "string" ? name : this.ref;
   }
+  /** Tab colour (YCSV §3.2 `tab_color`), `#rrggbb` or undefined. */
+  get tabColor(): string | undefined {
+    return normalizeTabColor(this.parts.meta.get("tab_color"));
+  }
   get rowIds(): string[] {
     return this.rowState().ids;
   }
@@ -285,7 +290,7 @@ export class Workbook {
    * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
    * on a sheet is an unknown field, kept in the doc but not used.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
   defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
     return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};
