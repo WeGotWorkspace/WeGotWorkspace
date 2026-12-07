@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
 import { Eye, ListTodo } from "lucide-react";
 import { TooltipProvider } from "@/ui/tooltip";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -36,7 +43,10 @@ import { TasksNewMenu } from "@/tasks-core/src/tasks-new-menu";
 import { TasksImportDialog } from "@/tasks-core/src/tasks-import-dialog";
 import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 import { ICS_FILE_ACCEPT, icsFileFromList } from "@/lib/ics-import/ics-file";
-import { TasksListPanel } from "@/tasks-core/src/tasks-list-panel";
+import { TasksListPanel, TasksPaneHeader } from "@/tasks-core/src/tasks-list-panel";
+import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
+import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
+import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
@@ -172,6 +182,8 @@ export function TasksWorkspace({
     searchQuery,
     setSearchQuery,
     listTasks,
+    boardTasks,
+    moveBoardTask,
     autosaveTask,
     taskLists,
     selectView,
@@ -216,6 +228,14 @@ export function TasksWorkspace({
     }),
     [session.user.displayName, session.user.username],
   );
+
+  const [viewMode, setViewModeState] = useState<TasksViewMode>(
+    () => tasksViewPrefs.read()?.viewMode ?? "list",
+  );
+  const setViewMode = useCallback((mode: TasksViewMode) => {
+    setViewModeState(mode);
+    tasksViewPrefs.patch({ viewMode: mode });
+  }, []);
 
   const quickAddTarget = useQuickAddTarget({
     view,
@@ -409,7 +429,66 @@ export function TasksWorkspace({
             onTaskExitAnimationEnd: handleTaskExitAnimationEnd,
             itemDragHandlers,
             isItemDragging,
+            viewMode,
+            onViewModeChange: setViewMode,
           })
+        }
+        main={
+          viewMode === "board"
+            ? (c) => (
+                <TasksBoardView
+                  sortable={view.startsWith("list:")}
+                  L={L}
+                  session={session}
+                  header={
+                    <TasksPaneHeader
+                      L={L}
+                      sidebarOpen={c.sidebarOpen}
+                      onToggleSidebar={c.toggleSidebar}
+                      viewLabel={viewLabel}
+                      count={boardTasks.length}
+                      countLabel={L.listTasks(boardTasks.length)}
+                      statusFilter={statusFilter}
+                      priorityFilter={priorityFilter}
+                      statusFilterApplies={statusFilterApplies}
+                      onToggleStatusFilter={toggleStatusFilter}
+                      onTogglePriorityFilter={togglePriorityFilter}
+                      listRefreshing={listRefreshing}
+                      onRefreshList={onRefreshList}
+                      searchQuery={searchQuery}
+                      setSearchQuery={setSearchQuery}
+                      searchInputRef={searchInputRef}
+                      searchHidden={false}
+                      viewMode={viewMode}
+                      onViewModeChange={setViewMode}
+                    />
+                  }
+                  notice={notice}
+                  tasks={boardTasks}
+                  taskLists={taskLists}
+                  writableTaskLists={writableTaskLists}
+                  isTouch={isTouch}
+                  quickAdd={{
+                    onAdd: (status, title) => quickAddTarget.add(title, status),
+                    lists: quickAddTarget.lists,
+                    listId: quickAddTarget.listId,
+                    onListChange: quickAddTarget.setListId,
+                  }}
+                  onMoveTask={moveBoardTask}
+                  onSave={(taskId, value, opts) => {
+                    void autosaveTask(taskId, value, opts);
+                  }}
+                  onToggleComplete={toggleTaskComplete}
+                  onDelete={requestDeleteTask}
+                  detailProps={{
+                    onCreateList: canManageProjects ? openCreateProjectDialog : undefined,
+                    onConfirmMove: requestMoveTask,
+                    loadListMembers: operations?.listTaskListMembers,
+                    viewerUsername: session.user.username ?? undefined,
+                  }}
+                />
+              )
+            : undefined
         }
         actionBar={(c) =>
           editingTask ? (

@@ -16,7 +16,7 @@ import {
 import { isTaskCompleted, taskListTitle } from "@/lib/models/task-fields";
 import { taskListDotColor } from "@/lib/models/task-lists";
 import { workflowStatusIcon, workflowStatusLabel } from "@/tasks-core/src/tasks-workflow-status";
-import { PriorityMark } from "@/tasks-core/src/tasks-priority";
+import { PriorityMark, isTaskPriorityNone } from "@/tasks-core/src/tasks-priority";
 import { TasksRemindIndicator } from "@/tasks-core/src/tasks-remind-picker";
 import { taskAlertCount } from "@/tasks-core/src/tasks-alert-mapping";
 import { taskAssignees } from "@/tasks-core/src/tasks-assignees";
@@ -47,15 +47,20 @@ export type TasksListRowProps = {
 };
 
 /** The row foot: list dot and name, the due day relative to today, and a status other than the default. */
-function TasksListRowMeta({
+export function TasksListRowMeta({
   task,
   L,
   taskList,
   taskLists,
-}: Pick<TasksListRowProps, "task" | "L" | "taskList" | "taskLists">) {
+  hideStatus = false,
+}: Pick<TasksListRowProps, "task" | "L" | "taskList" | "taskLists"> & {
+  /** The board shows the status as its column, so a card leaves it out. */
+  hideStatus?: boolean;
+}) {
   const listName = taskListName(task.taskListId, taskLists);
   const workflowStatus = (task.workflowStatus ?? "needs-action") as TaskWorkflowStatus;
-  const showStatus = workflowStatus === "in-process" || workflowStatus === "cancelled";
+  const showStatus =
+    !hideStatus && (workflowStatus === "in-process" || workflowStatus === "cancelled");
   const dueRelative = formatTaskDueRelative(task.due, L);
   const dueSeverity = taskDueSeverity(task.due, isTaskCompleted(task));
   return (
@@ -85,13 +90,22 @@ function TasksListRowMeta({
 }
 
 /** Top right: the reminder bell (when set), then the priority flag (always; grey for none). */
-function TasksListRowMarks({ task, L }: Pick<TasksListRowProps, "task" | "L">) {
+export function TasksListRowMarks({
+  task,
+  L,
+  hideEmptyPriority = false,
+}: Pick<TasksListRowProps, "task" | "L"> & {
+  /** The board leaves the grey "no priority" flag out; the list keeps it as a column. */
+  hideEmptyPriority?: boolean;
+}) {
   return (
     <span className="tasks-list-row__marks">
       {taskAlertCount(task.alerts) > 0 ? (
         <TasksRemindIndicator labels={L} alerts={task.alerts} />
       ) : null}
-      <PriorityMark priority={task.priority} L={L} />
+      {hideEmptyPriority && isTaskPriorityNone(task.priority) ? null : (
+        <PriorityMark priority={task.priority} L={L} />
+      )}
       <TaskAssigneeAvatars
         assignees={taskAssignees(task.participants)}
         max={2}

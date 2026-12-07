@@ -36,7 +36,7 @@ import "@/tasks-core/src/tasks-list-panel.css";
 /** Typing in the title or notes saves after this pause (and on leaving the task). */
 export const TASK_DETAIL_SAVE_DEBOUNCE_MS = 600;
 
-type TasksDetailViewProps = {
+export type TasksDetailViewProps = {
   task: Task;
   L: TasksUILabels;
   /** Lists the task can move to (writable). */

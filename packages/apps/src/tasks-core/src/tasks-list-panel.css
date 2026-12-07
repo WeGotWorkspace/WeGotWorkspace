@@ -38,6 +38,8 @@
   --input-background: transparent;
   --input-background-hover: var(--workspace-ghost-hover-background);
   --input-background-focus: var(--workspace-ghost-hover-background);
+  /* The size of the row title (`.list-item__title`), not the large input size. */
+  font-size: 0.9375rem;
   /* Text starts on the row text line: checkbox (20px) plus the row gap (12px). */
   padding-inline-start: calc(var(--list-item-padding-x, 1.25rem) + 2rem);
 }
