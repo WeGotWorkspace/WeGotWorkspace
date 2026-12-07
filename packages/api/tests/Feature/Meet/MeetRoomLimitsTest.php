@@ -71,7 +71,8 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
         $this->setAppSettings([SettingKeys::MEET_RELAY_TREE => false]);
         $this->assertRoomFull('peer-11');
 
-        // A reload: the leave beacon removes the row, then the page joins with a new peer id.
+        // A reload: the leave beacon carries the old session key, then the new page joins
+        // with a new peer id and no session key (the client keeps it in memory only).
         $this->deleteJson($this->meetRoomPath('/participants/peer-3'), ['sessionKey' => $sessionKeys[3]])
             ->assertOk();
         $this->postJson($this->meetRoomPath('/participants'), [
@@ -89,8 +90,16 @@ final class MeetRoomLimitsTest extends WgwDatabaseTestCase
             'name' => 'Other',
             'browserId' => $this->browserId(200),
         ])->assertStatus(409)->assertJsonPath('error', 'room_full');
-
         $this->assertRoomFull('peer-12');
+
+        // Joining again from that browser replaces its own row, so the room stays at 9.
+        $this->postJson($this->meetRoomPath('/participants'), [
+            'peerId' => 'peer-3-again',
+            'name' => 'Peer 3',
+            'browserId' => $this->browserId(3),
+        ])
+            ->assertOk()
+            ->assertJsonCount(9, 'peers');
     }
 
     public function test_a_team_member_who_reloads_gets_back_in_but_not_from_another_device(): void
