@@ -110,6 +110,15 @@ export const sheetsLabels = {
   constantNameTaken: "Another definition here has this name.",
   formattingSection: "Formatting",
   validationSection: "Validation",
+  rangeValidationTitle: "Data validation",
+  rangeValidationDescription: (range: string) => `Rules for ${range}. Changes apply at once.`,
+  rangeValidationRemove: "Remove rule",
+  rangeValidationDone: "Done",
+  validationRulesSection: "Data validation",
+  validationRulesDescription: "Rules for ranges of cells. Where rules overlap, the later one wins.",
+  validationRuleSummary: (parts: readonly string[]) =>
+    parts.length ? parts.join(", ") : "No rules",
+  validationRuleRemove: (range: string) => `Remove rule for ${range}`,
   // Sheet dialog (pencil on a sheet in the left sidebar)
   sheetDialogTitle: "Sheet settings",
   sheetDialogDone: "Done",

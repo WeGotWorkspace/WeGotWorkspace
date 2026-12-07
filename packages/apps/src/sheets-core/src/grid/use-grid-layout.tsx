@@ -58,8 +58,8 @@ export function useGridLayoutPart4(
     activeValue,
     bounds,
     coarse,
-    columns,
     defs,
+    ruleAt,
     docked,
     edit,
     gridId,
@@ -85,7 +85,7 @@ export function useGridLayoutPart4(
         errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
         invalid: isCellError(activeValue)
           ? null
-          : validationProblem(activeValue, columns[active.c]?.validate, defs),
+          : validationProblem(activeValue, ruleAt(active.r, active.c), defs),
         peers: peers
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
@@ -237,6 +237,7 @@ export function useGridLayoutPart5(
     columns,
     composing,
     defs,
+    ruleAt,
     dockTop,
     edit,
     fileFormAt,
@@ -382,6 +383,7 @@ export function useGridLayoutPart5(
         cellStyles={cellStyles}
         frozenCols={frozenCols}
         defs={defs}
+        ruleAt={ruleAt}
       />
     );
   };

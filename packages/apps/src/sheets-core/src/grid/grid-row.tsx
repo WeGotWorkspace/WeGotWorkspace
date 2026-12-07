@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { isCellError } from "../formula/eval";
-import type { CellStyle } from "../model/view";
+import type { CellStyle, ColumnValidation } from "../model/view";
 import { type CellStyleMap } from "../model/ops";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
@@ -72,6 +72,7 @@ export type GridRowProps = {
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
+  ruleAt: (r: number, c: number) => ColumnValidation | undefined;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -111,6 +112,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     cellStyles,
     frozenCols,
     defs,
+    ruleAt,
   } = props;
   const spans = cover
     ? cover
@@ -133,7 +135,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const value = values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
-    const invalid = err ? null : validationProblem(value, col.validate, defs);
+    const invalid = err ? null : validationProblem(value, ruleAt(r, c), defs);
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, col);

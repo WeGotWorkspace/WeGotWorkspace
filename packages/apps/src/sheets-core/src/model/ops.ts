@@ -2,6 +2,7 @@ import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
+import { renameInRules, shrinkRulesForRows } from "./range-rules";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
@@ -76,6 +77,7 @@ export function deleteRows(sheet: SheetRef, indexes: number[]): void {
       const id = order[i];
       if (id) gone.add(id);
     }
+    shrinkRulesForRows(p.meta, order, gone);
     deleteAllOccurrences(p.rowOrder, gone);
     for (const id of gone) p.rowData.delete(id);
   }, LOCAL);
@@ -194,6 +196,7 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
     const p = parts(sheet);
     const sorted = readSorted(p.meta);
     if (sorted?.by === from) p.meta.set("sorted", { ...sorted, by: ref });
+    renameInRules(p.meta, from, ref);
     sheetsOf(sheet.doc).forEach((map, sheetId) => {
       const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
       partsOf(map).rowData.forEach((cells) => {

@@ -8,6 +8,7 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
+import { RangeValidationHost } from "./range-validation-host";
 import type { Props } from "./grid-shared";
 import { renderFormulaBar } from "./grid-formula-bar";
 import { useGridCore } from "./use-grid-core";
@@ -87,6 +88,7 @@ export function SheetGrid(props: Props) {
     colHead,
     columnHint,
     columns,
+    defs,
     commit,
     copyFromMenu,
     doc,
@@ -155,6 +157,7 @@ export function SheetGrid(props: Props) {
     setFillFor,
     setFillPreview,
     setMenu,
+    setValidationDialog,
     setWidthDialog,
     sheet,
     showCallout,
@@ -170,6 +173,7 @@ export function SheetGrid(props: Props) {
     totalW,
     touchVariant,
     view,
+    validationDialog,
     visCols,
     widthDialog,
     widths,
@@ -658,6 +662,19 @@ export function SheetGrid(props: Props) {
             }, LOCAL);
             setWidthDialog(null);
             say(`Width set to ${w} pixels`);
+            focusGrid();
+          }}
+        />
+      ) : null}
+      {validationDialog ? (
+        <RangeValidationHost
+          target={validationDialog}
+          sheet={sheet}
+          view={view}
+          columns={columns}
+          defs={defs}
+          onClose={() => {
+            setValidationDialog(null);
             focusGrid();
           }}
         />

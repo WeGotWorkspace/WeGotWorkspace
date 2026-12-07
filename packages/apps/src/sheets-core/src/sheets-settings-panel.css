@@ -50,3 +50,17 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+.sheets-settings-hint {
+  @apply pb-2 text-sm;
+  color: var(--workspace-muted-foreground, inherit);
+}
+.sheets-rule-list {
+  @apply m-0 flex list-none flex-col gap-1 p-0;
+}
+.sheets-rule-list__item {
+  @apply flex min-w-0 items-center justify-between gap-2 text-sm;
+}
+.sheets-rule-list__text {
+  @apply min-w-0 truncate;
+}

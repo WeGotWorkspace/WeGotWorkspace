@@ -662,40 +662,73 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
         def.style = { bold: true };
       return def;
     });
-    // Validation rules: one rule over cells of a single column becomes the column's rule.
-    const perColumn = new Map<number, { type: string; formulae?: unknown[]; operator?: string }>();
+    // Validation rules (the reader lists one per cell): a rule over all the data rows of a
+    // column becomes the column's rule; one over a part of a column, or a second rule in the
+    // column, becomes a sheet-level rule with an address (§3.3.2, §3.6).
+    type SourceRule = { type: string; formulae?: unknown[]; operator?: string };
+    const perColumn = new Map<number, Map<string, { rule: SourceRule; rows: number[] }>>();
     let validationLost = false;
     for (const [address, rule] of source.validations) {
       const m = /^([A-Z]+)(\d+)$/.exec(address);
       if (!m) continue;
       const c = colIndex(m[1] as string);
-      if (Number(m[2]) <= offset || c >= p.width) continue;
-      const known = perColumn.get(c);
-      if (known && JSON.stringify(known) !== JSON.stringify(rule)) validationLost = true;
-      perColumn.set(c, rule);
+      const dataRow = Number(m[2]) - offset;
+      if (dataRow < 1 || dataRow > p.data.length || c >= p.width) continue;
+      const kinds = perColumn.get(c) ?? new Map();
+      const key = JSON.stringify(rule);
+      const entry = kinds.get(key) ?? { rule, rows: [] };
+      entry.rows.push(dataRow);
+      kinds.set(key, entry);
+      perColumn.set(c, kinds);
     }
-    for (const [c, rule] of perColumn) {
+    const rangeRules: Record<string, unknown>[] = [];
+    for (const [c, kinds] of perColumn) {
       const def = columns[c] as ColumnDef;
-      const first = String(rule.formulae?.[0] ?? "");
-      if (rule.type === "list" && /^".*"$/.test(first)) {
-        def.validate = {
-          list: first
-            .slice(1, -1)
-            .split(",")
-            .map((v) => v.trim()),
-        };
-      } else if (
-        (rule.type === "whole" || rule.type === "decimal") &&
-        rule.operator === "between"
-      ) {
-        def.validate = {
-          range: {
-            min: Number(rule.formulae?.[0]),
-            max: Number(rule.formulae?.[1]),
-            ...(rule.type === "whole" ? { integer: true } : {}),
-          },
-        };
-      } else validationLost = true;
+      for (const { rule, rows: ruleRows } of kinds.values()) {
+        const first = String(rule.formulae?.[0] ?? "");
+        let validate: Record<string, unknown> | null = null;
+        if (rule.type === "list" && /^".*"$/.test(first)) {
+          validate = {
+            list: first
+              .slice(1, -1)
+              .split(",")
+              .map((v) => v.trim()),
+          };
+        } else if (
+          (rule.type === "whole" || rule.type === "decimal") &&
+          rule.operator === "between"
+        ) {
+          validate = {
+            range: {
+              min: Number(rule.formulae?.[0]),
+              max: Number(rule.formulae?.[1]),
+              ...(rule.type === "whole" ? { integer: true } : {}),
+            },
+          };
+        }
+        if (!validate) {
+          validationLost = true;
+          continue;
+        }
+        ruleRows.sort((x, y) => x - y);
+        if (kinds.size === 1 && ruleRows.length === p.data.length) {
+          def.validate = validate;
+          continue;
+        }
+        // Runs of consecutive rows: one address each (`status2:status5`).
+        const ref = quoteAddr(info.refs[c] as string, info.quoted);
+        for (let i = 0; i < ruleRows.length;) {
+          let j = i;
+          while (j + 1 < ruleRows.length && ruleRows[j + 1] === (ruleRows[j] as number) + 1) j += 1;
+          const from = ruleRows[i] as number;
+          const to = ruleRows[j] as number;
+          rangeRules.push({
+            at: from === to ? `${ref}${from}` : `${ref}${from}:${ref}${to}`,
+            ...validate,
+          });
+          i = j + 1;
+        }
+      }
     }
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
     if (source.merges.length)
@@ -713,6 +746,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (Object.keys(freeze).length) meta.freeze = freeze;
     }
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (rangeRules.length) meta.validate = rangeRules;
     return {
       ref: info.ref,
       name: source.name !== info.ref ? source.name : undefined,

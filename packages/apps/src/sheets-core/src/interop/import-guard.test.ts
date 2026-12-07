@@ -172,4 +172,37 @@ describe("convertBook", () => {
     ).toBe("too-large");
     expect(performance.now() - started).toBeLessThan(1_000);
   });
+
+  it("maps validation over part of a column to a sheet-level rule with an address", () => {
+    const grid: (SourceCell | undefined)[][] = [
+      [{ value: "status" }, { value: "n" }],
+      [{ value: "open" }, { value: 1 }],
+      [{ value: "done" }, { value: 2 }],
+      [{ value: "open" }, { value: 3 }],
+    ];
+    const list = { type: "list", formulae: ['"open,done"'] };
+    const whole = { type: "whole", operator: "between", formulae: [0, 9] };
+    const sheet = {
+      name: "S",
+      hidden: false,
+      grid,
+      merges: [],
+      widths: [],
+      validations: new Map([
+        ["A2", list],
+        ["A3", list],
+        ["B2", whole],
+        ["B3", whole],
+        ["B4", whole],
+      ]),
+    };
+    const { text } = convertBook(
+      { format: "xlsx", sheets: [sheet], names: [], formulas: true },
+      "x",
+    );
+    expect(text).toContain("at: status1:status2");
+    // The second column is covered end to end: it stays a column rule.
+    expect(text).toContain("max: 9");
+    expect(text).not.toContain("at: n");
+  });
 });

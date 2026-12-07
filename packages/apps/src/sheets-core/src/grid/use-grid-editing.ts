@@ -30,6 +30,7 @@ export function useGridEditingPart1(g: GridCore) {
     caretSync,
     columns,
     defs,
+    ruleAt,
     doc,
     edit,
     editRef,
@@ -66,7 +67,7 @@ export function useGridEditingPart1(g: GridCore) {
       const { r, c } = selRef.current.active;
       if (!rows[r] || !columns[c]) return;
       const draft = initial ?? fileFormAt(r, c);
-      const values = listAll ? listValues(columns[c]?.validate?.list, defs) : null;
+      const values = listAll ? listValues(ruleAt(r, c)?.list, defs) : null;
       scrollIntoView({ r, c });
       setEdit({
         r,
@@ -89,6 +90,7 @@ export function useGridEditingPart1(g: GridCore) {
       rows,
       columns,
       defs,
+      ruleAt,
       fileFormAt,
       scrollIntoView,
       caretSync,
@@ -191,6 +193,7 @@ export function useGridEditingTail(g: GridCore & GridEditingPart1) {
     columns,
     commit,
     defs,
+    ruleAt,
     doc,
     edit,
     editRef,
@@ -242,10 +245,10 @@ export function useGridEditingTail(g: GridCore & GridEditingPart1) {
     // A column with allowed values completes plain values from that list.
     const values = edit.draft.startsWith("=")
       ? null
-      : listValues(columns[edit.c]?.validate?.list, defs);
+      : listValues(ruleAt(edit.r, edit.c)?.list, defs);
     if (values) return valueSuggestions(edit.draft, values, edit.listFrom === edit.draft);
     return suggest(edit.draft, edit.caret, columns, defs);
-  }, [edit, acDismissed, columns, defs]);
+  }, [edit, acDismissed, columns, defs, ruleAt]);
   const sigHelp = useMemo(() => (edit ? signatureAt(edit.draft, edit.caret) : null), [edit]);
   // `=prijs*2`: a whole column where one value is expected; most likely `@prijs` was meant.
   const isColumnRef = useCallback(

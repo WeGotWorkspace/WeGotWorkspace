@@ -47,8 +47,8 @@ export function useGridKeyboardPart2(
     clipRef,
     colCount,
     colLeftInView,
-    columns,
     defs,
+    ruleAt,
     deleteSelectedCols,
     deleteSelectedRows,
     fillCopy,
@@ -96,7 +96,7 @@ export function useGridKeyboardPart2(
       e.preventDefault();
       if (e.altKey && dir === "down" && !mod && !e.shiftKey) {
         // ⌥↓ opens the cell's allowed values, as the dropdown does.
-        if (listValues(columns[s.active.c]?.validate?.list, defs))
+        if (listValues(ruleAt(s.active.r, s.active.c)?.list, defs))
           startEdit("edit", undefined, "cell", true);
         return;
       }
@@ -257,6 +257,7 @@ export function useGridKeyboardPart3(
     commit,
     composing,
     defs,
+    ruleAt,
     editRef,
     focusGrid,
     navKey,
@@ -281,7 +282,7 @@ export function useGridKeyboardPart3(
       !e.shiftKey &&
       !modKey(e) &&
       !cur.draft.startsWith("=") &&
-      listValues(columns[cur.c]?.validate?.list, defs)
+      listValues(ruleAt(cur.r, cur.c)?.list, defs)
     ) {
       e.preventDefault();
       setAcDismissed(null);

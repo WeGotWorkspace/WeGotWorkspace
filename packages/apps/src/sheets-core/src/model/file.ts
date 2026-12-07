@@ -9,6 +9,7 @@ import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
+import { rulesToDoc, rulesToFile, VALIDATE_KEY } from "./range-rules";
 import { readColumn } from "./view";
 import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf } from "./workbook";
 
@@ -29,6 +30,7 @@ const SHEET_KEYS = new Set([
   "header",
   "columns",
   "cells",
+  "validate",
   "charts",
   "freeze",
   "frozen_rows",
@@ -46,7 +48,7 @@ const PREFERRED_KEYS = [
   "defs",
   "sheets",
 ];
-const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "charts"];
+const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "validate", "charts"];
 
 export type ParsedSheet = {
   ref: string;
@@ -174,7 +176,8 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const map = newSheetMap(sheet.ref, sheet.name);
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
-      for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
+      for (const [key, value] of Object.entries(sheet.meta))
+        p.meta.set(key, key === VALIDATE_KEY ? rulesToDoc(value, ref.cols, ref.rowIds) : value);
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -291,6 +294,11 @@ export function sheetToFile(
   p.meta.forEach((value, key) => {
     // `_` keys are editor-only state (cell style overrides by row id) and stay out of the file.
     if (key.startsWith("_")) return;
+    if (key === VALIDATE_KEY) {
+      const rules = rulesToFile(value, scope.self.cols, scope.self.rowIds, scope.self.rowIndex);
+      if (rules) meta[key] = rules;
+      return;
+    }
     meta[key] = value;
   });
   const hasHeader = meta.header !== false;

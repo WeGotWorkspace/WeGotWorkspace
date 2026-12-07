@@ -168,8 +168,8 @@ export function useGridLayoutPart2(
     ants,
     coarse,
     colCount,
-    columns,
     defs,
+    ruleAt,
     drop,
     edit,
     fillMode,
@@ -282,7 +282,7 @@ export function useGridLayoutPart2(
       !edit &&
       !readOnly &&
       a.width >= 48 &&
-      listValues(columns[active.c]?.validate?.list, defs)
+      listValues(ruleAt(active.r, active.c)?.list, defs)
     )
       items.push(
         <button

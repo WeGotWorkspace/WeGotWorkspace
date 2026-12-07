@@ -13,6 +13,7 @@ import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
 import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
+export type ValidationTarget = { r1: number; r2: number; c1: number; c2: number };
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
 
 /** A collaborator's cursor and selection, from awareness. */
@@ -245,6 +246,8 @@ export function useGridCorePart2(g: GridCorePart1) {
     return true;
   }
   const [widthDialog, setWidthDialog] = useState<{ cols: number[] } | null>(null);
+  /** Data validation for the selected range (an id-form address and the cells it covers). */
+  const [validationDialog, setValidationDialog] = useState<ValidationTarget | null>(null);
   /** Composition (IME / dead key) running in the focused cell (cell focus model). */
   const [composing, setComposing] = useState(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -336,6 +339,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     setScroll,
     setSel,
     setWidthDialog,
+    setValidationDialog,
     setZoom,
     suppressCompat,
     toast,
@@ -343,6 +347,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     valuesOnlyNext,
     vv,
     widthDialog,
+    validationDialog,
     widths,
     zoom,
   };
