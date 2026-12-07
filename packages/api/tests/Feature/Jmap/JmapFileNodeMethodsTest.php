@@ -780,6 +780,7 @@ final class JmapFileNodeMethodsTest extends WgwDatabaseTestCase
 
         $this->seedPrivateFile('bob', 'b.txt');
         $this->seedPrivateFile('bob', 'c.txt');
+        $this->getAll(); // a file written outside the JMAP front is indexed on the next read
         $newer = $syncState->current('bob');
         $this->assertNotSame($older, $newer);
 
