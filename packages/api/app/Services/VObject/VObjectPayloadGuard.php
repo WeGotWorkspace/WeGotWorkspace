@@ -86,10 +86,10 @@ final class VObjectPayloadGuard
             return $value;
         }
         try {
-            return mb_convert_encoding($value, 'UTF-8', $charset === '' ? 'Windows-1252' : $charset);
+            return mb_convert_encoding($value, 'UTF-8', $charset === '' ? 'Windows-1252' : $charset) ?: $value;
         } catch (\ValueError) {
             // A charset PHP does not know.
-            return mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+            return mb_convert_encoding($value, 'UTF-8', 'Windows-1252') ?: $value;
         }
     }
 
