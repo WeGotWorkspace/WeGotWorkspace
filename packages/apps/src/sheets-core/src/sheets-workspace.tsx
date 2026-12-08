@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
 import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
 import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
@@ -129,9 +130,9 @@ export type SheetsWorkspaceProps = {
   headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
+  /** The collab save's state: the sheet settings dialog shows it as Saving / Unsaved / Saved. */
+  saveStatus?: AutosaveStatus;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
-  /** A change is still on its way to the server: the sheet settings dialog shows Saving. */
-  savePending?: boolean;
   footerTags?: ReactNode;
   footerEnd?: ReactNode;
   /** Above the grid: notices (sync failed, plain CSV). */
@@ -185,7 +186,7 @@ export function SheetsWorkspace({
   headerPeople,
   onShare,
   footerTags,
-  savePending = false,
+  saveStatus = "saved",
   footerEnd,
   notice,
   onSaveAsYcsv,
@@ -737,7 +738,7 @@ export function SheetsWorkspace({
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}
         onClose={() => setEditingSheetId(null)}
-        saving={savePending}
+        saveStatus={saveStatus}
         labels={labels}
       />
       {csvGuard.dialog}

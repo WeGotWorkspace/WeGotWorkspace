@@ -9,6 +9,7 @@ import {
   AutosaveStatusTag,
   useReportAutosaveStatus,
   useTrackAutosave,
+  type AutosaveStatus,
 } from "@/ui/autosave-status";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
 import { CALENDAR_COLOR_SWATCHES } from "@/lib/calendar/calendar-colors";
@@ -38,8 +39,8 @@ export type SheetsSheetDialogProps = {
   onChange: (sheetId: string, patch: SheetSettingsPatch) => void;
   onDelete: (sheetId: string) => void;
   onClose: () => void;
-  /** A change is still on its way to the server (the collab save): the status tag shows Saving. */
-  saving?: boolean;
+  /** The collab save's state: the status tag shows Saving / Unsaved until it has gone through. */
+  saveStatus?: AutosaveStatus;
   labels?: SheetsLabels;
 };
 
@@ -54,7 +55,7 @@ export function SheetsSheetDialog({
   onChange,
   onDelete,
   onClose,
-  saving = false,
+  saveStatus = "saved",
   labels = sheetsLabels,
 }: SheetsSheetDialogProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -66,7 +67,7 @@ export function SheetsSheetDialog({
             <SheetForm
               sheet={sheet}
               canDelete={canDelete}
-              saving={saving}
+              saveStatus={saveStatus}
               onChange={onChange}
               onClose={onClose}
               onAskDelete={() => setConfirmDelete(true)}
@@ -93,18 +94,18 @@ export function SheetsSheetDialog({
 function SheetForm({
   sheet,
   canDelete,
-  saving,
+  saveStatus,
   onChange,
   onClose,
   onAskDelete,
   labels,
-}: Pick<SheetsSheetDialogProps, "sheet" | "canDelete" | "saving" | "onChange" | "onClose"> & {
+}: Pick<SheetsSheetDialogProps, "sheet" | "canDelete" | "saveStatus" | "onChange" | "onClose"> & {
   onAskDelete: () => void;
   labels: SheetsLabels;
 }) {
   const track = useTrackAutosave();
-  // The sheet edit is a collab edit: "Saving" runs until the collab save has gone through.
-  useReportAutosaveStatus(saving ? "saving" : "saved");
+  // The sheet edit is a collab edit: the tag follows the collab save.
+  useReportAutosaveStatus(saveStatus ?? "saved");
   const change = (sheetId: string, patch: SheetSettingsPatch) =>
     void track(() => onChange(sheetId, patch));
   return (

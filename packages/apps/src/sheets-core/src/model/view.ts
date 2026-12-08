@@ -290,7 +290,6 @@ export class Workbook {
    * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
    * on a sheet is an unknown field, kept in the doc but not used.
    */
-
   defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
     return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};

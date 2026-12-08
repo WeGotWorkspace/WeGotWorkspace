@@ -9,12 +9,13 @@ import {
   setFrozenRows,
   setSheetField,
 } from "@/sheets-core/src/model/ops";
+import type { AutosaveStatus } from "@/ui/autosave-status";
 import { SheetsSheetDialog } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { SheetsStoryScope, useMockDoc } from "./sheets-story-scope";
 
-function SheetsSheetNavHarness({ saving = false }: { saving?: boolean }) {
+function SheetsSheetNavHarness({ saveStatus = "saved" }: { saveStatus?: AutosaveStatus }) {
   const doc = useMockDoc(20);
   const { book } = useSheetsBook(doc);
   const ids = book.sheetIds();
@@ -53,7 +54,7 @@ function SheetsSheetNavHarness({ saving = false }: { saving?: boolean }) {
         }}
         onDelete={(id) => deleteSheet(doc, id)}
         onClose={() => setEditing(null)}
-        saving={saving}
+        saveStatus={saveStatus}
       />
     </SheetsStoryScope>
   );
@@ -128,17 +129,29 @@ export const DeleteConfirm: Story = {
 };
 
 /**
- * A colleague's change (or this one) is still on its way to the server: F2 on a sheet, and
- * the dialog header shows the Saving tag (Saved once `saving` goes false). Light and dark
+ * A change of this client is still on its way to the server: F2 on a sheet, and
+ * the dialog header shows the Saving tag (Saved once `saveStatus` is "saved"). Light and dark
  * follow the Storybook theme toggle.
  */
 export const DialogSaving: Story = {
-  args: { saving: true },
+  args: { saveStatus: "saving" },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const row = within(canvasElement).getByRole("button", { name: "Producten" });
     row.focus();
     await userEvent.keyboard("{F2}");
     await waitFor(() => expect(body.getByRole("status")).toHaveTextContent("Saving"));
+  },
+};
+
+/** The save failed (or the browser is offline): F2 on a sheet, and the tag shows Unsaved. */
+export const DialogUnsaved: Story = {
+  args: { saveStatus: "unsaved" },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const row = within(canvasElement).getByRole("button", { name: "Producten" });
+    row.focus();
+    await userEvent.keyboard("{F2}");
+    await waitFor(() => expect(body.getByRole("status")).toHaveTextContent("Unsaved"));
   },
 };

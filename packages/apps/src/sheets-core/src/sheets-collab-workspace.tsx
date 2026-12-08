@@ -268,7 +268,9 @@ export function SheetsCollabWorkspace({
           />
         }
         notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
-        savePending={collab.pendingSync}
+        saveStatus={
+          collab.pendingSync ? (collab.failedSync || !online ? "unsaved" : "saving") : "saved"
+        }
         footerTags={lastEditedTag}
         footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
       />
