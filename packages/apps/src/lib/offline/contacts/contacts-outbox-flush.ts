@@ -149,7 +149,8 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
 
   await finishImportIfDrained(username);
   // while import chunks are still queued the pull waits; it would download the cards just created, once per flush.
-  if (!(await importDrained(username))) {
+  // A row that failed (`lastError`) is retried by a later flush and must not hold the pull for good.
+  if (!(await importDrained(username, { ignoreErrored: true }))) {
     return { stateMismatches, bootstrap: null };
   }
   await pullAddressBookChanges(username);

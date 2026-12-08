@@ -38,6 +38,37 @@ import {
 /** Cards per chunk = per IndexedDB transaction = per outbox row = per ContactCard/set (server maxObjectsInSet is 200). */
 export const IMPORT_CHUNK_CARDS = 200;
 
+/**
+ * Bytes of card JSON per chunk. The server refuses a JMAP body over `maxSizeRequest` (2,000,000),
+ * and photos are inline `data:` URIs; the margin covers the request envelope.
+ */
+export const IMPORT_CHUNK_BYTES = 1_500_000;
+
+const utf8 = new TextEncoder();
+
+/** Splits items into runs that stay under the count and byte caps; one over-size card goes alone. */
+export function splitChunk(
+  items: WorkerItem[],
+  maxCards = IMPORT_CHUNK_CARDS,
+  maxBytes = IMPORT_CHUNK_BYTES,
+): WorkerItem[][] {
+  const out: WorkerItem[][] = [];
+  let run: WorkerItem[] = [];
+  let bytes = 0;
+  for (const item of items) {
+    const size = item.card ? utf8.encode(JSON.stringify(item.card)).length : 0;
+    if (run.length > 0 && (run.length >= maxCards || bytes + size > maxBytes)) {
+      out.push(run);
+      run = [];
+      bytes = 0;
+    }
+    run.push(item);
+    bytes += size;
+  }
+  if (run.length > 0) out.push(run);
+  return out;
+}
+
 export type StartLocalImportOptions = {
   username: string;
   file?: File;
@@ -158,6 +189,11 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
   const counters = { skipped: 0, failedLocal: 0, unconverted: 0 };
 
   const writeChunk = async (items: WorkerItem[]): Promise<void> => {
+    if (items.length === 0) return writeOneChunk(items);
+    for (const part of splitChunk(items)) await writeOneChunk(part);
+  };
+
+  const writeOneChunk = async (items: WorkerItem[]): Promise<void> => {
     const { rows, ids } = newRows(items, seen, addressBookId, counters);
     await commitChunk({
       db,

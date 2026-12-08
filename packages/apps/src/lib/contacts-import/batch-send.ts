@@ -5,7 +5,9 @@
  * ids, drop the ones the server already had, mark the refused ones).
  */
 import { connectedContacts } from "@/lib/api/wgw/contacts";
+import { JmapMethodError, JmapRequestError } from "@/lib/jmap-client";
 import type { ContactCard } from "@/lib/models/contacts-types";
+import { OUTBOX_CREATE_BATCH } from "@/lib/local-import/types";
 import { sendPaced } from "@/lib/local-import/paced-set";
 import { isAlreadyExistsError } from "@/lib/local-import/types";
 import {
@@ -40,6 +42,20 @@ async function sendBatchRequest(create: Record<string, unknown>): Promise<{
   return { created: value.created ?? {}, notCreated: value.notCreated };
 }
 
+/**
+ * The server will never accept this request, however often it is sent: a 4xx other than a timeout
+ * or rate limit (403 read-only book, 413, ...), a JMAP limit/`notRequest` problem, or `requestTooLarge`.
+ */
+export function isPermanentRequestRefusal(error: unknown): boolean {
+  if (error instanceof JmapMethodError) return error.errorType === "requestTooLarge";
+  if (!(error instanceof JmapRequestError)) return false;
+  const status = error.status;
+  if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    return true;
+  }
+  return /(?:limit|notRequest)$/i.test(error.problemType ?? "");
+}
+
 /** Sends one `createBatch` row. Returns normally when the row is settled. */
 export async function sendCreateBatch(username: string, row: OfflineOutboxRow): Promise<void> {
   const db = dbFor(username);
@@ -69,9 +85,22 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
   try {
     answer = await sendBatchRequest(create);
   } catch (error) {
-    // The row stays queued; live pulls must not stay paused behind a failing send.
+    // The row stays queued (retried later) unless the whole request is refused for good;
+    // live pulls must not stay paused behind a failing send.
     setImportSending(false);
-    throw error;
+    if (!isPermanentRequestRefusal(error)) throw error;
+    answer = {
+      created: {},
+      notCreated: Object.fromEntries(
+        Object.keys(create).map((id) => [
+          id,
+          {
+            type: "requestRefused",
+            description: error instanceof Error ? error.message : String(error),
+          },
+        ]),
+      ),
+    };
   }
   const { created, notCreated } = answer;
 
@@ -105,8 +134,14 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
 }
 
 /** True when no `createBatch` row is left in the outbox. */
-export const importDrained = (username: string): Promise<boolean> =>
-  importDrainedShared(dbFor(username), CONTACTS_DOMAIN);
+export const importDrained = async (
+  username: string,
+  opts: { ignoreErrored?: boolean } = {},
+): Promise<boolean> => {
+  if (!opts.ignoreErrored) return importDrainedShared(dbFor(username), CONTACTS_DOMAIN);
+  const rows = await dbFor(username).outbox.where("domain").equals(CONTACTS_DOMAIN).toArray();
+  return !rows.some((r) => r.op === OUTBOX_CREATE_BATCH && !r.lastError);
+};
 
 /** Marks the import done once everything it queued has been answered. */
 export async function finishImportIfDrained(username: string): Promise<void> {

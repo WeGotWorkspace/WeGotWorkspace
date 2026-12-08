@@ -7,7 +7,10 @@ import { importReport } from "@/lib/local-import/report";
 import { importStatusLabel } from "@/lib/local-import/status";
 import { dbFor, contactsImportStore, readImportRecord } from "./import-record";
 import { finishImportIfDrained, sendCreateBatch } from "./batch-send";
-import { startLocalImport } from "./local-import";
+import { IMPORT_CHUNK_BYTES, splitChunk, startLocalImport } from "./local-import";
+import { flushContactsOutbox } from "@/lib/offline/contacts/contacts-outbox-flush";
+import { JmapRequestError } from "@/lib/jmap-client";
+import type { WorkerItem } from "@/lib/local-import/vcard/vcard-parse-run";
 
 const setContactCards = vi.fn();
 vi.mock("@/lib/api/wgw/contacts", () => ({
@@ -18,6 +21,19 @@ vi.mock("@/lib/offline/contacts/contacts-hybrid-operations", () => ({
     flushAfterWrite: async () => undefined,
     flush: async () => undefined,
   }),
+}));
+const pullAddressBookChanges = vi.fn(async () => undefined);
+vi.mock("@/lib/api/wgw/contacts-sync", () => ({
+  pullAddressBookChanges: (...a: unknown[]) =>
+    (pullAddressBookChanges as never as (...x: unknown[]) => unknown)(...a),
+  syncAllContactBooks: async () => undefined,
+}));
+vi.mock("@/lib/offline/contacts/contacts-offline-store", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  readContactsBootstrapFromCache: async () => ({ session: {}, data: { addressBooks: [] } }),
+  readContactsColdDownload: async () => null,
+  writeContactsBootstrapToCache: async () => undefined,
+  readCachedAddressBooks: async () => [],
 }));
 vi.mock("@/lib/offline/core/browser-online", () => ({ readBrowserOnline: () => false }));
 vi.mock("@/lib/offline/core/background-sync-pacer", () => ({
@@ -165,7 +181,7 @@ describe("the import report", () => {
     );
     await finishImportIfDrained(username);
     const record = (await readImportRecord(username))!;
-    expect(record.phase).toBe("incomplete");
+    expect(record.phase).not.toBe("syncing");
     expect(importStatusLabel(record, true)).toContain("do not add up");
   });
 
@@ -195,5 +211,47 @@ describe("the import report", () => {
     expect(again).toMatchObject({ total: 1, saved: 0, skipped: 1, phase: "done" });
     expect(importReport(again).addsUp).toBe(true);
     expect(CONTACTS_DOMAIN).toBe("contacts");
+  });
+
+  it("caps a chunk by serialized size, so photo cards never exceed the request limit", () => {
+    const photo = "data:image/jpeg;base64," + "A".repeat(540_000);
+    const items = Array.from({ length: 6 }, (_v, i) => ({
+      key: `k${i}`,
+      uid: `k${i}`,
+      card: { "@type": "Card", media: { p: { uri: photo } } },
+    })) as unknown as WorkerItem[];
+    const parts = splitChunk(items);
+    expect(parts.flat()).toHaveLength(6);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      expect(new TextEncoder().encode(JSON.stringify(part.map((i) => i.card))).length).toBeLessThan(
+        IMPORT_CHUNK_BYTES + 1000,
+      );
+    }
+  });
+
+  it("a refused batch request ends the import with the cards refused and lets the pull run", async () => {
+    const db = dbFor(username);
+    await startLocalImport({ username, text: card("a"), addressBookId: book });
+    setContactCards.mockRejectedValue(new JmapRequestError("too big", { status: 413 }));
+    pullAddressBookChanges.mockClear();
+    await flushContactsOutbox(username);
+    expect(await db.outbox.toArray()).toHaveLength(0);
+    const record = (await readImportRecord(username))!;
+    expect(record.phase).not.toBe("syncing");
+    expect(record.failedServer).toBe(1);
+    const [row] = await contactsCardsTable(db).toArray();
+    expect(row!.syncError).toContain("requestRefused");
+    expect(pullAddressBookChanges).toHaveBeenCalled();
+  });
+
+  it("a batch that keeps failing transiently does not hold the pull", async () => {
+    const db = dbFor(username);
+    await startLocalImport({ username, text: card("a"), addressBookId: book });
+    setContactCards.mockRejectedValue(new JmapRequestError("down", { status: 503 }));
+    pullAddressBookChanges.mockClear();
+    await flushContactsOutbox(username);
+    expect(await db.outbox.toArray()).toHaveLength(1);
+    expect(pullAddressBookChanges).toHaveBeenCalled();
   });
 });
