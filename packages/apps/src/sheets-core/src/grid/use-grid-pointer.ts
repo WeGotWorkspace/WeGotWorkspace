@@ -1,11 +1,11 @@
 // Pointer and touch handling for the SheetGrid: select, drag, fill, resize, menus.
-import { checkClick, checkDown, checkTap, checkUp } from "./checkbox-pointer";
 import {
   useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { checkClick, checkDown, checkTap, checkUp } from "./checkbox-pointer";
 import { wantsRef } from "./formula-assist";
 import { LOCAL, moveColumns, moveRows, setColumnWidth } from "./grid-ops";
 import {
