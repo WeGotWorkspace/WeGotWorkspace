@@ -140,13 +140,14 @@ export class MeetRelayChild {
     if (this.states.get(sender) !== state) return;
     const now = this.host.clock.now();
     const frames = read?.frames ?? 0;
-    if (read && read.carrier !== state.carrier && !state.swapped) {
+    if (read?.carrier === "frames" && state.carrier !== "frames" && !state.swapped) {
       // A frames stream is new for this via: everything it shows counts.
-      state.carrier = read.carrier;
-      state.baseline = read.carrier === "frames" ? 0 : frames;
+      state.carrier = "frames";
+      state.baseline = 0;
       state.lastFrames = frames;
-      if (read.carrier === "frames" && frames > 0) state.lastProgressAt = now;
+      if (frames > 0) state.lastProgressAt = now;
     } else if (state.baseline < 0) {
+      state.carrier = read?.carrier ?? null;
       state.baseline = frames;
       state.lastFrames = frames;
     } else if (frames > state.lastFrames) {
