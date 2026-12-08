@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
