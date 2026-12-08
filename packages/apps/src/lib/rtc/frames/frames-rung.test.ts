@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  FramesRungGate,
   FramesRungRouter,
-  FramesRungView,
   FramesRungWish,
   FramesSmallRungSwitch,
   framesRungsOfWant,
@@ -239,6 +239,23 @@ describe("FramesRungRouter", () => {
     expect(value.wanted().size).toBe(0);
   });
 
+  it("moves every link off a rung that stopped at its source", () => {
+    const { value, key, on, wanted } = router();
+    value.addLink("small-only", [1]);
+    value.addLink("both", [0, 1]);
+    value.addLink("main", [0]);
+    key(0);
+    key(1);
+    value.lost(1);
+    expect(on(1)).toEqual([]);
+    expect(on(0)).toEqual(["both", "main", "small-only"]);
+    expect(value.sending("small-only")).toEqual([0]);
+    expect(wanted.at(-1)).toBe("0");
+    // A later want for the small rung starts it again.
+    value.setWant("small-only", [1]);
+    expect(wanted.at(-1)).toBe("0,1");
+  });
+
   it("ignores wants for unknown links and empty wants", () => {
     const { value, on } = router();
     value.setWant("ghost", [1]);
@@ -294,24 +311,37 @@ describe("FramesSmallRungSwitch", () => {
   });
 });
 
-describe("FramesRungView", () => {
-  it("shows the old rung until the new one decodes, then only the new one", () => {
-    const view = new FramesRungView();
-    expect(view.decoded(0)).toBe(true);
-    view.want(1);
-    expect(view.decoded(0)).toBe(true);
-    expect(view.shown).toBe(0);
-    expect(view.decoded(1)).toBe(true);
-    expect(view.shown).toBe(1);
-    expect(view.decoded(0)).toBe(false);
-    expect(view.decoded(1)).toBe(true);
+describe("FramesRungGate", () => {
+  it("takes the first keyframe of any rung on a fresh tile", () => {
+    const gate = new FramesRungGate();
+    gate.want(1);
+    expect(gate.admit(0, false, 0)).toBe("drop");
+    expect(gate.admit(0, true, 0)).toBe("switch");
+    expect(gate.active).toBe(0);
   });
 
-  it("shows whatever decodes first on a fresh tile", () => {
-    const view = new FramesRungView();
-    view.want(1);
-    expect(view.decoded(0)).toBe(true);
-    expect(view.decoded(1)).toBe(true);
-    expect(view.decoded(0)).toBe(false);
+  it("shows the old rung until a keyframe of the wanted rung arrives, then only the new one", () => {
+    const gate = new FramesRungGate();
+    expect(gate.admit(0, true, 0)).toBe("switch");
+    gate.want(1);
+    expect(gate.admit(0, false, 10)).toBe("pass");
+    // Deltas of the new rung cannot start the decoder.
+    expect(gate.admit(1, false, 20)).toBe("drop");
+    expect(gate.admit(0, false, 30)).toBe("pass");
+    expect(gate.admit(1, true, 40)).toBe("switch");
+    expect(gate.active).toBe(1);
+    expect(gate.admit(0, false, 50)).toBe("drop");
+    expect(gate.admit(0, true, 60)).toBe("drop");
+    expect(gate.admit(1, false, 70)).toBe("pass");
+  });
+
+  it("takes another rung's keyframe once the shown rung went quiet", () => {
+    const gate = new FramesRungGate();
+    gate.want(1);
+    gate.admit(1, true, 0);
+    // The sender stopped the small rung; its links went back to main.
+    expect(gate.admit(0, true, FRAMES_TUNING.rungIdleMs - 1)).toBe("drop");
+    expect(gate.admit(0, true, FRAMES_TUNING.rungIdleMs)).toBe("switch");
+    expect(gate.active).toBe(0);
   });
 });

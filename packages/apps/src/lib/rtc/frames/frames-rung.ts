@@ -19,7 +19,7 @@ import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
  * - **Sender** (`FramesSmallRungSwitch`): encodes the small rung only while
  *   some link wants it, and a little longer, so a tile resizing back and
  *   forth does not restart the encoder.
- * - **Receiver** (`FramesRungView`): during a switch both rungs arrive; it
+ * - **Receiver** (`FramesRungGate`): during a switch both rungs arrive; it
  *   shows the old one until the new one decodes.
  *
  * Each rung of a sender is its own stream: its own seq space, its own index
@@ -218,6 +218,26 @@ export class FramesRungRouter {
     if (dropped) this.wantedChanged();
   }
 
+  /**
+   * `rung` stopped at its source (the sender's small encoder closed on its own,
+   * or a relay's source no longer sends it): no link gets it any more, and a
+   * link that wanted only it goes back to the main rung. There is nothing to
+   * wait for, so this is not make before break.
+   */
+  lost(rung: FramesRung): void {
+    for (const [link, entry] of this.links) {
+      entry.want.delete(rung);
+      if (entry.want.size === 0) entry.want.add(FRAMES_RUNG_MAIN);
+      for (const wanted of entry.want) {
+        if (entry.sending.has(wanted)) continue;
+        entry.sending.add(wanted);
+        this.options.add(link, wanted);
+      }
+      if (entry.sending.delete(rung)) this.options.remove(link, rung);
+    }
+    this.wantedChanged();
+  }
+
   removeLink(link: string): void {
     const entry = this.links.get(link);
     if (!entry) return;
@@ -300,31 +320,51 @@ export class FramesSmallRungSwitch {
   }
 }
 
-/**
- * The receiver's tile for one sender while rungs switch: both rungs may
- * arrive for a moment. A decoded frame of the wanted rung is shown and
- * becomes the shown rung; a frame of another rung is shown only until the
- * wanted one has decoded once.
- */
-export class FramesRungView {
-  private wantValue: FramesRung = FRAMES_RUNG_MAIN;
-  private shownValue: FramesRung | null = null;
+/** What `FramesRungGate.admit` does with one frame on its way to the decoder. */
+export type FramesRungAdmit = "pass" | "switch" | "drop";
 
-  /** The rung the tile shows now; null before the first frame. */
-  get shown(): FramesRung | null {
-    return this.shownValue;
+/**
+ * The receiver's decoder for one sender while rungs switch. Both rungs may
+ * arrive for a moment, each through its own `FramesReceiver`; one decoder
+ * and one track serve the tile. The rung being shown keeps going until a
+ * keyframe of the wanted rung reaches the decoder: that keyframe switches
+ * (the decoder configures for its size), and from then on frames of the old
+ * rung are dropped. So the tile shows the old rung until the new one decodes.
+ *
+ * A keyframe of any other rung also switches once the shown rung has sent
+ * nothing for `rungIdleMs`: when the sender stopped the small rung on its
+ * own, its links went back to main, and the tile takes main rather than
+ * freeze.
+ */
+export class FramesRungGate {
+  private wantValue: FramesRung = FRAMES_RUNG_MAIN;
+  private activeValue: FramesRung | null = null;
+  private activeAt = Number.NEGATIVE_INFINITY;
+
+  /** The rung the decoder gets now; null before the first keyframe. */
+  get active(): FramesRung | null {
+    return this.activeValue;
+  }
+
+  get wanted(): FramesRung {
+    return this.wantValue;
   }
 
   want(rung: FramesRung): void {
     this.wantValue = rung;
   }
 
-  /** A frame of `rung` decoded: true when the tile should show it. */
-  decoded(rung: FramesRung): boolean {
-    if (rung === this.wantValue || this.shownValue === null || this.shownValue === rung) {
-      this.shownValue = rung;
-      return true;
+  /** A decodable frame of `rung`: pass it on, switch the decoder to it (a keyframe), or drop it. */
+  admit(rung: FramesRung, key: boolean, now: number): FramesRungAdmit {
+    if (rung === this.activeValue) {
+      this.activeAt = now;
+      return "pass";
     }
-    return false;
+    if (!key) return "drop";
+    const idle = now - this.activeAt >= FRAMES_TUNING.rungIdleMs;
+    if (this.activeValue !== null && rung !== this.wantValue && !idle) return "drop";
+    this.activeValue = rung;
+    this.activeAt = now;
+    return "switch";
   }
 }

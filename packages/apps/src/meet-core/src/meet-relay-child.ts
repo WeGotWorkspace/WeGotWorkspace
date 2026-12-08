@@ -15,6 +15,12 @@ export type MeetRelayFramesSource = {
   ): { frames: number; track: MediaStreamTrack | null } | null;
   /** The child no longer takes `sender` through a relay: stop decoding it. */
   release(sender: string): void;
+  /**
+   * The link to `sender`'s relay could not carry its frames (#2638): the
+   * small rung (`"small"`), or direct video (`"direct"`) when the small rung
+   * is what this tab gets already. Absent: direct video.
+   */
+  slow?(sender: string): "small" | "direct";
 };
 
 type RelayedRead = { carrier: "rtp" | "frames"; frames: number; track: MediaStreamTrack | null };
@@ -189,9 +195,12 @@ export class MeetRelayChild {
       return;
     }
     if (!connected) this.fallBack(sender, state, "link");
-    else if (now - state.lastProgressAt > state.stallMs || state.slow?.tick(now)) {
-      // A slow link has no small rung yet (#2638): direct video, never a frozen picture.
-      this.fallBack(sender, state, "stall");
+    else if (now - state.lastProgressAt > state.stallMs) this.fallBack(sender, state, "stall");
+    else if (state.slow?.tick(now)) {
+      // A slow link moves to the small rung first (#2638); already there, direct
+      // video, never a frozen picture.
+      if (this.frames?.slow?.(sender) === "small") state.slow.reset(now);
+      else this.fallBack(sender, state, "stall");
     }
   }
 

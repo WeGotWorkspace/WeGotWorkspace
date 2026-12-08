@@ -138,8 +138,20 @@ export class MeetRtcSession {
 
   private readonly hintTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** The relay tree's frames carrier, while the call has one (#2634). */
+  private framesCarrier: MeetFramesCarrier | null = null;
+  /** The view hint this tab last sent each remote; a new carrier starts from them. */
+  private readonly sentViews = new Map<string, MeetDcView>();
+
   private readonly viewTransport: MeetViewTransport = {
-    send: (remoteId, frame) => this.mesh?.sendJsonTo(remoteId, frame),
+    send: (remoteId, frame) => {
+      this.mesh?.sendJsonTo(remoteId, frame);
+      // The same view picks the camera rung this tab asks a relay for (#2638).
+      const view = parseMeetDcView(JSON.stringify(frame));
+      if (!view) return;
+      this.sentViews.set(remoteId, view);
+      this.framesCarrier?.setView(remoteId, view);
+    },
     // The receiver keeps its own total within today's (#2464).
     call: () => ({
       remotePeers: this.remotePeerCount(),
@@ -180,6 +192,7 @@ export class MeetRtcSession {
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
         this.viewRegistry.peerLeft(remoteId);
+        this.sentViews.delete(remoteId);
         this.tree?.peerLeft(remoteId);
         this.options.onPeerRemoved?.(remoteId, name, reason);
       },
@@ -508,7 +521,10 @@ export class MeetRtcSession {
       linksChanged: () => this.tree?.replanSoon(),
       audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
       audioExtraMs: () => browserAudioExtraMs(),
+      lowData: () => this.encoding.lowData,
     });
+    this.framesCarrier = carrier;
+    for (const [remoteId, view] of this.sentViews) carrier.setView(remoteId, view);
     void createBrowserFramesCodecs().then(
       (codecs) => {
         if (codecs) carrier.setCodecs(codecs);
@@ -572,6 +588,8 @@ export class MeetRtcSession {
       (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
     }
     this.tree = null;
+    this.framesCarrier = null;
+    this.sentViews.clear();
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);
     for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {

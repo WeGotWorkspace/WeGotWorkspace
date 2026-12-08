@@ -12,7 +12,8 @@ import {
   testFramePieces,
 } from "@/lib/rtc/frames/test-utils/frames-channel-fakes";
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
-import type { FramesCodecId, FramesLayer } from "@/lib/rtc/frames/frames-wire";
+import type { FramesCodecId, FramesLayer, FramesRung } from "@/lib/rtc/frames/frames-wire";
+import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import { parseMeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type {
   MeetFramesCodecs,
@@ -28,6 +29,11 @@ type FakeVideoIn = MeetFramesVideoIn & {
   closed: boolean;
   sendControl: (text: string) => void;
   syncs: Array<[number | null, number | null]>;
+  /** Each pushed frame's rung, in order. */
+  pushedRungs: FramesRung[];
+  /** Each rung's stream index, while announced. */
+  idxs: Map<FramesRung, number>;
+  wanted: FramesRung;
 };
 
 type FakeEncoder = {
@@ -36,7 +42,7 @@ type FakeEncoder = {
   onSmallStop: () => void;
   setStep: Mock<(step: FramesSendStep) => Promise<boolean>>;
   setSmall: Mock<(on: boolean) => void>;
-  requestKey: Mock<() => void>;
+  requestKey: Mock<(rung?: FramesRung) => void>;
   stop: Mock<() => void>;
   attach: Mock<(track: MediaStreamTrack) => void>;
 };
@@ -52,6 +58,7 @@ type Node = {
   sender: FakeSender;
   camera: MediaStreamTrack | null;
   linksChanged: Mock<() => void>;
+  lowData: boolean;
 };
 
 const VP8_STEP: FramesSendChoice = { carrier: "frames", codec: 0, width: 960, height: 540 };
@@ -139,7 +146,7 @@ function call(
         onSmallStop,
         setStep: vi.fn<(next: FramesSendStep) => Promise<boolean>>(async () => true),
         setSmall: vi.fn<(on: boolean) => void>(),
-        requestKey: vi.fn<() => void>(),
+        requestKey: vi.fn<(rung?: FramesRung) => void>(),
         stop: vi.fn<() => void>(),
         attach: vi.fn<(track: MediaStreamTrack) => void>(),
       };
@@ -150,9 +157,12 @@ function call(
       node.sender = fakeSender(hooks);
       return node.sender;
     },
-    openVideoIn: ({ idx, sendControl }) => {
+    openVideoIn: ({ idx, rung, sendControl }) => {
       const videoIn: FakeVideoIn = {
         idx,
+        pushedRungs: [],
+        idxs: new Map([[rung, idx]]),
+        wanted: 0,
         infos: [],
         frames: [],
         closed: false,
@@ -164,8 +174,25 @@ function call(
         get progress() {
           return videoIn.frames.length;
         },
-        announce: (info) => videoIn.infos.push(info),
-        push: (frame) => videoIn.frames.push(frame),
+        announce: (info, rung = 0, at) => {
+          if (at !== undefined) videoIn.idxs.set(rung, at);
+          if (videoIn.idxs.has(rung)) videoIn.infos.push(info);
+        },
+        push: (frame, rung = 0) => {
+          videoIn.frames.push(frame);
+          videoIn.pushedRungs.push(rung);
+        },
+        want: (rung) => {
+          videoIn.wanted = rung;
+        },
+        get shownRung() {
+          return videoIn.pushedRungs.at(-1) ?? null;
+        },
+        idxOf: (rung) => videoIn.idxs.get(rung) ?? null,
+        rungs: () => [...videoIn.idxs.keys()],
+        dropRung: (rung) => {
+          videoIn.idxs.delete(rung);
+        },
         tick: () => {},
         close: () => {
           videoIn.closed = true;
@@ -186,6 +213,7 @@ function call(
       dec: options.dec?.[id] ?? [0],
       camera: { kind: "video", id: `${id}-camera` } as MediaStreamTrack,
       linksChanged: vi.fn<() => void>(),
+      lowData: false,
     } as unknown as Node;
     node.carrier = new MeetFramesCarrier({
       now: () => now,
@@ -203,6 +231,7 @@ function call(
       linksChanged: node.linksChanged,
       wallNow: () => now + (clockSkew[id] ?? 0),
       faults: faults[id] ?? null,
+      lowData: () => node.lowData,
     });
     nodes.set(id, node);
   }
@@ -593,5 +622,151 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     expect(seqsOf(fake.sentOn("a", "b", "vkey"))).toEqual([1]);
     expect(sentHeaders(fake.sentOn("a", "b", "vdelta"))).toEqual([]);
     expect(hooks.link("b").dropped).toBeGreaterThan(0);
+  });
+});
+
+/** A frame of the small rung (#2638): its own seq space, 320x180. */
+function smallFrame(seq: number, options: Parameters<typeof encoded>[1] = {}): FramesEncodedFrame {
+  return { ...encoded(seq, { bytes: 3_000, ...options }), rung: 1, width: 320, height: 180 };
+}
+
+const SMALL_TILE: MeetDcView = { on: true, w: 320, h: 180, dpr: 1, feat: false };
+const BIG_TILE: MeetDcView = { on: true, w: 960, h: 540, dpr: 1, feat: false };
+
+/** The `{t: "rung"}` wants `from` sent `to` on `vctl`. */
+function rungWants(fake: ReturnType<typeof call>, from: string, to: string): unknown[] {
+  return sentControl(fake.sentOn(from, to, "vctl"))
+    .filter((message) => message.t === "rung")
+    .map((message) => message.want);
+}
+
+/** The tree with the small rung switched to for child c, as the first test leaves it. */
+function smallTree() {
+  const fake = tree();
+  fake.emit("a", encoded(1, { key: true }));
+  fake.get("c").carrier.setView("a", SMALL_TILE);
+  fake.emit("a", smallFrame(1, { key: true }));
+  return fake;
+}
+
+describe("MeetFramesCarrier rungs (#2638)", () => {
+  it("a small tile gets the small rung: the child asks, the relay asks up, the sender opens it", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    const c = fake.get("c");
+    fake.emit("a", encoded(1, { key: true }));
+    c.carrier.setView("a", SMALL_TILE);
+    expect(rungWants(fake, "c", "b")).toEqual(["small"]);
+    expect(c.videoIns[0]?.wanted).toBe(1);
+    // The relay asks for both while main still goes to c; the sender opens the small rung.
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("both");
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(true);
+    expect(a.carrier.sending().rungs.b).toEqual([0, 1]);
+    // Make before break: main goes on to c until the small keyframe went out to it.
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    expect(c.videoIns[0]?.pushedRungs).toEqual([0, 0]);
+    fake.emit("a", smallFrame(1, { key: true }));
+    expect(c.videoIns[0]?.idxOf(1)).not.toBeNull();
+    expect(c.videoIns[0]?.infos.at(-1)).toMatchObject({ w: 320, h: 180 });
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("small");
+    expect(a.carrier.sending().rungs.b).toEqual([1]);
+    fake.emit("a", encoded(3, { layer: 1, ref: 1 }));
+    fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
+    expect(c.videoIns[0]?.pushedRungs).toEqual([0, 0, 1, 1]);
+    expect(c.carrier.receiving().a).toMatchObject({ want: "small", rung: 1 });
+  });
+
+  it("a big tile goes back to main the same way; the small encoder closes after the linger", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    const c = fake.get("c");
+    c.carrier.setView("a", BIG_TILE);
+    expect(rungWants(fake, "c", "b")).toEqual(["small", "main"]);
+    // The relay holds main's latest keyframe and sends it at once (as to a late
+    // joiner), so the switch is done right away; so is the sender's.
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("main");
+    expect(a.carrier.sending().rungs.b).toEqual([0]);
+    expect(c.videoIns[0]?.pushedRungs.slice(0, 3)).toEqual([0, 1, 0]);
+    fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
+    fake.emit("a", encoded(5, { key: true }));
+    expect(c.videoIns[0]?.pushedRungs.slice(-2)).toEqual([0, 0]);
+    expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(5);
+    // Nobody wants the small rung: it closes after the linger, not at once.
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(true);
+    for (let ms = 0; ms <= FRAMES_TUNING.smallLingerMs; ms += 1000) {
+      fake.advance(1000);
+      fake.tickAll();
+    }
+    expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(false);
+    expect(a.carrier.sending().small).toBe(false);
+  });
+
+  it("sends a relay both rungs while its children want different ones", () => {
+    const fake = tree(["a", "b", "c", "d"]);
+    const b = fake.get("b");
+    b.carrier.setRelay("a", ["c", "d"]);
+    fake.get("d").trusted.set("a", "b");
+    fake.get("d").carrier.viaChanged("a");
+    fake.emit("a", encoded(1, { key: true }));
+    fake.get("c").carrier.setView("a", SMALL_TILE);
+    fake.emit("a", smallFrame(1, { key: true }));
+    expect(b.carrier.relaying().rungs).toEqual({ c: [1], d: [0] });
+    expect(b.carrier.relaying().askedUp).toBe("both");
+    expect(fake.get("a").carrier.sending().rungs.b).toEqual([0, 1]);
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
+    expect(fake.get("c").videoIns[0]?.pushedRungs).toEqual([0, 1, 1]);
+    expect(fake.get("d").videoIns[0]?.pushedRungs).toEqual([0, 0]);
+  });
+
+  it("moves links back to main when the encoder stops the small rung on its own", () => {
+    const fake = smallTree();
+    const a = fake.get("a");
+    const c = fake.get("c");
+    a.encoders[0]?.onSmallStop();
+    expect(a.carrier.sending()).toMatchObject({ small: false, rungs: { b: [0] } });
+    fake.emit("a", encoded(4, { key: true }));
+    // The relay hears no small rung any more: its children on it go back to main.
+    fake.advance(2000);
+    fake.tickAll();
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+    fake.emit("a", encoded(5, { layer: 2, ref: 4 }));
+    // The relay's retained main keyframe, then the delta.
+    expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([4, 5]);
+    expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
+  });
+
+  it("asks for the small rung on a slow link, then says to go direct when already on it", () => {
+    const fake = tree();
+    const c = fake.get("c");
+    fake.emit("a", encoded(1, { key: true }));
+    expect(c.carrier.slow("a")).toBe("small");
+    expect(rungWants(fake, "c", "b")).toEqual(["small"]);
+    expect(c.carrier.slow("a")).toBe("direct");
+    // Back to main once the hold is over.
+    fake.advance(FRAMES_TUNING.rungSlowHoldMs);
+    fake.tickAll();
+    expect(rungWants(fake, "c", "b")).toEqual(["small", "main"]);
+    expect(c.carrier.slow("nobody")).toBe("direct");
+  });
+
+  it("asks for the small rung in low-data mode", () => {
+    const fake = tree();
+    const c = fake.get("c");
+    fake.emit("a", encoded(1, { key: true }));
+    c.lowData = true;
+    fake.advance(1000);
+    fake.tickAll();
+    expect(rungWants(fake, "c", "b")).toEqual(["small"]);
+  });
+
+  it("starts a new stream on the small rung when the view is known before it arrives", () => {
+    const fake = tree();
+    fake.get("c").carrier.setView("a", SMALL_TILE);
+    fake.emit("a", encoded(1, { key: true }));
+    expect(rungWants(fake, "c", "b")).toEqual(["small"]);
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("both");
   });
 });

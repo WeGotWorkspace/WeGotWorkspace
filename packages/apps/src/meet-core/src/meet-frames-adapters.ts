@@ -2,6 +2,7 @@ import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
 
@@ -14,7 +15,8 @@ import type { MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
 /** One encoded camera stream in the codec worker (`FramesSentStream` fits). */
 export type MeetFramesEncodeStream = {
   attach(track: MediaStreamTrack): void;
-  requestKey(): void;
+  /** A keyframe of the main rung (0, default) or the small rung (1). */
+  requestKey(rung?: FramesRung): void;
   /** Switch codec or size in place; false when the encoder could not. */
   setStep(step: FramesSendStep): Promise<boolean>;
   /** Open or close the small rung (#2638); its frames come to the same `onFrame`. */
@@ -28,14 +30,24 @@ export type MeetFramesCodecSender = Pick<
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
 >;
 
-/** One incoming stream from frame to track (`FramesVideoIn` fits). */
+/**
+ * One sender's camera from frames to track (`FramesVideoIn` fits): one
+ * stream per rung (#2638), one decoder and one track for the tile.
+ */
 export type MeetFramesVideoIn = {
   readonly track: Promise<MediaStreamTrack>;
   readonly progress: number;
   setSync: MeetLipSyncVideo["setSync"];
   readonly syncReport: MeetLipSyncVideo["syncReport"];
-  announce(info: FramesStreamInfo): void;
-  push(frame: FramesReceivedFrame): void;
+  /** A stream of `rung` announced at `idx`; without `idx`, a re-announce of a known rung. */
+  announce(info: FramesStreamInfo, rung?: FramesRung, idx?: number): void;
+  push(frame: FramesReceivedFrame, rung?: FramesRung): void;
+  /** The rung the tile should show; the shown one stays until the wanted one decodes. */
+  want(rung: FramesRung): void;
+  readonly shownRung: FramesRung | null;
+  idxOf(rung: FramesRung): number | null;
+  rungs(): FramesRung[];
+  dropRung(rung: FramesRung): void;
   tick(): void;
   close(): void;
 };
@@ -64,6 +76,7 @@ export type MeetFramesCodecs = {
   openVideoIn:
     | ((options: {
         idx: number;
+        rung: FramesRung;
         sendControl: (text: string) => void;
         onFailed: () => void;
       }) => MeetFramesVideoIn)
