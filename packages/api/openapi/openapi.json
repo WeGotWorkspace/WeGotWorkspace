@@ -1580,6 +1580,11 @@
               "null"
             ]
           },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER."
+          },
           "priority": {
             "type": [
               "integer",

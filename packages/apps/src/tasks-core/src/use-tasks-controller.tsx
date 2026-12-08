@@ -94,6 +94,12 @@ export function useTasksController({
     () => filterTasksBySearch(displayTasks, searchQuery),
     [displayTasks, searchQuery],
   );
+  // The board lists what the list does (status and priority filters); the status filter
+  // also picks its columns. Completed tasks do not wait for an exit animation here.
+  const boardTasks = useMemo(
+    () => filterTasksBySearch(shell.visibleTasks, searchQuery),
+    [shell.visibleTasks, searchQuery],
+  );
   const visibleIds = useMemo(() => listTasks.map((task) => task.id), [listTasks]);
 
   const list = useTasksList({ shell, visibleIds });
@@ -164,6 +170,7 @@ export function useTasksController({
     visibleTasks: shell.visibleTasks,
     showCompletedTasks: shell.showCompletedTasks,
     statusFilter: shell.statusFilter,
+    setStatusFilter: shell.setStatusFilter,
     priorityFilter: shell.priorityFilter,
     statusFilterApplies: shell.statusFilterApplies,
     assigneePeople: shell.assigneePeople,
@@ -195,6 +202,8 @@ export function useTasksController({
     searchQuery,
     setSearchQuery,
     listTasks,
+    boardTasks,
+    moveBoardTask: mutations.moveBoardTask,
     autosaveTask: mutations.autosaveTask,
     selectView,
     createTaskFromForm: mutations.createTaskFromForm,
