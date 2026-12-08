@@ -15,6 +15,7 @@ import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { cellName } from "./a11y";
 import { conditionalLook, type StyleCtx } from "./style-formula";
+import { cellLink, openLink } from "./links";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -148,6 +149,11 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
+    // A link is drawn when the cell is not being edited; the text in the file stays plain.
+    const link =
+      err || (isActive && editing) || typeof value !== "string" || value === ""
+        ? null
+        : cellLink(values.raw(`${col.ref}@${row.rowId}`));
     const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
     const look = conditionalLook(col, own ? { ...col.style, ...own } : col.style, rowCtx);
     return (
@@ -157,11 +163,29 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         role="gridcell"
         aria-colindex={c + 2}
         aria-selected={selected}
-        aria-label={h || err ? name : undefined}
+        aria-label={h || err ? (link && !err ? `${name}, link` : name) : undefined}
+        data-href={link?.href}
+        onPointerDownCapture={
+          link
+            ? (e) => ((e.currentTarget as HTMLElement).dataset.was = isActive ? "1" : "")
+            : undefined
+        }
+        onClick={
+          link
+            ? (e) => {
+                // A first click selects the cell; a click on the active cell, or with Ctrl or ⌘, opens it.
+                const was = (e.currentTarget as HTMLElement).dataset.was === "1";
+                if (was || e.ctrlKey || e.metaKey) {
+                  e.preventDefault();
+                  openLink(link.href);
+                }
+              }
+            : undefined
+        }
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,
@@ -190,7 +214,21 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
             }
           : {})}
       >
-        {h ? null : shown}
+        {h ? null : link ? (
+          <a
+            className="sx-link"
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={-1}
+            draggable={false}
+            onClick={(e) => e.preventDefault()}
+          >
+            {shown}
+          </a>
+        ) : (
+          shown
+        )}
       </div>
     );
   };

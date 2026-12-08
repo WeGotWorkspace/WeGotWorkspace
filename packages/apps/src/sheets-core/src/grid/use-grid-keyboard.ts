@@ -1,4 +1,5 @@
 // Keyboard handling and the docked phone editor for the SheetGrid.
+import { linkKey } from "./links";
 import { type KeyboardEvent } from "react";
 import { listValues } from "../model/validate";
 import { insertAt, wantsRef } from "./formula-assist";
@@ -370,7 +371,9 @@ export function useGridKeyboardPart3(
   /** Cell focus model: keys on the focused gridcell go through the same navigation map. */
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
-    navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
+    const { r, c } = selRef.current.active;
+    if (!(e.ctrlKey || e.metaKey) || !linkKey(e, g.fileFormAt(r, c), startEdit))
+      navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
   /**
    * Cell focus model: text arrived in the focused cell (typing, IME, dead key, dictation).

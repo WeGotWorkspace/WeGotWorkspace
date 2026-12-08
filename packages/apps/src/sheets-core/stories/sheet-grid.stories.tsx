@@ -388,3 +388,42 @@ export const ContextMenuInsertRow: Story = {
     await waitFor(() => expect(fileCells(window.__sheetDoc!).length).toBe(rowsBefore + 1));
   },
 };
+
+const LINKS_SEED = `---
+ycsv_version: 1
+name: Links
+columns:
+  - ref: A
+  - ref: B
+---
+link,note
+https://example.org/plain,tekst
+"=HYPERLINK(""https://example.org/label"",""Open the site"")",x
+"=HYPERLINK(""javascript:alert(1)"",""Not a link"")",y
+`;
+
+/** #2663: a URL and a HYPERLINK cell are links; an unsafe scheme is text. Opens only when asked. */
+export const LinksInCells: Story = {
+  args: { seed: LINKS_SEED },
+  play: async ({ canvasElement }) => {
+    const opened: string[] = [];
+    const realOpen = window.open;
+    window.open = ((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+    try {
+      await waitFor(() => expect(cellAt(canvasElement, 0, 0)).not.toBeNull());
+      await expectCellText(canvasElement, 2, 0, "Open the site");
+      await expect(canvasElement.querySelectorAll("a.sx-link[href]").length).toBe(2);
+      await expect(cellAt(canvasElement, 3, 0)!.querySelector("a")).toBeNull();
+      // A first click only selects; a second click on the active cell opens.
+      await clickCell(canvasElement, 2, 0);
+      await expect(opened).toEqual([]);
+      await clickCell(canvasElement, 2, 0);
+      await waitFor(() => expect(opened).toEqual(["https://example.org/label"]));
+    } finally {
+      window.open = realOpen;
+    }
+  },
+};
