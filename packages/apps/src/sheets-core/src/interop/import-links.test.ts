@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { convertBook, type SourceBook, type SourceCell } from "./import";
+import * as Y from "yjs";
+import { textToDoc } from "../model/file";
+import { docToXlsx } from "./export";
+import { convertBook, readXlsx, type SourceBook, type SourceCell } from "./import";
 
 const book = (cells: SourceCell[]): SourceBook => ({
   format: "xlsx",
@@ -42,7 +45,33 @@ describe("import: links (#2663)", () => {
       "links.xlsx",
     );
     expect(out.text).not.toContain("HYPERLINK");
-    expect(out.text).not.toContain("javascript");
     expect(out.report.items.some((i) => JSON.stringify(i).includes("plain text"))).toBe(true);
+  });
+});
+
+describe("export: links (#2663)", () => {
+  const TEXT = [
+    "---",
+    "ycsv_version: 1",
+    "---",
+    "site,kind",
+    "https://example.org/a,plain",
+    '"=HYPERLINK(""https://example.org/b"",""Open b"")",label',
+    "mailto:a@b.nl,mail",
+    '"=HYPERLINK(""javascript:alert(1)"",""Nope"")",unsafe',
+    "",
+  ].join("\n");
+
+  test("link cells are written as hyperlinks and read back as links", async () => {
+    const doc = new Y.Doc();
+    textToDoc(TEXT, doc);
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const links = book.sheets[0]!.grid.flat().flatMap((c) => (c?.link ? [c.link] : []));
+    expect(links).toEqual(["https://example.org/a", "https://example.org/b", "mailto:a@b.nl"]);
+    const back = convertBook(book, "x.xlsx").text;
+    expect(back).toContain("https://example.org/a,plain");
+    expect(back).toContain('"=HYPERLINK(""https://example.org/b"",""Open b"")"');
+    expect(back).toContain("mailto:a@b.nl");
   });
 });

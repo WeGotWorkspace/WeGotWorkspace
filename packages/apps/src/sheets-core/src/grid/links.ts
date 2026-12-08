@@ -23,16 +23,17 @@ export function safeHref(url: string): string | null {
  * HYPERLINK formula with a text URL (a URL that is a reference or a computed value is
  * not read: the cell shows the label as plain text).
  */
-export function cellLink(raw: string): { href: string } | null {
+export function cellLink(raw: string): { href: string; label: string } | null {
   if (raw.charCodeAt(0) === 61) {
     const m = HYPERLINK.exec(raw);
     const href = m ? safeHref(m[1]!.replaceAll('""', '"')) : null;
-    return href ? { href } : null;
+    const label = m?.[2]?.replaceAll('""', '"');
+    return href ? { href, label: label || href } : null;
   }
   const text = raw.trim();
   if (!PLAIN_URL.test(text)) return null;
   const href = safeHref(text);
-  return href ? { href } : null;
+  return href ? { href, label: href } : null;
 }
 
 /** Open a link in a new tab, without giving the page access to this one. */

@@ -24,18 +24,18 @@ describe("safeHref", () => {
 
 describe("cellLink", () => {
   it("reads a plain URL typed or pasted", () => {
-    expect(cellLink("https://example.org/a")).toEqual({ href: "https://example.org/a" });
-    expect(cellLink("  mailto:a@b.nl ")).toEqual({ href: "mailto:a@b.nl" });
+    expect(cellLink("https://example.org/a")).toMatchObject({ href: "https://example.org/a" });
+    expect(cellLink("  mailto:a@b.nl ")).toMatchObject({ href: "mailto:a@b.nl" });
   });
   it("does not read text around a URL, or a bare domain", () => {
     expect(cellLink("see https://example.org")).toBeNull();
     expect(cellLink("example.org")).toBeNull();
   });
   it("reads a HYPERLINK formula with a text URL", () => {
-    expect(cellLink('=HYPERLINK("https://example.org/","Site")')).toEqual({
+    expect(cellLink('=HYPERLINK("https://example.org/","Site")')).toMatchObject({
       href: "https://example.org/",
     });
-    expect(cellLink('=HYPERLINK("https://example.org/")')).toEqual({
+    expect(cellLink('=HYPERLINK("https://example.org/")')).toMatchObject({
       href: "https://example.org/",
     });
   });
