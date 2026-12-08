@@ -76,7 +76,7 @@ export function linkKey(
 // grid arms a link on pointerdown and fires it on pointerup, as one plain click.
 let armed: { href: string; x: number; y: number; now: boolean } | null = null;
 let pending: { timer: number } | null = null;
-const DOUBLE_CLICK_MS = 400;
+const DOUBLE_CLICK_MS = 500;
 let lastPress: { cell: HTMLElement; at: number } | null = null;
 
 /** Left button pressed on a link cell: armed when the cell was active or Ctrl/⌘ is held, and the text is hit. */

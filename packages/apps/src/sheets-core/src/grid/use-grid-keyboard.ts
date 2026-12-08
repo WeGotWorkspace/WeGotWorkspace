@@ -24,6 +24,7 @@ import {
 } from "./selection";
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
+import { linkKey } from "./links";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -372,7 +373,7 @@ export function useGridKeyboardPart3(
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
     const { r, c } = selRef.current.active;
-    if (!(e.ctrlKey || e.metaKey) || !linkKey(e, g.fileFormAt(r, c), startEdit))
+    if (!modKey(e) || !linkKey(e, g.fileFormAt(r, c), startEdit))
       navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
   /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cellLink, linkDraft, linkKey, safeHref } from "./links";
 
 describe("safeHref", () => {
@@ -50,6 +50,7 @@ describe("linkDraft", () => {
   it("wraps a URL, labels other text, keeps an existing link", () => {
     expect(linkDraft("https://a.nl")).toBe('=HYPERLINK("https://a.nl")');
     expect(linkDraft("Docs")).toBe('=HYPERLINK("https://","Docs")');
+    expect(linkDraft("=SUM(A1:A2)")).toBe("=SUM(A1:A2)");
     expect(linkDraft("")).toBe('=HYPERLINK("https://")');
     expect(linkDraft('=HYPERLINK("https://a.nl","x")')).toBe('=HYPERLINK("https://a.nl","x")');
   });
@@ -67,6 +68,11 @@ describe("linkKey", () => {
     const edits: string[] = [];
     expect(linkKey(key("k"), "https://a.nl", (_, d) => edits.push(d))).toBe(true);
     expect(edits).toEqual(['=HYPERLINK("https://a.nl")']);
+    const open = vi.fn();
+    vi.stubGlobal("window", { open });
+    expect(linkKey(key("Enter"), "https://a.nl", () => {})).toBe(true);
+    expect(open).toHaveBeenCalledWith("https://a.nl", "_blank", "noopener,noreferrer");
+    vi.unstubAllGlobals();
     expect(linkKey(key("Enter"), "plain", () => {})).toBe(false);
     expect(linkKey(key("k", { shiftKey: true }), "", () => {})).toBe(false);
   });
