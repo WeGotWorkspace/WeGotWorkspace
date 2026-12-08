@@ -56,6 +56,8 @@ export type GridRowProps = {
     count: number;
     edge?: "start" | "end";
     readOnly: boolean;
+    menuOpen: boolean;
+    onMenuOpenChange: (open: boolean) => void;
     menu: HiddenMenu;
     onShow: (ids?: string[]) => void;
   };
@@ -226,6 +228,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       <div
         role="rowheader"
         aria-colindex={1}
+        data-row-id={row.rowId}
+        tabIndex={-1}
         className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}${hiddenMark === 1 ? " has-hidden-above" : hiddenMark === 2 ? " has-hidden-below" : ""}`}
         style={{
           position: "sticky",
@@ -246,6 +250,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
             label={showHidden.label}
             testId="show-hidden-rows"
             readOnly={showHidden.readOnly}
+            menuOpen={showHidden.menuOpen}
+            onMenuOpenChange={showHidden.onMenuOpenChange}
             menu={showHidden.menu}
             onShow={showHidden.onShow}
           />

@@ -22,7 +22,7 @@ import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
 import { makeStyleContext } from "./style-formula";
-import { showRowsLabel } from "./grid-hidden";
+import { focusHeader, showRowsLabel, useHiddenMenu } from "./grid-hidden";
 import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
@@ -224,6 +224,7 @@ export function useGridLayoutPart5(
     GridLayoutPart3 &
     GridLayoutPart4,
 ) {
+  const hiddenMenu = useHiddenMenu();
   const {
     HEAD,
     acPlacement,
@@ -391,26 +392,63 @@ export function useGridLayoutPart5(
         }
       }
     }
-    const showHidden =
-      hiddenMark === 0
-        ? undefined
-        : {
-            label: showRowsLabel(runFirst, runIds.length),
-            count: runIds.length,
-            edge:
-              hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
-            readOnly,
-            menu: {
-              heading: "Hidden rows",
-              entries: runIds.map((id, i) => ({ id, label: `Row ${runFirst + i + 1}` })),
-            },
-            onShow: (ids?: string[]) => {
-              setRowsHidden(sheet, ids ?? runIds, false);
-              const n = ids?.length ?? runIds.length;
-              const first = ids ? runFirst + runIds.indexOf(ids[0] as string) : runFirst;
-              act(n === 1 ? `Row ${first + 1} shown` : `${n} rows shown`);
-            },
-          };
+    let showHidden:
+      | {
+          label: string;
+          count: number;
+          edge?: "start" | "end";
+          readOnly: boolean;
+          menuOpen: boolean;
+          onMenuOpenChange: (open: boolean) => void;
+          menu: { heading: string; entries: { id: string; label: string }[] };
+          onShow: (ids?: string[]) => void;
+        }
+      | undefined;
+    if (hiddenMark !== 0) {
+      const own = runIds.map((id, i) => ({
+        id,
+        label: `Row ${runFirst + i + 1}`,
+        r: runFirst + i,
+      }));
+      // The open menu lists what it was opened on plus this run, minus what is shown now.
+      let listed: typeof own = own;
+      let owner = false;
+      if (hiddenMenu.openIds) {
+        const opened = new Set(hiddenMenu.openIds);
+        const want = new Set([...hiddenMenu.openIds, ...runIds]);
+        const all: typeof own = [];
+        let first = "";
+        rows.forEach((row, i) => {
+          if (!hiddenRows.has(i)) return;
+          if (!first && opened.has(row.rowId)) first = row.rowId;
+          if (want.has(row.rowId)) all.push({ id: row.rowId, label: `Row ${i + 1}`, r: i });
+        });
+        // Only the chip whose run holds the first opened row carries the menu.
+        owner = first !== "" && runIds.includes(first);
+        if (owner) listed = all;
+      }
+      showHidden = {
+        label: showRowsLabel(runFirst, runIds.length),
+        count: runIds.length,
+        edge: hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
+        readOnly,
+        menuOpen: owner,
+        onMenuOpenChange: (open) => hiddenMenu.setOpenIds(open ? runIds : null),
+        menu: { heading: "Hidden rows", entries: listed },
+        onShow: (ids) => {
+          const shown = ids ?? listed.map((e) => e.id);
+          setRowsHidden(sheet, shown, false);
+          const first = listed.find((e) => e.id === shown[0]);
+          act(shown.length === 1 ? `${first?.label ?? "Row"} shown` : `${shown.length} rows shown`);
+          if (!ids) return;
+          const left = listed.filter((e) => !shown.includes(e.id));
+          if (left.length === 0) {
+            hiddenMenu.setOpenIds(null);
+            if (first) focusHeader(`[data-row-id="${first.id}"]`);
+          } else hiddenMenu.setOpenIds(left.map((e) => e.id));
+        },
+      };
+    }
     return (
       <GridRow
         key={row.rowId}

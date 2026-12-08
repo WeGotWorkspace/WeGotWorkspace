@@ -8,7 +8,14 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
-import { hiddenColumnRuns, ShowHiddenChip, showColumnsLabel } from "./grid-hidden";
+import {
+  focusHeader,
+  hiddenColumnRuns,
+  openMenuEntries,
+  ShowHiddenChip,
+  showColumnsLabel,
+  useHiddenMenu,
+} from "./grid-hidden";
 import { columnLetters } from "../model/ops";
 import { setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
@@ -27,6 +34,7 @@ export type { SelectionStatus } from "./grid-shared";
 
 /** The spreadsheet grid. Each hook takes what the ones before it give (see their files). */
 export function SheetGrid(props: Props) {
+  const hiddenMenu = useHiddenMenu();
   const partCore = useGridCore(props);
   const partEditing = useGridEditing({ ...partCore });
   const partEdits = useGridEdits({ ...partCore, ...partEditing });
@@ -302,9 +310,30 @@ export function SheetGrid(props: Props) {
                   run.at === 0 ? "start" : run.at + run.ids.length >= colCount ? "end" : undefined;
                 const label = showColumnsLabel(run.names);
                 const x = rowHeadW + (lefts[run.at] ?? 0);
+                const listed = openMenuEntries(
+                  columns.map((col, c) => ({ id: col.colId, hidden: !!col.hidden, c, col })),
+                  hiddenMenu.openIds,
+                  run.ids,
+                ).map((x) => ({
+                  id: x.id,
+                  c: x.c,
+                  label: x.col.name || columnLetters(x.c + 1),
+                }));
+                // The chip whose run holds the first listed column carries the open menu.
+                const firstOpened = columns.find(
+                  (col) => col.hidden && hiddenMenu.openIds?.includes(col.colId),
+                )?.colId;
+                const owner = !!firstOpened && run.ids.includes(firstOpened);
+                const entries = owner
+                  ? listed
+                  : run.ids.map((id, i) => ({
+                      id,
+                      c: run.at + i,
+                      label: run.names[i] || columnLetters(run.at + i + 1),
+                    }));
                 return (
                   <ShowHiddenChip
-                    key={`show-${run.ids[0]}`}
+                    key={owner ? "show-open" : `show-${run.ids[0]}`}
                     axis="col"
                     count={run.ids.length}
                     edge={edge}
@@ -315,21 +344,24 @@ export function SheetGrid(props: Props) {
                       top: (HEADER_H - 22) / 2,
                     }}
                     readOnly={readOnly}
-                    menu={{
-                      heading: "Hidden columns",
-                      entries: run.ids.map((id, i) => ({
-                        id,
-                        label: run.names[i] || columnLetters(run.at + i + 1),
-                      })),
-                    }}
+                    menuOpen={owner}
+                    onMenuOpenChange={(open) => hiddenMenu.setOpenIds(open ? run.ids : null)}
+                    menu={{ heading: "Hidden columns", entries }}
                     onShow={(ids) => {
-                      setColumnsHidden(sheet, ids ?? run.ids, false);
-                      const n = ids?.length ?? run.ids.length;
+                      const shown = ids ?? entries.map((e) => e.id);
+                      setColumnsHidden(sheet, shown, false);
+                      const first = entries.find((e) => e.id === shown[0]);
                       act(
-                        n === 1
-                          ? `Column ${run.names[ids ? run.ids.indexOf(ids[0] as string) : 0]} shown`
-                          : `${n} columns shown`,
+                        shown.length === 1
+                          ? `${first?.label ?? "Column"} shown`
+                          : `${shown.length} columns shown`,
                       );
+                      if (!ids) return;
+                      const left = entries.filter((e) => !shown.includes(e.id));
+                      if (left.length === 0) {
+                        hiddenMenu.setOpenIds(null);
+                        if (first) focusHeader(`[data-testid="colhead-${first.c}"]`);
+                      } else hiddenMenu.setOpenIds(left.map((e) => e.id));
                     }}
                   />
                 );

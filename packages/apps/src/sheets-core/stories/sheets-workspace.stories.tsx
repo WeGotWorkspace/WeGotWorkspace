@@ -83,6 +83,20 @@ export const HiddenChips: Story = {
     await expect(menu.getByRole("menuitem", { name: /Show all/ })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(chip).toHaveFocus());
+    // Choosing a column shows it and the menu stays, so the next one is one click away.
+    await userEvent.click(chip);
+    await userEvent.click(await menu.findByRole("menuitem", { name: "prijs" }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[role=columnheader][aria-label*='prijs']")).toBeTruthy(),
+    );
+    await expect(menu.getByText("Hidden columns")).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "prijs" })).toBeNull();
+    // The last one leaves: the menu closes and focus goes to that column's header.
+    await userEvent.click(menu.getByRole("menuitem", { name: "aantal" }));
+    await waitFor(() => expect(menu.queryByText("Hidden columns")).toBeNull());
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-testid="colhead-4"]')).toHaveFocus(),
+    );
     // A single hidden item has no menu: the chip shows it at once.
     await expect(
       canvasElement.querySelectorAll(".sx-showchip:not([aria-haspopup])").length,

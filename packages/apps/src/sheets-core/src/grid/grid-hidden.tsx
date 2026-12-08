@@ -1,6 +1,6 @@
 // #2657: the chip on the border where rows or columns are hidden; one click shows them again.
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type CSSProperties } from "react";
+import { forwardRef, useState, type ButtonHTMLAttributes, type CSSProperties } from "react";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
@@ -80,6 +80,8 @@ export function ShowHiddenChip({
   count = 1,
   menu,
   readOnly = false,
+  menuOpen = false,
+  onMenuOpenChange,
 }: {
   label: string;
   axis: "col" | "row";
@@ -92,6 +94,9 @@ export function ShowHiddenChip({
   count?: number;
   menu?: HiddenMenu;
   readOnly?: boolean;
+  /** The menu is open on this chip (the grid owns the state: it outlives a chip that moves). */
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
 }) {
   const common = {
     className: `sx-showchip is-${axis}${edge ? ` is-${edge}` : ""}`,
@@ -102,7 +107,7 @@ export function ShowHiddenChip({
     style,
     onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
   };
-  if (!menu || (count < 2 && !readOnly))
+  if (!menu || (count < 2 && !readOnly && !menuOpen))
     return (
       <Chip
         {...common}
@@ -115,18 +120,72 @@ export function ShowHiddenChip({
   return (
     <DropdownMenu
       align="start"
+      open={menuOpen}
+      onOpenChange={(next) => onMenuOpenChange?.(next)}
       trigger={<Chip {...common} onClick={(e) => e.stopPropagation()} />}
       items={[
         { type: "heading", id: "heading", label: menu.heading },
-        ...menu.entries.map((entry) => ({
+        // One click shows that one and the menu stays, so several can follow at once.
+        ...menu.entries.map((entry, i) => ({
           id: entry.id,
           label: entry.label,
           disabled: readOnly,
-          onClick: () => onShow([entry.id]),
+          keepOpen: true,
+          onClick: () => {
+            onShow([entry.id]);
+            if (menu.entries.length > 1) focusMenuItem(i);
+          },
         })),
         { type: "separator" as const, id: "sep" },
-        { id: "all", label: "Show all", disabled: readOnly, onClick: () => onShow() },
+        {
+          id: "all",
+          label: "Show all",
+          disabled: readOnly,
+          onClick: () => {
+            onShow();
+            onMenuOpenChange?.(false);
+          },
+        },
       ]}
     />
   );
+}
+
+/** Ids the open menu was opened on; null when closed. Held by the grid, not the chip. */
+export function useHiddenMenu() {
+  const [openIds, setOpenIds] = useState<string[] | null>(null);
+  return { openIds, setOpenIds };
+}
+
+/**
+ * What the open menu lists, in file order: the ids it was opened on plus the chip's own run
+ * (so a colleague hiding next to it shows up), minus whatever is shown now. `ownerId` is the
+ * first of them: the chip whose run holds it carries the menu.
+ */
+export function openMenuEntries<T extends { id: string; hidden: boolean }>(
+  inOrder: readonly T[],
+  openIds: readonly string[] | null,
+  runIds: readonly string[],
+): T[] {
+  if (!openIds) return [];
+  const want = new Set([...openIds, ...runIds]);
+  return inOrder.filter((x) => x.hidden && want.has(x.id));
+}
+
+/** After an item left the list, focus lands on the one that took its place. */
+export function focusMenuItem(index: number): void {
+  const go = () => {
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'),
+    );
+    rows[Math.min(index, rows.length - 1)]?.focus();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(go));
+  // The chip carrying the menu can change (the run split): once more after it has moved.
+  setTimeout(go, 120);
+}
+
+/** The menu emptied: focus goes to the header of what was shown last. */
+export function focusHeader(selector: string): void {
+  setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 80);
 }

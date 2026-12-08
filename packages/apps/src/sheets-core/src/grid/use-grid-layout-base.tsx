@@ -478,6 +478,7 @@ export function useGridLayoutPart3(
         aria-label={headerLabel(col)}
         aria-sort={sort?.inOrder ? (sort.desc ? "descending" : "ascending") : undefined}
         data-testid={`colhead-${c}`}
+        tabIndex={-1}
         className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}${hiddenLeft ? " has-hidden-left" : ""}${hiddenRight ? " has-hidden-right" : ""}`}
         style={{
           left,
