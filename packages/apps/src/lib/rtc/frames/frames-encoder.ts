@@ -155,6 +155,8 @@ type Pending = {
   codec: FramesCodecId;
   width: number;
   height: number;
+  /** The keyframe `applyStep` forced: a step switch, also when codec and size stay the same. */
+  switched: boolean;
 };
 
 type Size = { width: number; height: number };
@@ -214,6 +216,7 @@ export class FramesEncoder {
   private lastKey: { codec: FramesCodecId; width: number; height: number } | null = null;
 
   private forceKey = true;
+  private stepSwitched = false;
   private keyRequestedAt = Number.NEGATIVE_INFINITY;
   /** Encode index of the frame that last asked for a keyframe; -1 when none is awaited. */
   private keyAskIndex = -1;
@@ -305,6 +308,7 @@ export class FramesEncoder {
       const key = this.forceKey;
       const index = this.encodeIndex++;
       const coded = this.config ?? config;
+      const switched = key && this.stepSwitched;
       this.remember(frame.timestamp, {
         capture,
         start: this.deps.now(),
@@ -312,9 +316,11 @@ export class FramesEncoder {
         codec: this.codec,
         width: coded.width,
         height: coded.height,
+        switched,
       });
       encoder.encode(frame, { keyFrame: key });
       if (key) {
+        this.stepSwitched = false;
         this.forceKey = false;
         this.keyAskIndex = index;
       }
@@ -436,6 +442,7 @@ export class FramesEncoder {
     this.config = step.config;
     this.scalabilityMode = step.config.scalabilityMode ?? null;
     this.forceKey = true;
+    this.stepSwitched = true;
   }
 
   private async supported(config: VideoEncoderConfig): Promise<boolean> {
@@ -507,6 +514,7 @@ export class FramesEncoder {
     if (key) {
       const last = this.lastKey;
       configChange =
+        !!entry?.switched ||
         !last ||
         last.codec !== codec ||
         last.width !== config.width ||

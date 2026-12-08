@@ -195,6 +195,72 @@ describe("FramesCodecSender: fallback", () => {
   });
 });
 
+describe("FramesCodecSender: close and same-size steps", () => {
+  it("does not reopen when a pending switch answers false after close()", async () => {
+    const choice = new FramesCodecChoice({
+      engine: "chromium",
+      encodable: BOTH,
+      memory: memory(),
+    });
+    let resolve: (ok: boolean) => void = () => undefined;
+    const reopens: Array<FramesSendStep | null> = [];
+    const sender = new FramesCodecSender({
+      choice,
+      switchTo: () => new Promise<boolean>((done) => (resolve = done)),
+      reopen: (step) => reopens.push(step),
+    });
+    sender.setReceivers([[VP8]]);
+    sender.close();
+    resolve(false);
+    await flush();
+    expect(reopens).toEqual([]);
+  });
+
+  it("leaves frames after a step that keeps the coded size", async () => {
+    const deps = fakeEncoderDeps();
+    const reopens: Array<FramesSendStep | null> = [];
+    const switches: Array<Promise<boolean>> = [];
+    const clock = { now: 0 };
+    const encoder = new FramesEncoder({
+      deps,
+      onFrame: (frame) => sender.onFrame(frame),
+    });
+    const sender = new FramesCodecSender({
+      choice: new FramesCodecChoice({
+        engine: "chromium",
+        encodable: [VP8],
+        memory: memory(),
+        now: () => clock.now,
+      }),
+      switchTo: (next) => {
+        const done = encoder.setStep(next);
+        switches.push(done);
+        return done;
+      },
+      reopen: (step) => reopens.push(step),
+    });
+    expect(await encoder.setStep(sender.startStep()!)).toBe(true);
+    await encoder.configure();
+
+    let timestamp = 0;
+    // Every frame takes 20 ms to encode, with a 640x360 camera.
+    const encodeOne = () => {
+      timestamp += 33_333;
+      deps.clock.now += 20;
+      encoder.encode(new FakeFrame(timestamp, 640, 360), timestamp / 1000);
+      deps.clock.now += 20;
+      deps.encoders[0].output({ layer: 0 });
+      clock.now += 1000 / 30;
+    };
+    for (let index = 0; index < 100 && switches.length === 0; index++) encodeOne();
+    expect(switches).toHaveLength(1);
+    expect(await switches[0]).toBe(true);
+    for (let index = 0; index < 200 && reopens.length === 0; index++) encodeOne();
+    // 640x360 VP8 is the same coded size, yet the sender measured it and left frames.
+    expect(reopens).toEqual([null]);
+  });
+});
+
 describe("a receiver gets the chosen codec", () => {
   it("reconfigures its decoder from VP9 to VP8 at the sender's switch keyframe", async () => {
     // Sender: the choice drives a real encoder on a fake VideoEncoder.

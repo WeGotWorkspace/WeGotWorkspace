@@ -59,6 +59,7 @@ export class FramesCodecSender {
   private measuring = true;
   /** Bumped per switch, so a late answer of an older switch is ignored. */
   private switches = 0;
+  private closed = false;
 
   constructor(options: FramesCodecSenderOptions) {
     this.options = options;
@@ -75,15 +76,27 @@ export class FramesCodecSender {
     return stepOf(this.applied);
   }
 
+  /**
+   * Stop the sender. The owner calls this before it stops the stream or the
+   * encoder: the `false` answers of switches still open then do not reopen it.
+   */
+  close(): void {
+    this.closed = true;
+    this.switches += 1;
+  }
+
   /** The `frames-cap.dec` of every receiver of this sender's frames. */
   setReceivers(receivers: readonly (readonly FramesCodecId[])[]): void {
+    if (this.closed) return;
     this.apply(this.options.choice.setReceivers(receivers));
   }
 
   /** One frame out of this sender's encoder. */
   onFrame(frame: FramesEncodedFrame): void {
+    if (this.closed) return;
     const step = stepOf(this.applied);
     if (!step) return;
+    // The sample counts under the step's nominal size; the encoder fits the camera into it.
     if (!this.measuring) {
       if (!(frame.key && frame.configChange && frame.codec === step.codec)) return;
       this.measuring = true;
@@ -93,6 +106,7 @@ export class FramesCodecSender {
   }
 
   tick(): void {
+    if (this.closed) return;
     this.apply(this.options.choice.tick());
   }
 
@@ -116,7 +130,7 @@ export class FramesCodecSender {
   }
 
   private switched(switchId: number, ok: boolean): void {
-    if (ok || switchId !== this.switches) return;
+    if (this.closed || ok || switchId !== this.switches) return;
     // The encoder kept its old config: open a fresh one on the current step.
     this.measuring = true;
     this.options.reopen(stepOf(this.applied));
