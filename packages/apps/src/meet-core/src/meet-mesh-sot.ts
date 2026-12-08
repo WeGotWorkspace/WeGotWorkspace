@@ -9,11 +9,9 @@
  * dropped. Every successful write also sends the channel's members a
  * content-free `check-now`, so their push hub asks the server at once (#1662).
  */
-import { ingestRemoteChatMessage } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
-import {
-  getCachedChatMessage,
-  upsertChatMessageInCache,
-} from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { readChatProtectedMessageIds } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
+import { rewriteCachedChatMessage } from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { armUnconfirmedFallback } from "@/lib/offline/meet-chat/meet-chat-unconfirmed-fallback";
 import {
   acceptMeetMeshSender,
   applyMeetMeshChatMessage,
@@ -52,12 +50,11 @@ function applyReaction(
 
 async function bumpParentReplyCount(username: string, parentId: string | null | undefined) {
   if (!parentId) return;
-  const parent = await getCachedChatMessage(username, parentId);
-  if (!parent) return;
-  await upsertChatMessageInCache(username, {
+  // Keeps the parent's `unconfirmed` mark: only a server write may clear it.
+  await rewriteCachedChatMessage(username, parentId, (parent) => ({
     ...parent,
     replyCount: (parent.replyCount ?? 0) + 1,
-  });
+  }));
 }
 
 async function applyMessage(
@@ -66,8 +63,10 @@ async function applyMessage(
   message: PresenceMeetFanoutEvent & { kind: "channel-message" },
   knownChannelIds: ReadonlySet<string>,
   acl?: MeetMeshChannelAcl,
+  onFallbackPulled?: () => void,
 ): Promise<MeetMeshApplyResult> {
-  const had = await getCachedChatMessage(username, message.message.id);
+  // Applied only when the preview created a NEW unconfirmed row; an id that
+  // already has a row is left alone (no overwrite, no flag, no reply bump).
   const result = await applyMeetMeshChatMessage({
     username,
     senderUsername,
@@ -75,9 +74,33 @@ async function applyMessage(
     knownChannelIds,
     acl,
   });
-  if (result !== "applied" || had) return result;
+  if (result !== "applied") return result;
   await bumpParentReplyCount(username, message.message.parentId);
+  armUnconfirmedFallback(
+    username,
+    receiveChannelId(message.message.channelId, senderUsername),
+    onFallbackPulled,
+  );
   return result;
+}
+
+/**
+ * Edit a cached message from a peer hint. The row must exist, belong to the
+ * event's channel and (for edit and delete) be the sender's own; the check
+ * runs on the row as stored inside the write, not on an earlier read. A
+ * hint keeps the row's `unconfirmed` mark: it confirms nothing.
+ */
+async function rewriteFromPeer(
+  username: string,
+  messageId: string,
+  channelId: string,
+  edit: (current: ChatMessage) => ChatMessage | null,
+): Promise<MeetMeshApplyResult> {
+  if ((await readChatProtectedMessageIds(username)).has(messageId)) return "dropped";
+  const written = await rewriteCachedChatMessage(username, messageId, (current) =>
+    current.channelId === channelId ? edit(current) : null,
+  );
+  return written ? "applied" : "dropped";
 }
 
 async function applyPatch(
@@ -90,14 +113,11 @@ async function applyPatch(
   if (!acceptMeetMeshSender(channelId, event.senderUsername, knownChannelIds, acl)) {
     return "dropped";
   }
-  const existing = await getCachedChatMessage(username, event.id);
-  if (!existing || existing.authorId !== event.senderUsername) return "dropped";
-  const result = await ingestRemoteChatMessage(username, {
-    ...existing,
-    body: event.body,
-    editedAt: event.editedAt,
-  });
-  return result === "upserted" ? "applied" : "dropped";
+  return rewriteFromPeer(username, event.id, channelId, (current) =>
+    current.authorId === event.senderUsername
+      ? { ...current, body: event.body, editedAt: event.editedAt }
+      : null,
+  );
 }
 
 async function applyDestroy(
@@ -110,16 +130,11 @@ async function applyDestroy(
   if (!acceptMeetMeshSender(channelId, event.senderUsername, knownChannelIds, acl)) {
     return "dropped";
   }
-  const existing = await getCachedChatMessage(username, event.id);
-  if (!existing || existing.authorId !== event.senderUsername) return "dropped";
-  const result = await ingestRemoteChatMessage(username, {
-    ...existing,
-    body: "",
-    deletedAt: Date.now(),
-    previews: [],
-    mentions: [],
-  });
-  return result === "upserted" ? "applied" : "dropped";
+  return rewriteFromPeer(username, event.id, channelId, (current) =>
+    current.authorId === event.senderUsername
+      ? { ...current, body: "", deletedAt: Date.now(), previews: [], mentions: [] }
+      : null,
+  );
 }
 
 async function applyReactionEvent(
@@ -132,13 +147,9 @@ async function applyReactionEvent(
   if (!acceptMeetMeshSender(channelId, event.senderUsername, knownChannelIds, acl)) {
     return "dropped";
   }
-  const existing = await getCachedChatMessage(username, event.messageId);
-  if (!existing) return "dropped";
-  const result = await ingestRemoteChatMessage(
-    username,
-    applyReaction(existing, event.emoji, event.senderUsername, event.on),
+  return rewriteFromPeer(username, event.messageId, channelId, (current) =>
+    applyReaction(current, event.emoji, event.senderUsername, event.on),
   );
-  return result === "upserted" ? "applied" : "dropped";
 }
 
 /**
@@ -150,11 +161,20 @@ export async function applyMeetMeshFanoutEvent(args: {
   event: PresenceMeetFanoutEvent;
   knownChannelIds: ReadonlySet<string>;
   acl?: MeetMeshChannelAcl;
+  /** The one bounded fallback pull (spec 5.3.1) finished: repaint. */
+  onFallbackPulled?: () => void;
 }): Promise<MeetMeshApplyResult> {
-  const { username, event, knownChannelIds, acl } = args;
+  const { username, event, knownChannelIds, acl, onFallbackPulled } = args;
   if (event.kind === "call-active") return "dropped";
   if (event.kind === "channel-message") {
-    return applyMessage(username, event.senderUsername, event, knownChannelIds, acl);
+    return applyMessage(
+      username,
+      event.senderUsername,
+      event,
+      knownChannelIds,
+      acl,
+      onFallbackPulled,
+    );
   }
   if (event.kind === "channel-message-patch") {
     return applyPatch(username, event, knownChannelIds, acl);

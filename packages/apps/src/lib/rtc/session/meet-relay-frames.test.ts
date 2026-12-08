@@ -25,6 +25,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-slot", mid: "3" },
     { t: "relay-plan", kids: { carol: SHOWN, dave: { on: false } }, up: 1_500_000 },
     { t: "relay-plan", kids: {}, up: 1_500_000 },
+    { t: "relay-plan", kids: { carol: SHOWN }, up: 1_200_000, c: "frames" },
     { t: "relay-via", relay: "bob" },
     { t: "relay-via", relay: null },
     { t: "relay-ok", relay: "bob" },
@@ -34,6 +35,12 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-health", lim: "cpu", enc: 3 },
     { t: "relay-health", lim: "none", enc: 0 },
   ];
+
+  it("keeps only the frames carrier marker of a plan", () => {
+    const plan = { t: "relay-plan", kids: { carol: SHOWN }, up: 1_200_000 };
+    expect(parseMeetRelayFrame(wire({ ...plan, c: "rtp" }))).toEqual(plan);
+    expect(parseMeetRelayFrame(wire({ ...plan, c: 1 }))).toEqual(plan);
+  });
 
   it("round-trips every frame type with v 1", () => {
     for (const frame of frames) {
@@ -54,7 +61,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     const largest: MeetRelayFrame[] = [
       { t: "relay-cap", ok: false },
       { t: "relay-slot", mid: "m".repeat(16) },
-      { t: "relay-plan", kids, up: 10_000_000 },
+      { t: "relay-plan", kids, up: 10_000_000, c: "frames" },
       { t: "relay-via", relay: longId },
       { t: "relay-ok", relay: longId },
       { t: "relay-direct", why: "start", sender: longId },

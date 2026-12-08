@@ -67,6 +67,28 @@ describe("formatNotificationCopy", () => {
     });
   });
 
+  it("formats docs, sheets and tasks mentions like the server", () => {
+    const base = { title: "legacy", body: null, action: "mentioned" };
+    expect(
+      formatNotificationCopy({
+        ...base,
+        domain: "docs",
+        data: { actor: "Alice", summary: "plan.md", snippet: "look @bob" },
+      }),
+    ).toEqual({
+      title: "Alice mentioned you on plan.md",
+      titleActor: "Alice",
+      titleRest: " mentioned you on plan.md",
+      body: "look @bob",
+    });
+    expect(
+      formatNotificationCopy({ ...base, domain: "sheets", data: { actor: "Alice" } }).title,
+    ).toBe("Alice mentioned you on a spreadsheet");
+    expect(
+      formatNotificationCopy({ ...base, domain: "tasks", data: { summary: "Milk" } }).title,
+    ).toBe("Someone mentioned you on Milk");
+  });
+
   it("formats docs.thread_activity comment and reply", () => {
     const comment = formatNotificationCopy({
       domain: "docs",
