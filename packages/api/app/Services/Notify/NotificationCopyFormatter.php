@@ -57,6 +57,7 @@ final class NotificationCopyFormatter
             'calendar.invite' => CalendarInviteNotify::formatCopy($data),
             'calendar.rsvp' => CalendarRsvpNotify::formatCopy($data),
             'calendar.shared', 'notes.shared', 'tasks.list_shared' => CollectionSharedNotify::formatCopy($domain, $data),
+            'docs.mentioned', 'sheets.mentioned', 'tasks.mentioned' => ThreadMentionedNotify::formatCopy($domain, $data),
             'tasks.status_changed' => TaskStatusChangedNotify::formatCopy($data),
             'tasks.assigned' => TaskAssignedNotify::formatCopy($data),
             'chat.message_posted' => ChatMessagePostedNotify::formatCopy($data),

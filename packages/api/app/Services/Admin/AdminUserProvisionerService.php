@@ -14,6 +14,7 @@ use App\Services\Auth\AppPasswordService;
 use App\Services\Auth\Mfa\UserMfaService;
 use App\Services\Auth\UserSessionRevoker;
 use App\Services\Drive\DriveShareRevoker;
+use App\Services\Federation\Host\FederatedUsername;
 use App\Services\Identity\EmailAddress;
 use App\Services\Identity\PrincipalEmailGuard;
 use App\Services\Installer\InstallerSeeder;
@@ -54,6 +55,7 @@ final class AdminUserProvisionerService
     ): void {
         $username = strtolower(trim($username));
         $this->assertUsername($username);
+        $this->assertNotFederatedNamespace($username);
         if (strlen($password) < 10) {
             throw new \InvalidArgumentException('Use a password of at least 10 characters.');
         }
@@ -87,8 +89,12 @@ final class AdminUserProvisionerService
     {
         $username = strtolower(trim($username));
         $this->assertUsername($username);
-        if (! User::query()->where('username', $username)->exists()) {
+        $existing = User::query()->where('username', $username)->first();
+        if ($existing === null) {
             throw new \InvalidArgumentException('User not found.');
+        }
+        if ($existing->isFederated()) {
+            $this->assertFederatedKeepsNoLocalCredentials($input);
         }
 
         // Before any write, so a refused address leaves the rest of the user untouched.
@@ -240,6 +246,35 @@ final class AdminUserProvisionerService
                 continue;
             }
             $this->groups->setMembership($groupUri, $username, $shouldBelong);
+        }
+    }
+
+    /**
+     * A person from another workspace has no local password, no email of its own and never the
+     * administrator role (Epic #2569). Clearing a field is still fine.
+     *
+     * @param  array{email?: string, password?: string, isAdmin?: bool}  $input
+     */
+    private function assertFederatedKeepsNoLocalCredentials(array $input): void
+    {
+        $password = (string) ($input['password'] ?? '');
+        $email = (string) ($input['email'] ?? '');
+        if ($password !== '') {
+            throw new \InvalidArgumentException('A person from another workspace cannot have a local password.');
+        }
+        if ($email !== '') {
+            throw new \InvalidArgumentException('A person from another workspace cannot have an email address.');
+        }
+        if (($input['isAdmin'] ?? false) === true) {
+            throw new \InvalidArgumentException('A person from another workspace cannot be an administrator.');
+        }
+    }
+
+    /** The `fed-` names belong to people from other workspaces (Epic #2569); nobody creates one by hand. */
+    private function assertNotFederatedNamespace(string $username): void
+    {
+        if (FederatedUsername::isReserved($username)) {
+            throw new \InvalidArgumentException('Usernames starting with "fed-" are reserved.');
         }
     }
 

@@ -1,17 +1,11 @@
 import { JmapMethodError } from "../core/errors.js";
 import type { JmapClient } from "../core/JmapClient.js";
 import type { JmapId } from "../core/types.js";
-import type { InboundSyncShare } from "./inbound-sync-share.js";
+import { SHARED_ROUND_WAIT_MS, type InboundSyncShare } from "./inbound-sync-share.js";
 import { recordBackupPollRunning, recordTierEvent } from "../push/tier-counters.js";
 import { syncIfStale } from "./sync-if-stale.js";
 
-/**
- * How long a tab that does not sync waits for the syncing tab's round after a
- * push it is behind on. After that it pulls for itself, as every tab did
- * before #2252: the syncing tab may have loaded after the change, so it has
- * nothing to pull and says nothing.
- */
-export const SHARED_ROUND_WAIT_MS = 5_000;
+export { SHARED_ROUND_WAIT_MS };
 
 /**
  * How many rounds in a row may rewind the cursor after a failed cache write.
