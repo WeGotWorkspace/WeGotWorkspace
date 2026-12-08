@@ -318,7 +318,9 @@ export class MeetRelayTree {
       sampled = true;
     }
     // No estimate from the browser (Firefox): what this tab sends now is a
-    // lower bound on its uplink, and the tree only ever lowers that load.
+    // lower bound on its uplink. Once a tree runs, the paused direct video
+    // lowers that rate, so the window stays frozen at what it showed before.
+    if (!sampled && sentBps > 0 && this.plan.relays.size > 0) return;
     if (!sampled && sentBps > 0) {
       this.budget.push({ at: now, bps: sentBps });
       sampled = true;

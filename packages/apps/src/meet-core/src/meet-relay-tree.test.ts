@@ -370,6 +370,34 @@ describe("MeetRelayTree sender", () => {
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
+  it("keeps the tree when the send rate falls because the tree paused direct video", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    let bytes = 0;
+    let step = 250_000;
+    fake.host.stats.bytesSent = async () => bytes;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += step;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+    // The tree now carries the load: every link sends far less than before.
+    step = 50_000;
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs * 2; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += step;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+  });
+
   it("plans nothing without a budget median", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5"];
     const fake = setup(ids, { fixedBudgetBps: () => null });
