@@ -72,12 +72,20 @@ export function linkKey(
 // The grid captures the pointer on its scroller, so a `click` never reaches the cell. The
 // grid arms a link on pointerdown and fires it on pointerup, as one plain click.
 let armed: { href: string; x: number; y: number } | null = null;
+const DOUBLE_CLICK_MS = 400;
+let lastPress: { cell: HTMLElement; at: number } | null = null;
 
 /** Left button pressed on a link cell: armed when the cell was active or Ctrl/⌘ is held, and the text is hit. */
 export function armLink(e: PointerEvent | React.PointerEvent): void {
   armed = null;
   const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-href]");
-  if (!cell || e.button !== 0 || e.shiftKey || e.altKey) return;
+  // The second press of a double-click is the edit gesture, not a click on the link.
+  const now = performance.now();
+  const doubled = !!cell && lastPress?.cell === cell && now - lastPress.at < DOUBLE_CLICK_MS;
+  lastPress = cell ? { cell, at: now } : null;
+  // Touch keeps tap / double-tap / long-press; "Open link" in the cell menu opens there.
+  if (!cell || e.pointerType === "touch" || doubled || e.detail > 1) return;
+  if (e.button !== 0 || e.shiftKey || e.altKey) return;
   if (!(e.ctrlKey || e.metaKey || cell.classList.contains("is-active"))) return;
   if (!overText(cell, e.clientX)) return;
   armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY };

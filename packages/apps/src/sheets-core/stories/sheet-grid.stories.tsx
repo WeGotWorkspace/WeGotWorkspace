@@ -435,16 +435,32 @@ export const LinksInCells: Story = {
             }),
           );
       };
-      // A first click only selects; a second click on the active cell opens.
+      const pause = () => new Promise((r) => setTimeout(r, 500));
+      // A first click only selects; a second, separate click on the active cell opens.
       press(2, 0);
       await expect(opened).toEqual([]);
+      await pause();
       press(2, 0);
       await waitFor(() => expect(opened).toEqual(["https://example.org/label"]));
       // Ctrl/⌘-click opens from a cell that is not active, and "Open link" is in its menu.
       press(1, 0, { ctrlKey: true });
       await waitFor(() => expect(opened).toHaveLength(2));
+      // Double-clicking a link cell that is not active edits it and does not open the link.
+      press(0, 0);
+      await pause();
+      press(2, 0);
+      press(2, 0);
+      cellAt(canvasElement, 2, 0)!.dispatchEvent(
+        new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
+      );
+      await waitFor(() =>
+        expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),
+      );
+      await expect(opened).toHaveLength(2);
+      await userEvent.keyboard("{Escape}");
       // An unsafe address never opens.
       press(3, 0);
+      await pause();
       press(3, 0);
       await expect(opened).toHaveLength(2);
     } finally {

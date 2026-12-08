@@ -36,6 +36,20 @@ describe("import: links (#2663)", () => {
     expect(out.report.items.some((i) => JSON.stringify(i).includes("plain text"))).toBe(false);
   });
 
+  test("lost rich text and bold are still reported, also on a link cell", () => {
+    const out = convertBook(
+      book([
+        { value: "Open", link: "https://example.org/a", rich: true, bold: true },
+        { value: "plain", bold: true, rich: true },
+      ]),
+      "links.xlsx",
+    );
+    const text = JSON.stringify(out.report.items);
+    expect(text).toContain("Mixed text styles inside a cell were dropped");
+    expect(text).toContain("Bold text in single cells is not kept");
+    expect(out.report.items.filter((i) => JSON.stringify(i).includes("Bold text"))).toHaveLength(2);
+  });
+
   test("an unsafe address stays text and is reported", () => {
     const out = convertBook(
       book([
