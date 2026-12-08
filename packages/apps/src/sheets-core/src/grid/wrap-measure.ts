@@ -1,6 +1,6 @@
 // How many lines a wrapped cell needs. A greedy word wrap on measured text, close enough to
 // what the browser does for `white-space: pre-wrap; overflow-wrap: anywhere` that the row
-// grows to fit (a line more or less is corrected by the next measure, never clipped).
+// grows to fit (measured with the cell's own font and padding, see `cellMetrics`).
 
 export type Measure = (text: string) => number;
 

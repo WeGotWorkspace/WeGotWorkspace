@@ -7,7 +7,6 @@ import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
 import { columnLetters } from "./column-letters";
 import {
-  ROW_HEIGHTS,
   MAX_ROW_HEIGHT,
   readRowHeights,
   type RowHeightMap,

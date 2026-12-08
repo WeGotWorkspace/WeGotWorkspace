@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
-import { readRowHeights, ROW_HEIGHTS, type CellStyleMap, type RowHeightMap } from "../model/ops";
+import { readRowHeights, ROW_HEIGHT_PREFIX, type CellStyleMap, type RowHeightMap } from "../model/ops";
 import type { CellStyle, SheetColumn } from "../model/view";
 import { showValue, textWidth } from "./grid-shared";
 import { uniformGeometry, variableGeometry, type RowGeometry } from "./row-geometry";
@@ -10,8 +10,27 @@ import { wrapLines } from "./wrap-measure";
 /** Line height and vertical padding of a wrapped cell at zoom 1 (see `.sx-cell.is-wrap`). */
 export const WRAP_LINE_H = 20;
 export const WRAP_PAD_Y = 8;
-/** Horizontal room a cell's text loses to padding and the right border. */
-export const CELL_TEXT_INSET = 25;
+const FALLBACK_FAMILY = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/** What the cell paints with: its font family, base size and horizontal padding (px, not zoomed). */
+export type CellMetrics = { family: string; size: number; padX: number };
+
+export function cellMetrics(): CellMetrics {
+  const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const root = typeof document === "undefined" ? null : document.querySelector(".sx-root");
+  const css = root ? getComputedStyle(root) : null;
+  const padX = parseFloat(css?.getPropertyValue("--sx-cell-pad-x") ?? "");
+  return {
+    family: css?.fontFamily || FALLBACK_FAMILY,
+    size: coarse ? 16 : 14,
+    padX: Number.isFinite(padX) ? padX : coarse ? 8 : 12,
+  };
+}
+
+/** Horizontal room a cell's text loses to its padding on both sides and the right border. */
+export function cellTextInset(m: CellMetrics): number {
+  return 2 * m.padX + 1;
+}
 
 const lineCache = new Map<string, number>();
 
@@ -25,27 +44,24 @@ function cachedLines(text: string, width: number, font: string): number {
   return lines;
 }
 
-export function fontFor(look: CellStyle | undefined, zoom: number): string {
-  return `${look?.italic ? "italic " : ""}${look?.bold ? 600 : 400} ${14 * zoom}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+export function fontFor(look: CellStyle | undefined, zoom: number, m: CellMetrics): string {
+  return `${look?.italic ? "italic " : ""}${look?.bold ? 600 : 400} ${m.size * zoom}px ${m.family}`;
 }
 
 /** Heights a person dragged, kept as React state in step with the sheet's meta. */
 export function useRowHeightMap(meta: Y.Map<unknown>): RowHeightMap {
   const [map, setMap] = useState<RowHeightMap>(() => readRowHeights(meta));
   useEffect(() => {
-    // The heights are a nested Y.Map: an entry change does not reach `keysChanged` on `meta`.
-    const read = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-      const inner = meta.get(ROW_HEIGHTS);
-      const hit = events.some(
-        (event) =>
-          (event.target === meta && (event as Y.YMapEvent<unknown>).keysChanged.has(ROW_HEIGHTS)) ||
-          (inner !== undefined && event.target === inner),
-      );
-      if (hit) setMap(readRowHeights(meta));
+    const read = (event: Y.YMapEvent<unknown>) => {
+      for (const key of event.keysChanged)
+        if (key.startsWith(ROW_HEIGHT_PREFIX)) {
+          setMap(readRowHeights(meta));
+          return;
+        }
     };
     setMap(readRowHeights(meta));
-    meta.observeDeep(read);
-    return () => meta.unobserveDeep(read);
+    meta.observe(read);
+    return () => meta.unobserve(read);
   }, [meta]);
   return map;
 }
@@ -73,6 +89,15 @@ export function useRowGeometry(input: Input): {
   const { meta, rowIds, columns, cellStyles, values, widths, zoom, rowH } = input;
   const stored = useRowHeightMap(meta);
   const [live, setLiveRowHeights] = useState<RowHeightMap>({});
+  // The web font arrives after the first measure; measure again once it is there.
+  const [fontEpoch, setFontEpoch] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && setFontEpoch((n) => n + 1));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const manual = useMemo(() => ({ ...stored, ...live }), [stored, live]);
   const geo = useMemo(() => {
     const wrapCols: number[] = [];
@@ -84,6 +109,8 @@ export function useRowGeometry(input: Input): {
     const hasManual = Object.keys(manual).length > 0;
     const anyWrap = wrapCols.length > 0 || cellWrap.size > 0;
     if (!anyWrap && !hasManual) return uniformGeometry(rowIds.length, rowH);
+    const metrics = cellMetrics();
+    const inset = cellTextInset(metrics);
     const heights = new Array<number>(rowIds.length);
     for (let r = 0; r < rowIds.length; r += 1) {
       const rowId = rowIds[r] as string;
@@ -103,8 +130,8 @@ export function useRowGeometry(input: Input): {
           if (value === undefined || value === "") continue;
           const text = showValue(value, col);
           const look = own ? { ...col.style, ...own } : col.style;
-          const width = Math.max(1, (widths[c] ?? 0) - CELL_TEXT_INSET * zoom);
-          lines = Math.max(lines, cachedLines(text, width, fontFor(look, zoom)));
+          const width = Math.max(1, (widths[c] ?? 0) - inset);
+          lines = Math.max(lines, cachedLines(text, width, fontFor(look, zoom, metrics)));
         }
       }
       heights[r] =
@@ -113,6 +140,6 @@ export function useRowGeometry(input: Input): {
           : rowH;
     }
     return variableGeometry(heights);
-  }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual]);
+  }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual, fontEpoch]);
   return { geo, setLiveRowHeights };
 }

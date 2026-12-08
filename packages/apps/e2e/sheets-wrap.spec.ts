@@ -50,6 +50,9 @@ test("wrap text grows rows, drags set heights, and it all survives a reload and 
     // 1. The wrapped column's long rows are tall, short rows keep the default height.
     await expect.poll(() => heightOf(page, 1)).toBeGreaterThan(70);
     expect(await heightOf(page, 2)).toBeLessThan(45);
+    // The row is tall enough for its text: the cell clips nothing.
+    const clipped = await cellAt(page, 1, 2).evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(clipped).toBeLessThanOrEqual(1);
     // The unwrapped column stays on one line.
     expect(await cellAt(page, 1, 3).evaluate((el) => el.classList.contains("is-wrap"))).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("1-wrapped-column.png") });

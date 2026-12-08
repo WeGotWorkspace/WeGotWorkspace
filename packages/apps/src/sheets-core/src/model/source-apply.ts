@@ -187,7 +187,7 @@ export function writeParsedBook(
       if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
     for (const [key, value] of Object.entries(sheet.meta))
       if (key !== "row_heights") setIfChanged(p.meta, key, value);
-    // Row heights live by row id in `_rowHeights`; the file's row numbers are converted here.
+    // Row heights live by row id in `_rowHeight:<id>` meta keys; the file's row numbers are converted here.
     writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
 
     // Columns.
