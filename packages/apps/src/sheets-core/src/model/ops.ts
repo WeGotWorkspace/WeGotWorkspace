@@ -280,10 +280,9 @@ export function setColumnsHidden(sheet: SheetRef, colIds: string[], hidden: bool
 }
 
 /**
- * Hidden rows live in the sheet meta as a list of row ids (so they follow the row through
+ * Hidden rows live in the sheet meta as one `hidden_row:<row id>` key per row (so they follow the row through
  * inserts, sorts and moves); the file holds data row numbers (`hidden_rows`, see file.ts).
  */
-
 export function readHiddenRows(sheet: SheetRef): string[] {
   const ids: string[] = [];
   parts(sheet).meta.forEach((value, key) => {

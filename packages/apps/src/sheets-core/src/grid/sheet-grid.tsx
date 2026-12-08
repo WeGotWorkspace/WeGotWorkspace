@@ -16,8 +16,7 @@ import {
   showColumnsLabel,
   useHiddenMenu,
 } from "./grid-hidden";
-import { columnLetters } from "../model/ops";
-import { setColumnsHidden } from "../model/ops";
+import { columnLetters, setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
 import { renderFormulaBar } from "./grid-formula-bar";
 import { useGridCore } from "./use-grid-core";
