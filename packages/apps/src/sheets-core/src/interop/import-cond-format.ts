@@ -90,15 +90,15 @@ function presetOf(rule: SourceConditional["rules"][number], first: string): Rule
  * styling formulas (cond-format.ts); everything else is named in the report.
  */
 export function importConditionalFormats(
-  formats: readonly SourceConditional[],
+  formats: readonly SourceConditional[] | undefined,
   columns: ColumnDef[],
-  opts: {
-    /** Header rows above the data (data starts at A1 row `offset + 1`). */
-    offset: number;
-    sheetName: string;
-    lost: (what: string) => void;
-  },
+  /** Header rows above the data (data starts at A1 row `offset + 1`). */
+  offset: number,
+  sheetName: string,
+  report: { add: (kind: "lost", what: string) => void },
 ): void {
+  if (!formats?.length) return;
+  const opts = { offset, sheetName, lost: (what: string) => report.add("lost", what) };
   // Per column, in Excel's priority order; the first must end up outermost.
   const perColumn = new Map<number, { preset: RulePreset; look: RuleLook }[]>();
   for (const format of formats) {
@@ -139,3 +139,17 @@ export type ExcelFormats = {
     rules: ({ type: string; formulae?: unknown[]; style?: unknown } & Record<string, unknown>)[];
   }[];
 };
+
+/** The worksheet's conditional formats as the converter reads them. */
+export function readConditional(ws: unknown): SourceConditional[] {
+  return ((ws as ExcelFormats).conditionalFormattings ?? []).map((format) => ({
+    ref: format.ref,
+    rules: format.rules.map((rule) => ({
+      type: rule.type,
+      operator: rule.operator as string | undefined,
+      formulae: rule.formulae,
+      text: rule.text as string | undefined,
+      look: ruleLook(rule.style),
+    })),
+  }));
+}

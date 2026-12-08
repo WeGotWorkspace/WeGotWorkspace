@@ -23,10 +23,10 @@ import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
 import {
   importConditionalFormats,
-  ruleLook,
-  type ExcelFormats,
+  readConditional,
   type SourceConditional,
 } from "./import-cond-format";
+import { collector, type Collector } from "./import-report";
 import { canonicalNumber } from "./numbers";
 import { sheetsImportLabels } from "./sheets-import-labels";
 import {
@@ -80,7 +80,6 @@ export type SourceSheet = {
   widths: (number | undefined)[];
   /** A1 address → rule. */
   validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
-  /** Excel conditional formats (xlsx only). */
   conditional?: SourceConditional[];
 };
 
@@ -215,16 +214,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
           ? { rows: view.ySplit ?? 0, columns: view.xSplit ?? 0 }
           : undefined,
       widths,
-      conditional: ((ws as unknown as ExcelFormats).conditionalFormattings ?? []).map((format) => ({
-        ref: format.ref,
-        rules: format.rules.map((rule) => ({
-          type: rule.type,
-          operator: (rule as { operator?: string }).operator,
-          formulae: rule.formulae,
-          text: (rule as { text?: string }).text,
-          look: ruleLook(rule.style),
-        })),
-      })),
+      conditional: readConditional(ws),
       validations: new Map(
         Object.entries(
           (ws as unknown as { dataValidations: { model: Record<string, unknown> } }).dataValidations
@@ -451,30 +441,6 @@ function columnFormat(cells: SourceCell[]): Partial<ColumnDef> {
 const VOLATILE = /\b(TODAY|NOW|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT)\s*\(/i;
 
 // ------------------------------------------------------------------ convert
-
-type Collector = {
-  add(kind: ReportItem["kind"], what: string, cell?: string): void;
-  items(): ReportItem[];
-};
-
-function collector(): Collector {
-  const map = new Map<string, ReportItem>();
-  return {
-    add(kind, what, cell) {
-      const key = `${kind}\u0000${what}`;
-      let item = map.get(key);
-      if (!item) {
-        item = { kind, what, cells: [] };
-        map.set(key, item);
-      }
-      if (cell) item.cells?.push(cell);
-    },
-    items: () =>
-      [...map.values()].map((item) =>
-        item.cells?.length ? item : { kind: item.kind, what: item.what },
-      ),
-  };
-}
 
 function uniqueRef(base: string, taken: Set<string>): string {
   let ref = base;
@@ -716,12 +682,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       } else validationLost = true;
     }
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
-    if (source.conditional?.length)
-      importConditionalFormats(source.conditional, columns, {
-        offset,
-        sheetName: source.name,
-        lost: (what) => report.add("lost", what),
-      });
+    importConditionalFormats(source.conditional, columns, offset, source.name, report);
     if (source.merges.length)
       report.add(
         "lost",
