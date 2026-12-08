@@ -131,6 +131,27 @@ test("the speaker relays through two browsers and children recover from a closed
     const childrenOf = (relay: string) => (plan.relays[relay] ?? []).map((id) => ids.get(id)!);
     const children = Object.keys(plan.relays).flatMap(childrenOf);
 
+    // A development build serves `videoFrames` (#2634): the speaker encodes once and sends
+    // its relays frames; each relay copies them to its children without an encoder of its own.
+    if (joinLimits.get(speaker.page)?.videoFrames === true) {
+      await expect
+        .poll(async () => (await treeState(speaker.page))?.frames?.planFrames ?? false, {
+          timeout: 30_000,
+          message: "the speaker plans in frames mode",
+        })
+        .toBe(true);
+      for (const relay of Object.keys(plan.relays)) {
+        const relayTab = ids.get(relay)!;
+        await expect
+          .poll(async () => (await treeState(relayTab.page))?.frames?.relaying ?? null, {
+            timeout: 30_000,
+            message: `${relayTab.user} copies frames to its children`,
+          })
+          .toMatchObject({ source: speakerId, links: expect.arrayContaining(plan.relays[relay]!) });
+        expect((await treeState(relayTab.page))?.frames?.sending.encoding).toBe(false);
+      }
+    }
+
     // 2 and 3. Children play relayed frames; a direct link is paused only once acked.
     const deadline = Date.now() + 45_000;
     for (;;) {

@@ -77,6 +77,12 @@ export const FRAMES_TUNING = {
    * streams and starts a 1 MB frame on each.
    */
   maxIncompleteBytesPerLink: 4 * 1024 * 1024,
+  /**
+   * Streams one link may announce. A relay that is also a speaker sends two
+   * camera streams; rungs and a share add a few more. Further announces are
+   * dropped, so a peer cannot make a receiver per index (#2634).
+   */
+  maxStreamsPerLink: 8,
 
   /** `vctl`: a longer control message is dropped before `JSON.parse`. */
   controlMaxBytes: 256,
