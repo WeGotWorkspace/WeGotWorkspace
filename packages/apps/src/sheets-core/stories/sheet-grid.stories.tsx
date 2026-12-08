@@ -388,3 +388,53 @@ export const ContextMenuInsertRow: Story = {
     await waitFor(() => expect(fileCells(window.__sheetDoc!).length).toBe(rowsBefore + 1));
   },
 };
+
+const LONG =
+  "A long note that does not fit on one line: it wraps onto more lines and the row grows to show all of it.";
+const WRAP_SEED = `---
+ycsv_version: 1
+columns:
+  - ref: product
+    name: Product
+    type: string
+    width: 140
+  - ref: notitie
+    name: Notitie
+    type: string
+    width: 220
+    style:
+      wrap: true
+---
+product,notitie
+${Array.from({ length: 300 }, (_, i) => `Item ${i + 1},${i % 3 === 0 ? `"${LONG}"` : "short"}`).join("\n")}
+`;
+
+const rowHeight = (root: HTMLElement, r: number) =>
+  cellAt(root, r, 1)!.closest<HTMLElement>('[role="row"]')!.getBoundingClientRect().height;
+
+/** A wrapped column: rows with long text grow, short rows keep the default, and a dragged edge sets a height. */
+export const WrapText: Story = {
+  args: { seed: WRAP_SEED },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(cellAt(canvasElement, 0, 1)).not.toBeNull());
+    expect(cellAt(canvasElement, 0, 1)!.classList.contains("is-wrap")).toBe(true);
+    const tall = rowHeight(canvasElement, 0);
+    expect(tall).toBeGreaterThan(60);
+    expect(rowHeight(canvasElement, 1)).toBeLessThan(tall);
+    // Selecting a cell far down still lands on the right row (windowing with mixed heights).
+    const grid = canvasElement.querySelector<HTMLElement>('[data-testid="grid"]')!;
+    grid.scrollTop = 4000;
+    grid.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(canvasElement.querySelector('[role="gridcell"]')).not.toBeNull());
+    grid.scrollTop = 0;
+    grid.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(cellAt(canvasElement, 1, 1)).not.toBeNull());
+    // Dragging the edge under row 2 makes it 120 px; the file keeps it as row_heights.
+    const edge = canvasElement.querySelector<HTMLElement>('[data-testid="rowresize-1"]')!;
+    const from = centreOf(edge);
+    await drag(edge, { x: from.x, y: from.y + 84 });
+    await waitFor(() => expect(rowHeight(canvasElement, 1)).toBeGreaterThan(110));
+    const text = (await import("@/sheets-core/src/model/file")).docToText(window.__sheetDoc!);
+    expect(text).toMatch(/row_heights:\n\s+"?2"?: 1\d\d/);
+  },
+};

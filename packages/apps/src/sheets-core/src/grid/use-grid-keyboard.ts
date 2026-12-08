@@ -63,8 +63,8 @@ export function useGridKeyboardPart2(
     pageRows,
     pasteFromMenu,
     peers,
+    geo,
     rowCount,
-    rowH,
     rowTopInView,
     say,
     scrollerRef,
@@ -228,7 +228,7 @@ export function useGridKeyboardPart2(
       e.preventDefault();
       const rect = scrollerRef.current?.getBoundingClientRect();
       const x = (rect?.left ?? 0) + colLeftInView(s.active.c) + 8;
-      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + rowH;
+      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + geo.height(s.active.r);
       const range = lastRange(s);
       openMenuAt(
         x,

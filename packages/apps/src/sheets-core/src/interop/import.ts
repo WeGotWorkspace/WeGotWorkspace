@@ -28,6 +28,7 @@ import {
 } from "./import-cond-format";
 import { collector, type Collector } from "./import-report";
 import { canonicalNumber } from "./numbers";
+import { excelHeights, excelValue, wrapColumnsOf, rowHeightsOf } from "./import-layout";
 import { sheetsImportLabels } from "./sheets-import-labels";
 import {
   a1ToFileForm,
@@ -63,6 +64,8 @@ export type SourceCell = {
   formula?: string;
   numFmt?: string;
   bold?: boolean;
+  /** Alignment `wrapText`. */
+  wrap?: boolean;
   note?: boolean;
   link?: boolean;
   rich?: boolean;
@@ -78,6 +81,8 @@ export type SourceSheet = {
   freeze?: { rows: number; columns: number };
   /** Column width in pixels by position. */
   widths: (number | undefined)[];
+  /** Row height in pixels by position (A1 row 1 first); only rows with a set height. */
+  heights?: (number | undefined)[];
   /** A1 address → rule. */
   validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
   conditional?: SourceConditional[];
@@ -125,53 +130,6 @@ export function formatOf(fileName: string): SourceBook["format"] | null {
 
 // ------------------------------------------------------------------ readers
 
-function excelValue(cell: ExcelJS.Cell): SourceCell {
-  const out: SourceCell = { value: null };
-  const v = cell.value as unknown;
-  if (cell.numFmt) out.numFmt = cell.numFmt;
-  if (cell.font?.bold) out.bold = true;
-  if (cell.note) out.note = true;
-  if (v === null || v === undefined) return out;
-  if (typeof v === "object" && !(v instanceof Date)) {
-    const o = v as Record<string, unknown>;
-    if ("formula" in o || "sharedFormula" in o) {
-      out.formula = cell.formula || undefined;
-      const result = o.result as unknown;
-      out.value =
-        result === undefined || result === null
-          ? null
-          : typeof result === "object" && !(result instanceof Date)
-            ? { error: String((result as { error?: unknown }).error ?? "#VALUE!") }
-            : (result as SourceValue);
-      return out;
-    }
-    if ("richText" in o) {
-      out.value = (o.richText as { text: string }[]).map((part) => part.text).join("");
-      out.rich = true;
-      return out;
-    }
-    if ("hyperlink" in o) {
-      const text = o.text as unknown;
-      out.value =
-        typeof text === "string"
-          ? text
-          : text && typeof text === "object" && "richText" in (text as object)
-            ? (text as { richText: { text: string }[] }).richText.map((p) => p.text).join("")
-            : String(o.hyperlink);
-      out.link = true;
-      return out;
-    }
-    if ("error" in o) {
-      out.value = { error: String(o.error) };
-      return out;
-    }
-    out.value = String(cell.text ?? "");
-    return out;
-  }
-  out.value = v as SourceValue;
-  return out;
-}
-
 export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   precheckXlsx(bytes);
   const { default: ExcelJSLib } = (await import("exceljs")) as unknown as {
@@ -204,6 +162,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
       const width = ws.getColumn(c).width;
       widths[c - 1] = width ? Math.round(width * 7) : undefined;
     }
+    const heights = excelHeights(ws);
     return {
       name: ws.name,
       hidden: ws.state !== "visible" && ws.state !== undefined,
@@ -215,6 +174,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
           : undefined,
       widths,
       conditional: readConditional(ws),
+      heights,
       validations: new Map(
         Object.entries(
           (ws as unknown as { dataValidations: { model: Record<string, unknown> } }).dataValidations
@@ -298,6 +258,7 @@ export async function readWithSheetJs(
       grid,
       merges: (ws["!merges"] ?? []).map((m) => XLSXLib.utils.encode_range(m)),
       widths: (ws["!cols"] ?? []).map((col) => (col?.wpx ? Math.round(col.wpx) : undefined)),
+      heights: (ws["!rows"] ?? []).map((row) => (row?.hpx ? Math.round(row.hpx) : undefined)),
       validations: new Map(),
     };
   });
@@ -575,6 +536,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
     const offset = info.header ? 1 : 0;
     const addr = (r: number, c: number) => `${source.name} ${colLetters(c)}${r + 1 + offset}`;
     const cellsMeta: Record<string, Record<string, unknown>> = {};
+    const wrapColumns = wrapColumnsOf(p.data, p.width);
     const rows = Array.from({ length: p.data.length }, (_, r) => {
       const row = p.data[r] ?? [];
       const out: string[] = [];
@@ -590,6 +552,8 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
         if (cell.bold) report.add("lost", "Bold text in single cells is not kept", addr(r, c));
+        if (cell.wrap && !wrapColumns.has(c))
+          report.add("lost", "Wrapped text in single cells is not kept", addr(r, c));
         if (cell.formula && book.formulas) {
           formulaCount += 1;
           const t = a1ToFileForm(cell.formula, {
@@ -642,8 +606,10 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       const width = source.widths[c];
       if (width && Math.abs(width - 100) > 2) def.width = width;
       const columnCells = p.data.map((row) => row[c]).filter(Boolean) as SourceCell[];
-      if (columnCells.length > 1 && columnCells.every((cell) => cell.bold))
-        def.style = { bold: true };
+      const style: Record<string, boolean> = {};
+      if (columnCells.length > 1 && columnCells.every((cell) => cell.bold)) style.bold = true;
+      if (wrapColumns.has(c)) style.wrap = true;
+      if (Object.keys(style).length) def.style = style;
       return def;
     });
     // Validation rules: one rule over cells of a single column becomes the column's rule.
@@ -704,6 +670,8 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (source.freeze.columns > 0) freeze.columns = source.freeze.columns;
       if (Object.keys(freeze).length) meta.freeze = freeze;
     }
+    const rowHeights = rowHeightsOf(source, offset, p.data.length);
+    if (rowHeights) meta.row_heights = rowHeights;
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
     return {
       ref: info.ref,

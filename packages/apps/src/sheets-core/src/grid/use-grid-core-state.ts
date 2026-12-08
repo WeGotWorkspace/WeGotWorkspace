@@ -9,6 +9,7 @@ import {
   type Freeze,
 } from "../model/ops";
 import { useSheetData } from "./use-sheet-data";
+import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
 import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
@@ -174,6 +175,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     readOnlyRef,
     setCellStyleMap,
     sheet,
+    values,
     view,
   } = g;
   useEffect(() => {
@@ -189,7 +191,6 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
   const rowH = Math.round((coarse ? 40 : 36) * zoom);
-  const frozenH = frozen * rowH;
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
   const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
   const selRef = useRef(sel);
@@ -280,7 +281,21 @@ export function useGridCorePart2(g: GridCorePart1) {
     return out;
   }, [widths]);
   const totalW = lefts[lefts.length - 1] ?? 0;
+  // Row heights: the default, a dragged height, or what wrapped text needs.
+  const { geo, setLiveRowHeights } = useRowGeometry({
+    meta: view.meta,
+    rowIds: view.rowIds,
+    columns,
+    cellStyles: g.cellStyles,
+    values,
+    widths,
+    zoom,
+    rowH,
+  });
+  const frozenH = geo.top(frozen);
   return {
+    geo,
+    setLiveRowHeights,
     acDismissed,
     acIndex,
     acPicked,
@@ -356,9 +371,9 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
     frozen,
     frozenCols,
     frozenH,
+    geo,
     lefts,
     rowCount,
-    rowH,
     rowHeadW,
     scroll,
     scrollerRef,
@@ -381,8 +396,7 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
   /** Left edge of column c in viewport coordinates (frozen columns do not scroll). */
   const colLeftInView = (c: number, left = liveLeft()) =>
     rowHeadW + (lefts[c] ?? 0) - (c < frozenCols ? 0 : left);
-  const rowTopInView = (r: number, top = liveTop()) =>
-    r < frozen ? HEAD + r * rowH : HEAD + frozenH + (r - frozen) * rowH - top;
+  const rowTopInView = (r: number, top = liveTop()) => HEAD + geo.top(r) - (r < frozen ? 0 : top);
   const hitTest = useCallback(
     (clientX: number, clientY: number): Hit | null => {
       const el = scrollerRef.current;
@@ -396,15 +410,15 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       const c = colAt(contentX);
       let r: number;
       if (vy < HEAD) r = -1;
-      else if (vy < HEAD + frozenH) r = Math.floor((vy - HEAD) / rowH);
-      else r = frozen + Math.floor((vy - HEAD - frozenH + el.scrollTop) / rowH);
+      else if (vy < HEAD + frozenH) r = geo.at(vy - HEAD);
+      else r = geo.at(vy - HEAD + el.scrollTop);
       r = Math.max(-1, Math.min(rowCount - 1, r));
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
       return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
     },
-    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW, scrollerRef],
+    [HEAD, colAt, frozenH, frozenW, geo, rowCount, rowHeadW, scrollerRef],
   );
   const scrollIntoView = useCallback(
     (cell: Cell) => {
@@ -419,15 +433,16 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
         else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
       }
       if (cell.r >= frozen) {
-        const y = (cell.r - frozen) * rowH;
+        const y = geo.top(cell.r) - frozenH;
+        const h = geo.height(cell.r);
         const viewH = el.clientHeight - HEAD - frozenH;
         if (y < el.scrollTop) el.scrollTop = y;
-        else if (y + rowH > el.scrollTop + viewH) el.scrollTop = y + rowH - viewH;
+        else if (y + h > el.scrollTop + viewH) el.scrollTop = y + h - viewH;
       }
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    [HEAD, frozen, frozenCols, frozenH, frozenW, lefts, rowH, widths, rowHeadW, scrollerRef],
+    [HEAD, frozen, frozenCols, frozenH, frozenW, geo, lefts, widths, rowHeadW, scrollerRef],
   );
   /**
    * Scroll position as React state. While nothing is positioned in viewport

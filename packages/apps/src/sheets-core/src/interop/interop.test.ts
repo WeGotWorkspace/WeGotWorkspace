@@ -158,6 +158,23 @@ describe("export", () => {
     expect(back.text).toContain("'=hack");
   });
 
+  test("XLSX round trip keeps wrap text and row heights", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      "---\nheader: true\ncolumns:\n  - ref: notitie\n    style:\n      wrap: true\n  - ref: n\nrow_heights:\n  2: 80\n---\nnotitie,n\nlang,1\nkort,2\n",
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(book.sheets[0]?.grid[1]?.[0]?.wrap).toBe(true);
+    expect(book.sheets[0]?.grid[1]?.[1]?.wrap).toBeUndefined();
+    // 80 px is 60 pt in the file, and 80 px again on the way back.
+    expect(book.sheets[0]?.heights?.[2]).toBe(80);
+    const back = convertBook(book, "x.xlsx");
+    expect(back.text).toMatch(/wrap: true/);
+    expect(back.text).toMatch(/row_heights:\n\s+"?2"?: 80/);
+  });
+
   test("CSV: values, injection escaped, BOM and CRLF", () => {
     const doc = new Y.Doc();
     textToDoc(TEXT, doc);

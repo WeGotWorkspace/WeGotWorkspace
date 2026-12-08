@@ -71,7 +71,6 @@ export function useGridLayoutPart4(
     onSelectionChange,
     onStatusChange,
     peers,
-    rowH,
     say,
     scrollerRef,
     segs,
@@ -198,7 +197,7 @@ export function useGridLayoutPart4(
   // Popover placement. Phone: above the docked editor. Tablet: below the cell, or
   // above it when the keyboard leaves too little room below.
   const vpTop = scrollerRef.current?.getBoundingClientRect().top ?? 0;
-  const roomBelow = vv.top + vv.height - vpTop - (inputBox.top + rowH + 4);
+  const roomBelow = vv.top + vv.height - vpTop - (inputBox.top + inputBox.height + 4);
   const acPlacement: "dock" | "below" | "above" = docked
     ? "dock"
     : coarse && roomBelow < 220 && inputBox.top > roomBelow
@@ -226,6 +225,7 @@ export function useGridLayoutPart5(
     HEAD,
     acPlacement,
     active,
+    geo,
     activeDetails,
     barMirrorRef,
     barRef,
@@ -254,7 +254,6 @@ export function useGridLayoutPart5(
     resolver,
     roomBelow,
     rowCount,
-    rowH,
     rowHeadW,
     rowTopInView,
     rows,
@@ -292,7 +291,7 @@ export function useGridLayoutPart5(
           }
         : {
             left: inputBox.left,
-            top: inputBox.top + rowH + 4,
+            top: inputBox.top + inputBox.height + 4,
             maxHeight: coarse ? Math.max(132, roomBelow - 8) : 288,
           };
   // Variant B callout after a handle drag: the iOS-style edit menu, at the selection.
@@ -301,7 +300,7 @@ export function useGridLayoutPart5(
   const calloutTop =
     selTopY - 52 >= HEAD
       ? selTopY - 52
-      : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
+      : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + geo.height(hRange.r2) + 12);
   const calloutLeft = Math.max(4, Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)));
   // Fresh each render: the active row re-renders, the others stay memoised.
   const hostProps: HostProps | null = cellFocus
@@ -368,7 +367,7 @@ export function useGridLayoutPart5(
         row={row}
         r={r}
         top={top}
-        rowH={rowH}
+        rowH={geo.height(r)}
         rowHeadW={rowHeadW}
         totalW={totalW}
         columns={columns}

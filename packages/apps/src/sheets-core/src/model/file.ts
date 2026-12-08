@@ -6,6 +6,7 @@ import { serialize } from "../ycsv/serialize";
 import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
 import { columnLetters } from "./column-letters";
+import { ROW_HEIGHTS } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -31,6 +32,7 @@ const SHEET_KEYS = new Set([
   "cells",
   "charts",
   "freeze",
+  "row_heights",
   "frozen_rows",
   "sorted",
 ]);
@@ -174,7 +176,12 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const map = newSheetMap(sheet.ref, sheet.name);
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
-      for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
+      for (const [key, value] of Object.entries(sheet.meta)) {
+        if (key === "row_heights") continue;
+        p.meta.set(key, value);
+      }
+      const heights = rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds);
+      if (heights) p.meta.set(ROW_HEIGHTS, heights);
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -271,6 +278,30 @@ function ordered(record: Record<string, unknown>, preferred: string[]): Record<s
   return out;
 }
 
+/** Spec §3.8 `row_heights` (data row number from 1 → px) to heights by row id. */
+function rowHeightsFromFile(value: unknown, rowIds: string[]): Record<string, number> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out: Record<string, number> = {};
+  for (const [key, px] of Object.entries(value as Record<string, unknown>)) {
+    const row = Number(key);
+    const id = Number.isInteger(row) ? rowIds[row - 1] : undefined;
+    if (id !== undefined && typeof px === "number" && Number.isFinite(px) && px > 0)
+      out[id] = Math.round(px);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Heights by row id back to the file's row numbers; rows that are gone drop out. */
+function rowHeightsToFile(value: unknown, rowIds: string[]): Record<string, number> | null {
+  if (!value || typeof value !== "object") return null;
+  const heights = value as Record<string, number>;
+  const out: Record<string, number> = {};
+  rowIds.forEach((id, i) => {
+    if (typeof heights[id] === "number") out[String(i + 1)] = heights[id];
+  });
+  return Object.keys(out).length ? out : null;
+}
+
 /** One sheet as a YcsvFile (file-form cells), plus its meta. */
 export function sheetToFile(
   doc: Y.Doc,
@@ -293,6 +324,8 @@ export function sheetToFile(
     if (key.startsWith("_")) return;
     meta[key] = value;
   });
+  const heights = rowHeightsToFile(p.meta.get(ROW_HEIGHTS), scope.self.rowIds);
+  if (heights) meta.row_heights = heights;
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))

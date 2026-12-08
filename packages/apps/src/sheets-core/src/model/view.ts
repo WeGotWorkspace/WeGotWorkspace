@@ -13,6 +13,7 @@ export type CellStyle = {
   underline?: boolean;
   strikethrough?: boolean;
   align?: "left" | "center" | "right";
+  wrap?: boolean;
   fill?: string;
   color?: string;
   border?: boolean;
@@ -72,6 +73,7 @@ function readStyle(v: unknown): CellStyle | undefined {
   if (s.underline === true) out.underline = true;
   if (s.strikethrough === true) out.strikethrough = true;
   if (align) out.align = align;
+  if (s.wrap === true) out.wrap = true;
   if (typeof s.fill === "string" && HEX.test(s.fill)) out.fill = s.fill;
   if (typeof s.color === "string" && HEX.test(s.color)) out.color = s.color;
   if (s.border === true) out.border = true;

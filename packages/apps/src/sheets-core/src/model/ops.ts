@@ -659,6 +659,37 @@ export function setCellStyles(
   }, LOCAL);
 }
 
+/**
+ * Row heights a person set by dragging a row edge, in CSS pixels at zoom 1, keyed by row id so
+ * they follow the row through inserts, deletes and sorts. The file keeps them as spec §3.8
+ * `row_heights` (data row number → px); file.ts converts both ways. A row without an entry
+ * grows to fit its wrapped text (or keeps the default height).
+ */
+export const ROW_HEIGHTS = "_rowHeights";
+export type RowHeightMap = Record<string, number>;
+export const MIN_ROW_HEIGHT = 16;
+export const MAX_ROW_HEIGHT = 600;
+
+export function readRowHeights(meta: Y.Map<unknown>): RowHeightMap {
+  const raw = meta.get(ROW_HEIGHTS);
+  return raw && typeof raw === "object" ? (raw as RowHeightMap) : {};
+}
+
+/** Set (or, with `undefined`, clear back to automatic) the height of rows. One undo step. */
+export function setRowHeights(sheet: SheetRef, rowIds: string[], height: number | undefined): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    const next: RowHeightMap = { ...readRowHeights(meta) };
+    for (const id of rowIds) {
+      if (height === undefined) delete next[id];
+      else next[id] = Math.round(Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, height)));
+    }
+    if (Object.keys(next).length) meta.set(ROW_HEIGHTS, next);
+    else meta.delete(ROW_HEIGHTS);
+  }, LOCAL);
+}
+
 /** Sheet-level frontmatter keys (name, tab colour). `undefined` removes the key. */
 export function setSheetField(
   doc: Y.Doc,

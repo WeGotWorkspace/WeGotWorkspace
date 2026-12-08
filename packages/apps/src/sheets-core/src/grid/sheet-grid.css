@@ -48,6 +48,16 @@
   font-style: italic;
 }
 
+/* Wrap text: the row grows to fit (use-row-geometry measures with the same line height). */
+.sx-cell.is-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: calc(20px * var(--sx-zoom, 1));
+  padding-top: calc(8px * var(--sx-zoom, 1));
+  padding-bottom: calc(8px * var(--sx-zoom, 1));
+}
+
 .sheet-grid-context-menu__kbd {
   font: inherit;
   color: var(--muted-foreground);
@@ -345,6 +355,28 @@
 .sx-resize.is-active {
   background: linear-gradient(
     to right,
+    transparent 3px,
+    var(--sx-brand) 3px,
+    var(--sx-brand) 5px,
+    transparent 5px
+  );
+}
+
+/* The bottom edge of a row header: drag to set the row height, double-click for automatic. */
+.sx-rowresize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 8px;
+  cursor: row-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.sx-rowresize:hover {
+  background: linear-gradient(
+    to bottom,
     transparent 3px,
     var(--sx-brand) 3px,
     var(--sx-brand) 5px,
@@ -1099,7 +1131,8 @@ input.sx-namebox:focus {
   }
 
   /* A finger on a header pans; only a selected column offers a resize grip. */
-  .sx-resize {
+  .sx-resize,
+  .sx-rowresize {
     display: none;
   }
 

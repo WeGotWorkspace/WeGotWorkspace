@@ -243,7 +243,7 @@ and `NOT` are supported, and `IF` may be nested.
 | `underline` | boolean or conditional string | Underlined text. Accepts `IF(...)` formula.    |
 | `strikethrough` | boolean or conditional string | Struck-through text. Accepts `IF(...)` formula. |
 | `align`     | string                        | `left`, `center` or `right`.                   |
-| `wrap`      | boolean                       | Wrap text in the cell.                         |
+| `wrap`      | boolean                       | Wrap text onto more lines; the row grows to fit (§3.8). |
 | `border`    | boolean                       | Apply border. Renderer controls thickness.     |
 
 ```yaml
@@ -502,9 +502,15 @@ cells:
   rows are reordered by hand, and replace it when the rows are sorted again.
   `order` defaults to `asc`.
 - **Sizes:** column `width` and `hidden` are on the column definition
-  (§3.3). v1 has a fixed row height and stores no row heights. The key
-  `row_heights` (a mapping of row numbers to CSS pixels) is reserved for a
-  later version; v1 readers ignore it (§14).
+  (§3.3).
+- **`row_heights`:** a mapping of data row numbers (counted from 1, as in
+  §8.2) to a height in CSS pixels, for rows whose height was set by hand
+  (`row_heights: {3: 80}`). A row without an entry has the default height,
+  or, when a cell in it has `wrap: true` (§3.3.1), the height its wrapped
+  text needs: readers work that out themselves and writers do not store it.
+  A height set by hand wins over the fit. Writers renumber the entries when
+  rows are inserted, deleted or moved, and drop the ones whose row is gone.
+  Readers ignore values that are not positive numbers.
 
 ---
 
@@ -1418,8 +1424,8 @@ Readers that meet a version higher than they support warn the user and
 attempt a best-effort parse.
 
 New fields added to column definitions or the frontmatter in future versions
-must be ignored by v1 readers (unknown fields are not an error). Reserved for
-later: `row_heights` (§3.8).
+must be ignored by v1 readers (unknown fields are not an error). Added after
+the first release: `row_heights` (§3.8); readers that predate it ignore it.
 
 ---
 

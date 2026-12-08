@@ -48,7 +48,9 @@ export type SheetsCommands = {
   setDecimals: (digits: number | undefined) => void;
   /** Type-specific format of the selected columns: currency, date and time style. */
   setFormat: (patch: { currency?: string; dateStyle?: string; timeStyle?: string }) => void;
-  toggleStyle: (mark: "bold" | "italic" | "underline" | "strikethrough" | "border") => void;
+  toggleStyle: (
+    mark: "bold" | "italic" | "underline" | "strikethrough" | "border" | "wrap",
+  ) => void;
   /** Background (`fill`) or text colour as hex; undefined removes it. */
   setColor: (field: "fill" | "color", hex: string | undefined) => void;
   align: (align: CellAlign) => void;
