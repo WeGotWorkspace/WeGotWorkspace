@@ -34,6 +34,8 @@ const ALLOWED = {
     "Storybook demo peer typing into the in-memory spreadsheet, no network",
   "sheets-core/stories/sheets-story-scope.tsx::setInterval":
     "Storybook demo peers typing into the in-memory spreadsheet, no network",
+  "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval":
+    "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
   // Backup polls for push-driven lists: they slow down or stop while push is up.
   "docs-core/src/collab/use-docs-threads-source.ts::DOCS_THREADS_POLL_MS":
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
