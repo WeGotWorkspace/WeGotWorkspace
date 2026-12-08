@@ -229,9 +229,9 @@ final class VObjectPayloadGuard
     {
         // Same regex as MimeDir::readProperty (non-forgiving mode).
         $regex = '/
-            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:])
+            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:]) (*SKIP)(*FAIL)
             |
-            (?<=:)(?P<propValue> .+)$
+            (?<=:)(?P<propValue> .+)$ (*SKIP)(*FAIL)
             |
             ;(?P<paramName> [A-Z0-9\-]+) (?=[=;:])
             |
@@ -250,8 +250,8 @@ final class VObjectPayloadGuard
 
                 return;
             }
-            // The name and the value match once per line; they are not parameters.
-            $tokens += max(0, $n - 2);
+            // The name and value alternatives consume text but fail, so only parameter tokens count.
+            $tokens += $n;
         };
 
         $current = null;

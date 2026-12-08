@@ -195,6 +195,15 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertParseStaysBounded($vcard);
     }
 
+    public function test_a_group_of_100k_member_lines_with_a_parameter_and_no_colon_is_rejected_before_the_parse(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\n"
+            .str_repeat('MEMBER;'.str_repeat('A', 28).";\r\n", 100_000)."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        $this->assertParseStaysBounded($vcard);
+    }
+
     private function ordinaryCardWith(string $line): string
     {
         $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Dense\r\n{$line}END:VCARD\r\n";
