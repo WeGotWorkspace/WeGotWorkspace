@@ -75,7 +75,11 @@ export type FramesLinkOptions = {
   onKeyAsk?: (key: string) => void;
   /** The other side wants these camera rungs of `sender` on this link (#2638). */
   onRung?: (sender: string, want: FramesRungWant) => void;
+  /** Lip sync clock messages (#2636): a ping to answer, or a pong to a ping of ours. */
+  onClock?: (message: FramesClockMessage) => void;
 };
+
+export type FramesClockMessage = Extract<FramesControl, { t: "ping" } | { t: "pong" }>;
 
 export type FramesOutHooks = {
   askKey: (reason: FramesKeyAskReason) => void;
@@ -248,8 +252,9 @@ export class FramesLink {
       case "rung":
         this.options.onRung?.(message.sender, message.want);
         return;
-      default:
-        // Clock sync (#2636) is not wired yet.
+      case "ping":
+      case "pong":
+        this.options.onClock?.(message);
         return;
     }
   }
