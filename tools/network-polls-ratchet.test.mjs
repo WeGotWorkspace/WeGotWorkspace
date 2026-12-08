@@ -266,7 +266,7 @@ const ALLOWED = {
   "meet-core/src/meet-relay-tree.ts::setInterval": [
     "no-network",
     "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
-    2,
+    3,
   ],
   "meet-core/src/use-meet-now-clock.ts::setInterval": [
     "local-ui",
@@ -300,6 +300,23 @@ const ALLOWED = {
     "no-network",
     "no network: re-applies a share's encoding when its capture size changes, only while sharing",
     2,
+  ],
+  "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
+    "no-network",
+    "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
+    5,
+  ],
+  "lib/rtc/frames/frames-decode-worker-core.ts::loop(pump)": [
+    "no-network",
+    "paces decoded video frames in the worker, no request",
+  ],
+  "lib/rtc/frames/frames-faults.ts::loop(drain)": [
+    "no-network",
+    "fault-injection pacing of data channel frames, no request",
+  ],
+  "meet-core/src/meet-relay-tree.ts::FRAMES_TICK_MS": [
+    "no-network",
+    "video frame tick over data channels, no request",
   ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",

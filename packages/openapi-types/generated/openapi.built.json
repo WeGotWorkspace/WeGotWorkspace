@@ -4819,6 +4819,16 @@
                     "uid": {
                         "type": "string",
                         "description": "Exact JSContact uid match (RFC 9610 ContactCard/query)."
+                    },
+                    "uidIn": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "description": "Vendor condition: cards whose uid is any of these (same matching as uid: case and urn:uuid: prefix are ignored). Up to maxObjectsInGet entries, else requestTooLarge; an empty or non-string list is invalidArguments. Ask which UIDs of a file already exist with this query plus ContactCard/get properties [uid] by back-reference to /ids; a UID with no card is absent from the result."
                     }
                 },
                 "additionalProperties": false
@@ -14806,6 +14816,470 @@
                         "type": "string"
                     }
                 }
+            },
+            "FederationPartner": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "address",
+                    "issuer",
+                    "status",
+                    "registration"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "address": {
+                        "type": "string",
+                        "description": "Origin of the workspace, https://host[:port]"
+                    },
+                    "issuer": {
+                        "type": "string",
+                        "description": "The issuer found at the address; repeat it to approve"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "suspended",
+                            "removed"
+                        ]
+                    },
+                    "registration": {
+                        "type": "string",
+                        "enum": [
+                            "metadata_document",
+                            "manual"
+                        ]
+                    },
+                    "clientId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "hasClientSecret": {
+                        "type": "boolean",
+                        "description": "The secret itself is never returned"
+                    },
+                    "createdBy": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "approvedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "suspendedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "FederationPartnerCreate": {
+                "type": "object",
+                "required": [
+                    "address"
+                ],
+                "properties": {
+                    "address": {
+                        "type": "string",
+                        "description": "A public https workspace address; a bare host name means https"
+                    },
+                    "registration": {
+                        "type": "string",
+                        "enum": [
+                            "metadata_document",
+                            "manual"
+                        ],
+                        "default": "metadata_document"
+                    },
+                    "clientId": {
+                        "type": "string",
+                        "description": "Manual registration only: the client id the other provider issued"
+                    },
+                    "clientSecret": {
+                        "type": "string",
+                        "description": "Manual registration only; stored encrypted"
+                    }
+                }
+            },
+            "FederationPerson": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "id",
+                    "homeAddress",
+                    "state"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "identity",
+                            "invitation"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "username": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The generated local username of a person who came in; null for an invitation"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "homeAddress": {
+                        "type": "string",
+                        "description": "username@workspace as at their workspace; display only"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "invited",
+                            "active",
+                            "suspended",
+                            "ended",
+                            "blocked"
+                        ]
+                    },
+                    "teams": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Invitations only"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Invitations only"
+                    },
+                    "lastSignInAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "FederationInvitationCreate": {
+                "type": "object",
+                "required": [
+                    "username"
+                ],
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "description": "Their username at their workspace"
+                    },
+                    "teams": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Team slugs they join on accepting"
+                    }
+                }
+            },
+            "FederationInvitationIssued": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/FederationPerson"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "token",
+                            "link"
+                        ],
+                        "properties": {
+                            "token": {
+                                "type": "string",
+                                "description": "Shown once"
+                            },
+                            "link": {
+                                "type": "string",
+                                "description": "The link to pass on; shown once"
+                            }
+                        }
+                    }
+                ]
+            },
+            "FederationIdentityState": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "suspended",
+                            "ended",
+                            "blocked"
+                        ]
+                    }
+                }
+            },
+            "ContactArchivePrepareRequest": {
+                "type": "object",
+                "required": [
+                    "blobId"
+                ],
+                "additionalProperties": false,
+                "description": "An Apple Contacts archive (.abbu, zipped) the caller uploaded to their own account (POST /jmap/upload/{accountId}).",
+                "properties": {
+                    "blobId": {
+                        "$ref": "#/components/schemas/JmapId"
+                    }
+                }
+            },
+            "ContactArchiveSource": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "contacts",
+                    "groups"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Source id inside the archive ('root' for the archive's own address book, else the folder id of an account)."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Display name. The archive does not store account names, so this is derived from the folder id."
+                    },
+                    "contacts": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "groups": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "ContactArchivePrepareResponse": {
+                "type": "object",
+                "required": [
+                    "archiveId",
+                    "sources",
+                    "failedSources"
+                ],
+                "properties": {
+                    "archiveId": {
+                        "type": "string",
+                        "description": "Opaque id of the unpacked archive; valid for the blob TTL."
+                    },
+                    "sources": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ContactArchiveSource"
+                        },
+                        "description": "Non-empty sources only."
+                    },
+                    "failedSources": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "code"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "code": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Sources that could not be read; the others are unaffected."
+                    }
+                }
+            },
+            "ContactArchiveStepRequest": {
+                "type": "object",
+                "required": [
+                    "sourceId",
+                    "addressBookId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "addressBookId": {
+                        "type": "string",
+                        "description": "Target address book; must be writable by the caller."
+                    },
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "The cursor of the previous response (omit or null for the first step). Repeating the cursor of the last answered step returns that answer again."
+                    }
+                }
+            },
+            "ContactArchiveReport": {
+                "type": "object",
+                "description": "Cumulative numbers for one source. `balanced` is true only when the source is finished and every contact is converted, skipped as empty or failed with a typed reason, and every card sent is imported, already there or failed with a code.",
+                "required": [
+                    "contactsInFile",
+                    "contactsConverted",
+                    "contactsSkippedEmpty",
+                    "cardsFailed",
+                    "groupsInFile",
+                    "groupsConverted",
+                    "groupsSkippedCatchAll",
+                    "groupsEmpty",
+                    "groupMembers",
+                    "groupCardsSplit",
+                    "photosEmbedded",
+                    "photosFromThumbnail",
+                    "photosReduced",
+                    "photosMissing",
+                    "unconvertedFields",
+                    "cardsSent",
+                    "imported",
+                    "alreadyThere",
+                    "importFailed",
+                    "cardsConverted",
+                    "balanced"
+                ],
+                "properties": {
+                    "contactsInFile": {
+                        "type": "integer"
+                    },
+                    "contactsConverted": {
+                        "type": "integer"
+                    },
+                    "contactsSkippedEmpty": {
+                        "type": "integer"
+                    },
+                    "cardsFailed": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "description": "Conversion failures by reason (too_large, photo_unreadable, photo_too_large, photo_needs_gd)."
+                    },
+                    "groupsInFile": {
+                        "type": "integer"
+                    },
+                    "groupsConverted": {
+                        "type": "integer"
+                    },
+                    "groupsSkippedCatchAll": {
+                        "type": "integer"
+                    },
+                    "groupsEmpty": {
+                        "type": "integer"
+                    },
+                    "groupMembers": {
+                        "type": "integer"
+                    },
+                    "groupCardsSplit": {
+                        "type": "integer"
+                    },
+                    "photosEmbedded": {
+                        "type": "integer"
+                    },
+                    "photosFromThumbnail": {
+                        "type": "integer"
+                    },
+                    "photosReduced": {
+                        "type": "integer"
+                    },
+                    "photosMissing": {
+                        "type": "integer"
+                    },
+                    "unconvertedFields": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "description": "Archive data with no vCard mapping yet, by kind."
+                    },
+                    "cardsSent": {
+                        "type": "integer"
+                    },
+                    "imported": {
+                        "type": "integer"
+                    },
+                    "alreadyThere": {
+                        "type": "integer"
+                    },
+                    "importFailed": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "cardsConverted": {
+                        "type": "integer"
+                    },
+                    "balanced": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ContactArchiveStepResponse": {
+                "type": "object",
+                "required": [
+                    "archiveId",
+                    "sourceId",
+                    "cursor",
+                    "done",
+                    "step",
+                    "report"
+                ],
+                "properties": {
+                    "archiveId": {
+                        "type": "string"
+                    },
+                    "sourceId": {
+                        "type": "string"
+                    },
+                    "cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Send this with the next step; null when the source is finished."
+                    },
+                    "done": {
+                        "type": "boolean"
+                    },
+                    "step": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "description": "Counters this step moved."
+                    },
+                    "report": {
+                        "$ref": "#/components/schemas/ContactArchiveReport"
+                    }
+                }
             }
         },
         "responses": {
@@ -20204,7 +20678,7 @@
                     "JMAP"
                 ],
                 "summary": "JMAP batch API endpoint",
-                "description": "RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB; 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id.",
+                "description": "RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB; 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: [\"uid\"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: [\"id\"]`.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -28187,6 +28661,1134 @@
                     }
                 },
                 "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List trusted workspaces",
+                "description": "The home workspaces this workspace trusts or was asked to trust, newest last. Removed ones are not listed.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Workspaces",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "partners": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/FederationPartner"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            },
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Add a workspace by address",
+                "description": "Fetches the workspace's OpenID Connect discovery document once and stores it as pending. Nothing is trusted until it is approved. The address must be a public https origin.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FederationPartnerCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Workspace added as pending",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationPartner"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The workspace could not be used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners/{partner}/approve": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Approve a workspace",
+                "description": "Pending or suspended to approved. The body repeats the issuer the admin was shown; a different value is refused. Approving a suspended workspace brings back the people suspended with it.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "partner",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "issuer"
+                                ],
+                                "properties": {
+                                    "issuer": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Workspace approved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationPartner"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners/{partner}/suspend": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Suspend a workspace",
+                "description": "Approved to suspended. Its people are suspended and signed out everywhere. Reversible by approving again.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "partner",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Workspace suspended",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationPartner"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners/{partner}": {
+            "delete": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Remove a workspace",
+                "description": "Final. Its people lose access and are signed out everywhere, open invitations are revoked, and the same address can be added again as a new workspace.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "partner",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners/{partner}/people": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List the people of a workspace",
+                "description": "People who came in from this workspace, with their state, plus open invitations (state invited).",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "partner",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "People",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "people": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/FederationPerson"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/partners/{partner}/invitations": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Invite a person",
+                "description": "Creates an invitation for a username at an approved workspace and the Teams they join. The response carries the link once; only its hash is stored. The host sends no mail: the admin passes the link on. The person is matched by username plus link, never by email.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "partner",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FederationInvitationCreate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Invitation created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationInvitationIssued"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/invitations/{invitation}/teams": {
+            "put": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Choose the Teams of an open invitation",
+                "description": "Replaces the Teams the person joins when they accept. The link does not change.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "invitation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "teams"
+                                ],
+                                "properties": {
+                                    "teams": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Invitation",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationPerson"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/invitations/{invitation}/reissue": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Send a new link for an invitation",
+                "description": "Rotates the link and the expiry; the old link stops working. Not possible once the invitation is accepted or revoked.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "invitation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "New link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationInvitationIssued"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/invitations/{invitation}": {
+            "delete": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Revoke an invitation",
+                "description": "The link stops working.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "invitation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ok": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/identities/{identity}/block": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Block a person",
+                "description": "The person is refused on every later sign-in and invitation until unblocked, and is signed out everywhere.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "identity",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "State",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationIdentityState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/admin/federation/identities/{identity}/unblock": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Unblock a person",
+                "description": "The person can sign in again from their workspace; they are not active until they do.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "identity",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "State",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FederationIdentityState"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "admin"
+            }
+        },
+        "/contacts/imports/apple-archive": {
+            "post": {
+                "tags": [
+                    "Contacts"
+                ],
+                "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
+                "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ContactArchivePrepareRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Archive unpacked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ContactArchivePrepareResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "422": {
+                        "description": "The archive cannot be imported; `code` says why.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "user"
+            }
+        },
+        "/contacts/imports/apple-archive/{archiveId}/steps": {
+            "post": {
+                "tags": [
+                    "Contacts"
+                ],
+                "summary": "Convert and import the next part of one archive source",
+                "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "archiveId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ContactArchiveStepRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Step done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ContactArchiveStepResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/JmapConflict"
+                    }
+                },
+                "x-wgw-access": "user"
+            }
+        },
+        "/contacts/imports/apple-archive/{archiveId}": {
+            "delete": {
+                "tags": [
+                    "Contacts"
+                ],
+                "summary": "Discard an unpacked archive",
+                "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "archiveId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Discarded"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/JmapBadRequest"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/JmapForbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/JmapNotFound"
+                    }
+                },
+                "x-wgw-access": "user"
             }
         }
     }

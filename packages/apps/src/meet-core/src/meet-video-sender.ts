@@ -26,12 +26,15 @@ export type VideoLimits = {
   maxVideoProfileRelay: VideoProfile;
   /** Admin switch "Pass video on in large calls" (#2562 relay tree). Missing means off. */
   relayTree?: boolean;
+  /** Video as encoded frames in the relay tree (#2634). Missing means off. */
+  videoFrames?: boolean;
 };
 
 export const DEFAULT_VIDEO_LIMITS: VideoLimits = {
   maxVideoProfile: "p720",
   maxVideoProfileRelay: "p360",
   relayTree: false,
+  videoFrames: false,
 };
 
 /** Instance ceiling `audio` means this client must not send a camera. */
@@ -43,13 +46,19 @@ export function videoLimitsFromJoin(value: unknown): VideoLimits {
   if (!value || typeof value !== "object") return DEFAULT_VIDEO_LIMITS;
   const limits = (
     value as {
-      limits?: { maxVideoProfile?: unknown; maxVideoProfileRelay?: unknown; relayTree?: unknown };
+      limits?: {
+        maxVideoProfile?: unknown;
+        maxVideoProfileRelay?: unknown;
+        relayTree?: unknown;
+        videoFrames?: unknown;
+      };
     }
   ).limits;
   return {
     maxVideoProfile: normalizeVideoProfile(limits?.maxVideoProfile, "p720"),
     maxVideoProfileRelay: normalizeVideoProfile(limits?.maxVideoProfileRelay, "p360"),
     relayTree: limits?.relayTree === true,
+    videoFrames: limits?.videoFrames === true,
   };
 }
 

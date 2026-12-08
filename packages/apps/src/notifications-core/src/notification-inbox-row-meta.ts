@@ -8,6 +8,7 @@ const DOMAIN_APP: Record<string, WorkspaceAppId> = {
   tasks: "tasks",
   notes: "notes",
   docs: "docs",
+  sheets: "sheets",
   drive: "drive",
 };
 

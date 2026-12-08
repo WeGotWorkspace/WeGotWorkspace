@@ -1,7 +1,13 @@
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import type { MeetDcView } from "@/lib/rtc/session/meet-data-channel";
-import { meetRelayFrame, type MeetRelayFrame } from "@/lib/rtc/session/meet-relay-frames";
+import {
+  meetRelayFrame,
+  type MeetFramesCap,
+  type MeetRelayFrame,
+} from "@/lib/rtc/session/meet-relay-frames";
 import { MeetRelayChild } from "@/meet-core/src/meet-relay-child";
 import { MeetRelayForward } from "@/meet-core/src/meet-relay-forward";
+import type { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import {
   EMPTY_RELAY_PLAN,
@@ -22,6 +28,9 @@ export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 /** The child role checks for stalls this often. */
 const CHILD_TICK_MS = 200;
 
+/** The frames carrier runs its receivers' gap timers and expiries this often. */
+const FRAMES_TICK_MS = 50;
+
 type Cap = { ok: boolean; pc: RTCPeerConnection };
 
 /**
@@ -29,6 +38,12 @@ type Cap = { ok: boolean; pc: RTCPeerConnection };
  * admin switch is on. It runs three roles at
  * once: sender (plan, uplift, make before break), relay (`MeetRelayForward`)
  * and child (`MeetRelayChild`). Audio is never touched.
+ *
+ * With a frames carrier (the join result's `videoFrames`, #2634) a sender
+ * that can encode plans in frames mode: only remotes with open frame
+ * channels relay or are children, a relay costs the frame stream instead of
+ * the uplift, relays get no uplift on RTP, and the plan tells them to copy
+ * frames. A sender that cannot encode keeps the RTP carrier.
  */
 export class MeetRelayTree {
   readonly slots: MeetRelaySlots;
@@ -59,16 +74,25 @@ export class MeetRelayTree {
   /** The send overrides last handed to the encoder, so an unchanged plan applies nothing. */
   private sentTreeSig = "";
   private planAgain = false;
+  /** The current plan sends frames (#2634), not the RTP uplift. */
+  private planFrames = false;
 
-  constructor(private readonly host: MeetRelayTreeHost) {
+  constructor(
+    private readonly host: MeetRelayTreeHost,
+    private readonly frames: MeetFramesCarrier | null = null,
+  ) {
     this.slots = new MeetRelaySlots({
       pc: (id) => host.pc(id),
       offers: (id) => host.offers(id),
       addRelaySlot: (id) => host.addRelaySlot(id),
       send: (id, frame) => host.send(id, frame),
     });
-    this.forward = new MeetRelayForward(host, () => this.syncCaps());
-    this.child = new MeetRelayChild(host);
+    this.forward = new MeetRelayForward(
+      host,
+      () => this.syncCaps(),
+      () => this.frames?.forwardingCount() ?? 0,
+    );
+    this.child = new MeetRelayChild(host, frames);
   }
 
   start(): void {
@@ -78,6 +102,10 @@ export class MeetRelayTree {
       clock.setInterval(() => void this.tick(), MEET_RELAY_TUNING.replanIntervalMs),
       clock.setInterval(() => void this.child.tick(), CHILD_TICK_MS),
     );
+    if (this.frames) {
+      const frames = this.frames;
+      this.timers.push(clock.setInterval(() => frames.tick(), FRAMES_TICK_MS));
+    }
     this.syncCaps();
   }
 
@@ -88,14 +116,19 @@ export class MeetRelayTree {
     this.acked.clear();
     this.accepted.clear();
     this.sentTreeSig = "";
+    this.planFrames = false;
     this.forward.stop();
     this.child.stop();
+    this.frames?.stop();
   }
 
   /** The per-link overrides `applyMeetSendEncodings` applies for this tab as a sender. */
   sendTree(): MeetSendTree {
     const uplift = new Map<string, number>();
-    for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
+    // In frames mode a relay gets the frame stream; its RTP link stays at its own hint.
+    if (!this.planFrames) {
+      for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
+    }
     return { paused: new Set(this.acked.keys()), uplift };
   }
 
@@ -106,6 +139,12 @@ export class MeetRelayTree {
     acked: Record<string, string>;
     relayingFor: string | null;
     served: Record<string, { relay: string; swapped: boolean }>;
+    /** The frames carrier (#2634), when the join result turned it on. */
+    frames: {
+      sending: ReturnType<MeetFramesCarrier["sending"]>;
+      relaying: ReturnType<MeetFramesCarrier["relaying"]>;
+      planFrames: boolean;
+    } | null;
   } {
     return {
       me: this.host.myId(),
@@ -113,6 +152,13 @@ export class MeetRelayTree {
       acked: Object.fromEntries(this.acked),
       relayingFor: this.forward.relayingFor(),
       served: this.child.served(),
+      frames: this.frames
+        ? {
+            sending: this.frames.sending(),
+            relaying: this.frames.relaying(),
+            planFrames: this.planFrames,
+          }
+        : null,
     };
   }
 
@@ -120,6 +166,12 @@ export class MeetRelayTree {
   channelOpened(remoteId: string): void {
     this.sentCaps.delete(remoteId);
     this.syncCaps();
+    this.frames?.channelOpened(remoteId);
+  }
+
+  /** A `frames-cap` from `remoteId` (#2634). Dropped without a frames carrier. */
+  handleFramesCap(remoteId: string, cap: MeetFramesCap, pc: RTCPeerConnection): void {
+    this.frames?.handleCap(remoteId, cap, pc);
   }
 
   peerLeft(remoteId: string): void {
@@ -133,6 +185,8 @@ export class MeetRelayTree {
     for (const [kid, relay] of [...this.acked]) if (relay === remoteId) this.acked.delete(kid);
     this.forward.peerLeft(remoteId);
     this.child.peerLeft(remoteId);
+    this.frames?.peerLeft(remoteId);
+    this.syncRelayFrames();
     this.refreshIfChanged();
     this.replanSoon();
   }
@@ -147,10 +201,12 @@ export class MeetRelayTree {
         this.slots.slotNamed(from, frame.mid, pc);
         return;
       case "relay-plan":
-        this.forward.onPlan(from, frame.kids);
+        this.forward.onPlan(from, frame.kids, frame.c === "frames");
+        this.syncRelayFrames();
         return;
       case "relay-via":
         this.child.onVia(from, frame.relay);
+        this.frames?.viaChanged(from);
         return;
       case "relay-ok":
         // Only an ok for the relay this child was last told to use, and that still serves it.
@@ -164,7 +220,10 @@ export class MeetRelayTree {
         return;
       case "relay-direct":
         // The same frame goes to the sender and the relay: act only in the tree it names.
-        if (frame.sender === this.forward.relayingFor()) this.forward.onChildDirect(from);
+        if (frame.sender === this.forward.relayingFor()) {
+          this.forward.onChildDirect(from);
+          this.syncRelayFrames();
+        }
         if (frame.sender === this.host.myId()) this.childFellBack(from);
         break;
       case "relay-health":
@@ -188,6 +247,19 @@ export class MeetRelayTree {
     await this.sampleBudget();
     await this.replan();
     await this.forward.tick();
+    this.syncRelayFrames();
+  }
+
+  /** The frames carrier's relay role follows the accepted plan (#2634). */
+  private syncRelayFrames(): void {
+    if (!this.frames) return;
+    const source = this.forward.forwardsFrames() ? this.forward.relayingFor() : null;
+    this.frames.setRelay(source, source === null ? [] : this.forward.servedKids());
+  }
+
+  /** This tab sends its camera as frames when the tree runs (#2634). */
+  private framesMode(): boolean {
+    return this.frames?.canSend() ?? false;
   }
 
   /** `relay-cap` to every remote whose value or connection changed. */
@@ -265,7 +337,7 @@ export class MeetRelayTree {
       : ((values[mid - 1] as number) + (values[mid] as number)) / 2;
   }
 
-  private async viewers(): Promise<RelayViewer[]> {
+  private async viewers(framesMode: boolean): Promise<RelayViewer[]> {
     const hints = this.host.hints();
     const limits = this.host.limits();
     const remotePeers = this.host.peerIds().length;
@@ -282,10 +354,12 @@ export class MeetRelayTree {
         relayed = true;
       }
       const cap = this.caps.get(id);
+      // Frames mode: a remote without open frame channels stays on direct video.
+      const framesReady = !framesMode || (this.frames?.linkOpen(id) ?? false);
       viewers.push({
         id,
         view: stored.view,
-        cap: cap && cap.pc === pc ? cap.ok : null,
+        cap: cap && cap.pc === pc && framesReady ? cap.ok : null,
         link: { connected: linkConnected(pc), relayed },
         directBps: directBps(stored.view, { remotePeers, limits, relayed, lowData }),
       });
@@ -302,7 +376,8 @@ export class MeetRelayTree {
     try {
       do {
         this.planAgain = false;
-        const viewers = await this.viewers();
+        const framesMode = this.framesMode();
+        const viewers = await this.viewers(framesMode);
         const next = planRelayTree({
           now: this.host.clock.now(),
           cameraOn: this.host.cameraOn(),
@@ -313,8 +388,10 @@ export class MeetRelayTree {
           relayHoldUntil: this.relayHoldUntil,
           childHoldUntil: this.childHoldUntil,
           previous: this.plan,
+          relayBps: framesMode ? FRAMES_TUNING.mainBitrate : undefined,
+          relaysKeepDirect: framesMode,
         });
-        this.adopt(next);
+        this.adopt(next, framesMode);
       } while (this.planAgain);
     } finally {
       this.planning = false;
@@ -322,8 +399,9 @@ export class MeetRelayTree {
   }
 
   /** Send only what changed: plans to relays, `relay-via` to children. */
-  private adopt(next: RelayPlan): void {
+  private adopt(next: RelayPlan, framesMode: boolean): void {
     const now = this.host.clock.now();
+    this.planFrames = framesMode && next.relays.size > 0;
     for (const dropped of next.drops) {
       this.relayHoldUntil.set(dropped, now + MEET_RELAY_TUNING.holdMs);
       this.health.delete(dropped);
@@ -336,11 +414,15 @@ export class MeetRelayTree {
       for (const kid of next.relays.get(relay) ?? []) {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
       }
-      const sig = JSON.stringify(kids);
+      const sig = JSON.stringify([this.planFrames, kids]);
       if (this.sentPlans.get(relay) === sig) continue;
       this.host.send(
         relay,
-        meetRelayFrame({ t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps }),
+        meetRelayFrame(
+          this.planFrames
+            ? { t: "relay-plan", kids, up: FRAMES_TUNING.mainBitrate, c: "frames" }
+            : { t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps },
+        ),
       );
       if (next.relays.has(relay)) {
         this.sentPlans.set(relay, sig);
@@ -368,6 +450,7 @@ export class MeetRelayTree {
         if (this.acked.get(kid) !== relay) this.acked.delete(kid);
       }
     }
+    this.frames?.setTargets(this.planFrames ? [...next.relays.keys()] : []);
     this.refreshIfChanged();
   }
 
