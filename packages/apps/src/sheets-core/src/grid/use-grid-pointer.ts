@@ -303,14 +303,14 @@ export function useGridPointerPart2(
     if (d.zone === "colhead") {
       if (!(isWholeCols(range, bounds) && d.cell.c >= range.c1 && d.cell.c <= range.c2))
         setSel(selectCols(d.cell.c, d.cell.c, bounds));
-      openMenuAt(d.startX, d.startY, "col");
+      openMenuAt(d.startX, d.startY, "col", d.cell.c);
     } else if (d.zone === "rowhead") {
       if (!(isWholeRows(range, bounds) && d.cell.r >= range.r1 && d.cell.r <= range.r2))
         setSel(selectRows(d.cell.r, d.cell.r, bounds));
       openMenuAt(d.startX, d.startY, "row");
     } else if (d.zone === "cell") {
       if (!isSelected(s, d.cell.r, d.cell.c)) setSel(single(d.cell));
-      openMenuAt(d.startX, d.startY, "cell");
+      openMenuAt(d.startX, d.startY, "cell", d.cell.c);
     }
   };
   return { beginTouchEdit, lastPointerDownAt, onAtClick, onTouchLongPress };
@@ -633,7 +633,8 @@ export function useGridPointerPart4(
         const inside =
           axis === "col" ? idx >= range.c1 && idx <= range.c2 : idx >= range.r1 && idx <= range.r2;
         // A tap on a selected header opens its actions (Numbers does the same).
-        if (whole && inside && s.ranges.length === 1) openMenuAt(e.clientX, e.clientY, axis);
+        if (whole && inside && s.ranges.length === 1)
+          openMenuAt(e.clientX, e.clientY, axis, axis === "col" ? idx : undefined);
         else
           select(
             axis === "col" ? selectCols(idx, idx, bounds, 0) : selectRows(idx, idx, bounds, 0),
@@ -761,6 +762,7 @@ export function useGridPointerTail(
     if (editRef.current) commit(null);
     const s = selRef.current;
     let kind: "cell" | "row" | "col" = "cell";
+    const col = hit.zone === "colhead" || hit.zone === "cell" ? hit.c : undefined;
     if (hit.zone === "colhead") {
       kind = "col";
       const range = lastRange(s);
@@ -773,7 +775,7 @@ export function useGridPointerTail(
         setSel(selectRows(hit.r, hit.r, bounds));
     } else if (hit.zone === "cell" && !isSelected(s, hit.r, hit.c))
       setSel(single({ r: hit.r, c: hit.c }));
-    openMenuAt(e.clientX, e.clientY, kind);
+    openMenuAt(e.clientX, e.clientY, kind, col);
   };
   // A sheet without rows (a new spreadsheet) has no cell to type in: it opens with one empty
   // row. The file does not keep an empty last row (§7.2), so nothing is saved until someone

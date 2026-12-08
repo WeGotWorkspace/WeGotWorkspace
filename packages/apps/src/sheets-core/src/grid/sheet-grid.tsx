@@ -674,7 +674,7 @@ export function SheetGrid(props: Props) {
                 : "Cell actions"
           }
           items={[
-            ...menuItems(menu.kind),
+            ...menuItems(menu.kind, menu.col),
             ...(menu.kind === "cell" && props.cellMenuExtras?.length
               ? (["sep", ...props.cellMenuExtras] as const)
               : []),

@@ -69,6 +69,8 @@ export type Props = {
   onAction?: (message: string) => void;
   /** Rows the app adds at the end of the cell menu, after a separator (comments). */
   cellMenuExtras?: { id: string; label: string; disabled?: boolean; onSelect: () => void }[];
+  /** "Column settings…" in the cell and column menus: opens the app's panel for that column (index). */
+  onOpenColumnSettings?: (col: number) => void;
   /** A paste from outside into an empty sheet whose first row looks like column names (#2491). */
   onPasteHeader?: () => void;
 };

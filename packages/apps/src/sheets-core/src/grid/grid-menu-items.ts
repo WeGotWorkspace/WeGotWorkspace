@@ -31,9 +31,11 @@ export type MenuDeps = Pick<
   | "fillDownToNeighbour"
   | "fillSeriesDown"
   | "frozen"
+  | "gridOwnsFocus"
   | "insertColsAt"
   | "insertRowsAt"
   | "moveSelected"
+  | "onOpenColumnSettings"
   | "pasteFromMenu"
   | "readOnly"
   | "rowCount"
@@ -44,9 +46,11 @@ export type MenuDeps = Pick<
   | "sheet"
   | "sortBy"
   | "touchVariant"
+  | "wantFocus"
 >;
 
-export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuItem[] {
+/** `col`: the column under the pointer, for "Column settings…" (default: the active cell's). */
+export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: number): MenuItem[] {
   const {
     act,
     autoFit,
@@ -61,9 +65,11 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     fillDownToNeighbour,
     fillSeriesDown,
     frozen,
+    gridOwnsFocus,
     insertColsAt,
     insertRowsAt,
     moveSelected,
+    onOpenColumnSettings,
     pasteFromMenu,
     readOnly,
     rowCount,
@@ -74,6 +80,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     sheet,
     sortBy,
     touchVariant,
+    wantFocus,
   } = m;
   if (readOnly)
     return [
@@ -298,6 +305,21 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       onSelect: () =>
         setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
     });
+    // Product decision: the panel opens from the column's own menu only, not from the ⋮ menu.
+    if (onOpenColumnSettings)
+      items.push({
+        id: "column-settings",
+        label: "Column settings…",
+        onSelect: () => {
+          // Focus goes to the panel. Closing the menu makes the grid claim focus again after
+          // this click; let go of it once that has run so it does not pull focus back.
+          requestAnimationFrame(() => {
+            gridOwnsFocus.current = false;
+            wantFocus.current = false;
+          });
+          onOpenColumnSettings(col ?? sel.active.c);
+        },
+      });
   }
   if (kind !== "row" && colsN === 1)
     items.push(
