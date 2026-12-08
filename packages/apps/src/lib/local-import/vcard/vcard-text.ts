@@ -268,6 +268,8 @@ export function parseVCard(block: string): VProp[] {
     if (p.name === "BEGIN" || p.name === "END") continue;
     if (p.params.get("ENCODING")?.[0]?.toUpperCase() === "QUOTED-PRINTABLE") {
       p.raw = decodeQuotedPrintable(p.raw, p.params.get("CHARSET")?.[0]);
+      // The value is UTF-8 now; the server drops the stale CHARSET too (it is part of the property id).
+      p.params.delete("CHARSET");
     }
     props.push(p);
   }
