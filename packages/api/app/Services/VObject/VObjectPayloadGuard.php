@@ -16,11 +16,9 @@ use Sabre\VObject\Reader;
  */
 final class VObjectPayloadGuard
 {
-    /** 512 KiB — aligned with docs collaboration markdown cap order-of-magnitude. */
     /**
      * Byte cap for an ordinary card: 2 MiB, so a contact photo of a few MB
-     * (about 4.3 MB as base64 in the worst real case is downscaled by the
-     * importer, not rejected) fits. Group cards use {@see MAX_GROUP_VCARD_BYTES}.
+     * as base64 fits. Group cards use {@see MAX_GROUP_VCARD_BYTES}.
      */
     public const MAX_VCARD_BYTES = 2_097_152;
 
@@ -46,6 +44,12 @@ final class VObjectPayloadGuard
      */
     public const MAX_GROUP_VCARD_BYTES = 4_194_304;
 
+    /**
+     * Ceiling on member lines of a group card, checked before the parse so a 4 MiB
+     * card of tiny member lines stays inside memory_limit. Real exports hold about 60,000.
+     */
+    public const MAX_GROUP_MEMBER_LINES = 100_000;
+
     /** Member lines of a group card, left out of the property count. */
     private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
 
@@ -57,7 +61,9 @@ final class VObjectPayloadGuard
 
     public function readVCard(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): VCard
     {
+        $isGroup = self::isGroupVCard($vcard);
         $this->assertVCardSize($vcard, $domain, $logLevel);
+        $this->assertVCardLineCounts($vcard, $isGroup, $domain, $logLevel);
 
         try {
             $document = Reader::read($vcard);
@@ -69,7 +75,7 @@ final class VObjectPayloadGuard
             throw new ApiHttpException(400, 'Input is not a vCard document.', 'bad_request');
         }
 
-        $this->assertVCardPropertyCount($document, $domain, $logLevel);
+        $this->assertVCardPropertyCount($document, $isGroup, $domain, $logLevel);
 
         return $document;
     }
@@ -115,12 +121,12 @@ final class VObjectPayloadGuard
     }
 
     /** A group card: Apple's `X-ADDRESSBOOKSERVER-KIND:group` or RFC 6350 `KIND:group`. */
-    public static function isGroupVCard(string $vcard): bool
+    private static function isGroupVCard(string $vcard): bool
     {
         return preg_match('/^(?:X-ADDRESSBOOKSERVER-)?KIND(?:;[^:\r\n]*)?:[ \t]*group[ \t]*\r?$/mi', $vcard) === 1;
     }
 
-    public static function maxVCardBytes(string $vcard): int
+    private static function maxVCardBytes(string $vcard): int
     {
         return self::isGroupVCard($vcard) ? self::MAX_GROUP_VCARD_BYTES : self::MAX_VCARD_BYTES;
     }
@@ -177,13 +183,41 @@ final class VObjectPayloadGuard
             || $code === self::ERROR_PAYLOAD_TOO_COMPLEX;
     }
 
-    private function assertVCardPropertyCount(VCard $document, string $domain, string $logLevel): void
+    /**
+     * Cheap line scan before Reader::read, which holds every property in memory:
+     * the byte cap alone allows hundreds of thousands of one-byte properties.
+     */
+    private function assertVCardLineCounts(string $vcard, bool $isGroup, string $domain, string $logLevel): void
+    {
+        $logical = (int) preg_match_all('/^[^ \t\r\n]/m', $vcard);
+        $frame = (int) preg_match_all('/^(?:BEGIN|END):/mi', $vcard);
+        $members = $isGroup ? (int) preg_match_all('/^(?:X-ADDRESSBOOKSERVER-MEMBER|MEMBER)[;:]/mi', $vcard) : 0;
+
+        if ($members > self::MAX_GROUP_MEMBER_LINES) {
+            $this->logRejectedPayload($domain, 'vcard_members', $members, self::MAX_GROUP_MEMBER_LINES, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed member count of '.self::MAX_GROUP_MEMBER_LINES.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
+        }
+
+        $properties = $logical - $frame - $members;
+        if ($properties > self::MAX_VCARD_PROPERTIES) {
+            $this->logRejectedPayload($domain, 'vcard_properties', $properties, self::MAX_VCARD_PROPERTIES, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed property count of '.self::MAX_VCARD_PROPERTIES.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
+        }
+    }
+
+    private function assertVCardPropertyCount(VCard $document, bool $isGroup, string $domain, string $logLevel): void
     {
         $count = 0;
-        $isGroup = false;
-        foreach (['X-ADDRESSBOOKSERVER-KIND', 'KIND'] as $kind) {
-            $isGroup = $isGroup || strtolower(trim((string) ($document->{$kind} ?? ''))) === 'group';
-        }
         foreach ($document->children() as $property) {
             if ($isGroup && in_array(strtoupper((string) $property->name), self::GROUP_MEMBER_PROPERTIES, true)) {
                 continue;

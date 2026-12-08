@@ -18,7 +18,7 @@ use Tests\Support\WgwTestDisks;
 /**
  * A real Apple export has one group card with every contact as a member line
  * (17,478 in the evidence, 1.29 MB). Group cards get their own limits; every
- * other card keeps the 512 KiB / 512 property caps (#2388).
+ * other card keeps the 2 MiB / 512 property caps (#2388).
  */
 final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
 {
@@ -131,6 +131,37 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Team\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n{$lines}END:VCARD\r\n";
 
         $this->assertSame('payload_too_complex', $this->importErrors($vcard)[0]['code'] ?? null);
+    }
+
+    public function test_a_2_mib_card_of_400k_properties_is_rejected_before_the_parse_allocates(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Dense\r\n"
+            .str_repeat("X:y\r\n", 400_000)."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_VCARD_BYTES, strlen($vcard));
+
+        $this->assertParseStaysBounded($vcard);
+    }
+
+    public function test_a_group_card_of_400k_member_lines_is_rejected_before_the_parse_allocates(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\n"
+            .str_repeat("MEMBER:x\r\n", 400_000)."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        $this->assertParseStaysBounded($vcard);
+    }
+
+    private function assertParseStaysBounded(string $vcard): void
+    {
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+        try {
+            (new VObjectPayloadGuard)->readVCard($vcard);
+            $this->fail('Expected payload_too_complex.');
+        } catch (ApiHttpException $e) {
+            $this->assertSame('payload_too_complex', $e->errorCode());
+        }
+        $this->assertLessThan(64 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 
     /**
