@@ -130,6 +130,8 @@ export type SheetsWorkspaceProps = {
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
+  /** A change is still on its way to the server: the sheet settings dialog shows Saving. */
+  savePending?: boolean;
   footerTags?: ReactNode;
   footerEnd?: ReactNode;
   /** Above the grid: notices (sync failed, plain CSV). */
@@ -183,6 +185,7 @@ export function SheetsWorkspace({
   headerPeople,
   onShare,
   footerTags,
+  savePending = false,
   footerEnd,
   notice,
   onSaveAsYcsv,
@@ -734,6 +737,7 @@ export function SheetsWorkspace({
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}
         onClose={() => setEditingSheetId(null)}
+        saving={savePending}
         labels={labels}
       />
       {csvGuard.dialog}

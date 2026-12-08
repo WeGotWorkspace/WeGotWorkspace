@@ -14,7 +14,7 @@ import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { SheetsStoryScope, useMockDoc } from "./sheets-story-scope";
 
-function SheetsSheetNavHarness() {
+function SheetsSheetNavHarness({ saving = false }: { saving?: boolean }) {
   const doc = useMockDoc(20);
   const { book } = useSheetsBook(doc);
   const ids = book.sheetIds();
@@ -53,6 +53,7 @@ function SheetsSheetNavHarness() {
         }}
         onDelete={(id) => deleteSheet(doc, id)}
         onClose={() => setEditing(null)}
+        saving={saving}
       />
     </SheetsStoryScope>
   );
@@ -123,5 +124,21 @@ export const DeleteConfirm: Story = {
     await expect(within(dialog).getByText("Delete “Categorieën”?")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete sheet" }));
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Categorieën" })).toBeNull());
+  },
+};
+
+/**
+ * A colleague's change (or this one) is still on its way to the server: F2 on a sheet, and
+ * the dialog header shows the Saving tag (Saved once `saving` goes false). Light and dark
+ * follow the Storybook theme toggle.
+ */
+export const DialogSaving: Story = {
+  args: { saving: true },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const row = within(canvasElement).getByRole("button", { name: "Producten" });
+    row.focus();
+    await userEvent.keyboard("{F2}");
+    await waitFor(() => expect(body.getByRole("status")).toHaveTextContent("Saving"));
   },
 };
