@@ -5,23 +5,32 @@ declare(strict_types=1);
 namespace App\Services\Docs;
 
 use App\Events\EventDispatch;
+use App\Services\Drive\CollabDocFormats;
+use App\Services\Drive\DriveShareAuthorizer;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\NotificationProjects;
+use App\Services\Notify\ThreadMentionedNotify;
 
 /**
- * Fires docs.thread_activity into the suite notify pipeline from the thread save-path.
+ * Fires docs.thread_activity and docs|sheets.mentioned into the suite notify pipeline from the thread save-path.
  */
 final class DocsThreadEventEmitter
 {
+    /** Most people one comment can notify by name, so a long @-list is not spam. */
+    public const MAX_MENTION_RECIPIENTS = 20;
+
     public function __construct(
         private readonly EventDispatch $events,
         private readonly FileNodeIndexService $fileNodes,
+        private readonly DriveShareAuthorizer $authorizer,
+        private readonly CollabDocFormats $formats,
     ) {}
 
     /**
      * @param  list<string>  $participantUsernames  prior + current authors (actor still filtered by NotifyListener)
-     * @param  list<string>  $mentionUsernames  @principals for auto-subscribe (and future docs.mentioned)
+     * @param  list<string>  $mentionUsernames  @principals of earlier comments in the thread, who follow it
+     * @param  list<string>  $newMentions  @principals named in this very comment: they get `docs|sheets.mentioned`
      */
     public function posted(
         string $kind,
@@ -33,9 +42,20 @@ final class DocsThreadEventEmitter
         array $participantUsernames = [],
         array $mentionUsernames = [],
         ?string $snippet = null,
+        array $newMentions = [],
     ): void {
+        // Only people who may read the file are told anything about it: a title or
+        // snippet for an unreadable file would leak (#2591).
+        $mentioned = $this->readableMentions($path, $actor, $newMentions);
+        $this->mentioned($kind, $path, $threadId, $actor, $mentioned, $snippet);
+        $followers = $this->readable($path, $mentionUsernames);
+
         $owners = DocsThreadActivityNotify::pathAclOwnerUsernames($path);
-        $recipients = DocsThreadActivityNotify::unionRecipients($owners, $participantUsernames, $mentionUsernames);
+        // A mentioned person gets the mention row instead of the general one.
+        $recipients = array_values(array_diff(
+            DocsThreadActivityNotify::unionRecipients($owners, $participantUsernames, $followers),
+            $mentioned,
+        ));
         if ($recipients === []) {
             return;
         }
@@ -60,5 +80,68 @@ final class DocsThreadEventEmitter
                 'projectId' => app(NotificationProjects::class)->forPath($path),
             ],
         );
+    }
+
+    /**
+     * @param  list<string>  $mentioned  readable, not the actor, capped
+     */
+    private function mentioned(string $kind, string $path, string $threadId, string $actor, array $mentioned, ?string $snippet): void
+    {
+        if ($mentioned === []) {
+            return;
+        }
+        $domain = $this->formats->docTypeForPath($path) === 'spreadsheet' ? 'sheets' : 'docs';
+        $nodeId = $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id;
+        $dedupe = ThreadMentionedNotify::dedupeKey($domain, $threadId);
+        $preview = $snippet !== null ? mb_substr(trim($snippet), 0, DocsThreadActivityNotify::PREVIEW_MAX) : '';
+        $navigate = DocsThreadActivityNotify::navigate($path, $nodeId);
+
+        $this->events->fireMutation($actor, $domain, ThreadMentionedNotify::ACTION, $path, [
+            'recipients' => $mentioned,
+            'actor' => DocsThreadActivityNotify::actorLabel($actor),
+            'summary' => basename($path) ?: $path,
+            'subjectId' => $threadId,
+            'kind' => $kind,
+            'snippet' => $preview === '' ? null : $preview,
+            'navigate' => $domain === 'sheets' ? preg_replace('#^/docs#', '/sheets', $navigate) : $navigate,
+            'tag' => $dedupe,
+            'dedupe_key' => $dedupe,
+            'supersede' => true,
+            'projectId' => app(NotificationProjects::class)->forPath($path),
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $usernames
+     * @return list<string> lowercased, not the actor, who may view $path, at most MAX_MENTION_RECIPIENTS
+     */
+    private function readableMentions(string $path, string $actor, array $usernames): array
+    {
+        $usernames = array_values(array_filter(
+            $this->readable($path, $usernames),
+            static fn (string $name): bool => strcasecmp($name, $actor) !== 0,
+        ));
+
+        return array_slice($usernames, 0, self::MAX_MENTION_RECIPIENTS);
+    }
+
+    /**
+     * @param  list<string>  $usernames
+     * @return list<string> the ones who may view $path
+     */
+    private function readable(string $path, array $usernames): array
+    {
+        $out = [];
+        foreach ($usernames as $username) {
+            $name = strtolower(trim($username));
+            if ($name === '' || isset($out[$name])) {
+                continue;
+            }
+            if ($this->authorizer->mayView($path, ['username' => $name, 'role' => 'user'])) {
+                $out[$name] = $name;
+            }
+        }
+
+        return array_values($out);
     }
 }

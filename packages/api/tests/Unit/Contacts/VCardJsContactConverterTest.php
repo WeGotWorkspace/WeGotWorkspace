@@ -221,6 +221,60 @@ VCARD;
         $this->assertSame($card['uid'], $this->converter->cardFromVCard($vcard)['uid']);
     }
 
+    public function test_seeded_uid_has_one_documented_rule_with_a_fixed_vector(): void
+    {
+        $plain = "BEGIN:VCARD\nVERSION:3.0\nFN:No UID Contact\nEND:VCARD";
+
+        // sha256 of the canonical text, first 32 hex digits as 8-4-4-4-12. The
+        // client reader must produce the same value (2388 spec, UID seed).
+        $this->assertSame('urn:uuid:56512f26-d7f8-2042-4def-a385d5b6d56a', $this->converter->cardFromVCard($plain)['uid']);
+
+        // PRODID and REV (rewritten by every export), line endings, BOM, folding
+        // and blank lines do not change the seed.
+        $noisy = "\xEF\xBB\xBFBEGIN:VCARD\r\nPRODID:-//Some App//EN\r\nVERSION:3.0\r\nREV:2026-12-07T10:00:00Z\r\nFN:No UID\r\n  Contact\r\n\r\nEND:VCARD\r\n";
+        $this->assertSame('urn:uuid:56512f26-d7f8-2042-4def-a385d5b6d56a', $this->converter->cardFromVCard($noisy)['uid']);
+
+        // Any other change is another contact.
+        $other = str_replace('No UID Contact', 'No UID Contact 2', $plain);
+        $this->assertNotSame($this->converter->cardFromVCard($plain)['uid'], $this->converter->cardFromVCard($other)['uid']);
+    }
+
+    public function test_latin1_quoted_printable_card_imports_with_decoded_text(): void
+    {
+        $vcard = "BEGIN:VCARD\nVERSION:2.1\n"
+            ."FN;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Ren=E9 Caf=E9\n"
+            ."N;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Caf=E9;Ren=E9;;;\n"
+            ."NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Na=EFve =80 5\n"
+            .'END:VCARD';
+
+        $card = $this->converter->cardFromVCard($vcard);
+
+        $this->assertSame('René Café', $card['name']['full'] ?? null);
+        $this->assertTrue(json_encode($card) !== false, 'the card must be valid UTF-8 JSON');
+        $this->assertStringContainsString('Naïve', json_encode($card, JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_quoted_printable_without_charset_falls_back_to_windows_1252_when_not_utf8(): void
+    {
+        $vcard = "BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE:Ren=E9\nEND:VCARD";
+
+        $this->assertSame('René', $this->converter->cardFromVCard($vcard)['name']['full'] ?? null);
+    }
+
+    public function test_soft_wrapped_quoted_printable_note_imports_as_one_value(): void
+    {
+        $vcard = "BEGIN:VCARD\nVERSION:2.1\nFN:Jane\n"
+            ."NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:caf=C3=A9=0Aline =\ntwo continues=\n here\n"
+            ."TEL:+31 20 555 0100\n"
+            .'END:VCARD';
+
+        $card = $this->converter->cardFromVCard($vcard);
+
+        $notes = array_values($card['notes'] ?? []);
+        $this->assertSame("café\nline two continues here", $notes[0]['note'] ?? null);
+        $this->assertNotEmpty($card['phones'] ?? [], 'the line after the wrapped note is still read');
+    }
+
     public function test_voice_tel_without_explicit_type_defaults_to_voice_feature(): void
     {
         $vcard = <<<'VCARD'

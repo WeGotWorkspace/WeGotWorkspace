@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from "vitest";
+import { FRAMES_CHANNELS } from "@/lib/rtc/frames/frames-channels";
+import {
+  FramesLink,
+  type FramesInStream,
+  type FramesLinkChannels,
+} from "@/lib/rtc/frames/frames-link";
+import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import {
+  connectFakePcs,
+  FakeFramesPc,
+  sentControl,
+  testFramePieces,
+} from "@/lib/rtc/frames/test-utils/frames-channel-fakes";
+
+const CAMERA = { kind: "camera", rung: 0, codec: 0, w: 960, h: 540 } as const;
+
+function channelsOf(pc: FakeFramesPc): FramesLinkChannels {
+  const make = (spec: (typeof FRAMES_CHANNELS)[keyof typeof FRAMES_CHANNELS]) =>
+    pc.createDataChannel(spec.label, { ...spec.init }) as unknown as FramesLinkChannels["key"];
+  return {
+    delta: make(FRAMES_CHANNELS.delta),
+    key: make(FRAMES_CHANNELS.key),
+    control: make(FRAMES_CHANNELS.control) as unknown as FramesLinkChannels["control"],
+  };
+}
+
+function pair() {
+  const now = 50_000;
+  const a = new FakeFramesPc();
+  const b = new FakeFramesPc();
+  connectFakePcs(a, b);
+  const aChannels = channelsOf(a);
+  const bChannels = channelsOf(b);
+  const streams: FramesInStream[] = [];
+  const frames: Array<{ idx: number; frame: FramesAssembled }> = [];
+  const keyAsks: string[] = [];
+  const sender = new FramesLink({
+    channels: aChannels,
+    now: () => now,
+    onStream: () => {},
+    onFrame: () => {},
+    onKeyAsk: (key) => keyAsks.push(key),
+  });
+  const receiver = new FramesLink({
+    channels: bChannels,
+    now: () => now,
+    onStream: (stream) => streams.push(stream),
+    onFrame: (idx, frame) => frames.push({ idx, frame }),
+  });
+  return { a, b, sender, receiver, streams, frames, keyAsks };
+}
+
+describe("FramesLink", () => {
+  it("announces each outgoing stream on vctl before its pieces, on its own index", () => {
+    const fake = pair();
+    const askKey = vi.fn();
+    const own = fake.sender.openOut("cam", { sender: "relay", ...CAMERA }, { askKey });
+    const forwarded = fake.sender.openOut("fwd:alice", { sender: "alice", ...CAMERA }, { askKey });
+    expect(own).not.toBeNull();
+    expect(forwarded).not.toBeNull();
+    expect(fake.sender.outIndex("cam")).toBe(0);
+    expect(fake.sender.outIndex("fwd:alice")).toBe(1);
+    expect(sentControl(fake.a.channel("vctl"))).toEqual([
+      { t: "stream", idx: 0, sender: "relay", ...CAMERA },
+      { t: "stream", idx: 1, sender: "alice", ...CAMERA },
+    ]);
+    expect(fake.streams.map((stream) => [stream.idx, stream.sender])).toEqual([
+      [0, "relay"],
+      [1, "alice"],
+    ]);
+
+    const { meta, pieces } = testFramePieces(1, { key: true, bytes: 20_000 });
+    forwarded?.send({ key: true, layer: 0, seq: 1, ref: meta.ref, pieces }, 50_000);
+    expect(fake.frames).toHaveLength(1);
+    expect(fake.frames[0]?.idx).toBe(1);
+    expect(fake.frames[0]?.frame.pieces).toHaveLength(pieces.length);
+  });
+
+  it("re-announces only when the stream changed, and reuses a freed index", () => {
+    const fake = pair();
+    const hooks = { askKey: () => {} };
+    fake.sender.openOut("cam", { sender: "me", ...CAMERA }, hooks);
+    fake.sender.reannounce("cam", { sender: "me", ...CAMERA });
+    fake.sender.reannounce("cam", { sender: "me", ...CAMERA, codec: 1 });
+    expect(sentControl(fake.a.channel("vctl"))).toHaveLength(2);
+    fake.sender.closeOut("cam");
+    fake.sender.openOut("fwd:x", { sender: "x", ...CAMERA }, hooks);
+    expect(fake.sender.outIndex("fwd:x")).toBe(0);
+  });
+
+  it("routes a key ask to the stream with that index only", () => {
+    const fake = pair();
+    const own = vi.fn();
+    const forwarded = vi.fn();
+    fake.sender.openOut("cam", { sender: "me", ...CAMERA }, { askKey: own });
+    fake.sender.openOut("fwd:x", { sender: "x", ...CAMERA }, { askKey: forwarded });
+    own.mockClear();
+    forwarded.mockClear();
+    fake.receiver.askKey(1);
+    expect(forwarded).toHaveBeenCalledWith("child");
+    expect(own).not.toHaveBeenCalled();
+    expect(fake.keyAsks).toEqual(["fwd:x"]);
+    // An index the other side never announced is not asked for.
+    fake.receiver.askKey(9);
+    expect(sentControl(fake.b.channel("vctl"))).toEqual([{ t: "key", idx: 1 }]);
+  });
+
+  it("takes at most maxStreamsPerLink announced streams", () => {
+    const fake = pair();
+    const hooks = { askKey: () => {} };
+    for (let index = 0; index <= FRAMES_TUNING.maxStreamsPerLink; index += 1) {
+      fake.sender.openOut(`s${index}`, { sender: `p${index}`, ...CAMERA }, hooks);
+    }
+    expect(fake.receiver.inStreams()).toHaveLength(FRAMES_TUNING.maxStreamsPerLink);
+    expect(fake.receiver.droppedAnnounces).toBe(1);
+    // Pieces on the dropped index are dropped before anything is allocated.
+    const { pieces } = testFramePieces(1, {
+      key: true,
+      stream: FRAMES_TUNING.maxStreamsPerLink,
+    });
+    fake.a.channel("vkey")?.send(pieces[0] as ArrayBuffer);
+    expect(fake.frames).toHaveLength(0);
+    expect(fake.receiver.reassembler.drops.stream).toBe(1);
+  });
+
+  it("drops control messages that are not valid, and stops reading once closed", () => {
+    const fake = pair();
+    fake.a.channel("vctl")?.send("not json");
+    fake.a.channel("vctl")?.send(JSON.stringify({ t: "stream", idx: 300 }));
+    expect(fake.streams).toHaveLength(0);
+    fake.receiver.close();
+    fake.sender.openOut("cam", { sender: "me", ...CAMERA }, { askKey: () => {} });
+    expect(fake.streams).toHaveLength(0);
+    expect(fake.b.channel("vctl")?.listenerCount("message")).toBe(0);
+    expect(fake.b.channel("vkey")?.listenerCount("message")).toBe(0);
+  });
+});

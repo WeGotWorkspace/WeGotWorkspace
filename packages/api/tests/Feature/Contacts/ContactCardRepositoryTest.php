@@ -530,6 +530,30 @@ final class ContactCardRepositoryTest extends WgwDatabaseTestCase
         $this->assertSame(1, Card::query()->where('uid', CardUid::normalize('urn:uuid:taken'))->count(), 'the existing card is kept');
     }
 
+    public function test_import_reads_a_latin1_and_a_soft_wrapped_quoted_printable_card(): void
+    {
+        $text = "BEGIN:VCARD\nVERSION:2.1\nFN;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Ren=E9 Caf=E9\nEND:VCARD\n"
+            ."BEGIN:VCARD\nVERSION:2.1\nFN:Wrapped Note\nNOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:caf=C3=A9 =\nmore text\nEND:VCARD\n";
+
+        $result = $this->cards->importVcards('bob', $text, 'default');
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(['René Café', 'Wrapped Note'], array_map(static fn (array $card): string => $card['name']['full'], $result['list']));
+        $this->assertSame('café more text', array_values($result['list'][1]['notes'])[0]['note']);
+    }
+
+    public function test_import_of_cards_without_uid_is_idempotent_across_exports(): void
+    {
+        $first = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//App A//EN\r\nREV:2026-01-01T00:00:00Z\r\nFN:No Uid\r\nEND:VCARD\r\n";
+        $again = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//App B//EN\r\nREV:2026-06-01T00:00:00Z\r\nFN:No Uid\r\nEND:VCARD\r\n";
+
+        $this->assertSame([], $this->cards->importVcards('bob', $first, 'default')['errors']);
+        $second = $this->cards->importVcards('bob', $again, 'default');
+
+        $this->assertSame([], $second['list']);
+        $this->assertSame('alreadyExists', $second['errors'][0]['code']);
+    }
+
     public function test_import_rejects_an_empty_or_oversized_payload(): void
     {
         $this->assertApiError(400, 'bad_request', fn () => $this->cards->importVcards('bob', "not a vcard\r\n", 'default'));
