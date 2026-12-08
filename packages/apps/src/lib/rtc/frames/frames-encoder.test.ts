@@ -432,6 +432,22 @@ describe("FramesEncoder setStep (#2637)", () => {
     ]);
   });
 
+  it("still flags the switch when the step's keyframe was too big to send", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(), 1);
+    fake().output();
+    await encoder.setStep({ codec: 1, width: 960, height: 540 });
+    encoder.encode(frame(), 2);
+    fake().output({ bytes: FRAMES_MAX_SENDABLE_BYTES + 1 });
+    encoder.encode(frame(), 3);
+    expect(fake().encoded.at(-1)?.keyFrame).toBe(true);
+    fake().output();
+    expect(out.map((entry) => [entry.codec, entry.key, entry.configChange])).toEqual([
+      [0, true, true],
+      [1, true, true],
+    ]);
+  });
+
   it("keeps its codec when the new one cannot be encoded", async () => {
     const { encoder, out, fake } = await setup({
       accept: (config) => config.codec === "vp8",
