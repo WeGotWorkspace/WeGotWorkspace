@@ -42,16 +42,30 @@ export type FramesState = {
     choice: { carrier: string; codec?: number; width?: number; height?: number } | null;
     receivers: Record<string, number[] | null>;
     keyAsks: { asks: number; sent: number; absorbed: number; retries: number };
+    /** The camera rungs each target gets (#2638). */
+    rungs: Record<string, number[]>;
+    /** The small rung's encoder is open. */
+    small: boolean;
   };
   relaying: {
     source: string | null;
     kids: string[];
     links: string[];
     keyAsks: { asks: number; sent: number; absorbed: number; retries: number } | null;
+    rungs: Record<string, number[]>;
+    askedUp: "main" | "small" | "both" | null;
   };
   receiving: Record<
     string,
-    { relay: string; shown: number; codec: number | null; lip: LipSync | null }
+    {
+      relay: string;
+      shown: number;
+      codec: number | null;
+      lip: LipSync | null;
+      /** The rung this tab asks for, and the rung its tile shows (#2638). */
+      want: "main" | "small";
+      rung: number | null;
+    }
   >;
   planFrames: boolean;
 };
@@ -188,4 +202,17 @@ export async function faults(
     if (args.rate !== undefined) hooks.setRate(args.rate, args.peer);
     if (args.cut !== undefined) hooks.cut(args.cut);
   }, call);
+}
+
+/** The height of the picture `name`'s tile plays, in video pixels; 0 while none. */
+export async function tileVideoHeight(page: Page, name: string): Promise<number> {
+  return page.evaluate((who) => {
+    const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+    );
+    return (
+      tile?.querySelector<HTMLVideoElement>(".meet-peer-tile__media:not(.sr-only) video")
+        ?.videoHeight ?? 0
+    );
+  }, name);
 }
