@@ -2,7 +2,6 @@
 import { type KeyboardEvent } from "react";
 import { listValues } from "../model/validate";
 import { insertAt, wantsRef } from "./formula-assist";
-import { linkKey } from "./links";
 import {
   cycleWithin,
   dataEdge,

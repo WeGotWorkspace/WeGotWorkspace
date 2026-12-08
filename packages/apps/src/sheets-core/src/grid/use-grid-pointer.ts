@@ -1,5 +1,4 @@
 // Pointer and touch handling for the SheetGrid: select, drag, fill, resize, menus.
-import { armLink, fireLink } from "./links";
 import {
   useEffect,
   useRef,
