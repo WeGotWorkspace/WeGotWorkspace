@@ -27,6 +27,7 @@ use App\Services\Installer\WgwConfigMigrator;
 use App\Services\Installer\WgwSchemaMigrator;
 use App\Services\Jmap\Blobs\JmapBlobMaintenance;
 use App\Services\Jmap\FileNodes\FileNodeReindexer;
+use App\Services\Jmap\Push\PushTypesDocs;
 use App\Services\LinkPreviews\LinkPreviewImageStore;
 use App\Services\LinkPreviews\LinkPreviewService;
 use App\Services\Meet\MeetReservationService;
@@ -251,6 +252,35 @@ Artisan::command('wgw:calendars:provision-collections', function (UserCalendarCo
 
     return Command::SUCCESS;
 })->purpose('Provision home/work VEVENT calendars, VTODO lists, VJOURNAL notebooks, and group collections (idempotent)');
+
+Artisan::command('wgw:jmap-push:docs {--check : Only report drift, write nothing}', function (PushTypesDocs $docs): int {
+    $targets = [
+        base_path('openapi/openapi.json') => $docs->applyToOpenApi(...),
+        base_path('../../docs/architecture/jmap-push.md') => $docs->applyToMarkdown(...),
+    ];
+    $drift = false;
+    foreach ($targets as $path => $apply) {
+        if (! is_file($path)) {
+            $this->warn('Skipped, not found: '.$path);
+
+            continue;
+        }
+        $current = (string) file_get_contents($path);
+        $next = $apply($current);
+        if ($next === $current) {
+            continue;
+        }
+        $drift = true;
+        if ($this->option('check')) {
+            $this->error($path.' does not match the push source registry. Run: php artisan wgw:jmap-push:docs');
+        } else {
+            file_put_contents($path, $next);
+            $this->info('Wrote '.$path);
+        }
+    }
+
+    return $drift && $this->option('check') ? Command::FAILURE : Command::SUCCESS;
+})->purpose('Write the push type list of the OpenAPI document and the types table of jmap-push.md from the push source registry');
 
 Artisan::command('wgw:contacts:provision-address-books', function (AddressBookProvisioner $provisioner): int {
     $users = $provisioner->ensureForAllUsers();

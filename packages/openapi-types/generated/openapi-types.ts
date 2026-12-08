@@ -5167,7 +5167,7 @@ export interface paths {
                     "X-WGW-Rtc-Peers"?: string;
                 };
                 path: {
-                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, RtcRoom, MeetCall, Project. Unknown names are ignored. */
+                    /** @description `*` or a comma-separated list of type names: Note, Notebook, CalendarEvent, Calendar, ContactCard, AddressBook, ChatMessage, ChatChannel, FileNode, Task, TaskList, Notification, DocThread, ThreadEntry, RtcRoom, Project, MeetCall, TeamAvailability. Unknown names are ignored. */
                     types: string;
                     /** @description Accepted for RFC compatibility; every response closes after one block. */
                     closeafter: "state" | "no";
@@ -12331,10 +12331,15 @@ export interface components {
             turnSecretSet: boolean;
             /** @description Whether credentials from the removed static TURN username and password settings still exist. */
             turnStaticCredentialsPresent: boolean;
-            /** @description People allowed in one call as the admin set it (setting meet_max_peers, clamped 2-15), or null while the default applies. Saving an empty meet_max_peers returns to the default. */
-            maxPeers: number | null;
-            /** @description The cap a call gets while maxPeers is null. */
-            maxPeersDefault: number;
+            /**
+             * @description People per call as the admin chose it (setting meet_max_peers: 8 or 12), or null while none is stored. Calls get min(maxPeers, 12 while relayTree is on, else 8); null means that limit. Older stored values snap: 8 or less becomes 8, above becomes 12. Saving an empty meet_max_peers clears the choice.
+             * @enum {integer|null}
+             */
+            maxPeers: 8 | 12 | null;
+            /** @description The most people a call holds while relayTree is off (8). */
+            maxPeersWithoutRelayTree: number;
+            /** @description The most people a call holds while relayTree is on (12). */
+            maxPeersWithRelayTree: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
              * @enum {string}
@@ -15812,7 +15817,7 @@ export interface components {
         };
         /** @description Server-side ceilings for the room, advertised on the meeting join response. */
         RtcRoomLimits: {
-            /** @description Peers allowed in the room (`MEET_MAX_PEERS`, default 12, clamped 2-15). */
+            /** @description Peers allowed in the room: min(the admin's `meet_max_peers` choice of 8 or 12, 12 while `relayTree` is on (the switch, or `videoFrames`), else 8). Without a choice, that limit. */
             maxPeers: number;
             /**
              * @description Highest camera profile Meet may select. Clients still pick the profile automatically.
@@ -15824,8 +15829,10 @@ export interface components {
              * @enum {string}
              */
             maxVideoProfileRelay: "p720" | "p360" | "p270" | "p180" | "audio";
-            /** @description Admin switch "Pass video on in large calls" (`meet_relay_tree`, default false). True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. */
+            /** @description Whether the relay tree runs: the admin switch "Pass video on in large calls" (`meet_relay_tree`, default false), or `videoFrames`. True: clients may announce `relay-cap` and pass a much-viewed camera on through relays. */
             relayTree: boolean;
+            /** @description Whether video is passed on as encoded frames over the data channel (#2630). Decided by the build, not by an admin setting: true on an edge build (`X.Y.Z-edge.N`) or a development build, false on beta and stable releases until frames are released. When true, `relayTree` is true as well. Clients treat a missing value as false. */
+            videoFrames?: boolean;
         };
         /** @description Short-lived relay credentials in the TURN REST convention (coturn `use-auth-secret`). Issued only by the relay request, never at join and never by the room configuration endpoint. */
         RtcTurnCredentials: {
@@ -16057,6 +16064,11 @@ export interface components {
              * @constant
              */
             maxPersonWeeksPerCall: 540;
+            /**
+             * @description The push type this server rings when a colleague's availability may have changed (#2520). Absent on an older server: the client keeps its backup timer.
+             * @constant
+             */
+            pushType?: "TeamAvailability";
         };
         /** @description TeamMember (urn:wgw:jmap:availability): someone whose availability the caller may read. Listed only while their switch is on, they are not disabled, and they share at least one Team with the caller (the admin role gives no extra access); the caller is listed as themselves (`isSelf`) while their own switch is on. */
         CalendarAvailabilityTeamMember: {

@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page, type Request } from "./he
 import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
-import { apiToken, openUser, OWNER, sleep } from "./helpers/live-matrix";
+import { api, apiToken, openUser, OWNER, passwordFor, sleep } from "./helpers/live-matrix";
 import {
   cachedAudience,
   meshOpen,
@@ -727,3 +727,124 @@ for (const arm of LATENCY_ARMS) {
     }
   });
 }
+
+/**
+ * #2520: Calendar with three colleagues ticked, in four states: active (a click every 20 s),
+ * idle (the measured window starts after two minutes without input), hidden, and active with a
+ * colleague writing an event once a minute. Reports `calendar-availability-<state>`; read
+ * `TeamMember/get` and `TeamMember/getAvailability` in `byGroup`. Window per state:
+ * `WGW_TRAFFIC_AVAILABILITY_MINUTES` (default 2).
+ */
+test("Calendar with three colleagues ticked: active, idle, hidden, colleague writing", async ({
+  browser,
+}) => {
+  const minutes = Number(process.env.WGW_TRAFFIC_AVAILABILITY_MINUTES ?? "2");
+  test.setTimeout((minutes * 5 + 12) * 60_000);
+  const slug = "e2e-availability-traffic";
+  const colleagues = ["e2eavail1", "e2eavail2", "e2eavail3"];
+  const week = "2033-01-12";
+  const jmapAs = async (user: string, using: string[], methodCalls: unknown[]) => {
+    const res = await api(user, "POST", "/jmap", {
+      using: ["urn:ietf:params:jmap:core", ...using],
+      methodCalls,
+    });
+    return (res.json as { methodResponses: [string, Record<string, unknown>][] }).methodResponses;
+  };
+  await api(OWNER, "POST", "/admin/groups", { slug, displayName: "E2E availability traffic" });
+  for (const [index, user] of colleagues.entries()) {
+    await api(OWNER, "POST", "/admin/users", {
+      username: user,
+      password: passwordFor(user),
+      displayName: `Avail Mate ${index + 1}`,
+      email: `${user}@example.test`,
+    });
+  }
+  for (const user of [OWNER, ...colleagues]) {
+    await api(OWNER, "PUT", `/admin/groups/${slug}/members/${user}`);
+  }
+  for (const user of colleagues)
+    await api(user, "PUT", "/calendars/availability", { enabled: true });
+  const write = async (user: string, title: string) => {
+    const [[, calendars]] = await jmapAs(
+      user,
+      ["urn:ietf:params:jmap:calendars"],
+      [["Calendar/get", { accountId: user, ids: null }, "c"]],
+    );
+    const list = (calendars.list ?? []) as { id: string; isDefault?: boolean }[];
+    const calendar = list.find((entry) => entry.isDefault) ?? list[0]!;
+    await jmapAs(
+      user,
+      ["urn:ietf:params:jmap:calendars"],
+      [
+        [
+          "CalendarEvent/set",
+          {
+            accountId: user,
+            create: {
+              e: {
+                "@type": "Event",
+                calendarIds: { [calendar.id]: true },
+                title,
+                start: `${week}T10:00:00`,
+                duration: "PT1H",
+                timeZone: "Europe/Amsterdam",
+              },
+            },
+          },
+          "s",
+        ],
+      ],
+    );
+  };
+
+  const context = await openUser(browser, OWNER);
+  try {
+    await allowHiding(context);
+    const meter = new TrafficMeter(context);
+    const tab = await context.newPage();
+    meter.name(tab, "calendar");
+    await tab.goto(`/calendar/week/${week}`);
+    for (const index of [1, 2, 3]) {
+      await tab
+        .getByRole("checkbox", { name: `Show Avail Mate ${index}'s availability` })
+        .click({ timeout: 30_000 });
+    }
+    await sleep(45_000);
+
+    const measure = async (state: string, activity: () => Promise<void>) => {
+      meter.start();
+      const end = Date.now() + minutes * 60_000;
+      while (Date.now() < end) await activity();
+      const report = meter.report(`calendar-availability-${state}`);
+      const pull = (name: string) => report.byGroup[`POST /jmap ${name}`]?.total ?? 0;
+      console.log(
+        `[traffic] calendar-availability-${state}: ${report.perMinuteAvg}/min, ` +
+          `TeamMember/get ${pull("TeamMember/get")}, getAvailability ${pull("TeamMember/getAvailability")}`,
+      );
+    };
+    const click = async () => {
+      await tab.mouse.click(700, 40);
+      await sleep(20_000);
+    };
+    await measure("active", click);
+
+    let writes = 0;
+    await measure("writing", async () => {
+      await write(colleagues[writes % 3]!, `traffic-${Date.now()}`);
+      writes += 1;
+      await click();
+      await sleep(40_000);
+    });
+
+    // Idle: two minutes without input before the window starts.
+    await sleep(125_000);
+    await measure("idle", () => sleep(10_000));
+
+    await setHidden(tab, true);
+    await sleep(10_000);
+    await measure("hidden", () => sleep(10_000));
+  } finally {
+    await context.close();
+    await api(OWNER, "DELETE", `/admin/groups/${slug}`);
+  }
+});

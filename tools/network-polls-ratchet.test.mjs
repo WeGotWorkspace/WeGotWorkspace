@@ -39,16 +39,12 @@ const ALLOWED = {
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
   "lib/live/use-push-backup-poll.ts::setInterval":
     "the one backup poll of every inbound sync, armed only while push is not healthy (#2296)",
-  "lib/live/use-push-pulled-list.ts::setInterval":
-    "the shared backup pull of the doorbell pattern, armed only while push is down",
   "notes-core/src/use-notes-live-inbound.ts::NOTES_CHANGES_POLL_MS":
     "Notes /changes backup poll, only while push is not healthy",
   "notes-core/src/use-notes-api.ts::setInterval":
     "Notes list refresh at NOTES_CHANGES_POLL_MS for the on-screen list",
   "calendar-core/src/calendar-refresh.ts::CALENDAR_BACKGROUND_POLL_MS":
     "Calendar event and invitations backup poll, armed only while push is down",
-  "lib/activity/use-idle-gated-interval.ts::setInterval":
-    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by team availability until its push doorbell lands (#2284)",
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
     "Contacts /changes backup poll while push is down",
   "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":
@@ -57,8 +53,6 @@ const ALLOWED = {
     "Meet chat /changes backup poll while push is down",
   "notifications-core/src/notifications-provider.tsx::NOTIFICATIONS_INBOX_POLL_MS":
     "inbox poll while push is down",
-  "notifications-core/src/notifications-provider.tsx::setInterval":
-    "inbox backup poll timer, armed only while push is down",
   "lib/jmap-client/adapter/JmapInboundAdapter.ts::setInterval":
     "the inbound adapter's poll timer, driven by startPolling(ms) from each app",
   "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS":
@@ -67,8 +61,6 @@ const ALLOWED = {
     "update status check on the admin page, once a minute",
   "meet-core/src/use-meet-channel-call-activity.ts::MEET_CALL_ACTIVITY_POLL_MS":
     "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
-  "meet-core/src/use-meet-channel-call-activity.ts::setInterval":
-    "call activity backup poll at MEET_CALL_ACTIVITY_POLL_MS, only while push is down",
   "meet-core/src/use-meet-room-state.ts::setInterval":
     "local call clock: ticks the elapsed-seconds display once a second, no network",
   "meet-core/src/use-meet-invite-probe.ts::setInterval":

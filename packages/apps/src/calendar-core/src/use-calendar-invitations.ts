@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
 import type { CalendarAPIOperations } from "@/lib/models/calendar-types";
 import type { CalendarInvitee } from "@/lib/models/calendar-attendees";
@@ -212,7 +212,7 @@ export function useCalendarInvitations(
     CALENDAR_BACKGROUND_POLL_MS,
   );
 
-  useJmapStateChange(["CalendarEvent"], () => {
+  useLivePull("CalendarInvitations", () => {
     if (!canListNotifications || busy) return;
     if (typeof document !== "undefined" && document.hidden) return;
     // Hidden, busy and missing-list exits stay void: the visibility handler and

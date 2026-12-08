@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Jmap;
+
+use App\Events\EventDispatch;
+use App\Events\WorkspaceEvent;
+use App\Services\Chat\ChatChannelRepository;
+use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\Push\JmapPushStateResolver;
+use App\Support\WgwSettings;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Ramsey\Uuid\Uuid;
+use Tests\Support\CalendarsTestFixtures;
+use Tests\Support\DriveTestFixtures;
+use Tests\Support\InteractsWithJmapEventSource;
+use Tests\Support\WgwDatabaseTestCase;
+
+/**
+ * Golden test of the push states (Epic #2525, chunk `live-server-registry`).
+ *
+ * One timeline of 21 steps. After each step the resolver is asked for every push
+ * type of three users and the `state` and the id `hash` of each are dumped. The
+ * dumps are compared with `fixtures/jmap-push-state-golden.json`, byte for byte.
+ * The file was recorded on the resolver before it became a registry of one class
+ * per source, so a refactor that moves a state or a hash fails here: a wrong
+ * change makes every browser think everything changed and pull everything.
+ *
+ * To record again after a deliberate change (with the diff explained in the PR):
+ * `WGW_GOLDEN_UPDATE=1 vendor/bin/phpunit tests/Feature/Jmap/JmapPushStateGoldenTest.php`.
+ */
+final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
+{
+    use CalendarsTestFixtures;
+    use DriveTestFixtures;
+    use InteractsWithJmapEventSource;
+
+    private const GOLDEN = __DIR__.'/fixtures/jmap-push-state-golden.json';
+
+    /** @var array<string, array<string, array<string, array{state: string, hash: string}>>> */
+    private array $dumps = [];
+
+    /** @var list<string> */
+    private array $leftOut = ['TeamAvailability'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpDriveFixtures();
+        $this->setUpCalendarsFixtures();
+        // The Drive identity already exists, so the Calendars matrix returned early.
+        $this->seedDefaultCalendarFor('bob');
+        $this->seedDefaultCalendarFor('carol');
+        Cache::flush();
+    }
+
+    protected function tearDown(): void
+    {
+        Str::createUuidsNormally();
+        $this->tearDownDriveFixtures();
+        parent::tearDown();
+    }
+
+    public function test_the_21_state_dumps_are_byte_identical_to_the_recorded_golden_file(): void
+    {
+        $bob = $this->issueBearerTokenFor('bob');
+        $alice = $this->issueBearerTokenFor('alice');
+        $this->seedSharedTeam('team', 'bob', 'alice');
+        $this->appointTeamAdmin('team', 'alice');
+
+        $this->dump('01 fresh');
+
+        $this->seedEventViaPdo('bob', 'standup.ics', $this->sampleIcs('Standup', 'golden-uid-1', '20300101T100000Z', '20300101T110000Z'));
+        $this->dump('02 calendar event');
+
+        $this->seedNamedCalendarFor('bob', 'work', 'Work');
+        $this->dump('03 second calendar');
+
+        $this->withBearer($bob)->postJson('/api/v1/notes/notebooks', ['name' => 'Ideas'])->assertCreated();
+        $this->dump('04 notebook');
+
+        $this->withBearer($bob)->postJson('/api/v1/tasks/tasklists', ['name' => 'Chores'])->assertCreated();
+        $this->dump('05 task list');
+
+        app(AddressBookProvisioner::class)->ensureForPrincipal('principals/bob', 'Bob');
+        $this->dump('06 address book');
+
+        // A named channel gets a random uri, which is part of the state: not reproducible here.
+        app(ChatChannelRepository::class)->openDm('bob', 'alice');
+        $this->dump('07 direct message');
+
+        $this->withBearer($bob)->postJson('/api/v1/notes/notebooks', ['name' => 'Journal'])->assertCreated();
+        $this->dump('08 second notebook');
+
+        $this->notify(['bob', 'alice'], 'doc-1', 'First');
+        $this->dump('09 notification');
+
+        $this->notify(['bob'], 'doc-2', 'Second');
+        $this->dump('10 second notification');
+
+        $this->createDriveDirectory('/users/bob', 'Plans');
+        $this->dump('11 drive folder');
+
+        $this->createDriveFile($bob, '/users/bob/Plans', 'a.md');
+        $this->dump('12 drive file');
+
+        $this->createDriveFile($bob, '/users/carol', 'c.md');
+        $this->dump('13 write in a root bob cannot read');
+
+        $this->createDriveFile($alice, '/groups/team', 'team.md');
+        $this->dump('14 team folder file');
+
+        $this->seedSharedTeam('team', 'carol');
+        $this->dump('15 carol joins the team');
+
+        // Share ids are random and part of the grant pairs: pin them.
+        $n = 0;
+        Str::createUuidsUsing(static function () use (&$n) {
+            return Uuid::fromString(sprintf('00000000-0000-4000-8000-%012d', ++$n));
+        });
+        $this->createDriveDirectory('/users/alice', 'Shared');
+        $shareId = (string) $this->withBearer($alice)->postJson('/api/v1/files/shares', [
+            'path' => '/users/alice/Shared',
+            'kind' => 'member',
+            'defaultAccess' => 'view',
+            'shareWith' => ['carol' => ['access' => 'view']],
+        ])->assertOk()->json('data.id');
+        $this->dump('16 share with carol');
+
+        $this->withBearer($alice)->deleteJson('/api/v1/files/shares/'.$shareId)->assertSuccessful();
+        $this->dump('17 share revoked');
+
+        $project = $this->withBearer($alice)->postJson('/api/v1/projects', ['teamSlug' => 'team', 'name' => 'Launch']);
+        $this->assertContains($project->getStatusCode(), [200, 201]);
+        // A Project makes a chat channel with a random uri that is part of the chat state:
+        // from here on the two chat types are left out of the dumps.
+        $this->leftOut = ['TeamAvailability', 'ChatMessage', 'ChatChannel'];
+        $this->dump('18 project');
+
+        $this->setAppSetting(WgwSettings::TASKS_ENABLED, false);
+        $this->dump('19 tasks app disabled');
+
+        $this->setAppSetting(WgwSettings::TASKS_ENABLED, true);
+        $this->setAppSetting(WgwSettings::CONTACTS_ENABLED, false);
+        $this->dump('20 contacts app disabled');
+
+        $this->setAppSetting(WgwSettings::CONTACTS_ENABLED, true);
+        $this->seedEventViaPdo('bob', 'review.ics', $this->sampleIcs('Review', 'golden-uid-2', '20300102T100000Z', '20300102T110000Z'), 'work');
+        $this->dump('21 event in the second calendar');
+
+        $this->assertCount(21, $this->dumps);
+        $json = json_encode($this->dumps, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
+        if (getenv('WGW_GOLDEN_UPDATE') === '1') {
+            file_put_contents(self::GOLDEN, $json);
+        }
+        $this->assertFileExists(self::GOLDEN);
+        $this->assertSame((string) file_get_contents(self::GOLDEN), $json);
+    }
+
+    /**
+     * Every enabled push type for bob, alice and carol, cold (a fresh resolver each time).
+     */
+    private function dump(string $name): void
+    {
+        $dump = [];
+        foreach (['bob', 'alice', 'carol'] as $user) {
+            $resolver = app()->make(JmapPushStateResolver::class);
+            $types = $resolver->enabledTypes(null);
+            $types = array_values(array_diff($types, $this->leftOut));
+            $dump[$user] = $resolver->resolve($user, $types)['states'];
+        }
+        $this->dumps[$name] = $dump;
+    }
+
+    /**
+     * @param  list<string>  $recipients
+     */
+    private function notify(array $recipients, string $key, string $title): void
+    {
+        app(EventDispatch::class)->fire(WorkspaceEvent::make(
+            actor: 'bob',
+            domain: 'docs',
+            action: 'shared',
+            target: '/users/bob/doc.md',
+            data: ['recipients' => $recipients, 'title' => $title, 'navigate' => '/docs', 'dedupe_key' => $key],
+        ));
+    }
+}
