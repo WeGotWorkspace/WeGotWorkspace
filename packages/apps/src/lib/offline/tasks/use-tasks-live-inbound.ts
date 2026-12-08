@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useLivePull } from "@/lib/live/use-live-pull";
 import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
+import { SHARED_ROUND_WAIT_MS } from "@/lib/jmap-client/adapter/inbound-sync-share";
 import { useInboundSyncSeat } from "@/lib/api/wgw/use-shared-inbound-sync";
 import { notifyTasksBootstrapUpdated } from "@/lib/offline/tasks/tasks-bootstrap-sync";
 import { syncTasksInbound, TASKS_INBOUND_POLL_MS } from "@/lib/offline/tasks/tasks-inbound-sync";
 import { readTasksChangesState } from "@/lib/offline/tasks/tasks-offline-store";
 
-/**
- * How long a tab that does not sync waits for the syncing tab to store a
- * pushed state before it pulls itself. Same bound as `SHARED_ROUND_WAIT_MS`.
- */
-export const TASKS_SHARED_PULL_WAIT_MS = 5_000;
 const SHARED_PULL_CHECK_MS = 500;
 
 /**
@@ -45,7 +41,7 @@ async function storedByOtherTab(
   pushed: string,
   owns: () => boolean,
 ): Promise<boolean> {
-  const deadline = Date.now() + TASKS_SHARED_PULL_WAIT_MS;
+  const deadline = Date.now() + SHARED_ROUND_WAIT_MS;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, SHARED_PULL_CHECK_MS));
     if (owns()) return false;

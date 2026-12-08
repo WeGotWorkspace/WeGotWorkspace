@@ -10,7 +10,10 @@ import {
 } from "@/lib/workspace/workspace-session";
 import { wgwIsGuestSession, wgwRedirectGuestShareReauth } from "@/lib/api/wgw/http";
 import { ViewHeader } from "@/view-header/src/view-header";
-import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
+import {
+  printMenuOpenChange,
+  printTextEditorSheet,
+} from "@/text-editor-core/src/text-editor-print";
 import { cn } from "@/lib/utils";
 import { WorkspaceSidebarAccountFooter } from "@/workspace-shell/src/workspace-app-layout";
 import { useDriveShareDialog } from "@/drive-core/src/use-drive-share-dialog";
@@ -326,6 +329,7 @@ function DocsMainHeader({
                   : undefined,
                 download,
                 onPrint: () => printTextEditorSheet(editor),
+                onMenuOpenChange: printMenuOpenChange(editor),
                 contentUnavailable: !editor || viewSource,
               }),
             ]}

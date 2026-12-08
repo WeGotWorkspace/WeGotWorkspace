@@ -32,6 +32,7 @@ final class ThreadRepository
         private readonly ThreadPoolProvisioner $pools,
         private readonly ThreadEntryStore $store,
         private readonly ThreadEntryPresenter $presenter,
+        private readonly ThreadNotifier $notifier,
     ) {}
 
     /**
@@ -99,17 +100,20 @@ final class ThreadRepository
         }
 
         $storeUid = $this->store->uidIsFree($uid) ? $uid : ThreadEntryStore::freshUid();
+        $mentions = $this->mentionsInAudience($type, $subject, $payload['mentions'] ?? []);
         $result = $this->store->insert($pool, $subject, $storeUid, [
             'body' => $body,
             'author' => $username,
             'kind' => $parentUid === null ? ThreadIndex::KIND_COMMENT : ThreadIndex::KIND_REPLY,
             'parentUid' => $parentUid,
-            'mentions' => $this->mentionsInAudience($type, $subject, $payload['mentions'] ?? []),
+            'mentions' => $mentions,
             'activity' => null,
         ], $storeUid === $uid ? $own : static fn (): ?ThreadIndex => null);
         if (! $result['created']) {
             return $this->replay($subject, $result['row']);
         }
+
+        $this->notifier->mentioned($type, $subject, $username, $body, $mentions);
 
         return ['entry' => $this->presenter->presentOne($result['row']), 'created' => true];
     }

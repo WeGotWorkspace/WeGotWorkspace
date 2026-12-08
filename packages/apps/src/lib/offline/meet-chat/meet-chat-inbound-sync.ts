@@ -23,6 +23,10 @@ import {
   readChatProtectedMessageIds,
 } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
 import {
+  listUnconfirmedChatMessageIds,
+  settleUnconfirmedChatMessages,
+} from "@/lib/offline/meet-chat/meet-chat-unconfirmed";
+import {
   isChatChannelBackfilled,
   listCachedChatChannels,
   listCachedChatMessageIdsForChannel,
@@ -76,25 +80,40 @@ async function listSinceCursor(channelId: string, since: string): Promise<WgwCha
   return rows;
 }
 
-/** Drain a channel's `/changes` pages into one delta. */
-async function drainMessageChanges(channelId: string, since: string): Promise<ScopeChanges> {
+/**
+ * What one channel pull saw, for judging unconfirmed mesh previews (#2589).
+ * `complete` stays false until every `/changes` page was drained or a full
+ * list was read: a pull that stopped at the page cap gives no verdict.
+ */
+type PullVerdict = { complete: boolean; listed: Set<string>; destroyed: Set<string> };
+
+/** Drain a channel's `/changes` pages into one delta; `complete` is false at the page cap. */
+async function drainMessageChanges(
+  channelId: string,
+  since: string,
+): Promise<ScopeChanges & { complete: boolean }> {
   const created = new Set<string>();
   const updated = new Set<string>();
   const destroyed = new Set<string>();
   let state = since;
+  let complete = false;
   for (let page = 0; page < MAX_PAGES; page++) {
     const delta = await listChatMessageChanges(channelId, state);
     for (const id of delta.created) created.add(id);
     for (const id of delta.updated) updated.add(id);
     for (const id of delta.destroyed) destroyed.add(id);
     state = delta.newState;
-    if (!delta.hasMoreChanges) break;
+    if (!delta.hasMoreChanges) {
+      complete = true;
+      break;
+    }
   }
   return {
     created: [...created],
     updated: [...updated],
     destroyed: [...destroyed],
     newState: state,
+    complete,
   };
 }
 
@@ -111,6 +130,7 @@ function chatMessagesBinding(
   channelId: string,
   uiChannelId: string,
   uiIdByChannel: ReadonlyMap<string, string>,
+  verdict: PullVerdict,
 ): ScopedInboundBinding<WgwChatMessage, CachedChatMessage> {
   const rows = new Map<string, WgwChatMessage>();
   const remember = (list: readonly WgwChatMessage[]) => {
@@ -132,20 +152,41 @@ function chatMessagesBinding(
       await markChatChannelBackfilled(username, scope);
     },
     changes: async (scope, since) => {
-      const delta = await drainMessageChanges(scope, since);
+      const { complete, ...drained } = await drainMessageChanges(scope, since);
+      let delta: ScopeChanges = drained;
       const named = [...delta.created, ...delta.updated];
       const missing = () => named.filter((id) => !rows.has(id));
       const cursor = await readChatChannelMessageCursor(username, scope);
+      // A mesh preview not yet confirmed needs the cursor-based list too: the
+      // verdict is "neither /changes nor the list since the cursor has it".
+      const unconfirmed = complete
+        ? await listUnconfirmedChatMessageIds(username, uiChannelId)
+        : [];
+      let sinceCursorListed = false;
       if (delta.updated.length === 0 && delta.created.length > 0 && cursor) {
         remember(await listSinceCursor(scope, cursor));
+        sinceCursorListed = true;
+      } else if (unconfirmed.length > 0) {
+        remember(cursor ? await listSinceCursor(scope, cursor) : await listWholeChannel(scope));
+        sinceCursorListed = true;
       }
       if (missing().length > 0) remember(await listWholeChannel(scope));
+      // The server has an unconfirmed id the delta did not name: take its row.
+      const extra = sinceCursorListed
+        ? unconfirmed.filter((id) => rows.has(id) && !named.includes(id))
+        : [];
+      if (extra.length > 0) delta = { ...delta, updated: [...delta.updated, ...extra] };
+      verdict.complete = complete;
+      for (const id of [...delta.created, ...delta.updated]) verdict.listed.add(id);
+      for (const id of delta.destroyed) verdict.destroyed.add(id);
       return delta;
     },
     isCannotCalculateChanges: isMeetChatCannotCalculateChanges,
     list: async (scope) => {
       const list = await listWholeChannel(scope);
       remember(list);
+      verdict.complete = true;
+      for (const row of list) verdict.listed.add(row.id);
       return list;
     },
     currentState: async (scope) => (await listChatMessageChanges(scope, null)).newState,
@@ -186,10 +227,19 @@ export async function syncChatChannelMessages(
 ): Promise<MeetChatInboundSyncResult> {
   const uiIdByChannel = await readUiChannelIdMap(username);
   const uiChannelId = uiIdByChannel.get(channelId) ?? channelId;
-  return runScopedInbound(
+  // Taken before the first request: a pull that started before a mesh preview
+  // never causes a drop (it may have missed the message).
+  const startedAt = Date.now();
+  const verdict: PullVerdict = { complete: false, listed: new Set(), destroyed: new Set() };
+  const result = await runScopedInbound(
     [channelId],
-    chatMessagesBinding(username, channelId, uiChannelId, uiIdByChannel),
+    chatMessagesBinding(username, channelId, uiChannelId, uiIdByChannel, verdict),
   );
+  const dropped = await settleUnconfirmedChatMessages(username, uiChannelId, {
+    startedAt,
+    ...verdict,
+  });
+  return dropped > 0 ? { ...result, changed: true } : result;
 }
 
 /** First pull of a channel shared or created elsewhere (live inbound). */

@@ -8,6 +8,15 @@ import {
 } from "../push/web-locks-leader";
 
 /**
+ * How long a tab that does not sync waits for the syncing tab's round
+ * (adapters) or stored state (Tasks) after a push it is behind on. After
+ * that it pulls for itself, as every tab did before #2252: the syncing tab
+ * may have loaded after the change, so it has nothing to pull and says
+ * nothing.
+ */
+export const SHARED_ROUND_WAIT_MS = 5_000;
+
+/**
  * What the tabs that sync the same app for the same account tell each other.
  * `name` is the app and account; `tabId` is the sender.
  */

@@ -4,7 +4,10 @@ import type { DocsUILabels } from "@/docs-core/src/docs-labels";
 import type { DocsHeaderAction } from "@/docs-core/src/docs-header-actions";
 import { docsShareMenuHeaderAction } from "@/docs-core/src/docs-share-menu-action";
 import type { DocsDownloadState } from "@/docs-core/src/use-docs-download";
-import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
+import {
+  printMenuOpenChange,
+  printTextEditorSheet,
+} from "@/text-editor-core/src/text-editor-print";
 
 const SOURCE_LOCKED_BY_COLLAB = "Source view is disabled while collaborating";
 const SOURCE_LOCKED_BY_REVIEW = "Source view is disabled while review is open";
@@ -47,6 +50,7 @@ export function docsCollabHeaderActions(input: DocsCollabHeaderActionsInput): Do
       invite: share,
       download,
       onPrint: () => printTextEditorSheet(editor),
+      onMenuOpenChange: printMenuOpenChange(editor),
       contentUnavailable: !editor || viewSource,
     }),
     ...(review
