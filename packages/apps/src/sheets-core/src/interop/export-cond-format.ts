@@ -1,5 +1,5 @@
 import type ExcelJS from "exceljs";
-import { parseChain, type RulePreset } from "../model/cond-format";
+import { readRules, type RuleLook, type RulePreset } from "../model/cond-format";
 import type { SheetColumn } from "../model/view";
 import { colLetters } from "./a1";
 
@@ -11,9 +11,19 @@ const argb = (hex: string) => {
 
 const text = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
-/** A preset as an Excel "formula" condition over the column's first data row. */
-function excelCondition(preset: RulePreset, letter: string, first: number, last: number): string {
+/**
+ * A preset as an Excel "formula" condition over the column's first data row; undefined when
+ * Excel has no formula for it (valid / invalid follow the column's validation rules, which
+ * the file keeps as Excel data validation, not as a condition).
+ */
+function excelCondition(
+  preset: RulePreset,
+  letter: string,
+  first: number,
+  last: number,
+): string | undefined {
   const here = `${letter}${first}`;
+  const column = `$${letter}$${first}:$${letter}$${last}`;
   switch (preset.kind) {
     case "negative":
       return `${here}<0`;
@@ -28,19 +38,36 @@ function excelCondition(preset: RulePreset, letter: string, first: number, last:
     case "empty":
       return `LEN(${here})=0`;
     case "duplicates":
-      return `AND(LEN(${here})>0,COUNTIF($${letter}$${first}:$${letter}$${last},${here})>1)`;
+      return `AND(LEN(${here})>0,COUNTIF(${column},${here})>1)`;
     case "checked":
       return `${here}=TRUE`;
     case "unchecked":
       return `${here}=FALSE`;
+    default:
+      return undefined;
   }
+}
+
+/** The look as an Excel differential style: fill, text colour, bold, italic, underline, strike. */
+function excelStyle(look: RuleLook): Partial<ExcelJS.Style> {
+  const style: Partial<ExcelJS.Style> = {};
+  if (look.fill)
+    style.fill = { type: "pattern", pattern: "solid", bgColor: { argb: argb(look.fill) } };
+  if (look.color || look.bold || look.italic || look.underline || look.strikethrough)
+    style.font = {
+      ...(look.color ? { color: { argb: argb(look.color) } } : null),
+      ...(look.bold ? { bold: true } : null),
+      ...(look.italic ? { italic: true } : null),
+      ...(look.underline ? { underline: true } : null),
+      ...(look.strikethrough ? { strike: true } : null),
+    };
+  return style;
 }
 
 /**
  * The column's conditional formatting rules (cond-format.ts) as Excel conditional formats
- * over its data rows. Only the rules a preset made go out; a custom formula of the file has
- * no Excel form here and is left out (the static colours still export).
- * Returns the number of rules it could not write.
+ * over its data rows. Only the rules a preset made, and Excel can say, go out; the others
+ * are counted in the return value (the static colours still export).
  */
 export function addConditionalFormats(
   ws: ExcelJS.Worksheet,
@@ -52,29 +79,21 @@ export function addConditionalFormats(
   if (rows === 0 || !col.rawStyle) return 0;
   const letter = colLetters(c);
   const lastRow = firstRow + rows - 1;
+  const { rules: found, tails } = readRules(col.rawStyle, col.ref);
   const rules: ExcelJS.ConditionalFormattingRule[] = [];
-  let skipped = 0;
-  let priority = 1;
-  for (const target of ["fill", "color"] as const) {
-    const formula = col.rawStyle[target];
-    if (typeof formula !== "string") continue;
-    const chain = parseChain(formula, col.ref);
-    if (chain.tail) skipped += 1;
-    for (const rule of chain.rules) {
-      if (!rule.preset) {
-        skipped += 1;
-        continue;
-      }
-      rules.push({
-        type: "expression",
-        priority: priority++,
-        formulae: [excelCondition(rule.preset, letter, firstRow, lastRow)],
-        style:
-          target === "fill"
-            ? { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(rule.color) } } }
-            : { font: { color: { argb: argb(rule.color) } } },
-      });
+  let skipped = tails.length;
+  for (const rule of found) {
+    const formula = rule.preset && excelCondition(rule.preset, letter, firstRow, lastRow);
+    if (!formula) {
+      skipped += 1;
+      continue;
     }
+    rules.push({
+      type: "expression",
+      priority: rules.length + 1,
+      formulae: [formula],
+      style: excelStyle(rule.look),
+    });
   }
   if (rules.length)
     ws.addConditionalFormatting({ ref: `${letter}${firstRow}:${letter}${lastRow}`, rules });

@@ -4,6 +4,7 @@ import { evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval
 import { parseFormula } from "../formula/parser";
 import type { CellStyle, SheetColumn } from "../model/view";
 import { lookup } from "../engine/engine";
+import { validationProblem } from "../model/validate";
 import type { SheetRow, ValueLookup } from "./use-sheet-data";
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -25,15 +26,50 @@ function nodeOf(source: string): Node | null {
   return node;
 }
 
+/** What the renderer adds to `EvalCtx` for style formulas: the column rules `VALID`/`INVALID` use. */
+export type StyleCtx = EvalCtx & {
+  /** Does the value meet the `validate` rules of the column `ref`? */
+  valid?: (ref: string, value: Value) => boolean;
+};
+
+/**
+ * `VALID(@col)` / `INVALID(@col)` (YCSV §3.3.1): whether the cell meets its column's
+ * `validate` rules, decided by the same check the grid marks cells with. They are replaced by
+ * TRUE()/FALSE() before the formula is evaluated.
+ */
+function withValidity(node: Node, ctx: StyleCtx): Node {
+  switch (node.k) {
+    case "call": {
+      if ((node.fn === "VALID" || node.fn === "INVALID") && node.args.length === 1) {
+        const arg = node.args[0];
+        if (arg?.k === "this" && !arg.sheet && ctx.valid) {
+          const ok = ctx.valid(arg.col, ctx.cell(arg.col, ctx.currentRow));
+          return { k: "call", fn: ok === (node.fn === "VALID") ? "TRUE" : "FALSE", args: [] };
+        }
+        return { k: "str", v: "#VALUE" };
+      }
+      return { ...node, args: node.args.map((arg) => withValidity(arg, ctx)) };
+    }
+    case "bin":
+      return { ...node, l: withValidity(node.l, ctx), r: withValidity(node.r, ctx) };
+    case "unary":
+      return { ...node, arg: withValidity(node.arg, ctx) };
+    default:
+      return node;
+  }
+}
+
+const usesValidity = (source: string) => /\b(?:IN)?VALID\s*\(/i.test(source);
+
 /** The value of a style formula for the cell the context's `currentRow` names. */
-export function styleFormulaValue(source: string, ctx: EvalCtx): Value | undefined {
+export function styleFormulaValue(source: string, ctx: StyleCtx): Value | undefined {
   let node = nodeOf(source);
   if (!node) return undefined;
   // `bold: IF(@total > 200)`: with no branches the condition is the answer (§3.3.1).
   if (node.k === "call" && node.fn === "IF" && node.args.length === 1 && node.args[0])
     node = node.args[0];
   try {
-    return evalNode(node, ctx);
+    return evalNode(usesValidity(source) ? withValidity(node, ctx) : node, ctx);
   } catch {
     return undefined;
   }
@@ -42,14 +78,16 @@ export function styleFormulaValue(source: string, ctx: EvalCtx): Value | undefin
 const truthy = (value: Value | undefined) =>
   value === true || (typeof value === "number" && value !== 0) || value === "TRUE";
 
+const FLAGS = ["bold", "italic", "underline", "strikethrough"] as const;
+
 /**
- * The style of one cell from its column's conditional formulas, over `own` (static look).
+ * The style of one cell from its column's conditional formulas, over `look` (the static look).
  * A formula only ever adds: a miss, an error or a value that is no colour leaves the static look.
  */
 export function conditionalLook(
   col: SheetColumn,
   look: CellStyle | undefined,
-  ctx: EvalCtx,
+  ctx: StyleCtx,
 ): CellStyle | undefined {
   const formulas = col.styleFormulas;
   if (!formulas) return look;
@@ -62,8 +100,11 @@ export function conditionalLook(
     if (typeof value === "string" && !isCellError(value) && HEX.test(value) && !look?.[field])
       next = { ...next, [field]: value };
   }
-  if (formulas.bold && !look?.bold && truthy(styleFormulaValue(formulas.bold, ctx)))
-    next = { ...next, bold: true };
+  for (const field of FLAGS) {
+    const source = formulas[field];
+    if (source && !look?.[field] && truthy(styleFormulaValue(source, ctx)))
+      next = { ...next, [field]: true };
+  }
   return next;
 }
 
@@ -77,7 +118,7 @@ export function makeStyleContext(
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
   defs: Record<string, unknown>,
-): EvalCtx {
+): StyleCtx {
   const rowOrder = rows.map((row) => row.rowId);
   const rowIndex = new Map(rowOrder.map((id, i) => [id, i]));
   const refs = new Set(columns.map((col) => col.ref));
@@ -90,7 +131,9 @@ export function makeStyleContext(
     }
     return list;
   };
+  const byRef = new Map(columns.map((col) => [col.ref, col]));
   return {
+    valid: (ref, value) => validationProblem(value, byRef.get(ref)?.validate, defs) === null,
     cell: (col, row) => {
       const index = rowIndex.get(row);
       if (index === undefined || !refs.has(col)) return "#REF";

@@ -87,10 +87,30 @@ test.describe("Sheets conditional formatting", () => {
       await page.getByRole("menuitem", { name: "Greater than…" }).click();
       const dialog = page.getByRole("dialog", { name: "Conditional formatting" });
       await dialog.getByRole("textbox", { name: "Value" }).fill("4");
-      await page.waitForTimeout(600);
+      // Nothing chosen yet: no colour, no text style, so no rule to add.
+      await expect(dialog.getByRole("button", { name: "Add rule" })).toBeDisabled();
+      // Fill colour through the suite's colour picker, text style through the multi-select.
+      await dialog.getByRole("button", { name: "Fill colour" }).click();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/3a-picker.png` });
+      await page
+        .getByRole("radio", { name: /#ffe599/i })
+        .first()
+        .click();
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Text style" }).click();
+      await page.getByRole("menuitem", { name: "Bold" }).click();
+      await page.getByRole("menuitem", { name: "Italic" }).click();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/3b-textstyle.png` });
+      await page.keyboard.press("Escape");
+      await expect(dialog.getByRole("button", { name: "Text style" })).toHaveText(/Bold, Italic/);
+      await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}/3-dialog.png` });
       await dialog.getByRole("button", { name: "Add rule" }).click();
       await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffe599");
+      await expect(cellAt(page, 2, 2)).toHaveClass(/is-bold/);
+      await expect(cellAt(page, 2, 2)).toHaveClass(/is-italic/);
       // The file's own rule is kept as it was, under the new one.
       expect(await cssVar(page, 1, 2, "--sx-cell-fill")).toBe("#fff3cd");
       expect(await cssVar(page, 4, 2, "--sx-cell-fill")).toBe("#ffe599");
@@ -120,6 +140,11 @@ test.describe("Sheets conditional formatting", () => {
       await openSettings(page);
       await expect(
         page.getByLabel("Column settings").getByText("Greater than 4", { exact: true }),
+      ).toBeVisible();
+      // No empty-state text, and "Add rule…" is a plain menu item.
+      await expect(page.getByText(/No rules/)).toHaveCount(0);
+      await expect(
+        page.getByLabel("Column settings").getByRole("button", { name: /Add rule/ }),
       ).toBeVisible();
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOTS}/5-settings.png` });

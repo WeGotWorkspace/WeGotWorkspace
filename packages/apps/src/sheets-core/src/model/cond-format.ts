@@ -14,18 +14,37 @@
  */
 
 export type RulePreset =
-  | { kind: "negative" | "empty" | "duplicates" | "checked" | "unchecked" }
+  | {
+      kind: "negative" | "empty" | "duplicates" | "checked" | "unchecked" | "valid" | "invalid";
+    }
   | { kind: "greater" | "less"; value: number }
   | { kind: "equal"; value: number | string }
   | { kind: "contains"; value: string };
 
 export type RuleKind = RulePreset["kind"];
-export type RuleTarget = "fill" | "color";
+/** The style fields a rule can set (YCSV §3.3.1): two colours and four on/off marks. */
+export type RuleField = "fill" | "color" | "bold" | "italic" | "underline" | "strikethrough";
+export const RULE_FIELDS: readonly RuleField[] = [
+  "fill",
+  "color",
+  "bold",
+  "italic",
+  "underline",
+  "strikethrough",
+];
+export const FLAG_FIELDS = ["bold", "italic", "underline", "strikethrough"] as const;
+export type FlagField = (typeof FLAG_FIELDS)[number];
 
-/** One link of a chain: its condition as written and its colour; the preset when it is one. */
+/** What a rule does to a cell: colours as hex, marks as `true`. */
+export type RuleLook = { fill?: string; color?: string } & Partial<Record<FlagField, true>>;
+
+/** The `then` of a flag link in the file. */
+const ON = "TRUE()";
+
+/** One link of a chain: its condition as written and its value (a hex, or TRUE() for a mark). */
 export type ChainRule = {
   condition: string;
-  color: string;
+  value: string;
   preset?: RulePreset;
   /** The formula after this link, as written (what applies when this one does not). */
   rest: string | undefined;
@@ -81,6 +100,11 @@ export function presetCondition(preset: RulePreset, ref: string): string {
       return `${here} = TRUE()`;
     case "unchecked":
       return `${here} = FALSE()`;
+    // Renderer functions of §3.3.1: does the cell meet its column's `validate` rules?
+    case "valid":
+      return `VALID(${here})`;
+    case "invalid":
+      return `INVALID(${here})`;
   }
 }
 
@@ -88,7 +112,15 @@ export function presetCondition(preset: RulePreset, ref: string): string {
 export function recognisePreset(condition: string, ref: string): RulePreset | undefined {
   const c = condition.trim();
   const here = escapeRe(hereRef(ref));
-  for (const kind of ["negative", "empty", "duplicates", "checked", "unchecked"] as const)
+  for (const kind of [
+    "negative",
+    "empty",
+    "duplicates",
+    "checked",
+    "unchecked",
+    "valid",
+    "invalid",
+  ] as const)
     if (c === presetCondition({ kind }, ref)) return { kind };
   const compare = new RegExp(`^${here} ([<>=]) (${NUMBER}|${TEXT})$`).exec(c);
   if (compare) {
@@ -133,25 +165,30 @@ function callArgs(source: string, name: string): string[] | null {
   return null;
 }
 
-const literalColor = (source: string): string | undefined => {
-  const m = /^"(#[0-9a-f]{3}(?:[0-9a-f]{3})?)"$/i.exec(source.trim());
-  return m ? (m[1] as string).toLowerCase() : undefined;
+/** A link's value: a quoted hex colour, or TRUE (a mark switched on). */
+const literalValue = (source: string): string | undefined => {
+  const t = source.trim();
+  const m = /^"(#[0-9a-f]{3}(?:[0-9a-f]{3})?)"$/i.exec(t);
+  if (m) return (m[1] as string).toLowerCase();
+  return /^TRUE(\(\))?$/i.test(t) ? ON : undefined;
 };
+/** The text of a value in a formula: hexes are quoted. */
+const valueText = (value: string) => (value === ON ? ON : text(value.toLowerCase()));
 
-/** Read a style formula (or a hex) as a chain of `IF(condition, "#colour", rest)` links. */
+/** Read a style formula (or a hex) as a chain of `IF(condition, value, rest)` links. */
 export function parseChain(formula: string | undefined, ref: string): Chain {
   const chain: Chain = { rules: [] };
   let rest = formula?.trim();
   while (rest) {
-    if (HEX.test(rest)) {
-      chain.base = rest.toLowerCase();
+    if (HEX.test(rest) || /^TRUE$/i.test(rest)) {
+      chain.base = HEX.test(rest) ? rest.toLowerCase() : ON;
       break;
     }
     const args = callArgs(rest, "IF");
-    const color =
-      args && args.length >= 2 && args.length <= 3 ? literalColor(args[1] ?? "") : undefined;
-    if (!args || !color) {
-      const quoted = literalColor(rest);
+    const value =
+      args && args.length >= 2 && args.length <= 3 ? literalValue(args[1] ?? "") : undefined;
+    if (!args || !value) {
+      const quoted = literalValue(rest);
       if (quoted) chain.base = quoted;
       // A left-over `""` or `FALSE` says "no colour": same as no rest.
       else if (!/^(""|FALSE)$/i.test(rest)) chain.tail = rest;
@@ -159,24 +196,28 @@ export function parseChain(formula: string | undefined, ref: string): Chain {
     }
     const condition = (args[0] ?? "").trim();
     const next = args[2]?.trim() || undefined;
-    chain.rules.push({ condition, color, preset: recognisePreset(condition, ref), rest: next });
+    chain.rules.push({ condition, value, preset: recognisePreset(condition, ref), rest: next });
     rest = next;
   }
   return chain;
 }
 
-const link = (condition: string, color: string, rest: string | undefined) =>
-  `IF(${condition}, ${text(color.toLowerCase())}${rest ? `, ${rest}` : ""})`;
+const link = (condition: string, value: string, rest: string | undefined) =>
+  `IF(${condition}, ${valueText(value)}${rest ? `, ${rest}` : ""})`;
+
+/** A rest as a formula: a plain hex or mark is the value of the other cells, so it is quoted. */
+const restText = (rest: string) => (HEX.test(rest) ? text(rest) : /^TRUE$/i.test(rest) ? ON : rest);
 
 /** The formula that applies `rule` first and the existing formula (or hex) otherwise, untouched. */
-export function addRule(existing: string | undefined, rule: { condition: string; color: string }) {
+export function addRule(existing: string | undefined, rule: { condition: string; value: string }) {
   const rest = existing?.trim();
-  return link(rule.condition, rule.color, rest ? (HEX.test(rest) ? text(rest) : rest) : undefined);
+  return link(rule.condition, rule.value, rest ? restText(rest) : undefined);
 }
 
 /**
  * The formula without rule number `index`. The links after it stay as written; the ones
- * before it are written again from their parts. Undefined when nothing is left.
+ * before it are written again from their parts. Undefined when nothing is left. A hex or
+ * mark left alone comes back as the plain value (`#fff`, `TRUE()`).
  */
 export function removeRule(formula: string | undefined, ref: string, index: number) {
   const chain = parseChain(formula, ref);
@@ -190,13 +231,12 @@ export function removeRule(formula: string | undefined, ref: string, index: numb
     const gone = rules[index];
     if (!gone) return formula;
     rest = gone.rest;
-    // A hex left alone is the plain colour: the column just has a fill again.
-    const quoted = rest ? literalColor(rest) : undefined;
-    if (quoted) rest = quoted;
+    const plain = rest ? literalValue(rest) : undefined;
+    if (plain) rest = plain;
   }
   for (let i = before; i >= 0; i -= 1) {
     const rule = rules[i] as ChainRule;
-    rest = link(rule.condition, rule.color, rest && HEX.test(rest) ? text(rest) : rest);
+    rest = link(rule.condition, rule.value, rest ? restText(rest) : undefined);
   }
   return rest;
 }
@@ -211,40 +251,94 @@ export function setBase(formula: string | undefined, ref: string, hex: string | 
   let rest = hex ? text(hex.toLowerCase()) : undefined;
   for (let i = chain.rules.length - 1; i >= 0; i -= 1) {
     const rule = chain.rules[i] as ChainRule;
-    rest = link(rule.condition, rule.color, rest);
+    rest = link(rule.condition, rule.value, rest);
   }
   return rest;
 }
 
-/** A column `style` mapping with the rule added to its fill or text colour chain. */
+/** A rule as the settings list shows it: one condition and everything it does. */
+export type Rule = { condition: string; preset?: RulePreset; look: RuleLook };
+
+/** The rules of a column's `style`, one per condition, and formulas that are no rule chain. */
+export function readRules(
+  style: Record<string, unknown> | undefined,
+  ref: string,
+): { rules: Rule[]; tails: { field: RuleField; text: string }[] } {
+  const byCondition = new Map<string, Rule>();
+  const tails: { field: RuleField; text: string }[] = [];
+  for (const field of RULE_FIELDS) {
+    const formula = style?.[field];
+    if (typeof formula !== "string") continue;
+    const chain = parseChain(formula, ref);
+    for (const link of chain.rules) {
+      const rule = byCondition.get(link.condition) ?? {
+        condition: link.condition,
+        preset: link.preset,
+        look: {},
+      };
+      (rule.look as Record<string, string | true>)[field] = link.value === ON ? true : link.value;
+      byCondition.set(link.condition, rule);
+    }
+    if (chain.tail) tails.push({ field, text: chain.tail });
+  }
+  return { rules: [...byCondition.values()], tails };
+}
+
+/** A column `style` mapping with a rule added: its condition on every field the look sets. */
 export function styleWithRule(
   style: Record<string, unknown> | undefined,
   ref: string,
-  rule: { preset: RulePreset; target: RuleTarget; color: string },
+  rule: { preset: RulePreset; look: RuleLook },
 ): Record<string, unknown> {
-  const existing = style?.[rule.target];
-  return {
-    ...style,
-    [rule.target]: addRule(typeof existing === "string" ? existing : undefined, {
-      condition: presetCondition(rule.preset, ref),
-      color: rule.color,
-    }),
-  };
+  const next: Record<string, unknown> = { ...style };
+  const condition = presetCondition(rule.preset, ref);
+  for (const field of RULE_FIELDS) {
+    const wanted = rule.look[field];
+    if (!wanted) continue;
+    const existing = next[field];
+    next[field] = addRule(
+      typeof existing === "string" ? existing : existing === true ? ON : undefined,
+      { condition, value: wanted === true ? ON : wanted },
+    );
+  }
+  return next;
 }
 
-/** A column `style` mapping without rule `index` of a chain; undefined when nothing is left. */
+/** A column `style` without a rule (every field's links with this condition). */
 export function styleWithoutRule(
   style: Record<string, unknown> | undefined,
   ref: string,
-  target: RuleTarget,
-  index: number,
+  condition: string,
 ): Record<string, unknown> | undefined {
-  const existing = style?.[target];
-  if (typeof existing !== "string") return style;
   const next: Record<string, unknown> = { ...style };
-  const formula = removeRule(existing, ref, index);
-  if (formula === undefined) delete next[target];
-  else next[target] = formula;
+  for (const field of RULE_FIELDS) {
+    let formula = next[field];
+    if (typeof formula !== "string") continue;
+    // Highest index first: removing one link does not move the numbers before it.
+    const indexes = parseChain(formula, ref)
+      .rules.map((link, index) => (link.condition === condition ? index : -1))
+      .filter((index) => index >= 0)
+      .reverse();
+    for (const index of indexes) formula = removeRule(formula as string, ref, index) ?? "";
+    const plain = typeof formula === "string" ? formula : "";
+    if (plain === "") delete next[field];
+    else next[field] = plain === ON ? true : plain;
+  }
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** Remove a formula that is no rule chain (listed whole in the rules) from its field. */
+export function styleWithoutTail(
+  style: Record<string, unknown> | undefined,
+  ref: string,
+  field: RuleField,
+): Record<string, unknown> | undefined {
+  const formula = style?.[field];
+  if (typeof formula !== "string") return style;
+  const next: Record<string, unknown> = { ...style };
+  const left = removeRule(formula, ref, parseChain(formula, ref).rules.length);
+  if (left === undefined || left === "") delete next[field];
+  else next[field] = left === ON ? true : left;
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -252,6 +346,8 @@ export function styleWithoutRule(
 export function describePreset(
   preset: RulePreset,
   say: {
+    valid: string;
+    invalid: string;
     negative: string;
     empty: string;
     duplicates: string;
@@ -283,30 +379,32 @@ export function kindsForType(type: string | undefined): RuleKind[] {
     case "number":
     case "currency":
     case "percent":
-      return ["negative", "greater", "less", "equal", "empty", "duplicates"];
+      return ["negative", "greater", "less", "equal", "empty", "duplicates", "invalid", "valid"];
     case "boolean":
-      return ["checked", "unchecked", "empty"];
+      return ["checked", "unchecked", "empty", "invalid", "valid"];
     case "date":
     case "time":
     case "datetime":
-      return ["empty", "duplicates"];
+      return ["empty", "duplicates", "invalid", "valid"];
     default:
-      return ["equal", "contains", "empty", "duplicates"];
+      return ["equal", "contains", "empty", "duplicates", "invalid", "valid"];
   }
 }
 
-/** The colour a one-click preset starts with: red text for negatives, a soft fill otherwise. */
-export function defaultRuleLook(kind: RuleKind): { target: RuleTarget; color: string } {
+/** The look a one-click preset starts with: red text for negatives, a soft fill otherwise. */
+export function defaultRuleLook(kind: RuleKind): RuleLook {
   switch (kind) {
     case "negative":
-      return { target: "color", color: "#cc0000" };
+      return { color: "#cc0000" };
     case "checked":
-      return { target: "fill", color: "#b6d7a8" };
+    case "valid":
+      return { fill: "#b6d7a8" };
     case "unchecked":
-      return { target: "fill", color: "#d9d9d9" };
+      return { fill: "#d9d9d9" };
     case "duplicates":
-      return { target: "fill", color: "#ea9999" };
+    case "invalid":
+      return { fill: "#ea9999" };
     default:
-      return { target: "fill", color: "#ffe599" };
+      return { fill: "#ffe599" };
   }
 }

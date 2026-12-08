@@ -78,7 +78,7 @@ export const AddAndRemoveRule: Story = {
   },
 };
 
-/** "Greater than…" asks for the value and the colour. */
+/** "Greater than…" asks for the value and a look: text style here; Add rule waits for one. */
 export const GreaterThanDialog: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -88,10 +88,28 @@ export const GreaterThanDialog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Conditional formatting" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Greater than…" }));
     await userEvent.type(await body.findByRole("textbox", { name: "Value" }), "10");
+    await expect(body.getByRole("button", { name: "Add rule" })).toBeDisabled();
+    await userEvent.click(body.getByRole("button", { name: "Text style" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Bold" }));
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(body.getByRole("button", { name: "Add rule" }));
-    await waitFor(() => expect(fill(canvasElement, 1, 1)).toBe("#ffe599"));
-    // The file's own rule stays under the new one, as written.
+    await waitFor(() => expect(cellAt(canvasElement, 1, 1)?.classList).toContain("is-bold"));
+    // The file's own rule stays as written.
     await expect(fill(canvasElement, 0, 1)).toBe("#fff3cd");
-    await expect(fill(canvasElement, 3, 1)).toBe("#ffffff");
+    await expect(cellAt(canvasElement, 0, 1)?.classList).not.toContain("is-bold");
+  },
+};
+
+/** The Rules list has no empty-state text; Valid / Invalid are conditions without a value. */
+export const InvalidNeedsNoValue: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await canvas.findByRole("grid");
+    await clickCell(canvasElement, 0, 2);
+    await expect(canvas.queryByText(/No rules/)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Conditional formatting" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Invalid" }));
+    await waitFor(() => expect(canvas.getAllByText("Invalid").length).toBeGreaterThan(0));
   },
 };

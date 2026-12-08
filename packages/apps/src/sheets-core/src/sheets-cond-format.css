@@ -22,9 +22,3 @@
 .sheets-rule-row {
   @apply flex items-center gap-2;
 }
-
-.sheets-settings-group__empty {
-  color: var(--workspace-muted-foreground);
-  font-size: 0.8125rem;
-  padding-block: 0.25rem;
-}

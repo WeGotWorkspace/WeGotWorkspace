@@ -5,6 +5,8 @@ import type { SheetsLabels } from "@/sheets-core/src/sheets-labels";
 export function presetSayings(labels: SheetsLabels) {
   return {
     negative: labels.ruleNegative,
+    valid: labels.ruleValid,
+    invalid: labels.ruleInvalid,
     empty: labels.ruleEmpty,
     duplicates: labels.ruleDuplicates,
     checked: labels.ruleChecked,
@@ -21,6 +23,10 @@ export function kindLabel(kind: RuleKind, labels: SheetsLabels): string {
   switch (kind) {
     case "negative":
       return labels.ruleNegative;
+    case "valid":
+      return labels.ruleValid;
+    case "invalid":
+      return labels.ruleInvalid;
     case "empty":
       return labels.ruleEmpty;
     case "duplicates":

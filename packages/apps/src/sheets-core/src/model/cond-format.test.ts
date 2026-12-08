@@ -7,6 +7,9 @@ import { renameColumn } from "./ops";
 import { Workbook } from "./view";
 import {
   addRule,
+  readRules,
+  styleWithRule,
+  styleWithoutRule,
   parseChain,
   presetCondition,
   recognisePreset,
@@ -21,6 +24,8 @@ const PRESETS: RulePreset[] = [
   { kind: "duplicates" },
   { kind: "checked" },
   { kind: "unchecked" },
+  { kind: "valid" },
+  { kind: "invalid" },
   { kind: "greater", value: 100 },
   { kind: "less", value: -2.5 },
   { kind: "equal", value: 7 },
@@ -43,22 +48,22 @@ describe("preset conditions", () => {
 describe("rule chains", () => {
   it("adds a rule in front and keeps the existing formula as written", () => {
     const existing = 'IF(OR(@score < 0,   @score > 100), "#fce4e4")';
-    const next = addRule(existing, { condition: "@score = 5", color: "#B6D7A8" });
+    const next = addRule(existing, { condition: "@score = 5", value: "#B6D7A8" });
     expect(next).toBe(`IF(@score = 5, "#b6d7a8", ${existing})`);
   });
 
   it("makes a plain colour the colour of the other cells", () => {
-    expect(addRule("#ffffff", { condition: "@x < 0", color: "#ea9999" })).toBe(
+    expect(addRule("#ffffff", { condition: "@x < 0", value: "#ea9999" })).toBe(
       'IF(@x < 0, "#ea9999", "#ffffff")',
     );
-    expect(addRule(undefined, { condition: "@x < 0", color: "#ea9999" })).toBe(
+    expect(addRule(undefined, { condition: "@x < 0", value: "#ea9999" })).toBe(
       'IF(@x < 0, "#ea9999")',
     );
   });
 
   it("reads the spec's examples", () => {
     const chain = parseChain('IF(@voorraad < min_voorraad, "#fff3cd", "#ffffff")', "voorraad");
-    expect(chain.rules.map((r) => [r.condition, r.color])).toEqual([
+    expect(chain.rules.map((r) => [r.condition, r.value])).toEqual([
       ["@voorraad < min_voorraad", "#fff3cd"],
     ]);
     expect(chain.base).toBe("#ffffff");
@@ -231,6 +236,73 @@ score,name
   it("a formula that cannot be read draws nothing", () => {
     const r = look(sheet('      fill: IF(@score <, "#f00")', ["score,name", "1,a"]), "score");
     expect(r.fills).toEqual([undefined]);
+  });
+});
+
+describe("looks: text colour, fill, text style", () => {
+  const rule = {
+    preset: { kind: "negative" } as RulePreset,
+    look: { fill: "#ea9999", color: "#990000", bold: true as const, strikethrough: true as const },
+  };
+
+  it("writes one chain per field and reads them back as one rule", () => {
+    const style = styleWithRule(undefined, "score", rule);
+    expect(style).toEqual({
+      fill: 'IF(@score < 0, "#ea9999")',
+      color: 'IF(@score < 0, "#990000")',
+      bold: "IF(@score < 0, TRUE())",
+      strikethrough: "IF(@score < 0, TRUE())",
+    });
+    const { rules, tails } = readRules(style, "score");
+    expect(tails).toEqual([]);
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.preset).toEqual({ kind: "negative" });
+    expect(rules[0]?.look).toEqual(rule.look);
+  });
+
+  it("removes a rule from every field", () => {
+    const style = styleWithRule(undefined, "score", rule);
+    expect(styleWithoutRule(style, "score", "@score < 0")).toBeUndefined();
+  });
+
+  it("renders text style marks", () => {
+    const file = sheet("      bold: IF(@score < 0, TRUE())\n      italic: IF(@score > 0, TRUE())", [
+      "score,name",
+      "-1,a",
+      "2,b",
+    ]);
+    const doc = new Y.Doc();
+    textToDoc(file, doc);
+    const book = new Workbook(doc);
+    const engine = new WorkbookEngine(doc);
+    const id = book.sheetIds()[0] as string;
+    const view = book.view(id) as NonNullable<ReturnType<Workbook["view"]>>;
+    const col = view.columns[0] as (typeof view.columns)[number];
+    const values = {
+      get: (k: string) =>
+        engine.value(id, k.slice(0, k.lastIndexOf("@")), k.slice(k.lastIndexOf("@") + 1)),
+    };
+    const rows = view.rowIds.map((rowId) => ({ rowId }));
+    const ctx = makeStyleContext(values, view.columns, rows, book.defs(id));
+    const at = (i: number) =>
+      conditionalLook(col, col.style, { ...ctx, currentRow: (rows[i] as { rowId: string }).rowId });
+    expect(at(0)?.bold).toBe(true);
+    expect(at(0)?.italic).toBeFalsy();
+    expect(at(1)?.italic).toBe(true);
+  });
+});
+
+describe("valid / invalid conditions", () => {
+  const validated = (preset: RulePreset, rows: string[]) =>
+    look(
+      `---\ntitle: t\ncolumns:\n  - ref: score\n    type: number\n    validate:\n      range:\n        min: 0\n    style:\n      fill: 'IF(${presetCondition(preset, "score")}, "#ff0000")'\n  - ref: name\n---\n${rows.join("\n")}\n`,
+      "score",
+    ).fills;
+
+  it("marks values that break the column's validation, empty counts as valid", () => {
+    const rows = ["score,name", "-3,a", "5,b", ",c"];
+    expect(validated({ kind: "invalid" }, rows)).toEqual(["#ff0000", undefined, undefined]);
+    expect(validated({ kind: "valid" }, rows)).toEqual([undefined, "#ff0000", "#ff0000"]);
   });
 });
 

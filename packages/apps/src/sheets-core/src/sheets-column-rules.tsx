@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { X } from "lucide-react";
-import { Button } from "@/button/src/button";
+import { Plus, X } from "lucide-react";
+import { MenuItem } from "@/menu-item/src/menu-item";
 import { IconButton } from "@/button/src/icon-button";
 import {
   describePreset,
+  FLAG_FIELDS,
   kindsForType,
-  parseChain,
+  readRules,
   styleWithRule,
   styleWithoutRule,
-  type RuleTarget,
+  styleWithoutTail,
+  type RuleLook,
 } from "@/sheets-core/src/model/cond-format";
 import type { ColumnPatch } from "@/sheets-core/src/model/ops";
 import type { SheetColumn } from "@/sheets-core/src/model/view";
@@ -25,8 +27,6 @@ export type SheetsColumnRulesProps = {
   labels?: SheetsLabels;
 };
 
-const TARGETS: RuleTarget[] = ["fill", "color"];
-
 /**
  * The column's conditional formatting rules (YCSV §3.3.1 style formulas), read from the
  * file: a rule a preset made says what it is, any other says "Custom formula" and shows
@@ -39,76 +39,73 @@ export function SheetsColumnRules({
 }: SheetsColumnRulesProps) {
   const [adding, setAdding] = useState(false);
   const style = column.rawStyle;
-  const rows = TARGETS.flatMap((target) => {
-    const formula = style?.[target];
-    const chain = parseChain(typeof formula === "string" ? formula : undefined, column.ref);
-    const rules = chain.rules.map((rule, index) => ({
-      key: `${target}-${index}`,
-      target,
-      index,
-      color: rule.color,
+  const { rules, tails } = readRules(style, column.ref);
+  const rows = [
+    ...rules.map((rule) => ({
+      key: rule.condition,
       name: rule.preset
         ? describePreset(rule.preset, presetSayings(labels))
         : `${labels.ruleCustom}: ${rule.condition}`,
-    }));
-    // A rest that is no chain of colours (a formula the file made) is listed whole.
-    if (chain.tail)
-      rules.push({
-        key: `${target}-tail`,
-        target,
-        index: chain.rules.length,
-        color: "",
-        name: `${labels.ruleCustom}: ${chain.tail}`,
-      });
-    return rules;
-  });
-
-  const remove = (target: RuleTarget, index: number) =>
-    onChange({ rest: { style: styleWithoutRule(style, column.ref, target, index) } });
+      look: rule.look,
+      remove: () => styleWithoutRule(style, column.ref, rule.condition),
+    })),
+    // A formula that is no chain of colours (one the file made) is listed whole.
+    ...tails.map((tail) => ({
+      key: `tail-${tail.field}`,
+      name: `${labels.ruleCustom}: ${tail.text}`,
+      look: {} as RuleLook,
+      remove: () => styleWithoutTail(style, column.ref, tail.field),
+    })),
+  ];
+  const marksOf = (look: RuleLook) =>
+    FLAG_FIELDS.filter((mark) => look[mark])
+      .map((mark) => labels[mark])
+      .join(", ");
 
   return (
     <SettingsGroup label={labels.rulesSection}>
-      {rows.length === 0 ? (
-        <p className="sheets-settings-group__empty">{labels.rulesNone}</p>
-      ) : (
-        rows.map((row) => (
-          <FieldLabelRow
-            key={row.key}
-            layout="inline"
-            label={row.name}
-            description={row.target === "fill" ? labels.ruleTargetFill : labels.ruleTargetText}
-          >
-            <span className="sheets-rule-row">
-              {row.color ? (
-                <span
-                  className="sheets-rule-chip"
-                  data-target={row.target}
-                  style={row.target === "fill" ? { background: row.color } : { color: row.color }}
-                  aria-hidden
-                >
-                  {row.target === "color" ? "A" : null}
-                </span>
-              ) : null}
-              <IconButton
-                label={labels.ruleRemove(row.name)}
-                icon={<X aria-hidden />}
-                size="sm"
-                variant="ghost"
-                onClick={() => remove(row.target, row.index)}
+      {rows.map((row) => (
+        <FieldLabelRow
+          key={row.key}
+          layout="inline"
+          label={row.name}
+          description={marksOf(row.look) || undefined}
+        >
+          <span className="sheets-rule-row">
+            {row.look.fill ? (
+              <span
+                className="sheets-rule-chip"
+                style={{ background: row.look.fill }}
+                title={labels.fillColor}
+                aria-hidden
               />
-            </span>
-          </FieldLabelRow>
-        ))
-      )}
-      <div className="sheets-rule-row">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          label={labels.rulesAdd}
-          onClick={() => setAdding(true)}
-        />
-      </div>
+            ) : null}
+            {row.look.color ? (
+              <span
+                className="sheets-rule-chip"
+                data-target="color"
+                style={{ color: row.look.color }}
+                title={labels.textColor}
+                aria-hidden
+              >
+                A
+              </span>
+            ) : null}
+            <IconButton
+              label={labels.ruleRemove(row.name)}
+              icon={<X aria-hidden />}
+              size="sm"
+              variant="ghost"
+              onClick={() => onChange({ rest: { style: row.remove() } })}
+            />
+          </span>
+        </FieldLabelRow>
+      ))}
+      <MenuItem
+        icon={<Plus aria-hidden />}
+        label={labels.rulesAdd}
+        onClick={() => setAdding(true)}
+      />
       <SheetsRuleDialog
         kind={adding ? (kindsForType(column.type)[0] ?? "empty") : undefined}
         kinds={kindsForType(column.type)}

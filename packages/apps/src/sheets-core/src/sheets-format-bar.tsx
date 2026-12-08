@@ -97,7 +97,7 @@ export function SheetsFormatBar({
         : kindLabel(kind, labels),
       onClick: needsValue
         ? () => setRuleKind(kind)
-        : () => commands.addRule({ preset: { kind } as RulePreset, ...look }),
+        : () => commands.addRule({ preset: { kind } as RulePreset, look }),
     };
   });
 

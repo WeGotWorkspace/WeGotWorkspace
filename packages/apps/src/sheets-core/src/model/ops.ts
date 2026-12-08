@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { columnLetters } from "./column-letters";
-import { styleWithRule, type RulePreset, type RuleTarget } from "./cond-format";
+import { styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
@@ -576,8 +576,8 @@ function patchColumnMap(col: Y.Map<unknown>, patch: ColumnPatch): void {
   }
 }
 
-/** A conditional formatting rule to add: the condition (a preset), what it colours, and the colour. */
-export type ConditionalRule = { preset: RulePreset; target: RuleTarget; color: string };
+/** A conditional formatting rule to add: the condition (a preset) and the look it gives. */
+export type ConditionalRule = { preset: RulePreset; look: RuleLook };
 
 /**
  * Add a rule to columns (YCSV §3.3.1 conditional style formulas, see cond-format.ts). The

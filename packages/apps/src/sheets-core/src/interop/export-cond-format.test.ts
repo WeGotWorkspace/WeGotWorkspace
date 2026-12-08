@@ -35,8 +35,43 @@ describe("xlsx export of conditional formatting", () => {
     expect(formats).toHaveLength(1);
     expect(formats[0]?.ref).toBe("A2:A3");
     const rules = formats[0]?.rules ?? [];
-    expect(rules.map((r) => r.formulae?.[0])).toEqual(["A2>10", "A2<0", "A2<0"]);
+    expect(rules.map((r) => r.formulae?.[0])).toEqual(["A2>10", "A2<0"]);
     expect(issues.map((i) => i.what).join("\n")).toMatch(/B: 1 conditional formatting rule/);
+    // One Excel rule carries the fill and the text colour of the same condition.
+    const style = rules[1]?.style as { fill?: unknown; font?: { color?: unknown } };
+    expect(style.fill).toBeTruthy();
+    expect(style.font?.color).toBeTruthy();
+  });
+
+  test("text style marks go out as bold, italic, underline and strike; valid/invalid are reported", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+title: t
+columns:
+  - ref: score
+    type: number
+    style:
+      bold: IF(@score < 0, TRUE())
+      strikethrough: IF(@score < 0, TRUE())
+      italic: IF(@score = 5, TRUE())
+      fill: IF(INVALID(@score), "#ff0000")
+---
+score
+-1
+5
+`,
+      doc,
+    );
+    const { bytes, issues } = await docToXlsx(doc);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes as unknown as ArrayBuffer);
+    const formats = (wb.worksheets[0] as unknown as ExcelFormats).conditionalFormattings ?? [];
+    const rules = formats[0]?.rules ?? [];
+    expect(rules.map((r) => r.formulae?.[0])).toEqual(["A2<0", "A2=5"]);
+    const font = rules[0]?.style as { font?: { bold?: boolean; strike?: boolean } };
+    expect(font.font).toMatchObject({ bold: true, strike: true });
+    expect(issues.map((i) => i.what).join("\n")).toMatch(/1 conditional formatting rule/);
   });
 });
 
@@ -85,6 +120,7 @@ describe("xlsx import of conditional formatting", () => {
     const { text, report } = await importSpreadsheet(bytes, "cf.xlsx");
     expect(text).toContain('fill: IF(@score > 10, "#ea9999")');
     expect(text).toContain('color: IF(@score < 0, "#cc0000")');
+    expect(text).not.toContain("bold:");
     expect(report.items.map((i) => i.what).join("\n")).toMatch(/conditional format.*A2:B2/i);
   });
 });

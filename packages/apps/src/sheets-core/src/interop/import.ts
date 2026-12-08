@@ -23,7 +23,7 @@ import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
 import {
   importConditionalFormats,
-  ruleColours,
+  ruleLook,
   type ExcelFormats,
   type SourceConditional,
 } from "./import-cond-format";
@@ -222,7 +222,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
           operator: (rule as { operator?: string }).operator,
           formulae: rule.formulae,
           text: (rule as { text?: string }).text,
-          ...ruleColours(rule.style),
+          look: ruleLook(rule.style),
         })),
       })),
       validations: new Map(

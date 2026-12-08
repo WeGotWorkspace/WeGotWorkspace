@@ -11,6 +11,7 @@ export type CellStyle = {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
   align?: "left" | "center" | "right";
   fill?: string;
   color?: string;
@@ -18,7 +19,9 @@ export type CellStyle = {
 };
 
 /** Spec §3.3.1 conditional styling: the `IF(...)` text of a column's `fill`, `color` or `bold`. */
-export type StyleFormulas = { fill?: string; color?: string; bold?: string };
+export type StyleFormulas = Partial<
+  Record<"fill" | "color" | "bold" | "italic" | "underline" | "strikethrough", string>
+>;
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -67,6 +70,7 @@ function readStyle(v: unknown): CellStyle | undefined {
   if (s.bold === true) out.bold = true;
   if (s.italic === true) out.italic = true;
   if (s.underline === true) out.underline = true;
+  if (s.strikethrough === true) out.strikethrough = true;
   if (align) out.align = align;
   if (typeof s.fill === "string" && HEX.test(s.fill)) out.fill = s.fill;
   if (typeof s.color === "string" && HEX.test(s.color)) out.color = s.color;
@@ -78,7 +82,7 @@ function readStyleFormulas(v: unknown): StyleFormulas | undefined {
   if (!v || typeof v !== "object") return undefined;
   const s = v as Record<string, unknown>;
   const out: StyleFormulas = {};
-  for (const key of ["fill", "color", "bold"] as const) {
+  for (const key of ["fill", "color", "bold", "italic", "underline", "strikethrough"] as const) {
     const value = s[key];
     if (typeof value === "string" && !HEX.test(value) && value.trim() !== "") out[key] = value;
   }

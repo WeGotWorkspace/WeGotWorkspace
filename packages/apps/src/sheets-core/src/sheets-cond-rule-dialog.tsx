@@ -1,18 +1,27 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/button/src/button";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
+import { CollectionGhostButton } from "@/ui/collection-ghost-select";
+import { ColorSwatchTrigger } from "@/ui/color-swatch-trigger";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { FieldLabelRow } from "@/ui/field-label-row";
 import { Input } from "@/ui/input";
 import { NO_AUTOFILL } from "@/ui/no-autofill";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
-import type { RuleKind, RulePreset, RuleTarget } from "@/sheets-core/src/model/cond-format";
+import {
+  FLAG_FIELDS,
+  type FlagField,
+  type RuleKind,
+  type RuleLook,
+  type RulePreset,
+} from "@/sheets-core/src/model/cond-format";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
 import { kindLabel } from "./sheets-cond-labels";
 import { SettingsSelectRow } from "./sheets-settings-fields";
 import "./sheets-cond-format.css";
 
-export type SheetsRuleDraft = { preset: RulePreset; target: RuleTarget; color: string };
+export type SheetsRuleDraft = { preset: RulePreset; look: RuleLook };
 
 export type SheetsRuleDialogProps = {
   /** The condition to start on; undefined keeps the dialog closed. */
@@ -25,7 +34,6 @@ export type SheetsRuleDialogProps = {
 };
 
 const NEEDS_VALUE = new Set<RuleKind>(["greater", "less", "equal", "contains"]);
-const DEFAULT_COLOR = "#ffe599";
 
 function presetOf(kind: RuleKind, text: string): RulePreset | undefined {
   if (!NEEDS_VALUE.has(kind)) return { kind } as RulePreset;
@@ -52,12 +60,16 @@ export function SheetsRuleDialog({
   const valueId = useId();
   const [kind, setKind] = useState<RuleKind>("negative");
   const [text, setText] = useState("");
-  const [target, setTarget] = useState<RuleTarget>("fill");
-  const [color, setColor] = useState(DEFAULT_COLOR);
+  const [fill, setFill] = useState("");
+  const [color, setColor] = useState("");
+  const [marks, setMarks] = useState<FlagField[]>([]);
   useEffect(() => {
     if (startKind) {
       setKind(startKind);
       setText("");
+      setFill("");
+      setColor("");
+      setMarks([]);
     }
   }, [startKind]);
 
@@ -65,10 +77,18 @@ export function SheetsRuleDialog({
   const preset = presetOf(kind, text);
   const showError = needsValue && text.trim() !== "" && !preset;
   const options = kinds.map((value) => ({ value, label: kindLabel(value, labels) }));
-  const targets = [
-    { value: "fill" as const, label: labels.ruleTargetFill },
-    { value: "color" as const, label: labels.ruleTargetText },
-  ];
+  const look: RuleLook = {
+    ...(fill ? { fill } : null),
+    ...(color ? { color } : null),
+    ...Object.fromEntries(marks.map((mark) => [mark, true])),
+  };
+  const hasLook = Object.keys(look).length > 0;
+  const markLabel = (mark: FlagField) => labels[mark];
+  const summary = marks.length
+    ? FLAG_FIELDS.filter((mark) => marks.includes(mark))
+        .map(markLabel)
+        .join(", ")
+    : labels.ruleStyleNone;
 
   return (
     <Dialog open={startKind !== undefined} onOpenChange={(next) => !next && onClose()}>
@@ -80,8 +100,8 @@ export function SheetsRuleDialog({
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!preset) return;
-            onApply({ preset, target, color });
+            if (!preset || !hasLook) return;
+            onApply({ preset, look });
             onClose();
           }}
         >
@@ -115,40 +135,77 @@ export function SheetsRuleDialog({
               />
             </FieldLabelRow>
           ) : null}
-          <SettingsSelectRow<RuleTarget>
-            label={labels.ruleApplyTo}
-            value={target}
-            options={targets}
-            onChange={setTarget}
+          <ColorRow
+            label={labels.textColor}
+            value={color}
+            onChange={setColor}
+            clearLabel={labels.ruleStyleNone}
           />
-          <FieldLabelRow layout="inline" label={labels.ruleColour}>
-            <SwatchColorPicker
-              value={color}
-              onChange={setColor}
-              colorLabel={labels.ruleColour}
-              swatches={SHEETS_COLORS}
-              columns={SHEETS_COLOR_COLUMNS}
+          <ColorRow
+            label={labels.fillColor}
+            value={fill}
+            onChange={setFill}
+            clearLabel={labels.ruleStyleNone}
+          />
+          <FieldLabelRow layout="inline" label={labels.ruleTextStyle}>
+            <DropdownMenu
               align="end"
-            >
-              <Button
-                type="button"
-                variant="outline"
-                aria-label={labels.ruleColour}
-                icon={<span className="sheets-rule-chip" style={{ background: color }} />}
-              />
-            </SwatchColorPicker>
+              trigger={<CollectionGhostButton label={summary} aria-label={labels.ruleTextStyle} />}
+              items={FLAG_FIELDS.map((mark) => ({
+                id: `mark-${mark}`,
+                label: markLabel(mark),
+                checked: marks.includes(mark),
+                // Several can be on: the menu stays open while ticking.
+                keepOpen: true,
+                onClick: () =>
+                  setMarks((now) =>
+                    now.includes(mark) ? now.filter((m) => m !== mark) : [...now, mark],
+                  ),
+              }))}
+            />
           </FieldLabelRow>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} label={labels.cancel} />
             <Button
               type="submit"
               variant="primary"
-              disabled={!preset}
+              disabled={!preset || !hasLook}
               label={labels.ruleAddConfirm}
             />
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A colour row: the suite's swatch picker behind its dot trigger; empty means no colour. */
+function ColorRow({
+  label,
+  value,
+  onChange,
+  clearLabel,
+}: {
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+  clearLabel: string;
+}) {
+  return (
+    <FieldLabelRow layout="inline" label={label}>
+      <SwatchColorPicker
+        value={value}
+        onChange={onChange}
+        colorLabel={label}
+        swatches={SHEETS_COLORS}
+        columns={SHEETS_COLOR_COLUMNS}
+        clear={{ label: clearLabel, onClear: () => onChange("") }}
+        align="end"
+      >
+        <ColorSwatchTrigger color={value} label={label} aria-haspopup="dialog">
+          {value ? null : clearLabel}
+        </ColorSwatchTrigger>
+      </SwatchColorPicker>
+    </FieldLabelRow>
   );
 }

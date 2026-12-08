@@ -7,14 +7,14 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { isCellError, type EvalCtx } from "../formula/eval";
+import { isCellError } from "../formula/eval";
 import type { CellStyle } from "../model/view";
 import { type CellStyleMap } from "../model/ops";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { cellName } from "./a11y";
-import { conditionalLook } from "./style-formula";
+import { conditionalLook, type StyleCtx } from "./style-formula";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -74,7 +74,7 @@ export type GridRowProps = {
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
   /** What the conditional style formulas of the columns are evaluated in (one per change). */
-  styleCtx: EvalCtx;
+  styleCtx: StyleCtx;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -161,7 +161,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,
