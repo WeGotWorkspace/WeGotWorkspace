@@ -273,9 +273,9 @@ function frameAt(seq: number, start: number): FramesReceivedFrame & { out: Frame
 function relayWithChildren(count: number) {
   const atSender: string[] = [];
   const senderHop = new FramesKeyUpstream({ send: (reason) => atSender.push(reason) });
+  const clock = { now: 0 };
   // The relay's one ask upstream arrives at the sender as `{t: "key"}`.
   const relayHop = new FramesKeyUpstream({ send: () => senderHop.ask("child", clock.now) });
-  const clock = { now: 0 };
   const children = Array.from({ length: count }, (_, idx) => {
     const decoded: number[] = [];
     const link: FramesLinkOut = new FramesLinkOut({
