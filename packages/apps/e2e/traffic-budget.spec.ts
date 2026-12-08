@@ -611,6 +611,8 @@ for (const arm of LATENCY_ARMS) {
     const id = `lat${arm.tier}${arm.state[0]}${Date.now().toString(36)}`;
     const events: string[] = [];
     const contexts: BrowserContext[] = [];
+    const pollStarts: number[] = [];
+    const okEventResponses: number[] = [];
     try {
       // The presence mesh links two users who share a Team.
       if (arm.mesh === "up") await ensureTasksTeam();
@@ -631,7 +633,19 @@ for (const arm of LATENCY_ARMS) {
       await showAllTasks(observer);
       await connected;
       if (arm.doorbell === "blocked") {
-        await observerContext.route("**/jmap/events/**", (route) => route.abort());
+        // An HTTP error is a response, so the tab stays online while the doorbell turns unhealthy.
+        await observerContext.route("**/jmap/events/**", (route) =>
+          route.fulfill({ status: 500, body: "" }),
+        );
+        observerContext.on("request", (request) => {
+          if (request.serviceWorker()) return;
+          if (request.method() === "GET" && /\/tasks\/tasklists\/changes/.test(request.url()))
+            pollStarts.push(Date.now());
+        });
+        observerContext.on("response", (response) => {
+          if (/\/jmap\/events\//.test(response.url()) && response.status() === 200)
+            okEventResponses.push(Date.now());
+        });
         // Two failed rounds turn the doorbell unhealthy; the backup poll starts then.
         await sleep(20_000);
       }
@@ -650,6 +664,8 @@ for (const arm of LATENCY_ARMS) {
       }
 
       const sampleFrom = doorbellStarts.length;
+      const sampleStart = Date.now();
+      const pollsFrom = pollStarts.length;
       const ms: number[] = [];
       for (let round = 0; round < arm.samples; round += 1) {
         // A random phase against the doorbell's retry, and past the writer's throttle.
@@ -680,8 +696,16 @@ for (const arm of LATENCY_ARMS) {
       if (arm.doorbell === "blocked") {
         expect(
           doorbellStarts.length - sampleFrom,
-          "doorbell attempts (all aborted) during the samples",
+          "doorbell attempts (all answered with an error) during the samples",
         ).toBeGreaterThan(0);
+        expect(
+          pollStarts.length - pollsFrom,
+          "backup poll requests (tasklists/changes) during the samples",
+        ).toBeGreaterThan(0);
+        expect(
+          okEventResponses.filter((at) => at >= sampleStart),
+          "event-source responses that were 200 during the samples",
+        ).toHaveLength(0);
       }
       // Proof of the tab state: the doorbell's own pace in this window (6 s idle, 30 s hidden).
       const starts = doorbellStarts.slice(sampleFrom);
