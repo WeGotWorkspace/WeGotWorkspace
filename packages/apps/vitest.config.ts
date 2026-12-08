@@ -124,8 +124,11 @@ export default defineConfig({
             // Playwright passes this flag by default too. It did not stop the
             // "Browser connection was closed" drops (#1037, #2266); see isolate.
             provider: playwright({
-              launch: {
-                args: ["--disable-dev-shm-usage"],
+              // `launchOptions`: the provider ignores any other key.
+              launchOptions: {
+                // Autoplay: the frames lip sync story (#2636) plays WebRTC
+                // audio into Web Audio without a click.
+                args: ["--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"],
               },
             }),
             instances: [{ browser: "chromium" }],

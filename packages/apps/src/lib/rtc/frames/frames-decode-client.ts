@@ -5,6 +5,7 @@ import type {
 } from "@/lib/rtc/frames/frames-decode-worker-core";
 import type { FramesDecoderFailure } from "@/lib/rtc/frames/frames-decoder";
 import type { FramesDecodeInput } from "@/lib/rtc/frames/frames-receiver";
+import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 
 /**
  * The page side of the codec worker's decode half (#2633). One client per
@@ -31,6 +32,8 @@ export type FramesDecodeSlotHandlers = {
   onTrack?: (track: MediaStreamTrack) => void;
   /** `worker`: the worker failed; nothing in this client decodes any more. */
   onError: (why: FramesDecoderFailure | "render" | "worker") => void;
+  /** Lip sync state of the slot, at most every 500 ms while frames arrive (#2636). */
+  onSyncReport?: (report: FramesSyncReport) => void;
 };
 
 export function createFramesDecodeWorker(): FramesWorkerPort {
@@ -91,6 +94,12 @@ export class FramesDecodeClient {
     this.worker.postMessage({ t: "decode", id, frame: { ...frame, data } }, [data.buffer]);
   }
 
+  /** Lip sync inputs of a slot: sender clock minus page clock, and audio delay, ms. */
+  sync(id: number, offset: number | null, audio: number | null): void {
+    if (!this.slots.has(id)) return;
+    this.worker.postMessage({ t: "sync", id, offset, audio }, []);
+  }
+
   close(id: number): void {
     if (!this.slots.delete(id)) return;
     this.worker.postMessage({ t: "close", id }, []);
@@ -131,6 +140,9 @@ export class FramesDecodeClient {
         return;
       case "error":
         slot?.onError(message.why);
+        return;
+      case "sync-report":
+        slot?.onSyncReport?.(message.report);
         return;
     }
   }
