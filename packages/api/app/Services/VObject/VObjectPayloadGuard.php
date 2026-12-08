@@ -46,11 +46,20 @@ final class VObjectPayloadGuard
 
     /**
      * Ceiling on member lines of a group card, checked before the parse so a 4 MiB
-     * card of tiny member lines stays inside memory_limit. Real exports hold about 60,000.
+     * card of tiny member lines stays inside memory_limit (with their parameters
+     * bounded by {@see MAX_VCARD_PARAMETER_TOKENS}). Real exports hold about 60,000.
      */
     public const MAX_GROUP_MEMBER_LINES = 100_000;
 
     /** Member lines of a group card, left out of the property count. */
+    /**
+     * Ceiling on `;`, `=` and `,` in the property heads (name and parameters, up to
+     * the first `:` outside quotes) summed over a whole card. Sabre builds a match
+     * array per token and an object per parameter, so the byte cap alone lets a
+     * 2 MiB line of `;a=b` exhaust memory_limit. Member lines without parameters add 0.
+     */
+    public const MAX_VCARD_PARAMETER_TOKENS = 8_192;
+
     private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
 
     /** Stable error code for component/property complexity caps (HTTP 400). */
@@ -62,8 +71,9 @@ final class VObjectPayloadGuard
     public function readVCard(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): VCard
     {
         $isGroup = self::isGroupVCard($vcard);
-        $this->assertVCardSize($vcard, $domain, $logLevel);
+        $this->assertVCardSize($vcard, $domain, $logLevel, $isGroup);
         $this->assertVCardLineCounts($vcard, $isGroup, $domain, $logLevel);
+        $this->assertVCardParameterTokens($vcard, $domain, $logLevel);
 
         try {
             $document = Reader::read($vcard);
@@ -126,15 +136,10 @@ final class VObjectPayloadGuard
         return preg_match('/^(?:X-ADDRESSBOOKSERVER-)?KIND(?:;[^:\r\n]*)?:[ \t]*group[ \t]*\r?$/mi', $vcard) === 1;
     }
 
-    private static function maxVCardBytes(string $vcard): int
-    {
-        return self::isGroupVCard($vcard) ? self::MAX_GROUP_VCARD_BYTES : self::MAX_VCARD_BYTES;
-    }
-
-    public function assertVCardSize(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): void
+    public function assertVCardSize(string $vcard, string $domain = 'contacts', string $logLevel = 'warning', ?bool $isGroup = null): void
     {
         $bytes = strlen($vcard);
-        $limit = self::maxVCardBytes($vcard);
+        $limit = ($isGroup ?? self::isGroupVCard($vcard)) ? self::MAX_GROUP_VCARD_BYTES : self::MAX_VCARD_BYTES;
         if ($bytes <= $limit) {
             return;
         }
@@ -213,6 +218,38 @@ final class VObjectPayloadGuard
                 self::ERROR_PAYLOAD_TOO_COMPLEX,
             );
         }
+    }
+
+    /** Counts head tokens on the unfolded card, as Sabre sees it; see {@see MAX_VCARD_PARAMETER_TOKENS}. */
+    private function assertVCardParameterTokens(string $vcard, string $domain, string $logLevel): void
+    {
+        $unfolded = preg_replace('/\r?\n[ \t]/', '', $vcard);
+        $tokens = 0;
+        $tooMany = false;
+        $count = static function (array $m) use (&$tokens, &$tooMany): string {
+            $tokens += substr_count($m[0], ';') + substr_count($m[0], '=') + substr_count($m[0], ',');
+            if ($tokens > self::MAX_VCARD_PARAMETER_TOKENS) {
+                $tooMany = true;
+            }
+
+            return '';
+        };
+        // Possessive groups keep PCRE from backtracking or overflowing its stack on a huge line.
+        $scanned = is_string($unfolded)
+            ? preg_replace_callback('/^(?:[^:"\r\n]++|"[^"\r\n]*+")*+/m', $count, $unfolded)
+            : null;
+
+        if ($scanned !== null && ! $tooMany) {
+            return;
+        }
+
+        $this->logRejectedPayload($domain, 'vcard_parameter_tokens', $tokens, self::MAX_VCARD_PARAMETER_TOKENS, $logLevel);
+
+        throw new ApiHttpException(
+            400,
+            'vCard exceeds the maximum allowed parameter count of '.self::MAX_VCARD_PARAMETER_TOKENS.'.',
+            self::ERROR_PAYLOAD_TOO_COMPLEX,
+        );
     }
 
     private function assertVCardPropertyCount(VCard $document, bool $isGroup, string $domain, string $logLevel): void

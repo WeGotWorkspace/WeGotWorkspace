@@ -151,6 +151,38 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertParseStaysBounded($vcard);
     }
 
+    public function test_a_line_of_a_million_comma_parameter_values_is_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;A=a'.str_repeat(',a', 1_000_000)."\r\n"));
+    }
+
+    public function test_a_line_of_500k_parameters_is_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X'.str_repeat(';a=b', 500_000)."\r\n"));
+    }
+
+    public function test_a_quoted_colon_does_not_hide_the_parameters_after_it(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;Q="a:b"'.str_repeat(';a=b', 500_000).":v\r\n"));
+    }
+
+    public function test_a_group_of_100k_member_lines_with_parameters_is_rejected_before_the_parse(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\n"
+            .str_repeat("MEMBER;A=b;C=d;E=f;G=h:x\r\n", 100_000)."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        $this->assertParseStaysBounded($vcard);
+    }
+
+    private function ordinaryCardWith(string $line): string
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Dense\r\n{$line}END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_VCARD_BYTES, strlen($vcard));
+
+        return $vcard;
+    }
+
     private function assertParseStaysBounded(string $vcard): void
     {
         memory_reset_peak_usage();
