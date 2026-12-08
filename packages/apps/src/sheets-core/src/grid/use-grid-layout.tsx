@@ -360,7 +360,13 @@ export function useGridLayoutPart5(
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
     let anchors = "";
     for (const m of merges)
-      if (r >= m.r1 && r <= m.r2 && m.r1 < frozen && m.r2 >= frozen && r !== m.r1)
+      if (
+        r >= m.r1 &&
+        r <= m.r2 &&
+        m.r2 > m.r1 &&
+        (m.r1 < frozen || m.c1 < frozenCols) &&
+        r !== m.r1
+      )
         anchors += `${m.r1}:${rows[m.r1]?.rowId ?? ""};`;
     return (
       <GridRow

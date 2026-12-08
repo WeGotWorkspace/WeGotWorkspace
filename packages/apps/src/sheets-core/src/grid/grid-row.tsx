@@ -151,15 +151,15 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
   }
   const cell = (c: number, left: number) => {
     const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
-    // A merge across the freeze line is drawn as one row-tall cell on every row of each pane, so
-    // the sticky and scrolling panes each show the value; otherwise one cell as tall as the merge.
-    const rowCross = !!merge && merge.r1 < frozen && merge.r2 >= frozen;
+    // A multi-row merge that touches a frozen row or column is drawn as one row-tall cell on every
+    // row of each pane (opaque sticky rows would cover a tall cell); otherwise one cell as tall as the merge.
+    const rowCross = !!merge && merge.r2 > merge.r1 && (merge.r1 < frozen || merge.c1 < frozenCols);
     const pr1 = merge && !rowCross ? merge.r1 : r;
     const pr2 = merge && !rowCross ? merge.r2 : r;
     const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
     const pc2 = merge ? (c < frozenCols ? Math.min(merge.c2, frozenCols - 1) : merge.c2) : c;
     if (merge && (r !== pr1 || c !== pc1)) return null;
-    // Only the merge's top-left cell is the gridcell; the other pieces repeat what it shows.
+    // Only the merge's top-left cell is the editor host; the other pieces repeat what it shows.
     const anchor = !merge || (r === merge.r1 && c === merge.c1);
     const src = columns[merge ? merge.c1 : c]!;
     const srcId = !merge || r === merge.r1 ? row.rowId : anchorIds.get(merge.r1);
@@ -190,26 +190,13 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
       ...(look?.color ? { "--sx-cell-color": look.color } : null),
     } as CSSProperties;
-    if (!anchor)
-      return (
-        <div
-          key={col.colId}
-          role="presentation"
-          aria-hidden="true"
-          aria-selected={selected}
-          className={`${cls} is-merged-cont`}
-          style={style}
-        >
-          {text}
-        </div>
-      );
     // aria-colspan / rowspan describe this piece, not the whole merge.
     const colspan = pc2 - pc1 + 1;
     const rowspan = pr2 - pr1 + 1;
     return (
       <div
         key={col.colId}
-        id={`${gridId}-cell-${r}-${c}`}
+        id={anchor ? `${gridId}-cell-${r}-${c}` : undefined}
         role="gridcell"
         aria-colindex={c + 2}
         aria-colspan={colspan > 1 ? colspan : undefined}
@@ -219,7 +206,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={cls}
+        className={anchor ? cls : `${cls} is-merged-cont`}
         style={style}
         {...(h
           ? {
