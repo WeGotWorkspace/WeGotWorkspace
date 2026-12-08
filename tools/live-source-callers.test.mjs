@@ -58,3 +58,82 @@ test("no file outside lib/live calls useJmapStateChange", () => {
     "Declare the source in src/lib/live/sources.ts and use useLiveSource or useLivePull.",
   );
 });
+
+/**
+ * Registry parity (#2587): every push type a client source declares exists in the
+ * server registry, and every server type has a client source or is named below as
+ * one the apps ring on through another path. Text scan, so it lives here and not
+ * in the app's vitest suite.
+ */
+const SERVER_SOURCES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "packages",
+  "api",
+  "app",
+  "Services",
+  "Jmap",
+  "Push",
+  "Sources",
+);
+
+/** Server types without a `LIVE_SOURCES` entry, and where the wake goes instead. */
+const SERVER_ONLY_TYPES = {
+  DocThread:
+    "docs threads source (use-docs-threads-source, backup poll via use-push-pulled-list)",
+  TeamAvailability:
+    "use-team-availability-refresh (its own coalesced bell and backup poll, built before the declaration; migrate in a follow-up)",
+  RtcRoom: "the room doorbell of lib/rtc (heartbeat wake, not a pull)",
+};
+
+function serverTypes() {
+  return readdirSync(SERVER_SOURCES)
+    .filter(
+      (name) =>
+        name.endsWith("PushSource.php") && name !== "AbstractPushSource.php",
+    )
+    .flatMap((name) => {
+      const text = readFileSync(join(SERVER_SOURCES, name), "utf8");
+      const body =
+        /function types\(\): array\s*\{\s*return \[([^\]]*)\]/.exec(
+          text,
+        )?.[1] ?? "";
+      return [...body.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]);
+    });
+}
+
+function clientTypes() {
+  const text = readFileSync(join(SRC, "lib", "live", "sources.ts"), "utf8");
+  return [...text.matchAll(/pushTypes:\s*\[([^\]]*)\]/g)].flatMap((m) =>
+    [...m[1].matchAll(/"([A-Za-z]+)"/g)].map((t) => t[1]),
+  );
+}
+
+test("every client push type exists in the server registry", () => {
+  const server = new Set(serverTypes());
+  assert.ok(
+    server.size > 10,
+    "the scan of the server sources found too few types",
+  );
+  assert.deepEqual(
+    clientTypes().filter((type) => !server.has(type)),
+    [],
+    "Add the type to a server source (packages/api/app/Services/Jmap/Push/Sources) first.",
+  );
+});
+
+test("every server push type has a client source or a named other path", () => {
+  const client = new Set(clientTypes());
+  assert.deepEqual(
+    serverTypes().filter(
+      (type) => !client.has(type) && !(type in SERVER_ONLY_TYPES),
+    ),
+    [],
+    "Declare the type in src/lib/live/sources.ts, or name where its wake goes in SERVER_ONLY_TYPES.",
+  );
+  for (const type of Object.keys(SERVER_ONLY_TYPES))
+    assert.ok(
+      !client.has(type),
+      `${type} is declared now: remove it from SERVER_ONLY_TYPES`,
+    );
+});

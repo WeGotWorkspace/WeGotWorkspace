@@ -38,6 +38,13 @@ final class SafeFetchException extends RuntimeException
 
     public const TOO_LARGE = 'too_large';
 
+    /** The answer was not 200. */
+    public const STATUS = 'status';
+
+    public const CONTENT_TYPE = 'content_type';
+
+    public const INVALID_JSON = 'invalid_json';
+
     /** Timeout or connection error: worth trying again later. */
     public const TRANSPORT = 'transport';
 

@@ -12,12 +12,18 @@ import {
   type FramesRenderer,
   type FramesRenderPath,
 } from "@/lib/rtc/frames/frames-render";
+import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 
 /**
  * One incoming video stream from reassembled frame to `MediaStreamTrack`
  * (#2633): receiver → codec worker → renderer. The relay carrier (#2634)
  * creates one per announced stream, feeds it, and swaps `track` into the
  * sender's tile with `swapInFramesTrack` once frames decode.
+ *
+ * Lip sync (#2636): the owner keeps a `FramesClock` per sender and a
+ * `FramesAudioSync` per sender's audio receiver, and passes both results in
+ * with `setSync`. The codec worker holds each decoded frame until its time;
+ * `syncReport` is its latest state, for the call's debug stats.
  */
 
 export type FramesVideoInOptions = {
@@ -53,6 +59,7 @@ export class FramesVideoIn {
   private readonly slot: number;
   private workerTrack: MediaStreamTrack | null = null;
   private closed = false;
+  private lastSync: FramesSyncReport | null = null;
 
   constructor(options: FramesVideoInOptions) {
     this.options = options;
@@ -77,6 +84,9 @@ export class FramesVideoIn {
             resolveTrack(track);
           },
       onError: (why) => this.failed(why),
+      onSyncReport: (report) => {
+        this.lastSync = report;
+      },
     });
     this.receiver = new FramesReceiver({
       idx: options.idx,
@@ -92,6 +102,30 @@ export class FramesVideoIn {
 
   push(frame: FramesReceivedFrame): void {
     this.receiver.push(frame, this.options.now());
+  }
+
+  /**
+   * Frames shown so far: written to the page renderer, or handed to the
+   * worker's generator on Safari's path. The relay child's stall check
+   * watches it.
+   */
+  get progress(): number {
+    return this.renderer ? this.renderer.stats.written : this.receiver.stats.decoded;
+  }
+
+  /**
+   * Lip sync inputs: the sender's clock minus this page's (`FramesClock.offset`)
+   * and the delay of the sender's audio (`FramesAudioSync.delay`), ms. Null
+   * while unknown; without an offset frames show as soon as they decode.
+   */
+  setSync(offset: number | null, audio: number | null): void {
+    if (this.closed) return;
+    this.options.client.sync(this.slot, offset, audio);
+  }
+
+  /** The codec worker's latest lip sync state for this stream; null before the first frame. */
+  get syncReport(): FramesSyncReport | null {
+    return this.lastSync;
   }
 
   tick(): void {

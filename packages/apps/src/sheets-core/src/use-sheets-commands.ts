@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
+import { markIsOn, styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
 import {
+  addConditionalRule,
   deleteColumns,
   deleteRows,
   insertColumns,
@@ -12,6 +14,7 @@ import {
   setFreeze,
   updateColumns,
   type ColumnPatch,
+  type ConditionalRule,
   type SheetRef,
 } from "@/sheets-core/src/model/ops";
 import type { CellStyle, SheetColumn, SheetView } from "@/sheets-core/src/model/view";
@@ -45,12 +48,14 @@ export type SheetsCommands = {
   setDecimals: (digits: number | undefined) => void;
   /** Type-specific format of the selected columns: currency, date and time style. */
   setFormat: (patch: { currency?: string; dateStyle?: string; timeStyle?: string }) => void;
-  toggleStyle: (mark: "bold" | "italic" | "underline" | "border") => void;
+  toggleStyle: (mark: "bold" | "italic" | "underline" | "strikethrough" | "border") => void;
   /** Background (`fill`) or text colour as hex; undefined removes it. */
   setColor: (field: "fill" | "color", hex: string | undefined) => void;
   align: (align: CellAlign) => void;
   /** Set the alignment; undefined goes back to the type default (numbers right). */
   setAlign: (align: CellAlign | undefined) => void;
+  /** Conditional formatting: add a rule to the selected columns. */
+  addRule: (rule: ConditionalRule) => void;
   freezeRows: (rows: number) => void;
   freezeColumns: (columns: number) => void;
   insertRows: (where: "above" | "below") => void;
@@ -138,12 +143,13 @@ export function useSheetsCommands(
     const applyStyle = (patch: Record<string, unknown>) => {
       if (isWholeCols(range, bounds)) {
         eachColumn((column) => {
-          const style: Record<string, unknown> = { ...column.style };
-          for (const [key, value] of Object.entries(patch)) {
-            if (value === undefined) delete style[key];
-            else style[key] = value;
-          }
-          return { rest: { style: Object.keys(style).length ? style : undefined } };
+          // Start from the style as written: a conditional formula is not in `column.style`.
+          const style = styleWithFormatBarPatch(
+            { ...column.style, ...column.rawStyle },
+            column.ref,
+            patch,
+          );
+          return { rest: { style } };
         });
       } else setCellStyles(sheet, selectedCells(), patch);
     };
@@ -167,10 +173,21 @@ export function useSheetsCommands(
           },
         })),
       setFormat: (patch) => eachColumn(() => ({ rest: patch })),
-      toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
+      toggleStyle: (mark) => {
+        const formulas = state.column?.styleFormulas as Record<string, unknown> | undefined;
+        const on =
+          Boolean(state.style[mark]) || markIsOn(formulas?.[mark], state.column?.ref ?? "");
+        applyStyle({ [mark]: on ? undefined : true });
+      },
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),
       setColor: (field, hex) => applyStyle({ [field]: hex }),
+      addRule: (rule) =>
+        addConditionalRule(
+          sheet,
+          selectedColumns().map((column) => column.colId),
+          rule,
+        ),
       freezeRows: (rows) => setFreeze(sheet, { rows }),
       freezeColumns: (columns) => setFreeze(sheet, { columns }),
       insertRows: (where) => void insertRows(sheet, where === "above" ? range.r1 : range.r2 + 1, 1),
@@ -191,7 +208,16 @@ export function useSheetsCommands(
         );
       },
     };
-  }, [range, selection.ranges, sheet, state.colSpan, state.rowSpan, state.style, view]);
+  }, [
+    range,
+    selection.ranges,
+    sheet,
+    state.colSpan,
+    state.column,
+    state.rowSpan,
+    state.style,
+    view,
+  ]);
 
   return { state, commands };
 }

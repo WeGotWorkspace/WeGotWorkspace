@@ -76,12 +76,41 @@ final class TaskConversionSupport
         'icsProps',
     ];
 
+    /**
+     * Where a task's place among its siblings lives: the property Apple Reminders
+     * writes, so a drag on the board and a drag in Reminders order the same list.
+     * A whole number; a task without it (or with 0) has no stored place.
+     */
+    public const SORT_ORDER_PROPERTY = 'X-APPLE-SORT-ORDER';
+
     /** @var list<string> */
     private const KNOWN_VTODO_PROPERTIES = [
         'UID', 'SUMMARY', 'DESCRIPTION', 'DTSTART', 'DUE', 'COMPLETED', 'STATUS',
         'PERCENT-COMPLETE', 'PRIORITY', 'CATEGORIES', 'CLASS', 'CREATED', 'LAST-MODIFIED',
         'RRULE', 'EXDATE', 'RECURRENCE-ID', 'ORGANIZER', 'ATTENDEE', 'DTSTAMP', 'SEQUENCE',
+        self::SORT_ORDER_PROPERTY,
     ];
+
+    /** The stored place of a VTODO: a non-negative whole number, else 0 (none). */
+    public static function sortOrderFromVtodo(VTodo $todo): int
+    {
+        $property = $todo->select(self::SORT_ORDER_PROPERTY)[0] ?? null;
+        if ($property === null) {
+            return 0;
+        }
+        $value = trim((string) $property->getValue());
+
+        return preg_match('/^\d{1,15}$/', $value) === 1 ? (int) $value : 0;
+    }
+
+    /** @param array<string, mixed> $task */
+    public static function writeSortOrderToVtodo(VTodo $todo, array $task): void
+    {
+        $order = $task['sortOrder'] ?? null;
+        if (is_int($order) && $order > 0) {
+            $todo->add(self::SORT_ORDER_PROPERTY, (string) $order);
+        }
+    }
 
     public static function workflowFromStatus(?string $status): ?string
     {
@@ -418,7 +447,10 @@ final class TaskConversionSupport
             }
             $name = strtoupper($child->name);
             if (in_array($name, self::KNOWN_VTODO_PROPERTIES, true)) {
-                continue;
+                // A place that does not parse has no field to live in: keep the client's line.
+                if ($name !== self::SORT_ORDER_PROPERTY || self::sortOrderFromVtodo($todo) > 0) {
+                    continue;
+                }
             }
             $props[$name] = trim((string) $child->getValue());
         }
@@ -447,7 +479,10 @@ final class TaskConversionSupport
             }
             // Mapped properties have their own fields (and guards); icsProps only carries the rest.
             if (in_array($name, self::KNOWN_VTODO_PROPERTIES, true)) {
-                continue;
+                // Only an unparsed sort order rides in icsProps, and only when none was written.
+                if ($name !== self::SORT_ORDER_PROPERTY || $todo->select(self::SORT_ORDER_PROPERTY) !== []) {
+                    continue;
+                }
             }
             // Non-text value types write a raw line break, which the parser reads as its own property.
             if (strpbrk($value, "\r\n") !== false) {

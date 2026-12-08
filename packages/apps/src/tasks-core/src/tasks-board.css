@@ -1,0 +1,255 @@
+@import "../../styles.css" reference;
+
+/* The tasks board: status columns of cards, the quick view and the side panel. */
+
+.tasks-board {
+  @apply flex min-h-0 flex-1 items-stretch gap-6 overflow-x-auto overflow-y-hidden px-4 md:px-6;
+  /* Same side inset as the pane header, so the first column lines up with its title. */
+  padding-block: 1rem;
+  /* A column never shrinks below a readable card; the board scrolls instead. */
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 1rem;
+}
+
+@media (min-width: 768px) {
+  .tasks-board {
+    scroll-padding-inline: 1.5rem;
+  }
+}
+
+/* A phone shows one column at a time, a sliver of the next as the cue to swipe. */
+@media (max-width: 767px) {
+  .tasks-board {
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+}
+
+.tasks-board-column {
+  @apply flex max-h-full min-h-24 min-w-64 flex-1 basis-0 flex-col rounded-lg;
+  scroll-snap-align: start;
+}
+
+/* After the base rule, so the phone width wins over the 16rem floor. */
+@media (max-width: 767px) {
+  .tasks-board-column {
+    @apply min-w-[85%];
+    scroll-snap-stop: always;
+  }
+}
+
+.tasks-board-column__header {
+  @apply m-0 flex shrink-0 items-center gap-2 px-3 pt-1 pb-3 text-[0.8125rem] font-medium;
+  color: var(--workspace-foreground);
+}
+
+.tasks-board-column__count {
+  @apply font-normal;
+  color: color-mix(in oklab, var(--workspace-foreground) 45%, transparent);
+}
+
+.tasks-board-column__cards {
+  @apply relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2;
+}
+
+/* A card: a soft fill, no outline (linear style). */
+.tasks-board-card {
+  @apply relative flex cursor-pointer flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left outline-none;
+  /* The wash sits on the pane's own surface colour, so the card is opaque: a dragged copy
+     does not show the cards or columns behind it. */
+  --tasks-board-card-wash: color-mix(in oklab, var(--workspace-foreground) 4%, transparent);
+  background-color: var(--workspace-main-bg, var(--workspace-surface));
+  background-image: linear-gradient(var(--tasks-board-card-wash), var(--tasks-board-card-wash));
+  color: var(--workspace-foreground);
+  transition: background-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .tasks-board-card:not([data-selected="true"]):hover {
+    --tasks-board-card-wash: color-mix(in oklab, var(--workspace-foreground) 8%, transparent);
+  }
+}
+
+.tasks-board-card:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 1px;
+}
+
+/* The open card: the suite selection wash, as an open list row. */
+.tasks-board-card[data-selected="true"] {
+  --tasks-board-card-wash: var(--workspace-selected-background);
+}
+
+.tasks-board-card[data-dragging="true"] {
+  opacity: 0.4;
+}
+
+/* A done task reads as in the list: struck through. */
+.tasks-board-card--done .tasks-board-card__title {
+  @apply line-through;
+}
+
+.tasks-board-card__foot {
+  @apply flex min-w-0 items-center justify-between gap-2;
+}
+
+.tasks-board-card__done-mark {
+  @apply me-1.5 inline size-3.5 align-[-0.15em];
+  color: var(--color-success);
+}
+
+/* The list view's quick add, inset to the card text instead of the row inset. */
+.tasks-board-column__cards .tasks-list-panel__quick-add {
+  --list-item-padding-x: 0.75rem;
+  --list-item-inset: 0;
+  margin-inline: 0;
+  margin-block: 0;
+}
+
+/* No dashed checkbox on the board: the text starts on the card text line. */
+.tasks-board-column__cards .tasks-list-panel__quick-add-icon {
+  @apply hidden;
+}
+
+.tasks-board-column__cards .tasks-list-panel__quick-add .tasks-list-panel__quick-add-input {
+  /* The input has a 1px (transparent) border: take it off so the text sits on the card line. */
+  padding-inline-start: calc(var(--list-item-padding-x) - 1px);
+}
+
+/* Sorting: a line where the dragged card lands (placed by the column). */
+.tasks-board-column__drop-line {
+  @apply pointer-events-none absolute inset-x-0 z-[1] h-[3px] -translate-y-1/2 rounded-full;
+  background-color: var(--scheme-selection);
+  box-shadow: 0 0 0 1px var(--workspace-surface);
+}
+
+/* The list row's title (`.list-item__title`): same size, weight and colour; it wraps
+   instead of truncating, as a card is narrower than a row. */
+.tasks-board-card__title {
+  @apply min-w-0 text-[0.9375rem] font-medium leading-snug;
+  font-family: var(--font-sans);
+  color: var(--list-item-title-color, var(--workspace-item-color, var(--workspace-foreground)));
+  overflow-wrap: anywhere;
+}
+
+/* The foot is the list row's meta line (`.list-item__meta`): same size and muted colour. */
+.tasks-board-card__foot {
+  @apply text-[0.8125rem] leading-tight;
+  color: var(
+    --list-item-muted-color,
+    color-mix(in oklab, var(--workspace-foreground) 62%, transparent)
+  );
+}
+
+/* The quick view: the size and padding of Calendar's editable event popover
+   (`calendar-event-details-popover--editable`), 1.5rem all round, 24rem wide. Core
+   apps cannot import each other, so the numbers are repeated here. */
+.tasks-board-quick-view {
+  @apply relative box-border flex flex-col gap-0 overflow-y-auto;
+  padding: 1.5rem;
+  width: min(24rem, calc(100vw - 1.5rem));
+  max-width: min(24rem, calc(100vw - 1.5rem));
+  min-width: min(18rem, calc(100vw - 1.5rem));
+  /* Floats over the board and takes the height its content needs while the viewport has
+     room; scrolls only when it would run out of it. */
+  max-height: min(40rem, var(--radix-popover-content-available-height, 50vh));
+  /* The compact skin of the detail view inside: the same view, smaller type. */
+  --workspace-detail-title-size: 1.25rem;
+  --text-editor-prose-font-size: 0.8125rem;
+}
+
+/* No sheet padding or paper: the popover has its own. */
+.tasks-board-quick-view .note-detail-view.paper-sheet {
+  @apply max-w-none p-0;
+  padding-inline: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.tasks-board-quick-view .note-detail-view__title {
+  @apply mb-2;
+}
+
+.tasks-board-quick-view .note-detail-view__notes {
+  @apply mb-4;
+}
+
+/* Expand and More sit on the list switcher's line, at the popover's end. */
+.tasks-board-quick-view__actions {
+  @apply absolute flex items-center gap-1;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 1;
+}
+
+.tasks-board-quick-view__footer {
+  @apply flex items-center justify-between gap-2 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+/* The full task: the shared right-hand workspace panel (as Meet's rail and Sheets
+   settings). Docked beside the board from 72.5rem, over it with the scrim below. */
+.tasks-board__panel.workspace-app-layout__panel {
+  --workspace-panel-width: 28rem;
+  @apply absolute inset-y-0 end-0 z-20;
+  height: 100%;
+}
+
+.tasks-board__panel.workspace-app-layout__panel[data-open="true"] {
+  box-shadow: var(--sidebar-panel-overlay-shadow-end);
+}
+
+@media (min-width: 72.5rem) {
+  .tasks-board__panel.workspace-app-layout__panel {
+    position: relative;
+    inset: auto;
+    box-shadow: var(--sidebar-panel-shadow-end);
+  }
+
+  .tasks-board__panel.workspace-app-layout__panel[data-open="true"] {
+    box-shadow: var(--sidebar-panel-shadow-end);
+  }
+
+  .tasks-board-pane .workspace-app-layout__panel-scrim {
+    @apply hidden;
+  }
+}
+
+/* The detail view sits straight on the panel: no paper sheet inside it (that would be a
+   background within the panel's background), and its inset is the panel header's. */
+.tasks-board__panel-list {
+  @apply min-h-0;
+}
+
+.tasks-board__panel .note-detail-view.paper-sheet {
+  @apply max-w-none py-4;
+  padding-inline: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.tasks-board-drawer__scroll {
+  @apply min-h-0 flex-1 overflow-y-auto;
+}
+
+/* The List / Board switch beside the pane title. */
+.tasks-view-toggle {
+  @apply shrink-0;
+}
+
+/* Touch drag: the card copy that follows the finger, and the card it was lifted from. */
+.tasks-board-card {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.tasks-board-card--ghost {
+  @apply pointer-events-none fixed z-[60] m-0;
+  box-shadow: 0 0.75rem 2rem color-mix(in oklch, var(--workspace-foreground) 22%, transparent);
+  transform: scale(1.02);
+  transition: none;
+}
+
+.tasks-board-card[data-touch-dragging="true"] {
+  opacity: 0.4;
+}
