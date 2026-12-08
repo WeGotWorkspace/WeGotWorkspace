@@ -230,7 +230,7 @@ describe("the import report", () => {
     expect(sizes).toEqual([1, 1, 1]);
   });
 
-  it("a request the server refuses for good ends the import as incomplete and drops the row", async () => {
+  it("a request the server refuses for good settles the cards as refused and drops the row", async () => {
     const db = dbFor(username);
     await startLocalImport({
       username,

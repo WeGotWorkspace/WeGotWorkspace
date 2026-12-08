@@ -108,10 +108,11 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
   if (failure !== undefined) setImportSending(false);
 
   const refused = failure !== undefined && isRefusedRequest(failure);
+  const transient = failure !== undefined && !refused;
   const reason = refused ? refusalReason(failure) : "";
   const settleRows =
     failure === undefined ? localRows : localRows.filter((r) => answered.has(r.id));
-  if (failure !== undefined && !refused && settleRows.length === 0) {
+  if (transient && settleRows.length === 0) {
     // Transient (offline, 429, 5xx): the row stays queued and the runner retries with back-off.
     throw failure;
   }
@@ -146,14 +147,11 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
       fromImport: true,
     }),
     onRefused: (r, why) => ({ ...r, syncError: why }),
-    remainingPayload:
-      failure !== undefined && !refused
-        ? JSON.stringify({ ...payload, ids: remainingIds })
-        : undefined,
+    remainingPayload: transient ? JSON.stringify({ ...payload, ids: remainingIds }) : undefined,
   });
   notifyImportProgress(username);
   // Transient failure after a partial answer: the answered cards are settled, the rest retries.
-  if (failure !== undefined && !refused) throw failure;
+  if (transient) throw failure;
 }
 
 /** True when no `createBatch` row is left in the outbox. */
