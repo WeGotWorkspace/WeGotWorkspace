@@ -199,6 +199,37 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertParseStaysBounded($this->ordinaryCardWith('X;A=a'.str_repeat(',a', 1_000_000)."\r\n"));
     }
 
+    public function test_a_text_value_of_a_million_commas_is_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X:'.str_repeat('a,', 1_000_000)."\r\n"));
+    }
+
+    public function test_a_structured_value_of_a_million_semicolons_is_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('N:'.str_repeat('a;', 1_000_000)."\r\n"));
+    }
+
+    public function test_a_quoted_colon_does_not_hide_the_value_delimiters(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;Q="a:b":'.str_repeat('a,', 1_000_000)."\r\n"));
+    }
+
+    public function test_a_group_url_of_two_million_escaped_colons_is_rejected_before_the_parse(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\nURL:"
+            .str_repeat('\\:', 2_000_000)."\r\nEND:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        $this->assertParseStaysBounded($vcard);
+    }
+
+    public function test_a_note_with_20k_commas_still_parses(): void
+    {
+        $vcard = $this->ordinaryCardWith('NOTE:'.str_repeat('a, ', 20_000)."\r\n");
+
+        $this->assertSame(20_000, substr_count((string) (new VObjectPayloadGuard)->readVCard($vcard)->NOTE, ','));
+    }
+
     public function test_a_line_of_500k_parameters_is_rejected_before_the_parse(): void
     {
         $this->assertParseStaysBounded($this->ordinaryCardWith('X'.str_repeat(';a=b', 500_000)."\r\n"));

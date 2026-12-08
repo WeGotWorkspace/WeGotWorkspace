@@ -60,6 +60,14 @@ final class VObjectPayloadGuard
      */
     public const MAX_VCARD_PARAMETER_TOKENS = 8_192;
 
+    /**
+     * Ceiling on `,`, `;` and `\` in property values, summed over a whole card.
+     * Sabre's MimeDir::unescapeValue preg_splits a text or URI value into one array
+     * element per segment, so a 2 MiB value of `a,` would hold millions of elements.
+     * Parameters are bounded by {@see MAX_VCARD_PARAMETER_TOKENS}; this bounds values.
+     */
+    public const MAX_VCARD_VALUE_DELIMITERS = 100_000;
+
     /** Member lines of a group card, left out of the property count. */
     private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
 
@@ -275,7 +283,7 @@ final class VObjectPayloadGuard
      */
     private function assertVCardParameterTokens(string $vcard, string $domain, string $logLevel): void
     {
-        // Same regex as MimeDir::readProperty (non-forgiving mode).
+        // Same regex as MimeDir::readProperty (forgiving mode only widens the skipped name token, so the count is the same).
         $regex = '/
             ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:]) (*SKIP)(*FAIL)
             |
@@ -289,9 +297,24 @@ final class VObjectPayloadGuard
             ) (?=[;:,])
             /xi';
 
+        // Same alternatives, but only the value span (after the colon ending the head) succeeds.
+        $valueRegex = '/
+            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:]) (*SKIP)(*FAIL)
+            |
+            (?<=:)(?P<propValue> .+)$
+            |
+            ;(?P<paramName> [A-Z0-9\-]+) (?=[=;:]) (*SKIP)(*FAIL)
+            |
+            (=|,)(?P<paramValue>
+                (?: [^";:,]*) |
+                \"(?: [^"]+)\"
+            ) (?=[;:,]) (*SKIP)(*FAIL)
+            /xi';
+
         $tokens = 0;
+        $delimiters = 0;
         $failed = false;
-        $countLine = function (string $line) use ($regex, &$tokens, &$failed): void {
+        $countLine = function (string $line) use ($regex, $valueRegex, &$tokens, &$delimiters, &$failed): void {
             $n = preg_match_all($regex, $line);
             if ($n === false) {
                 $failed = true;
@@ -300,6 +323,17 @@ final class VObjectPayloadGuard
             }
             // The name and value alternatives consume text but fail, so only parameter tokens count.
             $tokens += $n;
+
+            $found = preg_match($valueRegex, $line, $m);
+            if ($found === false) {
+                $failed = true;
+
+                return;
+            }
+            if ($found === 1) {
+                $value = $m['propValue'];
+                $delimiters += substr_count($value, ',') + substr_count($value, ';') + substr_count($value, '\\');
+            }
         };
 
         $current = null;
@@ -314,16 +348,26 @@ final class VObjectPayloadGuard
                 $countLine($current);
             }
             $current = $line === '' ? null : $line;
-            if ($failed || $tokens > self::MAX_VCARD_PARAMETER_TOKENS) {
+            if ($failed || $tokens > self::MAX_VCARD_PARAMETER_TOKENS || $delimiters > self::MAX_VCARD_VALUE_DELIMITERS) {
                 break;
             }
         }
-        if ($current !== null && ! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
+        if ($current !== null && ! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS && $delimiters <= self::MAX_VCARD_VALUE_DELIMITERS) {
             $countLine($current);
         }
 
-        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
+        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS && $delimiters <= self::MAX_VCARD_VALUE_DELIMITERS) {
             return;
+        }
+
+        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
+            $this->logRejectedPayload($domain, 'vcard_value_delimiters', $delimiters, self::MAX_VCARD_VALUE_DELIMITERS, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed value delimiter count of '.self::MAX_VCARD_VALUE_DELIMITERS.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
         }
 
         $this->logRejectedPayload($domain, 'vcard_parameter_tokens', $tokens, self::MAX_VCARD_PARAMETER_TOKENS, $logLevel);
