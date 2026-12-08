@@ -16,9 +16,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+/** `$` markers are ignored (§3.6) except inside a quoted ref, where `$` is part of the name. */
+const UNQUOTED_DOLLAR = /\$(?=(?:[^']|'[^']*')*$)/g;
+
 /** The column index for an address ref: a column ref (any case, §4.4 H3), or letters when it has none. */
 function columnOf(ref: RefSheet, text: string): number {
-  const plain = text.replaceAll("$", "");
+  const plain = text.replace(UNQUOTED_DOLLAR, "");
   const bare =
     plain.length > 1 && plain.startsWith("'") && plain.endsWith("'")
       ? plain.slice(1, -1).replaceAll("''", "'")
@@ -37,7 +40,7 @@ type Cell = { col: number; row: number | null };
 function cellOf(ref: RefSheet, address: string): Cell | null {
   const whole = columnOf(ref, address);
   if (whole >= 0) return { col: whole, row: null };
-  const text = address.replaceAll("$", "");
+  const text = address.replace(UNQUOTED_DOLLAR, "");
   const digits = /\d+$/.exec(text)?.[0] ?? "";
   // The longest column ref wins, so `q12` is column `q1` row 2 when `q1` exists.
   for (let n = 1; n <= digits.length; n += 1) {

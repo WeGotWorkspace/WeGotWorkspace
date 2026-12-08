@@ -143,3 +143,34 @@ describe("address edge cases", () => {
     expect(docToText(s.doc)).toContain("q:q12");
   });
 });
+
+describe("$ in addresses", () => {
+  it("keeps a $ inside a quoted ref and ignores absolute markers outside quotes", () => {
+    const text = `---
+header: true
+columns:
+  - ref: "Amount ($)"
+  - ref: prijs
+cells:
+  "'Amount ($)'1":
+    style:
+      wrap: true
+  prijs$2:
+    style:
+      wrap: true
+  $prijs$1:
+    style:
+      wrap: true
+---
+"Amount ($)",prijs
+1,2
+3,4
+`;
+    const s = open(text);
+    const styles = s.p.meta.get("_cellStyles") as Record<string, { wrap?: boolean }>;
+    expect(styles[`${s.rows[0]}:${s.cols[0]}`]?.wrap).toBe(true);
+    expect(styles[`${s.rows[1]}:${s.cols[1]}`]?.wrap).toBe(true);
+    expect(styles[`${s.rows[0]}:${s.cols[1]}`]?.wrap).toBe(true);
+    expect(docToText(s.doc)).toMatch(/'Amount \(\$\)'1/);
+  });
+});
