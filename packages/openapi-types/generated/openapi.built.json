@@ -28663,6 +28663,87 @@
                 "x-wgw-access": "admin"
             }
         },
+        "/oidc/callback": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Redirect URI of the OIDC relying-party layer",
+                "description": "Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.",
+                "parameters": [
+                    {
+                        "name": "code",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 4096
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 128
+                        }
+                    },
+                    {
+                        "name": "iss",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        }
+                    },
+                    {
+                        "name": "error",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 128
+                        }
+                    }
+                ],
+                "responses": {
+                    "302": {
+                        "description": "The purpose handler's answer (success or its own failure page)",
+                        "headers": {
+                            "Set-Cookie": {
+                                "description": "Clears the `wgw_oidc_flow` cookie.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No usable flow, or no purpose handler (`oidc_failed`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many callbacks from this address (`rate_limited`). Carries `Retry-After`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-wgw-access": "guest"
+            }
+        },
         "/admin/federation/partners": {
             "get": {
                 "tags": [
