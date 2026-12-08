@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { WorkspaceAppIcon } from "@/lib/workspace-app-icon";
+import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
 import {
   APP_SWITCH_PRODUCT_APPS,
   appSwitchAppAtPath,
@@ -68,9 +68,43 @@ function AppRailItem({ app, current, unread }: AppRailItemProps) {
 }
 
 /**
+ * The dashboard, first in the rail: the suite's own tile, same look as an app's.
+ * Its tile goes to the dashboard from anywhere and marks it as the current page there.
+ */
+function AppRailHomeItem({ current }: { current: boolean }) {
+  const navigate = useNavigate();
+  const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    const plainClick =
+      event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+    if (!plainClick) return;
+    event.preventDefault();
+    releaseAppFadeHold();
+    void navigate({ to: "/" });
+  };
+  return (
+    <li className="app-rail__item">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <a
+            href="/"
+            onClick={goHome}
+            className="app-rail__link"
+            aria-label="Open Dashboard"
+            aria-current={current ? "page" : undefined}
+          >
+            <WorkspaceHomeIcon className="app-rail__icon" variant="switch-trigger" />
+          </a>
+        </TooltipTrigger>
+        <TooltipContent side="right">Dashboard</TooltipContent>
+      </Tooltip>
+    </li>
+  );
+}
+
+/**
  * Suite app rail: one tile per app, the app switcher at every width. Docked left
  * of the AppSidebar from the sidebar's dock width; below it, the leading strip of
- * the sidebar drawer (see `app-rail.css`). Home and install do not mount it.
+ * the sidebar drawer (see `app-rail.css`). The dashboard mounts it too; install does not.
  */
 type AppRailProps = {
   /** Receives the bottom slot element that the sidebar's account footer fills. */
@@ -119,6 +153,7 @@ export const AppRail = memo(function AppRail({
         {/* Tiles scroll when the screen is short; the bell above and the account below stay put. */}
         <div className="app-rail__scroll">
           <ul className="app-rail__list">
+            <AppRailHomeItem current={path === "/"} />
             {APP_SWITCH_PRODUCT_APPS.map((app) => (
               <AppRailItem
                 key={app.id}

@@ -296,7 +296,7 @@ export function NotificationInboxTray({
   );
 }
 
-function NotificationInboxRow({
+export function NotificationInboxRow({
   item,
   onOpenItem,
   onMarkRead,
