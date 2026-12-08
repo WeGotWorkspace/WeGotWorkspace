@@ -10,28 +10,31 @@ import type { FramesSendChannel } from "@/lib/rtc/frames/frames-link-out";
  *   channels (`vdelta`); reliable channels never lose, they only wait.
  * - `setRate(kbps, peer?)` sends through a token bucket at that rate; what
  *   waits counts in `bufferedAmount`, so pacing sees a slow link. 0 or null
- *   turns it off and sends what waited.
- * - `cut(ms)` makes every outgoing link drop everything for `ms`, like a
- *   relay that stops passing frames on; the links do not notice, so the
- *   receivers' own recovery has to bring the picture back.
+ *   turns it off and sends what waited. No timer runs while nothing waits:
+ *   one timeout is armed for the moment the next message fits.
+ * - `cut(ms)` makes every outgoing link drop every message for `ms`, new ones
+ *   and ones still waiting in a rate limit, like a relay that stops passing
+ *   frames on; the links do not notice, so the receivers' own recovery has
+ *   to bring the picture back.
  *
  * With no `peer`, a setting applies to every link, and to links made later.
  */
 
-const TICK_MS = 10;
-/** A shaped link never bursts more than this. */
+/** A shaped link waits at least this long between two sends of what waited. */
+const MIN_WAIT_MS = 10;
+/** A shaped link never bursts more than this; an idle one starts with it. */
 const MAX_CREDIT_BYTES = 32 * 1024;
 
 export type FramesFaultTimers = {
-  setInterval: (run: () => void, ms: number) => unknown;
-  clearInterval: (id: unknown) => void;
   setTimeout: (run: () => void, ms: number) => unknown;
+  clearTimeout: (id: unknown) => void;
+  now: () => number;
 };
 
 const GLOBAL_TIMERS: FramesFaultTimers = {
-  setInterval: (run, ms) => globalThis.setInterval(run, ms),
-  clearInterval: (id) => globalThis.clearInterval(id as ReturnType<typeof setInterval>),
   setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
+  now: () => performance.now(),
 };
 
 type Queued = { channel: FramesSendChannel; data: ArrayBuffer };
@@ -43,6 +46,7 @@ export class FramesLinkFaults {
   private readonly queue: Queued[] = [];
   private readonly queuedBytes = new Map<FramesSendChannel, number>();
   private credit = 0;
+  private creditAt = 0;
   private timer: unknown = null;
   /** Messages dropped by loss or cut. */
   dropped = 0;
@@ -69,13 +73,17 @@ export class FramesLinkFaults {
   }
 
   setRate(kbps: number | null): void {
+    const was = this.kbps;
     this.kbps = kbps && kbps > 0 ? kbps : 0;
     if (this.kbps > 0) {
-      this.timer ??= this.timers.setInterval(() => this.drain(), TICK_MS);
+      if (was === 0) {
+        this.credit = MAX_CREDIT_BYTES;
+        this.creditAt = this.timers.now();
+      }
+      this.drain();
       return;
     }
     this.stopTimer();
-    this.credit = 0;
     while (this.queue.length > 0) this.flushOne();
   }
 
@@ -97,22 +105,58 @@ export class FramesLinkFaults {
     }
     this.queue.push({ channel, data });
     this.queuedBytes.set(channel, (this.queuedBytes.get(channel) ?? 0) + data.byteLength);
+    this.drain();
   }
 
+  /** Bytes per ms at the set rate. */
+  private get bytesPerMs(): number {
+    return (this.kbps * 1000) / 8 / 1000;
+  }
+
+  /** Send what fits the bucket now, then arm one timeout for the next message, if any. */
   private drain(): void {
-    this.credit = Math.min(this.credit + (this.kbps * 1000 * TICK_MS) / 8 / 1000, MAX_CREDIT_BYTES);
-    while (this.queue.length > 0 && (this.queue[0] as Queued).data.byteLength <= this.credit) {
-      this.credit -= (this.queue[0] as Queued).data.byteLength;
+    this.stopTimer();
+    const now = this.timers.now();
+    this.credit = Math.min(this.credit + (now - this.creditAt) * this.bytesPerMs, MAX_CREDIT_BYTES);
+    this.creditAt = now;
+    while (this.queue.length > 0) {
+      if (this.isCut()) {
+        this.dropOne();
+        continue;
+      }
+      const size = (this.queue[0] as Queued).data.byteLength;
+      if (size > this.credit) break;
+      this.credit -= size;
       this.flushOne();
     }
+    const head = this.queue[0];
+    if (!head) return;
+    const wait = (head.data.byteLength - this.credit) / this.bytesPerMs;
+    this.timer = this.timers.setTimeout(
+      () => {
+        this.timer = null;
+        this.drain();
+      },
+      Math.max(MIN_WAIT_MS, Math.ceil(wait)),
+    );
+  }
+
+  private dropOne(): void {
+    if (this.takeOne()) this.dropped += 1;
+  }
+
+  /** The oldest waiting message, no longer counted as waiting. */
+  private takeOne(): Queued | undefined {
+    const item = this.queue.shift();
+    if (!item) return undefined;
+    const left = (this.queuedBytes.get(item.channel) ?? 0) - item.data.byteLength;
+    this.queuedBytes.set(item.channel, Math.max(0, left));
+    return item;
   }
 
   private flushOne(): void {
-    const item = this.queue.shift();
-    if (!item) return;
-    const left = (this.queuedBytes.get(item.channel) ?? 0) - item.data.byteLength;
-    this.queuedBytes.set(item.channel, Math.max(0, left));
-    if (item.channel.readyState !== "open") return;
+    const item = this.takeOne();
+    if (!item || item.channel.readyState !== "open") return;
     try {
       item.channel.send(item.data);
     } catch {
@@ -121,7 +165,7 @@ export class FramesLinkFaults {
   }
 
   private stopTimer(): void {
-    if (this.timer !== null) this.timers.clearInterval(this.timer);
+    if (this.timer !== null) this.timers.clearTimeout(this.timer);
     this.timer = null;
   }
 }

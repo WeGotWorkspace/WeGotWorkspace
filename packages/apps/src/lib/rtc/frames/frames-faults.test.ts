@@ -71,14 +71,27 @@ describe("FramesFaultHooks", () => {
     const inner = new FakeChannel();
     const channel = hooks.link("bob").wrap(inner, { reliable: false });
     hooks.setRate(250, "bob");
-    // 250 kbps is about 31 KB per second; queue 62 KB.
-    for (let i = 0; i < 62; i++) channel.send(piece(1000));
-    expect(inner.sent).toHaveLength(0);
-    expect(channel.bufferedAmount).toBe(62_000);
+    // An idle link may burst 32 KB; 250 kbps is about 31 KB per second after that.
+    for (let i = 0; i < 100; i++) channel.send(piece(1000));
+    expect(inner.sent).toHaveLength(32);
+    expect(channel.bufferedAmount).toBe(68_000);
     vi.advanceTimersByTime(1000);
-    expect(inner.sent.length).toBeGreaterThanOrEqual(30);
-    expect(inner.sent.length).toBeLessThanOrEqual(32);
-    expect(channel.bufferedAmount).toBe(62_000 - inner.sent.length * 1000);
+    expect(inner.sent.length).toBeGreaterThanOrEqual(32 + 30);
+    expect(inner.sent.length).toBeLessThanOrEqual(32 + 32);
+    expect(channel.bufferedAmount).toBe(100_000 - inner.sent.length * 1000);
+  });
+
+  it("runs no timer while nothing waits", () => {
+    const hooks = new FramesFaultHooks();
+    const inner = new FakeChannel();
+    const channel = hooks.link("bob").wrap(inner, { reliable: false });
+    hooks.setRate(250);
+    expect(vi.getTimerCount()).toBe(0);
+    for (let i = 0; i < 40; i++) channel.send(piece(1000));
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(inner.sent).toHaveLength(40);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("sends what waited when the rate limit is lifted", () => {
@@ -86,9 +99,10 @@ describe("FramesFaultHooks", () => {
     const inner = new FakeChannel();
     const channel = hooks.link("bob").wrap(inner, { reliable: true });
     hooks.setRate(100);
-    for (let i = 0; i < 5; i++) channel.send(piece());
+    for (let i = 0; i < 40; i++) channel.send(piece());
+    expect(inner.sent).toHaveLength(32);
     hooks.setRate(0);
-    expect(inner.sent).toHaveLength(5);
+    expect(inner.sent).toHaveLength(40);
     expect(channel.bufferedAmount).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -114,6 +128,19 @@ describe("FramesFaultHooks", () => {
     expect(hooks.link("bob").dropped).toBe(2);
   });
 
+  it("drops what waits in a rate limit while cut", () => {
+    const hooks = new FramesFaultHooks();
+    const inner = new FakeChannel();
+    const channel = hooks.link("bob").wrap(inner, { reliable: true });
+    hooks.setRate(100);
+    for (let i = 0; i < 40; i++) channel.send(piece());
+    hooks.cut(1000);
+    vi.advanceTimersByTime(1000);
+    expect(inner.sent).toHaveLength(32);
+    expect(channel.bufferedAmount).toBe(0);
+    expect(hooks.link("bob").dropped).toBe(8);
+  });
+
   it("lets a later cut replace an earlier one", () => {
     const hooks = new FramesFaultHooks();
     hooks.cut(1000);
@@ -127,7 +154,10 @@ describe("FramesFaultHooks", () => {
 
   it("stops a dropped link's timer", () => {
     const hooks = new FramesFaultHooks();
-    hooks.link("bob").setRate(100);
+    const link = hooks.link("bob");
+    link.setRate(100);
+    const channel = link.wrap(new FakeChannel(), { reliable: true });
+    for (let i = 0; i < 40; i++) channel.send(piece());
     expect(vi.getTimerCount()).toBe(1);
     hooks.drop("bob");
     expect(vi.getTimerCount()).toBe(0);
@@ -135,6 +165,10 @@ describe("FramesFaultHooks", () => {
 });
 
 describe("framesDevFaultHooks", () => {
+  afterEach(() => {
+    delete (globalThis as { __wgwFramesFaults?: unknown }).__wgwFramesFaults;
+  });
+
   it("is null outside development builds", () => {
     expect(framesDevFaultHooks(false)).toBeNull();
   });
