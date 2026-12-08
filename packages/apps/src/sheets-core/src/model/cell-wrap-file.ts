@@ -16,43 +16,66 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The column index for an address ref: a column ref, or letters when the column has none. */
+/** The column index for an address ref: a column ref (any case, §4.4 H3), or letters when it has none. */
 function columnOf(ref: RefSheet, text: string): number {
   const plain = text.replaceAll("$", "");
   const bare =
-    plain.startsWith("'") && plain.endsWith("'") ? plain.slice(1, -1).replaceAll("''", "'") : plain;
-  const named = ref.cols.findIndex((col) => col.ref !== "" && col.ref === bare);
+    plain.length > 1 && plain.startsWith("'") && plain.endsWith("'")
+      ? plain.slice(1, -1).replaceAll("''", "'")
+      : plain;
+  const lower = bare.toLowerCase();
+  const named = ref.cols.findIndex((col) => col.ref !== "" && col.ref.toLowerCase() === lower);
   if (named >= 0) return named;
-  const letters = ref.cols.findIndex(
-    (col, i) => col.ref === "" && columnLetters(i + 1) === bare.toUpperCase(),
+  return ref.cols.findIndex(
+    (col, i) => col.ref === "" && columnLetters(i + 1).toLowerCase() === lower,
   );
-  return letters;
 }
 
-/** Split `prijs3` into its column and 1-based data row (row is 0 when the whole column). */
-function cellOf(ref: RefSheet, address: string): { col: number; row: number } | null {
+/** A column and a row: `null` is a bare ref (the whole data column), `0` the header row. */
+type Cell = { col: number; row: number | null };
+
+function cellOf(ref: RefSheet, address: string): Cell | null {
   const m = /^(.*?)(\d+)$/.exec(address.replaceAll("$", ""));
   const withRow = m ? columnOf(ref, m[1] as string) : -1;
   if (m && withRow >= 0) return { col: withRow, row: Number(m[2]) };
   const whole = columnOf(ref, address);
-  return whole >= 0 ? { col: whole, row: 0 } : null;
+  return whole >= 0 ? { col: whole, row: null } : null;
 }
 
-/** Every `[col, row]` an address names (a cell, a column or a rectangle); header row 0 is skipped. */
-function cellsOf(ref: RefSheet, address: string): [number, number][] {
-  const parts = address.split(":");
+/** Split `a1:b5` on its colon, but not on one inside a quoted ref. */
+function splitRange(address: string): string[] {
+  const parts: string[] = [];
+  let quoted = false;
+  let from = 0;
+  for (let i = 0; i < address.length; i += 1) {
+    if (address[i] === "'") quoted = !quoted;
+    else if (address[i] === ":" && !quoted) {
+      parts.push(address.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(address.slice(from));
+  return parts;
+}
+
+/**
+ * Every `[col, row]` (data row from 1) an address names, or null when it names anything that
+ * is not a data cell of the sheet: the header row, an unknown ref, a row past the end.
+ */
+function cellsOf(ref: RefSheet, address: string): [number, number][] | null {
+  const parts = splitRange(address);
+  if (parts.length > 2) return null;
   const a = cellOf(ref, parts[0] as string);
   const b = parts.length === 2 ? cellOf(ref, parts[1] as string) : a;
-  if (!a || !b || parts.length > 2) return [];
+  if (!a || !b) return null;
+  const last = ref.rowIds.length;
+  const rows =
+    a.row === null && b.row === null ? [1, last] : [a.row ?? b.row, b.row ?? a.row].map(Number);
+  const [r1, r2] = [Math.min(...rows), Math.max(...rows)];
+  if (r1 < 1 || r2 > last) return null;
   const out: [number, number][] = [];
-  const rows = a.row === 0 && b.row === 0 ? [1, ref.rowIds.length] : [a.row, b.row];
   for (let c = Math.min(a.col, b.col); c <= Math.max(a.col, b.col); c += 1)
-    for (
-      let r = Math.max(1, Math.min(...rows));
-      r <= Math.min(ref.rowIds.length, Math.max(...rows));
-      r += 1
-    )
-      out.push([c, r]);
+    for (let r = r1; r <= r2; r += 1) out.push([c, r]);
   return out;
 }
 
@@ -74,10 +97,13 @@ export function wrapFromFile(
       rest[address] = raw;
       continue;
     }
-    for (const [c, r] of cellsOf(ref, address)) {
-      const key = `${ref.rowIds[r - 1]}:${ref.cols[c]?.colId}`;
-      wrap[key] = style.wrap;
+    const named = cellsOf(ref, address);
+    // An address that names no data cell is not applied, and stays in the file as written.
+    if (!named || named.length === 0) {
+      rest[address] = raw;
+      continue;
     }
+    for (const [c, r] of named) wrap[`${ref.rowIds[r - 1]}:${ref.cols[c]?.colId}`] = style.wrap;
     const { wrap: _wrap, ...others } = style;
     const { style: _style, ...more } = raw;
     const kept: Record<string, unknown> = { ...more };

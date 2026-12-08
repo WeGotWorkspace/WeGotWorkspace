@@ -93,3 +93,31 @@ describe("single-cell wrap in the file (spec §3.7)", () => {
     expect(docToText(s.doc)).not.toContain("cells:");
   });
 });
+
+describe("addresses that name no data cell (spec §3.6)", () => {
+  const body = "---\nheader: true\ncolumns:\n  - ref: prijs\n  - ref: b\ncells:\n";
+  const rows = "---\nprijs,b\n1,2\n3,4\n";
+  const entry = (at: string) => `  ${at}:\n    style:\n      wrap: true\n`;
+  const wrapped = (s: ReturnType<typeof open>) =>
+    Object.values((s.p.meta.get("_cellStyles") ?? {}) as Record<string, { wrap?: boolean }>).filter(
+      (v) => v.wrap,
+    ).length;
+
+  it("keeps header, unknown and out-of-range entries as written and applies nothing", () => {
+    const s = open(
+      body + entry("prijs0") + entry("zz3") + entry("prijs99") + entry("prijs0:b0") + rows,
+    );
+    expect(wrapped(s)).toBe(0);
+    const saved = docToText(s.doc);
+    for (const at of ["prijs0", "zz3", "prijs99", "prijs0:b0"]) expect(saved).toContain(`${at}:`);
+    expect(saved.match(/wrap: true/g)).toHaveLength(4);
+  });
+
+  it("matches refs without regard to case, and a bare column wraps every data row", () => {
+    const s = open(body + entry("Prijs2") + entry("b") + rows);
+    expect(wrapped(s)).toBe(3);
+    const saved = docToText(s.doc);
+    expect(saved).toMatch(/prijs2:/);
+    expect(saved).toMatch(/b1:/);
+  });
+});
