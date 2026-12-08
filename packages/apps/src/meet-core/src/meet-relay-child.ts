@@ -3,9 +3,29 @@ import { meetRelayFrame, type MeetRelayDirectWhy } from "@/lib/rtc/session/meet-
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 
+/**
+ * Frames carrier (#2634): what the child shows of a sender through a relay
+ * as encoded frames. Null while the relay announced no stream for that sender.
+ */
+export type MeetRelayFramesSource = {
+  progress(
+    sender: string,
+    relay: string,
+  ): { frames: number; track: MediaStreamTrack | null } | null;
+  /** The child no longer takes `sender` through a relay: stop decoding it. */
+  release(sender: string): void;
+};
+
+type RelayedRead = { carrier: "rtp" | "frames"; frames: number; track: MediaStreamTrack | null };
+
+/** How long a child keeps showing frames after the tree ended, while direct video resumes. */
+export const MEET_RELAY_FRAMES_TAIL_MS = 2000;
+
 type ChildState = {
   relay: string;
   viaAt: number;
+  /** Which carrier the counts below come from; null until first read. */
+  carrier: "rtp" | "frames" | null;
   /** Frames decoded on the relay slot when `relay-via` came; -1 until first read. */
   baseline: number;
   lastFrames: number;
@@ -13,6 +33,12 @@ type ChildState = {
   swapped: boolean;
   directTrack: MediaStreamTrack | null;
   relayedTrack: MediaStreamTrack | null;
+  /**
+   * Frames mode, tree ended (`relay-via` null): when, and the direct
+   * receiver's decoded count then. The child swaps back once direct video
+   * decodes again, or after 2 s.
+   */
+  ending: { at: number; direct: number } | null;
 };
 
 /**
@@ -27,7 +53,15 @@ export class MeetRelayChild {
   private readonly holdUntil = new Map<string, number>();
   private ticking = false;
 
-  constructor(private readonly host: MeetRelayTreeHost) {}
+  constructor(
+    private readonly host: MeetRelayTreeHost,
+    private readonly frames: MeetRelayFramesSource | null = null,
+  ) {}
+
+  /** The relay `sender` named for this tab, also while frames end: the only one trusted for it. */
+  relayOf(sender: string): string | null {
+    return this.states.get(sender)?.relay ?? null;
+  }
 
   /** For tests and the e2e: sender → relay this tab shows it through. */
   served(): Record<string, { relay: string; swapped: boolean }> {
@@ -43,29 +77,36 @@ export class MeetRelayChild {
   onVia(sender: string, relay: string | null): void {
     const state = this.states.get(sender);
     if (relay === null) {
-      if (state) this.swapBack(sender, state);
-      this.states.delete(sender);
+      if (state?.swapped && state.carrier === "frames" && !state.ending) {
+        // Make before break: keep the frames until direct video runs again.
+        state.ending = { at: this.host.clock.now(), direct: -1 };
+        return;
+      }
+      if (state) this.end(sender, state);
       return;
     }
     const now = this.host.clock.now();
     if ((this.holdUntil.get(sender) ?? Number.NEGATIVE_INFINITY) > now) return;
     if (relay === sender || relay === this.host.myId()) return;
     if (!this.host.peerIds().includes(relay)) return;
-    if (state?.relay === relay) return;
-    if (state) this.swapBack(sender, state);
+    if (state?.relay === relay && !state.ending) return;
+    if (state) this.end(sender, state);
     this.states.set(sender, {
       relay,
       viaAt: now,
+      carrier: null,
       baseline: -1,
       lastFrames: -1,
       lastProgressAt: now,
       swapped: false,
       directTrack: null,
       relayedTrack: null,
+      ending: null,
     });
   }
 
   peerLeft(remoteId: string): void {
+    if (this.states.has(remoteId)) this.frames?.release(remoteId);
     this.states.delete(remoteId);
     this.holdUntil.delete(remoteId);
     for (const [sender, state] of [...this.states]) {
@@ -74,7 +115,7 @@ export class MeetRelayChild {
   }
 
   stop(): void {
-    for (const [sender, state] of [...this.states]) this.swapBack(sender, state);
+    for (const [sender, state] of [...this.states]) this.end(sender, state);
     this.states.clear();
   }
 
@@ -89,20 +130,23 @@ export class MeetRelayChild {
   }
 
   private async check(sender: string, state: ChildState): Promise<void> {
-    const pc = this.host.pc(state.relay);
-    const slot = pc ? relaySlotOf(pc) : null;
-    const connected = linkConnected(pc);
-    let frames = 0;
-    if (slot) {
-      try {
-        frames = await this.host.stats.framesDecoded(slot.receiver);
-      } catch {
-        frames = 0;
-      }
+    if (state.ending) {
+      await this.checkEnding(sender, state);
+      return;
     }
+    const pc = this.host.pc(state.relay);
+    const connected = linkConnected(pc);
+    const read = await this.readRelayed(sender, state.relay, pc);
     if (this.states.get(sender) !== state) return;
     const now = this.host.clock.now();
-    if (state.baseline < 0) {
+    const frames = read?.frames ?? 0;
+    if (read && read.carrier !== state.carrier && !state.swapped) {
+      // A frames stream is new for this via: everything it shows counts.
+      state.carrier = read.carrier;
+      state.baseline = read.carrier === "frames" ? 0 : frames;
+      state.lastFrames = frames;
+      if (read.carrier === "frames" && frames > 0) state.lastProgressAt = now;
+    } else if (state.baseline < 0) {
       state.baseline = frames;
       state.lastFrames = frames;
     } else if (frames > state.lastFrames) {
@@ -111,8 +155,9 @@ export class MeetRelayChild {
     }
     if (!state.swapped) {
       if (!pc) this.fallBack(sender, state, "link");
-      else if (slot && connected && frames > state.baseline) this.swapIn(sender, state, slot);
-      else if (now - state.viaAt > MEET_RELAY_TUNING.startTimeoutMs) {
+      else if (read?.track && connected && frames > state.baseline) {
+        this.swapIn(sender, state, read.track);
+      } else if (now - state.viaAt > MEET_RELAY_TUNING.startTimeoutMs) {
         this.fallBack(sender, state, "start");
       }
       return;
@@ -123,10 +168,52 @@ export class MeetRelayChild {
     }
   }
 
-  private swapIn(sender: string, state: ChildState, slot: RTCRtpTransceiver): void {
+  /** What the relay shows of `sender`: its frames stream when it announced one, else the slot. */
+  private async readRelayed(
+    sender: string,
+    relay: string,
+    pc: RTCPeerConnection | null,
+  ): Promise<RelayedRead | null> {
+    const framesIn = this.frames?.progress(sender, relay) ?? null;
+    if (framesIn) return { carrier: "frames", ...framesIn };
+    const slot = pc ? relaySlotOf(pc) : null;
+    if (!slot) return null;
+    let frames = 0;
+    try {
+      frames = await this.host.stats.framesDecoded(slot.receiver);
+    } catch {
+      frames = 0;
+    }
+    return { carrier: "rtp", frames, track: slot.receiver.track };
+  }
+
+  /** Frames mode after the tree ended: swap back once direct video decodes, or after 2 s. */
+  private async checkEnding(sender: string, state: ChildState): Promise<void> {
+    const ending = state.ending;
+    if (!ending) return;
+    const receiver = this.directReceiverOf(sender);
+    let direct = 0;
+    if (receiver) {
+      try {
+        direct = await this.host.stats.framesDecoded(receiver);
+      } catch {
+        direct = 0;
+      }
+    }
+    if (this.states.get(sender) !== state || state.ending !== ending) return;
+    const now = this.host.clock.now();
+    if (ending.direct < 0) {
+      ending.direct = direct;
+      if (now - ending.at <= MEET_RELAY_FRAMES_TAIL_MS) return;
+    }
+    if (direct > ending.direct || now - ending.at > MEET_RELAY_FRAMES_TAIL_MS) {
+      this.end(sender, state);
+    }
+  }
+
+  private swapIn(sender: string, state: ChildState, relayed: MediaStreamTrack): void {
     const stream = this.host.remoteStream(sender);
-    const relayed = slot.receiver.track;
-    if (!stream || !relayed) return;
+    if (!stream) return;
     const direct = stream.getVideoTracks().filter((track) => track !== relayed);
     for (const track of direct) stream.removeTrack(track);
     if (!stream.getTracks().includes(relayed)) stream.addTrack(relayed);
@@ -138,15 +225,27 @@ export class MeetRelayChild {
     this.host.send(sender, meetRelayFrame({ t: "relay-ok", relay: state.relay }));
   }
 
-  /** The sender's own camera receiver, when the swap kept no reference. */
-  private directTrackOf(sender: string): MediaStreamTrack | null {
+  /** The sender's own camera receiver on its direct link. */
+  private directReceiverOf(sender: string): RTCRtpReceiver | null {
     const pc = this.host.pc(sender);
     if (!pc) return null;
     const slot = relaySlotOf(pc);
     const transceiver = pc
       .getTransceivers()
       .find((candidate) => candidate !== slot && candidate.receiver.track?.kind === "video");
-    return transceiver?.receiver.track ?? null;
+    return transceiver?.receiver ?? null;
+  }
+
+  /** The sender's own camera track, when the swap kept no reference. */
+  private directTrackOf(sender: string): MediaStreamTrack | null {
+    return this.directReceiverOf(sender)?.track ?? null;
+  }
+
+  /** Stop taking `sender` through its relay: swap back and stop decoding its frames. */
+  private end(sender: string, state: ChildState): void {
+    this.swapBack(sender, state);
+    if (this.states.get(sender) === state) this.states.delete(sender);
+    this.frames?.release(sender);
   }
 
   private swapBack(sender: string, state: ChildState): void {
@@ -161,8 +260,7 @@ export class MeetRelayChild {
   }
 
   private fallBack(sender: string, state: ChildState, why: MeetRelayDirectWhy): void {
-    this.swapBack(sender, state);
-    this.states.delete(sender);
+    this.end(sender, state);
     this.holdUntil.set(sender, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
     const frame = meetRelayFrame({ t: "relay-direct", why, sender });
     this.host.send(sender, frame);

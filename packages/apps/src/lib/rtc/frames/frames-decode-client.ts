@@ -39,6 +39,14 @@ export function createFramesDecodeWorker(): FramesWorkerPort {
   }) as unknown as FramesWorkerPort;
 }
 
+/**
+ * The one codec worker per call (#2634): encode and decode halves on one
+ * port. `FramesEncodeClient` and `FramesDecodeClient` share it.
+ */
+export function createFramesCodecWorker(): Worker {
+  return new Worker(new URL("./frames-codec-worker.ts", import.meta.url), { type: "module" });
+}
+
 export class FramesDecodeClient {
   private readonly worker: FramesWorkerPort;
   private readonly slots = new Map<number, FramesDecodeSlotHandlers>();
