@@ -246,15 +246,6 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertSame('a;b;c', (string) (new VObjectPayloadGuard)->readVCard($vcard)->NOTE);
     }
 
-    private function groupCardWith(string $lines): string
-    {
-        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n"
-            .$lines."END:VCARD\r\n";
-        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
-
-        return $vcard;
-    }
-
     public function test_a_note_with_20k_commas_still_parses(): void
     {
         $vcard = $this->ordinaryCardWith('NOTE:'.str_repeat('a, ', 20_000)."\r\n");
@@ -308,6 +299,15 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
 
         $this->assertParseStaysBounded($vcard);
+    }
+
+    private function groupCardWith(string $lines): string
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n"
+            .$lines."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        return $vcard;
     }
 
     private function ordinaryCardWith(string $line): string
