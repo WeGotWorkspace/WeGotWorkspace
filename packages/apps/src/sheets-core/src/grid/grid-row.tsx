@@ -51,7 +51,7 @@ export type GridRowProps = {
   /** 1: rows are hidden right above this one; 2: right below it, to the end of the sheet. */
   hiddenMark?: number;
   /** The chip that shows the hidden rows again (not for view or comment rights). */
-  showHidden?: { label: string; edge?: "start" | "end"; onShow: () => void };
+  showHidden?: { label: string; count: number; edge?: "start" | "end"; onShow: () => void };
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -234,6 +234,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         {showHidden ? (
           <ShowHiddenChip
             axis="row"
+            count={showHidden.count}
             edge={showHidden.edge}
             label={showHidden.label}
             testId="show-hidden-rows"

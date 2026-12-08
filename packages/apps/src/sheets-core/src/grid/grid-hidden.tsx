@@ -40,6 +40,7 @@ export function ShowHiddenChip({
   style,
   onShow,
   testId,
+  count = 1,
 }: {
   label: string;
   axis: "col" | "row";
@@ -48,6 +49,8 @@ export function ShowHiddenChip({
   style?: CSSProperties;
   onShow: () => void;
   testId: string;
+  /** How many are hidden here: more than one shows the number between the arrows. */
+  count?: number;
 }) {
   return (
     <TooltipProvider delayDuration={200}>
@@ -58,6 +61,7 @@ export function ShowHiddenChip({
             className={`sx-showchip is-${axis}${edge ? ` is-${edge}` : ""}`}
             data-testid={testId}
             aria-label={label}
+            data-count={count > 1 ? count : undefined}
             style={style}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
@@ -66,6 +70,7 @@ export function ShowHiddenChip({
             }}
           >
             <ChevronLeft aria-hidden="true" />
+            {count > 1 ? <span className="sx-showchip__n">{count}</span> : null}
             <ChevronRight aria-hidden="true" />
           </button>
         </TooltipTrigger>

@@ -38,6 +38,7 @@ import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
+import { SheetsHiddenTag } from "@/sheets-core/src/sheets-hidden-tag";
 import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
 import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
 import type { AutosaveStatus } from "@/ui/autosave-status";
@@ -59,6 +60,10 @@ import {
   deleteSheet,
   moveSheet,
   setSheetHidden,
+  setColumnsHidden,
+  setRowsHidden,
+  readHiddenRows,
+  columnLetters,
   renameSheet,
   setBookField,
   setSheetField,
@@ -700,6 +705,42 @@ export function SheetsWorkspace({
                 tags={
                   <>
                     <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
+                    <SheetsHiddenTag
+                      kind="column"
+                      readOnly={readOnly}
+                      entries={view.columns.flatMap((col, c) =>
+                        col.hidden
+                          ? [
+                              {
+                                id: col.colId,
+                                place: columnLetters(c + 1),
+                                name: col.name || col.ref,
+                              },
+                            ]
+                          : [],
+                      )}
+                      onShow={(ids) => {
+                        setColumnsHidden({ doc, id: activeId }, ids, false);
+                        showAction(
+                          ids.length === 1 ? "Column shown" : `${ids.length} columns shown`,
+                        );
+                      }}
+                    />
+                    <SheetsHiddenTag
+                      kind="row"
+                      readOnly={readOnly}
+                      entries={readHiddenRows({ doc, id: activeId })
+                        .flatMap((id) => {
+                          const at = view.rowIndex.get(id);
+                          return at === undefined ? [] : [{ id, at }];
+                        })
+                        .sort((a, b) => a.at - b.at)
+                        .map(({ id, at }) => ({ id, place: String(at + 1) }))}
+                      onShow={(ids) => {
+                        setRowsHidden({ doc, id: activeId }, ids, false);
+                        showAction(ids.length === 1 ? "Row shown" : `${ids.length} rows shown`);
+                      }}
+                    />
                     <SheetsAggregateTag
                       status={status}
                       format={(value) => number.format(value)}

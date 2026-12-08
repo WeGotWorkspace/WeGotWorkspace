@@ -396,6 +396,7 @@ export function useGridLayoutPart5(
         ? undefined
         : {
             label: showRowsLabel(runFirst, runIds.length),
+            count: runIds.length,
             edge:
               hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
             onShow: () => {

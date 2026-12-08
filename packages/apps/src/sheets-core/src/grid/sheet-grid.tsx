@@ -311,6 +311,7 @@ export function SheetGrid(props: Props) {
                       <ShowHiddenChip
                         key={`show-${run.ids[0]}`}
                         axis="col"
+                        count={run.ids.length}
                         edge={edge}
                         label={label}
                         testId="show-hidden-cols"

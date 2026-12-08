@@ -69,7 +69,21 @@ type Story = StoryObj<typeof SheetsWorkspaceHarness>;
 export const Default: Story = { args: { colleague: true } };
 
 /** Hidden columns (start, middle, end) and rows show a chip on the border that brings them back. */
-export const HiddenChips: Story = { args: { hiddenDemo: true, settingsOpen: false } };
+export const HiddenChips: Story = {
+  args: { hiddenDemo: true, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("button", { name: "4 hidden columns, choose which to show" }),
+      ).toBeVisible(),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "3 hidden rows, choose which to show" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Show prijs and aantal" })).toBeVisible();
+  },
+};
 
 /** Settings panel closed: the grid takes the full width. */
 export const SettingsClosed: Story = { args: { settingsOpen: false } };
