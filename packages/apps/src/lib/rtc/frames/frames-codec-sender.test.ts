@@ -5,13 +5,17 @@ import {
   type FramesCostMemory,
   type FramesSendStep,
 } from "@/lib/rtc/frames/frames-codec-choice";
-import { FramesCodecSender, browserFramesEngine } from "@/lib/rtc/frames/frames-codec-sender";
+import {
+  FramesCodecSender,
+  FramesRungCost,
+  browserFramesEngine,
+} from "@/lib/rtc/frames/frames-codec-sender";
 import { FakeFrame, fakeEncoderDeps } from "@/lib/rtc/frames/frames-encoder.fixture";
 import { FramesEncoder, type FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesDecoder } from "@/lib/rtc/frames/frames-decoder";
 import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
 import { FramesReceiver, type FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
-import { FRAMES_CODEC_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { FRAMES_CODEC_TUNING, FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { FRAMES_CODECS, type FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import { FakeFrameLedger, fakeDecoderDeps } from "@/lib/rtc/frames/test-utils/frames-fakes";
 
@@ -345,5 +349,73 @@ describe("a receiver gets the chosen codec", () => {
     expect(receiver.stream).toMatchObject({ codec: VP8, w: 960, h: 540 });
     expect(seen).toBe(4);
     expect(receiver.stats.decoded).toBe(4);
+  });
+});
+
+describe("FramesRungCost (#2638)", () => {
+  it("counts the main rung alone while the small rung is off", () => {
+    const cost = new FramesRungCost();
+    expect(cost.add(0, 1, 5)).toEqual([5]);
+    expect(cost.add(1, 1, 3)).toEqual([]);
+  });
+
+  it("sums both rungs of one camera frame, in either order", () => {
+    const cost = new FramesRungCost();
+    cost.setSmall(true);
+    expect(cost.add(0, 1, 5)).toEqual([]);
+    expect(cost.add(1, 1, 2)).toEqual([7]);
+    expect(cost.add(1, 2, 3)).toEqual([]);
+    expect(cost.add(0, 2, 6)).toEqual([9]);
+  });
+
+  it("counts a main frame alone once its small half never came", () => {
+    const cost = new FramesRungCost();
+    cost.setSmall(true);
+    const out: number[] = [];
+    for (let capture = 1; capture <= 9; capture++) out.push(...cost.add(0, capture, capture));
+    expect(out).toEqual([1]);
+    // A lone small half is dropped, never counted on its own.
+    for (let capture = 100; capture <= 109; capture++) expect(cost.add(1, capture, 1)).toEqual([]);
+  });
+});
+
+describe("FramesCodecSender: the gate counts both rungs (#2638)", () => {
+  /** A gate window of camera frames, each encoded on both rungs. */
+  function feedBoth(
+    sender: FramesCodecSender,
+    clock: { now: number },
+    mainMs: number,
+    smallMs: number,
+  ) {
+    for (let index = 0; index <= 95; index++) {
+      clock.now += 1000 / 30;
+      const capture = 10_000 + clock.now;
+      sender.onFrame(encoded(VP9, mainMs, { capture }));
+      sender.onFrame(encoded(VP9, smallMs, { capture, rung: 1, width: 320, height: 180 }));
+    }
+  }
+
+  // The gate's line: 40% of a 30 fps frame interval, about 13.3 ms.
+  const limit = (1000 / FRAMES_TUNING.framerate) * FRAMES_CODEC_TUNING.gateShareOfInterval;
+
+  it("keeps the step when the main rung alone fits", () => {
+    const { sender, clock, switches } = setup();
+    feedBoth(sender, clock, limit - 4, 3);
+    expect(switches).toEqual([]);
+  });
+
+  it("steps down when main and small together are over the line", () => {
+    const { sender, clock, switches } = setup();
+    sender.setSmall(true);
+    feedBoth(sender, clock, limit - 4, 6);
+    expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+  });
+
+  it("stops counting the small rung once it is closed", () => {
+    const { sender, clock, switches } = setup();
+    sender.setSmall(true);
+    sender.setSmall(false);
+    feedBoth(sender, clock, limit - 4, 6);
+    expect(switches).toEqual([]);
   });
 });

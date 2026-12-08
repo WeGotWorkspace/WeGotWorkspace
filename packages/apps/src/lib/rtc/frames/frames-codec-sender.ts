@@ -26,10 +26,15 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  * - Encode times feed the gate only once the encoder runs the current step:
  *   frames encoded before a switch still come out after it.
  *
+ * - The gate counts both rungs (#2638): while the small rung runs, each
+ *   sample is the main rung's encode time plus the small rung's for the same
+ *   camera frame (`FramesRungCost`).
+ *
  * The owner (the relay carrier, #2634) calls `setReceivers` with the
  * `frames-cap.dec` of every receiver of this sender's frames (direct viewers,
- * relays and each relay's children), `onFrame` per encoded frame, and `tick`
- * about once per second.
+ * relays and each relay's children), `onFrame` per encoded frame of either
+ * rung, `setSmall` when the small rung opens or closes, and `tick` about once
+ * per second.
  */
 
 /** The part of `FramesCodecChoice` the sender drives; tests may fake it. */
@@ -52,8 +57,53 @@ function stepOf(choice: FramesSendChoice): FramesSendStep | null {
     : null;
 }
 
+/** Pending samples kept while the other rung's half of a camera frame is still out. */
+const MAX_COST_PENDING = 8;
+
+/**
+ * Sums the encode time of both rungs per camera frame (matched by capture
+ * time). The two outputs come back in either order; a main sample whose small
+ * half never comes (the small rung dropped that frame) counts alone once
+ * newer frames pushed it out.
+ */
+export class FramesRungCost {
+  private small = false;
+  private readonly main = new Map<number, number>();
+  private readonly smallMs = new Map<number, number>();
+
+  setSmall(on: boolean): void {
+    this.small = on;
+    this.main.clear();
+    this.smallMs.clear();
+  }
+
+  /** One encoded frame's time; returns the samples complete now (ms per camera frame). */
+  add(rung: number, capture: number, ms: number): number[] {
+    if (rung !== 0 && rung !== 1) return [];
+    if (!this.small) return rung === 0 ? [ms] : [];
+    const own = rung === 0 ? this.main : this.smallMs;
+    const other = rung === 0 ? this.smallMs : this.main;
+    const half = other.get(capture);
+    if (half !== undefined) {
+      other.delete(capture);
+      return [ms + half];
+    }
+    own.set(capture, ms);
+    const out: number[] = [];
+    while (own.size > MAX_COST_PENDING) {
+      const [oldest, oldestMs] = own.entries().next().value as [number, number];
+      own.delete(oldest);
+      // A main frame alone still costs what it cost; a lone small half is dropped.
+      if (rung === 0) out.push(oldestMs);
+    }
+    return out;
+  }
+}
+
 export class FramesCodecSender {
   private readonly options: FramesCodecSenderOptions;
+  private readonly cost = new FramesRungCost();
+  private small = false;
   private applied: FramesSendChoice;
   /** Encode times count only after the encoder's first config-change keyframe on the step. */
   private measuring = true;
@@ -91,18 +141,31 @@ export class FramesCodecSender {
     this.apply(this.options.choice.setReceivers(receivers));
   }
 
-  /** One frame out of this sender's encoder. */
+  /** The small rung opened or closed: the gate counts it from now on, or no longer. */
+  setSmall(on: boolean): void {
+    this.small = on;
+    this.cost.setSmall(on);
+  }
+
+  /** One frame out of this sender's encoder, of either rung. */
   onFrame(frame: FramesEncodedFrame): void {
     if (this.closed) return;
     const step = stepOf(this.applied);
     if (!step) return;
     // The sample counts under the step's nominal size; the encoder fits the camera into it.
     if (!this.measuring) {
-      if (!(frame.key && frame.configChange && frame.codec === step.codec)) return;
+      if (!(frame.rung === 0 && frame.key && frame.configChange && frame.codec === step.codec)) {
+        return;
+      }
       this.measuring = true;
+      // Halves from before the switch would pair with frames after it.
+      this.cost.setSmall(this.small);
     }
     if (frame.codec !== step.codec || frame.encodeMs === null) return;
-    this.apply(this.options.choice.recordEncode({ ...step, ms: frame.encodeMs }));
+    for (const ms of this.cost.add(frame.rung, frame.capture, frame.encodeMs)) {
+      if (this.closed || !sameFramesChoice(this.applied, { carrier: "frames", ...step })) return;
+      this.apply(this.options.choice.recordEncode({ ...step, ms }));
+    }
   }
 
   tick(): void {
