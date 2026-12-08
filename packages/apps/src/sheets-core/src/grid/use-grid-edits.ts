@@ -33,8 +33,22 @@ import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
-  const { act, blockedWrite, book, cellMeta, columns, doc, say, selRef, setSel, sheet, sheetId } =
-    g;
+  const {
+    act,
+    blockedWrite,
+    book,
+    cellMeta,
+    columns,
+    doc,
+    filteredRef,
+    say,
+    selRef,
+    setSel,
+    sheet,
+    sheetId,
+  } = g;
+  // Rows the person's filter hides are left alone by clear and fill (#2654).
+  const filteredAway = (r: number) => filteredRef.current.has(r);
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -43,6 +57,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const writes: CellWrite[] = [];
       for (const range of ranges) {
         for (let r = range.r1; r <= range.r2; r += 1) {
+          if (filteredAway(r)) continue;
           for (let c = range.c1; c <= range.c2; c += 1) {
             if (snap.raw(r, c) !== "")
               writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: "" });
@@ -67,7 +82,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const put = (r: number, c: number, value: string) => {
         const rowId = snap.rowIds[r];
         const colId = snap.colIds[c];
-        if (rowId && colId) writes.push({ rowId, colId, value });
+        if (rowId && colId && !filteredAway(r)) writes.push({ rowId, colId, value });
       };
       for (const w of planFill(src, target, increment, g.bounds.merges, snap.raw, ctx))
         put(w.r, w.c, w.value);
@@ -103,11 +118,13 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const ctx = { colRefs: snap.colRefs, rowIds: snap.rowIds, rowIndex: snap.rowIndex };
       const plan = planFillCopy(range, axis, g.bounds.merges, snap.raw, ctx);
       if (!plan) return;
-      const writes: CellWrite[] = plan.map((w) => ({
-        rowId: snap.rowIds[w.r] ?? "",
-        colId: snap.colIds[w.c] ?? "",
-        value: w.value,
-      }));
+      const writes: CellWrite[] = plan
+        .filter((w) => !filteredRef.current.has(w.r))
+        .map((w) => ({
+          rowId: snap.rowIds[w.r] ?? "",
+          colId: snap.colIds[w.c] ?? "",
+          value: w.value,
+        }));
       writeCells(sheet, writes);
       (writes.length ? act : say)(
         writes.length
@@ -172,6 +189,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     columns,
     doc,
     editRef,
+    filteredRef,
     flash,
     say,
     selRef,
@@ -200,6 +218,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const held = readCellMeta(sheet);
       const meta: (CellMeta | null)[][] = [];
       for (let r = range.r1; r <= range.r2; r += 1) {
+        if (filteredRef.current.has(r)) continue;
         const rm: (CellMeta | null)[] = [];
         const rc: string[] = [];
         const rv: string[] = [];
@@ -231,7 +250,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       };
       return { clip, display };
     },
-    [doc, sheet, valueAt, columns, bounds, flash, selRef],
+    [doc, sheet, valueAt, columns, bounds, flash, selRef, filteredRef],
   );
   const onCopyOrCut = useCallback(
     (event: ClipboardEvent<HTMLInputElement>, cut: boolean) => {

@@ -1400,3 +1400,101 @@ input.sx-namebox:focus {
 .sx-rowhead.has-hidden-below {
   border-bottom: 3px double var(--sx-line-strong);
 }
+
+/* #2654: the funnel in a column header (shown while the sheet has a filter) and its value list. */
+.sx-filter-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.sx-filter-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.sx-filter-btn:hover {
+  background: var(--sx-head-sel-bg);
+}
+
+.sx-filter-btn.is-active {
+  color: var(--sx-brand);
+}
+
+.sx-filter-btn.is-active svg {
+  fill: currentColor;
+}
+
+.sx-colhead.is-whole .sx-filter-btn {
+  color: inherit;
+}
+
+.sx-filter-pop {
+  width: 260px;
+  padding: 8px;
+}
+
+.sx-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.sx-filter__bulk {
+  display: flex;
+  gap: 12px;
+}
+
+.sx-filter__bulk button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-brand);
+  cursor: pointer;
+  font: inherit;
+}
+
+.sx-filter__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.sx-filter__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.sx-filter__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sx-filter__count,
+.sx-filter__empty {
+  color: var(--sx-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sx-filter__empty {
+  padding: 4px 2px;
+}

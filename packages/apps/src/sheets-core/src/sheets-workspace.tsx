@@ -21,6 +21,8 @@ import {
   MessageSquarePlus,
   Pencil,
   SquareArrowOutUpRight,
+  Funnel,
+  FunnelX,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
@@ -81,6 +83,8 @@ import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
+import { isFiltering } from "@/sheets-core/src/filter/filter";
+import { useSheetFilter } from "@/sheets-core/src/filter/filter-store";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
@@ -157,6 +161,8 @@ export type SheetsWorkspaceProps = {
   readOnly?: boolean;
   /** The file's API path: its pending import report is shown once, with links to its cells. */
   importReportPath?: string | null;
+  /** The document (its room), so a person's filter of each sheet survives a refresh (#2654). */
+  filterKey?: string;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -200,6 +206,7 @@ export function SheetsWorkspace({
   comments,
   readOnly = false,
   importReportPath = null,
+  filterKey,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -210,6 +217,7 @@ export function SheetsWorkspace({
   }));
   const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
+  const [filter, setFilter] = useSheetFilter(filterKey, activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState<SelectionStatus>({
     count: 0,
@@ -636,6 +644,26 @@ export function SheetsWorkspace({
                       labels={labels}
                       readOnly={readOnly}
                       merge={merge}
+                      filter={
+                        <>
+                          <FormatBarIconButton
+                            size="lg"
+                            label={labels.filterOn}
+                            icon={<Funnel aria-hidden />}
+                            active={!!filter}
+                            toggle
+                            onClick={() => setFilter(filter ? null : { excluded: {} })}
+                          />
+                          {isFiltering(filter) ? (
+                            <FormatBarIconButton
+                              size="lg"
+                              label={labels.filterClearAll}
+                              icon={<FunnelX aria-hidden />}
+                              onClick={() => setFilter({ excluded: {} })}
+                            />
+                          ) : null}
+                        </>
+                      }
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -659,6 +687,7 @@ export function SheetsWorkspace({
                       key={activeId}
                       book={book}
                       sheetId={activeId}
+                      filterKey={filterKey}
                       values={values}
                       undo={undo}
                       readOnly={readOnly}
