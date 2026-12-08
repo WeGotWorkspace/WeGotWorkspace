@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { docToText, sheetCells, textToDoc } from "./file";
+import { expandToMerges, mergeCells, mergeLoss, mergesNow, unmergeCells } from "./merges";
+import { deleteColumns, deleteRows, insertRows, moveRows, sortRows, writeCells } from "./ops";
+import { SheetView } from "./view";
+import { sheetIds } from "./workbook";
+
+const TEXT = `---
+ycsv_version: 1
+columns:
+  - ref: product
+  - ref: prijs
+  - ref: aantal
+merges:
+  - product2:prijs3
+---
+product,prijs,aantal
+Kaas,4.5,1
+Brood,,
+appels,10,3
+peren,2,4
+`;
+
+function setup(text = TEXT) {
+  const doc = new Y.Doc();
+  textToDoc(text, doc);
+  const id = sheetIds(doc)[0]!;
+  const sheet = { doc, id };
+  return { doc, sheet, view: new SheetView(doc, id), cells: () => sheetCells(doc, id) };
+}
+
+describe("merges in the file", () => {
+  it("reads the addresses by position and writes them back", () => {
+    const { doc, view } = setup();
+    expect(view.merges).toEqual([{ r1: 1, c1: 0, r2: 2, c2: 1 }]);
+    expect(docToText(doc)).toContain("merges:\n  - product2:prijs3\n");
+  });
+
+  it("ignores what it cannot place: the column names row, overlaps, unknown columns", () => {
+    const { view } = setup(
+      TEXT.replace(
+        "  - product2:prijs3\n",
+        "  - product0:prijs1\n  - product2:prijs3\n  - prijs3:aantal4\n  - nope1:nope2\n  - product9:prijs9\n",
+      ),
+    );
+    expect(view.merges).toEqual([{ r1: 1, c1: 0, r2: 2, c2: 1 }]);
+  });
+
+  it("writes no merges key when there are none", () => {
+    const { doc, sheet } = setup();
+    unmergeCells(sheet, [{ r1: 0, c1: 0, r2: 9, c2: 9 }]);
+    expect(docToText(doc)).not.toContain("merges");
+  });
+});
+
+describe("merge and unmerge", () => {
+  it("keeps the top-left value and clears the others", () => {
+    const { sheet, view, cells } = setup();
+    const range = { r1: 0, c1: 0, r2: 0, c2: 2 };
+    expect(mergeLoss(sheet, range)).toBe(2);
+    expect(mergeCells(sheet, range)).toBe(true);
+    expect(cells()[0]).toEqual(["Kaas", "", ""]);
+    expect(view.merges).toContainEqual(range);
+  });
+
+  it("absorbs a merge inside the range, and refuses one cell", () => {
+    const { sheet, view } = setup();
+    expect(mergeCells(sheet, { r1: 1, c1: 1, r2: 1, c2: 1 })).toBe(false);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 3, c2: 2 });
+    expect(view.merges).toEqual([{ r1: 0, c1: 0, r2: 3, c2: 2 }]);
+  });
+
+  it("unmerges and leaves the cells where they are", () => {
+    const { sheet, view, cells } = setup();
+    expect(unmergeCells(sheet, [{ r1: 2, c1: 1, r2: 2, c2: 1 }])).toBe(true);
+    expect(view.merges).toEqual([]);
+    expect(cells()[2]).toEqual(["appels", "10", "3"]);
+  });
+
+  it("grows a range to hold whole merges", () => {
+    const merges = [{ r1: 1, c1: 0, r2: 2, c2: 1 }];
+    expect(expandToMerges({ r1: 2, c1: 1, r2: 3, c2: 2 }, merges)).toEqual({
+      r1: 1,
+      c1: 0,
+      r2: 3,
+      c2: 2,
+    });
+  });
+});
+
+describe("writes", () => {
+  it("drop a write into a covered cell, keep the top-left one", () => {
+    const { sheet, view, doc, cells } = setup();
+    writeCells(sheet, [
+      { rowId: view.rowIds[2]!, colId: view.colIds[0]!, value: "x" },
+      { rowId: view.rowIds[1]!, colId: view.colIds[0]!, value: "top" },
+    ]);
+    void doc;
+    expect(cells()[1]![0]).toBe("top");
+    expect(cells()[2]![0]).toBe("appels");
+  });
+});
+
+describe("rows and columns", () => {
+  it("grow when a row is inserted inside, stay put when inserted above", () => {
+    const { sheet, view } = setup();
+    insertRows(sheet, 2, 1);
+    expect(view.merges).toEqual([{ r1: 1, c1: 0, r2: 3, c2: 1 }]);
+    insertRows(sheet, 1, 1);
+    expect(view.merges).toEqual([{ r1: 2, c1: 0, r2: 4, c2: 1 }]);
+  });
+
+  it("shrink when rows go, and vanish at one cell", () => {
+    const { sheet, view } = setup();
+    deleteColumns(sheet, [1]);
+    expect(view.merges).toEqual([{ r1: 1, c1: 0, r2: 2, c2: 0 }]);
+    deleteRows(sheet, [2]);
+    expect(view.merges).toEqual([]);
+  });
+
+  it("split when a move changes the block a merge covers", () => {
+    const { sheet, view } = setup();
+    moveRows(sheet, 3, 1, 2);
+    expect(mergesNow(sheet)).toEqual([]);
+    expect(view.merges).toEqual([]);
+  });
+
+  it("stay when a move leaves the block alone", () => {
+    const { sheet, view } = setup();
+    moveRows(sheet, 0, 1, 4);
+    expect(view.merges).toEqual([{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+  });
+});
+
+describe("sort", () => {
+  it("leaves rows inside a merge in place and sorts the others around them", () => {
+    const { sheet, view, cells } = setup();
+    sortRows(sheet, view.colIds[0]!, false);
+    // Rows 2 and 3 (Brood, appels) stay; Kaas and peren trade by name: Kaas < peren, so no change.
+    expect(cells().map((r) => r[0])).toEqual(["Kaas", "Brood", "appels", "peren"]);
+    sortRows(sheet, view.colIds[0]!, true);
+    expect(cells().map((r) => r[0])).toEqual(["peren", "Brood", "appels", "Kaas"]);
+  });
+});

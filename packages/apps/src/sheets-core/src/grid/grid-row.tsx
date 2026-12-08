@@ -10,6 +10,7 @@ import {
 import { isCellError } from "../formula/eval";
 import type { CellStyle } from "../model/view";
 import { type CellStyleMap } from "../model/ops";
+import type { MergeRange } from "../model/merges";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
@@ -72,6 +73,8 @@ export type GridRowProps = {
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
+  /** Merged ranges (YCSV §3.8): the top-left cell is drawn across the range, the rest is not drawn. */
+  merges: readonly MergeRange[];
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -111,7 +114,9 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     cellStyles,
     frozenCols,
     defs,
+    merges,
   } = props;
+  const rowMerges = merges.length ? merges.filter((m) => r >= m.r1 && r <= m.r2) : merges;
   const spans = cover
     ? cover
         .slice(0, -1)
@@ -130,6 +135,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
   );
   const cell = (c: number, left: number) => {
     const col = columns[c]!;
+    const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
+    // Under a merge the cell is not drawn; its top-left cell covers it (aria-colspan / rowspan).
+    if (merge && (r !== merge.r1 || c !== merge.c1)) return null;
+    let cellW = widths[c] ?? 0;
+    if (merge) for (let k = merge.c1 + 1; k <= merge.c2; k += 1) cellW += widths[k] ?? 0;
+    const cellH = merge ? rowH * (merge.r2 - merge.r1 + 1) : undefined;
     const value = values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
@@ -150,16 +161,19 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         id={`${gridId}-cell-${r}-${c}`}
         role="gridcell"
         aria-colindex={c + 2}
+        aria-colspan={merge && merge.c2 > merge.c1 ? merge.c2 - merge.c1 + 1 : undefined}
+        aria-rowspan={merge && merge.r2 > merge.r1 ? merge.r2 - merge.r1 + 1 : undefined}
         aria-selected={selected}
         aria-label={h || err ? name : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,
-            width: widths[c],
+            width: cellW,
+            ...(cellH ? { height: cellH, lineHeight: `${cellH - 1}px` } : null),
             // Vars, not inline colours: the selected-cell wash in CSS still wins.
             ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
             ...(look?.color ? { "--sx-cell-color": look.color } : null),

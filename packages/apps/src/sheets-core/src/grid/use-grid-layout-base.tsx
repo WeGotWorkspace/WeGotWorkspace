@@ -1,6 +1,7 @@
 // Geometry, headers and cells: the first parts of useGridLayout.
 import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { mergeAt } from "../model/merges";
 import { listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
@@ -34,6 +35,7 @@ export function useGridLayoutPart1(
     frozenH,
     frozenW,
     menu,
+    merges,
     overscan,
     readOnly,
     readScroll,
@@ -72,9 +74,17 @@ export function useGridLayoutPart1(
   for (let c = firstCol; c <= lastCol; c += 1) visCols.push(c);
   for (const extra of [active.c, edit?.c])
     if (extra !== undefined && extra < colCount && !visCols.includes(extra)) visCols.push(extra);
+  // A merge is drawn by its top-left cell: keep that column and row rendered while any of the
+  // merge shows.
+  for (const m of merges)
+    if (m.c1 < firstCol && m.c2 >= firstCol && m.c1 >= frozenCols && !visCols.includes(m.c1))
+      visCols.push(m.c1);
   visCols.sort((a, b) => a - b);
   const bodyRowIdx: number[] = [];
   for (let r = first; r <= last; r += 1) bodyRowIdx.push(r);
+  for (const m of merges)
+    if (m.r1 < first && m.r2 >= first && m.r1 >= frozen && !bodyRowIdx.includes(m.r1))
+      bodyRowIdx.push(m.r1);
   for (const extra of [active.r, edit?.r])
     if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))
       bodyRowIdx.push(extra);
@@ -177,6 +187,7 @@ export function useGridLayoutPart2(
     frozenCols,
     highlights,
     lefts,
+    merges,
     peers,
     readOnly,
     rowH,
@@ -271,7 +282,7 @@ export function useGridLayoutPart2(
           </div>,
         );
     });
-    const a = box(rangeOf(active, active));
+    const a = box(mergeAt(merges, active.r, active.c) ?? rangeOf(active, active));
     if (a)
       items.push(
         <div key="active" className="sx-o sx-o-active" data-testid="active-outline" style={a} />,
@@ -393,6 +404,7 @@ export function useGridLayoutPart3(
     hWholeRows,
     handle,
     lefts,
+    merges,
     overlayFor,
     rowCount,
     rowH,
@@ -519,15 +531,19 @@ export function useGridLayoutPart3(
   const edC = edit ? edit.c : active.c;
   const cellX = colLeftInView(edC);
   const cellY = rowTopInView(edR);
-  const cellW = widths[edC] ?? DEFAULT_W;
+  // A merged cell is edited across the whole merge.
+  const editMerge = mergeAt(merges, edR, edC);
+  let cellW = widths[edC] ?? DEFAULT_W;
+  if (editMerge) for (let k = editMerge.c1 + 1; k <= editMerge.c2; k += 1) cellW += widths[k] ?? 0;
+  const cellH = editMerge ? rowH * (editMerge.r2 - editMerge.r1 + 1) : rowH;
   const editorW = edit
     ? Math.min(Math.max(cellW, textWidth(edit.draft) + 24), Math.max(cellW, scroll.w - cellX - 4))
     : cellW;
   const navX = Math.max(rowHeadW, Math.min(cellX, scroll.w - cellW));
   const navY = Math.max(HEAD, Math.min(cellY, scroll.h - rowH));
   const inputBox = edit
-    ? { left: cellX, top: cellY, width: editorW, height: rowH }
-    : { left: navX, top: navY, width: cellW, height: rowH };
+    ? { left: cellX, top: cellY, width: editorW, height: cellH }
+    : { left: navX, top: navY, width: cellW, height: cellH };
   // The active row and column are always rendered (see visCols / bodyRowIdx).
   const activeRendered = active.r < rowCount && active.c < colCount;
   const activeRaw = activeRendered ? fileFormAt(active.r, active.c) : "";

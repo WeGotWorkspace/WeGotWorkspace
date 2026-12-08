@@ -147,6 +147,27 @@ describe("export", () => {
     expect(book.sheets[0]?.validations.get("C2")?.type).toBe("list");
   });
 
+  test("XLSX keeps merged cells in the data rows and splits one over the names row", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      ["---", "ycsv_version: 1", "merges:", "  - a1:b2", "---", "a,b,c", "x,,1", ",,2", ""].join(
+        "\n",
+      ),
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(source.sheets[0]?.merges).toEqual(["A2:B3"]);
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toContain("merges:\n  - a1:b2\n");
+    const over = convertBook(
+      { ...source, sheets: [{ ...(source.sheets[0] as object), merges: ["A1:B2"] } as never] },
+      "x.xlsx",
+    );
+    expect(over.text).not.toContain("merges");
+    expect(over.report.items.map((i) => i.what).join("\n")).toMatch(/column names row were split/);
+  });
+
   test("XLSX round trip keeps every formula", async () => {
     const doc = new Y.Doc();
     textToDoc(TEXT, doc);

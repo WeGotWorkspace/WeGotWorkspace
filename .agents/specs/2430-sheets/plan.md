@@ -254,6 +254,13 @@ Measured on this branch (vite dev, headless Chromium on a Mac, 25,000 × 10 with
 - [ ] Performance: `measure:sheets` at 10k × 10, 25k × 10 and 10k × 30.
 - [ ] By a person: VoiceOver checklist (spike 8), real iPhone and Android checklist (spike 7), one real paste from Excel, Google Sheets and Numbers.
 
+## Considered: merged cells (#2661)
+
+- **Stored where.** The spec already named `merges` (a list of ranges); the editor keeps each merge by row and column id (like formulas) and converts to addresses at the file boundary, so a merge follows its rows and columns when others insert, delete or move them.
+- **Covered cells.** Chosen: they are empty by rule, and a merge over values asks first and clears them after a yes. Rejected: keep them hidden in the file (a value people cannot see, and that comes back on unmerge, reads as data loss either way) and clear silently.
+- **Sort.** Chosen: rows inside a merge stay in place, the others sort around them, and the editor says so. Rejected: refuse the sort (blocks the common case of one merged title row), and carry the merge along (a merge can span rows that sort apart).
+- **Header row.** Not mergeable: the column names row is the column definitions, not cells.
+
 ## Doc updates (only if user wants)
 
 - `docs/architecture/ycsv-spec.md` (added with this plan, the source of truth for the format; chunk C adds the corpus).

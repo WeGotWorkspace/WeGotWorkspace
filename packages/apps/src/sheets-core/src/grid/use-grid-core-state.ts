@@ -11,7 +11,14 @@ import {
 import { useSheetData } from "./use-sheet-data";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
-import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
+import {
+  clampSelection,
+  single,
+  snapToMerges,
+  type Cell,
+  type Range,
+  type Selection,
+} from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
 
@@ -84,7 +91,12 @@ export function useGridCorePart1(props: Props) {
   const gridId = useId().replaceAll(":", "");
   const rowCount = rows.length;
   const colCount = columns.length;
-  const bounds = useMemo(() => ({ rows: rowCount, cols: colCount }), [rowCount, colCount]);
+  // The view hands out the same array until a merge, row or column changes.
+  const merges = view.merges;
+  const bounds = useMemo(
+    () => ({ rows: rowCount, cols: colCount, merges }),
+    [rowCount, colCount, merges],
+  );
   const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
     const meta = view.meta;
@@ -123,6 +135,7 @@ export function useGridCorePart1(props: Props) {
     barSlotRef,
     book,
     bounds,
+    merges,
     cellFocus,
     cellStyles,
     chromeInset,
@@ -191,7 +204,10 @@ export function useGridCorePart2(g: GridCorePart1) {
   const rowH = Math.round((coarse ? 40 : 36) * zoom);
   const frozenH = frozen * rowH;
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
-  const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
+  const sel = useMemo(
+    () => snapToMerges(clampSelection(selRaw, bounds), bounds.merges ?? []),
+    [selRaw, bounds],
+  );
   const selRef = useRef(sel);
   selRef.current = sel;
   const [edit, setEdit] = useState<EditState | null>(null);

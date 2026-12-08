@@ -80,6 +80,7 @@ import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
+import { useSheetsMerge } from "@/sheets-core/src/use-sheets-merge";
 import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
@@ -271,6 +272,7 @@ export function SheetsWorkspace({
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
+  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels);
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
     () => (page === "names" ? defUsage(doc) : undefined),
@@ -579,6 +581,11 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
+                      merge={{
+                        merged: merge.merged,
+                        enabled: merge.enabled,
+                        onToggle: merge.toggle,
+                      }}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -617,8 +624,17 @@ export function SheetsWorkspace({
                       focusModel={focusModel}
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
-                      cellMenuExtras={
-                        activeCellThreadInfo
+                      cellMenuExtras={[
+                        ...(merge.enabled
+                          ? [
+                              {
+                                id: "merge-cells",
+                                label: merge.merged ? labels.unmergeCells : labels.mergeCells,
+                                onSelect: merge.toggle,
+                              },
+                            ]
+                          : []),
+                        ...(activeCellThreadInfo
                           ? [
                               {
                                 id: "show-comments",
@@ -626,9 +642,10 @@ export function SheetsWorkspace({
                                 onSelect: () => setOpenThreadId(activeCellThreadInfo.id),
                               },
                             ]
-                          : undefined
-                      }
+                          : []),
+                      ]}
                     />
+                    {merge.dialog}
                     {comments ? (
                       <>
                         <SheetsCommentDots

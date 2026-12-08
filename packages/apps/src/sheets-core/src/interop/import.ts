@@ -698,10 +698,38 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       } else validationLost = true;
     }
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
-    if (source.merges.length)
+    // Merged cells (§3.8) in the data rows are kept; one touching the column names row or
+    // reaching outside the data is split, the value stays in its first cell.
+    const keptMerges: string[] = [];
+    const splitMerges: string[] = [];
+    for (const range of source.merges) {
+      const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range);
+      const c1 = m ? colIndex(m[1] as string) : -1;
+      const c2 = m ? colIndex(m[3] as string) : -1;
+      const r1 = m ? Number(m[2]) - 1 - offset : -1;
+      const r2 = m ? Number(m[4]) - 1 - offset : -1;
+      if (!m || r1 < 0 || r2 >= rows.length || c2 >= p.width || c1 < 0) {
+        splitMerges.push(range);
+        continue;
+      }
+      // Under a merge only the top-left value exists in the file: clear the others.
+      let dropped = false;
+      for (let r = r1; r <= r2; r += 1)
+        for (let c = c1; c <= c2; c += 1)
+          if ((r !== r1 || c !== c1) && rows[r]?.[c]) {
+            (rows[r] as string[])[c] = "";
+            dropped = true;
+          }
+      if (dropped)
+        report.add("lost", `Values under a merged cell were dropped (${source.name}: ${range})`);
+      keptMerges.push(
+        `${quoteAddr(info.refs[c1] as string, info.quoted)}${r1 + 1}:${quoteAddr(info.refs[c2] as string, info.quoted)}${r2 + 1}`,
+      );
+    }
+    if (splitMerges.length)
       report.add(
         "lost",
-        `Merged cells were split; the value stays in the first cell (${source.name}: ${source.merges.slice(0, 5).join(", ")}${source.merges.length > 5 ? ", …" : ""})`,
+        `Merged cells in the column names row were split; the value stays in the first cell (${source.name}: ${splitMerges.slice(0, 5).join(", ")}${splitMerges.length > 5 ? ", …" : ""})`,
       );
     if (source.hidden) report.add("changed", `A hidden sheet is shown (${source.name})`);
     const meta: Record<string, unknown> = { header: info.header };
@@ -713,6 +741,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (Object.keys(freeze).length) meta.freeze = freeze;
     }
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (keptMerges.length) meta.merges = keptMerges;
     return {
       ref: info.ref,
       name: source.name !== info.ref ? source.name : undefined,

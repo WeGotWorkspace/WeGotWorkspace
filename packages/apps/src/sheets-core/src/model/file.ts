@@ -7,6 +7,7 @@ import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
 import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
+import { MERGES, mergesFromFile, mergesToFile, readMergeIds } from "./merges";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { readColumn } from "./view";
@@ -29,6 +30,7 @@ const SHEET_KEYS = new Set([
   "header",
   "columns",
   "cells",
+  "merges",
   "charts",
   "freeze",
   "frozen_rows",
@@ -174,7 +176,13 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const map = newSheetMap(sheet.ref, sheet.name);
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
-      for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
+      for (const [key, value] of Object.entries(sheet.meta)) {
+        // Merges are kept by id in the doc (merges.ts); the file's addresses are read here.
+        if (key === "merges") {
+          const merges = mergesFromFile(value, scope);
+          if (merges.length) p.meta.set(MERGES, merges);
+        } else p.meta.set(key, value);
+      }
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -293,6 +301,8 @@ export function sheetToFile(
     if (key.startsWith("_")) return;
     meta[key] = value;
   });
+  const merges = mergesToFile(readMergeIds(p.meta), scope);
+  if (merges.length) meta.merges = merges;
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))

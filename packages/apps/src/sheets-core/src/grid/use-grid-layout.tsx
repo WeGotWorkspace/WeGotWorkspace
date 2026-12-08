@@ -246,6 +246,7 @@ export function useGridLayoutPart5(
     hWholeRows,
     inputBox,
     lefts,
+    merges,
     onCellInput,
     onCellKeyDown,
     onCopyOrCut,
@@ -382,6 +383,7 @@ export function useGridLayoutPart5(
         cellStyles={cellStyles}
         frozenCols={frozenCols}
         defs={defs}
+        merges={merges}
       />
     );
   };

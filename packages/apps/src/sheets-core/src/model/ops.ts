@@ -2,6 +2,14 @@ import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
+import {
+  coveredCells,
+  keepMergesAcross,
+  mergedRowIds,
+  readMergeIds,
+  shrinkMergesAfterDelete,
+  snapshotMerges,
+} from "./merges";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
@@ -39,7 +47,10 @@ export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
   if (writes.length === 0) return;
   sheet.doc.transact(() => {
     const p = parts(sheet);
+    // A cell inside a merge, other than its top-left one, stays empty (merges.ts).
+    const covered = readMergeIds(p.meta).length ? coveredCells(sheet) : null;
     for (const w of writes) {
+      if (covered?.has(`${w.rowId}:${w.colId}`)) continue;
       const cells = p.rowData.get(w.rowId);
       if (!cells) continue;
       const before = cells.get(w.colId) ?? "";
@@ -76,8 +87,10 @@ export function deleteRows(sheet: SheetRef, indexes: number[]): void {
       const id = order[i];
       if (id) gone.add(id);
     }
+    const merges = snapshotMerges(sheet);
     deleteAllOccurrences(p.rowOrder, gone);
     for (const id of gone) p.rowData.delete(id);
+    shrinkMergesAfterDelete(sheet, merges);
   }, LOCAL);
 }
 
@@ -91,7 +104,7 @@ export function moveRows(sheet: SheetRef, from: number, count: number, to: numbe
     const p = parts(sheet);
     const order = rowsNow(p);
     const ids = order.slice(from, from + count);
-    moveIn(p.rowOrder, p.rowData, ids, order[to] ?? null);
+    keepMergesAcross(sheet, () => moveIn(p.rowOrder, p.rowData, ids, order[to] ?? null));
     // Rows put in place by hand: the sheet is no longer sorted by a column.
     p.meta.delete("sorted");
   }, LOCAL);
@@ -146,8 +159,10 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
       const colId = order[i];
       if (colId) gone.push({ colId, ref: String(p.colData.get(colId)?.get("ref") ?? "") });
     }
+    const merges = snapshotMerges(sheet);
     deleteAllOccurrences(p.colOrder, new Set(gone.map((g) => g.colId)));
     for (const g of gone) p.colData.delete(g.colId);
+    shrinkMergesAfterDelete(sheet, merges);
     const sorted = readSorted(p.meta);
     if (sorted && gone.some((g) => g.ref === sorted.by)) p.meta.delete("sorted");
     p.rowData.forEach((cells) => {
@@ -166,7 +181,7 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
 export function moveRowIds(sheet: SheetRef, ids: string[], beforeId: string | null): void {
   sheet.doc.transact(() => {
     const p = parts(sheet);
-    moveIn(p.rowOrder, p.rowData, ids, beforeId);
+    keepMergesAcross(sheet, () => moveIn(p.rowOrder, p.rowData, ids, beforeId));
     p.meta.delete("sorted");
   }, LOCAL);
 }
@@ -174,7 +189,7 @@ export function moveRowIds(sheet: SheetRef, ids: string[], beforeId: string | nu
 export function moveColumnIds(sheet: SheetRef, ids: string[], beforeId: string | null): void {
   sheet.doc.transact(() => {
     const p = parts(sheet);
-    moveIn(p.colOrder, p.colData, ids, beforeId);
+    keepMergesAcross(sheet, () => moveIn(p.colOrder, p.colData, ids, beforeId));
   }, LOCAL);
 }
 
@@ -211,7 +226,9 @@ export function moveColumns(sheet: SheetRef, from: number, count: number, to: nu
   sheet.doc.transact(() => {
     const p = parts(sheet);
     const order = colsNow(p);
-    moveIn(p.colOrder, p.colData, order.slice(from, from + count), order[to] ?? null);
+    keepMergesAcross(sheet, () =>
+      moveIn(p.colOrder, p.colData, order.slice(from, from + count), order[to] ?? null),
+    );
   }, LOCAL);
 }
 
@@ -391,17 +408,22 @@ export function sortRows(
       const v = options.valueFor ? options.valueFor(rowId) : p.rowData.get(rowId)?.get(colId);
       return v === undefined || v === null ? "" : String(v);
     };
-    const keyed = old
-      .slice(keep, old.length - tail)
+    // Rows inside a merge stay where they are; the others sort around them (merges.ts).
+    const fixed = mergedRowIds(sheet);
+    const movable = old.slice(keep, old.length - tail);
+    const keyed = movable
+      .filter((id) => !fixed.has(id))
       .map((id, index) => ({ id, index, v: text(id) }));
     keyed.sort((x, y) => {
       let c = compareCellValues(x.v, y.v);
       if (descending && x.v !== "" && y.v !== "") c = -c;
       return c !== 0 ? c : x.index - y.index;
     });
+    const sortedIds = keyed.map((k) => k.id);
+    let next = 0;
     const order = [
       ...old.slice(0, keep),
-      ...keyed.map((k) => k.id),
+      ...movable.map((id) => (fixed.has(id) ? id : (sortedIds[next++] as string))),
       ...old.slice(old.length - tail),
     ];
     // Record the sort (§3.8) so everyone sees which column the order comes from.

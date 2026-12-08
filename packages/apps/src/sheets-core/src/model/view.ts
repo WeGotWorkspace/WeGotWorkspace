@@ -1,5 +1,6 @@
 import type * as Y from "yjs";
 import type { ColumnType } from "../ycsv/types";
+import { readMergeIds, resolveMerges, type MergeRange } from "./merges";
 import { resolveOrder } from "./order";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
@@ -117,11 +118,18 @@ export class SheetView {
     refs: string[];
     index: Map<string, number>;
   } | null = null;
+  private mergeList: MergeRange[] = [];
+  private mergesFresh = false;
   private readonly onRows = () => {
     this.rows = null;
+    this.mergesFresh = false;
   };
   private readonly onCols = () => {
     this.cols = null;
+    this.mergesFresh = false;
+  };
+  private readonly onMeta = () => {
+    this.mergesFresh = false;
   };
 
   constructor(
@@ -136,6 +144,7 @@ export class SheetView {
     this.parts.rowData.observe(this.onRows);
     this.parts.colOrder.observe(this.onCols);
     this.parts.colData.observeDeep(this.onCols);
+    this.parts.meta.observe(this.onMeta);
   }
 
   destroy(): void {
@@ -143,6 +152,7 @@ export class SheetView {
     this.parts.rowData.unobserve(this.onRows);
     this.parts.colOrder.unobserve(this.onCols);
     this.parts.colData.unobserveDeep(this.onCols);
+    this.parts.meta.unobserve(this.onMeta);
   }
 
   private inTransaction(): boolean {
@@ -194,6 +204,15 @@ export class SheetView {
   }
   get colIndex(): Map<string, number> {
     return this.colState().index;
+  }
+  /** Merged ranges by position; the same array until a merge, row or column changes. */
+  get merges(): MergeRange[] {
+    if (this.mergesFresh && !this.inTransaction()) return this.mergeList;
+    const ids = readMergeIds(this.parts.meta);
+    const next = ids.length ? resolveMerges(ids, this.rowIndex, this.colIndex) : [];
+    if (JSON.stringify(next) !== JSON.stringify(this.mergeList)) this.mergeList = next;
+    this.mergesFresh = !this.inTransaction();
+    return this.mergeList;
   }
   get meta(): Y.Map<unknown> {
     return this.parts.meta;
@@ -285,7 +304,7 @@ export class Workbook {
    * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
    * on a sheet is an unknown field, kept in the doc but not used.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
   defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
     return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};

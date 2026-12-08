@@ -15,7 +15,10 @@ export type Selection = {
   ranges: Range[];
 };
 
-export type Bounds = { rows: number; cols: number };
+import { expandToMerges, mergeAt, type MergeRange } from "../model/merges";
+
+/** `merges`: merged ranges (YCSV §3.8). Arrows jump over one, and a selection holds it whole. */
+export type Bounds = { rows: number; cols: number; merges?: readonly MergeRange[] };
 
 export function clampCell(cell: Cell, bounds: Bounds): Cell {
   return {
@@ -81,7 +84,41 @@ const DELTA: Record<Dir, Cell> = {
 
 export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
   const d = DELTA[dir];
-  return clampCell({ r: cell.r + d.r, c: cell.c + d.c }, bounds);
+  // From inside a merge, leave it: the next cell is past its far edge, not its second row.
+  const m = mergeAt(bounds.merges, cell.r, cell.c);
+  const from = m
+    ? {
+        r: d.r < 0 ? m.r1 : d.r > 0 ? m.r2 : cell.r,
+        c: d.c < 0 ? m.c1 : d.c > 0 ? m.c2 : cell.c,
+      }
+    : cell;
+  return clampCell({ r: from.r + d.r, c: from.c + d.c }, bounds);
+}
+
+/** The top-left cell of the merge a cell is in; the cell itself otherwise. */
+export function mergeAnchor(cell: Cell, merges: readonly MergeRange[] | undefined): Cell {
+  const m = mergeAt(merges, cell.r, cell.c);
+  return m ? { r: m.r1, c: m.c1 } : cell;
+}
+
+/** A selection that never cuts a merge: ranges grow to whole merges, the active cell is a top-left. */
+export function snapToMerges(sel: Selection, merges: readonly MergeRange[]): Selection {
+  if (merges.length === 0) return sel;
+  let changed = false;
+  const ranges = sel.ranges.map((range) => {
+    const next = expandToMerges(range, merges);
+    if (
+      next.r1 !== range.r1 ||
+      next.c1 !== range.c1 ||
+      next.r2 !== range.r2 ||
+      next.c2 !== range.c2
+    )
+      changed = true;
+    return next;
+  });
+  const active = mergeAnchor(sel.active, merges);
+  if (active.r !== sel.active.r || active.c !== sel.active.c) changed = true;
+  return changed ? { ...sel, active, ranges } : sel;
 }
 
 /**

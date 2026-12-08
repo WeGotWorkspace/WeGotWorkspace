@@ -4,6 +4,7 @@ import type { Value } from "../formula/eval";
 import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
+import { readMergeIds, resolveMerges } from "../model/merges";
 import { readFreeze } from "../model/ops";
 import { resolveOrder } from "../model/order";
 import { readColumn, type SheetColumn } from "../model/view";
@@ -234,6 +235,11 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         }
       });
     });
+    // Merged cells (§3.8): the top-left value stays, the rest is empty by rule.
+    const mergeRows = new Map(sheet.rowIds.map((id, i) => [id, i]));
+    const mergeCols = new Map(sheet.columns.map((col, i) => [col.colId, i]));
+    for (const m of resolveMerges(readMergeIds(sheet.meta), mergeRows, mergeCols))
+      ws.mergeCells(m.r1 + 1 + headerRows, m.c1 + 1, m.r2 + 1 + headerRows, m.c2 + 1);
     // Column validation (§3.3.2) over the data rows: lists and number ranges.
     sheet.columns.forEach((col, c) => {
       const v = col.validate;

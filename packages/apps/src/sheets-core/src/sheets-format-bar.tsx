@@ -10,6 +10,7 @@ import {
   PaintBucket,
   Snowflake,
   Square,
+  TableCellsMerge,
   Underline,
   Trash2,
 } from "lucide-react";
@@ -38,6 +39,8 @@ export type SheetsFormatBarProps = {
   labels?: SheetsLabels;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
+  /** Merge or split the selected cells; the bar shows the button when given. */
+  merge?: { merged: boolean; enabled: boolean; onToggle: () => void };
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
   readOnly?: boolean;
 };
@@ -53,6 +56,7 @@ export function SheetsFormatBar({
   commands,
   labels = sheetsLabels,
   comment,
+  merge,
   readOnly = false,
 }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
@@ -339,6 +343,17 @@ export function SheetsFormatBar({
         }}
         onChange={commands.setAlign}
       />
+      {merge ? (
+        <FormatBarIconButton
+          size={SIZE}
+          toggle
+          label={merge.merged ? labels.unmergeCells : labels.mergeCells}
+          icon={<TableCellsMerge aria-hidden />}
+          active={merge.merged}
+          disabled={!merge.enabled}
+          onClick={merge.onToggle}
+        />
+      ) : null}
       <FormatBarSeparator />
       <DropdownMenu
         trigger={
