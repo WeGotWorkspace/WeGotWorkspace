@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
+import { setBase } from "@/sheets-core/src/model/cond-format";
 import {
+  addConditionalRule,
   deleteColumns,
   deleteRows,
   insertColumns,
@@ -12,6 +14,7 @@ import {
   setFreeze,
   updateColumns,
   type ColumnPatch,
+  type ConditionalRule,
   type SheetRef,
 } from "@/sheets-core/src/model/ops";
 import type { CellStyle, SheetColumn, SheetView } from "@/sheets-core/src/model/view";
@@ -51,6 +54,8 @@ export type SheetsCommands = {
   align: (align: CellAlign) => void;
   /** Set the alignment; undefined goes back to the type default (numbers right). */
   setAlign: (align: CellAlign | undefined) => void;
+  /** Conditional formatting: add a rule to the selected columns. */
+  addRule: (rule: ConditionalRule) => void;
   freezeRows: (rows: number) => void;
   freezeColumns: (columns: number) => void;
   insertRows: (where: "above" | "below") => void;
@@ -138,9 +143,20 @@ export function useSheetsCommands(
     const applyStyle = (patch: Record<string, unknown>) => {
       if (isWholeCols(range, bounds)) {
         eachColumn((column) => {
-          const style: Record<string, unknown> = { ...column.style };
+          // Start from the style as written: a conditional formula is not in `column.style`.
+          const style: Record<string, unknown> = { ...column.style, ...column.rawStyle };
           for (const [key, value] of Object.entries(patch)) {
-            if (value === undefined) delete style[key];
+            const written = style[key];
+            // A colour on a column with rules sets the colour of the other cells, under them.
+            if (
+              (key === "fill" || key === "color") &&
+              typeof written === "string" &&
+              !/^#/.test(written)
+            ) {
+              const base = setBase(written, column.ref, value as string | undefined);
+              if (base === undefined) delete style[key];
+              else style[key] = base;
+            } else if (value === undefined) delete style[key];
             else style[key] = value;
           }
           return { rest: { style: Object.keys(style).length ? style : undefined } };
@@ -171,6 +187,12 @@ export function useSheetsCommands(
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),
       setColor: (field, hex) => applyStyle({ [field]: hex }),
+      addRule: (rule) =>
+        addConditionalRule(
+          sheet,
+          selectedColumns().map((column) => column.colId),
+          rule,
+        ),
       freezeRows: (rows) => setFreeze(sheet, { rows }),
       freezeColumns: (columns) => setFreeze(sheet, { columns }),
       insertRows: (where) => void insertRows(sheet, where === "above" ? range.r1 : range.r2 + 1, 1),

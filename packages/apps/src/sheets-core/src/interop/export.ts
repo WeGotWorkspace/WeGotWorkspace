@@ -9,6 +9,7 @@ import { resolveOrder } from "../model/order";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
+import { addConditionalFormats } from "./export-cond-format";
 import { canonicalNumber } from "./numbers";
 
 /**
@@ -233,6 +234,15 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
           if (style.align) cell.alignment = { horizontal: style.align };
         }
       });
+    });
+    // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.
+    sheet.columns.forEach((col, c) => {
+      const skipped = addConditionalFormats(ws, col, c, headerRows + 1, sheet.info.rows);
+      if (skipped)
+        issues.push({
+          kind: "lost",
+          what: `${sheet.name} ${colLetters(c)}: ${skipped} conditional formatting rule(s) with a custom formula are not in the Excel file`,
+        });
     });
     // Column validation (§3.3.2) over the data rows: lists and number ranges.
     sheet.columns.forEach((col, c) => {

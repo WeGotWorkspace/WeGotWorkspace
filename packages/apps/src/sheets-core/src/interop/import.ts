@@ -21,6 +21,12 @@ import { slugSheetRef } from "../model/sheet-ref";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
+import {
+  importConditionalFormats,
+  ruleColours,
+  type ExcelFormats,
+  type SourceConditional,
+} from "./import-cond-format";
 import { canonicalNumber } from "./numbers";
 import { sheetsImportLabels } from "./sheets-import-labels";
 import {
@@ -74,6 +80,8 @@ export type SourceSheet = {
   widths: (number | undefined)[];
   /** A1 address → rule. */
   validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
+  /** Excel conditional formats (xlsx only). */
+  conditional?: SourceConditional[];
 };
 
 export type SourceBook = {
@@ -207,6 +215,16 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
           ? { rows: view.ySplit ?? 0, columns: view.xSplit ?? 0 }
           : undefined,
       widths,
+      conditional: ((ws as unknown as ExcelFormats).conditionalFormattings ?? []).map((format) => ({
+        ref: format.ref,
+        rules: format.rules.map((rule) => ({
+          type: rule.type,
+          operator: (rule as { operator?: string }).operator,
+          formulae: rule.formulae,
+          text: (rule as { text?: string }).text,
+          ...ruleColours(rule.style),
+        })),
+      })),
       validations: new Map(
         Object.entries(
           (ws as unknown as { dataValidations: { model: Record<string, unknown> } }).dataValidations
@@ -698,6 +716,12 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       } else validationLost = true;
     }
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
+    if (source.conditional?.length)
+      importConditionalFormats(source.conditional, columns, {
+        offset,
+        sheetName: source.name,
+        lost: (what) => report.add("lost", what),
+      });
     if (source.merges.length)
       report.add(
         "lost",

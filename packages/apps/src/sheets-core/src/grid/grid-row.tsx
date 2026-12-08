@@ -7,13 +7,14 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { isCellError } from "../formula/eval";
+import { isCellError, type EvalCtx } from "../formula/eval";
 import type { CellStyle } from "../model/view";
 import { type CellStyleMap } from "../model/ops";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { cellName } from "./a11y";
+import { conditionalLook } from "./style-formula";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -72,6 +73,8 @@ export type GridRowProps = {
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
+  /** What the conditional style formulas of the columns are evaluated in (one per change). */
+  styleCtx: EvalCtx;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -111,7 +114,10 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     cellStyles,
     frozenCols,
     defs,
+    styleCtx,
   } = props;
+  // One context per row: a rule's `@ref` is this row.
+  const rowCtx = { ...styleCtx, currentRow: row.rowId };
   const spans = cover
     ? cover
         .slice(0, -1)
@@ -143,7 +149,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
     const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
-    const look = own ? { ...col.style, ...own } : col.style;
+    const look = conditionalLook(col, own ? { ...col.style, ...own } : col.style, rowCtx);
     return (
       <div
         key={col.colId}

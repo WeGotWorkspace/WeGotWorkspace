@@ -6,6 +6,7 @@ import {
   ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
+  Highlighter,
   Italic,
   PaintBucket,
   Snowflake,
@@ -28,6 +29,14 @@ import {
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
+import {
+  defaultRuleLook,
+  kindsForType,
+  type RuleKind,
+  type RulePreset,
+} from "@/sheets-core/src/model/cond-format";
+import { kindLabel } from "./sheets-cond-labels";
+import { SheetsRuleDialog } from "./sheets-cond-rule-dialog";
 import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
 import { CURRENCY_OPTIONS, STYLE_OPTIONS } from "./sheets-format-options";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
@@ -67,6 +76,30 @@ export function SheetsFormatBar({
   }));
 
   const [prompt, setPrompt] = useState<SheetsNumberPrompt>();
+  const [ruleKind, setRuleKind] = useState<RuleKind>();
+
+  // Conditional formatting: a condition with no value applies at once with a starting colour;
+  // one that needs a value opens the dialog on it.
+  const ruleKinds = kindsForType(type);
+  const ruleItems: DropdownMenuEntry[] = ruleKinds.map((kind) => {
+    const needsValue =
+      kind === "greater" || kind === "less" || kind === "equal" || kind === "contains";
+    const look = defaultRuleLook(kind);
+    return {
+      id: `rule-${kind}`,
+      label: needsValue
+        ? {
+            greater: labels.ruleGreaterMenu,
+            less: labels.ruleLessMenu,
+            equal: labels.ruleEqualMenu,
+            contains: labels.ruleContainsMenu,
+          }[kind]
+        : kindLabel(kind, labels),
+      onClick: needsValue
+        ? () => setRuleKind(kind)
+        : () => commands.addRule({ preset: { kind } as RulePreset, ...look }),
+    };
+  });
 
   /** "0", "1", "Custom…" under a heading; a value past 1 shows on the Custom row. */
   const countItems = (
@@ -324,6 +357,19 @@ export function SheetsFormatBar({
         active={Boolean(state.style.border)}
         onClick={() => commands.toggleStyle("border")}
       />
+      <DropdownMenu
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.conditionalFormatting}
+            icon={<Highlighter aria-hidden />}
+            active={Boolean(
+              state.column?.styleFormulas?.fill || state.column?.styleFormulas?.color,
+            )}
+          />
+        }
+        items={ruleItems}
+      />
       <FormatBarSeparator />
       <FormatBarAlignMenu
         size={SIZE}
@@ -374,6 +420,13 @@ export function SheetsFormatBar({
           {comment}
         </>
       ) : null}
+      <SheetsRuleDialog
+        kind={ruleKind}
+        kinds={ruleKinds}
+        onApply={commands.addRule}
+        onClose={() => setRuleKind(undefined)}
+        labels={labels}
+      />
       <SheetsNumberDialog prompt={prompt} onClose={() => setPrompt(undefined)} labels={labels} />
     </FormatBar>
   );
