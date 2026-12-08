@@ -255,3 +255,54 @@ describe("createFramesEncodeHost", () => {
     expect(deps.encoders[0].state).toBe("closed");
   });
 });
+
+describe("FramesEncodeClient and host: the small rung (#2638)", () => {
+  it("opens the small rung, encodes each camera frame on both and tags the rung", async () => {
+    const { controllers } = installFakeProcessor();
+    const { client, deps } = connect();
+    const { stream, frames } = open(client);
+    await stream.ready;
+    stream.setSmall(true);
+    await flush();
+    expect(deps.encoders).toHaveLength(2);
+    expect(deps.encoders[1].configs[0]).toMatchObject({ width: 320, height: 180 });
+    stream.attach(fakeTrack().track, "processor-main");
+    await flush();
+    const camera = new FakeFrame(1);
+    controllers[0].enqueue(camera);
+    await flush();
+    deps.encoders[0].output();
+    deps.encoders[1].output();
+    await flush();
+    expect(frames.map((frame) => [frame.rung, frame.width])).toEqual([
+      [0, 960],
+      [1, 320],
+    ]);
+    expect(camera.closes).toBe(1);
+    expect(camera.clones[0]?.closes).toBe(1);
+
+    stream.requestKey(1);
+    await flush();
+    controllers[0].enqueue(new FakeFrame(2));
+    await flush();
+    expect(deps.encoders[0].encoded.at(-1)?.keyFrame).toBe(false);
+    expect(deps.encoders[1].encoded.at(-1)?.keyFrame).toBe(true);
+
+    const stats = await stream.stats();
+    expect(stats?.small).toMatchObject({ width: 320, height: 180, framesIn: 2 });
+    stream.setSmall(false);
+    await flush();
+    expect(deps.encoders[1].state).toBe("closed");
+    expect((await stream.stats())?.small).toBeNull();
+  });
+
+  it("tells the page when the small rung stopped on its own", async () => {
+    const { client } = connect((config) => config.width > 320);
+    const smallStops: string[] = [];
+    const stream = client.open({ onFrame: () => {}, onSmallStop: (m) => smallStops.push(m) });
+    await stream.ready;
+    stream.setSmall(true);
+    await flush();
+    expect(smallStops).toEqual(["codec not supported"]);
+  });
+});
