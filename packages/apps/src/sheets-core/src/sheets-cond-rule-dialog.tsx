@@ -202,9 +202,7 @@ function ColorRow({
         clear={{ label: clearLabel, onClear: () => onChange("") }}
         align="end"
       >
-        <ColorSwatchTrigger color={value} label={label} aria-haspopup="dialog">
-          {value ? null : clearLabel}
-        </ColorSwatchTrigger>
+        <ColorSwatchTrigger color={value} label={label} aria-haspopup="dialog" />
       </SwatchColorPicker>
     </FieldLabelRow>
   );
