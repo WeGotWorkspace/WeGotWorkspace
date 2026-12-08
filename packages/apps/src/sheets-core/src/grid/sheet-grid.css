@@ -408,6 +408,12 @@
 .sx-cell.is-underline {
   text-decoration: underline;
 }
+.sx-cell.is-strike {
+  text-decoration: line-through;
+}
+.sx-cell.is-underline.is-strike {
+  text-decoration: underline line-through;
+}
 /* The border takes the text colour (currentColor), set or not. */
 .sx-cell.is-border {
   box-shadow: inset 0 0 0 1px currentColor;

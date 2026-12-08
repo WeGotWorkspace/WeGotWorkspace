@@ -119,7 +119,8 @@
 
 .tasks-field__remind--row svg {
   @apply size-3.5 shrink-0;
-  color: var(--button-active-color, var(--workspace-accent, var(--color-emerald)));
+  /* The row's reminder bell: the suite selection blue, apart from the ink of the other marks. */
+  color: var(--scheme-selection);
   fill: currentColor;
 }
 

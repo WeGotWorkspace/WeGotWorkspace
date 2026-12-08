@@ -7,9 +7,11 @@ import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
 import { readMergeIds, resolveMerges } from "../model/merges";
 import { readFreeze } from "../model/ops";
 import { resolveOrder } from "../model/order";
+import { normalizeTabColor } from "../model/tab-color";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
+import { addConditionalFormats, styleWithChainBases } from "./export-cond-format";
 import { canonicalNumber } from "./numbers";
 
 /**
@@ -173,7 +175,9 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
     const freeze = readFreeze(sheet.meta);
     const headerRows = sheet.info.header ? 1 : 0;
     const ySplit = freeze.rows > 0 ? freeze.rows + headerRows : headerRows;
+    const tabColor = normalizeTabColor(sheet.meta.get("tab_color"));
     const ws = wb.addWorksheet(sheet.info.excelName, {
+      ...(tabColor ? { properties: { tabColor: { argb: argb(tabColor) } } } : {}),
       views:
         ySplit > 0 || freeze.columns > 0
           ? [{ state: "frozen", xSplit: freeze.columns, ySplit }]
@@ -220,13 +224,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         else if (cell.value instanceof Date)
           cell.numFmt = /T|\d:\d/.test(raw) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
         else if (typeof cell.value === "number" && TIME.test(raw)) cell.numFmt = "hh:mm:ss";
-        const style = col.style;
+        const style = styleWithChainBases(col);
         if (style) {
-          if (style.bold || style.italic || style.underline || style.color)
+          if (style.bold || style.italic || style.underline || style.strikethrough || style.color)
             cell.font = {
               bold: style.bold,
               italic: style.italic,
               underline: style.underline,
+              strike: style.strikethrough,
               color: style.color ? { argb: argb(style.color) } : undefined,
             };
           if (style.fill)
@@ -240,6 +245,15 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
     const mergeCols = new Map(sheet.columns.map((col, i) => [col.colId, i]));
     for (const m of resolveMerges(readMergeIds(sheet.meta), mergeRows, mergeCols))
       ws.mergeCells(m.r1 + 1 + headerRows, m.c1 + 1, m.r2 + 1 + headerRows, m.c2 + 1);
+    // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.
+    sheet.columns.forEach((col, c) => {
+      const skipped = addConditionalFormats(ws, col, c, headerRows + 1, sheet.info.rows);
+      if (skipped)
+        issues.push({
+          kind: "lost",
+          what: `${sheet.name} ${colLetters(c)}: ${skipped} conditional formatting rule(s) with a custom formula are not in the Excel file`,
+        });
+    });
     // Column validation (§3.3.2) over the data rows: lists and number ranges.
     sheet.columns.forEach((col, c) => {
       const v = col.validate;

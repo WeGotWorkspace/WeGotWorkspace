@@ -160,7 +160,7 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `name`      | string  | Display name. Defaults to `ref`.                                                                   |
 | `header`    | boolean | Whether the first CSV row is a header (row 0). See §4.1.                                           |
 | `hidden`    | boolean | Hidden sheet (Excel "hidden" and "very hidden" both map here).                                     |
-| `tab_color` | string  | Hex colour of the sheet tab.                                                                       |
+| `tab_color` | string  | Colour of the sheet tab: `#rrggbb` (or `#rgb`). Default none. See below.                           |
 | `columns`   | array   | Column definitions. See §3.3.                                                                      |
 | `cells`     | mapping | Cell overrides. See §3.7.                                                                          |
 | `merges`    | array   | Merged ranges. See §3.8.                                                                           |
@@ -169,6 +169,21 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `freeze`    | mapping | Frozen rows and columns. See §3.8.                                                                 |
 | `sorted`    | mapping | The column the rows were last sorted by. See §3.8.                                                 |
 | `charts`    | array   | Chart definitions. See §12.                                                                        |
+
+**Tab colour.** `tab_color` is a hex colour, `#rrggbb` or `#rgb` (case is
+not significant; writers write lower-case `#rrggbb`). Absent means the sheet
+has no colour and readers show the default tab. Any other value (a colour
+name, `rgb(…)`, an alpha channel) is ignored by readers, never an error. The
+colour only decorates the sheet in a tab strip or sheet list; it must not be
+the only way to tell sheets apart (the `name` does that), and a reader that
+draws it on a themed surface may darken or lighten it to keep it legible.
+
+| Format       | Read                                                                                                                                                          | Written                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Excel (XLSX) | The sheet's `tabColor` as an `rgb` value (`FFRRGGBB` → `#rrggbb`, alpha dropped). A theme or indexed colour has no fixed RGB here and is not kept.            | `tabColor` with `argb` `FF` + `RRGGBB`.                 |
+| ODS          | The `tab-color` of the table's style (`#rrggbb`), when the reader exposes it. Not read yet: SheetJS gives no tab colour.                                      | Not written (there is no ODS writer in Sheets yet).     |
+
+CSV and Numbers carry no tab colour.
 
 A sheet `ref` follows the same rules as a column ref (§8.2): any text,
 quoted in formulas when it is not an identifier, unique per file
@@ -227,8 +242,8 @@ Additional Intl formatting fields may be present depending on `type` (§6).
 #### 3.3.1 Styling
 
 Style properties live under a `style` key on a column definition or a cell
-override (§3.7). `fill`, `color` and `bold` accept either a static value or
-a conditional formula. A styling formula is evaluated for each cell it
+override (§3.7). `fill`, `color`, `bold`, `italic`, `underline` and
+`strikethrough` accept either a static value or a conditional formula. A styling formula is evaluated for each cell it
 styles, so `@ref` is that cell's row (`IF(@voorraad < min_voorraad, …)`) and
 a bare ref is the whole column, as in §8.2. In a styling formula, `IF` takes
 an implicit left-hand operand — the value of the current cell. `AND`, `OR`,
@@ -239,8 +254,9 @@ and `NOT` are supported, and `IF` may be nested.
 | `fill`      | string                        | Background colour. Hex or conditional formula. |
 | `color`     | string                        | Text colour. Hex or conditional formula.       |
 | `bold`      | boolean or conditional string | Bold text. Accepts `IF(...)` formula.          |
-| `italic`    | boolean                       | Italic text.                                   |
-| `underline` | boolean                       | Underlined text.                               |
+| `italic`    | boolean or conditional string | Italic text. Accepts `IF(...)` formula.        |
+| `underline` | boolean or conditional string | Underlined text. Accepts `IF(...)` formula.    |
+| `strikethrough` | boolean or conditional string | Struck-through text. Accepts `IF(...)` formula. |
 | `align`     | string                        | `left`, `center` or `right`.                   |
 | `wrap`      | boolean                       | Wrap text in the cell.                         |
 | `border`    | boolean                       | Apply border. Renderer controls thickness.     |
@@ -262,6 +278,46 @@ columns:
       bold: true
       wrap: true
 ```
+
+##### Conditional formatting
+
+A conditional format is a styling formula (above), so a file with one stays
+plain text a person can edit. Each style field is its own chain: `IF(cond,
+value, IF(cond, value, …))`. The first condition that holds decides the
+value; a final plain value (no condition) is what every other cell gets, and
+without one those cells keep the column's normal look. For `bold`, `italic`,
+`underline` and `strikethrough` the value is `TRUE()`: `bold: IF(@score < 0,
+TRUE())`.
+
+A rule is one condition with a look: text colour (`color`), fill colour
+(`fill`) and text style (the four flags), any of them optional. An editor
+writes a rule by putting the same condition at the front of each field it
+sets, and reads rules back by grouping the conditions the fields share; a
+condition only one field has is a rule that sets only that field. Existing
+formulas are never rewritten: a new rule wraps the field's current formula as
+its last branch, and a formula that is not a chain of this shape is listed as
+a custom formula and left as it is.
+
+Two functions are available in styling formulas only: `VALID(@ref)` and
+`INVALID(@ref)`. They are true when the cell does (not) meet the `validate`
+rules of its column (§3.3.2) and share that check with the cell markers. A
+cell with no value counts as valid unless the column is `required`. Further
+validation rules (range validation, type mismatch) therefore need no new
+syntax.
+
+```yaml
+columns:
+  - ref: score
+    style:
+      fill: IF(INVALID(@score), "#ea9999", IF(@score > 100, "#ffe599"))
+      color: IF(@score < 0, "#cc0000")
+      bold: IF(@score < 0, TRUE())
+      strikethrough: IF(INVALID(@score), TRUE())
+```
+
+Older files keep working: every field above already existed as a plain or
+conditional value, and a renderer that does not know `strikethrough` or
+`VALID`/`INVALID` ignores the field or draws no style for that formula.
 
 #### 3.3.2 Validation
 
@@ -470,7 +526,33 @@ cells:
     one that touches the column names row (the value stays in its first cell);
     an export writes the merges.
 - **`notes`:** a mapping of addresses to plain text
-  (`prijs1: Prijs per stuk`). Comment authors and threads are not kept.
+  (`prijs1: Prijs per stuk`). The file holds no note author and no thread.
+  - *Reader.* A reader that has comments shows each note as the **first
+    comment** on its cell, with the note text as the message, so people can
+    reply, resolve and react like on any comment. The author is not the
+    person who opened the file: the message says it is an imported note
+    (Sheets writes `Imported note:` and a line break before the text). A
+    reader without comments shows the note as a plain note on the cell. An
+    address that names no cell (§3.6) is an error that names the key; the
+    entry stays in the file and is not applied.
+  - *Converted once.* The comment is created first; then, in one step, it is
+    pinned to the cell and the note leaves `notes`. A second open finds nothing
+    left to convert, so it never makes a second comment, and a conversion that
+    failed leaves the note in the file for the next open. Only people who can
+    comment convert; a read-only viewer leaves the file alone.
+  - *Writer on save.* A converted note is **removed from `notes`**: the comment
+    is now the only copy, and it follows its cell when rows or columns move
+    (a `notes` address would not). Notes that were not converted yet (nobody
+    with comment rights opened the file, or the address was invalid) are
+    written back untouched, addresses rewritten like all addresses (§3.6). A
+    tool that does not read comments round-trips `notes` as any unknown
+    value.
+  - *Excel and ODS.* Import turns every cell note into a `notes` entry with
+    the note text, so it follows the rules above; the import report counts the
+    notes. A note on a header cell is reported as not kept. Excel export does
+    not write comments yet (they live next to the file, not in it); after the
+    download Sheets says how many comments the Excel file does not hold, so
+    nothing is lost silently.
 - **`freeze`:** `{rows: n, columns: n}`, the number of frozen rows and
   columns from the top left. The header row counts as a row. Freezing is part
   of the document, shared by everyone who opens it.

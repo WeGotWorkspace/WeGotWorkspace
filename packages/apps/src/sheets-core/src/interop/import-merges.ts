@@ -1,9 +1,6 @@
 // Import helpers: merged cells (ycsv-spec §3.8) and unique refs.
 import { colIndex } from "./a1";
-
-export function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
-  return quoted.has(ref) ? `'${ref.replaceAll("'", "''")}'` : ref;
-}
+import { quoteAddr } from "./source-notes";
 
 const RANGE = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/;
 /** Last column (XFD) and last row of a sheet: a merge reaching them spans the whole row/column. */

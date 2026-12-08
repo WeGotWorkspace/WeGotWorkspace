@@ -62,6 +62,7 @@ function encoded(
     width: 960,
     height: 540,
     byteLength: options.bytes ?? 20_000,
+    encodeMs: null,
   };
 }
 

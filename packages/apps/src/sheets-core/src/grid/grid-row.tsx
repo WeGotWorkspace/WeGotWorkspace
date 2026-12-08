@@ -15,6 +15,7 @@ import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { cellName } from "./a11y";
+import { conditionalLook, type StyleCtx } from "./style-formula";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -83,6 +84,8 @@ export type GridRowProps = {
   merges: readonly MergeRange[];
   /** Row ids of the top-left row of each merge on this row that is drawn row by row (multi-row, touching a frozen row or column) ("r1:rowId;"). */
   anchors: string;
+  /** What the conditional style formulas of the columns are evaluated in (one per change). */
+  styleCtx: StyleCtx;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -125,8 +128,11 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     defs,
     merges,
     anchors,
+    styleCtx,
   } = props;
   const rowMerges = merges.length ? merges.filter((m) => r >= m.r1 && r <= m.r2) : merges;
+  // One context per row: a rule's `@ref` is this row.
+  const rowCtx = { ...styleCtx, currentRow: row.rowId };
   const spans = cover
     ? cover
         .slice(0, -1)
@@ -180,8 +186,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
     const own = cellStyles[`${srcId}:${src.colId}`] as CellStyle | undefined;
-    const look = own ? { ...src.style, ...own } : src.style;
-    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
+    const look = conditionalLook(src, own ? { ...src.style, ...own } : src.style, rowCtx);
+    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
     const style = {
       left,
       width: cellW,

@@ -1,6 +1,8 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { columnLetters } from "./column-letters";
+import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
+import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
 import {
   coveredCells,
@@ -174,6 +176,26 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
         if (next !== value) cells.set(key, next);
       });
     });
+    // Style formulas of the columns left name columns too: a deleted one becomes #REF!.
+    p.colData.forEach((col) => {
+      const rest = col.get("rest");
+      const style =
+        rest && typeof rest === "object" ? (rest as Record<string, unknown>).style : null;
+      if (!style || typeof style !== "object") return;
+      const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+      let changed = false;
+      for (const field of RULE_FIELDS) {
+        const value = next[field];
+        if (typeof value !== "string") continue;
+        let out = `=${value}`;
+        for (const g of gone) out = dropColumnRefs(out, g.ref);
+        if (out.slice(1) !== value) {
+          next[field] = out.slice(1);
+          changed = true;
+        }
+      }
+      if (changed) col.set("rest", { ...(rest as Record<string, unknown>), style: next });
+    });
   }, LOCAL);
 }
 
@@ -211,6 +233,7 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
     if (sorted?.by === from) p.meta.set("sorted", { ...sorted, by: ref });
     sheetsOf(sheet.doc).forEach((map, sheetId) => {
       const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
+      renameInStyleFormulas(partsOf(map).colData, rename);
       partsOf(map).rowData.forEach((cells) => {
         cells.forEach((value, key) => {
           if (value.charCodeAt(0) !== 61) return;
@@ -220,6 +243,31 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
       });
     });
   }, LOCAL);
+}
+
+/** Conditional style formulas (`fill: IF(@score < 0, …)`) name columns too: rewrite them with a rename. */
+function renameInStyleFormulas(
+  colData: Y.Map<Y.Map<unknown>>,
+  rename: { sheetId: string; from: string; to: string; home: boolean },
+): void {
+  colData.forEach((col) => {
+    const rest = col.get("rest");
+    const style = rest && typeof rest === "object" ? (rest as Record<string, unknown>).style : null;
+    if (!style || typeof style !== "object") return;
+    const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+    let changed = false;
+    for (const field of RULE_FIELDS) {
+      const value = next[field];
+      if (typeof value !== "string") continue;
+      // The formula engine's rewrite works on `=formula` text.
+      const out = renameColumnRefs(`=${value}`, rename).slice(1);
+      if (out !== value) {
+        next[field] = out;
+        changed = true;
+      }
+    }
+    if (changed) col.set("rest", { ...(rest as Record<string, unknown>), style: next });
+  });
 }
 
 export function moveColumns(sheet: SheetRef, from: number, count: number, to: number): void {
@@ -568,6 +616,21 @@ function patchColumnMap(col: Y.Map<unknown>, patch: ColumnPatch): void {
     if (Object.keys(next).length) col.set("rest", next);
     else col.delete("rest");
   }
+}
+
+/** A conditional formatting rule to add: the condition (a preset) and the look it gives. */
+export type ConditionalRule = { preset: RulePreset; look: RuleLook };
+
+/**
+ * Add a rule to columns (YCSV §3.3.1 conditional style formulas, see cond-format.ts). The
+ * new rule goes first; a formula that is already there stays as written under it.
+ * One undo step.
+ */
+export function addConditionalRule(sheet: SheetRef, colIds: string[], rule: ConditionalRule): void {
+  updateColumns(sheet, colIds, (colId) => {
+    const col = readColumn(colId, parts(sheet).colData.get(colId));
+    return { rest: { style: styleWithRule(col.rawStyle, col.ref, rule) } };
+  });
 }
 
 /** One undo step for any number of columns (the format bar applies to every selected column). */

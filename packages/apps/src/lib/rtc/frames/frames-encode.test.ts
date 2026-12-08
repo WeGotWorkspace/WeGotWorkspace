@@ -171,6 +171,31 @@ describe("FramesEncodeClient and host", () => {
     expect(await stream.stats()).toBeNull();
   });
 
+  it("switches the worker's encoder to another codec and answers each step (#2637)", async () => {
+    const { client, deps } = connect(
+      (config) => config.codec !== "vp09.00.10.08" || config.width !== 640,
+    );
+    const { stream } = open(client);
+    await stream.ready;
+    const [vp9, tooBig] = await Promise.all([
+      stream.setStep({ codec: 1, width: 960, height: 540 }),
+      stream.setStep({ codec: 1, width: 640, height: 360 }),
+    ]);
+    // The second step overtook the first, and this encoder refuses it.
+    expect([vp9, tooBig]).toEqual([false, false]);
+    expect(await stream.setStep({ codec: 1, width: 960, height: 540 })).toBe(true);
+    stream.stop();
+    expect(await stream.setStep({ codec: 0, width: 960, height: 540 })).toBe(false);
+    expect(deps.encoders).toHaveLength(1);
+  });
+
+  it("answers a malformed step with false", () => {
+    const replies: FramesEncodeReply[] = [];
+    const host = createFramesEncodeHost((message) => replies.push(message), fakeEncoderDeps());
+    host.handle({ t: "enc-step", id: 1, n: 3, codec: 9, width: 960, height: 540 });
+    expect(replies).toEqual([{ t: "enc-step", id: 1, n: 3, ok: false }]);
+  });
+
   it("calls onStop once and closes every stream on close", async () => {
     const { client, deps } = connect();
     const first = open(client);
