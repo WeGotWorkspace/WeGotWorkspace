@@ -118,6 +118,10 @@ const ALLOWED = {
       "push-down",
       "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
     ],
+  "dashboard-core/src/dashboard.tsx::setInterval": [
+    "local-ui",
+    "no network: re-renders the dashboard once a minute so ended meetings drop off",
+  ],
   "meet-core/src/use-meet-room-state.ts::setInterval": [
     "local-ui",
     "local call clock: ticks the elapsed-seconds display once a second, no network",
