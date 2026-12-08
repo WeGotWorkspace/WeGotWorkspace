@@ -210,3 +210,14 @@ Reuse, do not copy (Wouter: shared by default):
 ## Open questions for Wouter (not decided here)
 
 See plan.md, "Open decisions" (Q1 to Q5; Q5 is decided, the follow-up choice between the two mentions designs is open). Nothing in this spec depends on an answer except the proposed defaults named there.
+
+## Build record (2026-12-06)
+
+What was built, where it differs from the design above, and the measured numbers.
+
+- **Server:** `TeamAvailabilityPushState` (`app/Services/Calendars/Availability/`), one self-contained class; the resolver has one entry in `TYPES`, `SOURCE_OF_TYPE`, `SOURCE_URN`, one constructor dependency and one `match` arm, so the server registry refactor (#2583) can move it as it is. The session names the type as `pushType` on the availability account capability.
+- **Client:** `src/lib/live/pull-coalescer.ts` and `use-coalesced-doorbell.ts` are the thin local version of the coalescer and live-source wrapper (to move into #2525 chunk 5); `calendar-core/src/use-team-availability-refresh.ts` holds the availability rules. The idle-gated timer and its ratchet text are gone; the timer is the backup poll through `usePushBackupPoll`.
+- **Decided:** tolerance 90 s (60 s coalescer gap, 10 s slow bell, margin); the state stays precise (no rounding); the cross-Team write-timing signal in section 4 is an accepted trade-off.
+- **Difference:** the pull on mount is kept (one per Calendar open, not only with an empty cache) and does not count towards the gap, so the first ring after opening pulls at once. Pulls from the backup timer and the "push just broke" pull do count.
+- **Measured, API** (`JmapPushTeamAvailabilityBenchTest`, `WGW_PUSH_BENCH=1`, in-memory SQLite, 50 colleagues x 3 calendars, median of 15, request with every type): on main with the registry (#2619): before 2.04 ms and 31 queries; after 5.04 ms and 40 queries (+9). Budget 25 ms. MariaDB `EXPLAIN` was not run.
+- **Measured, traffic harness** (`traffic-budget.spec.ts`, own stack, SQLite, Vite dev, 2-minute windows, three colleagues ticked; before = client of the merge-base, after = this head; requests a minute / `TeamMember/get` / `getAvailability` in the window): active tab 24 / 2 / 4 before, 19.5 / 0 / 0 after; colleague writing once a minute 23.5 / 2 / 4 before, 23 / 2 / 4 after (the rings still pull, now coalesced); idle tab 10 / 0 / 0 both; hidden tab 2 / 0 / 0 both. The live spec `calendar-team-availability-push.spec.ts` shows the block appears on the ring without input and that no timer pull runs while push is healthy.
