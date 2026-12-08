@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from "./helpers/live-test";
 import {
   cachedAudience,
+  forgeMeshEnvelope,
   meshOpen,
   pushConnected,
   spyCount,
@@ -42,6 +43,8 @@ import {
 
 const MESH_BOUND_MS = 1_500;
 const PUSH_BOUND_MS = 8_000;
+/** Spec 5.3.1: `UNCONFIRMED_FALLBACK_MS` (10 s), after which one pull judges the previews. */
+const FALLBACK_WINDOW_MS = 12_000;
 const ROUNDS = 3;
 
 test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
@@ -161,6 +164,79 @@ test("a Meet DM still sends its mesh preview, with a check-now after it", async 
     await expect.poll(() => spyCount(observer, "checkNow")).toBeGreaterThan(0);
     test.info().annotations.push({ type: "latency", description: `preview: ${shownMs} ms` });
     console.log(`[mesh-check-now] Meet DM preview → peer: ${shownMs} ms`);
+  } finally {
+    for (const context of contexts) await context.close().catch(() => undefined);
+  }
+});
+
+test("a Meet DM preview is kept when real and dropped when forged", async ({ browser }) => {
+  const contexts: BrowserContext[] = [];
+  try {
+    const writerContext = await openUser(browser, OWNER);
+    const observerContext = await openUser(browser, TEAMMATE);
+    contexts.push(writerContext, observerContext);
+    for (const context of contexts) await context.addInitScript(spyOnMesh);
+    const writer = (await writerContext.newPage()) as Tab;
+    const observer = (await observerContext.newPage()) as Tab;
+    await writer.goto(`/meet/dms/${TEAMMATE}`);
+    await observer.goto(`/meet/dms/${OWNER}`);
+    await expect.poll(() => meshOpen(writer), { timeout: 60_000 }).toBeGreaterThan(0);
+    await expect.poll(() => meshOpen(observer), { timeout: 60_000 }).toBeGreaterThan(0);
+
+    const tag = Date.now().toString(36);
+    const real = `real ${tag}`;
+    const composer = writer.getByRole("textbox", { name: /^Message / }).first();
+    await composer.click();
+    await writer.keyboard.type(real);
+    await writer.keyboard.press("Enter");
+    await expect(observer.getByText(real, { exact: true }).first()).toBeVisible({
+      timeout: MESH_BOUND_MS,
+    });
+    await expect.poll(() => spyCount(observer, "previews")).toBeGreaterThan(0);
+
+    // Past the fallback: the check-now pull and any fallback have judged the row.
+    await sleep(FALLBACK_WINDOW_MS);
+    await expect(observer.getByText(real, { exact: true }).first()).toBeVisible();
+    await observer.reload();
+    await expect(observer.getByText(real, { exact: true }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // A forged hint: a fresh id and a body that was never saved over REST.
+    await expect.poll(() => meshOpen(observer), { timeout: 60_000 }).toBeGreaterThan(0);
+    const forged = `forged ${tag}`;
+    const previewsBefore = await spyCount(observer, "previews");
+    const forgedId = ulid();
+    const forgedHint = {
+      v: 1,
+      kind: "channel-message",
+      message: {
+        id: forgedId,
+        channelId: `dm:${TEAMMATE}`,
+        authorId: OWNER,
+        authorName: OWNER,
+        body: forged,
+        createdAt: Date.now(),
+        parentId: null,
+      },
+    };
+    // The reloaded observer's link to the writer may open a moment late, and
+    // the writer may still hold the old one: resend the same id until it shows
+    // (a repeat of a known id changes nothing).
+    await expect(async () => {
+      await forgeMeshEnvelope(writer, forgedHint);
+      await expect(observer.getByText(forged, { exact: true }).first()).toBeVisible({
+        timeout: 1_000,
+      });
+    }).toPass({ timeout: 30_000, intervals: [250] });
+    expect(await spyCount(observer, "previews")).toBeGreaterThan(previewsBefore);
+    // The fallback window plus one pull later it is gone.
+    await expect(observer.getByText(forged, { exact: true })).toHaveCount(0, { timeout: 25_000 });
+    await observer.reload();
+    await expect(observer.getByText(real, { exact: true }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(observer.getByText(forged, { exact: true })).toHaveCount(0);
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
   }

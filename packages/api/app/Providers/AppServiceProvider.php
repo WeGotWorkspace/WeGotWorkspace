@@ -21,7 +21,9 @@ use App\Services\Mcp\PassportKeyStore;
 use App\Services\Notify\MinishlinkWebPushSender;
 use App\Services\Notify\NotifiedRecipients;
 use App\Services\Notify\WebPushSender;
+use App\Services\Rtc\MeetVideoFramesGate;
 use App\Support\AppPaths;
+use App\Support\AppVersion;
 use App\Support\CspFormActions;
 use App\Support\CspNonce;
 use App\Support\SqliteTextLobStatement;
@@ -55,6 +57,10 @@ class AppServiceProvider extends ServiceProvider
         });
         $this->app->singleton(WebPushSender::class, MinishlinkWebPushSender::class);
         $this->app->singleton(NotifiedRecipients::class);
+        $this->app->bind(MeetVideoFramesGate::class, static fn ($app): MeetVideoFramesGate => new MeetVideoFramesGate(
+            $app->make(AppVersion::class)->current(),
+            $app->environment('local'),
+        ));
     }
 
     public function boot(): void

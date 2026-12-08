@@ -15,10 +15,12 @@ import { UserAvatar } from "@/user-avatar/src/user-avatar";
 import { type UserAvatarPresence } from "@/lib/models/user-presence";
 import { ChatLinkPreview } from "@/chat-ui/src/chat-link-preview";
 import { createChatLinkPreviewInline } from "@/chat-ui/src/chat-link-preview-inline";
+import { createChatFileLinkInline } from "@/chat-ui/src/chat-file-link-inline";
 import { chatPreviewLinkMarkdown } from "@/chat-ui/src/chat-link-preview-url";
 import { useChatLinkPreviewSources } from "@/chat-ui/src/use-chat-link-preview-sources";
 import { ChatInlineLinkTooltip } from "@/chat-ui/src/chat-inline-link-tooltip";
 import { ChatMessageImages } from "@/chat-ui/src/chat-message-images";
+import { ChatFileCard } from "@/chat-ui/src/chat-file-card";
 import { ChatReactionBar } from "@/chat-ui/src/chat-reaction-bar";
 import { ReactionPicker } from "@/reaction-picker/src/reaction-picker";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
@@ -82,15 +84,20 @@ export function ChatMarkdownBody({
   content,
   mentions,
   previews,
+  files,
   htmlAsText = false,
 }: {
   content: string;
   mentions: ChatMessageModel["mentions"];
   previews: Readonly<ChatMessageModel["previews"]>;
+  files: Readonly<NonNullable<ChatMessageModel["files"]>>;
   htmlAsText?: boolean;
 }) {
   // The editor takes its extensions at mount; the caller remounts on new previews.
-  const inline = useMemo(() => [createChatLinkPreviewInline(previews)], [previews]);
+  const inline = useMemo(
+    () => [createChatLinkPreviewInline(previews), createChatFileLinkInline(files)],
+    [previews, files],
+  );
   const editor = useTextEditor({
     content: chatPreviewLinkMarkdown(
       highlightChatMentionsMarkdown(htmlAsText ? escapeMarkdownHtml(content) : content, mentions),
@@ -143,6 +150,7 @@ export function ChatMessage({
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
   const deleted = Boolean(message.deletedAt);
   const attachments = deleted ? [] : (message.attachments ?? []);
+  const files = deleted ? [] : (message.files ?? []);
   const previews = useChatLinkPreviewSources(message.previews);
   const showHeader = !continuation;
   const showReactions =
@@ -249,10 +257,11 @@ export function ChatMessage({
                   // here or from someone else) mounts a fresh one.
                   // New previews (or their icons, once read) remount it too: the inline
                   // links are drawn at mount.
-                  key={`${message.body}\n${previews.map((preview) => `${preview.url} ${preview.iconSrc ?? ""}`).join(" ")}`}
+                  key={`${message.body}\n${previews.map((preview) => `${preview.url} ${preview.iconSrc ?? ""}`).join(" ")}\n${files.map((file) => `${file.nodeId} ${file.state}`).join(" ")}`}
                   content={message.body}
                   mentions={message.mentions}
                   previews={previews}
+                  files={files}
                   htmlAsText={htmlAsText}
                 />
               </div>
@@ -260,6 +269,13 @@ export function ChatMessage({
           </>
         )}
         {message.syncState && !editing ? <ChatMessageSync state={message.syncState} /> : null}
+        {files.length > 0 && !editing ? (
+          <div className="chat-message__previews">
+            {files.map((file) => (
+              <ChatFileCard key={file.nodeId} file={file} currentUserId={currentUserId} />
+            ))}
+          </div>
+        ) : null}
         {linkPreviewCards && !deleted && !editing && previews.length > 0 ? (
           <div className="chat-message__previews">
             {previews.map((preview) => (

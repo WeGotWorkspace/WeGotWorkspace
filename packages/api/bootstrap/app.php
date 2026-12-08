@@ -59,6 +59,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             require __DIR__.'/../routes/docs.php';
             require __DIR__.'/../routes/ai.php';
+            require __DIR__.'/../routes/federation-host.php';
             require __DIR__.'/../routes/federation.php';
             Route::prefix('api/v1')->middleware('api')->group(__DIR__.'/../routes/oidc.php');
         },

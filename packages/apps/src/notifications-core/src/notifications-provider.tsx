@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { listNotifications } from "@/lib/api/wgw/notifications";
-import { randomSpreadMs } from "@/lib/traffic/jitter";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { getConnectivitySnapshot } from "@/lib/offline/core/browser-online";
 import { wgwHasAuthenticatedSession, wgwIsGuestSession } from "@/lib/api/wgw/http";
 import { ensurePushPermissionAndSubscribe } from "@/notifications-core/src/ensure-push-subscription";
@@ -60,14 +60,6 @@ export {
  * install; keep below the 20s local-ack grace.
  */
 export const NOTIFICATIONS_INBOX_POLL_MS = 15_000;
-
-/**
- * Tick while the JMAP push stream is connected. A `Notification` push fetches
- * the inbox, and a failed fetch leaves that state unconfirmed so the hub offers
- * it again, so this tick sends no inbox GET (#2287): it only resends a read ack
- * that failed.
- */
-export const NOTIFICATIONS_INBOX_PUSH_POLL_MS = 60_000;
 
 /**
  * After a mesh `check-now` while push is down, re-GET again shortly in case the
@@ -244,6 +236,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
    */
   const fetchForPush = useCallback(async (): Promise<NotificationInboxList | null> => {
     if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) return null;
+    readAck.retryUnconfirmed();
     const seq = ++fetchSeqRef.current;
     try {
       const payload = await listNotifications({ unread: true });
@@ -252,7 +245,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     } catch {
       return null;
     }
-  }, [show]);
+  }, [show, readAck]);
 
   /** Rows the stream tab fetched on push: newer than any GET still in flight here. */
   const applyShared = useCallback(
@@ -266,7 +259,6 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   );
 
   const pushConnected = useNotificationsInboxPush({ signedIn, fetchForPush, apply: applyShared });
-  const pollMs = pushConnected ? NOTIFICATIONS_INBOX_PUSH_POLL_MS : NOTIFICATIONS_INBOX_POLL_MS;
 
   const refreshFromCheckNow = useCallback(() => {
     for (const timer of hintRetryTimersRef.current) {
@@ -281,39 +273,14 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     );
   }, [refresh]);
 
-  useEffect(() => {
-    const tick = () => {
-      // With push down every tab polls, as the safety net. While push is
-      // connected the `Notification` state is the doorbell for the inbox, so
-      // no tab polls (#2287); a read ack that failed is still sent again.
-      if (!pushConnected) {
-        // Offline the poll cannot arrive; the reachability probe brings the tab
-        // back, so a lost connection is not five polls every 15 s (#2284).
-        if (!getConnectivitySnapshot()) return;
-        void refresh();
-        return;
-      }
-      readAck.retryUnconfirmed();
-    };
-    // Tabs share the moment push goes down: spread the first poll over one interval (#2284).
-    let timer: number | undefined;
-    const begin = () => {
-      timer = window.setInterval(tick, pollMs);
-    };
-    const wait = randomSpreadMs(pollMs);
-    const start =
-      wait > 0
-        ? window.setTimeout(() => {
-            tick();
-            begin();
-          }, wait)
-        : undefined;
-    if (start === undefined) begin();
-    return () => {
-      if (start !== undefined) window.clearTimeout(start);
-      if (timer !== undefined) window.clearInterval(timer);
-    };
-  }, [refresh, pollMs, pushConnected, readAck]);
+  // The inbox poll is only the backup while push is down: one rule for every
+  // tab (hidden tabs spread their start, #2284/#2580). Offline the poll cannot
+  // arrive; the reachability probe brings the tab back.
+  const inboxPollTick = useCallback(() => {
+    if (!getConnectivitySnapshot()) return;
+    void refresh();
+  }, [refresh]);
+  usePushBackupPoll(useIntervalPollTarget(inboxPollTick), NOTIFICATIONS_INBOX_POLL_MS);
 
   useEffect(() => {
     void refresh();

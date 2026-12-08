@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { driveInboundLabels } from "@/lib/offline/drive/drive-inbound-labels";
 import { wgwIsGuestSession } from "@/lib/api/wgw/http";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import {
   notifyDriveRemoteChange,
   syncDriveFileNodesIfStale,
@@ -11,9 +11,6 @@ import {
   syncDriveInboundFromFileNodes,
   type DriveInboundSyncResult,
 } from "@/lib/offline/drive/drive-inbound-sync";
-import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
-
-const PUSH_TYPES = ["FileNode"] as const;
 
 function shownPaths(paths: readonly string[]): string {
   return paths.map((path) => (path.startsWith("/") ? path : `/${path}`)).join(", ");
@@ -75,7 +72,9 @@ export function useDriveFileNodeInbound(
     };
   }, [owner, refreshKey, showKept]);
 
-  useJmapStateChange(owner ? PUSH_TYPES : NO_PUSH_TYPES, (states) =>
-    owner ? syncDriveFileNodesIfStale(owner, states, showKept) : true,
+  useLivePull(
+    "DriveFileNodes",
+    ({ states }) => (owner ? syncDriveFileNodesIfStale(owner, states, showKept) : true),
+    { enabled: Boolean(owner) },
   );
 }

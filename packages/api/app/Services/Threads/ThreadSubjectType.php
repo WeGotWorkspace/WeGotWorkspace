@@ -48,4 +48,12 @@ interface ThreadSubjectType
 
     /** The web app path a notification about the subject opens. */
     public function navigate(ThreadSubject $subject): string;
+
+    /**
+     * What a notice about the subject shows, for people in its audience only:
+     * a short label (a task's title) and the Project it belongs to.
+     *
+     * @return array{label: string, projectId: string|null}
+     */
+    public function notificationFacts(ThreadSubject $subject): array;
 }

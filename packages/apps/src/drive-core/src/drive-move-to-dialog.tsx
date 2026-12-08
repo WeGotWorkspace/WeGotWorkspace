@@ -15,6 +15,7 @@ import {
 import { DrivePickerNewFolderButton } from "@/drive-core/src/drive-picker-new-folder";
 import type { DrivePickerNewFolderControl } from "@/drive-core/src/drive-picker-new-folder-utils";
 import { DriveFolderPicker } from "@/drive-core/src/drive-folder-picker";
+import type { DrivePickerFileKinds } from "@/drive-core/src/drive-folder-picker-utils";
 import type { DriveFile, ViewKey } from "@/lib/files/drive-models";
 import type { DriveUILabels } from "@/drive-core/src/drive-labels";
 import type { DriveAPIOperations, DriveShareOperations } from "@/lib/files/drive-types";
@@ -50,6 +51,8 @@ export type DriveMoveToDialogProps = DriveMoveToDialogShared &
       }
     | {
         mode: "file-select";
+        /** Files listed: images only (the default) or every kind. */
+        fileKinds?: DrivePickerFileKinds;
         moveIds?: string[];
         singleItemParent?: string;
         onSelectFile: (file: DriveFile) => void;
@@ -116,6 +119,7 @@ export function DriveMoveToDialog(props: DriveMoveToDialogProps) {
           <DriveFolderPicker
             key={`${initialBrowsePath}::${fileSelect ? "file-select" : "folder-destination"}`}
             mode={fileSelect ? "file-select" : "folder-destination"}
+            fileKinds={fileSelect ? props.fileKinds : undefined}
             labels={labels}
             files={files}
             groupPaths={groupPaths}

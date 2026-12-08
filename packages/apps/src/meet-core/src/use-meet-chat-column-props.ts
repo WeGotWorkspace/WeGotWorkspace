@@ -10,13 +10,14 @@ import {
   type MeetCallStageLayout,
 } from "@/meet-core/src/meet-call-stage-layout";
 import { mergeMeetRoomChatIntoChannel } from "@/meet-core/src/meet-chat-line";
-import { meetRoomChatBody } from "@/meet-core/src/meet-channel-chat-echo";
+import { meetRoomChatBodyForMessage } from "@/meet-core/src/meet-channel-chat-echo";
 import type { MeetChatColumnProps } from "@/meet-core/src/meet-chat-column";
 import type { ChatMessage, MeetChatOperations } from "@/lib/models/meet-types";
 import type { ChatComposerImagesOptions } from "@/chat-ui/src/chat-composer";
+import type { ChatComposerFilesOptions } from "@/chat-ui/src/use-chat-composer-files";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
-import { renderMeetChatImagePicker } from "@/meet-core/src/meet-chat-image-picker";
+import { renderMeetChatFilePicker } from "@/meet-core/src/meet-chat-file-picker";
 import type { useMeetChatSession } from "@/meet-core/src/use-meet-chat-session";
 
 export type MeetChatColumnWiring = {
@@ -47,6 +48,8 @@ export function useMeetChatColumnProps({
   uploadImage,
   requestLinkPreview,
   imageDrive,
+  checkFileAccess,
+  channelGroupSlug,
   onNotice,
   onError,
 }: {
@@ -69,8 +72,12 @@ export function useMeetChatColumnProps({
   uploadImage?: MeetChatOperations["uploadImage"];
   /** Previews for pasted outside links; absent: pasting a link shows no card. */
   requestLinkPreview?: MeetChatOperations["requestLinkPreview"];
-  /** The viewer's Drive: the image button opens a picker for it instead of the file chooser. */
+  /** The viewer's Drive: the Attach file button opens a picker for it. */
   imageDrive?: MeetChatOperations["imageDrive"];
+  /** Asks what attaching Drive files needs; absent: no Attach file button. */
+  checkFileAccess?: MeetChatOperations["checkFileAccess"];
+  /** The selected channel's Team slug: the picker opens on that Team drive. */
+  channelGroupSlug?: string | null;
   /** Short notices for the person (files that were not images). */
   onNotice?: (message: string) => void;
   onError: (error: unknown) => void;
@@ -83,17 +90,26 @@ export function useMeetChatColumnProps({
       // Images go to the server straight away; offline there is nowhere to put them.
       disabledReason: online ? null : chatUiLabels.addImageOffline,
       onNotice,
+    };
+  }, [onNotice, online, selectedId, uploadImage]);
+  const files = useMemo<ChatComposerFilesOptions | undefined>(() => {
+    if (!checkFileAccess || !selectedId) return undefined;
+    return {
+      checkAccess: (nodeIds, signal) => checkFileAccess(selectedId, nodeIds, signal),
+      disabledReason: online ? null : chatUiLabels.attachFileOffline,
+      onNotice,
       ...(imageDrive
         ? {
-            renderPicker: renderMeetChatImagePicker({
+            renderPicker: renderMeetChatFilePicker({
               drive: imageDrive,
               currentUsername: currentUserId,
+              groupSlug: channelGroupSlug,
               onNotice,
             }),
           }
         : {}),
     };
-  }, [currentUserId, imageDrive, onNotice, online, selectedId, uploadImage]);
+  }, [channelGroupSlug, checkFileAccess, currentUserId, imageDrive, onNotice, online, selectedId]);
   const sendThreadReply = useCallback(
     (parentId: string, payload: ChatSendPayload) => {
       if (onSendThreadReply) {
@@ -115,13 +131,17 @@ export function useMeetChatColumnProps({
       // The send hands back its echo id before the save settles, so the room
       // copy goes out beside the channel write instead of behind it.
       const send = chat.sendChannel(payload);
-      void send.saved.catch(onError);
       if (callRoom?.controller.inCall) {
-        void callRoom.controller.sendChat(
-          meetRoomChatBody(payload.body, payload.attachments?.length ?? 0),
-          send,
-        );
+        void callRoom.controller.sendChat(meetRoomChatBodyForMessage(payload), send);
       }
+      // The composer keeps text and chips of a send with files until this resolves.
+      return send.saved.then(
+        () => undefined,
+        (error: unknown) => {
+          onError(error);
+          throw error;
+        },
+      );
     },
     [callRoom, chat.sendChannel, onError],
   );
@@ -201,6 +221,7 @@ export function useMeetChatColumnProps({
       typingNames,
       onComposerTyping: onComposerTypingForSelected,
       images,
+      files,
       requestLinkPreview,
     },
     sendThreadReply,

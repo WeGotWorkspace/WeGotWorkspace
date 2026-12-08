@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Installer;
 
+use App\Services\Federation\Host\FederatedUsername;
 use App\Services\Rtc\RtcSettingsService;
 use App\Services\Settings\SettingKeys;
 use App\Support\AppPaths;
@@ -315,6 +316,9 @@ final class InstallerWizardService
 
         if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username)) {
             throw new \RuntimeException('Username must be 2–63 characters: lowercase letters, digits, underscore, or hyphen.');
+        }
+        if (FederatedUsername::isReserved($username)) {
+            throw new \RuntimeException('Usernames starting with "fed-" are reserved.');
         }
         if (! InstallerAdminEmail::isValid($email)) {
             throw new \RuntimeException('Enter a valid email address.');

@@ -26,7 +26,7 @@ Presence has one room per own Team (#1921). With more than two Teams, each room'
 
 - N presence peers in one Team room `p_groups.capacity` (default N = 8). Presence has one room per Team (#1921); a user in several Teams polls each of their rooms.
 - two Docs rooms, two peers each
-- one 6-person call (the Meet cap before #2545; the default is 12 now, see [Meet join budget per newcomer](#meet-join-budget-per-newcomer-2545))
+- one 6-person call (the Meet cap before #2545; a call now holds 8, or 12 with "Pass video on in large calls", see [Meet join budget per newcomer](#meet-join-budget-per-newcomer-2545))
 - a join burst of 10 peers
 - a later iteration where a 10th participant joins the call
 
@@ -198,6 +198,7 @@ Local stack on one Mac (PHP built-in server, SQLite, Vite dev with the service w
 | One Docs tab, idle                                       | 80 / 80 / 81 (16)                       | 37 / 25 / 10 (8)                                                            |
 | One Docs tab, clicking every 20 s                        | not measured                            | 40 / 32 / 20 (10)                                                           |
 | One Calendar tab, untouched (5 min, #2516)               | 21 / 16 / 12 / 12 / 13 (5)              | 21 / 14 / 10 / 10 / 11 (6)                                                  |
+| Calendar, three colleagues ticked, 2 min (#2520; requests a minute)  | active 24 (2 `TeamMember/get`, 4 `getAvailability`), writing 23.5, idle 10, hidden 2 | active 19.5 (0, 0), writing 23 (2, 4), idle 10, hidden 2 |
 | Five tabs, Docs in front, idle                           | 82 / 69 / 69 (18)                       | 43 / 34 / 32 (10); in an 8-minute run 43 / 35 / 32 / 24 / 10 / 11 / 11 / 11 |
 | Five tabs, switching every 15 s                          | 83 / 75 / 75 (34)                       | 55 / 50 / 48 (16)                                                           |
 | Calendar and Contacts, switching every 15 s              | 73 / 74 / 74 (28)                       | 53 / 31 / 28 (14)                                                           |
@@ -216,14 +217,14 @@ What this meets and does not meet:
 
 ### Meet join budget per newcomer (#2545)
 
-The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) is 12 by default, range 2 to 15. A stored admin value is kept; an empty value follows the default. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
+The room cap (`meet_max_peers`, admin: Real-time collaboration → Calls → People per call) is 8 or 12 (#2627). 12 needs "Pass video on in large calls" (`meet_relay_tree`, in the same group): without it the speaker uploads about 0.5 Mbps to each viewer, so 12 people need about 5.5 Mbps and 11 encodes, which only a fast computer on fiber keeps up with; with it the speaker uploads about 1.4 Mbps whatever the size. The server serves min(choice, 12 with the switch on, else 8): turning the switch off drops a chosen 12 to 8, and turning it back on restores 12. Without a choice a call gets the highest the switch allows. Edge and development builds serve video frames (#2630) and run the relay tree without the switch, so they get 12 too; beta and stable releases keep the switch rule until frames are released (#2640). Values stored before #2627 (2 to 15) snap: 8 or less becomes 8, anything above becomes 12. Changes only affect new joins. Someone already in the call who reloads stays in: their leave beacon leaves a note for the Meet peer timeout (60 s), so the rejoin with a new peer id is let in over the cap once; the note is keyed on the browser id for a guest (a reload gives a guest a new session key) and on browser id plus account for a Team member, so the same account on another device still counts as a newcomer. The cap is set by what joining costs each browser already in the call, because the busiest minute of a call is the minute people join.
 
 | Who joins                             | Costs each person in the call, in their join minute | Why                                                                                                                                                                                          |
 | ------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A Team member                         | about 2 requests                                    | offer, answer and ICE ride the presence link both already hold (#2541); media state goes over the call's own data channel (#2542). PHP sees the join, a roster poll or two and the doorbell. |
 | A guest, or someone from another Team | about 5 requests                                    | no presence link, so that pair signals over PHP as before #2540.                                                                                                                             |
 
-So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. The maximum of 15 is for calls of Team members on a host with room to spare. With many cameras on, the sender's upload and CPU run out before the request budget does (spec `.agents/specs/2540-peer-link-signaling/`).
+So 12 Team members joining at once stay well under a host limit of 60 a minute, while a call with many guests reaches it sooner: each guest costs about what a Team member cost before #2540, when the worst browser passed 60 from about 8 people. Nothing above 12 is served (#2627): with many cameras on, the sender's upload and CPU run out before the request budget does, which is why 12 needs the relay tree (spec `.agents/specs/2540-peer-link-signaling/`).
 
 Measured 2026-12-03 on main with #2541 to #2544 (`e1b854e69`) plus this change, `e2e/meet-join-budget-measure.spec.ts` (skipped unless `WGW_MEET_MEASURE=1`): own stack on one Mac (Apache, php-fpm, MariaDB in Docker, production build), every member a browser context in one headless Chromium, fresh accounts in one Team and no other, everyone's presence links up before the first join, audio only, joins 3 s apart. "Join minute" = every API request one browser sends in the 60 s after its own Join click, service worker fetches included.
 

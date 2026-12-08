@@ -35,14 +35,56 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.queryByLabelText("STUN URL 1")).toBeNull();
   });
 
-  it("explains what the call cap costs, with the default first", () => {
-    render(<RealtimePaneHarness form={{ maxPeers: "", maxPeersDefault: 12 }} />);
+  it("explains what the call cap costs and offers 8, with 12 greyed out while video is not passed on", () => {
+    render(
+      <RealtimePaneHarness
+        form={{
+          maxPeers: "",
+          maxPeersWithoutRelayTree: 8,
+          maxPeersWithRelayTree: 12,
+          relayTree: false,
+        }}
+      />,
+    );
     expect(screen.getByText("People per call")).toBeTruthy();
     expect(screen.getByText(/each guest about/)).toBeTruthy();
+    expect(screen.getByText(/12 needs Pass video on\./)).toBeTruthy();
     expect(screen.getByText(/more than 60 requests a minute/)).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toContain(
-      "Default (12)",
+    const select = screen.getByRole("combobox", { name: /People per call/ });
+    expect(select.textContent).toContain("8");
+    expect(select.textContent).not.toContain("Default");
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    const options = screen.getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["8", "12"]);
+    expect(options[1]!.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows a stored 12 as 8 while video is not passed on, and as 12 while it is", () => {
+    const limits = { maxPeers: "12", maxPeersWithoutRelayTree: 8, maxPeersWithRelayTree: 12 };
+    const { unmount } = render(<RealtimePaneHarness form={{ ...limits, relayTree: false }} />);
+    expect(screen.getByRole("combobox", { name: /People per call/ }).textContent).toBe("8");
+    unmount();
+
+    render(<RealtimePaneHarness form={{ ...limits, relayTree: true }} />);
+    const select = screen.getByRole("combobox", { name: /People per call/ });
+    expect(select.textContent).toBe("12");
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[1]!.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("shows the relay quality row only while a TURN relay is set up", () => {
+    const { unmount } = render(
+      <RealtimePaneHarness form={{ turnSecretSet: false, turnUrls: "" }} />,
     );
+    expect(screen.queryByText("Highest quality over the relay")).toBeNull();
+    unmount();
+
+    render(
+      <RealtimePaneHarness
+        form={{ turnSecretSet: true, turnUrls: "turn:relay.example.test:3478" }}
+      />,
+    );
+    expect(screen.getByText("Highest quality over the relay")).toBeTruthy();
   });
 
   it("reports whether a secret is stored without ever showing it", async () => {
@@ -92,7 +134,7 @@ describe("AdminRealtimeCollaborationPane", () => {
     expect(screen.getByText("Needs TURN")).toBeTruthy();
   });
 
-  it("shows the pass-video-on switch under video quality, off by default, and turns it on", () => {
+  it("shows the pass-video-on switch under calls, off by default, and turns it on", () => {
     render(<RealtimePaneHarness />);
     const tree = screen.getByLabelText("Pass video on in large calls") as HTMLButtonElement;
     expect(tree.getAttribute("aria-checked")).toBe("false");

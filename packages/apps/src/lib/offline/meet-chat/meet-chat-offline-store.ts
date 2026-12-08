@@ -386,6 +386,64 @@ export async function upsertChatMessageInCache(
   });
 }
 
+/**
+ * Create a row only when the id has none (a mesh preview, spec 5.3.1). An id
+ * that already has a row is never touched: not overwritten, not flagged.
+ * `unconfirmed` is the stamp that marks the row as created by a preview.
+ */
+export async function createChatMessageIfAbsent(
+  username: string,
+  message: ChatMessage,
+  unconfirmed: number,
+): Promise<"created" | "exists"> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const table = meetChatMessagesTable(db);
+  const { syncState: _syncState, sendQueued: _sendQueued, ...stored } = message;
+  return db.transaction("rw", table, async () => {
+    if (await table.get(message.id)) return "exists";
+    await table.put({
+      id: message.id,
+      channelId: message.channelId,
+      data: JSON.stringify(stored),
+      pendingSync: false,
+      createdAt: message.createdAt,
+      unconfirmed,
+    });
+    return "created";
+  });
+}
+
+/**
+ * Rewrite an existing row inside one transaction, keeping its `unconfirmed`
+ * stamp: a peer's patch or reaction is as much a hint as the preview it edits,
+ * and a server write racing it must not be re-flagged. `edit` sees the row as
+ * stored right now and returns null to leave it alone. A row with a queued
+ * local write is never touched.
+ */
+export async function rewriteCachedChatMessage(
+  username: string,
+  messageId: string,
+  edit: (current: ChatMessage) => ChatMessage | null,
+): Promise<boolean> {
+  const db = offlineDbForAccount(offlineAccountKeyFromUsername(username));
+  const table = meetChatMessagesTable(db);
+  return db.transaction("rw", table, async () => {
+    const row = await table.get(messageId);
+    if (!row || row.pendingSync) return false;
+    let current: ChatMessage;
+    try {
+      current = JSON.parse(row.data) as ChatMessage;
+    } catch {
+      return false;
+    }
+    const next = edit(current);
+    if (!next) return false;
+    const { syncState: _syncState, sendQueued: _sendQueued, ...stored } = next;
+    await table.put({ ...row, data: JSON.stringify(stored), createdAt: next.createdAt });
+    return true;
+  });
+}
+
 export async function getCachedChatMessage(
   username: string,
   messageId: string,
