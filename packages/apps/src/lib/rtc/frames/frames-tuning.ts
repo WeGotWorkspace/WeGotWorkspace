@@ -165,7 +165,7 @@ export const FRAMES_TUNING = {
   slowAfterMs: 3000,
 } as const;
 
-/** Browsers that get their own audio output delay value (#2636). */
+/** Browsers that get their own audio delay correction (#2636). */
 export type FramesSyncBrowser = "safari" | "chrome" | "chrome-android" | "firefox" | "other";
 
 /**
@@ -211,12 +211,16 @@ export const FRAMES_SYNC_TUNING = {
   /** Audio: one Opus packet is captured before it is sent. */
   audioPacketMs: 20,
   /**
-   * Audio output delay per browser, used where `AudioContext.outputLatency`
-   * reports 0 or nothing. Safari (Mac and iPhone): its stats said 55 ms while
-   * the real audio delay was 119 ms in the spike (#2567). The others are 0
-   * until #2640 measures them on real devices.
+   * Audio delay the browser's stats leave out, per browser, added to the
+   * stats estimate always (`outputLatency` comes on top where it is above 0).
+   * Safari (Mac and iPhone) starts at 60 ms: in the spike (#2567) its stats
+   * said 55 ms while the audio played 119 ms after capture, and in this
+   * slice's harness its stats said 50 ms while Web Audio heard it after
+   * 104 ms, upstream of the sound card (Safari 26 reports an `outputLatency`
+   * of 16 ms, so a rule "outputLatency, else the browser value" would drop
+   * this). The others are 0 until #2640 measures them on real devices.
    */
-  outputDelayMs: {
+  audioCorrectionMs: {
     safari: 60,
     chrome: 0,
     "chrome-android": 0,

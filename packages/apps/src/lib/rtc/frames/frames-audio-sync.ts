@@ -8,12 +8,14 @@ import { FRAMES_SYNC_TUNING, type FramesSyncBrowser } from "@/lib/rtc/frames/fra
  *
  * Audio delay = jitter buffer delay (from the audio receiver's stats, over the
  * last poll) + one way on the network (half the round trip) + one Opus packet
- * + the output delay. The output delay is `AudioContext.outputLatency` where
- * it reports more than 0, else a per-browser value from the tuning object:
- * Safari's stats leave out about 60 ms of real output delay (#2567).
+ * + extra: the per-browser correction for what the stats leave out (Safari
+ * about 60 ms, #2567) plus `AudioContext.outputLatency` where it reports more
+ * than 0. The correction is added even where `outputLatency` is reported:
+ * Safari reports 16 ms there, while the delay its stats miss lies before the
+ * sound card.
  */
 
-/** Which per-browser output delay applies. Read once, from the user agent. */
+/** Which per-browser correction applies. Read once, from the user agent. */
 export function framesSyncBrowser(
   userAgent: string,
   brands: readonly { brand: string }[] = [],
@@ -25,16 +27,17 @@ export function framesSyncBrowser(
   return "other";
 }
 
-/** Output delay in ms: `outputLatency` (seconds) where above 0, else the browser's value. */
-export function framesOutputDelayMs(
+/** Extra audio delay in ms: the browser's correction plus `outputLatency` (seconds) where above 0. */
+export function framesAudioExtraMs(
   browser: FramesSyncBrowser,
   outputLatency: number | null | undefined,
   tuning: typeof FRAMES_SYNC_TUNING = FRAMES_SYNC_TUNING,
 ): number {
-  if (typeof outputLatency === "number" && Number.isFinite(outputLatency) && outputLatency > 0) {
-    return outputLatency * 1000;
-  }
-  return tuning.outputDelayMs[browser];
+  const output =
+    typeof outputLatency === "number" && Number.isFinite(outputLatency) && outputLatency > 0
+      ? outputLatency * 1000
+      : 0;
+  return tuning.audioCorrectionMs[browser] + output;
 }
 
 /** The counters of an `inbound-rtp` audio stats entry this module reads. */
@@ -92,11 +95,11 @@ export class FramesAudioDelay {
 
   /**
    * One stats sample. Returns the audio delay in ms, or null while unknown.
-   * `rttMs` is the round trip to the sender; `outputDelayMs` from
-   * `framesOutputDelayMs`.
+   * `rttMs` is the round trip to the sender; `extraMs` from
+   * `framesAudioExtraMs`.
    */
-  sample(inbound: FramesAudioInbound | null, rttMs: number | null, outputDelayMs: number) {
-    if (!inbound) return this.delay(rttMs, outputDelayMs);
+  sample(inbound: FramesAudioInbound | null, rttMs: number | null, extraMs: number) {
+    if (!inbound) return this.delay(rttMs, extraMs);
     const last = this.last;
     this.last = { ...inbound };
     if (last) {
@@ -109,13 +112,13 @@ export class FramesAudioDelay {
         this.jitterMs = (delay / emitted) * 1000;
       }
     }
-    return this.delay(rttMs, outputDelayMs);
+    return this.delay(rttMs, extraMs);
   }
 
-  private delay(rttMs: number | null, outputDelayMs: number): number | null {
+  private delay(rttMs: number | null, extraMs: number): number | null {
     if (this.jitterMs === null) return null;
     const oneWay = rttMs !== null && Number.isFinite(rttMs) && rttMs > 0 ? rttMs / 2 : 0;
-    return this.jitterMs + oneWay + this.tuning.audioPacketMs + outputDelayMs;
+    return this.jitterMs + oneWay + this.tuning.audioPacketMs + extraMs;
   }
 }
 
@@ -169,7 +172,7 @@ export type FramesAudioReceiver = {
 export class FramesAudioSync {
   private readonly receiver: FramesAudioReceiver;
   private readonly measure: FramesAudioDelay;
-  private readonly outputDelayMs: () => number;
+  private readonly extraMs: () => number;
   private hold: number | null = null;
   /** The jitter buffer on its own, just before the first raise. */
   private natural: number | null = null;
@@ -177,11 +180,11 @@ export class FramesAudioSync {
 
   constructor(options: {
     receiver: FramesAudioReceiver;
-    outputDelayMs: () => number;
+    extraMs: () => number;
     tuning?: typeof FRAMES_SYNC_TUNING;
   }) {
     this.receiver = options.receiver;
-    this.outputDelayMs = options.outputDelayMs;
+    this.extraMs = options.extraMs;
     this.measure = new FramesAudioDelay(options.tuning);
   }
 
@@ -207,7 +210,7 @@ export class FramesAudioSync {
       return this.audio;
     }
     const stats = framesAudioStats(report);
-    this.audio = this.measure.sample(stats.inbound, rttMs ?? stats.rttMs, this.outputDelayMs());
+    this.audio = this.measure.sample(stats.inbound, rttMs ?? stats.rttMs, this.extraMs());
     return this.audio;
   }
 

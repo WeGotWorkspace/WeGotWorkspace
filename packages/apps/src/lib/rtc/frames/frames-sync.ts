@@ -39,7 +39,7 @@ export type FramesSyncReport = {
    * window, ms. Below zero, the picture runs ahead of the sound.
    */
   lipSync: number | null;
-  /** Frames shown, frames closed unshown (burst or overflow), frames shown late. */
+  /** Frames shown; closed unshown (burst or overflow); decoded after their time already. */
   shown: number;
   skipped: number;
   late: number;
@@ -183,6 +183,9 @@ export class FramesSync<F extends FramesSyncFrame> {
     }
     const captureLocal = frame.timestamp / 1000 - this.offset;
     this.target.videoSample(now - captureLocal, now);
+    const current = this.target.update(now);
+    // Already past its time when it was decoded: it shows at once.
+    if (current !== null && captureLocal + current < now) this.counts.late += 1;
     this.held.push({ frame, captureLocal, decodedAt: now });
     this.held.sort((x, y) => x.captureLocal - y.captureLocal);
     while (this.held.length > this.tuning.maxHeldFrames) this.drop(this.held.shift()!);
@@ -202,7 +205,6 @@ export class FramesSync<F extends FramesSyncFrame> {
     const due = this.held.splice(0, last + 1);
     const newest = due.pop()!;
     for (const entry of due) this.drop(entry);
-    if (now - (newest.captureLocal + target) > 1) this.counts.late += 1;
     this.showFrame(newest.frame, newest.captureLocal, now);
   }
 

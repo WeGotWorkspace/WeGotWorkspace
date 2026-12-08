@@ -4,7 +4,7 @@ import {
   FramesAudioSync,
   framesAudioHoldMs,
   framesAudioStats,
-  framesOutputDelayMs,
+  framesAudioExtraMs,
   framesSyncBrowser,
   type FramesAudioReceiver,
 } from "@/lib/rtc/frames/frames-audio-sync";
@@ -44,18 +44,18 @@ describe("framesSyncBrowser", () => {
   });
 });
 
-describe("framesOutputDelayMs", () => {
-  it("uses outputLatency where it reports more than 0", () => {
-    expect(framesOutputDelayMs("safari", 0.012)).toBeCloseTo(12, 6);
-    expect(framesOutputDelayMs("chrome", 0.025)).toBeCloseTo(25, 6);
+describe("framesAudioExtraMs", () => {
+  it("adds the browser's correction and outputLatency where it reports more than 0", () => {
+    expect(framesAudioExtraMs("safari", 0.015625)).toBeCloseTo(60 + 15.625, 6);
+    expect(framesAudioExtraMs("chrome", 0.025)).toBeCloseTo(25, 6);
   });
 
-  it("falls back to the per-browser value: Safari 60 ms, the others 0 until measured", () => {
-    expect(framesOutputDelayMs("safari", 0)).toBe(60);
-    expect(framesOutputDelayMs("safari", undefined)).toBe(60);
-    expect(framesOutputDelayMs("chrome", 0)).toBe(0);
-    expect(framesOutputDelayMs("chrome-android", null)).toBe(0);
-    expect(framesOutputDelayMs("firefox", Number.NaN)).toBe(0);
+  it("keeps Safari's 60 ms without outputLatency, and 0 for the others until measured", () => {
+    expect(framesAudioExtraMs("safari", 0)).toBe(60);
+    expect(framesAudioExtraMs("safari", undefined)).toBe(60);
+    expect(framesAudioExtraMs("chrome", 0)).toBe(0);
+    expect(framesAudioExtraMs("chrome-android", null)).toBe(0);
+    expect(framesAudioExtraMs("firefox", Number.NaN)).toBe(0);
   });
 });
 
@@ -196,7 +196,7 @@ describe("FramesAudioSync", () => {
 
   it("measures the audio delay and holds audio back when video is slower", async () => {
     const { fake, reports } = receiver(true);
-    const sync = new FramesAudioSync({ receiver: fake, outputDelayMs: () => 0 });
+    const sync = new FramesAudioSync({ receiver: fake, extraMs: () => 0 });
     reports.push(report([inbound(0, 0)]));
     reports.push(
       report([
@@ -213,7 +213,7 @@ describe("FramesAudioSync", () => {
 
   it("prefers the round trip the caller gives", async () => {
     const { fake, reports } = receiver(false);
-    const sync = new FramesAudioSync({ receiver: fake, outputDelayMs: () => 60 });
+    const sync = new FramesAudioSync({ receiver: fake, extraMs: () => 60 });
     reports.push(report([inbound(0, 0)]));
     reports.push(
       report([
@@ -227,7 +227,7 @@ describe("FramesAudioSync", () => {
 
   it("does nothing where the browser has no jitterBufferTarget", async () => {
     const { fake, reports } = receiver(false);
-    const sync = new FramesAudioSync({ receiver: fake, outputDelayMs: () => 0 });
+    const sync = new FramesAudioSync({ receiver: fake, extraMs: () => 0 });
     reports.push(report([inbound(0, 0)]), report([inbound(1920, 48_000)]));
     await sync.poll();
     await sync.poll();
@@ -239,7 +239,7 @@ describe("FramesAudioSync", () => {
   it("keeps the last delay when getStats fails", async () => {
     const sync = new FramesAudioSync({
       receiver: { getStats: () => Promise.reject(new Error("closed")) },
-      outputDelayMs: () => 0,
+      extraMs: () => 0,
     });
     expect(await sync.poll()).toBeNull();
   });
