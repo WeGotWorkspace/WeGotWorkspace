@@ -185,7 +185,7 @@ export function writeParsedBook(
     const fileMeta: Record<string, unknown> = { ...sheet.meta };
     if (sheet.meta.cells !== undefined) {
       if (Object.keys(held.rest).length) fileMeta.cells = held.rest;
-      else delete fileMeta.cells;
+      else fileMeta.cells = undefined;
     }
     for (const [key, value] of Object.entries(fileMeta)) setIfChanged(p.meta, key, value);
     setIfChanged(p.meta, CELL_META, Object.keys(held.meta).length ? held.meta : undefined);

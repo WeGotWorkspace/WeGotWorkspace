@@ -1,6 +1,7 @@
 // Unsupported formulas visible per cell (#2665), driven like a person: a cell that holds only
 // the last value of a formula Sheets cannot run is marked and the footer shows the original;
 // a type an import gave one cell (§3.7) stays with it when copied and sorted.
+import ExcelJS from "exceljs";
 import { expect, test } from "./helpers/live-test";
 import {
   cellAt,
@@ -109,4 +110,46 @@ test("a value typed over a marked cell ends the marker", async ({ page }) => {
     expect(await text(apiPath)()).toMatch(/bedrag1:\s+type: percent/);
     await page.screenshot({ path: "test-results/marker-gone-after-typing.png" });
   });
+});
+
+test("a cell in the import report takes you to it in the grid", async ({ page }) => {
+  // B2 is an implicit intersection (`@A2`): import keeps its last value and lists the cell.
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Prices");
+  ws.getCell("A1").value = "Item";
+  ws.getCell("B1").value = "Amount";
+  ws.getCell("A2").value = "Rent";
+  ws.getCell("B2").value = { formula: "@A2", result: "Rent" };
+  const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+
+  await page.goto("/sheets");
+  await expect(page.locator('[data-connectivity="online"]')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "More create options" }).click();
+  await page.getByRole("menuitem", { name: "Import xlsx, ODS or Numbers file" }).click();
+  await page.getByTestId("sheets-import-file-input").setInputFiles({
+    name: `e2e-report-link-${Date.now()}.xlsx`,
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer,
+  });
+  await page
+    .getByRole("dialog", { name: "Import spreadsheet" })
+    .getByRole("button", { name: "Import", exact: true })
+    .click();
+
+  const report = page.getByRole("dialog", { name: "Import report" });
+  const link = report
+    .getByRole("listitem")
+    .filter({ hasText: "Formulas kept as their last value" })
+    .getByRole("button", { name: "Prices B2" });
+  await expect(link).toBeVisible({ timeout: 60_000 });
+  const fileQuery = new URL(page.url()).searchParams.get("file") ?? "";
+  try {
+    await link.click();
+    await expect(report).toHaveCount(0);
+    await expect(page.getByTestId("namebox")).toHaveValue("Amount1");
+    await expect(cellAt(page, 1, 2)).toHaveAttribute("data-source-formula", "");
+    await expect(cellAt(page, 1, 2)).toHaveClass(/is-active/);
+  } finally {
+    if (fileQuery) await removeSheet(OWNER, "/" + decodeURIComponent(fileQuery));
+  }
 });

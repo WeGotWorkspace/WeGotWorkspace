@@ -1,3 +1,5 @@
+import { resolveReportCell, type ReportSheet } from "@/sheets-core/src/interop/report-cell";
+import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
@@ -53,7 +55,7 @@ import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { SheetGrid, type SelectionStatus } from "@/sheets-core/src/grid/sheet-grid";
-import { single, type Selection } from "@/sheets-core/src/grid/selection";
+import { single, type Cell, type Selection } from "@/sheets-core/src/grid/selection";
 import type { TouchVariant } from "@/sheets-core/src/grid/touch";
 import {
   addSheet,
@@ -154,6 +156,8 @@ export type SheetsWorkspaceProps = {
    * The format bar keeps only the comment button; sheets, settings and source are locked.
    */
   readOnly?: boolean;
+  /** The file's API path: its pending import report is shown once, with links to its cells. */
+  importReportPath?: string | null;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -196,6 +200,7 @@ export function SheetsWorkspace({
   onBackToHome,
   comments,
   readOnly = false,
+  importReportPath = null,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -265,6 +270,26 @@ export function SheetsWorkspace({
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
+  /** Selects a cell of the mounted grid (the grid owns its selection once it is mounted). */
+  const goToRef = useRef<((cell: Cell) => void) | null>(null);
+  const reportSheets = (): ReportSheet[] =>
+    ids.map((id) => {
+      const sheetView = book.view(id);
+      return {
+        id,
+        name: sheetView?.name ?? id,
+        ref: sheetView?.ref ?? id,
+        header: sheetView?.meta.get("header") !== false,
+        rows: sheetView?.rowIds.length ?? 0,
+        cols: sheetView?.colIds.length ?? 0,
+      };
+    });
+  const goToReportCell = (address: string) => {
+    const at = resolveReportCell(address, reportSheets());
+    if (!at) return;
+    if (at.sheetId === activeId && page === "sheet") goToRef.current?.({ r: at.r, c: at.c });
+    else selectSheet(at.sheetId, single({ r: at.r, c: at.c }), true);
+  };
   // An undo or redo step of another sheet switches to it and keeps the keyboard in the grid.
   const onStepElsewhere = useCallback(
     (sheetId: string, sel: Selection | undefined) => selectSheet(sheetId, sel, true),
@@ -635,6 +660,7 @@ export function SheetsWorkspace({
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      goToRef={goToRef}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onStatusChange={setStatus}
@@ -765,6 +791,11 @@ export function SheetsWorkspace({
         labels={labels}
       />
       {csvGuard.dialog}
+      <SheetsImportReportFor
+        apiPath={importReportPath}
+        canGoTo={(address) => resolveReportCell(address, reportSheets()) !== null}
+        onGoTo={goToReportCell}
+      />
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}

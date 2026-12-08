@@ -18,7 +18,6 @@ export function pasteCellMeta(
   size: { h: number; w: number },
   clearSource: Range | null | undefined,
 ): void {
-  if (!clip.meta && !clip.cut) return;
   const dest = { r1: at.r, c1: at.c, r2: at.r + size.h - 1, c2: at.c + size.w - 1 };
   const want = new Map<string, CellMeta | null>();
   const key = (r: number, c: number) => `${snap.rowIds[r] ?? ""}:${snap.colIds[c] ?? ""}`;

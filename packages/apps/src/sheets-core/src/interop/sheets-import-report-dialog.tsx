@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/button/src/button";
 import {
   Dialog,
@@ -15,18 +15,39 @@ import "./sheets-import-report.css";
 
 const SHOWN_CELLS = 6;
 
-function Cells({ cells }: { cells?: string[] }) {
+/** Takes the person to a listed cell; `canGoTo` says which addresses are cells of the grid. */
+type GoTo = { canGoTo: (address: string) => boolean; onGoTo: (address: string) => void };
+
+function CellLink({ address, goTo }: { address: string; goTo?: GoTo }) {
+  if (!goTo?.canGoTo(address)) return <>{address}</>;
+  return (
+    <button
+      type="button"
+      className="sheets-import-report__cell-link"
+      onClick={() => goTo.onGoTo(address)}
+    >
+      {address}
+    </button>
+  );
+}
+
+function Cells({ cells, goTo }: { cells?: string[]; goTo?: GoTo }) {
   if (!cells?.length) return null;
   const rest = cells.length - SHOWN_CELLS;
   return (
     <span className="sheets-import-report__cells">
-      {cells.slice(0, SHOWN_CELLS).join(", ")}
+      {cells.slice(0, SHOWN_CELLS).map((address, i) => (
+        <Fragment key={address}>
+          {i > 0 ? ", " : null}
+          <CellLink address={address} goTo={goTo} />
+        </Fragment>
+      ))}
       {rest > 0 ? ` ${labels.more(rest)}` : ""}
     </span>
   );
 }
 
-function Group({ title, items }: { title: string; items: ReportItem[] }) {
+function Group({ title, items, goTo }: { title: string; items: ReportItem[]; goTo?: GoTo }) {
   if (items.length === 0) return null;
   return (
     <section className="sheets-import-report__group">
@@ -35,7 +56,7 @@ function Group({ title, items }: { title: string; items: ReportItem[] }) {
         {items.map((item) => (
           <li key={item.what} className="sheets-import-report__item">
             <span>{item.what}</span>
-            <Cells cells={item.cells} />
+            <Cells cells={item.cells} goTo={goTo} />
           </li>
         ))}
       </ul>
@@ -47,10 +68,26 @@ function Group({ title, items }: { title: string; items: ReportItem[] }) {
 export function SheetsImportReportDialog({
   report,
   onClose,
+  canGoTo,
+  onGoTo,
 }: {
   report: ImportReport | null;
   onClose: () => void;
+  /** Which listed addresses are cells of the grid; those become buttons. */
+  canGoTo?: (address: string) => boolean;
+  /** Select the cell at the address (the report is closed first). */
+  onGoTo?: (address: string) => void;
 }) {
+  const goTo: GoTo | undefined =
+    canGoTo && onGoTo
+      ? {
+          canGoTo,
+          onGoTo: (address) => {
+            onClose();
+            onGoTo(address);
+          },
+        }
+      : undefined;
   const items = report?.items ?? [];
   const of = (kind: ReportItem["kind"]) => items.filter((item) => item.kind === kind);
   const mismatches = of("mismatch");
@@ -66,9 +103,9 @@ export function SheetsImportReportDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="sheets-import-report__body" tabIndex={-1}>
-          <Group title={labels.notesTitle} items={of("note")} />
-          <Group title={labels.lostTitle} items={of("lost")} />
-          <Group title={labels.changedTitle} items={of("changed")} />
+          <Group title={labels.notesTitle} items={of("note")} goTo={goTo} />
+          <Group title={labels.lostTitle} items={of("lost")} goTo={goTo} />
+          <Group title={labels.changedTitle} items={of("changed")} goTo={goTo} />
           {mismatches.length > 0 ? (
             <section className="sheets-import-report__group">
               <h3 className="sheets-import-report__title">{labels.mismatchTitle}</h3>
@@ -85,7 +122,9 @@ export function SheetsImportReportDialog({
                 <tbody>
                   {mismatches.map((item) => (
                     <tr key={`${item.cells?.[0]}${item.what}`}>
-                      <td>{item.cells?.[0]}</td>
+                      <td>
+                        {item.cells?.[0] ? <CellLink address={item.cells[0]} goTo={goTo} /> : null}
+                      </td>
                       <td>
                         <code>{item.what}</code>
                       </td>
@@ -107,7 +146,15 @@ export function SheetsImportReportDialog({
 }
 
 /** The pending import report for the spreadsheet at `apiPath`, shown once. */
-export function SheetsImportReportFor({ apiPath }: { apiPath: string | null }) {
+export function SheetsImportReportFor({
+  apiPath,
+  canGoTo,
+  onGoTo,
+}: {
+  apiPath: string | null;
+  canGoTo?: (address: string) => boolean;
+  onGoTo?: (address: string) => void;
+}) {
   const [report, setReport] = useState<ImportReport | null>(null);
   useEffect(() => {
     if (!apiPath) return;
@@ -117,6 +164,8 @@ export function SheetsImportReportFor({ apiPath }: { apiPath: string | null }) {
   return (
     <SheetsImportReportDialog
       report={report}
+      canGoTo={canGoTo}
+      onGoTo={onGoTo}
       onClose={() => {
         if (apiPath) clearPendingImportReport(apiPath);
         setReport(null);

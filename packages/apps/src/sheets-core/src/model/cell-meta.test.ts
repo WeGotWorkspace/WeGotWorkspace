@@ -112,4 +112,14 @@ describe("the Source view and cell overrides", () => {
     expect(held).toContainEqual({ type: "percent" });
     expect(docToText(doc)).toBe(edited);
   });
+
+  it("a Source edit that removes the last non-held field of cells: is not undone", () => {
+    const { doc } = open();
+    expect(docToText(doc)).toContain("bold: true");
+    const edited = docToText(doc).replace(/\n {4}style:\n {6}bold: true/, "");
+    expect(edited).not.toContain("bold: true");
+    expect(applySourceText(doc, edited)).toEqual({ ok: true });
+    expect(docToText(doc)).not.toContain("bold: true");
+    expect(docToText(doc)).toContain("type: currency");
+  });
 });

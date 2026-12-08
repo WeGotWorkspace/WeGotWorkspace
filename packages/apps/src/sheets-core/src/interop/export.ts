@@ -4,6 +4,7 @@ import type { Value } from "../formula/eval";
 import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
+import { CELL_META, type CellMetaMap } from "../model/cell-meta";
 import { readFreeze } from "../model/ops";
 import { resolveOrder } from "../model/order";
 import { normalizeTabColor } from "../model/tab-color";
@@ -194,6 +195,7 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         cell.font = { bold: true };
       });
     }
+    const cellMeta = (sheet.meta.get(CELL_META) as CellMetaMap | undefined) ?? {};
     sheet.rowIds.forEach((rowId, r) => {
       const cells = sheet.rows.get(rowId);
       if (!cells) return;
@@ -216,7 +218,15 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
             });
           cell.value = { formula: out.text } as ExcelJS.CellFormulaValue;
         } else {
-          cell.value = literalCell(raw);
+          // A formula Sheets cannot run: the original goes back, the stored value is its result.
+          const original = cellMeta[`${rowId}:${col.colId}`]?.source_formula;
+          cell.value =
+            typeof original === "string" && original.startsWith("=")
+              ? ({
+                  formula: original.slice(1),
+                  result: literalCell(raw),
+                } as ExcelJS.CellFormulaValue)
+              : literalCell(raw);
         }
         const numFmt = excelFormat(col);
         if (numFmt) cell.numFmt = numFmt;

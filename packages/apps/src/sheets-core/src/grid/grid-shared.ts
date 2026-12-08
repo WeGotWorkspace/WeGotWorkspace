@@ -1,5 +1,6 @@
 // Types, constants and helpers shared by the SheetGrid hooks.
 
+import type { MutableRefObject } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -21,6 +22,8 @@ export type Props = {
   undo: Y.UndoManager;
   /** An undo or redo step belongs to another tab: the workbook switches to it. */
   onStepElsewhere?: (sheetId: string, sel: Selection | undefined) => void;
+  /** Filled with a function that selects a cell and scrolls it into view, while mounted. */
+  goToRef?: MutableRefObject<((cell: Cell) => void) | null>;
   /** Selection to start with (after a tab switch by undo). */
   initialSel?: Selection;
   height?: number | string;
