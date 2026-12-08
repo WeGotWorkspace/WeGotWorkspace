@@ -24,9 +24,8 @@ final class JmapContactsPayloadBoundsTest extends WgwDatabaseTestCase
 
     public function test_oversized_contact_create_is_too_large(): void
     {
-        // JMAP's maxSizeRequest (2,000,000) is below the 2 MiB card cap, so a
-        // single note cannot reach the card cap through the envelope; the set
-        // service is the layer that answers tooLarge.
+        // Called at the set service, so the test does not depend on the
+        // envelope's maxSizeRequest.
         $note = str_repeat('x', VObjectPayloadGuard::MAX_VCARD_BYTES);
 
         $result = app(ContactCardSetService::class)->set('bob', ['create' => ['k0' => [

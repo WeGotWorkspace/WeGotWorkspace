@@ -79,6 +79,49 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertCount(20_000, $this->jmapGetContactCard($cardId)['members']);
     }
 
+    public function test_a_2_mib_card_goes_through_contact_card_set(): void
+    {
+        // Above the old maxSizeRequest (2,000,000); vCard folding adds ~4%, so it stays under the 2 MiB cap.
+        $note = str_repeat('x', 2_000_500);
+
+        $cardId = $this->jmapCreateContactCard([
+            'uid' => 'urn:uuid:'.Str::uuid()->toString(),
+            'addressBookIds' => ['default' => true],
+            'name' => ['full' => 'Heavy'],
+            'notes' => ['550e8400-e29b-41d4-a716-446655440099' => ['note' => $note]],
+        ]);
+
+        $this->assertSame(2_000_500, strlen((string) array_values($this->jmapGetContactCard($cardId)['notes'])[0]['note']));
+    }
+
+    public function test_a_group_of_70000_members_beyond_2_mib_goes_through_contact_card_set(): void
+    {
+        $members = [];
+        for ($i = 0; $i < 70_000; $i++) {
+            $members[Str::uuid()->toString()] = true;
+        }
+
+        $cardId = $this->jmapCreateContactCard([
+            'uid' => 'urn:uuid:'.Str::uuid()->toString(),
+            'kind' => 'group',
+            'addressBookIds' => ['default' => true],
+            'name' => ['full' => 'Everyone'],
+            'members' => $members,
+        ]);
+
+        $this->assertCount(70_000, $this->jmapGetContactCard($cardId)['members']);
+    }
+
+    public function test_a_request_above_the_advertised_max_size_request_is_a_typed_limit_error(): void
+    {
+        config(['wgw.jmap.max_size_request' => 1_000]);
+
+        $this->jmapContacts([['Core/echo', ['pad' => str_repeat('x', 2_000)], 'c0']])
+            ->assertStatus(400)
+            ->assertJsonPath('type', 'urn:ietf:params:jmap:error:limit')
+            ->assertJsonPath('limit', 'maxSizeRequest');
+    }
+
     public function test_a_non_group_card_of_600_kib_is_accepted_and_just_above_2_mib_answers_413(): void
     {
         $this->bootDavInstall();
