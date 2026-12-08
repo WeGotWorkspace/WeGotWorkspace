@@ -94,7 +94,8 @@ export function armLink(e: PointerEvent | React.PointerEvent): void {
   lastPress = cell ? { cell, at: now } : null;
   // Touch keeps tap / double-tap / long-press; "Open link" in the cell menu opens there.
   if (!cell || e.pointerType === "touch" || doubled || e.detail > 1) return;
-  if (e.button !== 0 || e.shiftKey || e.altKey) return;
+  // Ctrl that is not the platform modifier is a secondary click (Mac Ctrl-click): the menu opens, not the link.
+  if (e.button !== 0 || e.shiftKey || e.altKey || (e.ctrlKey && !modKey(e))) return;
   if (!(modKey(e) || cell.classList.contains("is-active"))) return;
   if (!overText(cell, e.clientX)) return;
   armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY, now: modKey(e) };
