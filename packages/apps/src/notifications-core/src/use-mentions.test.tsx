@@ -2,13 +2,16 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MENTION_FIXTURE_ITEMS } from "@/notifications-core/src/mentions.fixtures";
-import { selectMentions, unreadMentionsByApp } from "@/notifications-core/src/mentions";
+import {
+  selectMentions,
+  unreadMentionsByApp,
+  type MentionApp,
+} from "@/notifications-core/src/mentions";
 import {
   NotificationsInboxValueProvider,
   type NotificationsInboxValue,
 } from "@/lib/notifications/notifications-inbox-context";
 import { useMentions, type UseMentionsResult } from "@/notifications-core/src/use-mentions";
-import type { MentionApp } from "@/notifications-core/src/mentions";
 
 function inboxValue(overrides: Partial<NotificationsInboxValue> = {}): NotificationsInboxValue {
   return {
