@@ -15,6 +15,7 @@ import {
   moveRows,
   setColumnWidth,
   sortRows,
+  trailingSummaryRows,
 } from "./grid-ops";
 import { mergedRowIds } from "../model/merges";
 import { lastRange, selectCols, selectRows, single } from "./selection";
@@ -198,7 +199,8 @@ export function useGridMenuPart2(g: GridCore & GridEditing & GridEdits & GridMen
     const how = `${headerName(c)}, ${descending ? "Z to A" : "A to Z"}`;
     // Rows inside a merge do not move; say so (merges.ts).
     const merged = mergedRowIds(sheet);
-    const stayed = snap.rowIds.slice(frozen).some((id) => merged.has(id))
+    const tail = trailingSummaryRows(sheet, frozen);
+    const stayed = snap.rowIds.slice(frozen, snap.rowIds.length - tail).some((id) => merged.has(id))
       ? ". Rows with merged cells stayed in place"
       : "";
     if (changed) act(`Sorted by ${how}${stayed}`);

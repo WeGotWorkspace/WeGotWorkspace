@@ -186,7 +186,10 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
     const own = cellStyles[`${srcId}:${src.colId}`] as CellStyle | undefined;
-    const look = conditionalLook(src, own ? { ...src.style, ...own } : src.style, rowCtx);
+    const look = conditionalLook(src, own ? { ...src.style, ...own } : src.style, {
+      ...rowCtx,
+      currentRow: srcId ?? row.rowId,
+    });
     const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
     const style = {
       left,
