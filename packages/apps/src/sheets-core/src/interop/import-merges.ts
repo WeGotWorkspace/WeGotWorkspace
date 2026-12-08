@@ -1,0 +1,66 @@
+// Import helpers: merged cells (ycsv-spec §3.8) and unique refs.
+import { colIndex } from "./a1";
+
+export function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
+  return quoted.has(ref) ? `'${ref.replaceAll("'", "''")}'` : ref;
+}
+
+type MergeInput = {
+  sheetName: string;
+  /** The source's merged ranges, as A1 (`B2:C3`). */
+  ranges: readonly string[];
+  /** Data rows (mutated: values under a merge are cleared). */
+  rows: string[][];
+  /** Header rows above the data. */
+  offset: number;
+  width: number;
+  refs: readonly string[];
+  quoted: ReadonlySet<string>;
+  lost: (what: string) => void;
+};
+
+/**
+ * A merge touching the column names row or reaching outside the data is split (the value stays
+ * in its first cell). Under a kept merge only the top-left value exists: the others are cleared.
+ * Returns the kept merges as file addresses.
+ */
+export function importMerges(input: MergeInput): string[] {
+  const { sheetName, ranges, rows, offset, width, refs, quoted, lost } = input;
+  const kept: string[] = [];
+  const split: string[] = [];
+  for (const range of ranges) {
+    const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range);
+    const c1 = m ? colIndex(m[1] as string) : -1;
+    const c2 = m ? colIndex(m[3] as string) : -1;
+    const r1 = m ? Number(m[2]) - 1 - offset : -1;
+    const r2 = m ? Number(m[4]) - 1 - offset : -1;
+    if (!m || r1 < 0 || r2 >= rows.length || c2 >= width || c1 < 0) {
+      split.push(range);
+      continue;
+    }
+    let dropped = false;
+    for (let r = r1; r <= r2; r += 1)
+      for (let c = c1; c <= c2; c += 1)
+        if ((r !== r1 || c !== c1) && rows[r]?.[c]) {
+          (rows[r] as string[])[c] = "";
+          dropped = true;
+        }
+    if (dropped) lost(`Values under a merged cell were dropped (${sheetName}: ${range})`);
+    kept.push(
+      `${quoteAddr(refs[c1] as string, quoted)}${r1 + 1}:${quoteAddr(refs[c2] as string, quoted)}${r2 + 1}`,
+    );
+  }
+  if (split.length)
+    lost(
+      `Merged cells in the column names row were split; the value stays in the first cell (${sheetName}: ${split.slice(0, 5).join(", ")}${split.length > 5 ? ", …" : ""})`,
+    );
+  return kept;
+}
+
+/** A ref that is not in `taken` yet (case-insensitive); takes it. */
+export function uniqueRef(base: string, taken: Set<string>): string {
+  let ref = base;
+  for (let k = 2; taken.has(ref.toLowerCase()); k += 1) ref = `${base} ${k}`;
+  taken.add(ref.toLowerCase());
+  return ref;
+}
