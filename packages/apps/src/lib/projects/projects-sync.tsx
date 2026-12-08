@@ -1,8 +1,6 @@
 import { useEffect } from "react";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
+import { useLivePull } from "@/lib/live/use-live-pull";
 import { projectsStore, type ProjectsStore } from "@/lib/projects/projects-store";
-
-const PROJECT_PUSH_TYPES = ["Project"] as const;
 
 /**
  * Loads the Projects once for the live shell and reads them again when the server pushes a
@@ -15,6 +13,6 @@ export function ProjectsSync({ store = projectsStore() }: { store?: ProjectsStor
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [store]);
-  useJmapStateChange(PROJECT_PUSH_TYPES, (states) => store.load(states.Project));
+  useLivePull("Projects", ({ states }) => store.load(states.Project));
   return null;
 }

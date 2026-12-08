@@ -7,6 +7,7 @@ import {
   type MeetDcView,
 } from "@/lib/rtc/session/meet-data-channel";
 import {
+  isMeetFramesCapType,
   meetRelayFrameType,
   parseMeetRelayFrame,
   type MeetRelayFrame,
@@ -235,6 +236,8 @@ export class MeetRtcSession {
    * else goes to the caller's router (chat and poke).
    */
   private handleMeetData(remoteId: string, data: string, pc: RTCPeerConnection): void {
+    // Frames are not wired yet (#2634): a capability frame is dropped here, never passed to chat.
+    if (isMeetFramesCapType(data)) return;
     if (meetRelayFrameType(data)) {
       // A relay-typed frame never reaches chat, valid or not.
       const relay = parseMeetRelayFrame(data, { selfId: this.getMyId() ?? undefined });

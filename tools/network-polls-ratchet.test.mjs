@@ -45,8 +45,6 @@ const ALLOWED = {
     "Notes list refresh at NOTES_CHANGES_POLL_MS for the on-screen list",
   "calendar-core/src/calendar-refresh.ts::CALENDAR_BACKGROUND_POLL_MS":
     "Calendar event and invitations backup poll, armed only while push is down",
-  "lib/activity/use-idle-gated-interval.ts::setInterval":
-    "safety refresh that rests while the browser is idle (no input for 2 minutes) and runs at once on the first input; used by team availability until its push doorbell lands (#2284)",
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
     "Contacts /changes backup poll while push is down",
   "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":

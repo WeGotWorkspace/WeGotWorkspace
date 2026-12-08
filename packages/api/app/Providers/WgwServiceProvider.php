@@ -40,6 +40,7 @@ use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
 use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
+use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
@@ -78,6 +79,7 @@ final class WgwServiceProvider extends ServiceProvider
         RtcRoomsPushSource::class,
         ProjectsPushSource::class,
         MeetCallsPushSource::class,
+        TeamAvailabilityPushSource::class,
     ];
 
     public function register(): void
