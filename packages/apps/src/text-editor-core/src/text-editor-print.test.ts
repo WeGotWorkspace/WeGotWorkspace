@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { Editor } from "@tiptap/react";
-import { printTextEditorSheet, PRINT_IMAGE_WAIT_MS, waitForSheetImages } from "./text-editor-print";
+import {
+  cancelPreparedTextEditorPrint,
+  prepareTextEditorPrint,
+  printTextEditorSheet,
+  PRINT_IMAGE_WAIT_MS,
+  waitForSheetImages,
+} from "./text-editor-print";
 
 function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): Editor {
   const dom = proseMirror ?? editorRoot.querySelector(".ProseMirror") ?? editorRoot;
@@ -9,7 +15,8 @@ function createMockEditor(editorRoot: HTMLElement, proseMirror?: HTMLElement): E
     view: {
       dom,
     },
-  } as Editor;
+    state: { doc: {} },
+  } as unknown as Editor;
 }
 
 function buildEditorDom(options?: { viewSource?: boolean; hideFormatted?: boolean }) {
@@ -96,6 +103,7 @@ describe("printTextEditorSheet", () => {
 
       const frame = printFrame()!;
       expect(frame).toBeTruthy();
+      expect(frame.style.height).toBe("900px");
       expect(printSpy).toHaveBeenCalledTimes(1);
       const doc = frame.contentDocument!;
       expect(doc.querySelector(".text-editor-sheet__surface--print")?.textContent).toContain(
@@ -114,7 +122,11 @@ describe("printTextEditorSheet", () => {
         doc.documentElement.style.getPropertyValue("--text-editor-print-prose-font-size"),
       ).toBe("16px");
 
+      // iOS renders the preview after print() returns and can fire afterprint at once:
+      // the frame must outlive it, and goes at the next print or after a long wait.
       frame.contentWindow!.dispatchEvent(new Event("afterprint"));
+      expect(printFrame()).toBe(frame);
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
       expect(printFrame()).toBeNull();
     } finally {
       delete document.documentElement.dataset.theme;
@@ -204,6 +216,120 @@ describe("printTextEditorSheet", () => {
 
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
     editorRoot.remove();
+  });
+  describe("prepared frame (iOS needs print() inside the tap)", () => {
+    it("builds the frame without printing, then prints synchronously on Print", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(printFrame()).toBeTruthy();
+        expect(printSpy).not.toHaveBeenCalled();
+
+        printTextEditorSheet(editor);
+        // No await: the dialog opens in the same tick as the tap.
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(document.querySelectorAll("iframe")).toHaveLength(1);
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("rebuilds when the document changed after the menu opened", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        prose.textContent = "Edited after the menu opened";
+        (editor.state as { doc: unknown }).doc = {};
+
+        printTextEditorSheet(editor);
+        expect(printSpy).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(300);
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(printFrame()!.contentDocument!.body.textContent).toContain("Edited after");
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("still prints synchronously when only the editor's DOM class changed (focus, carets)", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        prose.classList.add("ProseMirror-focused");
+        const editor = createMockEditor(editorRoot, prose);
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(300);
+        prose.classList.remove("ProseMirror-focused");
+
+        printTextEditorSheet(editor);
+        expect(printSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("does not print the live page when a pending build is superseded", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        const img = document.createElement("img");
+        img.dataset.loading = "true";
+        prose.appendChild(img);
+        const editor = createMockEditor(editorRoot, prose);
+
+        printTextEditorSheet(editor);
+        await vi.advanceTimersByTimeAsync(100);
+        delete img.dataset.loading;
+        // Reopening the menu supersedes the print that was waiting.
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(window.print).not.toHaveBeenCalled();
+      } finally {
+        editorRoot.remove();
+      }
+    });
+
+    it("a stale prepare does not remove the frame the Print tap is building", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/x.css";
+      document.head.appendChild(link);
+      try {
+        const img = document.createElement("img");
+        img.dataset.loading = "true";
+        prose.appendChild(img);
+        const editor = createMockEditor(editorRoot, prose);
+
+        prepareTextEditorPrint(editor);
+        await vi.advanceTimersByTimeAsync(50);
+        printTextEditorSheet(editor);
+        await vi.advanceTimersByTimeAsync(70);
+        delete img.dataset.loading;
+        await vi.advanceTimersByTimeAsync(6_000);
+
+        expect(printSpy).toHaveBeenCalledTimes(1);
+        expect(window.print).not.toHaveBeenCalled();
+      } finally {
+        link.remove();
+        editorRoot.remove();
+      }
+    });
+
+    it("drops an unused frame when the menu closes", async () => {
+      const { editorRoot, prose } = buildEditorDom();
+      try {
+        prepareTextEditorPrint(createMockEditor(editorRoot, prose));
+        await vi.advanceTimersByTimeAsync(300);
+        cancelPreparedTextEditorPrint();
+        expect(printFrame()).toBeNull();
+      } finally {
+        editorRoot.remove();
+      }
+    });
   });
 });
 
