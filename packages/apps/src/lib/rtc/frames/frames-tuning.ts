@@ -1,8 +1,64 @@
+import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
+
 /**
  * Every value of the video frames path in one place (#2630, spec
  * `.agents/specs/2630-meet-video-frames/`). Chunk L retunes these on real
  * devices; nothing else in `src/lib/rtc/frames/` hard-codes a limit.
  */
+
+/** Browser engines the codec pick tells apart. Only encode quality needs this. */
+export type FramesEngine = "chromium" | "webkit" | "gecko" | "other";
+
+/**
+ * Codec choice and the encode-cost gate (#2637, spec "Codec choice"). Codec
+ * ids are wire ids from `FRAMES_CODECS` in `frames-wire.ts`: 0 VP8, 1 VP9.
+ */
+export const FRAMES_CODEC_TUNING = {
+  /**
+   * Codec ids, best first. The pick takes the first one every check allows.
+   * The last one is the fallback every receiver decodes. AV1 (id 2) would be
+   * a new first entry plus its own engine list.
+   */
+  order: [1, 0] as readonly FramesCodecId[],
+  /**
+   * Engines whose encoder does well, per codec id; a codec without an entry
+   * is fine on every engine. Firefox 161's VP9 levels off near 41.7 dB on
+   * camera content, under VP8's 44.8 dB at 900 kbps (#2567), so Gecko sends VP8.
+   */
+  encodesWell: { 1: ["chromium", "webkit"] } as Readonly<
+    Partial<Record<FramesCodecId, readonly FramesEngine[]>>
+  >,
+  /** Codec ids that must encode with `L1T3` to be picked. */
+  needsLayers: [1] as readonly FramesCodecId[],
+  /** Codec ids every client decodes; `frames-cap.dec` always lists them. */
+  alwaysDecoded: [0] as readonly FramesCodecId[],
+
+  /** Main rung and its first step down. */
+  mainSize: { width: 960, height: 540 },
+  reducedSize: { width: 640, height: 360 },
+  framerate: 30,
+  /** Bitrate the capability probes ask about, main rung. */
+  probeBitrate: 1_200_000,
+
+  /** Gate: step down when the p90 encode time per frame is above this share of the frame interval… */
+  gateShareOfInterval: 0.4,
+  /** …over a window this long, once a step has run this long. */
+  gateWindowMs: 3000,
+  gatePercentile: 0.9,
+  /** Gate: fewer samples than this in the window decide nothing. */
+  gateMinSamples: 30,
+  /** Gate: at most one step up per this many ms. */
+  stepUpIntervalMs: 60_000,
+  /** A receiver without a codec keeps the sender off it until it has been gone this long. */
+  joinerHoldMs: 30_000,
+
+  /** Remembered cost per codec and size: `localStorage` key, and how long an entry counts. */
+  costStorageKey: "wgw.rtc.frames.encodeCost.v1",
+  costMemoryMs: 24 * 60 * 60 * 1000,
+  /** Remembered cost: write the running p90 at most this often. */
+  costSaveIntervalMs: 10_000,
+} as const;
+
 export const FRAMES_TUNING = {
   /** Wire: a piece is at most this many bytes, header included. Safari loses larger messages. */
   pieceMaxBytes: 16 * 1024,
