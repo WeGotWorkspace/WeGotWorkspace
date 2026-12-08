@@ -148,7 +148,42 @@ test.describe("Sheets conditional formatting", () => {
       ).toBeVisible();
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOTS}/5-settings.png` });
-      await page.getByRole("button", { name: "Remove rule: Greater than 4" }).click();
+      // The row: colour chip and text style marks, then the ⋮ menu.
+      const settings = page.getByLabel("Column settings");
+      await expect(settings.locator('[data-mark="bold"]')).toBeVisible();
+      await expect(settings.locator('[data-mark="italic"]')).toBeVisible();
+      await expect(settings.locator('[data-mark="underline"]')).toHaveCount(0);
+      const actions = page.getByRole("button", { name: "Rule actions: Greater than 4" });
+      await actions.click();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/7-row-menu.png` });
+      // Move down: the file's own rule now wins first; move it back up again.
+      await page.getByRole("menuitem", { name: "Move down" }).click();
+      await expect
+        .poll(async () => (await readSheetFile(OWNER, apiPath)) ?? "")
+        .toContain('IF(@stock < limit, "#fff3cd", IF(@stock > 4, "#ffe599", "#ffffff"))');
+      await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffe599");
+      await page.getByRole("button", { name: "Rule actions: Greater than 4" }).click();
+      await page.getByRole("menuitem", { name: "Move up" }).click();
+      await expect
+        .poll(async () => (await readSheetFile(OWNER, apiPath)) ?? "")
+        .toContain('IF(@stock > 4, "#ffe599", IF(@stock < limit, "#fff3cd", "#ffffff"))');
+
+      // Delete: toast with Undo; Undo brings the rule back in the same place.
+      await page.getByRole("button", { name: "Rule actions: Greater than 4" }).click();
+      await page.getByRole("menuitem", { name: "Delete rule" }).click();
+      await expect(page.getByText("Rule deleted")).toBeVisible();
+      await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffffff");
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${SHOTS}/8-toast-undo.png` });
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffe599");
+      await expect
+        .poll(async () => (await readSheetFile(OWNER, apiPath)) ?? "")
+        .toContain('IF(@stock > 4, "#ffe599", IF(@stock < limit, "#fff3cd", "#ffffff"))');
+      await expect(page.getByText("Greater than 4", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Rule actions: Greater than 4" }).click();
+      await page.getByRole("menuitem", { name: "Delete rule" }).click();
       await expect.poll(() => cssVar(page, 2, 2, "--sx-cell-fill")).toBe("#ffffff");
       await expect.poll(() => cssVar(second, 2, 2, "--sx-cell-fill")).toBe("#ffffff");
       await expect

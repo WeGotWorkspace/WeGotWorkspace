@@ -327,6 +327,42 @@ export function styleWithoutRule(
   return Object.keys(next).length ? next : undefined;
 }
 
+/**
+ * A column `style` with the rule of `condition` moved one place up (-1) or down (+1): the
+ * order of conditions is the order of the links in every field's chain, first match wins.
+ * Each chain is written again from its parts, its tail or base colour kept as it was.
+ */
+export function styleWithMovedRule(
+  style: Record<string, unknown> | undefined,
+  ref: string,
+  condition: string,
+  by: -1 | 1,
+): Record<string, unknown> | undefined {
+  if (!style) return style;
+  const order = readRules(style, ref).rules.map((rule) => rule.condition);
+  const at = order.indexOf(condition);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= order.length) return style;
+  [order[at], order[to]] = [order[to] as string, order[at] as string];
+  const next: Record<string, unknown> = { ...style };
+  for (const field of RULE_FIELDS) {
+    const formula = style[field];
+    if (typeof formula !== "string") continue;
+    const chain = parseChain(formula, ref);
+    const sorted = [...chain.rules].sort(
+      (a, b) => order.indexOf(a.condition) - order.indexOf(b.condition),
+    );
+    let rest = chain.tail ?? (chain.base ? text(chain.base) : undefined);
+    if (rest && chain.base === ON && !chain.tail) rest = ON;
+    for (let i = sorted.length - 1; i >= 0; i -= 1) {
+      const rule = sorted[i] as ChainRule;
+      rest = link(rule.condition, rule.value, rest);
+    }
+    if (rest !== undefined) next[field] = rest;
+  }
+  return next;
+}
+
 /** Remove a formula that is no rule chain (listed whole in the rules) from its field. */
 export function styleWithoutTail(
   style: Record<string, unknown> | undefined,

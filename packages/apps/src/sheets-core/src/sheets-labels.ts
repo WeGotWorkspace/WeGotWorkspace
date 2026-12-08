@@ -286,7 +286,11 @@ export const sheetsLabels = {
   ruleStyleNone: "None",
   strikethrough: "Strikethrough",
   ruleAddConfirm: "Add rule",
-  ruleRemove: (name: string) => `Remove rule: ${name}`,
+  ruleActions: (name: string) => `Rule actions: ${name}`,
+  ruleDelete: "Delete rule",
+  ruleDeleted: "Rule deleted",
+  ruleMoveUp: "Move up",
+  ruleMoveDown: "Move down",
   ruleOn: (column: string) => `in ${column}`,
   // Collab
   joining: "Opening spreadsheet…",

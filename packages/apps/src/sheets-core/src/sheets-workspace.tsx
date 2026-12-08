@@ -24,6 +24,7 @@ import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
 import { csvDialectOf } from "@/sheets-core/src/model/file";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { SheetsRuleNoticeContext } from "@/sheets-core/src/sheets-rule-notice";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSheetsSizeNotice } from "@/sheets-core/src/use-sheets-size-notice";
@@ -470,17 +471,19 @@ export function SheetsWorkspace({
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
-              <SheetsSettingsPanel
-                column={state.column}
-                onChangeColumn={(colId, patch) =>
-                  updateColumns({ doc, id: activeId }, [colId], patch)
-                }
-                columnRefs={view?.columns.map((col) => col.ref) ?? []}
-                onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
-                onClose={() => setSettingsOpen(false)}
-                lists={listNames}
-                labels={labels}
-              />
+              <SheetsRuleNoticeContext.Provider value={showAction}>
+                <SheetsSettingsPanel
+                  column={state.column}
+                  onChangeColumn={(colId, patch) =>
+                    updateColumns({ doc, id: activeId }, [colId], patch)
+                  }
+                  columnRefs={view?.columns.map((col) => col.ref) ?? []}
+                  onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
+                  onClose={() => setSettingsOpen(false)}
+                  lists={listNames}
+                  labels={labels}
+                />
+              </SheetsRuleNoticeContext.Provider>
             </div>
           </>
         }

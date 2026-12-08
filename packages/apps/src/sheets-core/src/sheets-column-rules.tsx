@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useContext, useState } from "react";
+import { SheetsRuleNoticeContext } from "@/sheets-core/src/sheets-rule-notice";
+import { EllipsisVertical } from "lucide-react";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import {
@@ -7,6 +9,7 @@ import {
   FLAG_FIELDS,
   kindsForType,
   readRules,
+  styleWithMovedRule,
   styleWithRule,
   styleWithoutRule,
   styleWithoutTail,
@@ -20,6 +23,9 @@ import { presetSayings } from "./sheets-cond-labels";
 import { SheetsRuleDialog } from "./sheets-cond-rule-dialog";
 import { SettingsGroup } from "./sheets-settings-fields";
 import "./sheets-cond-format.css";
+
+/** The letter each text style shows on the row, drawn in that style. */
+const MARKS = { bold: "B", italic: "I", underline: "U", strikethrough: "S" } as const;
 
 export type SheetsColumnRulesProps = {
   column: SheetColumn;
@@ -38,22 +44,30 @@ export function SheetsColumnRules({
   labels = sheetsLabels,
 }: SheetsColumnRulesProps) {
   const [adding, setAdding] = useState(false);
+  const notify = useContext(SheetsRuleNoticeContext);
   const style = column.rawStyle;
   const { rules, tails } = readRules(style, column.ref);
   const rows = [
-    ...rules.map((rule) => ({
+    ...rules.map((rule, index) => ({
       key: rule.condition,
       name: rule.preset
         ? describePreset(rule.preset, presetSayings(labels))
         : `${labels.ruleCustom}: ${rule.condition}`,
       look: rule.look,
       remove: () => styleWithoutRule(style, column.ref, rule.condition),
+      move: {
+        up: index > 0,
+        down: index < rules.length - 1,
+        change: (by: -1 | 1) =>
+          onChange({ rest: { style: styleWithMovedRule(style, column.ref, rule.condition, by) } }),
+      },
     })),
     // A formula that is no chain of colours (one the file made) is listed whole.
     ...tails.map((tail) => ({
       key: `tail-${tail.field}`,
       name: `${labels.ruleCustom}: ${tail.text}`,
       look: {} as RuleLook,
+      move: undefined,
       remove: () => styleWithoutTail(style, column.ref, tail.field),
     })),
   ];
@@ -91,12 +105,56 @@ export function SheetsColumnRules({
                 A
               </span>
             ) : null}
-            <IconButton
-              label={labels.ruleRemove(row.name)}
-              icon={<X aria-hidden />}
-              size="sm"
-              variant="ghost"
-              onClick={() => onChange({ rest: { style: row.remove() } })}
+            {FLAG_FIELDS.filter((mark) => row.look[mark]).map((mark) => (
+              <span
+                key={mark}
+                className="sheets-rule-chip"
+                data-target="color"
+                data-mark={mark}
+                title={labels[mark]}
+                aria-hidden
+              >
+                {MARKS[mark]}
+              </span>
+            ))}
+            <DropdownMenu
+              align="end"
+              trigger={
+                <IconButton
+                  label={labels.ruleActions(row.name)}
+                  icon={<EllipsisVertical aria-hidden />}
+                  size="sm"
+                  variant="ghost"
+                />
+              }
+              items={[
+                ...(row.move
+                  ? [
+                      {
+                        id: "up",
+                        label: labels.ruleMoveUp,
+                        disabled: !row.move.up,
+                        onClick: () => row.move?.change(-1),
+                      },
+                      {
+                        id: "down",
+                        label: labels.ruleMoveDown,
+                        disabled: !row.move.down,
+                        onClick: () => row.move?.change(1),
+                      },
+                    ]
+                  : []),
+                {
+                  id: "delete",
+                  label: labels.ruleDelete,
+                  severity: "danger" as const,
+                  onClick: () => {
+                    onChange({ rest: { style: row.remove() } });
+                    // After the edit, so Undo on the toast takes back exactly this step.
+                    notify?.(labels.ruleDeleted);
+                  },
+                },
+              ]}
             />
           </span>
         </FieldLabelRow>

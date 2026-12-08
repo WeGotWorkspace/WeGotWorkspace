@@ -8,6 +8,7 @@ import { Workbook } from "./view";
 import {
   addRule,
   readRules,
+  styleWithMovedRule,
   styleWithRule,
   styleWithoutRule,
   parseChain,
@@ -289,6 +290,22 @@ describe("looks: text colour, fill, text style", () => {
     expect(at(0)?.bold).toBe(true);
     expect(at(0)?.italic).toBeFalsy();
     expect(at(1)?.italic).toBe(true);
+  });
+});
+
+describe("moving a rule", () => {
+  const style = {
+    fill: 'IF(@a > 4, "#ffe599", IF(@a < 1, "#fff3cd", "#ffffff"))',
+    bold: "IF(@a > 4, TRUE())",
+  };
+  it("swaps the order in every field and keeps the base colour", () => {
+    const down = styleWithMovedRule(style, "a", "@a > 4", 1);
+    expect(down?.fill).toBe('IF(@a < 1, "#fff3cd", IF(@a > 4, "#ffe599", "#ffffff"))');
+    expect(down?.bold).toBe("IF(@a > 4, TRUE())");
+    expect(styleWithMovedRule(down, "a", "@a > 4", -1)).toEqual(style);
+  });
+  it("leaves the first rule where it is when moved up", () => {
+    expect(styleWithMovedRule(style, "a", "@a > 4", -1)).toEqual(style);
   });
 });
 

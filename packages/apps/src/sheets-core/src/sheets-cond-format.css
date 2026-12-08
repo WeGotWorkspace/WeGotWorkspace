@@ -32,3 +32,16 @@
 .sheets-rule-add > button {
   padding-inline-start: 0;
 }
+
+.sheets-rule-chip[data-mark="bold"] {
+  font-weight: 800;
+}
+.sheets-rule-chip[data-mark="italic"] {
+  font-style: italic;
+}
+.sheets-rule-chip[data-mark="underline"] {
+  text-decoration: underline;
+}
+.sheets-rule-chip[data-mark="strikethrough"] {
+  text-decoration: line-through;
+}
