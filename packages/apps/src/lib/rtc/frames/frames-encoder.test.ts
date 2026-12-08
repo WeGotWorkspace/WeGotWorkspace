@@ -399,6 +399,39 @@ describe("FramesEncoder setStep (#2637)", () => {
     expect(out.at(-1)).toMatchObject({ codec: 0, width: 640, height: 360, configChange: true });
   });
 
+  it("flags the step's keyframe as a config change even when the size stays the same", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(640, 360), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360 });
+    encoder.encode(frame(640, 360), 2);
+    fake().output();
+    encoder.requestKey();
+    encoder.encode(frame(640, 360), 3);
+    fake().output();
+    expect(out.map((entry) => [entry.key, entry.configChange])).toEqual([
+      [true, true],
+      [true, true],
+      [true, false],
+    ]);
+  });
+
+  it("still flags the switch when rate control drops the step's keyframe", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(640, 360), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360 });
+    encoder.encode(frame(640, 360), 2);
+    fake().output({ type: "delta" });
+    encoder.encode(frame(640, 360), 3);
+    fake().output();
+    expect(out.map((entry) => [entry.key, entry.configChange])).toEqual([
+      [true, true],
+      [false, false],
+      [true, true],
+    ]);
+  });
+
   it("keeps its codec when the new one cannot be encoded", async () => {
     const { encoder, out, fake } = await setup({
       accept: (config) => config.codec === "vp8",

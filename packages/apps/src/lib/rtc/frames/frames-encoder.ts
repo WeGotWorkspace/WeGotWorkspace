@@ -216,6 +216,7 @@ export class FramesEncoder {
   private lastKey: { codec: FramesCodecId; width: number; height: number } | null = null;
 
   private forceKey = true;
+  /** A step was applied and its keyframe has not come out yet. */
   private stepSwitched = false;
   private keyRequestedAt = Number.NEGATIVE_INFINITY;
   /** Encode index of the frame that last asked for a keyframe; -1 when none is awaited. */
@@ -320,7 +321,6 @@ export class FramesEncoder {
       });
       encoder.encode(frame, { keyFrame: key });
       if (key) {
-        this.stepSwitched = false;
         this.forceKey = false;
         this.keyAskIndex = index;
       }
@@ -514,12 +514,15 @@ export class FramesEncoder {
     if (key) {
       const last = this.lastKey;
       configChange =
-        !!entry?.switched ||
+        entry?.switched === true ||
         !last ||
         last.codec !== codec ||
         last.width !== config.width ||
         last.height !== config.height;
       this.lastKey = { codec, width: config.width, height: config.height };
+      // Cleared only once the step's keyframe came out as one: when rate control
+      // turns it into a delta, the retried keyframe still marks the switch.
+      if (entry?.switched) this.stepSwitched = false;
       this.keyAskIndex = -1;
       this.counts.keys += 1;
     } else if (this.keyAskIndex >= 0 && entry && entry.index >= this.keyAskIndex) {
