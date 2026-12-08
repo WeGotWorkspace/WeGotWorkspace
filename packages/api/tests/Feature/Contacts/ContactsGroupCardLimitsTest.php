@@ -166,6 +166,26 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertParseStaysBounded($this->ordinaryCardWith('X;Q="a:b"'.str_repeat(';a=b', 500_000).":v\r\n"));
     }
 
+    public function test_a_bare_cr_in_the_head_does_not_hide_the_parameters(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith("X\r".str_repeat(';a=b', 500_000).":v\r\n"));
+    }
+
+    public function test_an_unclosed_quote_does_not_hide_the_parameters(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;Q="'.str_repeat(';a=b', 500_000).":v\r\n"));
+    }
+
+    public function test_folds_with_an_extra_cr_do_not_hide_the_parameters(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;a=b'.str_repeat("\r\r\n ;a=b", 240_000).":v\r\n"));
+    }
+
+    public function test_a_quote_pairing_that_differs_from_sabre_does_not_hide_the_parameters(): void
+    {
+        $this->assertParseStaysBounded($this->ordinaryCardWith('X;a"b;Q=":"'.str_repeat(';a=b', 500_000).":v\r\n"));
+    }
+
     public function test_a_group_of_100k_member_lines_with_parameters_is_rejected_before_the_parse(): void
     {
         $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\n"

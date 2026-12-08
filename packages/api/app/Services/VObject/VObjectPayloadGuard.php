@@ -51,15 +51,15 @@ final class VObjectPayloadGuard
      */
     public const MAX_GROUP_MEMBER_LINES = 100_000;
 
-    /** Member lines of a group card, left out of the property count. */
     /**
-     * Ceiling on `;`, `=` and `,` in the property heads (name and parameters, up to
-     * the first `:` outside quotes) summed over a whole card. Sabre builds a match
-     * array per token and an object per parameter, so the byte cap alone lets a
-     * 2 MiB line of `;a=b` exhaust memory_limit. Member lines without parameters add 0.
+     * Ceiling on the parameter tokens Sabre's property regex matches, summed over a
+     * whole card. Sabre builds a match array per token and an object per parameter,
+     * so the byte cap alone lets a 2 MiB line of `;a=b` exhaust memory_limit.
+     * Member lines without parameters add 0.
      */
     public const MAX_VCARD_PARAMETER_TOKENS = 8_192;
 
+    /** Member lines of a group card, left out of the property count. */
     private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
 
     /** Stable error code for component/property complexity caps (HTTP 400). */
@@ -220,26 +220,61 @@ final class VObjectPayloadGuard
         }
     }
 
-    /** Counts head tokens on the unfolded card, as Sabre sees it; see {@see MAX_VCARD_PARAMETER_TOKENS}. */
+    /**
+     * Counts what Sabre's property regex matches, on lines split and unfolded as
+     * `MimeDir::readLine` does; see {@see MAX_VCARD_PARAMETER_TOKENS}. Without a
+     * matches argument, preg_match_all counts without building the arrays.
+     */
     private function assertVCardParameterTokens(string $vcard, string $domain, string $logLevel): void
     {
-        $unfolded = preg_replace('/\r?\n[ \t]/', '', $vcard);
+        // Same regex as MimeDir::readProperty (non-forgiving mode).
+        $regex = '/
+            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:])
+            |
+            (?<=:)(?P<propValue> .+)$
+            |
+            ;(?P<paramName> [A-Z0-9\-]+) (?=[=;:])
+            |
+            (=|,)(?P<paramValue>
+                (?: [^";:,]*) |
+                \"(?: [^"]+)\"
+            ) (?=[;:,])
+            /xi';
+
         $tokens = 0;
-        $tooMany = false;
-        $count = static function (array $m) use (&$tokens, &$tooMany): string {
-            $tokens += substr_count($m[0], ';') + substr_count($m[0], '=') + substr_count($m[0], ',');
-            if ($tokens > self::MAX_VCARD_PARAMETER_TOKENS) {
-                $tooMany = true;
+        $failed = false;
+        $countLine = function (string $line) use ($regex, &$tokens, &$failed): void {
+            $n = preg_match_all($regex, $line);
+            if ($n === false) {
+                $failed = true;
+
+                return;
             }
-
-            return '';
+            // The name and the value match once per line; they are not parameters.
+            $tokens += max(0, $n - 2);
         };
-        // Possessive groups keep PCRE from backtracking or overflowing its stack on a huge line.
-        $scanned = is_string($unfolded)
-            ? preg_replace_callback('/^(?:[^:"\r\n]++|"[^"\r\n]*+")*+/m', $count, $unfolded)
-            : null;
 
-        if ($scanned !== null && ! $tooMany) {
+        $current = null;
+        foreach (explode("\n", $vcard) as $raw) {
+            $line = rtrim($raw, "\r\n");
+            if ($line !== '' && $current !== null && ($line[0] === ' ' || $line[0] === "\t")) {
+                $current .= substr($line, 1);
+
+                continue;
+            }
+            if ($current !== null) {
+                $countLine($current);
+            }
+            $current = $line === '' ? null : $line;
+            if ($failed || $tokens > self::MAX_VCARD_PARAMETER_TOKENS) {
+                break;
+            }
+        }
+        if ($current !== null && ! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
+            $countLine($current);
+        }
+
+        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
             return;
         }
 
