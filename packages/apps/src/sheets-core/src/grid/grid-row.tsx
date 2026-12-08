@@ -158,8 +158,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
-    const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
-    const look = conditionalLook(col, own ? { ...col.style, ...own } : col.style, rowCtx);
+    const ownStyle = cellStyles[key] as CellStyle | undefined;
+    const look = conditionalLook(col, ownStyle ? { ...col.style, ...ownStyle } : col.style, rowCtx);
     return (
       <div
         key={col.colId}
