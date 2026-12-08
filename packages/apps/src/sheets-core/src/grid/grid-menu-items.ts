@@ -10,6 +10,11 @@ import {
 import { setColumnsHidden, setRowsHidden } from "../model/ops";
 import { cellLink, openLink } from "./links";
 import { isWholeCols, isWholeRows, lastRange, type Bounds, type Range } from "./selection";
+import { MOD, isMac } from "./grid-shared";
+import type { GridCore } from "./use-grid-core";
+import type { GridEditing } from "./use-grid-editing";
+import type { GridEdits } from "./use-grid-edits";
+import type { GridMenuPart1, GridMenuPart2 } from "./use-grid-menu";
 
 /** Row or column numbers covered by whole-row or whole-column ranges, sorted, no repeats. */
 export function selectedIndices(
@@ -27,11 +32,6 @@ export function selectedIndices(
   }
   return Array.from(out).sort((x, y) => x - y);
 }
-import { MOD, isMac } from "./grid-shared";
-import type { GridCore } from "./use-grid-core";
-import type { GridEditing } from "./use-grid-editing";
-import type { GridEdits } from "./use-grid-edits";
-import type { GridMenuPart1, GridMenuPart2 } from "./use-grid-menu";
 
 export type MenuDeps = Pick<
   GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
@@ -50,8 +50,8 @@ export type MenuDeps = Pick<
   | "fillDownToNeighbour"
   | "fillSeriesDown"
   | "frozen"
-  | "hiddenRows"
   | "gridOwnsFocus"
+  | "hiddenRows"
   | "insertColsAt"
   | "insertRowsAt"
   | "moveSelected"
@@ -87,8 +87,8 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
     fillDownToNeighbour,
     fillSeriesDown,
     frozen,
-    hiddenRows,
     gridOwnsFocus,
+    hiddenRows,
     insertColsAt,
     insertRowsAt,
     moveSelected,
