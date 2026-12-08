@@ -18,6 +18,7 @@ import {
   useCalendarPendingSync,
 } from "@/calendar-core/src/use-calendar-pending-sync";
 import { useCalendarRangeLoad } from "@/calendar-core/src/use-calendar-range-load";
+import { calendarInviteUidFromSearch } from "@/calendar-core/src/calendar-route-search";
 import { useCalendarRouteSync } from "@/calendar-core/src/use-calendar-route-sync";
 import { useConnectivity } from "@/hooks/use-connectivity";
 import { useCalendarSurface } from "@/calendar-core/src/use-calendar-surface";
@@ -57,6 +58,10 @@ export function CalendarApp({ apiSource }: CalendarAppProps = {}) {
     initialSearchQuery,
     handleRouteStateChange,
   } = useCalendarRouteSync();
+  // A notification link (`?invite=<uid>`) opens the invitations sidebar on that invitation.
+  const [initialInviteUid] = useState(() =>
+    typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search),
+  );
   const [conflictQueue, setConflictQueue] = useState<string[]>([]);
   const [resolvingConflict, setResolvingConflict] = useState(false);
 
@@ -213,6 +218,7 @@ export function CalendarApp({ apiSource }: CalendarAppProps = {}) {
                 initialPresentation={initialPresentation}
                 initialAnchor={initialAnchor}
                 initialSearchQuery={initialSearchQuery}
+                initialInviteUid={initialInviteUid}
                 onRouteStateChange={handleRouteStateChange}
                 onLogout={() => {
                   window.location.assign("/logout");

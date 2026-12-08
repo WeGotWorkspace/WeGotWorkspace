@@ -111,6 +111,7 @@ export function CalendarWorkspace({
   initialPresentation,
   initialAnchor,
   initialSearchQuery,
+  initialInviteUid,
   onViewChange,
   onRouteStateChange,
   onLogout,
@@ -265,7 +266,7 @@ export function CalendarWorkspace({
       username: session.user.username,
       operations,
     });
-  const [invitationsOpen, setInvitationsOpen] = useState(false);
+  const [invitationsOpen, setInvitationsOpen] = useState(Boolean(initialInviteUid));
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "calendar-dialog-surface",
   });
@@ -630,6 +631,9 @@ export function CalendarWorkspace({
     });
   }, [closeEditor, deleteCalendarEvent, liveEventPreview, previewCanEdit]);
 
+  const focusedInviteId = initialInviteUid
+    ? (inviteeNotifications.find((n) => n.uid === initialInviteUid)?.id ?? null)
+    : null;
   const invitationsPanel = useMemo(
     () => (
       <CalendarInvitationsPanel
@@ -639,6 +643,7 @@ export function CalendarWorkspace({
         calendars={calendars}
         defaultCalendarId={defaultCalendarId}
         showCloseButton
+        activeId={focusedInviteId}
         onClose={() => setInvitationsOpen(false)}
         onRespond={async (id, status, calendarId) => {
           await persistRsvp(id, status, calendarId, { source: "sidebar" });
@@ -651,6 +656,7 @@ export function CalendarWorkspace({
       calendars,
       defaultCalendarId,
       inviteeNotifications,
+      focusedInviteId,
       locale,
       openInvitationPreview,
       persistRsvp,

@@ -27,6 +27,8 @@ export type CalendarWorkspaceProps = {
   initialPresentation?: CalendarPresentation;
   initialAnchor?: string;
   initialSearchQuery?: string;
+  /** Open the invitations sidebar on the invitation of this event uid (a notification link). */
+  initialInviteUid?: string | null;
   onViewChange?: (view: CalendarViewId) => void;
   onRouteStateChange?: (state: CalendarRouteState, options?: { replace?: boolean }) => void;
   onLogout?: () => void;
