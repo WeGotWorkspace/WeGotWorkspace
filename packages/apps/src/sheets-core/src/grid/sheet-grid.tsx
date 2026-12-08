@@ -8,12 +8,7 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
-import {
-  columnEntryLabel,
-  hiddenColumnRuns,
-  ShowHiddenChip,
-  showColumnsLabel,
-} from "./grid-hidden";
+import { hiddenColumnRuns, ShowHiddenChip, showColumnsLabel } from "./grid-hidden";
 import { columnLetters } from "../model/ops";
 import { setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
@@ -324,7 +319,7 @@ export function SheetGrid(props: Props) {
                       heading: "Hidden columns",
                       entries: run.ids.map((id, i) => ({
                         id,
-                        label: columnEntryLabel(columnLetters(run.at + i + 1), run.names[i] ?? ""),
+                        label: run.names[i] || columnLetters(run.at + i + 1),
                       })),
                     }}
                     onShow={(ids) => {

@@ -1,7 +1,6 @@
 // #2657: the chip on the border where rows or columns are hidden; one click shows them again.
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
-import { Eye } from "lucide-react";
+import { forwardRef, type ButtonHTMLAttributes, type CSSProperties } from "react";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 
@@ -63,16 +62,8 @@ const Chip = forwardRef<HTMLButtonElement, ChipProps>(function Chip(
 
 export type HiddenMenu = {
   heading: string;
-  entries: { id: string; label: ReactNode }[];
+  entries: { id: string; label: string }[];
 };
-
-/** "D · Prijs" with the letter muted. */
-export const columnEntryLabel = (letter: string, name: string): ReactNode => (
-  <>
-    <span className="text-muted-foreground">{letter}</span>
-    {` · ${name}`}
-  </>
-);
 
 /**
  * The chip on the border where rows or columns are hidden. One hidden: a click shows it. Several:
@@ -130,7 +121,6 @@ export function ShowHiddenChip({
         ...menu.entries.map((entry) => ({
           id: entry.id,
           label: entry.label,
-          badge: <Eye aria-hidden className="size-4" />,
           disabled: readOnly,
           onClick: () => onShow([entry.id]),
         })),
