@@ -24,7 +24,8 @@ import {
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
-import { checkKey } from "./checkbox-pointer";
+import { readSnap } from "./snapshot";
+import { checkKey, isCheckRaw } from "./checkbox-pointer";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
 import type { GridMenu } from "./use-grid-menu";
@@ -251,6 +252,7 @@ export function useGridKeyboardPart3(
     acPicked,
     acceptSuggestion,
     blockedWrite,
+    book,
     bounds,
     cancel,
     caretSync,
@@ -268,6 +270,7 @@ export function useGridKeyboardPart3(
     scrollIntoView,
     selRef,
     select,
+    sheetId,
     setAcDismissed,
     setAcIndex,
     setAcPicked,
@@ -279,9 +282,10 @@ export function useGridKeyboardPart3(
   /** Space ticks the active yes/no cell (and the selection it is part of). */
   const spaceChecks = (e: KeyboardEvent<HTMLElement>) => {
     const at = selRef.current.active;
-    return (
-      !editRef.current && checkKey(e, columns[at.c]?.type === "boolean", () => toggleChecks(at))
-    );
+    if (editRef.current || columns[at.c]?.type !== "boolean") return false;
+    // Space only ticks a cell drawn as a checkbox (or a formula, which it must not overwrite).
+    const raw = readSnap(book, sheetId).raw(at.r, at.c);
+    return checkKey(e, isCheckRaw(raw) || raw.startsWith("="), () => toggleChecks(at));
   };
   const editKey = (e: KeyboardEvent<HTMLInputElement>, cur: EditState) => {
     if (

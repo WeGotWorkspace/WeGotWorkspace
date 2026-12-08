@@ -153,6 +153,8 @@ export function useGridLayoutPart4(
           seen += 1;
           const v = valueAt(r, c);
           if (v === undefined || v === "") continue;
+          // An unticked box is not a filled cell: Count of a yes/no column is the ticked ones.
+          if (v === false && columns[c]?.type === "boolean") continue;
           count += 1;
           if (typeof v === "number") {
             sum += v;
@@ -163,7 +165,7 @@ export function useGridLayoutPart4(
         }
     }
     return { sum, count, nums, min, max };
-  }, [sel, valueAt]);
+  }, [sel, valueAt, columns]);
   useEffect(() => {
     onStatusChange?.(status);
   }, [status, onStatusChange]);

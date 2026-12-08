@@ -17,6 +17,9 @@ type Ctl = {
   readOnlyRef: { current: boolean };
 };
 
+/** Raw contents a checkbox cell can hold: unchecked (empty or false) or checked. Other text stays text. */
+export const isCheckRaw = (raw: string) => raw === "" || raw === "true" || raw === "false";
+
 const boxOf = (target: EventTarget | null) =>
   (target as HTMLElement | null)?.closest?.(".sx-check");
 
@@ -60,9 +63,11 @@ export function checkClick(
   e: { target: EventTarget | null },
   sinceDownMs: number,
 ): boolean {
-  const box = boxOf(e.target);
-  if (!box || sinceDownMs < 1000) return false;
-  const m = /-cell-(\d+)-(\d+)$/.exec(box.closest<HTMLElement>('[role="gridcell"]')?.id ?? "");
+  const t = e.target as HTMLElement | null;
+  // A screen-reader activation clicks the gridcell itself; the box inside is aria-hidden.
+  const cell = t?.closest?.<HTMLElement>('[role="gridcell"]');
+  if (!cell || !cell.querySelector(".sx-check") || sinceDownMs < 1000) return false;
+  const m = /-cell-(\d+)-(\d+)$/.exec(cell.id);
   if (m) g.toggleChecks({ r: Number(m[1]), c: Number(m[2]) });
   return true;
 }
