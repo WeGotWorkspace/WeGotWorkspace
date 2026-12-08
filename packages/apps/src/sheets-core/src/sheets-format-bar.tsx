@@ -10,6 +10,7 @@ import {
   Italic,
   PaintBucket,
   Snowflake,
+  Strikethrough,
   Square,
   Underline,
   Trash2,
@@ -314,6 +315,14 @@ export function SheetsFormatBar({
         icon={<Underline aria-hidden />}
         active={Boolean(state.style.underline)}
         onClick={() => commands.toggleStyle("underline")}
+      />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.strikethrough}
+        icon={<Strikethrough aria-hidden />}
+        active={Boolean(state.style.strikethrough)}
+        onClick={() => commands.toggleStyle("strikethrough")}
       />
       <FormatBarSeparator />
       <SwatchColorPicker

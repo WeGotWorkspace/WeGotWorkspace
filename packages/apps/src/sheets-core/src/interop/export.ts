@@ -222,11 +222,12 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         else if (typeof cell.value === "number" && TIME.test(raw)) cell.numFmt = "hh:mm:ss";
         const style = col.style;
         if (style) {
-          if (style.bold || style.italic || style.underline || style.color)
+          if (style.bold || style.italic || style.underline || style.strikethrough || style.color)
             cell.font = {
               bold: style.bold,
               italic: style.italic,
               underline: style.underline,
+              strike: style.strikethrough,
               color: style.color ? { argb: argb(style.color) } : undefined,
             };
           if (style.fill)

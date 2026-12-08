@@ -75,6 +75,20 @@ score
   });
 });
 
+describe("xlsx export of strikethrough", () => {
+  test("a column's strikethrough is the font's strike", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      "---\ntitle: t\ncolumns:\n  - ref: a\n    style:\n      strikethrough: true\n---\na\nx\n",
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes as unknown as ArrayBuffer);
+    expect((wb.worksheets[0] as ExcelJS.Worksheet).getCell("A2").font?.strike).toBe(true);
+  });
+});
+
 describe("xlsx import of conditional formatting", () => {
   test("everyday Excel rules on a column are kept; others are in the report", async () => {
     const wb = new ExcelJS.Workbook();

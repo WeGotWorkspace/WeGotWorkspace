@@ -363,6 +363,28 @@ export function styleWithMovedRule(
   return next;
 }
 
+/**
+ * A column `style` with the rule of `condition` replaced by another, in the same place in
+ * the order (the new one is added in front, then moved down to where the old one was).
+ */
+export function styleWithReplacedRule(
+  style: Record<string, unknown> | undefined,
+  ref: string,
+  condition: string,
+  rule: { preset: RulePreset; look: RuleLook },
+): Record<string, unknown> | undefined {
+  const at = readRules(style, ref).rules.findIndex((r) => r.condition === condition);
+  if (at < 0) return style;
+  const newCondition = presetCondition(rule.preset, ref);
+  let next = styleWithoutRule(style, ref, condition);
+  // A condition that is already another rule's merges into it: nothing to place.
+  if (readRules(next, ref).rules.some((r) => r.condition === newCondition))
+    next = styleWithoutRule(next, ref, newCondition);
+  next = styleWithRule(next, ref, rule);
+  for (let i = 0; i < at; i += 1) next = styleWithMovedRule(next, ref, newCondition, 1);
+  return next;
+}
+
 /** Remove a formula that is no rule chain (listed whole in the rules) from its field. */
 export function styleWithoutTail(
   style: Record<string, unknown> | undefined,

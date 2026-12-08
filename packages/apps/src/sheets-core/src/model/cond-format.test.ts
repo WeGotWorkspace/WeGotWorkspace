@@ -9,6 +9,7 @@ import {
   addRule,
   readRules,
   styleWithMovedRule,
+  styleWithReplacedRule,
   styleWithRule,
   styleWithoutRule,
   parseChain,
@@ -306,6 +307,21 @@ describe("moving a rule", () => {
   });
   it("leaves the first rule where it is when moved up", () => {
     expect(styleWithMovedRule(style, "a", "@a > 4", -1)).toEqual(style);
+  });
+});
+
+describe("replacing a rule", () => {
+  it("keeps the place in the order and drops the old look", () => {
+    const style = {
+      fill: 'IF(@a > 4, "#ffe599", IF(@a < 1, "#fff3cd", "#ffffff"))',
+      color: 'IF(@a < 1, "#cc0000")',
+    };
+    const next = styleWithReplacedRule(style, "a", "@a < 1", {
+      preset: { kind: "equal", value: 7 },
+      look: { color: "#1155cc" },
+    });
+    expect(next?.color).toBe('IF(@a = 7, "#1155cc")');
+    expect(next?.fill).toBe('IF(@a > 4, "#ffe599", "#ffffff")');
   });
 });
 

@@ -71,7 +71,7 @@ export const AddAndRemoveRule: Story = {
     );
     await expect(cellAt(canvasElement, 1, 2)?.style.getPropertyValue("--sx-cell-color")).toBe("");
     await canvas.findByText("Negative numbers");
-    await userEvent.click(canvas.getByRole("button", { name: "Rule actions: Negative numbers" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Rule actions" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Delete rule" }));
     await waitFor(() =>
       expect(cellAt(canvasElement, 0, 2)?.style.getPropertyValue("--sx-cell-color")).toBe(""),

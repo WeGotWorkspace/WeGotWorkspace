@@ -45,3 +45,7 @@
 .sheets-rule-chip[data-mark="strikethrough"] {
   text-decoration: line-through;
 }
+
+.sheets-rule-line[data-editable="true"] {
+  cursor: pointer;
+}

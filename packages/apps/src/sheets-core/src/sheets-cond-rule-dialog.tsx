@@ -28,6 +28,8 @@ export type SheetsRuleDialogProps = {
   kind: RuleKind | undefined;
   /** The conditions this column's type offers, in menu order. */
   kinds: readonly RuleKind[];
+  /** Edit this rule instead of adding one (its condition, value and look fill the form). */
+  initial?: SheetsRuleDraft;
   onApply: (rule: SheetsRuleDraft) => void;
   onClose: () => void;
   labels?: SheetsLabels;
@@ -53,6 +55,7 @@ function presetOf(kind: RuleKind, text: string): RulePreset | undefined {
 export function SheetsRuleDialog({
   kind: startKind,
   kinds,
+  initial,
   onApply,
   onClose,
   labels = sheetsLabels,
@@ -66,11 +69,14 @@ export function SheetsRuleDialog({
   useEffect(() => {
     if (startKind) {
       setKind(startKind);
-      setText("");
-      setFill("");
-      setColor("");
-      setMarks([]);
+      const preset = initial?.preset;
+      setText(preset && "value" in preset ? String(preset.value) : "");
+      setFill(initial?.look.fill ?? "");
+      setColor(initial?.look.color ?? "");
+      setMarks(FLAG_FIELDS.filter((mark) => initial?.look[mark]));
     }
+    // Only when the dialog opens: `initial` is rebuilt on every render of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startKind]);
 
   const needsValue = NEEDS_VALUE.has(kind);
@@ -170,7 +176,7 @@ export function SheetsRuleDialog({
               type="submit"
               variant="primary"
               disabled={!preset || !hasLook}
-              label={labels.ruleAddConfirm}
+              label={initial ? labels.save : labels.ruleAddConfirm}
             />
           </DialogFooter>
         </form>

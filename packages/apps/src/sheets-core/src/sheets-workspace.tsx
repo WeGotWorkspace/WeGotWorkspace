@@ -1,3 +1,4 @@
+import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
@@ -329,6 +330,23 @@ export function SheetsWorkspace({
       },
     });
   };
+  // ⌘Z / ⌘⇧Z outside the grid and text fields (the settings panel, a closed menu, the body):
+  // the grid answers its own keys, so this takes only what it left alone. Rule changes and
+  // the other panel edits are steps of the same undo stack.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.code !== "KeyZ") return;
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
+      event.preventDefault();
+      if (event.shiftKey) undo.redo();
+      else if (undo.canUndo()) guardedUndo(doc, undo);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doc, undo]);
   const deleteSheetWithUndo = (sheetId: string) => {
     const name = book.view(sheetId)?.name ?? "";
     const before = undo.undoStack.length;
