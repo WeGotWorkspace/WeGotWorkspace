@@ -38,10 +38,7 @@ import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
-import { Tag } from "@/tag/src/tag";
-import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
-import { SheetsCellTypeTag } from "@/sheets-core/src/sheets-cell-type-tag";
-import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import { SheetsFooterTags } from "@/sheets-core/src/sheets-footer-tags";
 import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -716,17 +713,16 @@ export function SheetsWorkspace({
                   />
                 }
                 tags={
-                  <>
-                    <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
-                    <SheetsAggregateTag
-                      status={status}
-                      format={(value) => number.format(value)}
-                      labels={labels}
-                    />
-                    <SheetsCellTypeTag state={state} labels={labels} />
-                    {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
-                    {footerTags}
-                  </>
+                  <SheetsFooterTags
+                    rows={rowCount}
+                    columns={view.columns.length}
+                    status={status}
+                    format={(value) => number.format(value)}
+                    state={state}
+                    csv={Boolean(csvGuard.csv)}
+                    labels={labels}
+                    extra={footerTags}
+                  />
                 }
                 end={footerEnd}
               />
