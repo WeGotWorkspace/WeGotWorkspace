@@ -17,6 +17,13 @@ import {
   type FramesStreamAnnounce,
 } from "@/lib/rtc/frames/frames-link";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
+import {
+  framesShareCodecTuning,
+  framesShareRung,
+  sameFramesShareRung,
+  type FramesShareRung,
+} from "@/lib/rtc/frames/frames-share";
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type {
@@ -64,7 +71,26 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  *   (`MeetFramesLipSync`).
  * - Development builds wrap outgoing frame channels in the recovery e2e's
  *   fault hooks (`__wgwFramesFaults`).
+ *
+ * Screen share (#2639, spec "Screen share"): a share replaces the camera on
+ * the presenter's video sender, so it also replaces the camera as this tab's
+ * one own stream (`kind: "share"`, rung 2). It runs its own codec choice with
+ * the share's size and frame rate (`framesShareCodecTuning`), and encodes
+ * with the share's rung, bitrate and detail hint. A switch between camera and
+ * share is a new encoder: the stream closes and opens again on every link,
+ * and receivers and relays start it over.
  */
+
+/** Which of this tab's videos its own stream carries. */
+export type MeetFramesKind = "camera" | "share";
+
+/** A live share as the encoder reads it (#2639). */
+export type MeetFramesShareSource = {
+  track: MediaStreamTrack;
+  /** The admin ceiling for a share's height (`effectiveShareProfile`), null when none. */
+  ceilingHeight: number | null;
+  lowData: boolean;
+};
 
 export type MeetFramesHost = {
   now: () => number;
@@ -74,6 +100,8 @@ export type MeetFramesHost = {
   sendMeet: (remoteId: string, text: string) => void;
   /** The camera track the encoder reads, or null while there is none. */
   camera: () => MediaStreamTrack | null;
+  /** The live share, which the encoder reads instead of the camera (#2639); null while none. */
+  share?: () => MeetFramesShareSource | null;
   /** Child role: the relay `sender` named for this tab, or null. */
   trustedRelay: (sender: string) => string | null;
   /** Frame channels of a link opened or closed: the sender plans again. */
@@ -104,6 +132,12 @@ const forwardKey = (sender: string): string => `fwd:${sender}`;
 type SetupEntry = { pc: RTCPeerConnection; setup: FramesLinkSetup };
 
 type SenderState = {
+  /** What the own stream carries now (#2639). */
+  kind: MeetFramesKind;
+  /** The share's rung while `kind` is "share". */
+  shareRung: FramesShareRung | null;
+  /** The share's codec choice while `kind` is "share"; `codec` stays the camera's. */
+  shareCodec: MeetFramesCodecSender | null;
   targets: Set<string>;
   /** Everyone who gets this tab's frames: the relays and their children. */
   receivers: string[];
@@ -114,8 +148,8 @@ type SenderState = {
   encoder: MeetFramesEncodeStream | null;
   track: MediaStreamTrack | null;
   fan: FramesFanOut;
-  /** Encoding failed: the tree uses the RTP carrier for this sender. */
-  failed: boolean;
+  /** Encoding failed for this kind: the tree uses the RTP carrier (a share: direct video). */
+  failed: Set<MeetFramesKind>;
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   small: boolean;
 };
@@ -133,6 +167,8 @@ type RelayState = {
 type InState = {
   relay: string;
   idx: number;
+  /** Camera or share, as last announced (#2639). */
+  kind: MeetFramesKind;
   /** The codec last announced for the stream. */
   codec: number | null;
   videoIn: MeetFramesVideoIn;
@@ -169,6 +205,9 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       extraMs: () => host.audioExtraMs?.() ?? 0,
     });
     this.sender = {
+      kind: "camera",
+      shareRung: null,
+      shareCodec: null,
       targets: new Set(),
       receivers: [],
       codec: null,
@@ -176,7 +215,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       encoder: null,
       track: null,
       fan: this.newFan(() => this.sender.encoder?.requestKey()),
-      failed: false,
+      failed: new Set(),
       small: false,
     };
   }
@@ -190,24 +229,44 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.codecs = codecs;
     if (codecs.openEncoder) {
       this.sender.codec = codecs.openSender({
-        switchTo: (step) => this.sender.encoder?.setStep(step) ?? Promise.resolve(false),
-        reopen: (step) => this.reopenEncoder(step),
+        switchTo: (step) => this.switchStep("camera", step),
+        reopen: (step) => {
+          if (this.sender.kind === "camera") this.reopenEncoder(step);
+        },
       });
+      this.syncSource();
       this.syncReceivers();
     }
     for (const id of this.meetOpen) this.announce(id);
     this.host.linksChanged();
   }
 
-  /** This tab can send its camera as frames now: it encodes, and the codec choice says frames. */
+  /**
+   * This tab can send its own stream (camera, or the share while one is
+   * live) as frames now: it encodes, and that stream's codec choice says frames.
+   */
   canSend(): boolean {
-    const codec = this.sender.codec;
+    this.syncSource();
+    const codec = this.activeCodec();
     return (
       Boolean(this.codecs?.openEncoder) &&
-      !this.sender.failed &&
+      !this.sender.failed.has(this.sender.kind) &&
       codec !== null &&
       codec.current().carrier === "frames"
     );
+  }
+
+  /** What the own stream carries: the tree plans a share tree while it is "share". */
+  sendingKind(): MeetFramesKind {
+    this.syncSource();
+    return this.sender.kind;
+  }
+
+  /** Target bitrate of the own stream: what one relay link costs the sender. */
+  sendBitrate(): number {
+    return this.sender.kind === "share" && this.sender.shareRung
+      ? this.sender.shareRung.bitrate
+      : FRAMES_TUNING.mainBitrate;
   }
 
   /** Frame channels to `remoteId` are open both ways. */
@@ -249,6 +308,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.stopped = true;
     this.sender.codec?.close();
     this.sender.codec = null;
+    this.sender.shareCodec?.close();
+    this.sender.shareCodec = null;
     this.lipSync.stop();
     this.stopSender();
     this.endRelay();
@@ -270,11 +331,11 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.lipSync.ping();
     if (now - this.slowTickAt >= SLOW_TICK_MS) {
       this.slowTickAt = now;
-      sender.codec?.tick();
+      this.activeCodec()?.tick();
       void this.lipSync.poll((id) => this.ins.get(id)?.videoIn ?? null);
     }
     if (sender.tailUntil !== null && now >= sender.tailUntil) this.stopSender();
-    else if (sender.encoder && sender.track !== this.host.camera()) this.restartEncoder();
+    else this.syncSource();
     if (this.relay?.tailUntil != null && now >= this.relay.tailUntil) this.endRelay();
   }
 
@@ -385,6 +446,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   /** For the e2e and tests. */
   sending(): {
+    kind: MeetFramesKind;
     targets: string[];
     encoding: boolean;
     links: string[];
@@ -394,10 +456,11 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     keyAsks: FramesFanOut["upstreamStats"];
   } {
     return {
+      kind: this.sender.kind,
       targets: [...this.sender.targets],
       encoding: this.sender.encoder !== null,
       links: this.sender.fan.ids(),
-      choice: this.sender.codec?.current() ?? null,
+      choice: this.activeCodec()?.current() ?? null,
       receivers: Object.fromEntries(
         this.sender.receivers.map((id) => [id, this.decs.get(id) ?? null]),
       ),
@@ -407,7 +470,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   /** The codec choice hears the `frames-cap.dec` of everyone who gets this tab's frames. */
   private syncReceivers(): void {
-    const codec = this.sender.codec;
+    const codec = this.activeCodec();
     if (!codec) return;
     const wasFrames = codec.current().carrier === "frames";
     codec.setReceivers(this.sender.receivers.map((id) => this.decs.get(id) ?? ALWAYS_DECODED));
@@ -419,34 +482,107 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.links.get(id)?.closeOut(OWN);
   }
 
+  /** The codec choice of what the own stream carries now. */
+  private activeCodec(): MeetFramesCodecSender | null {
+    return this.sender.kind === "share" ? this.sender.shareCodec : this.sender.codec;
+  }
+
+  /** The track the own stream reads now: the live share, else the camera. */
+  private ownTrack(): MediaStreamTrack | null {
+    return this.sender.kind === "share" ? (this.host.share?.()?.track ?? null) : this.host.camera();
+  }
+
+  /** A codec choice switches the encoder only while its kind is the one encoding. */
+  private switchStep(kind: MeetFramesKind, step: FramesSendStep): Promise<boolean> {
+    if (this.sender.kind !== kind) return Promise.resolve(false);
+    return this.sender.encoder?.setStep(step) ?? Promise.resolve(false);
+  }
+
+  /**
+   * Follow the presenter's video (#2639): a share starting or ending, or the
+   * share's rung changing (its size, the ceiling, low-data mode), restarts
+   * the own stream on a new encoder with the share's own codec choice; a new
+   * track of the same kind restarts the encoder.
+   */
+  private syncSource(): void {
+    if (this.stopped) return;
+    const sender = this.sender;
+    const share = this.host.share?.() ?? null;
+    const kind: MeetFramesKind = share ? "share" : "camera";
+    let rung: FramesShareRung | null = null;
+    if (share) {
+      const settings = share.track.getSettings?.() ?? {};
+      rung = framesShareRung({
+        width: settings.width,
+        height: settings.height,
+        ceilingHeight: share.ceilingHeight,
+        lowData: share.lowData,
+      });
+    }
+    const sameRung =
+      rung === null || (sender.shareRung !== null && sameFramesShareRung(rung, sender.shareRung));
+    if (kind === sender.kind && sameRung) {
+      if (sender.encoder && sender.track !== this.ownTrack()) this.restartEncoder();
+      return;
+    }
+    this.closeOwnStream();
+    sender.shareCodec?.close();
+    sender.shareCodec = null;
+    // A failed share stays on direct video for that share only.
+    if (sender.kind === "share") sender.failed.delete("share");
+    sender.kind = kind;
+    sender.shareRung = rung;
+    const codecs = this.codecs;
+    if (rung && codecs?.openEncoder) {
+      sender.shareCodec = codecs.openSender(
+        {
+          switchTo: (step) => this.switchStep("share", step),
+          reopen: (step) => {
+            if (this.sender.kind === "share") this.reopenEncoder(step);
+          },
+        },
+        framesShareCodecTuning(rung),
+      );
+    }
+    this.syncReceivers();
+    this.ensureEncoder();
+    this.host.linksChanged();
+  }
+
   private ensureEncoder(): void {
     const sender = this.sender;
     const open = this.codecs?.openEncoder;
-    const track = this.host.camera();
-    const step = sender.codec?.startStep() ?? null;
-    if (sender.encoder || !open || !track || sender.failed || !step) return;
+    const track = this.ownTrack();
+    const step = this.activeCodec()?.startStep() ?? null;
+    if (sender.encoder || !open || !track || sender.failed.has(sender.kind) || !step) return;
     if (sender.targets.size === 0) return;
-    const encoder = open(step, {
-      onFrame: (frame) => {
-        if (sender.encoder === encoder) this.ownFrame(frame);
+    const kind = sender.kind;
+    const encoder = open(
+      step,
+      {
+        onFrame: (frame) => {
+          if (sender.encoder === encoder) this.ownFrame(frame);
+        },
+        onStop: (reason) => {
+          if (sender.encoder !== encoder) return;
+          this.closeOwnStream();
+          // An error leaves frames for this call: the tree falls back to the RTP carrier.
+          if (reason === "error") {
+            sender.failed.add(kind);
+            this.host.linksChanged();
+          }
+        },
+        onSmallStop: () => {
+          if (sender.encoder === encoder) this.setSmall(false);
+        },
       },
-      onStop: (reason) => {
-        if (sender.encoder !== encoder) return;
-        this.closeOwnStream();
-        // An error leaves frames for this call: the tree falls back to the RTP carrier.
-        if (reason === "error") {
-          sender.failed = true;
-          this.host.linksChanged();
-        }
-      },
-      onSmallStop: () => {
-        if (sender.encoder === encoder) this.setSmall(false);
-      },
-    });
+      kind === "share" ? (sender.shareRung ?? undefined) : undefined,
+    );
     sender.encoder = encoder;
     sender.track = track;
     encoder.attach(track);
-    if (sender.small) encoder.setSmall(true);
+    // A share has no small rung: it thins its frame rate, never its sharpness.
+    if (sender.small && kind === "camera") encoder.setSmall(true);
   }
 
   /**
@@ -455,8 +591,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
    */
   setSmall(on: boolean): void {
     this.sender.small = on;
-    this.sender.encoder?.setSmall(on);
     this.sender.codec?.setSmall(on);
+    if (this.sender.kind === "camera") this.sender.encoder?.setSmall(on);
   }
 
   private restartEncoder(): void {
@@ -502,14 +638,15 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const sender = this.sender;
     const announce: FramesStreamAnnounce = {
       sender: me,
-      kind: "camera",
+      kind: sender.kind,
       rung: frame.rung,
       codec: frame.codec,
       w: frame.width,
       h: frame.height,
     };
-    sender.codec?.onFrame(frame);
-    if (frame.rung !== 0) return;
+    this.activeCodec()?.onFrame(frame);
+    // The small rung is not forwarded until rung routing; a share's rung is 2.
+    if (frame.rung === 1) return;
     for (const id of sender.targets) this.openOut(id, OWN, announce, sender.fan);
     sender.fan.push(frame);
   }
@@ -557,7 +694,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       const inStream = this.links
         .get(source)
         ?.inStreams()
-        .find((stream) => stream.sender === source && stream.kind === "camera");
+        .find((stream) => stream.sender === source && stream.rung !== 1);
       const relay: RelayState = {
         source,
         kids: new Set(),
@@ -654,7 +791,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const stream = this.links
       .get(relay)
       ?.inStreams()
-      .find((candidate) => candidate.sender === sender && candidate.kind === "camera");
+      .find((candidate) => candidate.sender === sender && candidate.rung !== 1);
     if (stream) this.childStream(relay, stream);
   }
 
@@ -667,7 +804,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     }
     const relay = this.relay;
     if (relay && linkId === relay.source && stream.sender === relay.source) {
-      if (stream.kind === "camera") this.sourceAnnounced(relay, stream);
+      if (stream.rung !== 1) this.sourceAnnounced(relay, stream);
       return;
     }
     if (relay && linkId === relay.source && stream.idx === relay.inIdx) {
@@ -675,15 +812,22 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       relay.inIdx = null;
       relay.fan.reset();
     }
-    if (stream.kind !== "camera") return;
+    if (stream.rung === 1) return;
     // Trust: only the relay the sender named, over the sender's own link.
     if (this.host.trustedRelay(stream.sender) !== linkId) return;
     this.childStream(linkId, stream);
   }
 
   private sourceAnnounced(relay: RelayState, stream: FramesInStream): void {
-    // Another index from the source is another stream: the retained keyframe no longer fits.
-    if (relay.inIdx !== stream.idx) relay.fan.reset();
+    if (relay.announce && relay.announce.kind !== stream.kind) {
+      // Camera to share or back (#2639): a new encoder, its seqs start over. Every
+      // child's stream starts over too, from the new stream's first keyframe.
+      for (const kid of relay.fan.ids()) this.links.get(kid)?.closeOut(forwardKey(relay.source));
+      relay.fan.clear();
+    } else if (relay.inIdx !== stream.idx) {
+      // Another index from the source is another stream: the retained keyframe no longer fits.
+      relay.fan.reset();
+    }
     relay.inIdx = stream.idx;
     relay.announce = announceOf(stream);
     this.syncRelay();
@@ -707,7 +851,14 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
         // Frames cannot be shown here: the child's start timeout swaps back.
         onFailed: () => this.release(sender),
       });
-      const made: InState = { relay: linkId, idx: stream.idx, codec: null, videoIn, track: null };
+      const made: InState = {
+        relay: linkId,
+        idx: stream.idx,
+        kind: stream.kind,
+        codec: null,
+        videoIn,
+        track: null,
+      };
       this.ins.set(sender, made);
       this.lipSync.track(sender);
       void videoIn.track.then((track) => {
@@ -716,8 +867,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       entry = made;
     }
     entry.codec = stream.codec;
+    entry.kind = stream.kind;
     entry.videoIn.announce({
       sender: stream.sender,
+      kind: stream.kind,
       codec: stream.codec,
       w: stream.w,
       h: stream.h,
@@ -740,10 +893,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   progress(
     sender: string,
     relay: string,
-  ): { frames: number; track: MediaStreamTrack | null } | null {
+  ): { frames: number; track: MediaStreamTrack | null; kind: MeetFramesKind } | null {
     const entry = this.ins.get(sender);
     if (!entry || entry.relay !== relay) return null;
-    return { frames: entry.videoIn.progress, track: entry.track };
+    return { frames: entry.videoIn.progress, track: entry.track, kind: entry.kind };
   }
 
   release(sender: string): void {

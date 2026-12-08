@@ -36,7 +36,18 @@ export type FramesEncodeStartOptions = {
   maxWidth?: number;
   maxHeight?: number;
   bitrate?: number;
+  /** The main encoder's rung: 0 (camera) by default, 2 for a share (#2639). */
+  rung?: 0 | 2;
+  framerate?: number;
+  /** One of `FRAMES_CONTENT_HINTS`; anything else is dropped. */
+  contentHint?: string;
 };
+
+/** `VideoEncoderConfig.contentHint` values a page may ask the worker for. */
+const FRAMES_CONTENT_HINTS: readonly string[] = ["detail", "text", "motion"];
+
+/** At most this frame rate is passed to the encoder. */
+const MAX_FRAMERATE = 60;
 
 /** Page → worker. `id` names one sent stream on this page. */
 export type FramesEncodeRequest =
@@ -125,11 +136,24 @@ export function createFramesEncodeHost(
       Number.isFinite(data.bitrate) && (data.bitrate as number) > 0
         ? (data.bitrate as number)
         : undefined;
+    const framerate =
+      Number.isFinite(data.framerate) &&
+      (data.framerate as number) > 0 &&
+      (data.framerate as number) <= MAX_FRAMERATE
+        ? (data.framerate as number)
+        : undefined;
+    const contentHint =
+      typeof data.contentHint === "string" && FRAMES_CONTENT_HINTS.includes(data.contentHint)
+        ? data.contentHint
+        : undefined;
     const encoder = new FramesRungEncoder({
       codec,
+      rung: data.rung === 2 ? 2 : 0,
       maxWidth: sizeOption(data.maxWidth),
       maxHeight: sizeOption(data.maxHeight),
       bitrate,
+      framerate,
+      contentHint,
       deps,
       onFrame: (frame) => post({ t: "enc-out", id, frame }, [...frame.pieces]),
       onError: (error) => {

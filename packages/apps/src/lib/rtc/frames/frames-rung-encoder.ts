@@ -41,6 +41,10 @@ export type FramesRungEncoderOptions = {
   maxWidth?: number;
   maxHeight?: number;
   bitrate?: number;
+  /** The main encoder's rung: 0 for a camera, 2 for a share (#2639). */
+  rung?: 0 | 2;
+  framerate?: number;
+  contentHint?: string;
   deps?: Partial<FramesEncoderDeps>;
 };
 
@@ -61,10 +65,12 @@ export class FramesRungEncoder {
     this.codec = options.codec ?? 0;
     this.main = new FramesEncoder({
       codec: this.codec,
-      rung: 0,
+      rung: options.rung ?? 0,
       maxWidth: options.maxWidth,
       maxHeight: options.maxHeight,
       bitrate: options.bitrate,
+      framerate: options.framerate,
+      contentHint: options.contentHint,
       deps: options.deps,
       onFrame: (frame) => options.onFrame(frame),
       onError: (error) => {

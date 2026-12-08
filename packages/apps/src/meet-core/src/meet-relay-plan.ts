@@ -87,6 +87,14 @@ export type RelayPlanInput = {
   relaysKeepDirect?: boolean;
   /** Development builds' small e2e: kick in above this many viewers instead of K. */
   kickInViewers?: number;
+  /**
+   * Plan the share instead of the camera (#2639, frames mode only): a tree
+   * while a share is live, over the viewers whose `view` for the presenter is
+   * on (the share audience; while a share is live the tile shows it), with
+   * the same K, R, F, eligibility, stickiness, holds and budget. The camera
+   * plan still has no tree while a share is live.
+   */
+  share?: boolean;
 };
 
 export const EMPTY_RELAY_PLAN: RelayPlan = { relays: new Map(), direct: [], drops: [] };
@@ -178,7 +186,8 @@ function placeChildren(
 /**
  * Plan the tree for this tick. No tree (empty `relays`) while the camera is
  * off, a share is live, K or fewer viewers show the camera, there is no
- * budget median yet, or not even one relay fits the budget.
+ * budget median yet, or not even one relay fits the budget. A share plan
+ * (`share`) has a tree only while the share is live, by the same rules.
  */
 export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const drops = healthDrops(input);
@@ -186,7 +195,8 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const allDirect = shown.map((viewer) => viewer.id).sort(byId);
   const budget = input.budgetBps;
   const kickIn = input.kickInViewers ?? MEET_RELAY_TUNING.kickInViewers;
-  const wanted = input.cameraOn && !input.sharing && shown.length > kickIn;
+  const live = input.share ? input.sharing : input.cameraOn && !input.sharing;
+  const wanted = live && shown.length > kickIn;
   if (wanted && budget !== null) {
     const picks = candidates(input, shown, drops);
     // A viewer that never sent relay-cap (an older client) gets no relay frames: it stays direct.

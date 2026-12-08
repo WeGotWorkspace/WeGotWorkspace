@@ -66,11 +66,17 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
     cap: { ok: renderPath !== null, dec },
     openEncoder:
       canSend && capturePath
-        ? (step, { onFrame, onStop, onSmallStop }) => {
+        ? (step, { onFrame, onStop, onSmallStop }, share) => {
             const stream = encodeClient.open({
               codec: step.codec,
               maxWidth: step.width,
               maxHeight: step.height,
+              ...(share && {
+                rung: share.rung,
+                bitrate: share.bitrate,
+                framerate: share.framerate,
+                contentHint: share.contentHint,
+              }),
               onFrame,
               onStop,
               onSmallStop,
@@ -84,7 +90,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
             };
           }
         : null,
-    openSender: (hooks) => createFramesCodecSender({ encodable, ...hooks }),
+    openSender: (hooks, tuning) => createFramesCodecSender({ encodable, ...hooks, tuning }),
     openVideoIn: renderPath
       ? ({ idx, sendControl, onFailed }) =>
           new FramesVideoIn({

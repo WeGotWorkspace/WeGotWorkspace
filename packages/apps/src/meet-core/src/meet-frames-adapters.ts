@@ -1,6 +1,8 @@
 import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
+import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
+import type { FramesCodecTuning } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
@@ -53,13 +55,19 @@ export type MeetFramesCodecs = {
           onStop: (reason: "stopped" | "ended" | "error") => void;
           onSmallStop: () => void;
         },
+        /** A share's own rung, size, frame rate, bitrate and hint (#2639); the camera's when absent. */
+        share?: FramesShareRung,
       ) => MeetFramesEncodeStream)
     | null;
   /** The codec choice for this tab's stream; the carrier makes one per call. */
-  openSender: (hooks: {
-    switchTo: (step: FramesSendStep) => Promise<boolean>;
-    reopen: (step: FramesSendStep | null) => void;
-  }) => MeetFramesCodecSender;
+  openSender: (
+    hooks: {
+      switchTo: (step: FramesSendStep) => Promise<boolean>;
+      reopen: (step: FramesSendStep | null) => void;
+    },
+    /** A share's sizes and frame rate (#2639); the camera's when absent. */
+    tuning?: FramesCodecTuning,
+  ) => MeetFramesCodecSender;
   /** A decoder and renderer for one stream, or null where this browser cannot show frames. */
   openVideoIn:
     | ((options: {

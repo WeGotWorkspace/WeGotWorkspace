@@ -7,7 +7,7 @@ import {
 } from "@/lib/rtc/frames/frames-codec-choice";
 import { framesCostMemory } from "@/lib/rtc/frames/frames-codec-probe";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
-import type { FramesEngine } from "@/lib/rtc/frames/frames-tuning";
+import type { FramesCodecTuning, FramesEngine } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 
 /**
@@ -212,12 +212,17 @@ export function browserFramesEngine(): FramesEngine {
  * remembered in `localStorage`. `encodable` comes from `probeFramesEncodable`.
  */
 export function createFramesCodecSender(
-  options: Omit<FramesCodecSenderOptions, "choice"> & { encodable: readonly FramesCodecId[] },
+  options: Omit<FramesCodecSenderOptions, "choice"> & {
+    encodable: readonly FramesCodecId[];
+    /** Another stream's sizes and frame rate (a share, #2639); the camera's by default. */
+    tuning?: FramesCodecTuning;
+  },
 ): FramesCodecSender {
   const choice = new FramesCodecChoice({
     engine: browserFramesEngine(),
     encodable: options.encodable,
     memory: framesCostMemory(),
+    tuning: options.tuning,
   });
   return new FramesCodecSender({ choice, switchTo: options.switchTo, reopen: options.reopen });
 }

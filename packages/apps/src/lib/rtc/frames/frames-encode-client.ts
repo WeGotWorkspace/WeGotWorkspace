@@ -131,6 +131,9 @@ export class FramesEncodeClient {
       maxWidth: options.maxWidth,
       maxHeight: options.maxHeight,
       bitrate: options.bitrate,
+      rung: options.rung,
+      framerate: options.framerate,
+      contentHint: options.contentHint,
     });
 
     const sendFrame = (frame: VideoFrame, at: number): void => {
