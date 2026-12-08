@@ -23,6 +23,7 @@ import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
 import { canonicalNumber } from "./numbers";
 import { sheetsImportLabels } from "./sheets-import-labels";
+import * as notesOf from "./source-notes";
 import {
   a1ToFileForm,
   colIndex,
@@ -57,7 +58,6 @@ export type SourceCell = {
   formula?: string;
   numFmt?: string;
   bold?: boolean;
-  /** The cell's note text (Excel note, ODS annotation). */
   note?: string;
   link?: boolean;
   rich?: boolean;
@@ -119,23 +119,12 @@ export function formatOf(fileName: string): SourceBook["format"] | null {
 
 // ------------------------------------------------------------------ readers
 
-/** An ExcelJS note is a string or a list of rich text parts. */
-function excelNoteText(note: ExcelJS.Cell["note"]): string {
-  if (!note) return "";
-  if (typeof note === "string") return note.trim();
-  return (note.texts ?? [])
-    .map((part) => part.text)
-    .join("")
-    .trim();
-}
-
 function excelValue(cell: ExcelJS.Cell): SourceCell {
   const out: SourceCell = { value: null };
   const v = cell.value as unknown;
   if (cell.numFmt) out.numFmt = cell.numFmt;
   if (cell.font?.bold) out.bold = true;
-  const note = excelNoteText(cell.note);
-  if (note) out.note = note;
+  out.note = notesOf.excelNoteText(cell.note) || undefined;
   if (v === null || v === undefined) return out;
   if (typeof v === "object" && !(v instanceof Date)) {
     const o = v as Record<string, unknown>;
@@ -188,7 +177,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   } catch {
     throw new ImportError("unreadable");
   }
-  const sheetNames = wb.worksheets.map((ws) => ws.name);
   // The limit is for the whole workbook, as in the SheetJS path.
   let cells = 0;
   const sheets = wb.worksheets.map((ws): SourceSheet => {
@@ -232,18 +220,13 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     if (entry.ranges.length !== 1) continue;
     names.push({ name: entry.name, ref: entry.ranges[0] as string });
   }
-  void sheetNames;
   return { format: "xlsx", sheets, names, formulas: true };
 }
 
 function sheetjsValue(cell: XLSX.CellObject, ods: boolean): SourceCell {
   const out: SourceCell = { value: null };
   if (cell.z && typeof cell.z === "string") out.numFmt = cell.z;
-  const note = (cell.c ?? [])
-    .map((part) => part.t ?? "")
-    .join("\n")
-    .trim();
-  if (note) out.note = note;
+  out.note = notesOf.sheetjsNoteText(cell.c) || undefined;
   if (cell.l) out.link = true;
   if (cell.f) out.formula = ods ? openFormulaToA1(cell.f) : cell.f;
   switch (cell.t) {
@@ -547,10 +530,6 @@ function plan(book: SourceBook, report: Collector): Planned[] {
   });
 }
 
-function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
-  return quoted.has(ref) ? `'${ref.replaceAll("'", "''")}'` : ref;
-}
-
 /** Turn a neutral source book into YCSV text plus the report. */
 export function convertBook(book: SourceBook, sourceName: string): ImportResult {
   const report = collector();
@@ -608,12 +587,10 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
     const offset = info.header ? 1 : 0;
     const addr = (r: number, c: number) => `${source.name} ${colLetters(c)}${r + 1 + offset}`;
     const cellsMeta: Record<string, Record<string, unknown>> = {};
-    const notes: Record<string, string> = {};
-    // Notes on header cells have no data cell to hang a comment on.
-    if (info.header)
-      (source.grid[0] ?? []).forEach((cell, c) => {
-        if (cell?.note) report.add("lost", "A note on a header cell is not kept", addr(-1, c));
-      });
+    const notes = notesOf.collectNotes(p.data, info, source.grid[0], (c) =>
+      report.add("lost", "A note on a header cell is not kept", addr(-1, c)),
+    );
+    noteCount += Object.keys(notes).length;
     const rows = Array.from({ length: p.data.length }, (_, r) => {
       const row = p.data[r] ?? [];
       const out: string[] = [];
@@ -624,10 +601,6 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           continue;
         }
         cellCount += 1;
-        if (cell.note) {
-          notes[`${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`] = cell.note;
-          noteCount += 1;
-        }
         if (cell.link) report.add("changed", "Links were kept as plain text", addr(r, c));
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
@@ -648,7 +621,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
             );
           if (t.fallback) {
             out.push(cellText(cell.value));
-            const at = `${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
+            const at = `${notesOf.quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
             cellsMeta[at] = { source_formula: `=${cell.formula}` };
             report.add(
               "lost",
@@ -763,13 +736,11 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   if (text.length > IMPORT_MAX_TEXT) throw new ImportError("too-large");
 
   if (noteCount) report.add("note", sheetsImportLabels.notesBecameComments(noteCount));
-
   if (!book.formulas)
     report.add(
       "note",
       "This file came in without formulas: Sheets reads the last values from Numbers files. To keep formulas, export from Numbers as Excel (.xlsx) and import that.",
     );
-
   // Every formula's result against the value the source app saved (Appendix C).
   if (checks.length) {
     const engine = new WorkbookEngine(doc);
