@@ -288,8 +288,7 @@ export function useGridCorePart2(g: GridCorePart1) {
   const totalW = lefts[lefts.length - 1] ?? 0;
   // Row heights: the default, a dragged height, or what wrapped text needs.
   const { geo, setLiveRowHeights } = useRowGeometry({
-    meta: view.meta,
-    rowIds: view.rowIds,
+    view,
     columns,
     cellStyles: g.cellStyles,
     values,

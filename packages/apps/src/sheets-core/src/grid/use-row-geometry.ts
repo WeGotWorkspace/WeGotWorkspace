@@ -72,8 +72,8 @@ export function useRowHeightMap(meta: Y.Map<unknown>): RowHeightMap {
 }
 
 type Input = {
-  meta: Y.Map<unknown>;
-  rowIds: string[];
+  /** The sheet view: its meta holds the dragged heights, its `rowIds` the row order. */
+  view: { meta: Y.Map<unknown>; rowIds: string[] };
   columns: SheetColumn[];
   cellStyles: CellStyleMap;
   values: ValueLookup;
@@ -91,7 +91,8 @@ export function useRowGeometry(input: Input): {
   geo: RowGeometry;
   setLiveRowHeights: (live: RowHeightMap) => void;
 } {
-  const { meta, rowIds, columns, cellStyles, values, widths, zoom, rowH } = input;
+  const { view, columns, cellStyles, values, widths, zoom, rowH } = input;
+  const { meta, rowIds } = view;
   const stored = useRowHeightMap(meta);
   const [live, setLiveRowHeights] = useState<RowHeightMap>({});
   // The web font arrives after the first measure; measure again once it is there.
