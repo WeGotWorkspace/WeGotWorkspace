@@ -38,6 +38,8 @@ final class RtcSettingsService
 
     public const DEFAULT_MAX_VIDEO_PROFILE_RELAY = MeetVideoProfile::P360;
 
+    public function __construct(private MeetVideoFramesGate $videoFrames) {}
+
     /**
      * Everything a client may know about the relay. Credentials are minted per
      * request by {@see RtcTurnCredentialService} and never appear here.
@@ -66,6 +68,21 @@ final class RtcSettingsService
         return $this->storedFlag(SettingKeys::MEET_RELAY_TREE);
     }
 
+    /**
+     * Whether the relay tree runs: the admin switch, or a build that serves video
+     * frames (#2630), which tests the tree without the switch until #2640.
+     */
+    public function effectiveRelayTree(): bool
+    {
+        return $this->relayTree() || $this->videoFrames();
+    }
+
+    /** Video passed on as encoded frames: decided by the build, see {@see MeetVideoFramesGate}. */
+    public function videoFrames(): bool
+    {
+        return $this->videoFrames->enabled();
+    }
+
     /** The stored admin value of a boolean RTC switch. */
     public function storedFlag(string $key): bool
     {
@@ -87,7 +104,8 @@ final class RtcSettingsService
 
     /**
      * Peers allowed in one meeting room: the one place that resolves the cap.
-     * Admin picks 8 or 12; 12 needs the relay tree. The server serves
+     * Admin picks 8 or 12; 12 needs the relay tree (the switch, or a build that
+     * serves video frames). The server serves
      * min(choice, 12 with the tree on / 8 with it off), so turning the tree off
      * drops a stored 12 to 8 and turning it back on restores it. No choice means
      * the highest the switch allows. Changes reach new joins only.
@@ -99,10 +117,10 @@ final class RtcSettingsService
         return min($this->storedMeetMaxPeers() ?? $limit, $limit);
     }
 
-    /** The most people a call may hold under the current relay tree switch. */
+    /** The most people a call may hold while the relay tree runs or not. */
     public function meetMaxPeersLimit(): int
     {
-        return $this->relayTree() ? self::MEET_MAX_PEERS_WITH_RELAY_TREE : self::MEET_MAX_PEERS_WITHOUT_RELAY_TREE;
+        return $this->effectiveRelayTree() ? self::MEET_MAX_PEERS_WITH_RELAY_TREE : self::MEET_MAX_PEERS_WITHOUT_RELAY_TREE;
     }
 
     /** The admin's choice (8 or 12), or null while none is stored. */
@@ -157,14 +175,15 @@ final class RtcSettingsService
     /**
      * The `rtc.limits` block of the Meet join response.
      *
-     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool}
+     * @return array{maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool, videoFrames: bool}
      */
     public function videoLimits(): array
     {
         return [
             'maxVideoProfile' => $this->maxVideoProfile(),
             'maxVideoProfileRelay' => $this->maxVideoProfileRelay(),
-            'relayTree' => $this->relayTree(),
+            'relayTree' => $this->effectiveRelayTree(),
+            'videoFrames' => $this->videoFrames(),
         ];
     }
 

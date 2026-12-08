@@ -68,7 +68,8 @@
     "properties": {
       "maxIdsPerCall": { "type": "integer", "const": 50 },
       "maxWeeksPerCall": { "type": "integer", "const": 54 },
-      "maxPersonWeeksPerCall": { "type": "integer", "const": 540, "description": "ids × weeks." }
+      "maxPersonWeeksPerCall": { "type": "integer", "const": 540, "description": "ids × weeks." },
+      "pushType": { "type": "string", "const": "TeamAvailability", "description": "The push type this server rings when a colleague's availability may have changed (#2520). Absent on an older server: the client keeps its backup timer." }
     }
   },
   "CalendarAvailabilityTeamMember": {

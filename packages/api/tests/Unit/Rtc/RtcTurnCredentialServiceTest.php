@@ -46,7 +46,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
         ]);
         $now = 1_700_000_000;
 
-        $turn = (new RtcTurnCredentialService(new RtcSettingsService))->mint('u:alice', $now);
+        $turn = (new RtcTurnCredentialService(app(RtcSettingsService::class)))->mint('u:alice', $now);
 
         $this->assertNotNull($turn);
         $this->assertSame(['turn:relay.example.org:3478', 'turns:relay.example.org:5349'], $turn['urls']);
@@ -64,7 +64,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
             SettingKeys::RTC_TURN_URL => 'turn:relay.example.org',
             SettingKeys::RTC_TURN_SECRET => 'north',
         ]);
-        $service = new RtcTurnCredentialService(new RtcSettingsService);
+        $service = new RtcTurnCredentialService(app(RtcSettingsService::class));
 
         $alice = $service->mint('u:alice', 1_700_000_000);
         $guest = $service->mint('g:'.str_repeat('a', 32), 1_700_000_000);
@@ -86,7 +86,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
 
         try {
             $now = 1_700_000_000;
-            $turn = (new RtcTurnCredentialService(new RtcSettingsService))->mint('u:alice', $now);
+            $turn = (new RtcTurnCredentialService(app(RtcSettingsService::class)))->mint('u:alice', $now);
 
             $this->assertNotNull($turn);
             $this->assertSame(900, $turn['ttl']);
@@ -103,7 +103,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
             SettingKeys::RTC_TURN_SECRET => 'north',
         ]);
         $previous = config('wgw.rtc.turn_ttl_seconds');
-        $service = new RtcTurnCredentialService(new RtcSettingsService);
+        $service = new RtcTurnCredentialService(app(RtcSettingsService::class));
         $now = 1_700_000_000;
 
         try {
@@ -148,7 +148,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
                 $loaded = require config_path('wgw.php');
                 config(['wgw.rtc.turn_ttl_seconds' => $loaded['rtc']['turn_ttl_seconds']]);
 
-                $turn = (new RtcTurnCredentialService(new RtcSettingsService))->mint('u:alice', 1_700_000_000);
+                $turn = (new RtcTurnCredentialService(app(RtcSettingsService::class)))->mint('u:alice', 1_700_000_000);
 
                 $this->assertNotNull($turn);
                 $this->assertSame($expected, $turn['ttl'], 'env '.var_export($raw, true));
@@ -165,7 +165,7 @@ final class RtcTurnCredentialServiceTest extends WgwDatabaseTestCase
 
     public function test_mint_returns_nothing_without_a_secret_or_url(): void
     {
-        $service = new RtcTurnCredentialService(new RtcSettingsService);
+        $service = new RtcTurnCredentialService(app(RtcSettingsService::class));
 
         $this->setAppSettings([
             SettingKeys::RTC_TURN_URL => 'turn:relay.example.org',

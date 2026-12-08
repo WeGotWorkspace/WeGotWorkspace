@@ -31,6 +31,20 @@ final class ReleaseVersionTest extends TestCase
         $this->assertSame(0, ReleaseVersion::compare('v1.2.3', '1.2.3+abc'));
     }
 
+    public function test_only_an_edge_prerelease_is_an_edge_build(): void
+    {
+        $this->assertTrue(ReleaseVersion::isEdgeBuild('0.1.132-edge.57'));
+        $this->assertTrue(ReleaseVersion::isEdgeBuild('v1.3.0-edge.1+sha.abc'));
+        $this->assertTrue(ReleaseVersion::isEdgeBuild(" 0.1.132-edge.57\n"));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('0.1.131'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('1.3.0-beta.1'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('1.3.0-rc.1'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('0.0.0-dev'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('1.3.0-beta.1.edge'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild('edge'));
+        $this->assertFalse(ReleaseVersion::isEdgeBuild(''));
+    }
+
     public function test_a_newer_release_is_an_upgrade(): void
     {
         $this->assertTrue(ReleaseVersion::isUpgrade('0.1.123', '0.1.122'));

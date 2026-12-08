@@ -302,7 +302,9 @@ final class JmapEventSourceTest extends WgwDatabaseTestCase
 
         $this->assertNotSame([], $queries);
         $this->assertCount(1, preg_grep('/\bapp_settings\b/', $queries));
-        $this->assertCount(1, preg_grep('/\bgroupmembers\b/', $queries));
+        // The shared Team mates read, plus the one batched read of every visible colleague's Teams that
+        // the `TeamAvailability` source makes (#2520); never one per colleague.
+        $this->assertCount(2, preg_grep('/\bgroupmembers\b/', $queries));
         foreach ($queries as $sql) {
             // Change logs and per-item rows: a state read must not touch them.
             $this->assertDoesNotMatchRegularExpression(

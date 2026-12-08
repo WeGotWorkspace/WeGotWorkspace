@@ -1,3 +1,5 @@
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { isFramesCodecId, type FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import { parseMeetDcViewBody, type MeetDcView } from "@/lib/rtc/session/meet-data-channel";
 
 /**
@@ -164,4 +166,57 @@ export function parseMeetRelayFrame(
   if (!Object.hasOwn(MEET_RELAY_FRAME_LIMITS, record.t)) return null;
   if (!withinBytes(raw, MEET_RELAY_FRAME_LIMITS[record.t as MeetRelayFrameType])) return null;
   return parseBody(record, opts?.selfId);
+}
+
+/**
+ * `frames-cap` (#2631, spec `.agents/specs/2630-meet-video-frames/`): this
+ * client takes video as encoded frames, and decodes the codecs in `dec`.
+ * Same rules as the relay frames: `v` is 1, a 128-byte raw limit before
+ * `JSON.parse`, unknown fields dropped. Old clients ignore the type. Codec ids
+ * outside this build's allow-list are left out, so a later client may list
+ * one (AV1 is reserved as 2) without its frame being dropped.
+ */
+export const MEET_FRAMES_CAP_TYPE = "frames-cap";
+
+export type MeetFramesCap = { ok: boolean; dec: FramesCodecId[] };
+
+/** Codec ids one `frames-cap` may list, including ones this build does not know. */
+const FRAMES_CAP_MAX_CODECS = 8;
+const FRAMES_CAP_CODEC_MAX = 0xff;
+
+const FRAMES_CAP_TYPE = /"t"\s*:\s*"frames-cap"/;
+
+export function meetFramesCapFrame(cap: MeetFramesCap): {
+  t: "frames-cap";
+  v: 1;
+  ok: boolean;
+  dec: FramesCodecId[];
+} {
+  return { t: MEET_FRAMES_CAP_TYPE, v: 1, ok: cap.ok, dec: [...cap.dec] };
+}
+
+/** True when the text names `frames-cap`: such a frame never reaches chat, valid or not. */
+export function isMeetFramesCapType(raw: string): boolean {
+  return FRAMES_CAP_TYPE.test(raw);
+}
+
+export function parseMeetFramesCap(raw: string): MeetFramesCap | null {
+  if (!isMeetFramesCapType(raw) || !withinBytes(raw, FRAMES_TUNING.capMaxBytes)) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (record.t !== MEET_FRAMES_CAP_TYPE || record.v !== 1) return null;
+  if (typeof record.ok !== "boolean" || !Array.isArray(record.dec)) return null;
+  if (record.dec.length > FRAMES_CAP_MAX_CODECS) return null;
+  const dec: FramesCodecId[] = [];
+  for (const id of record.dec) {
+    if (!isInteger(id, 0, FRAMES_CAP_CODEC_MAX)) return null;
+    if (isFramesCodecId(id) && !dec.includes(id)) dec.push(id);
+  }
+  return { ok: record.ok, dec };
 }

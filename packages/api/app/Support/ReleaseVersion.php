@@ -80,6 +80,12 @@ final class ReleaseVersion
         return preg_match('/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/', trim($version)) === 1;
     }
 
+    /** An edge build: `X.Y.Z-edge.N` (a leading "v" and build metadata are ignored). */
+    public static function isEdgeBuild(string $version): bool
+    {
+        return self::isValid($version) && self::isEdge(self::parse($version)[1]);
+    }
+
     /** @param list<string> $pre */
     private static function isEdge(array $pre): bool
     {

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createContactsJmapClient } from "@/lib/api/wgw/contacts";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
-import { usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
-import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapContactsAdapter } from "@/lib/jmap-client";
 import {
   ingestRemoteAddressBook,
@@ -14,12 +13,9 @@ import {
 } from "@/lib/offline/contacts/contacts-jmap-inbound";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
-import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /** Backup `/changes` poll while push is not healthy. */
-export const CONTACTS_CHANGES_POLL_MS = 10_000;
-
-const PUSH_TYPES = ["AddressBook", "ContactCard"] as const;
+export const CONTACTS_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Contacts.backup.intervalMs;
 
 type UseContactsLiveInboundArgs = {
   /** Account of the offline cache; null until the bootstrap knows it. */
@@ -91,8 +87,6 @@ export function useContactsLiveInbound({
     };
   }, [enabled, username]);
 
-  useSharedInboundSync(adapter, "contacts", username, () => void latestPatch.current());
-
   // Photos and pages saved outside this view, in any tab. Not while this tab's
   // own first download runs: its progress keeps the whole book's count in the
   // header, which a plain re-read of the cache would replace with a climbing one.
@@ -101,9 +95,9 @@ export function useContactsLiveInbound({
     return subscribeContactsCacheChanged(username, () => void latestPatch.current());
   }, [enabled, username]);
 
-  usePushBackupPoll(adapter, CONTACTS_CHANGES_POLL_MS);
-
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_PUSH_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : true,
-  );
+  useLiveSource("Contacts", adapter, {
+    username,
+    onSharedRound: () => void latestPatch.current(),
+    idleAnswer: true,
+  });
 }
