@@ -29,6 +29,17 @@ export class JmapAvailabilityClient {
     return this.client.isConnected && AVAILABILITY_CAPABILITY in this.client.session.capabilities;
   }
 
+  /**
+   * True when the server rings the `TeamAvailability` push type (#2520): the availability account
+   * capability names it. An older server lacks it, so the caller keeps its backup timer.
+   */
+  servesPushType(): boolean {
+    if (!this.isSupported()) return false;
+    const account = this.client.session.accounts[this.accountId()]?.accountCapabilities;
+    const capability = account?.[AVAILABILITY_CAPABILITY] as { pushType?: unknown } | undefined;
+    return capability?.pushType === "TeamAvailability";
+  }
+
   getTeamMembers(accountId: JmapId = this.accountId()): Promise<JmapTeamMemberGetResponse> {
     return this.client.call<JmapTeamMemberGetResponse>(
       "TeamMember/get",
