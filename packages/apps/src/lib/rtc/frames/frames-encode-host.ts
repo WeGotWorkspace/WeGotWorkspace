@@ -38,6 +38,7 @@ export type FramesEncodeRequest =
   | { t: "enc-frame"; id: number; frame: VideoFrame; capture: number }
   | { t: "enc-track"; id: number; track: MediaStreamTrack }
   | { t: "enc-key"; id: number }
+  | { t: "enc-step"; id: number; n: number; codec: FramesCodecId; width: number; height: number }
   | { t: "enc-stats"; id: number }
   | { t: "enc-stop"; id: number }
   | { t: "enc-probe" };
@@ -47,6 +48,7 @@ export type FramesEncodeReply =
   | { t: "enc-ready"; id: number; ready: FramesEncoderReady }
   | { t: "enc-out"; id: number; frame: FramesEncodedFrame }
   | { t: "enc-stats"; id: number; stats: FramesEncoderStats | null }
+  | { t: "enc-step"; id: number; n: number; ok: boolean }
   | { t: "enc-ended"; id: number }
   | { t: "enc-error"; id: number; message: string }
   | { t: "enc-probe"; workerProcessor: boolean };
@@ -199,6 +201,20 @@ export function createFramesEncodeHost(
       case "enc-key":
         streams.get(id)?.encoder.requestKey();
         break;
+      case "enc-step": {
+        const encoder = streams.get(id)?.encoder;
+        const n = isId(data.n) ? data.n : 0;
+        const width = sizeOption(data.width);
+        const height = sizeOption(data.height);
+        if (!encoder || !isFramesCodecId(data.codec) || !width || !height) {
+          post({ t: "enc-step", id, n, ok: false });
+          break;
+        }
+        void encoder
+          .setStep({ codec: data.codec, width, height })
+          .then((ok) => post({ t: "enc-step", id, n, ok }));
+        break;
+      }
       case "enc-stats":
         post({ t: "enc-stats", id, stats: streams.get(id)?.encoder.stats() ?? null });
         break;
