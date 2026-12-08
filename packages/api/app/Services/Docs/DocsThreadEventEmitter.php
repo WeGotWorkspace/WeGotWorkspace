@@ -13,19 +13,19 @@ use App\Services\Notify\NotificationProjects;
 use App\Services\Notify\ThreadMentionedNotify;
 
 /**
- * Fires docs.thread_activity into the suite notify pipeline from the thread save-path.
+ * Fires docs.thread_activity and docs|sheets.mentioned into the suite notify pipeline from the thread save-path.
  */
 final class DocsThreadEventEmitter
 {
+    /** Most people one comment can notify by name, so a long @-list is not spam. */
+    public const MAX_MENTION_RECIPIENTS = 20;
+
     public function __construct(
         private readonly EventDispatch $events,
         private readonly FileNodeIndexService $fileNodes,
         private readonly DriveShareAuthorizer $authorizer,
         private readonly CollabDocFormats $formats,
     ) {}
-
-    /** Most people one comment can notify by name, so a long @-list is not spam. */
-    public const MAX_MENTION_RECIPIENTS = 20;
 
     /**
      * @param  list<string>  $participantUsernames  prior + current authors (actor still filtered by NotifyListener)
