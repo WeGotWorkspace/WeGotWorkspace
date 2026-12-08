@@ -69,6 +69,8 @@ export class MeetRelayTree {
   private readonly acked = new Map<string, string>();
   private budget: { at: number; bps: number }[] = [];
   private budgetSince: number | null = null;
+  /** Last `bytesSent` per connection, for the send-rate fallback. */
+  private sentBytes = new WeakMap<RTCPeerConnection, { at: number; bytes: number }>();
   private timers: unknown[] = [];
   private planning = false;
   /** The send overrides last handed to the encoder, so an unchanged plan applies nothing. */
@@ -302,17 +304,23 @@ export class MeetRelayTree {
     if (this.host.fixedBudgetBps() !== null) return;
     const now = this.host.clock.now();
     let sampled = false;
+    let sentBps = 0;
     for (const id of this.host.peerIds()) {
       const pc = this.host.pc(id);
       if (!linkConnected(pc)) continue;
-      let bps: number | null = null;
-      try {
-        bps = await this.host.stats.outgoingBitrate(pc as RTCPeerConnection);
-      } catch {
-        bps = null;
+      const link = pc as RTCPeerConnection;
+      const bps = await this.statOrNull(() => this.host.stats.outgoingBitrate(link));
+      if (bps === null) {
+        sentBps += await this.sentRate(link, now);
+        continue;
       }
-      if (bps === null) continue;
       this.budget.push({ at: now, bps });
+      sampled = true;
+    }
+    // No estimate from the browser (Firefox): what this tab sends now is a
+    // lower bound on its uplink, and the tree only ever lowers that load.
+    if (!sampled && sentBps > 0) {
+      this.budget.push({ at: now, bps: sentBps });
       sampled = true;
     }
     if (sampled && this.budgetSince === null) this.budgetSince = now;
@@ -321,6 +329,24 @@ export class MeetRelayTree {
     );
     // One tick without a sample keeps the window; it starts over only once it is empty.
     if (this.budget.length === 0) this.budgetSince = null;
+  }
+
+  /** Bits per second sent on `pc` since the last sample; 0 on the first or after a reset. */
+  private async sentRate(pc: RTCPeerConnection, now: number): Promise<number> {
+    const bytes = await this.statOrNull(() => this.host.stats.bytesSent(pc));
+    if (bytes === null) return 0;
+    const last = this.sentBytes.get(pc);
+    this.sentBytes.set(pc, { at: now, bytes });
+    if (!last || now <= last.at || bytes < last.bytes) return 0;
+    return ((bytes - last.bytes) * 8 * 1000) / (now - last.at);
+  }
+
+  private async statOrNull(read: () => Promise<number | null>): Promise<number | null> {
+    try {
+      return await read();
+    } catch {
+      return null;
+    }
   }
 
   /** The median over the last 5 s, once samples have covered the whole window. */

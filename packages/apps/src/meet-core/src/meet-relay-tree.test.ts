@@ -89,6 +89,7 @@ function setup(
   const state = { camera: true, sharing: false };
   const stats: MeetRelayStats = {
     outgoingBitrate: async () => null,
+    bytesSent: async () => null,
     pairRelayed: async (pc) => relayedPairs.has(pc),
     framesDecoded: async (receiver) => frames.get(receiver) ?? 0,
     frameHeight: async () => 720,
@@ -346,6 +347,25 @@ describe("MeetRelayTree sender", () => {
     await fake.tick();
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
     bps = null;
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+  });
+
+  it("falls back to the rate this tab sends when the browser has no estimate", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    let bytes = 0;
+    // Like Firefox: no availableOutgoingBitrate; 2 Mbps out on each of five links.
+    fake.host.stats.bytesSent = async () => bytes;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += 250_000;
+    }
     await fake.tick();
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });

@@ -8,6 +8,12 @@ import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 export type MeetRelayStats = {
   /** `availableOutgoingBitrate` of the selected candidate pair, or null when missing. */
   outgoingBitrate: (pc: RTCPeerConnection) => Promise<number | null>;
+  /**
+   * Bytes sent so far on `pc` (outbound RTP plus data channels), or null.
+   * The budget's fallback where the browser has no `availableOutgoingBitrate`
+   * (Firefox): what this tab already sends is a lower bound on its uplink.
+   */
+  bytesSent: (pc: RTCPeerConnection) => Promise<number | null>;
   pairRelayed: (pc: RTCPeerConnection) => Promise<boolean>;
   framesDecoded: (receiver: RTCRtpReceiver) => Promise<number>;
   frameHeight: (receiver: RTCRtpReceiver) => Promise<number | null>;
@@ -42,6 +48,18 @@ export const browserRelayStats: MeetRelayStats = {
   outgoingBitrate: async (pc) => {
     const value = (await selectedPair(pc))?.availableOutgoingBitrate;
     return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  },
+  bytesSent: async (pc) => {
+    let total = 0;
+    let found = false;
+    (await pc.getStats()).forEach((entry) => {
+      const stat = entry as Stat;
+      if (stat.type !== "outbound-rtp" && stat.type !== "data-channel") return;
+      if (typeof stat.bytesSent !== "number") return;
+      total += stat.bytesSent;
+      found = true;
+    });
+    return found ? total : null;
   },
   pairRelayed: (pc) => selectedPairIsRelay(pc),
   framesDecoded: async (receiver) => {
