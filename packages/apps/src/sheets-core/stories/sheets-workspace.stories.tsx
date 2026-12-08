@@ -191,7 +191,7 @@ export const ColumnSettingsFromHeaderMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("grid", { name: "Producten sheet" });
-    // The active cell stays in column A: the panel must follow the header, not the cell.
+    // Start in column A; the right-click on header E selects that column and the panel shows it.
     await clickCell(canvasElement, 0, 0);
     const head = await canvas.findByTestId("colhead-4");
     const { x, y } = centreOf(head);
