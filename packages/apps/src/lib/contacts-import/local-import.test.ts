@@ -248,11 +248,23 @@ describe("the import report", () => {
     await finishImportIfDrained(username);
     expect(await db.outbox.toArray()).toHaveLength(0);
     const record = (await readImportRecord(username))!;
-    expect(record).toMatchObject({ failedServer: 2, synced: 0 });
+    expect(record).toMatchObject({ failedServer: 2, synced: 0, phase: "done" });
     expect(importReport(record).refusedByServer).toBe(2);
     const stored = await contactsCardsTable(db).toArray();
     expect(stored.every((r) => r.syncError?.startsWith("limit"))).toBe(true);
     expect(importReport(record).allConfirmed).toBe(false);
+  });
+
+  it("a 401 (expired session) keeps the row and the cards untouched, for a retry after sign-in", async () => {
+    const db = dbFor(username);
+    await startLocalImport({ username, text: card("a"), addressBookId: book });
+    const [row] = await db.outbox.toArray();
+    setContactCards.mockRejectedValue(Object.assign(new Error("unauthorized"), { status: 401 }));
+    await expect(sendCreateBatch(username, row!)).rejects.toThrow("unauthorized");
+    expect(await db.outbox.toArray()).toHaveLength(1);
+    const stored = await contactsCardsTable(db).toArray();
+    expect(stored.every((r) => r.pendingSync && !r.syncError)).toBe(true);
+    expect((await readImportRecord(username))!.failedServer).toBe(0);
   });
 
   it("a transient failure (429/5xx/offline) keeps the row queued for a retry", async () => {
