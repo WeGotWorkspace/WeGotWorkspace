@@ -19,6 +19,11 @@ import {
 } from "@/lib/meetings/meet-route-search";
 import { MEET_MEETINGS_ROUTE } from "@/meet-core/src/meet-chat-route";
 import { validateTasksRouteSearch } from "@/tasks-core/src/tasks-route-search";
+import {
+  DASHBOARD_VIEWS,
+  DEFAULT_DASHBOARD_VIEW,
+  validateDashboardRouteSearch,
+} from "@/dashboard-core/src/dashboard-route";
 import { WeGotWorkspaceLiveHome } from "@/wegotworkspace/src/wegotworkspace-live-home";
 import {
   loginRouteBeforeLoad,
@@ -133,12 +138,25 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
   const mock = mockRoutes as WeGotWorkspaceMockRoutes;
   const Home = isLive ? WeGotWorkspaceLiveHome : mock.home;
 
+  // `/` stays the address of Home (rail tile, PWA start, old links) and lands on the default view.
   const indexRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
     path: "/",
     head: homePwaHead,
-    component: isLive ? withWeGotWorkspaceAuth(Home) : Home,
+    beforeLoad: () => {
+      throw redirect({ to: `/${DEFAULT_DASHBOARD_VIEW}`, replace: true });
+    },
   });
+  const HomeComponent = isLive ? withWeGotWorkspaceAuth(Home) : Home;
+  const dashboardRoutes = DASHBOARD_VIEWS.map((view) =>
+    createRoute({
+      getParentRoute: () => wegotworkspaceRootRoute,
+      path: `/${view}`,
+      head: homePwaHead,
+      validateSearch: validateDashboardRouteSearch,
+      component: HomeComponent,
+    }),
+  );
 
   const loginRoute = createRoute({
     getParentRoute: () => wegotworkspaceRootRoute,
@@ -640,6 +658,7 @@ function buildRouteTree(mode: WeGotWorkspaceRouteMode, mockRoutes?: WeGotWorkspa
 
   return wegotworkspaceRootRoute.addChildren([
     indexRoute,
+    ...dashboardRoutes,
     loginRoute.addChildren([loginIndexRoute, loginForgotRoute, loginResetRoute]),
     logoutRoute,
     mailRoute,

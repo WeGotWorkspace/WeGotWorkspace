@@ -1,3 +1,4 @@
+import { isDashboardPathname } from "@/dashboard-core/src/dashboard-route";
 import { memo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";
@@ -153,7 +154,7 @@ export const AppRail = memo(function AppRail({
         {/* Tiles scroll when the screen is short; the bell above and the account below stay put. */}
         <div className="app-rail__scroll">
           <ul className="app-rail__list">
-            <AppRailHomeItem current={path === "/"} />
+            <AppRailHomeItem current={isDashboardPathname(path)} />
             {APP_SWITCH_PRODUCT_APPS.map((app) => (
               <AppRailItem
                 key={app.id}

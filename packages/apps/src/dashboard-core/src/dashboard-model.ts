@@ -1,3 +1,4 @@
+import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
 import { Temporal } from "@js-temporal/polyfill";
 import { occurrencesInRange } from "@/calendar-core/src/calendar-event-model";
@@ -20,8 +21,10 @@ export type DashboardRow = {
   href: string;
   /** The app the row belongs to: its icon is the row's tile, as in the app rail. */
   appId: WorkspaceAppId;
-  /** Right-hand text: where it lives, or how long ago. */
+  /** Right-hand text: how long ago. */
   meta?: string;
+  /** Where the row lives (a calendar, a task list, a Project or Team): a colour dot and a name on the right. */
+  source?: DashboardSource;
   /** Overdue/due-today colouring on `detail`. */
   tone?: "warn" | "error";
   /** Unread chats and notifications read heavier. */
@@ -34,9 +37,15 @@ export type DashboardRow = {
   actions?: readonly DashboardAction[];
   /** Which activity filter keeps this row; rows without one are hidden while a filter is on. */
   kind?: "mentions" | "invites" | "shared" | "assigned";
+  /** The notification behind the row: it then shows as the shared notification row, as in Activity and the bell. */
+  item?: NotificationInboxItem;
+  /** Messages grouped under an inbox row (a channel's run of chat): a "+ N more" tag. */
+  more?: number;
   /** A count chip on the right ("3 new"). */
   tag?: string;
 };
+
+export type DashboardSource = { label: string; color?: string | null };
 
 export type DashboardAction = {
   label: string;
@@ -44,6 +53,21 @@ export type DashboardAction = {
   primary?: boolean;
   onClick: () => void;
 };
+
+/** A source needs a name; without one the row shows nothing there (never a generic app label). */
+function sourceOf(
+  name: string | null | undefined,
+  color: string | null | undefined,
+): { source?: DashboardSource } {
+  const label = name?.trim();
+  return label ? { source: { label, color: color || null } } : {};
+}
+
+/**
+ * Today's Agenda lists events that have not ended (all-day ones stay all day, a running one
+ * stays). Set to true to bring the finished events back; the minute clock re-runs the filter.
+ */
+export const TODAY_SHOWS_ENDED_EVENTS = false;
 
 /** The dashboard's caps: a glance, not a list app. */
 export const DASHBOARD_LIMITS = { now: 4, needsYou: 6, recent: 5, chats: 4 } as const;
@@ -111,7 +135,8 @@ export function nowAndNextRows(
         detail: o.allDay ? "All day" : `${plainClock(o.start)}–${plainClock(o.end)}`,
         href: "/calendar",
         appId: "calendar",
-        ...(joinHref ? { joinHref } : { meta: "Calendar" }),
+        ...(joinHref ? { joinHref } : {}),
+        ...sourceOf(calendars.find((c) => c.id === o.calendarId)?.name, o.color),
       };
     });
 }
@@ -143,7 +168,7 @@ export function dueTaskRows(
       tone: overdue ? "error" : "warn",
       href: `/tasks/state/all?task=${encodeURIComponent(task.id)}`,
       appId: "tasks",
-      meta: (list as { name?: string } | undefined)?.name,
+      ...sourceOf(list?.name, list?.color),
     };
   });
   return { rows, total: due.length };
@@ -170,6 +195,7 @@ export function recentFileRows(
   entries: readonly WgwDriveDirectoryEntry[],
   now: Date,
   limit: number,
+  sourceFor?: (path: string) => DashboardSource | undefined,
 ): DashboardRow[] {
   return entries
     .filter((entry) => entry.type === "file")
@@ -183,6 +209,7 @@ export function recentFileRows(
         href: target.href,
         appId: target.appId,
         meta: when ? relativeStamp(when, now) : undefined,
+        ...(sourceFor?.(entry.path) ? { source: sourceFor(entry.path) } : {}),
       };
     });
 }
@@ -207,7 +234,11 @@ export type DashboardChannel = {
 };
 
 /** Chats: the ones with unread first, then the rest by name. No last-activity time exists yet. */
-export function chatRows(channels: readonly DashboardChannel[], limit: number): DashboardRow[] {
+export function chatRows(
+  channels: readonly DashboardChannel[],
+  limit: number,
+  sourceFor?: (channel: DashboardChannel) => DashboardSource | undefined,
+): DashboardRow[] {
   return [...channels]
     .sort((a, b) => (b.unreadCount ?? 0) - (a.unreadCount ?? 0) || a.name.localeCompare(b.name))
     .slice(0, limit)
@@ -223,6 +254,7 @@ export function chatRows(channels: readonly DashboardChannel[], limit: number): 
         appId: "meet",
         unread,
         tag: unread ? `${channel.unreadCount} new` : undefined,
+        ...(sourceFor?.(channel) ? { source: sourceFor(channel) } : {}),
       };
     });
 }

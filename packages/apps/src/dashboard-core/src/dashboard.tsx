@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Activity, LayoutGrid, Sun } from "lucide-react";
-import { useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { Button } from "@/button/src/button";
 import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
 import type { MenuItemProps } from "@/menu-item/src/menu-item";
 import { NotificationInboxRow } from "@/notifications-core/src/notification-inbox-tray";
 import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
+import { CollectionColorDot } from "@/ui/collection-color-dot";
 import { Tag } from "@/tag/src/tag";
+import { groupChatNotifications } from "@/notifications-core/src/group-chat-notifications";
+import type { NotificationInboxItem } from "@/lib/models/notifications-types";
+import {
+  NotificationQuickActions,
+  type QuickRespond,
+} from "@/notifications-core/src/notification-quick-actions";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
   WorkspaceAppLayout,
@@ -21,11 +28,14 @@ import {
   matchesActivityFilter,
   type ActivityFilter,
 } from "@/dashboard-core/src/dashboard-activity";
+import {
+  dashboardViewFromPathname,
+  validateDashboardRouteSearch,
+  type DashboardView,
+} from "@/dashboard-core/src/dashboard-route";
 import type { DashboardRow } from "@/dashboard-core/src/dashboard-model";
 import { useDashboardData } from "@/dashboard-core/src/use-dashboard-data";
 import "@/dashboard-core/src/dashboard.css";
-
-export type DashboardView = "overview" | "activity" | "today";
 
 const VIEW_LABELS: Record<DashboardView, string> = {
   overview: "Overview",
@@ -86,7 +96,13 @@ function DashboardRowItem({ row }: { row: DashboardRow }): ReactElement {
           </span>
         ) : null}
       </a>
-      {row.actions ? (
+      {row.source ? (
+        <span className="dashboard__row-source">
+          {row.source.color ? <CollectionColorDot color={row.source.color} /> : null}
+          <span className="dashboard__row-source-name">{row.source.label}</span>
+        </span>
+      ) : null}
+      {QUICK_ACTIONS && row.actions ? (
         <span className="dashboard__row-actions">
           {row.actions.map((action) => (
             <Button
@@ -98,10 +114,10 @@ function DashboardRowItem({ row }: { row: DashboardRow }): ReactElement {
             />
           ))}
         </span>
-      ) : row.joinHref ? (
+      ) : QUICK_ACTIONS && row.joinHref ? (
         <Button variant="stroke" size="sm" label="Join" onClick={join} />
       ) : row.tag ? (
-        <Tag label={row.tag} tone="pending" size="sm" />
+        <Tag label={row.tag} tone="pending" />
       ) : row.meta ? (
         <span className="dashboard__row-meta">{row.meta}</span>
       ) : null}
@@ -121,12 +137,53 @@ function DashboardSection({
   return (
     <section className="dashboard__section" aria-label={title}>
       <h2 className="dashboard__section-title">{title}</h2>
-      <ul className="dashboard__rows">
-        {rows.map((row) => (
-          <DashboardRowItem key={row.id} row={row} />
-        ))}
+      <ul
+        className={
+          rows.some((row) => row.item)
+            ? "dashboard__rows dashboard__activity notification-inbox-tray__list"
+            : "dashboard__rows"
+        }
+      >
+        {rows.map((row) =>
+          row.item ? (
+            // A notification is the same row everywhere: Activity, the bell and these sections.
+            <NotificationInboxRow
+              key={row.id}
+              item={row.item}
+              onOpenItem={() => row.onOpen?.()}
+              showUnreadDot={false}
+              moreCount={row.more}
+            />
+          ) : (
+            <DashboardRowItem key={row.id} row={row} />
+          ),
+        )}
       </ul>
     </section>
+  );
+}
+
+/** An Activity row's quick answer; the check marks it read, Reply opens it. */
+function ActivityQuick({
+  item,
+  quickFor,
+  markRead,
+  openItem,
+}: {
+  item: NotificationInboxItem;
+  quickFor: (item: NotificationInboxItem) => QuickRespond | undefined;
+  markRead: (item: NotificationInboxItem) => void;
+  openItem: (item: NotificationInboxItem) => void;
+}): ReactElement | null {
+  const quick = quickFor(item);
+  if (!quick) return null;
+  return (
+    <NotificationQuickActions
+      quick={quick}
+      read={item.readAt != null}
+      onMarkRead={() => markRead(item)}
+      onReply={() => openItem(item)}
+    />
   );
 }
 
@@ -139,16 +196,44 @@ export type DashboardProps = {
  * The suite home in the sidebar pattern of the other apps: Overview, Activity and
  * Today, "Filter activity" with counts, the Project filter at the foot.
  */
+/**
+ * Quick actions (Join on a meeting, RSVP, Reply and the read check) are switched off in every
+ * view for now: a row is just a link that opens its item. The code stays; flip this to bring
+ * them back.
+ */
+const QUICK_ACTIONS = false;
+
 export function Dashboard({ userDisplayName, onLogout }: DashboardProps): ReactElement {
   const now = useMinuteClock();
   const data = useDashboardData(now);
-  const [view, setView] = useState<DashboardView>("overview");
-  const [filter, setFilter] = useState<ActivityFilter | null>(null);
+  // The view and the activity filter live in the URL, like the other apps' views and filters.
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (r) => r.location.pathname });
+  const search = useRouterState({ select: (r) => r.location.search as Record<string, unknown> });
+  const view = dashboardViewFromPathname(pathname);
+  const filter: ActivityFilter | null = validateDashboardRouteSearch(search).filter ?? null;
+  const setView = (next: DashboardView) =>
+    void navigate({
+      to: `/${next}`,
+      search: filter ? { filter } : {},
+    });
+  const setFilter = (
+    next: ActivityFilter | null | ((c: ActivityFilter | null) => ActivityFilter | null),
+  ) => {
+    const value = typeof next === "function" ? next(filter) : next;
+    void navigate({ to: `/${view}`, search: value ? { filter: value } : {}, replace: true });
+  };
   const [sidebarOpen, setSidebarOpen] = useState(true);
   useDocumentTitle(view === "overview" ? "Home" : `${VIEW_LABELS[view]} · Home`);
 
   const session = useMemo(() => ({ user: { displayName: userDisplayName } }), [userDisplayName]);
   const viewItems: MenuItemProps[] = [
+    {
+      label: VIEW_LABELS.today,
+      icon: <Sun className="size-4" aria-hidden />,
+      selected: view === "today",
+      onClick: () => setView("today"),
+    },
     {
       label: VIEW_LABELS.overview,
       icon: <LayoutGrid className="size-4" aria-hidden />,
@@ -162,25 +247,20 @@ export function Dashboard({ userDisplayName, onLogout }: DashboardProps): ReactE
       selected: view === "activity",
       onClick: () => setView("activity"),
     },
-    {
-      label: VIEW_LABELS.today,
-      icon: <Sun className="size-4" aria-hidden />,
-      selected: view === "today",
-      onClick: () => setView("today"),
-    },
   ];
   const date = now.toLocaleDateString(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
+  // Activity lists what is unread, newest first; a row marked read leaves the list.
+  const unreadActivityItems = data.activity.filter((item) => item.readAt == null);
   const activity = filter
-    ? data.activity.filter((item) => matchesActivityFilter(item, filter))
-    : data.activity;
+    ? unreadActivityItems.filter((item) => matchesActivityFilter(item, filter))
+    : unreadActivityItems;
   // A filter keeps the rows of its kind; blocks with no kind (calendar, files, chats) are not filterable and hide.
   const keep = (rows: readonly DashboardRow[]) =>
     filter ? rows.filter((row) => row.kind === filter) : rows;
-  const activityUnread = activity.filter((item) => item.readAt == null).length;
   const title = VIEW_LABELS[view];
   const o = data.overview;
   const t = data.today;
@@ -261,23 +341,34 @@ export function Dashboard({ userDisplayName, onLogout }: DashboardProps): ReactE
                   {filter ? `${title} · ${ACTIVITY_FILTER_LABELS[filter]}` : title}
                 </h1>
                 <p className="dashboard__date">
-                  {activityUnread > 0 ? `${activityUnread} unread · ` : ""}
-                  {activity.length} {activity.length === 1 ? "notification" : "notifications"}
+                  {activity.length > 0 ? `${activity.length} unread` : "All caught up"}
                 </p>
               </header>
               {activity.length > 0 ? (
                 <ul className="dashboard__activity notification-inbox-tray__list">
-                  {activity.map((item) => (
+                  {groupChatNotifications(activity).map((group) => (
                     <NotificationInboxRow
-                      key={item.id}
-                      item={item}
-                      onOpenItem={data.openItem}
-                      onMarkRead={data.markRead}
+                      key={group.item.id}
+                      item={group.item}
+                      moreCount={group.more}
+                      onOpenItem={() => data.openGroup(group)}
+                      onMarkRead={() => data.markGroupRead(group)}
+                      showUnreadDot={false}
+                      actions={
+                        QUICK_ACTIONS ? (
+                          <ActivityQuick
+                            item={group.item}
+                            quickFor={data.quickFor}
+                            markRead={data.markRead}
+                            openItem={data.openItem}
+                          />
+                        ) : undefined
+                      }
                     />
                   ))}
                 </ul>
               ) : (
-                <p className="dashboard__empty">No activity here.</p>
+                <p className="dashboard__empty">You're all caught up.</p>
               )}
             </>
           )}
