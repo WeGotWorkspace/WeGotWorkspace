@@ -37,12 +37,9 @@ import {
   filterInviteeNotifications,
   pendingInvitationCount,
 } from "@/calendar-core/src/calendar-invitation-event";
-import {
-  CalendarInvitationsPanel,
-  hasInviteLink,
-} from "@/calendar-core/src/calendar-invitations-panel";
+import { CalendarInvitationsPanel } from "@/calendar-core/src/calendar-invitations-panel";
 import { CalendarInvitationsTrigger } from "@/calendar-core/src/calendar-invitations-trigger";
-import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
+import { linkOpen, useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import { useCalendarContactInvitees } from "@/calendar-core/src/use-calendar-contact-invitees";
 import { CalendarCalendarDialog } from "@/calendar-core/src/calendar-calendar-dialog";
 import { CalendarImportDialog } from "@/calendar-core/src/calendar-import-dialog";
@@ -268,7 +265,7 @@ export function CalendarWorkspace({
       username: session.user.username,
       operations,
     });
-  const [invitationsOpen, setInvitationsOpen] = useState(() => hasInviteLink());
+  const [invitationsOpen, setInvitationsOpen] = useState(linkOpen);
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "calendar-dialog-surface",
   });

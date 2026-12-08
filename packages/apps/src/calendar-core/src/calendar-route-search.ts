@@ -34,6 +34,11 @@ export function calendarInviteUidFromSearch(search: string): string | null {
   return uid ? uid : null;
 }
 
+/** The invitation a notification link (`?invite=<uid>`) points at, if this page was opened by one. */
+export function linkedInviteUid(): string | null {
+  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
+}
+
 /** Calendar-only floor. Mail/Notes/Drive/Docs/Contacts stay 1-character. */
 export const CALENDAR_SEARCH_MIN_QUERY_LENGTH = 3;
 

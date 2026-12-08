@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { CheckCheck, Inbox } from "lucide-react";
-import { calendarInviteUidFromSearch } from "@/calendar-core/src/calendar-route-search";
+import { linkedInviteUid } from "@/calendar-core/src/calendar-route-search";
 import type { CalendarEventSelectionOrigin } from "@/calendar-core/src/calendar-event-preview";
 import { useCalendarDisplayPrefs } from "@/calendar-core/src/use-calendar-display-prefs";
 import { defaultPickerCalendarId } from "@/lib/calendar-event-calendar-picker";
@@ -37,13 +37,6 @@ export type CalendarInvitationsPanelProps = {
   onOpenEvent?: (eventId: string, origin?: CalendarEventSelectionOrigin) => void;
   onSelect?: (id: string) => void;
 };
-
-/** A notification link (`?invite=<uid>`) opens this panel on that invitation. */
-function linkedInviteUid(): string | null {
-  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
-}
-
-export const hasInviteLink = () => linkedInviteUid() !== null;
 
 export function CalendarInvitationsPanel({
   notifications,
