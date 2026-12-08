@@ -15,7 +15,9 @@ import {
  * A piece passes every header check, names an announced stream and agrees
  * with earlier pieces of its frame before anything is allocated for it. At
  * most 8 incomplete frames per stream are kept, each for at most 1 s, and a
- * frame buffer is never larger than 1 MB.
+ * frame buffer is never larger than 1 MB. All streams of a link together hold
+ * at most 4 MB of incomplete frames. The owner calls `expire` from a timer, so
+ * a stream that went quiet frees its buffers too.
  */
 
 export type FramesAssembled = FramesFrameMeta & {
@@ -66,6 +68,8 @@ export class FramesReassembler {
   private readonly announced = new Set<number>();
   private readonly pending = new Map<number, Map<number, Pending>>();
   private readonly allocate: (length: number) => Uint8Array;
+  /** Bytes allocated for incomplete frames, all streams together. */
+  private heldBytes = 0;
   readonly drops: Partial<Record<FramesReassemblyDrop, number>> = {};
 
   constructor(options: FramesReassemblerOptions = {}) {
@@ -75,12 +79,17 @@ export class FramesReassembler {
   /** A stream index was announced on this link (`vctl` `stream`). A re-announce starts it over. */
   announce(stream: number): void {
     this.announced.add(stream);
-    this.pending.delete(stream);
+    this.dropStream(stream);
   }
 
   forget(stream: number): void {
     this.announced.delete(stream);
-    this.pending.delete(stream);
+    this.dropStream(stream);
+  }
+
+  /** Bytes held in incomplete frames on this link. */
+  get pendingBytes(): number {
+    return this.heldBytes;
   }
 
   /** Incomplete frames held for `stream`, or for every stream. */
@@ -110,6 +119,7 @@ export class FramesReassembler {
       this.pending.set(head.stream, frames);
     }
     this.makeRoom(frames);
+    this.makeLinkRoom(head.length);
     const entry: Pending = {
       head,
       pieces: new Array<ArrayBuffer | undefined>(head.count),
@@ -118,6 +128,7 @@ export class FramesReassembler {
       firstAt: now,
     };
     frames.set(head.seq, entry);
+    this.heldBytes += head.length;
     return this.add(entry, head, piece, frames);
   }
 
@@ -133,7 +144,7 @@ export class FramesReassembler {
     entry.got += 1;
     entry.data.set(framePiecePayload(piece), head.index * FRAMES_PIECE_PAYLOAD);
     if (entry.got < head.count) return null;
-    frames.delete(head.seq);
+    this.release(frames, head.seq);
     return assembled(entry.head, entry.data, entry.pieces as ArrayBuffer[]);
   }
 
@@ -149,16 +160,50 @@ export class FramesReassembler {
         }
       }
       if (oldestSeq === undefined) return;
-      frames.delete(oldestSeq);
+      this.release(frames, oldestSeq);
       this.drop("evicted");
     }
   }
 
-  private expire(now: number): void {
+  /** Evict the oldest incomplete frames of any stream until `length` more bytes fit. */
+  private makeLinkRoom(length: number): void {
+    while (this.heldBytes + length > FRAMES_TUNING.maxIncompleteBytesPerLink) {
+      let oldest: { frames: Map<number, Pending>; seq: number } | null = null;
+      let oldestAt = Number.POSITIVE_INFINITY;
+      for (const frames of this.pending.values()) {
+        for (const [seq, entry] of frames) {
+          if (entry.firstAt < oldestAt) {
+            oldestAt = entry.firstAt;
+            oldest = { frames, seq };
+          }
+        }
+      }
+      if (!oldest) return;
+      this.release(oldest.frames, oldest.seq);
+      this.drop("evicted");
+    }
+  }
+
+  private release(frames: Map<number, Pending>, seq: number): void {
+    const entry = frames.get(seq);
+    if (!entry) return;
+    frames.delete(seq);
+    this.heldBytes -= entry.head.length;
+  }
+
+  private dropStream(stream: number): void {
+    const frames = this.pending.get(stream);
+    if (!frames) return;
+    for (const entry of frames.values()) this.heldBytes -= entry.head.length;
+    this.pending.delete(stream);
+  }
+
+  /** Drop incomplete frames older than 1 s. `push` calls it too. */
+  expire(now: number): void {
     for (const [stream, frames] of this.pending) {
       for (const [seq, entry] of frames) {
         if (now - entry.firstAt < FRAMES_TUNING.incompleteTtlMs) continue;
-        frames.delete(seq);
+        this.release(frames, seq);
         this.drop("expired");
       }
       if (frames.size === 0) this.pending.delete(stream);

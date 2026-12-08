@@ -146,12 +146,12 @@ None — every choice is made. The old switch and the cap were the last question
 - **Inputs:** phase 1 capture table on #2567 (MSTP main thread in Chrome, in a worker in Safari, hidden video in Firefox); spike `client/capture.js`, `client/encoder.js`
 - **Done when:**
   - `frames-capture.ts` picks a path by feature detection. The Safari worker path transfers a `track.clone()`; the original track stays on the page for the preview and the direct sender.
-  - `frames-codec-worker.ts` runs one `VideoEncoder` per stream with `L1T3`, realtime mode, 300 ms keyframe coalescing and the keyframe re-ask.
-  - The encoder warms at 4 viewers.
+  - `frames-encoder.ts` runs one `VideoEncoder` per stream with `L1T3`, realtime mode, 300 ms keyframe coalescing and the keyframe re-ask. `frames-encode-host.ts` is the encode half of the one codec worker per call (`frames-codec-worker.ts`, which chunk E mounts with the decode half of chunk C); `frames-encode-client.ts` is its page side.
+  - The encoder warms at 4 viewers: `shouldWarmFramesEncoder`, which chunk E calls before the tree kicks in.
   - Encode time p50/p90 is exposed.
   - There are no `VideoFrame` leaks over 1,000 frames with a fake encoder.
   - Every AC of #2632 holds.
-- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-capture.test.ts src/lib/rtc/frames/frames-encoder.test.ts`
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/rtc/frames/frames-capture.test.ts src/lib/rtc/frames/frames-encoder.test.ts src/lib/rtc/frames/frames-encode.test.ts`
 - **Parallel with:** `chunk-c-decode`, `chunk-d-rollout-gate`
 
 ### Chunk C: receive, decode and render (#2633)
