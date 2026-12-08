@@ -170,6 +170,8 @@ export const sheetsLabels = {
   noColumn: "Select a cell to edit its column.",
   // Format bar
   formatBar: "Formatting",
+  undo: "Undo",
+  redo: "Redo",
   numberFormat: "Number format",
   decimals: "Decimals",
   decimalsAutomatic: "Auto",

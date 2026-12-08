@@ -3,7 +3,6 @@ import {
   Bold,
   CalendarDays,
   Clock,
-  ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
   Italic,
@@ -13,12 +12,11 @@ import {
   Underline,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/button/src/button";
-import { forwardRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarHistory } from "@/format-bar/src/format-bar-history";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
-import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   COLUMN_TYPE_LABELS,
@@ -38,6 +36,8 @@ export type SheetsFormatBarProps = {
   labels?: SheetsLabels;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
+  /** Undo and redo of the person's workbook stack (the one Ctrl/Cmd+Z uses). */
+  history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
   readOnly?: boolean;
 };
@@ -53,6 +53,7 @@ export function SheetsFormatBar({
   commands,
   labels = sheetsLabels,
   comment,
+  history,
   readOnly = false,
 }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
@@ -243,7 +244,30 @@ export function SheetsFormatBar({
 
   return (
     <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
-      <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
+      {history ? (
+        <>
+          <FormatBarHistory
+            size={SIZE}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            onUndo={history.onUndo}
+            onRedo={history.onRedo}
+            labels={{ undo: labels.undo, redo: labels.redo }}
+          />
+          <FormatBarSeparator />
+        </>
+      ) : null}
+      <DropdownMenu
+        align="start"
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
+            text={COLUMN_TYPE_LABELS[type]}
+          />
+        }
+        items={typeItems}
+      />
       {formatItems ? (
         <DropdownMenu
           trigger={
@@ -378,27 +402,6 @@ export function SheetsFormatBar({
     </FormatBar>
   );
 }
-
-/** The column type trigger: its name as the label, "Number format" as the tooltip. */
-const TypeButton = forwardRef<
-  HTMLButtonElement,
-  { type: keyof typeof COLUMN_TYPE_LABELS; labels: SheetsLabels }
->(function TypeButton({ type, labels, ...props }, ref) {
-  return (
-    <FormatBarTooltip label={labels.numberFormat}>
-      <Button
-        ref={ref}
-        size={SIZE}
-        variant="outline"
-        className="sheets-format-bar__type"
-        aria-label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
-        label={COLUMN_TYPE_LABELS[type]}
-        trailingIcon={<ChevronDown aria-hidden />}
-        {...props}
-      />
-    </FormatBarTooltip>
-  );
-});
 
 /** A colour command's icon with the current colour as a bar underneath. */
 function ColorIcon({ icon, hex }: { icon: ReactNode; hex: string | undefined }) {
