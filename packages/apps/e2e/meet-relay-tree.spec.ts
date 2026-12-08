@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers/live-test";
+import { expect, test, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
@@ -12,9 +12,7 @@ import {
 import {
   cameraOff,
   deleteTeam,
-  maxVideoTransceivers,
   pinTile,
-  relayFramesSent,
   relayTreeInit,
   setRelaySwitch,
   tilePlays,
@@ -28,7 +26,9 @@ import {
  * speaker plans two relays with three children between them; children play
  * the relayed picture; the speaker pauses a child's direct video only after
  * that child's `relay-ok`; and closing a relay's page brings its children
- * back to direct video within 3 s. With the switch off, nothing changes.
+ * back to direct video within 3 s. With the switch off, a development
+ * or edge build still serves `videoFrames` and `relayTree` and runs the tree
+ * (a release build does not; PHP covers that).
  *
  * The development override (`wgw.dev.meetRelayTree`) makes every browser here
  * eligible and fixes the outgoing budget; it does not start the tree, only the
@@ -44,6 +44,8 @@ test.describe.configure({ mode: "serial" });
 
 /** Teams this file made. Each tab joins a presence room per Team, so they go after each test. */
 const groups: string[] = [];
+/** The `rtc.limits` each tab's join returned. */
+const joinLimits = new Map<Page, Record<string, unknown>>();
 test.afterEach(async () => {
   for (const group of groups.splice(0)) await deleteTeam(group);
 });
@@ -59,12 +61,22 @@ async function sixInACall(
   const channelId = await teamChannel(group, users);
   const tabs: CallTab[] = [];
   for (const user of users) {
-    tabs.push(
-      await openCallTab(browser, user, channelId, {
-        viewport: VIEWPORT,
-        beforeOpen: relayTreeInit(override),
-      }),
-    );
+    const tab = await openCallTab(browser, user, channelId, {
+      viewport: VIEWPORT,
+      beforeOpen: relayTreeInit(override),
+    });
+    tab.page.on("response", async (res) => {
+      if (
+        res.request().method() !== "POST" ||
+        !new URL(res.url()).pathname.endsWith("/participants")
+      )
+        return;
+      const json = (await res.json().catch(() => null)) as {
+        rtc?: { limits?: Record<string, unknown> };
+      } | null;
+      if (json?.rtc?.limits) joinLimits.set(tab.page, json.rtc.limits);
+    });
+    tabs.push(tab);
   }
   await startCall(tabs);
   const speaker = tabs[1] as CallTab;
@@ -194,24 +206,43 @@ test("the speaker relays through two browsers and children recover from a closed
   }
 });
 
-test("with the switch off there is no relay slot and no relay frame", async ({ browser }) => {
-  test.setTimeout(300_000);
+test("with the switch off a development build still serves video frames and runs the tree", async ({
+  browser,
+}) => {
+  test.setTimeout(420_000);
   await setRelaySwitch(false);
   let tabs: CallTab[] = [];
   try {
     const call = await sixInACall(browser, true);
     tabs = call.tabs;
-    // Give a tree that should not exist time to plan, add slots and send frames.
-    await call.speaker.page.waitForTimeout(10_000);
-    for (const tab of tabs) {
-      expect(await treeState(tab.page), `${tab.user} runs no tree (switch off)`).toBeNull();
-      expect(await maxVideoTransceivers(tab.page), `${tab.user} video slots per link`).toBe(1);
-      expect(await relayFramesSent(tab.page), `${tab.user} relay frames`).toEqual([]);
-    }
-    for (const viewer of call.viewers) {
-      expect(await tilePlays(viewer.page, SPEAKER, "direct")).toBe(true);
-    }
+    const { speaker, viewers } = call;
+    await expect
+      .poll(() => joinLimits.get(speaker.page) ?? null, { message: "the join result" })
+      .toMatchObject({ videoFrames: true, relayTree: true });
+    await expect
+      .poll(async () => (await treeState(speaker.page))?.me ?? null, { timeout: 30_000 })
+      .not.toBeNull();
+    const speakerId = (await treeState(speaker.page))?.me as string;
+    await expect
+      .poll(async () => Object.keys((await treeState(speaker.page))?.relays ?? {}).length, {
+        timeout: 60_000,
+        message: "the speaker plans relays",
+      })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(
+        async () => {
+          for (const viewer of viewers) {
+            const served = (await treeState(viewer.page))?.served[speakerId];
+            if (served?.swapped && (await tilePlays(viewer.page, SPEAKER, "relayed"))) return true;
+          }
+          return false;
+        },
+        { timeout: 60_000, message: "a viewer plays the speaker through a relay" },
+      )
+      .toBe(true);
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
+    joinLimits.clear();
   }
 });
