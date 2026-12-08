@@ -151,6 +151,8 @@ export function useRowGeometry(input: Input): {
           : rowH;
     }
     return variableGeometry(heights);
+    // fontEpoch only forces a re-measure once web fonts load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual, fontEpoch]);
   return { geo, setLiveRowHeights };
 }
