@@ -94,6 +94,15 @@ export class FramesVideoIn {
     this.receiver.push(frame, this.options.now());
   }
 
+  /**
+   * Frames shown so far: written to the page renderer, or handed to the
+   * worker's generator on Safari's path. The relay child's stall check
+   * watches it.
+   */
+  get progress(): number {
+    return this.renderer ? this.renderer.stats.written : this.receiver.stats.decoded;
+  }
+
   tick(): void {
     this.receiver.tick(this.options.now());
   }

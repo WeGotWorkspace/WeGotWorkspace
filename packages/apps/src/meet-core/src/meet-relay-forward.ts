@@ -14,11 +14,17 @@ const SOURCE_HEIGHT_FALLBACK = 720;
  * each on the relay slot of the link to that child, sized to that child's
  * view. Audio never passes here. One sender at a time: a plan from anyone
  * else is dropped while a plan from the current sender stands.
+ *
+ * A plan with `c: "frames"` (#2634) leaves the relay slots empty: the frames
+ * carrier copies the sender's encoded frames to the same children instead.
+ * This class still owns the plan, the source and the children's holds.
  */
 export class MeetRelayForward {
   /** The sender this tab relays for, or null. */
   private source: string | null = null;
   private kids: Record<string, MeetDcView> = Object.create(null);
+  /** The current plan is in frames mode: no relay slot carries anything. */
+  private frames = false;
   /** Bumped whenever the plan, the source or a child's hold changes; an older apply stops. */
   private generation = 0;
   /** Last applied parameters per child, so a tick does not repeat `setParameters`. */
@@ -32,14 +38,26 @@ export class MeetRelayForward {
     private readonly host: MeetRelayTreeHost,
     /** The sender changed (or ended): caps go out again. */
     private readonly onSourceChange: () => void,
+    /** Frames mode: children the frames carrier forwards to now, for the health report. */
+    private readonly framesForwarding: () => number = () => 0,
   ) {}
 
   relayingFor(): string | null {
     return this.source;
   }
 
+  /** The current plan forwards encoded frames, not the RTP track. */
+  forwardsFrames(): boolean {
+    return this.source !== null && this.frames;
+  }
+
+  /** Children of the current plan that are not held direct. */
+  servedKids(): string[] {
+    return Object.keys(this.kids).filter((kid) => this.serves(kid));
+  }
+
   /** A `relay-plan` from `from`. Returns false when it was dropped. */
-  onPlan(from: string, kids: Record<string, MeetDcView>): boolean {
+  onPlan(from: string, kids: Record<string, MeetDcView>, frames = false): boolean {
     if (Object.keys(kids).length === 0) {
       if (this.source === from) this.stop();
       return true;
@@ -53,9 +71,11 @@ export class MeetRelayForward {
     }
     for (const id of Object.keys(this.kids)) if (!(id in next)) this.clear(id);
     const changed = this.source !== from;
+    if (frames && !this.frames) for (const id of Object.keys(next)) this.clear(id);
     this.generation += 1;
     this.source = from;
     this.kids = next;
+    this.frames = frames;
     if (changed) this.onSourceChange();
     void this.apply();
     return true;
@@ -86,6 +106,7 @@ export class MeetRelayForward {
     this.generation += 1;
     for (const id of Object.keys(this.kids)) this.clear(id);
     this.kids = Object.create(null);
+    this.frames = false;
     const had = this.source !== null;
     this.source = null;
     if (had) this.onSourceChange();
@@ -126,7 +147,7 @@ export class MeetRelayForward {
   }
 
   private async apply(): Promise<void> {
-    if (this.applying || this.source === null) return;
+    if (this.applying || this.source === null || this.frames) return;
     this.applying = true;
     try {
       const generation = this.generation;
@@ -230,6 +251,12 @@ export class MeetRelayForward {
   private async reportHealth(): Promise<void> {
     const source = this.source;
     if (source === null) return;
+    if (this.frames) {
+      // Copying bytes costs no encode: only a leak (more children than planned) is bad.
+      const enc = this.framesForwarding();
+      this.host.send(source, meetRelayFrame({ t: "relay-health", lim: "none", enc }));
+      return;
+    }
     const senders = this.forwardingSenders();
     const counts = new Map<MeetRelayLimitation, number>();
     for (const sender of senders) {

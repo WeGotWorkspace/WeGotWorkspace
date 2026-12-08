@@ -73,6 +73,18 @@ export type RelayPlanInput = {
   /** Children that fell back, until when they stay direct. */
   childHoldUntil: ReadonlyMap<string, number>;
   previous: RelayPlan | null;
+  /**
+   * What one relay link costs the sender, in bps. The RTP tree sends each
+   * relay an uplift stream (`upliftBps`, the default); in frames mode a relay
+   * gets the frame stream, so the caller passes its bitrate (#2634).
+   */
+  relayBps?: number;
+  /**
+   * Relays keep their own direct video next to what they forward (frames
+   * mode, until a relay shows the frame stream in its own tile): their
+   * direct cost counts too.
+   */
+  relaysKeepDirect?: boolean;
 };
 
 export const EMPTY_RELAY_PLAN: RelayPlan = { relays: new Map(), direct: [], drops: [] };
@@ -190,8 +202,10 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
       if (placed.relays.size === 0) continue;
       const served = new Set([...placed.relays.keys(), ...[...placed.relays.values()].flat()]);
       const direct = allDirect.filter((id) => !served.has(id));
-      const directCost = direct.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
-      if (placed.relays.size * MEET_RELAY_TUNING.upliftBps + directCost <= budget) {
+      const paid = input.relaysKeepDirect ? [...direct, ...placed.relays.keys()] : direct;
+      const directCost = paid.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
+      const relayBps = input.relayBps ?? MEET_RELAY_TUNING.upliftBps;
+      if (placed.relays.size * relayBps + directCost <= budget) {
         return { relays: placed.relays, direct, drops };
       }
     }
