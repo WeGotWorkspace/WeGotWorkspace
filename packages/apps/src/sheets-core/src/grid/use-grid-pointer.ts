@@ -24,6 +24,7 @@ import {
 } from "./selection";
 import { edgeSpeed } from "./touch";
 import { DEFAULT_W, modKey } from "./grid-shared";
+import { armLink, fireLink } from "./links";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -458,6 +459,7 @@ export function useGridPointerPart3(
       return;
     }
     if (cur) commit(null);
+    armLink(e);
 
     const s = selRef.current;
     const mod = modKey(e);
@@ -597,6 +599,7 @@ export function useGridPointerPart4(
     kickEdgeLoop();
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    fireLink(e);
     const d = drag.current;
     drag.current = null;
     dragPos.current = null;

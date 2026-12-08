@@ -1,3 +1,4 @@
+import { cellLink } from "../grid/links";
 import type * as Y from "yjs";
 import type ExcelJS from "exceljs";
 import type { Value } from "../formula/eval";
@@ -202,7 +203,11 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         const raw = cells.get(col.colId);
         if (raw === undefined || raw === "") return;
         const cell = row.getCell(c + 1);
-        if (raw.startsWith("=")) {
+        const link = cellLink(raw);
+        if (link) {
+          // A real hyperlink (relationship in the sheet's .rels), so other apps open it.
+          cell.value = { text: link.label, hyperlink: link.href } as ExcelJS.CellHyperlinkValue;
+        } else if (raw.startsWith("=")) {
           const out = idFormToA1(raw, {
             sheets: byId,
             self: sheet.info,
