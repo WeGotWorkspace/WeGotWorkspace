@@ -46,6 +46,8 @@ export function useSheetsMerge(
   selection: Selection,
   readOnly: boolean,
   labels: SheetsLabels = sheetsLabels,
+  /** Give the keyboard back to the grid (so Cmd+Z right after a click undoes the merge). */
+  refocus: () => void = () => undefined,
 ): SheetsMerge {
   const sheet = useMemo(() => ({ doc, id: view.id }), [doc, view.id]);
   const [pending, setPending] = useState<{ range: MergeRange; loss: number } | null>(null);
@@ -59,16 +61,26 @@ export function useSheetsMerge(
     if (!enabled) return;
     if (merged) {
       unmergeCells(sheet, selection.ranges);
+      refocus();
       return;
     }
     const loss = mergeLoss(sheet, whole);
     if (loss > 0) setPending({ range: whole, loss });
-    else mergeCells(sheet, whole);
+    else {
+      mergeCells(sheet, whole);
+      refocus();
+    }
   };
 
   const dialog = (
     <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          // Back to the grid, not to the button that opened the question.
+          event.preventDefault();
+          refocus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{labels.mergeTitle}</AlertDialogTitle>
           <AlertDialogDescription>

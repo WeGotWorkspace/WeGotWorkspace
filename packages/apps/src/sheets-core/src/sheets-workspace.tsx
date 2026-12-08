@@ -272,7 +272,12 @@ export function SheetsWorkspace({
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
-  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels);
+  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels, () =>
+    window.setTimeout(
+      () => editorRef.current?.querySelector<HTMLElement>('[data-testid="focus-cell"]')?.focus(),
+      0,
+    ),
+  );
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
     () => (page === "names" ? defUsage(doc) : undefined),

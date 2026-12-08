@@ -188,4 +188,103 @@ test.describe("Sheets merged cells", () => {
       );
     });
   });
+
+  test.describe("a merge is one cell", () => {
+    const row2 = (page: Page) => cellAt(page, 2, 2);
+    const shot = (page: Page, name: string) =>
+      page.screenshot({ path: `test-results/${name}.png` });
+    const name = (page: Page) => page.getByTestId("namebox");
+    const open = (page: Page, run: (apiPath: string) => Promise<void>) =>
+      withSheet(page, ["prijs2:aantal2"], run);
+
+    test("a click on the right half selects the whole merge; double-click edits it across both", async ({
+      page,
+    }) => {
+      await open(page, async () => {
+        const box = (await row2(page).boundingBox())!;
+        await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+        await expect(name(page)).toHaveValue("prijs2:aantal2");
+        await shot(page, "merge-5-click-right-half");
+        await page.mouse.dblclick(box.x + box.width - 10, box.y + box.height / 2);
+        const editor = page.locator(".sx-input-wrap input, .sx-input-wrap textarea").first();
+        await expect(editor).toBeVisible();
+        const e = (await editor.boundingBox())!;
+        expect(e.x).toBeLessThanOrEqual(box.x + 2);
+        expect(e.x + e.width).toBeGreaterThanOrEqual(box.x + box.width - 2);
+        await shot(page, "merge-6-double-click-editor");
+        await page.keyboard.type("hoi");
+        await page.keyboard.press("Enter");
+        await expectShown(page, 2, 2, "hoi");
+        // Enter moved over the merge to the cell below it, not into the covered cell.
+        await expect(name(page)).toHaveValue("prijs3");
+      });
+    });
+
+    test("typing, Delete, arrows and Tab treat the merge as one step", async ({ page }) => {
+      await open(page, async () => {
+        await goTo(page, "naam2");
+        await page.keyboard.press("ArrowRight");
+        await expect(name(page)).toHaveValue("prijs2:aantal2");
+        await page.keyboard.type("x");
+        await page.keyboard.press("Tab");
+        await expectShown(page, 2, 2, "x");
+        // The merge is in the last column: Tab has nowhere to go, and never lands on a covered cell.
+        await expect(name(page)).toHaveValue("prijs2:aantal2");
+        await goTo(page, "naam2");
+        await page.keyboard.press("Tab");
+        await expect(name(page)).toHaveValue("prijs2:aantal2");
+        await page.keyboard.press("Shift+Tab");
+        await expect(name(page)).toHaveValue("naam2");
+        await cellAt(page, 2, 2).click();
+        await page.keyboard.press("Delete");
+        await expectShown(page, 2, 2, "");
+      });
+    });
+
+    test("shift-click and drag that touch a merge take all of it", async ({ page }) => {
+      await open(page, async () => {
+        await cellAt(page, 1, 1).click();
+        await cellAt(page, 2, 2).click({ modifiers: ["Shift"] });
+        await expect(name(page)).toHaveValue("naam1:aantal2");
+        await shot(page, "merge-7-shift-click");
+        await dragSelect(page, [3, 1], [2, 2]);
+        await expect(name(page)).toHaveValue("naam2:aantal3");
+      });
+    });
+
+    test("undo takes the merge back, with the values it cleared", async ({ page }) => {
+      await withSheet(page, [], async (apiPath) => {
+        // Without values: no question, and Cmd+Z right after the click undoes it.
+        await dragSelect(page, [2, 2], [2, 3]);
+        await page.getByRole("button", { name: "Merge cells" }).click();
+        await expect(cellAt(page, 2, 2)).toHaveAttribute("aria-colspan", "2");
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(cellAt(page, 2, 3)).toHaveCount(1);
+        await dragSelect(page, [1, 1], [1, 3]);
+        await page.getByRole("button", { name: "Merge cells" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Merge cells" }).click();
+        await expect(cellAt(page, 1, 1)).toHaveAttribute("aria-colspan", "3");
+        await page.waitForTimeout(300);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect(cellAt(page, 1, 3)).toHaveCount(1);
+        await expectShown(page, 1, 2, "4.5");
+        await shot(page, "merge-8-undone");
+        await expectFileHas(OWNER, apiPath, ["Kaas,4.5,1"]);
+      });
+    });
+
+    test("merge, reload and a second tab", async ({ page, context }) => {
+      await withSheet(page, [], async (apiPath) => {
+        const other = await context.newPage();
+        await openSheet(other, apiPath);
+        await dragSelect(page, [2, 2], [2, 3]);
+        await page.getByRole("button", { name: "Merge cells" }).click();
+        await expect(cellAt(other, 2, 2)).toHaveAttribute("aria-colspan", "2");
+        await page.reload();
+        await expect(row2(page)).toHaveAttribute("aria-colspan", "2");
+        await shot(page, "merge-9-reloaded");
+        await shot(other, "merge-10-second-tab");
+      });
+    });
+  });
 });

@@ -13,6 +13,7 @@ import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
 import {
   clampSelection,
+  mergeAnchor,
   single,
   snapToMerges,
   type Cell,
@@ -418,9 +419,11 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
-      return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
+      // A merge is one cell: a point anywhere in it is its top-left cell.
+      const at = zone === "cell" ? mergeAnchor({ r: Math.max(0, r), c }, g.bounds.merges) : null;
+      return { zone, r: at ? at.r : Math.max(0, r), c: at ? at.c : c, x: contentX, y: vy };
     },
-    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW, scrollerRef],
+    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW, scrollerRef, g.bounds.merges],
   );
   const scrollIntoView = useCallback(
     (cell: Cell) => {

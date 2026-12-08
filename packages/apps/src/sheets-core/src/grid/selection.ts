@@ -187,7 +187,12 @@ export function cycleWithin(
   bounds: Bounds,
 ): Selection {
   const range = lastRange(sel);
-  const multi = range.r1 !== range.r2 || range.c1 !== range.c2 || sel.ranges.length > 1;
+  // A selected merge is one cell, not a range to walk through.
+  const isMerge = bounds.merges?.some(
+    (m) => m.r1 === range.r1 && m.c1 === range.c1 && m.r2 === range.r2 && m.c2 === range.c2,
+  );
+  const multi =
+    !isMerge && (range.r1 !== range.r2 || range.c1 !== range.c2 || sel.ranges.length > 1);
   if (!multi) return move(sel, dir, bounds);
   let { r, c } = sel.active;
   const width = range.c2 - range.c1 + 1;
