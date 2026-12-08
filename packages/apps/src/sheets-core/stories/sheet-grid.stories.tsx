@@ -417,11 +417,36 @@ export const LinksInCells: Story = {
       await expectCellText(canvasElement, 2, 0, "Open the site");
       await expect(canvasElement.querySelectorAll("a.sx-link[href]").length).toBe(2);
       await expect(cellAt(canvasElement, 3, 0)!.querySelector("a")).toBeNull();
+      // The real grid captures the pointer on its scroller, so a `click` never reaches the
+      // cell: only pointerdown/up through the grid's own handlers may open a link.
+      const press = (r: number, c: number, init: PointerEventInit = {}) => {
+        const el = cellAt(canvasElement, r, c)!;
+        const { x, y } = centreOf(el);
+        for (const type of ["pointerdown", "pointerup"] as const)
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clientX: x - 25,
+              clientY: y,
+              button: 0,
+              pointerType: "mouse",
+              ...init,
+            }),
+          );
+      };
       // A first click only selects; a second click on the active cell opens.
-      await clickCell(canvasElement, 2, 0);
+      press(2, 0);
       await expect(opened).toEqual([]);
-      await clickCell(canvasElement, 2, 0);
+      press(2, 0);
       await waitFor(() => expect(opened).toEqual(["https://example.org/label"]));
+      // Ctrl/⌘-click opens from a cell that is not active, and "Open link" is in its menu.
+      press(1, 0, { ctrlKey: true });
+      await waitFor(() => expect(opened).toHaveLength(2));
+      // An unsafe address never opens.
+      press(3, 0);
+      press(3, 0);
+      await expect(opened).toHaveLength(2);
     } finally {
       window.open = realOpen;
     }

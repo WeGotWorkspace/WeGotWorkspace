@@ -1,3 +1,4 @@
+import { armLink, fireLink } from "./links";
 // Pointer and touch handling for the SheetGrid: select, drag, fill, resize, menus.
 import {
   useEffect,
@@ -364,6 +365,7 @@ export function useGridPointerPart3(
     const hit = hitTest(e.clientX, e.clientY);
     if (!hit || rowCount === 0 || colCount === 0) return;
     if (e.button === 2) return; // contextmenu handles it
+    armLink(e);
     setMenu(null);
     const cur = editRef.current;
     const handleEl = target.closest("[data-handle]") as HTMLElement | null;
@@ -597,6 +599,7 @@ export function useGridPointerPart4(
     kickEdgeLoop();
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    fireLink(e);
     const d = drag.current;
     drag.current = null;
     dragPos.current = null;

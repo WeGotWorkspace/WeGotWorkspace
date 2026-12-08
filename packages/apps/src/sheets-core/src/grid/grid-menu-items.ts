@@ -7,6 +7,7 @@ import {
   namesToFirstRow,
   setFrozenRows,
 } from "./grid-ops";
+import { cellLink, openLink } from "./links";
 import { lastRange } from "./selection";
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
@@ -25,6 +26,7 @@ export type MenuDeps = Pick<
   | "copyFromMenu"
   | "deleteSelectedCols"
   | "deleteSelectedRows"
+  | "fileFormAt"
   | "fillCopy"
   | "fillDownToNeighbour"
   | "fillSeriesDown"
@@ -222,6 +224,14 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     onSelect: () => clearRanges(sel.ranges),
   });
   // Spike 8: keyboard routes for what is otherwise mouse-only (fill handle, header drag, resize).
+  const link = kind === "cell" ? cellLink(m.fileFormAt(m.sel.active.r, m.sel.active.c)) : null;
+  if (link)
+    items.unshift({
+      id: "open-link",
+      label: "Open link",
+      shortcut: `${MOD}↵`,
+      onSelect: () => openLink(link.href),
+    });
   if (kind === "cell") {
     items.push(
       {

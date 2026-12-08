@@ -15,7 +15,7 @@ import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { cellName } from "./a11y";
 import { conditionalLook, type StyleCtx } from "./style-formula";
-import { cellLink, openLink } from "./links";
+import { cellLink } from "./links";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -165,23 +165,6 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-selected={selected}
         aria-label={h || err ? (link && !err ? `${name}, link` : name) : undefined}
         data-href={link?.href}
-        onPointerDownCapture={
-          link
-            ? (e) => ((e.currentTarget as HTMLElement).dataset.was = isActive ? "1" : "")
-            : undefined
-        }
-        onClick={
-          link
-            ? (e) => {
-                // A first click selects the cell; a click on the active cell, or with Ctrl or ⌘, opens it.
-                const was = (e.currentTarget as HTMLElement).dataset.was === "1";
-                if (was || e.ctrlKey || e.metaKey) {
-                  e.preventDefault();
-                  openLink(link.href);
-                }
-              }
-            : undefined
-        }
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}

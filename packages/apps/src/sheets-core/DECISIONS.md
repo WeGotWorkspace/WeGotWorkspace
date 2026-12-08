@@ -671,3 +671,4 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
 - **Insert link:** Ctrl/⌘+K opens the cell for editing with the `HYPERLINK` formula written (URL cell → address, other text → label).
 - **Limit:** only literal addresses are links; `=HYPERLINK(A1,…)` shows its label as text.
 - **Import** of xlsx/ods/xls links writes the formula (a plain URL when label = address); unsafe or in-file (`#Sheet!A1`) targets stay text and are reported.
+- **Why a link did not open at first (2026-12-08):** the grid captures the pointer on its scroller, so a `click` never reaches a cell. Links are armed on pointerdown and opened on pointerup (`armLink` / `fireLink` in `grid/links.ts`); the cell menu also has "Open link". A story that dispatches `click` on the cell hides this: the regression story presses and releases through the grid's own handlers.

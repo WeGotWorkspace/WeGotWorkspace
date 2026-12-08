@@ -67,3 +67,35 @@ export function linkKey(
   else startEdit("edit", linkDraft(raw));
   return true;
 }
+
+// The grid captures the pointer on its scroller, so a `click` never reaches the cell. The
+// grid arms a link on pointerdown and fires it on pointerup, as one plain click.
+let armed: { href: string; x: number; y: number } | null = null;
+
+/** Left button pressed on a link cell: armed when the cell was active or Ctrl/⌘ is held, and the text is hit. */
+export function armLink(e: PointerEvent | React.PointerEvent): void {
+  armed = null;
+  const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-href]");
+  if (!cell || e.button !== 0 || e.shiftKey || e.altKey) return;
+  if (!(e.ctrlKey || e.metaKey || cell.classList.contains("is-active"))) return;
+  if (!overText(cell, e.clientX)) return;
+  armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY };
+}
+
+/** Pointer released: open the armed link when the pointer did not travel (a click, not a drag). */
+export function fireLink(e: PointerEvent | React.PointerEvent): void {
+  const a = armed;
+  armed = null;
+  if (a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 4) openLink(a.href);
+}
+
+/** Is x over the cell's text? The text is drawn from the cell's left padding (data-text or the link). */
+function overText(cell: HTMLElement, x: number): boolean {
+  const text = cell.dataset.text ?? cell.textContent ?? "";
+  const css = getComputedStyle(cell);
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return true;
+  ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+  const left = cell.getBoundingClientRect().left + (parseFloat(css.paddingLeft) || 0);
+  return x >= left && x <= left + Math.min(ctx.measureText(text).width, cell.clientWidth);
+}
