@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Contacts;
 
+use App\Models\Addressbook;
 use App\Models\Card;
 use App\Services\AppleArchive\SqliteWal;
+use App\Services\Contacts\AddressBookCollectionUris;
+use App\Services\Contacts\AddressBookRepository;
 use App\Services\Jmap\Blobs\JmapBlobService;
 use Illuminate\Testing\TestResponse;
 use Sabre\VObject\Reader;
@@ -209,6 +212,38 @@ final class AppleArchiveImportApiTest extends WgwDatabaseTestCase
 
         $this->assertContains($r->status(), [403, 404]);
         $this->assertSame($before, Card::query()->count());
+    }
+
+    public function test_a_read_only_address_book_is_refused(): void
+    {
+        $this->seedSharedTeamForEveryone();
+        app(AddressBookRepository::class)->update('carol', 'default', [
+            'shareWith' => ['bob' => ['mayRead' => true, 'mayWrite' => false]],
+        ]);
+        $carolsBook = (int) Addressbook::query()
+            ->where('principaluri', 'principals/carol')
+            ->where('uri', AddressBookCollectionUris::CALDAV_URI)
+            ->firstOrFail()
+            ->id;
+        $sharedId = AddressBookCollectionUris::sharedApiId($carolsBook);
+        $token = $this->userBearerToken();
+        $id = $this->prepare($token, $this->upload('bob', $this->archive()))->json('archiveId');
+        $before = Card::query()->count();
+
+        $this->withBearer($token)->postJson("/api/v1/contacts/imports/apple-archive/$id/steps", ['sourceId' => 'FULL-0001', 'addressBookId' => $sharedId])->assertForbidden();
+        $this->assertSame($before, Card::query()->count());
+    }
+
+    public function test_a_second_prepare_replaces_the_first_job_so_scratch_use_stays_bounded(): void
+    {
+        $token = $this->userBearerToken();
+        $blob = $this->upload('bob', $this->archive());
+        $first = $this->prepare($token, $blob)->assertCreated()->json('archiveId');
+        $second = $this->prepare($token, $blob)->assertCreated()->json('archiveId');
+
+        $jobs = array_map('basename', glob(storage_path('app/apple-archive').'/*/*', GLOB_ONLYDIR) ?: []);
+        $this->assertSame([$second], $jobs);
+        $this->withBearer($token)->postJson("/api/v1/contacts/imports/apple-archive/$first/steps", ['sourceId' => 'FULL-0001', 'addressBookId' => 'default'])->assertNotFound();
     }
 
     public function test_unknown_source_and_bad_cursor_shape(): void

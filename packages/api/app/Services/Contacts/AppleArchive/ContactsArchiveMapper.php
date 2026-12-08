@@ -11,6 +11,7 @@ use App\Services\AppleArchive\ArchiveProfile;
 use App\Services\AppleArchive\MappedItem;
 use App\Services\AppleArchive\MapperBatch;
 use App\Services\AppleArchive\SourceSummary;
+use App\Services\AppleArchive\ZipSafeExtractor;
 use App\Services\VObject\VObjectPayloadGuard;
 use App\Storage\Local\LocalScratchFiles;
 
@@ -186,6 +187,9 @@ final class ContactsArchiveMapper implements ArchiveMapper
             return null;
         }
         $path = $source->supportDir.'/'.$name;
+        if ((int) @filesize($path) > ZipSafeExtractor::MAX_SUPPORT_FILE_BYTES) {
+            return null;
+        }
 
         return LocalScratchFiles::read($path);
     }

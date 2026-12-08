@@ -21,9 +21,12 @@ final class ZipSafeExtractor
 
     public const MAX_FILES = 20_000;
 
-    public const MAX_FILE_BYTES = 1_073_741_824;
+    public const MAX_FILE_BYTES = 268_435_456;
 
-    public const MAX_TOTAL_BYTES = 4_294_967_296;
+    public const MAX_TOTAL_BYTES = 536_870_912;
+
+    /** Files in the support folder are photos; a larger one is skipped, not unpacked. */
+    public const MAX_SUPPORT_FILE_BYTES = 16_777_216;
 
     /**
      * @return list<string> extracted paths relative to $targetDir
@@ -63,10 +66,15 @@ final class ZipSafeExtractor
                     throw new AppleArchiveException(AppleArchiveException::ARCHIVE_TOO_LARGE, 'The archive has too many files to import.');
                 }
                 $stat = $zip->statIndex($index);
-                if ($stat !== false && $stat['size'] > $maxFileBytes) {
+                $isSupport = $profile->supportDir !== null && str_contains($relative, $profile->supportDir.'/');
+                $fileCap = $isSupport ? min($maxFileBytes, self::MAX_SUPPORT_FILE_BYTES) : $maxFileBytes;
+                if ($stat !== false && $stat['size'] > $fileCap) {
+                    if ($isSupport) {
+                        continue;
+                    }
                     throw new AppleArchiveException(AppleArchiveException::ARCHIVE_TOO_LARGE, 'A file in the archive is too large.');
                 }
-                $total += $this->copyEntry($zip, $index, $targetDir.'/'.$relative, $maxFileBytes, $maxTotalBytes - $total);
+                $total += $this->copyEntry($zip, $index, $targetDir.'/'.$relative, $fileCap, $maxTotalBytes - $total);
                 $written[] = $relative;
             }
 

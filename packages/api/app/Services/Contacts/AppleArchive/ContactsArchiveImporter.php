@@ -47,6 +47,7 @@ final class ContactsArchiveImporter
             throw new ApiHttpException(400, 'Unknown blobId.', 'invalidProperties', ['blobId']);
         }
         $this->sweep();
+        $this->discardJobsOf($username);
         $archiveId = bin2hex(random_bytes(16));
         $dir = $this->jobDir($username, $archiveId);
         File::ensureDirectoryExists($dir, 0700);
@@ -274,6 +275,14 @@ final class ContactsArchiveImporter
         }
 
         return $dir;
+    }
+
+    /** One live job per user: a new prepare replaces the older ones, so scratch use stays at one archive. */
+    private function discardJobsOf(string $username): void
+    {
+        foreach (glob($this->base().'/'.hash('sha256', $username).'/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            File::deleteDirectory($dir);
+        }
     }
 
     /** Job folders nobody touched for the blob TTL are removed. */
