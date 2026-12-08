@@ -16,6 +16,7 @@ import { ERROR_LITERALS } from "../formula/tokenize";
 import { errorText } from "../grid/format-value";
 import { bookToDoc, docToYcsv, type ParsedBook, type ParsedSheet } from "../model/file";
 import { refsThatMustBeQuoted } from "../model/id-refs";
+import { hyperlinkLabel, importLink } from "./import-links";
 import { resolveOrder } from "../model/order";
 import { slugSheetRef } from "../model/sheet-ref";
 import { tabColorFromArgb } from "../model/tab-color";
@@ -66,7 +67,8 @@ export type SourceCell = {
   numFmt?: string;
   bold?: boolean;
   note?: string;
-  link?: boolean;
+  /** The address of a link on the cell (its label is the value). */
+  link?: string;
   rich?: boolean;
 };
 
@@ -154,14 +156,8 @@ function excelValue(cell: ExcelJS.Cell): SourceCell {
       return out;
     }
     if ("hyperlink" in o) {
-      const text = o.text as unknown;
-      out.value =
-        typeof text === "string"
-          ? text
-          : text && typeof text === "object" && "richText" in (text as object)
-            ? (text as { richText: { text: string }[] }).richText.map((p) => p.text).join("")
-            : String(o.hyperlink);
-      out.link = true;
+      out.value = hyperlinkLabel(o);
+      out.link = String(o.hyperlink);
       return out;
     }
     if ("error" in o) {
@@ -236,7 +232,7 @@ function sheetjsValue(cell: XLSX.CellObject, ods: boolean): SourceCell {
   const out: SourceCell = { value: null };
   if (cell.z && typeof cell.z === "string") out.numFmt = cell.z;
   out.note = notesOf.sheetjsNoteText(cell.c) || undefined;
-  if (cell.l) out.link = true;
+  if (cell.l) out.link = String(cell.l.Target ?? "");
   if (cell.f) out.formula = ods ? openFormulaToA1(cell.f) : cell.f;
   switch (cell.t) {
     case "n":
@@ -586,10 +582,14 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           continue;
         }
         cellCount += 1;
-        if (cell.link) report.add("changed", "Links were kept as plain text", addr(r, c));
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
         if (cell.bold) report.add("lost", "Bold text in single cells is not kept", addr(r, c));
+        const linked = importLink(cell, (what) => report.add("changed", what, addr(r, c)));
+        if (linked !== undefined) {
+          out.push(linked);
+          continue;
+        }
         if (cell.formula && book.formulas) {
           formulaCount += 1;
           const t = a1ToFileForm(cell.formula, {

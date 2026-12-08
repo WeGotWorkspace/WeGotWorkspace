@@ -41,7 +41,6 @@ export const sheetsLabels = {
   renameSpreadsheetTitle: "Rename spreadsheet",
   renameSpreadsheetDescription: "Change the name; the file extension cannot be edited.",
   renameSpreadsheetConfirm: "Rename",
-  settingsToggle: "Settings panel",
   moreActions: "More actions",
   downloadXlsx: "Download as Excel (.xlsx)",
   downloadCsv: "Download as CSV or TSV…",
