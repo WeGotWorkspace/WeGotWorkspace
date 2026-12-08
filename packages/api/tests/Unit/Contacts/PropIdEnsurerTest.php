@@ -6,6 +6,7 @@ namespace Tests\Unit\Contacts;
 
 use App\Services\Contacts\PropIdEnsurer;
 use PHPUnit\Framework\TestCase;
+use Sabre\VObject\Reader;
 
 final class PropIdEnsurerTest extends TestCase
 {
@@ -45,7 +46,7 @@ VCARD;
         $result = $this->ensurer->ensure($vcard);
 
         $this->assertTrue($result['changed']);
-        $stored = \Sabre\VObject\Reader::read($result['vcard']);
+        $stored = Reader::read($result['vcard']);
         $this->assertSame('Naïve', (string) $stored->NOTE);
     }
 
