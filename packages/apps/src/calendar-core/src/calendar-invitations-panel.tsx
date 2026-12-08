@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { CheckCheck, Inbox } from "lucide-react";
+import { calendarInviteUidFromSearch } from "@/calendar-core/src/calendar-route-search";
 import type { CalendarEventSelectionOrigin } from "@/calendar-core/src/calendar-event-preview";
 import { useCalendarDisplayPrefs } from "@/calendar-core/src/use-calendar-display-prefs";
 import { defaultPickerCalendarId } from "@/lib/calendar-event-calendar-picker";
@@ -37,6 +38,13 @@ export type CalendarInvitationsPanelProps = {
   onSelect?: (id: string) => void;
 };
 
+/** A notification link (`?invite=<uid>`) opens this panel on that invitation. */
+function linkedInviteUid(): string | null {
+  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
+}
+
+export const hasInviteLink = () => linkedInviteUid() !== null;
+
 export function CalendarInvitationsPanel({
   notifications,
   labels,
@@ -53,6 +61,7 @@ export function CalendarInvitationsPanel({
   onSelect,
 }: CalendarInvitationsPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [linkedUid] = useState(linkedInviteUid);
   const [uncontrolledTab, setUncontrolledTab] = useState<CalendarInvitationInboxTab>("new");
   const tab = tabProp ?? uncontrolledTab;
   const visible = useMemo(() => filterInvitationsByTab(notifications, tab), [notifications, tab]);
@@ -102,7 +111,7 @@ export function CalendarInvitationsPanel({
           locale={locale}
           calendars={calendars}
           defaultCalendarId={inviteTargetId}
-          active={activeId === notification.id}
+          active={activeId === notification.id || notification.uid === linkedUid}
           onSelect={(origin) => {
             onSelect?.(notification.id);
             const eventId = notification.eventId?.trim() || notification.id;

@@ -37,7 +37,10 @@ import {
   filterInviteeNotifications,
   pendingInvitationCount,
 } from "@/calendar-core/src/calendar-invitation-event";
-import { CalendarInvitationsPanel } from "@/calendar-core/src/calendar-invitations-panel";
+import {
+  CalendarInvitationsPanel,
+  hasInviteLink,
+} from "@/calendar-core/src/calendar-invitations-panel";
 import { CalendarInvitationsTrigger } from "@/calendar-core/src/calendar-invitations-trigger";
 import { useCalendarInvitations } from "@/calendar-core/src/use-calendar-invitations";
 import { useCalendarContactInvitees } from "@/calendar-core/src/use-calendar-contact-invitees";
@@ -111,7 +114,6 @@ export function CalendarWorkspace({
   initialPresentation,
   initialAnchor,
   initialSearchQuery,
-  initialInviteUid,
   onViewChange,
   onRouteStateChange,
   onLogout,
@@ -266,7 +268,7 @@ export function CalendarWorkspace({
       username: session.user.username,
       operations,
     });
-  const [invitationsOpen, setInvitationsOpen] = useState(Boolean(initialInviteUid));
+  const [invitationsOpen, setInvitationsOpen] = useState(() => hasInviteLink());
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "calendar-dialog-surface",
   });
@@ -631,9 +633,6 @@ export function CalendarWorkspace({
     });
   }, [closeEditor, deleteCalendarEvent, liveEventPreview, previewCanEdit]);
 
-  const focusedInviteId = initialInviteUid
-    ? (inviteeNotifications.find((n) => n.uid === initialInviteUid)?.id ?? null)
-    : null;
   const invitationsPanel = useMemo(
     () => (
       <CalendarInvitationsPanel
@@ -643,7 +642,6 @@ export function CalendarWorkspace({
         calendars={calendars}
         defaultCalendarId={defaultCalendarId}
         showCloseButton
-        activeId={focusedInviteId}
         onClose={() => setInvitationsOpen(false)}
         onRespond={async (id, status, calendarId) => {
           await persistRsvp(id, status, calendarId, { source: "sidebar" });
@@ -656,7 +654,6 @@ export function CalendarWorkspace({
       calendars,
       defaultCalendarId,
       inviteeNotifications,
-      focusedInviteId,
       locale,
       openInvitationPreview,
       persistRsvp,
