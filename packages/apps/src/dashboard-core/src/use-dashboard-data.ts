@@ -214,6 +214,10 @@ export function useDashboardData(now: Date): DashboardData {
     const inviteRows: DashboardRow[] = (invites.data ?? [])
       .filter((n) => n.method === "REQUEST" && n.participationStatus === "needs-action")
       .filter((n) => !seenInvites.has(n.uid) && seenInvites.add(n.uid))
+      .filter((n) => {
+        const inbox = (inboxItems ?? []).find((row) => row.tag === `calendar.invite:${n.uid}`);
+        return inbox === undefined || notificationInProjectScope(inbox, projectIds);
+      })
       .map((n) => {
         const inbox = (inboxItems ?? []).find((row) => row.tag === `calendar.invite:${n.uid}`);
         const item: NotificationInboxItem = {

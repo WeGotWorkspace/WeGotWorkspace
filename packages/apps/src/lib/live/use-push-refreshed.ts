@@ -43,12 +43,9 @@ export function usePushRefreshed<T>(
     };
   }, []);
 
-  const reload = useCallback(async (): Promise<boolean> => {
-    if (running.current) {
-      again.current = true;
-      return true;
-    }
-    running.current = true;
+  const inflight = useRef<Promise<boolean> | null>(null);
+
+  const run = useCallback(async (): Promise<boolean> => {
     let ok = true;
     try {
       do {
@@ -63,10 +60,23 @@ export function usePushRefreshed<T>(
       } while (again.current && alive.current);
     } finally {
       running.current = false;
+      inflight.current = null;
       if (alive.current) setLoading(false);
     }
     return ok;
   }, []);
+
+  // A reload asked for during a load shares that load's promise, so the push hub confirms the
+  // state only after the last attempt's real outcome is known.
+  const reload = useCallback((): Promise<boolean> => {
+    if (running.current && inflight.current) {
+      again.current = true;
+      return inflight.current;
+    }
+    running.current = true;
+    inflight.current = run();
+    return inflight.current;
+  }, [run]);
 
   useEffect(() => {
     if (enabled) void reload();

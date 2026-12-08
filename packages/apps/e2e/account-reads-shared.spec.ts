@@ -77,7 +77,10 @@ test.describe("Shared account reads (live app)", () => {
       await saved;
 
       await second.goto("/");
-      await expect(second.getByRole("img", { name: `User menu, ${unique}` })).toBeVisible({
+      // "/" lands on the dashboard, which greets the user by the name the profile store holds.
+      await expect(
+        second.getByRole("heading", { level: 1, name: `, ${unique}`, exact: false }),
+      ).toBeVisible({
         timeout: 30_000,
       });
       expect(reads).toBe(0);
