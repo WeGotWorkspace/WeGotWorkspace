@@ -285,11 +285,6 @@ final class ConversionSupport
         return ConversionPropertyMethods::jCardTupleFromProperty($property);
     }
 
-    public static function generateUid(string $seed): string
-    {
-        return ConversionUidNameMethods::generateUid($seed);
-    }
-
     public static function seedVCardUid(string $vcardText): string
     {
         return ConversionUidNameMethods::seedVCardUid($vcardText);

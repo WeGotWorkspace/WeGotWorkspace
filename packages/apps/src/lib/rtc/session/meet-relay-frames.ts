@@ -32,7 +32,13 @@ export type MeetRelayLimitation = "none" | "cpu" | "bandwidth" | "other";
 export type MeetRelayFrame =
   | { t: "relay-cap"; ok: boolean }
   | { t: "relay-slot"; mid: string }
-  | { t: "relay-plan"; kids: Record<string, MeetDcView>; up: number }
+  /**
+   * `c: "frames"`: the sender sends its camera as encoded frames, and the
+   * relay copies them to the children (#2634); without it, the relay forwards
+   * the RTP track on its relay slot (#2562). Older relays ignore `c`, and only
+   * a relay with open frame channels is planned in frames mode.
+   */
+  | { t: "relay-plan"; kids: Record<string, MeetDcView>; up: number; c?: "frames" }
   | { t: "relay-via"; relay: string | null }
   /** A child receives `relay`'s frames for this sender. */
   | { t: "relay-ok"; relay: string }
@@ -121,7 +127,10 @@ function parseBody(
     case "relay-plan": {
       if (!isInteger(record.up, MEET_RELAY_UP_MIN, MEET_RELAY_UP_MAX)) return null;
       const kids = parseKids(record.kids, selfId);
-      return kids ? { t: "relay-plan", kids, up: record.up } : null;
+      if (!kids) return null;
+      return record.c === "frames"
+        ? { t: "relay-plan", kids, up: record.up, c: "frames" }
+        : { t: "relay-plan", kids, up: record.up };
     }
     case "relay-via":
       if (record.relay === null) return { t: "relay-via", relay: null };

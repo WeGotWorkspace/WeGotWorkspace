@@ -28,7 +28,7 @@ final class ContactCardQueryMethod implements JmapMethodInterface
 {
     use HandlesQueryArguments;
 
-    private const SUPPORTED_FILTER_CONDITIONS = ['inAddressBook', 'uid', 'kind'];
+    private const SUPPORTED_FILTER_CONDITIONS = ['inAddressBook', 'uid', 'uidIn', 'kind'];
 
     public function __construct(
         private readonly AddressBookRepository $books,
@@ -66,6 +66,17 @@ final class ContactCardQueryMethod implements JmapMethodInterface
             throw new JmapMethodException('unsupportedFilter', 'filter.kind must be an RFC 9553 card kind.');
         }
 
+        $uidIn = $filter['uidIn'] ?? null;
+        if ($uidIn !== null) {
+            if (! is_array($uidIn) || $uidIn === [] || ! array_is_list($uidIn)
+                || array_filter($uidIn, static fn (mixed $u): bool => ! is_string($u) || trim($u) === '') !== []) {
+                throw new JmapMethodException('invalidArguments', 'filter.uidIn must be a non-empty list of non-empty strings.');
+            }
+            if (count($uidIn) > JmapCapabilities::MAX_OBJECTS_IN_GET) {
+                throw new JmapMethodException('requestTooLarge', 'filter.uidIn exceeds maxObjectsInGet.');
+            }
+        }
+
         $tokens = $this->books->syncTokens($username);
         $queryState = JmapAccountStateCodec::compose($tokens);
 
@@ -85,6 +96,9 @@ final class ContactCardQueryMethod implements JmapMethodInterface
             $bookFilter = ['inAddressBook' => $bookUri];
             if (isset($filter['uid'])) {
                 $bookFilter['uid'] = $filter['uid'];
+            }
+            if ($uidIn !== null) {
+                $bookFilter['uidIn'] = $uidIn;
             }
             $bookIds = $this->cards->query($username, $bookFilter, null)['ids'];
             if ($kind !== null) {

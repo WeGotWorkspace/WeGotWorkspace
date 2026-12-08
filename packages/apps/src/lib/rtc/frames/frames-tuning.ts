@@ -77,6 +77,12 @@ export const FRAMES_TUNING = {
    * streams and starts a 1 MB frame on each.
    */
   maxIncompleteBytesPerLink: 4 * 1024 * 1024,
+  /**
+   * Streams one link may announce. A relay that is also a speaker sends two
+   * camera streams; rungs and a share add a few more. Further announces are
+   * dropped, so a peer cannot make a receiver per index (#2634).
+   */
+  maxStreamsPerLink: 8,
 
   /** `vctl`: a longer control message is dropped before `JSON.parse`. */
   controlMaxBytes: 256,
@@ -130,4 +136,31 @@ export const FRAMES_TUNING = {
   decodedSeqMemory: 64,
   /** Decoder: more chunks than this waiting in `VideoDecoder` resets it and asks for a keyframe. */
   maxDecodeQueue: 16,
+
+  /**
+   * Recovery, one hop (#2635): a keyframe wish from downstream stays open this
+   * long without a fresh ask. While open and no keyframe passed, the hop asks
+   * upstream again, at most once per `keyAskIntervalMs`.
+   */
+  keyWantTtlMs: 2000,
+  /** Recovery: a camera stream with no decoded frame for this long falls back to direct video. */
+  stallCameraMs: 1000,
+  /** Recovery: same for a share, which sends few frames while the screen is still. */
+  stallShareMs: 3000,
+  /**
+   * Recovery: each stall watch scales its timeout by a random factor in this
+   * range (0.9–1.2 s for a camera), so the children of a relay that drops do
+   * not all fall back to the sender at the same moment.
+   */
+  stallJitter: [0.9, 1.2] as readonly [min: number, max: number],
+  /** Slow link: decoded frames are counted over this window… */
+  slowWindowMs: 1000,
+  /**
+   * …and the link is slow while that count is below this share of the frame
+   * rate. A quarter (T0 only) gives 7–8 frames per 1 s window, so the line
+   * sits a little under it.
+   */
+  slowBelowShare: 0.2,
+  /** Slow link: this long below the line moves the child to the small rung or to direct video. */
+  slowAfterMs: 3000,
 } as const;

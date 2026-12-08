@@ -26,18 +26,12 @@ final class ConversionUidNameMethods
         'high' => 'expert',
     ];
 
-    public static function generateUid(string $seed): string
-    {
-        return ICalendarUid::fromSeed($seed);
-    }
-
     /**
      * The one UID for a vCard that arrived without one (#2388). Seed: the card
      * text with the BOM dropped, line endings as LF, folded lines joined, blank
      * lines and PRODID/REV lines (every export rewrites them) left out, each
      * line right-trimmed, lines joined with LF and no trailing LF. UID:
      * `urn:uuid:` + the first 32 hex digits of the seed's sha256 as 8-4-4-4-12.
-     * The browser reader uses the same rule.
      */
     public static function seedVCardUid(string $vcardText): string
     {
