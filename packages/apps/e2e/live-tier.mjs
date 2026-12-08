@@ -150,6 +150,7 @@ export const liveTierSpecs = [
   "sheets-grid-ops",
   "sheets-guest-csv",
   "sheets-header-row",
+  "sheets-hide",
   "sheets-imported-notes",
   "sheets-offline",
   "sheets-offline-open",
