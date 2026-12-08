@@ -36,12 +36,14 @@ function pair() {
   const streams: FramesInStream[] = [];
   const frames: Array<{ idx: number; frame: FramesAssembled }> = [];
   const keyAsks: string[] = [];
+  const rungs: Array<[string, string]> = [];
   const sender = new FramesLink({
     channels: aChannels,
     now: () => now,
     onStream: () => {},
     onFrame: () => {},
     onKeyAsk: (key) => keyAsks.push(key),
+    onRung: (from, want) => rungs.push([from, want]),
   });
   const receiver = new FramesLink({
     channels: bChannels,
@@ -49,7 +51,7 @@ function pair() {
     onStream: (stream) => streams.push(stream),
     onFrame: (idx, frame) => frames.push({ idx, frame }),
   });
-  return { a, b, sender, receiver, streams, frames, keyAsks };
+  return { a, b, sender, receiver, streams, frames, keyAsks, rungs };
 }
 
 describe("FramesLink", () => {
@@ -135,5 +137,21 @@ describe("FramesLink", () => {
     expect(fake.streams).toHaveLength(0);
     expect(fake.b.channel("vctl")?.listenerCount("message")).toBe(0);
     expect(fake.b.channel("vkey")?.listenerCount("message")).toBe(0);
+  });
+});
+
+describe("FramesLink rung wants (#2638)", () => {
+  it("hands the far side's rung want to the owner", () => {
+    const fake = pair();
+    fake.receiver.sendRung("alice", "small");
+    fake.receiver.sendRung("alice", "both");
+    expect(sentControl(fake.b.channel("vctl"))).toEqual([
+      { t: "rung", sender: "alice", want: "small" },
+      { t: "rung", sender: "alice", want: "both" },
+    ]);
+    expect(fake.rungs).toEqual([
+      ["alice", "small"],
+      ["alice", "both"],
+    ]);
   });
 });

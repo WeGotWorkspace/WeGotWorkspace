@@ -163,6 +163,31 @@ export const FRAMES_TUNING = {
   slowBelowShare: 0.2,
   /** Slow link: this long below the line moves the child to the small rung or to direct video. */
   slowAfterMs: 3000,
+
+  /**
+   * Small rung (#2638, spec "Small rung"): a second stream of the camera for
+   * small tiles and slow links, in the room codec with the main rung's
+   * layers. The frame fits inside this size; never scaled up.
+   */
+  smallWidth: 320,
+  smallHeight: 180,
+  /** Small rung: target bitrate. */
+  smallBitrate: 150_000,
+  /** Small rung: a receiver wants it while its view hint for the sender is this tall or less. */
+  smallViewMaxPx: 180,
+  /**
+   * Small rung: the sender keeps encoding it this long after the last
+   * receiver stopped wanting it, so a tile resizing back and forth does not
+   * restart the encoder each time.
+   */
+  smallLingerMs: 5000,
+  /**
+   * Small rung: a receiver moved to it by a slow link tries the main rung
+   * again after this long; each slow spell within the hold right after a try
+   * doubles it, up to the max.
+   */
+  rungSlowHoldMs: 30_000,
+  rungSlowHoldMaxMs: 240_000,
 } as const;
 
 /** Browsers that get their own audio delay correction (#2636). */
