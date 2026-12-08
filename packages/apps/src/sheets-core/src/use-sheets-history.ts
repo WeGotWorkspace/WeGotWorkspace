@@ -6,7 +6,7 @@ import { guardedUndo } from "@/sheets-core/src/collab/undo";
  * Undo and redo for the format bar, on the same Y.UndoManager as Ctrl/Cmd+Z in the grid
  * (so a step of another sheet still switches to its tab). The flags follow the stacks.
  */
-export function useSheetsHistory(doc: Y.Doc, undo: Y.UndoManager) {
+export function useSheetsHistory(doc: Y.Doc, undo: Y.UndoManager, onDropped?: () => void) {
   const read = () => ({ canUndo: undo.canUndo(), canRedo: undo.canRedo() });
   const [flags, setFlags] = useState(read);
   useEffect(() => {
@@ -25,8 +25,11 @@ export function useSheetsHistory(doc: Y.Doc, undo: Y.UndoManager) {
     };
   }, [undo]);
   const onUndo = useCallback(() => {
-    guardedUndo(doc, undo);
-  }, [doc, undo]);
+    const result = guardedUndo(doc, undo);
+    // A dropped stale step pops the stack without an event: re-read the flags here.
+    setFlags({ canUndo: undo.canUndo(), canRedo: undo.canRedo() });
+    if (result === "dropped") onDropped?.();
+  }, [doc, undo, onDropped]);
   const onRedo = useCallback(() => {
     undo.redo();
   }, [undo]);

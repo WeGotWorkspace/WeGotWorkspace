@@ -192,7 +192,10 @@ export function SheetsWorkspace({
   readOnly = false,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
-  const history = useSheetsHistory(doc, undo);
+  const toast = useAppToast();
+  const history = useSheetsHistory(doc, undo, () =>
+    toast.show("Can't undo: someone else moved or deleted that row or column since"),
+  );
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
   const ids = book.sheetIds();
@@ -320,7 +323,6 @@ export function SheetsWorkspace({
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
-  const toast = useAppToast();
   const showAction = (message: string) => {
     const step = undo.undoStack[undo.undoStack.length - 1];
     toast.show(message, {
