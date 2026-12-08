@@ -31,12 +31,14 @@ import {
 } from "@/meet-core/src/meet-send-encoding";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { createBrowserFramesCodecs } from "@/meet-core/src/meet-frames-codecs";
+import { audioReceiverOf, browserAudioExtraMs } from "@/meet-core/src/meet-frames-lip-sync";
 import { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
 import {
   browserMayRelay,
   browserRelayStats,
   MEET_RELAY_DEV_BUDGET_BPS,
+  meetRelayDevKickIn,
   meetRelayDevOverride,
 } from "@/meet-core/src/meet-relay-stats";
 import {
@@ -504,6 +506,8 @@ export class MeetRtcSession {
       camera: () => this.cameraTrack(),
       trustedRelay: (sender) => this.tree?.child.relayOf(sender) ?? null,
       linksChanged: () => this.tree?.replanSoon(),
+      audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
+      audioExtraMs: () => browserAudioExtraMs(),
     });
     void createBrowserFramesCodecs().then(
       (codecs) => {
@@ -551,6 +555,7 @@ export class MeetRtcSession {
         rebind: rebindVideoElements,
         mayRelay: browserMayRelay,
         fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+        kickInViewers: meetRelayDevKickIn,
       },
       this.createFramesCarrier(),
     );

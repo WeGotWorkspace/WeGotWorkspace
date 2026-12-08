@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FRAMES_CHANNELS } from "@/lib/rtc/frames/frames-channels";
 import {
   FramesLink,
+  type FramesClockMessage,
   type FramesInStream,
   type FramesLinkChannels,
 } from "@/lib/rtc/frames/frames-link";
@@ -37,6 +38,7 @@ function pair() {
   const frames: Array<{ idx: number; frame: FramesAssembled }> = [];
   const keyAsks: string[] = [];
   const rungs: Array<[string, string]> = [];
+  const clock: FramesClockMessage[] = [];
   const sender = new FramesLink({
     channels: aChannels,
     now: () => now,
@@ -44,6 +46,7 @@ function pair() {
     onFrame: () => {},
     onKeyAsk: (key) => keyAsks.push(key),
     onRung: (from, want) => rungs.push([from, want]),
+    onClock: (message) => clock.push(message),
   });
   const receiver = new FramesLink({
     channels: bChannels,
@@ -51,7 +54,7 @@ function pair() {
     onStream: (stream) => streams.push(stream),
     onFrame: (idx, frame) => frames.push({ idx, frame }),
   });
-  return { a, b, sender, receiver, streams, frames, keyAsks, rungs };
+  return { a, b, sender, receiver, streams, frames, keyAsks, rungs, clock };
 }
 
 describe("FramesLink", () => {
@@ -107,6 +110,16 @@ describe("FramesLink", () => {
     // An index the other side never announced is not asked for.
     fake.receiver.askKey(9);
     expect(sentControl(fake.b.channel("vctl"))).toEqual([{ t: "key", idx: 1 }]);
+  });
+
+  it("hands clock pings and pongs to the owner", () => {
+    const fake = pair();
+    fake.receiver.sendControl({ t: "ping", a: 12 });
+    fake.receiver.sendControl({ t: "pong", a: 12, b: 34 });
+    expect(fake.clock).toEqual([
+      { t: "ping", a: 12 },
+      { t: "pong", a: 12, b: 34 },
+    ]);
   });
 
   it("takes at most maxStreamsPerLink announced streams", () => {

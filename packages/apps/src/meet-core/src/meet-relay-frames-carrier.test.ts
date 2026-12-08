@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
+import type { FramesSendChoice, FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
+import { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import {
@@ -9,14 +11,15 @@ import {
   sentHeaders,
   testFramePieces,
 } from "@/lib/rtc/frames/test-utils/frames-channel-fakes";
-import type { FramesLayer } from "@/lib/rtc/frames/frames-wire";
+import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
+import type { FramesCodecId, FramesLayer } from "@/lib/rtc/frames/frames-wire";
 import { parseMeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
-import {
-  MEET_FRAMES_TAIL_MS,
-  MeetFramesCarrier,
-  type MeetFramesCodecs,
-  type MeetFramesVideoIn,
-} from "@/meet-core/src/meet-relay-frames-carrier";
+import type {
+  MeetFramesCodecs,
+  MeetFramesCodecSender,
+  MeetFramesVideoIn,
+} from "@/meet-core/src/meet-frames-adapters";
+import { MEET_FRAMES_TAIL_MS, MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 
 type FakeVideoIn = MeetFramesVideoIn & {
   idx: number;
@@ -24,10 +27,15 @@ type FakeVideoIn = MeetFramesVideoIn & {
   frames: FramesReceivedFrame[];
   closed: boolean;
   sendControl: (text: string) => void;
+  syncs: Array<[number | null, number | null]>;
 };
 
 type FakeEncoder = {
+  step: FramesSendStep;
   onFrame: (frame: FramesEncodedFrame) => void;
+  onSmallStop: () => void;
+  setStep: Mock<(step: FramesSendStep) => Promise<boolean>>;
+  setSmall: Mock<(on: boolean) => void>;
   requestKey: Mock<() => void>;
   stop: Mock<() => void>;
   attach: Mock<(track: MediaStreamTrack) => void>;
@@ -40,9 +48,53 @@ type Node = {
   trusted: Map<string, string>;
   encoders: FakeEncoder[];
   videoIns: FakeVideoIn[];
+  dec: FramesCodecId[];
+  sender: FakeSender;
   camera: MediaStreamTrack | null;
   linksChanged: Mock<() => void>;
 };
+
+const VP8_STEP: FramesSendChoice = { carrier: "frames", codec: 0, width: 960, height: 540 };
+
+/** The codec choice, driven by the test: `choice` is what it says, `hooks` what it calls. */
+type FakeSender = MeetFramesCodecSender & {
+  choice: FramesSendChoice;
+  receivers: (readonly FramesCodecId[])[];
+  frames: number;
+  ticks: number;
+  small: boolean;
+  hooks: {
+    switchTo: (step: FramesSendStep) => Promise<boolean>;
+    reopen: (step: FramesSendStep | null) => void;
+  };
+};
+
+function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
+  const sender: FakeSender = {
+    choice: VP8_STEP,
+    receivers: [],
+    frames: 0,
+    ticks: 0,
+    small: false,
+    hooks,
+    current: () => sender.choice,
+    startStep: () => (sender.choice.carrier === "frames" ? sender.choice : null),
+    close: () => {},
+    setReceivers: (receivers) => {
+      sender.receivers = receivers.map((dec) => [...dec]);
+    },
+    onFrame: () => {
+      sender.frames += 1;
+    },
+    setSmall: (on) => {
+      sender.small = on;
+    },
+    tick: () => {
+      sender.ticks += 1;
+    },
+  };
+  return sender;
+}
 
 function encoded(
   seq: number,
@@ -66,20 +118,37 @@ function encoded(
   };
 }
 
-function call(ids: string[]) {
+function call(
+  ids: string[],
+  options: {
+    dec?: Record<string, FramesCodecId[]>;
+    faults?: Record<string, FramesFaultHooks>;
+  } = {},
+) {
   let now = 100_000;
   const nodes = new Map<string, Node>();
+  /** Each page's wall clock is the test clock plus this, ms. */
+  const clockSkew: Record<string, number> = {};
+  const faults: Record<string, FramesFaultHooks> = options.faults ?? {};
   const fakeCodecs = (node: Node): MeetFramesCodecs => ({
-    cap: { ok: true, dec: [0] },
-    openEncoder: ({ onFrame }) => {
+    cap: { ok: true, dec: node.dec },
+    openEncoder: (step, { onFrame, onSmallStop }) => {
       const encoder: FakeEncoder = {
+        step,
         onFrame,
+        onSmallStop,
+        setStep: vi.fn<(next: FramesSendStep) => Promise<boolean>>(async () => true),
+        setSmall: vi.fn<(on: boolean) => void>(),
         requestKey: vi.fn<() => void>(),
         stop: vi.fn<() => void>(),
         attach: vi.fn<(track: MediaStreamTrack) => void>(),
       };
       node.encoders.push(encoder);
       return encoder;
+    },
+    openSender: (hooks) => {
+      node.sender = fakeSender(hooks);
+      return node.sender;
     },
     openVideoIn: ({ idx, sendControl }) => {
       const videoIn: FakeVideoIn = {
@@ -88,6 +157,9 @@ function call(ids: string[]) {
         frames: [],
         closed: false,
         sendControl,
+        syncs: [],
+        syncReport: null as FramesSyncReport | null,
+        setSync: (offset, audio) => videoIn.syncs.push([offset, audio]),
         track: Promise.resolve({ kind: "video", id: `frames-${idx}` } as MediaStreamTrack),
         get progress() {
           return videoIn.frames.length;
@@ -111,6 +183,7 @@ function call(ids: string[]) {
       trusted: new Map<string, string>(),
       encoders: [],
       videoIns: [],
+      dec: options.dec?.[id] ?? [0],
       camera: { kind: "video", id: `${id}-camera` } as MediaStreamTrack,
       linksChanged: vi.fn<() => void>(),
     } as unknown as Node;
@@ -128,6 +201,8 @@ function call(ids: string[]) {
       camera: () => node.camera,
       trustedRelay: (sender) => node.trusted.get(sender) ?? null,
       linksChanged: node.linksChanged,
+      wallNow: () => now + (clockSkew[id] ?? 0),
+      faults: faults[id] ?? null,
     });
     nodes.set(id, node);
   }
@@ -148,6 +223,7 @@ function call(ids: string[]) {
   const get = (id: string) => nodes.get(id) as Node;
   return {
     get,
+    clockSkew,
     advance: (ms: number) => {
       now += ms;
     },
@@ -173,9 +249,9 @@ function seqsOf(channel: Parameters<typeof sentHeaders>[0]): number[] {
 }
 
 /** Sender a plans relay b, which forwards to child c; c trusts b for a. */
-function tree(ids = ["a", "b", "c", "d"]) {
-  const fake = call(ids);
-  fake.get("a").carrier.setTargets(["b"]);
+function tree(ids = ["a", "b", "c", "d"], options: Parameters<typeof call>[1] = {}) {
+  const fake = call(ids, options);
+  fake.get("a").carrier.setTargets(["b"], ["b", "c"]);
   fake.get("b").carrier.setRelay("a", ["c"]);
   fake.get("c").trusted.set("a", "b");
   fake.get("c").carrier.viaChanged("a");
@@ -386,5 +462,136 @@ describe("MeetFramesCarrier child trust", () => {
     );
     expect(videoIn.closed).toBe(true);
     expect(fake.get("c").carrier.progress("a", "b")).toBeNull();
+  });
+});
+
+describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
+  it("tells the codec choice what every relay and child decodes", () => {
+    const fake = tree(["a", "b", "c", "d"], { dec: { b: [0, 1], c: [0] } });
+    expect(fake.get("a").sender.receivers).toEqual([[0, 1], [0]]);
+    // The encoder opened on the step the choice picked.
+    expect(fake.get("a").encoders[0]?.step).toEqual(VP8_STEP);
+  });
+
+  it("switches the running encoder in place and re-announces the stream", async () => {
+    const fake = tree();
+    const node = fake.get("a");
+    fake.emit("a", encoded(1, { key: true }));
+    const vp9: FramesSendStep = { codec: 1, width: 960, height: 540 };
+    await expect(node.sender.hooks.switchTo(vp9)).resolves.toBe(true);
+    expect(node.encoders[0]?.setStep).toHaveBeenCalledWith(vp9);
+    fake.emit("a", { ...encoded(2, { key: true }), codec: 1, configChange: true });
+    expect(node.encoders).toHaveLength(1);
+    expect(fake.get("c").videoIns[0]?.infos.at(-1)).toMatchObject({ sender: "a", codec: 1 });
+    expect(fake.get("c").carrier.receiving().a?.codec).toBe(1);
+    expect(node.sender.frames).toBe(2);
+  });
+
+  it("leaves frames for the RTP tree when the choice says so, and comes back", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    node.linksChanged.mockClear();
+    node.sender.choice = { carrier: "rtp" };
+    fake.emit("a", encoded(1, { key: true }));
+    node.sender.hooks.reopen(null);
+    expect(node.carrier.canSend()).toBe(false);
+    expect(node.linksChanged).toHaveBeenCalled();
+    // Make before break: frames go on for 2 s while direct video resumes.
+    expect(node.encoders[0]?.stop).not.toHaveBeenCalled();
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([1, 2]);
+    fake.advance(MEET_FRAMES_TAIL_MS);
+    fake.tickAll();
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.carrier.sending().encoding).toBe(false);
+    node.sender.choice = VP8_STEP;
+    node.sender.hooks.reopen(VP8_STEP);
+    expect(node.carrier.canSend()).toBe(true);
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    expect(node.encoders).toHaveLength(2);
+  });
+
+  it("opens the small rung on the encoder and the cost gate, and forwards only the main rung", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    fake.emit("a", encoded(1, { key: true }));
+    node.carrier.setSmall(true);
+    expect(node.encoders[0]?.setSmall).toHaveBeenCalledWith(true);
+    expect(node.sender.small).toBe(true);
+    // Both rungs feed the gate; only the main rung reaches the relay and child.
+    fake.emit("a", { ...encoded(2, { key: true }), rung: 1, width: 320, height: 180 });
+    fake.emit("a", encoded(3, { layer: 2, ref: 1 }));
+    expect(node.sender.frames).toBe(3);
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([1, 3]);
+    // A reopened encoder opens the small rung again.
+    node.camera = { kind: "video", id: "a-camera-2" } as MediaStreamTrack;
+    fake.tickAll();
+    expect(node.encoders[1]?.setSmall).toHaveBeenCalledWith(true);
+    // The worker stopped the small rung: the gate counts the main rung alone again.
+    node.encoders[1]?.onSmallStop();
+    expect(node.sender.small).toBe(false);
+  });
+
+  it("ticks the codec choice about once a second", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    const before = node.sender.ticks;
+    for (let n = 0; n < 20; n += 1) {
+      fake.advance(50);
+      fake.tickAll();
+    }
+    expect(node.sender.ticks - before).toBe(1);
+  });
+
+  it("asks the encoder again while no keyframe came down after a child's ask", () => {
+    const fake = tree();
+    fake.emit("a", encoded(1, { key: true }));
+    const encoder = fake.get("a").encoders[0] as FakeEncoder;
+    fake.advance(FRAMES_TUNING.keyAskIntervalMs);
+    encoder.requestKey.mockClear();
+    const child = fake.get("c").videoIns[0] as FakeVideoIn;
+    child.sendControl(JSON.stringify({ t: "key", idx: child.idx }));
+    expect(encoder.requestKey).toHaveBeenCalledTimes(1);
+    fake.advance(FRAMES_TUNING.keyAskIntervalMs);
+    fake.tickAll();
+    expect(encoder.requestKey).toHaveBeenCalledTimes(2);
+    fake.emit("a", encoded(2, { key: true }));
+    fake.advance(FRAMES_TUNING.keyAskIntervalMs);
+    fake.tickAll();
+    expect(encoder.requestKey).toHaveBeenCalledTimes(2);
+    expect(fake.get("b").carrier.relaying().keyAsks?.sent).toBeGreaterThan(0);
+  });
+
+  it("pings the sender over the child's own link and hands the offset to the decoder", async () => {
+    const fake = tree();
+    fake.clockSkew.a = 250;
+    fake.emit("a", encoded(1, { key: true }));
+    fake.advance(1000);
+    fake.tickAll();
+    const lip = fake.get("c").carrier.receiving().a?.lip;
+    expect(lip?.offset).toBe(250);
+    expect(lip?.rtt).toBe(0);
+    // The ping went to a directly, not to the relay.
+    expect(sentControl(fake.sentOn("c", "a", "vctl"))).toContainEqual(
+      expect.objectContaining({ t: "ping" }),
+    );
+    expect(sentControl(fake.sentOn("c", "b", "vctl")).some((m) => m.t === "ping")).toBe(false);
+    await Promise.resolve();
+    fake.advance(1000);
+    fake.tickAll();
+    await Promise.resolve();
+    expect(fake.get("c").videoIns[0]?.syncs.at(-1)).toEqual([250, null]);
+  });
+
+  it("sends outgoing pieces through the development fault hooks", () => {
+    const hooks = new FramesFaultHooks({ random: () => 0 });
+    hooks.setLoss(1, "b");
+    const fake = tree(["a", "b", "c"], { faults: { a: hooks } });
+    fake.emit("a", encoded(1, { key: true }));
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    // vkey is reliable and never loses; every vdelta message to b is dropped.
+    expect(seqsOf(fake.sentOn("a", "b", "vkey"))).toEqual([1]);
+    expect(sentHeaders(fake.sentOn("a", "b", "vdelta"))).toEqual([]);
+    expect(hooks.link("b").dropped).toBeGreaterThan(0);
   });
 });
