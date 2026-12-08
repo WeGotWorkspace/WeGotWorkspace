@@ -672,7 +672,29 @@ export const MAX_ROW_HEIGHT = 600;
 
 export function readRowHeights(meta: Y.Map<unknown>): RowHeightMap {
   const raw = meta.get(ROW_HEIGHTS);
-  return raw && typeof raw === "object" ? (raw as RowHeightMap) : {};
+  const out: RowHeightMap = {};
+  // One Y.Map entry per row id, so two people resizing different rows both keep theirs.
+  if (raw instanceof Y.Map)
+    raw.forEach((px, id) => {
+      if (typeof px === "number") out[id] = px;
+    });
+  return out;
+}
+
+/** Make `meta`'s row heights equal `heights`, touching only the entries that differ. */
+export function writeRowHeights(meta: Y.Map<unknown>, heights: RowHeightMap): void {
+  let map = meta.get(ROW_HEIGHTS);
+  if (!(map instanceof Y.Map)) {
+    if (Object.keys(heights).length === 0) {
+      meta.delete(ROW_HEIGHTS);
+      return;
+    }
+    map = new Y.Map<number>();
+    meta.set(ROW_HEIGHTS, map);
+  }
+  const target = map as Y.Map<number>;
+  for (const id of Array.from(target.keys())) if (!(id in heights)) target.delete(id);
+  for (const [id, px] of Object.entries(heights)) if (target.get(id) !== px) target.set(id, px);
 }
 
 /** Set (or, with `undefined`, clear back to automatic) the height of rows. One undo step. */
@@ -680,13 +702,17 @@ export function setRowHeights(sheet: SheetRef, rowIds: string[], height: number 
   if (rowIds.length === 0) return;
   sheet.doc.transact(() => {
     const meta = parts(sheet).meta;
-    const next: RowHeightMap = { ...readRowHeights(meta) };
-    for (const id of rowIds) {
-      if (height === undefined) delete next[id];
-      else next[id] = Math.round(Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, height)));
+    let map = meta.get(ROW_HEIGHTS);
+    if (!(map instanceof Y.Map)) {
+      if (height === undefined) return;
+      map = new Y.Map<number>();
+      meta.set(ROW_HEIGHTS, map);
     }
-    if (Object.keys(next).length) meta.set(ROW_HEIGHTS, next);
-    else meta.delete(ROW_HEIGHTS);
+    const heights = map as Y.Map<number>;
+    for (const id of rowIds) {
+      if (height === undefined) heights.delete(id);
+      else heights.set(id, Math.round(Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, height))));
+    }
   }, LOCAL);
 }
 

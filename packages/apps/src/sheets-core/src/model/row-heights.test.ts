@@ -44,4 +44,26 @@ describe("row_heights (spec §3.8)", () => {
     textToDoc(TEXT, doc);
     expect(docToText(doc)).toMatch(/wrap: true/);
   });
+
+  it("keeps both heights when two docs resize different rows", () => {
+    const a = new Y.Doc();
+    textToDoc("---\nheader: true\n---\na\nx\ny\nz\n", a);
+    const b = new Y.Doc();
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const id = sheetIds(a)[0] as string;
+    const rowIds = [...partsOf(sheetsOf(a).get(id) as Y.Map<unknown>).rowData.keys()];
+    // Start from a shared heights map, then both resize a different row at once.
+    setRowHeights({ doc: a, id }, [rowIds[0] as string], 50);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    setRowHeights({ doc: a, id }, [rowIds[1] as string], 60);
+    setRowHeights({ doc: b, id }, [rowIds[2] as string], 70);
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    for (const doc of [a, b])
+      expect(readRowHeights(partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>).meta)).toEqual({
+        [rowIds[0] as string]: 50,
+        [rowIds[1] as string]: 60,
+        [rowIds[2] as string]: 70,
+      });
+  });
 });

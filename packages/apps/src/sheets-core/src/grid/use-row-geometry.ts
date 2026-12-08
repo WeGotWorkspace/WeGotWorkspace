@@ -33,12 +33,19 @@ export function fontFor(look: CellStyle | undefined, zoom: number): string {
 export function useRowHeightMap(meta: Y.Map<unknown>): RowHeightMap {
   const [map, setMap] = useState<RowHeightMap>(() => readRowHeights(meta));
   useEffect(() => {
-    const read = (event: Y.YMapEvent<unknown>) => {
-      if (event.keysChanged.has(ROW_HEIGHTS)) setMap(readRowHeights(meta));
+    // The heights are a nested Y.Map: an entry change does not reach `keysChanged` on `meta`.
+    const read = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+      const inner = meta.get(ROW_HEIGHTS);
+      const hit = events.some(
+        (event) =>
+          (event.target === meta && (event as Y.YMapEvent<unknown>).keysChanged.has(ROW_HEIGHTS)) ||
+          (inner !== undefined && event.target === inner),
+      );
+      if (hit) setMap(readRowHeights(meta));
     };
     setMap(readRowHeights(meta));
-    meta.observe(read);
-    return () => meta.unobserve(read);
+    meta.observeDeep(read);
+    return () => meta.unobserveDeep(read);
   }, [meta]);
   return map;
 }

@@ -1,6 +1,13 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
-import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
+import {
+  CSV_DIALECT_KEY,
+  csvDialectOf,
+  parseBook,
+  rowHeightsFromFile,
+  type ParsedBook,
+} from "./file";
+import { writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -178,7 +185,10 @@ export function writeParsedBook(
     // Meta: file keys follow the source; `_` keys are editor state and stay.
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
-    for (const [key, value] of Object.entries(sheet.meta)) setIfChanged(p.meta, key, value);
+    for (const [key, value] of Object.entries(sheet.meta))
+      if (key !== "row_heights") setIfChanged(p.meta, key, value);
+    // Row heights live by row id in `_rowHeights`; the file's row numbers are converted here.
+    writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);
