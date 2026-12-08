@@ -190,7 +190,7 @@ A preview is allowed only when all of these hold:
 - the item is small and self-contained (a chat message, not a file listing);
 - the sender sends it only to the users the server lists as readers of the collection, never to the presence room as a whole;
 - the receiver checks the sender against the collection's ACL it already holds;
-- the server confirms it: the next sync replaces the preview with the stored item, or removes it;
+- the server confirms it: the preview only ever creates a new row, marked unconfirmed internally (never shown differently); a server write or a pull that lists the id clears the mark, and a completed pull that started after the preview and does not list the id removes the row (one bounded fallback pull per channel, no timer re-list; spec 5.3.1 of the live architecture);
 - losing the preview loses nothing, because the event source delivers the same change.
 
 Today only Meet chat qualifies. A new preview needs a line in this section first.

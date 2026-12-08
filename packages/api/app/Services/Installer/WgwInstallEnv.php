@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Installer;
 
+use App\Services\Federation\Host\FederatedUsername;
 use App\Support\AppPaths;
 
 /**
@@ -105,7 +106,7 @@ final class WgwInstallEnv
             return null;
         }
 
-        if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username)) {
+        if (! preg_match('/^[a-z0-9][a-z0-9_-]{1,62}$/', $username) || FederatedUsername::isReserved($username)) {
             return null;
         }
 

@@ -29,6 +29,8 @@ export type DocsHeaderAction = ActionBarAction & {
   "data-count"?: number;
   /** A menu instead of a button: a dropdown in the wide row, a submenu in the phone menu. */
   items?: DocsHeaderMenuItem[];
+  /** Called when this action's menu opens or closes (also when the phone overflow menu does). */
+  onMenuOpenChange?: (open: boolean) => void;
   /** Wide screens: render after `trailing` (review toggle after Suggest). Phones keep it in the menu. */
   placement?: "end";
 };
@@ -110,6 +112,7 @@ function renderActionButton(action: DocsHeaderAction) {
         align="end"
         sideOffset={10}
         disabled={action.disabled}
+        onOpenChange={action.onMenuOpenChange}
         items={menuItemEntries(action.items)}
         contentClassName="min-w-[11rem] p-1.5"
         trigger={
@@ -194,6 +197,9 @@ export function DocsHeaderActions({
             <DropdownMenu
               align="end"
               sideOffset={10}
+              onOpenChange={(open) => {
+                for (const action of actions) action.onMenuOpenChange?.(open);
+              }}
               items={[
                 ...(pageSetup ? pageSetupMenuEntries(pageSetup) : []),
                 ...actions.map(actionMenuEntry),
