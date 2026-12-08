@@ -270,7 +270,9 @@ describe("spike 11 fixtures", () => {
     expect(mismatches(report).length).toBeLessThanOrEqual(12);
     const whats = report.items.map((i) => i.what).join("\n");
     expect(whats).toMatch(/Merged cells/);
-    expect(whats).toMatch(/Notes are not kept/);
+    expect(whats).toMatch(/2 notes will show as comments/);
+    // The note text goes into `notes`, keyed by address (YCSV §3.8), for the app to convert.
+    expect(text).toMatch(/\n {4}notes:\n {6}\S[^\n]*: \S/);
     expect(whats).toMatch(/hidden sheet/);
     // Empty rows keep their number (§7.2): the Q1 sheet's second row is empty.
     expect(text).toContain("---\nOverzicht Q1 2026,\n\nKengetal,Waarde\n");
@@ -284,6 +286,7 @@ describe("spike 11 fixtures", () => {
     expect(report.sheets).toBe(4);
     expect(report.formulas).toBe(42);
     expect(mismatches(report).length).toBeLessThanOrEqual(12);
+    expect(report.items.some((i) => /notes? will show as comments?/.test(i.what))).toBe(true);
   });
 
   test("Numbers: values only, and the report says how to keep formulas", async () => {
