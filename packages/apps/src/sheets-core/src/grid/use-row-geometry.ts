@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type * as Y from "yjs";
-import { readRowHeights, ROW_HEIGHT_PREFIX, type CellStyleMap, type RowHeightMap } from "../model/ops";
+import {
+  readRowHeights,
+  ROW_HEIGHT_PREFIX,
+  type CellStyleMap,
+  type RowHeightMap,
+} from "../model/ops";
 import type { CellStyle, SheetColumn } from "../model/view";
 import { showValue, textWidth } from "./grid-shared";
 import { uniformGeometry, variableGeometry, type RowGeometry } from "./row-geometry";
@@ -90,10 +95,16 @@ export function useRowGeometry(input: Input): {
   const stored = useRowHeightMap(meta);
   const [live, setLiveRowHeights] = useState<RowHeightMap>({});
   // The web font arrives after the first measure; measure again once it is there.
+  // Before `.sx-root` mounts the fallback family is used; passes while the font is
+  // still swapping cache fallback widths under the real family, so drop the cache.
   const [fontEpoch, setFontEpoch] = useState(0);
   useEffect(() => {
     let alive = true;
-    void document.fonts?.ready.then(() => alive && setFontEpoch((n) => n + 1));
+    void document.fonts?.ready.then(() => {
+      if (!alive) return;
+      lineCache.clear();
+      setFontEpoch((n) => n + 1);
+    });
     return () => {
       alive = false;
     };

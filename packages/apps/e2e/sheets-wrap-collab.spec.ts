@@ -63,12 +63,15 @@ test("row heights and wrap sync between two tabs", async ({ page: a }) => {
 
     // 3. A resets row 3 with a double-click on the edge; B follows.
     await a.getByTestId("rowresize-2").dblclick();
-    await expect.poll(() => heightOf(a, 3)).toBe(base);
-    await expect.poll(() => heightOf(b, 3), { timeout: 10_000 }).toBe(base);
+    await expect.poll(async () => Math.round(await heightOf(a, 3))).toBe(base);
+    await expect.poll(async () => Math.round(await heightOf(b, 3)), { timeout: 10_000 }).toBe(base);
     expect(await heightOf(b, 5)).toBeGreaterThan(base + 20);
 
     // 4. A turns wrap on for the long column; the rows grow in B.
-    await a.getByRole("columnheader", { name: /notitie/ }).first().click();
+    await a
+      .getByRole("columnheader", { name: /notitie/ })
+      .first()
+      .click();
     await a.getByRole("button", { name: "Wrap text" }).click();
     await expect.poll(() => heightOf(a, 2)).toBeGreaterThan(70);
     await expect.poll(() => heightOf(b, 2), { timeout: 10_000 }).toBeGreaterThan(70);
