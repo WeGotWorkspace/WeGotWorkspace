@@ -14,13 +14,12 @@ import {
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 import type { FramesCodecId, FramesLayer } from "@/lib/rtc/frames/frames-wire";
 import { parseMeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
-import {
-  MEET_FRAMES_TAIL_MS,
-  MeetFramesCarrier,
-  type MeetFramesCodecs,
-  type MeetFramesCodecSender,
-  type MeetFramesVideoIn,
-} from "@/meet-core/src/meet-relay-frames-carrier";
+import type {
+  MeetFramesCodecs,
+  MeetFramesCodecSender,
+  MeetFramesVideoIn,
+} from "@/meet-core/src/meet-frames-adapters";
+import { MEET_FRAMES_TAIL_MS, MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
 
 type FakeVideoIn = MeetFramesVideoIn & {
   idx: number;
@@ -34,7 +33,9 @@ type FakeVideoIn = MeetFramesVideoIn & {
 type FakeEncoder = {
   step: FramesSendStep;
   onFrame: (frame: FramesEncodedFrame) => void;
+  onSmallStop: () => void;
   setStep: Mock<(step: FramesSendStep) => Promise<boolean>>;
+  setSmall: Mock<(on: boolean) => void>;
   requestKey: Mock<() => void>;
   stop: Mock<() => void>;
   attach: Mock<(track: MediaStreamTrack) => void>;
@@ -61,6 +62,7 @@ type FakeSender = MeetFramesCodecSender & {
   receivers: (readonly FramesCodecId[])[];
   frames: number;
   ticks: number;
+  small: boolean;
   hooks: {
     switchTo: (step: FramesSendStep) => Promise<boolean>;
     reopen: (step: FramesSendStep | null) => void;
@@ -73,6 +75,7 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     receivers: [],
     frames: 0,
     ticks: 0,
+    small: false,
     hooks,
     current: () => sender.choice,
     startStep: () => (sender.choice.carrier === "frames" ? sender.choice : null),
@@ -82,6 +85,9 @@ function fakeSender(hooks: FakeSender["hooks"]): FakeSender {
     },
     onFrame: () => {
       sender.frames += 1;
+    },
+    setSmall: (on) => {
+      sender.small = on;
     },
     tick: () => {
       sender.ticks += 1;
@@ -126,11 +132,13 @@ function call(
   const faults: Record<string, FramesFaultHooks> = options.faults ?? {};
   const fakeCodecs = (node: Node): MeetFramesCodecs => ({
     cap: { ok: true, dec: node.dec },
-    openEncoder: (step, { onFrame }) => {
+    openEncoder: (step, { onFrame, onSmallStop }) => {
       const encoder: FakeEncoder = {
         step,
         onFrame,
+        onSmallStop,
         setStep: vi.fn<(next: FramesSendStep) => Promise<boolean>>(async () => true),
+        setSmall: vi.fn<(on: boolean) => void>(),
         requestKey: vi.fn<() => void>(),
         stop: vi.fn<() => void>(),
         attach: vi.fn<(track: MediaStreamTrack) => void>(),
@@ -501,6 +509,27 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     expect(node.carrier.canSend()).toBe(true);
     node.carrier.setTargets(["b"], ["b", "c"]);
     expect(node.encoders).toHaveLength(2);
+  });
+
+  it("opens the small rung on the encoder and the cost gate, and forwards only the main rung", () => {
+    const fake = tree();
+    const node = fake.get("a");
+    fake.emit("a", encoded(1, { key: true }));
+    node.carrier.setSmall(true);
+    expect(node.encoders[0]?.setSmall).toHaveBeenCalledWith(true);
+    expect(node.sender.small).toBe(true);
+    // Both rungs feed the gate; only the main rung reaches the relay and child.
+    fake.emit("a", { ...encoded(2, { key: true }), rung: 1, width: 320, height: 180 });
+    fake.emit("a", encoded(3, { layer: 2, ref: 1 }));
+    expect(node.sender.frames).toBe(3);
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([1, 3]);
+    // A reopened encoder opens the small rung again.
+    node.camera = { kind: "video", id: "a-camera-2" } as MediaStreamTrack;
+    fake.tickAll();
+    expect(node.encoders[1]?.setSmall).toHaveBeenCalledWith(true);
+    // The worker stopped the small rung: the gate counts the main rung alone again.
+    node.encoders[1]?.onSmallStop();
+    expect(node.sender.small).toBe(false);
   });
 
   it("ticks the codec choice about once a second", () => {

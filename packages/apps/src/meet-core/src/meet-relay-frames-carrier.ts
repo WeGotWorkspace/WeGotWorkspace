@@ -1,7 +1,6 @@
 import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import { FramesLinkSetup, type FramesChannels } from "@/lib/rtc/frames/frames-channels";
 import { framesPongText, framesWallNow } from "@/lib/rtc/frames/frames-clock";
-import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
@@ -18,14 +17,15 @@ import {
   type FramesStreamAnnounce,
 } from "@/lib/rtc/frames/frames-link";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
-import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
-import {
-  MeetFramesLipSync,
-  type MeetLipSyncReport,
-  type MeetLipSyncVideo,
-} from "@/meet-core/src/meet-frames-lip-sync";
+import type {
+  MeetFramesCodecSender,
+  MeetFramesCodecs,
+  MeetFramesEncodeStream,
+  MeetFramesVideoIn,
+} from "@/meet-core/src/meet-frames-adapters";
+import { MeetFramesLipSync, type MeetLipSyncReport } from "@/meet-core/src/meet-frames-lip-sync";
 import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
 
 /**
@@ -65,63 +65,6 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  * - Development builds wrap outgoing frame channels in the recovery e2e's
  *   fault hooks (`__wgwFramesFaults`).
  */
-
-/** One encoded camera stream in the codec worker (`FramesSentStream` fits). */
-export type MeetFramesEncodeStream = {
-  attach(track: MediaStreamTrack): void;
-  requestKey(): void;
-  /** Switch codec or size in place; false when the encoder could not. */
-  setStep(step: FramesSendStep): Promise<boolean>;
-  stop(): void;
-};
-
-/** The codec choice of this tab's own stream (`FramesCodecSender` fits). */
-export type MeetFramesCodecSender = Pick<
-  FramesCodecSender,
-  "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "tick"
->;
-
-/** One incoming stream from frame to track (`FramesVideoIn` fits). */
-export type MeetFramesVideoIn = {
-  readonly track: Promise<MediaStreamTrack>;
-  readonly progress: number;
-  setSync: MeetLipSyncVideo["setSync"];
-  readonly syncReport: MeetLipSyncVideo["syncReport"];
-  announce(info: FramesStreamInfo): void;
-  push(frame: FramesReceivedFrame): void;
-  tick(): void;
-  close(): void;
-};
-
-/** What this browser can do with frames; the session builds it from probes, tests from fakes. */
-export type MeetFramesCodecs = {
-  /** The `frames-cap` this tab announces on every link. */
-  cap: MeetFramesCap;
-  /** Open the camera encoder on a step, or null where this browser cannot send frames. */
-  openEncoder:
-    | ((
-        step: FramesSendStep,
-        handlers: {
-          onFrame: (frame: FramesEncodedFrame) => void;
-          onStop: (reason: "stopped" | "ended" | "error") => void;
-        },
-      ) => MeetFramesEncodeStream)
-    | null;
-  /** The codec choice for this tab's stream; the carrier makes one per call. */
-  openSender: (hooks: {
-    switchTo: (step: FramesSendStep) => Promise<boolean>;
-    reopen: (step: FramesSendStep | null) => void;
-  }) => MeetFramesCodecSender;
-  /** A decoder and renderer for one stream, or null where this browser cannot show frames. */
-  openVideoIn:
-    | ((options: {
-        idx: number;
-        sendControl: (text: string) => void;
-        onFailed: () => void;
-      }) => MeetFramesVideoIn)
-    | null;
-  close(): void;
-};
 
 export type MeetFramesHost = {
   now: () => number;
@@ -173,6 +116,8 @@ type SenderState = {
   fan: FramesFanOut;
   /** Encoding failed: the tree uses the RTP carrier for this sender. */
   failed: boolean;
+  /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
+  small: boolean;
 };
 
 type RelayState = {
@@ -232,6 +177,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       track: null,
       fan: this.newFan(() => this.sender.encoder?.requestKey()),
       failed: false,
+      small: false,
     };
   }
 
@@ -493,10 +439,24 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
           this.host.linksChanged();
         }
       },
+      onSmallStop: () => {
+        if (sender.encoder === encoder) this.setSmall(false);
+      },
     });
     sender.encoder = encoder;
     sender.track = track;
     encoder.attach(track);
+    if (sender.small) encoder.setSmall(true);
+  }
+
+  /**
+   * Open or close the small rung (#2638): the encoder runs it and the cost
+   * gate counts both rungs. Its frames are not forwarded until rung routing.
+   */
+  setSmall(on: boolean): void {
+    this.sender.small = on;
+    this.sender.encoder?.setSmall(on);
+    this.sender.codec?.setSmall(on);
   }
 
   private restartEncoder(): void {
@@ -548,9 +508,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       w: frame.width,
       h: frame.height,
     };
+    sender.codec?.onFrame(frame);
+    if (frame.rung !== 0) return;
     for (const id of sender.targets) this.openOut(id, OWN, announce, sender.fan);
     sender.fan.push(frame);
-    sender.codec?.onFrame(frame);
   }
 
   /** Make sure `id` gets stream `key`: announced on its link and added to `fan`. */

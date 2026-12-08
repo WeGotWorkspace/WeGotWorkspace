@@ -10,7 +10,7 @@ import { FramesEncodeClient } from "@/lib/rtc/frames/frames-encode-client";
 import { detectFramesRenderEnv, pickFramesRenderPath } from "@/lib/rtc/frames/frames-render";
 import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
-import type { MeetFramesCodecs } from "@/meet-core/src/meet-relay-frames-carrier";
+import type { MeetFramesCodecs } from "@/meet-core/src/meet-frames-adapters";
 
 /** A probe of the codec worker that never answers counts as "no". */
 const PROBE_TIMEOUT_MS = 3000;
@@ -66,18 +66,20 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
     cap: { ok: renderPath !== null, dec },
     openEncoder:
       canSend && capturePath
-        ? (step, { onFrame, onStop }) => {
+        ? (step, { onFrame, onStop, onSmallStop }) => {
             const stream = encodeClient.open({
               codec: step.codec,
               maxWidth: step.width,
               maxHeight: step.height,
               onFrame,
               onStop,
+              onSmallStop,
             });
             return {
               attach: (track) => stream.attach(track, capturePath),
               requestKey: () => stream.requestKey(),
               setStep: (next) => stream.setStep(next),
+              setSmall: (on) => stream.setSmall(on),
               stop: () => stream.stop(),
             };
           }
