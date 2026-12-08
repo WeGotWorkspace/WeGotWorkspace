@@ -29,6 +29,13 @@
 
 .notification-item__title {
   @apply min-w-0 text-sm font-normal leading-snug text-foreground;
+  /* One line, never two: who stays, the object is cut with an ellipsis. */
+  @apply relative block truncate;
+}
+
+/* With a body, quote or subline under it the title steps down so the content carries the weight. */
+.notification-item__main[data-has-body] > .notification-item__title {
+  @apply text-xs;
 }
 
 .notification-item__title--plain,
@@ -38,8 +45,70 @@
 
 .notification-item__body {
   @apply line-clamp-2 text-sm leading-snug;
-  color: var(
-    --notification-item-muted,
-    color-mix(in oklch, var(--workspace-foreground) 64%, var(--workspace-surface))
+  /* The content of the notification is normal text; only a read row dims it. */
+  color: var(--workspace-foreground);
+}
+
+/* The @mention blue: brand selection colour pulled toward the ink, readable on both schemes. */
+:root {
+  --notification-item-name: color-mix(
+    in oklab,
+    var(--scheme-selection, var(--color-info)) 55%,
+    var(--workspace-foreground)
   );
+}
+
+/* Who and what sit one step under full ink, so the body below stays the brightest line. */
+:root {
+  --notification-item-ink-2: color-mix(
+    in oklch,
+    var(--workspace-foreground) 85%,
+    var(--workspace-surface)
+  );
+}
+
+.notification-item__actor,
+.notification-item__object {
+  color: var(--notification-item-ink-2);
+}
+
+/* Who and what keep full ink; the verb, the time and the body are quieter. */
+.notification-item__rest {
+  color: color-mix(in oklch, var(--workspace-foreground) 62%, var(--workspace-surface));
+}
+
+.notification-item__object {
+  @apply font-normal;
+}
+
+/* A mention shows its text with the @handle in blue (no quote bar). */
+.notification-item__handle {
+  color: var(--notification-item-name);
+}
+
+/* A read row is dimmed as a whole: name, object and text, the avatar a little. */
+[data-unread="false"] > .notification-inbox-tray__open .notification-item__actor,
+[data-unread="false"] > .notification-inbox-tray__open .notification-item__object,
+[data-unread="false"] > .notification-inbox-tray__open .notification-item__body {
+  color: color-mix(in oklch, var(--workspace-foreground) 62%, var(--workspace-surface));
+}
+
+[data-unread="false"] > .notification-inbox-tray__open .notification-item__avatar {
+  opacity: 0.7;
+}
+
+/* A line under a promoted object (a task's "todo → done"): quiet, like the time. */
+.notification-item__extra {
+  @apply line-clamp-1 text-xs leading-snug;
+  color: color-mix(in oklch, var(--workspace-foreground) 62%, var(--workspace-surface));
+}
+
+/* A chat's badge is the channel's Meet sidebar mark on a neutral tile, not the app icon. */
+.notification-item__app-badge--channel {
+  background-color: color-mix(in oklab, var(--workspace-foreground) 14%, var(--workspace-surface));
+  color: var(--workspace-foreground);
+}
+
+.notification-item__channel-icon {
+  @apply size-3;
 }

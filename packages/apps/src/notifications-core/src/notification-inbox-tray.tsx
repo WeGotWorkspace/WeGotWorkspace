@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Bell,
   BellOff,
@@ -12,6 +12,7 @@ import {
 import { Button, IconButton } from "@/button/src/button";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { CollectionGhostButton } from "@/ui/collection-ghost-select";
+import { Tag } from "@/tag/src/tag";
 import { WorkspaceAppIcon } from "@/lib/workspace-app-icon";
 import type { WorkspaceAppId } from "@/lib/workspace-app-icons";
 import {
@@ -179,7 +180,10 @@ export function NotificationInboxTray({
         }}
       >
         <div className="notification-inbox-tray__header">
-          <h2 className="notification-inbox-tray__heading">Notifications</h2>
+          <h2 className="notification-inbox-tray__heading">
+            {/* The same count as the bell's badge: what this tray lists as unread. */}
+            {shownUnreadCount > 0 ? `Notifications (${shownUnreadCount})` : "Notifications"}
+          </h2>
           <div className="notification-inbox-tray__header-actions">
             {showPushToggle ? (
               <IconButton
@@ -261,6 +265,7 @@ export function NotificationInboxTray({
                 key={item.id}
                 item={item}
                 onOpenItem={onOpenItem}
+                showUnreadDot={false}
                 onMarkRead={
                   onMarkReadWhere
                     ? (target) => onMarkReadWhere((candidate) => candidate.id === target.id)
@@ -300,11 +305,20 @@ export function NotificationInboxRow({
   item,
   onOpenItem,
   onMarkRead,
+  actions,
+  showUnreadDot = true,
+  moreCount = 0,
 }: {
   item: NotificationInboxItem;
   onOpenItem: (item: NotificationInboxItem) => void;
   /** Marks this one row read without opening it. */
   onMarkRead?: (item: NotificationInboxItem) => void;
+  /** Controls under the text (an RSVP, a reaction): the host decides what a row can be answered with. */
+  actions?: ReactNode;
+  /** The bell marks unread with a dot; a page that dims read rows can do without it. */
+  showUnreadDot?: boolean;
+  /** Messages grouped under this row (a channel's run of chat): shown as a "+ N more" tag. */
+  moreCount?: number;
 }) {
   const unread = item.readAt == null;
   const appId = notificationInboxAppId(item);
@@ -319,26 +333,31 @@ export function NotificationInboxRow({
       className="notification-inbox-tray__row"
       data-unread={unread ? "true" : "false"}
       data-app={appId}
+      data-grouped={moreCount > 0 ? "true" : undefined}
     >
       <button
         type="button"
         className="notification-inbox-tray__open"
         onClick={() => onOpenItem(item)}
       >
-        <span className="notification-inbox-tray__dot" aria-hidden />
+        {showUnreadDot ? <span className="notification-inbox-tray__dot" aria-hidden /> : null}
         <NotificationItemContent item={item} srPrefix={unread ? "Unread." : undefined} />
       </button>
       {/* Own column: the text stops short of it, so the button never covers a word. */}
       <span className="notification-inbox-tray__aside">
-        {time ? (
-          <time
-            className="notification-inbox-tray__time"
-            dateTime={item.createdAt ?? undefined}
-            title={absoluteTime}
-          >
-            {time}
-          </time>
-        ) : null}
+        {/* The "+ N more" tag sits beside the time, so the column keeps the height of a plain row. */}
+        <span className="notification-inbox-tray__meta">
+          {moreCount > 0 ? <Tag label={`+ ${moreCount} more`} /> : null}
+          {time ? (
+            <time
+              className="notification-inbox-tray__time"
+              dateTime={item.createdAt ?? undefined}
+              title={absoluteTime}
+            >
+              {time}
+            </time>
+          ) : null}
+        </span>
         {unread && onMarkRead ? (
           <IconButton
             icon={<Check aria-hidden />}
@@ -350,6 +369,7 @@ export function NotificationInboxRow({
           />
         ) : null}
       </span>
+      {actions ? <div className="notification-inbox-tray__actions">{actions}</div> : null}
     </li>
   );
 }
