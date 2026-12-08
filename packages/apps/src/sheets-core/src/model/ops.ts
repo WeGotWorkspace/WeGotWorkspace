@@ -161,6 +161,26 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
         if (next !== value) cells.set(key, next);
       });
     });
+    // Style formulas of the columns left name columns too: a deleted one becomes #REF!.
+    p.colData.forEach((col) => {
+      const rest = col.get("rest");
+      const style =
+        rest && typeof rest === "object" ? (rest as Record<string, unknown>).style : null;
+      if (!style || typeof style !== "object") return;
+      const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+      let changed = false;
+      for (const field of RULE_FIELDS) {
+        const value = next[field];
+        if (typeof value !== "string") continue;
+        let out = `=${value}`;
+        for (const g of gone) out = dropColumnRefs(out, g.ref);
+        if (out.slice(1) !== value) {
+          next[field] = out.slice(1);
+          changed = true;
+        }
+      }
+      if (changed) col.set("rest", { ...(rest as Record<string, unknown>), style: next });
+    });
   }, LOCAL);
 }
 
@@ -223,7 +243,7 @@ function renameInStyleFormulas(
     let changed = false;
     for (const field of RULE_FIELDS) {
       const value = next[field];
-      if (typeof value !== "string" || !/^IF\(/i.test(value.trim())) continue;
+      if (typeof value !== "string") continue;
       // The formula engine's rewrite works on `=formula` text.
       const out = renameColumnRefs(`=${value}`, rename).slice(1);
       if (out !== value) {

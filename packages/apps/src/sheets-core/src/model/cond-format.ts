@@ -258,6 +258,62 @@ export function setBase(formula: string | undefined, ref: string, hex: string | 
   return rest;
 }
 
+/**
+ * A column `style` after a whole-column format bar edit. A colour on a column with rules is
+ * the colour of the other cells (under the rules); a mark on one flips a `TRUE()` base. A
+ * formula the file wrote that is no chain of rules (a tail) stays as written.
+ */
+export function styleWithFormatBarPatch(
+  style: Record<string, unknown> | undefined,
+  ref: string,
+  patch: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const next: Record<string, unknown> = { ...style };
+  for (const [key, value] of Object.entries(patch)) {
+    const written = next[key];
+    const chain = typeof written === "string" ? parseChain(written, ref) : undefined;
+    if ((FLAG_FIELDS as readonly string[]).includes(key) && chain && typeof written === "string") {
+      if (chain.tail) continue;
+      if (chain.rules.length > 0) {
+        const base = setBase(written, ref, chain.base === ON ? undefined : ON);
+        if (base === undefined) delete next[key];
+        else next[key] = base;
+        continue;
+      }
+    }
+    if ((key === "fill" || key === "color") && typeof written === "string" && !HEX.test(written)) {
+      const base = setBase(written, ref, value as string | undefined);
+      if (base === undefined) delete next[key];
+      else next[key] = base;
+    } else if (value === undefined) delete next[key];
+    else next[key] = value;
+  }
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** Is a mark on for the column's cells: stored `true`, or a rule chain whose base is `TRUE()`. */
+export function markIsOn(value: unknown, ref: string): boolean {
+  if (value === true) return true;
+  return typeof value === "string" && parseChain(value, ref).base === ON;
+}
+
+/** A threshold on a percent column is typed as shown (50) and stored as the fraction (0.5). */
+const scaled = (value: number, by: number) => Number((value * by).toPrecision(12));
+function scalePreset(preset: RulePreset, type: string | undefined, by: number): RulePreset {
+  if (type !== "percent") return preset;
+  if (preset.kind === "greater" || preset.kind === "less")
+    return { kind: preset.kind, value: scaled(preset.value, by) };
+  if (preset.kind === "equal" && typeof preset.value === "number")
+    return { kind: "equal", value: scaled(preset.value, by) };
+  return preset;
+}
+/** The preset as the user typed it, to the one that is stored. */
+export const presetFromTyped = (preset: RulePreset, type: string | undefined) =>
+  scalePreset(preset, type, 0.01);
+/** The stored preset, to what the dialog and the rules list show. */
+export const presetToTyped = (preset: RulePreset, type: string | undefined) =>
+  scalePreset(preset, type, 100);
+
 /** A rule as the settings list shows it: one condition and everything it does. */
 export type Rule = { condition: string; preset?: RulePreset; look: RuleLook };
 

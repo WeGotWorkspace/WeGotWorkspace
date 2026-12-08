@@ -138,3 +138,140 @@ describe("xlsx import of conditional formatting", () => {
     expect(report.items.map((i) => i.what).join("\n")).toMatch(/conditional format.*A2:B2/i);
   });
 });
+
+describe("xlsx export of a chain's fallback", () => {
+  test("the trailing colour and TRUE() are the plain style of the cells no rule matches", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+title: t
+columns:
+  - ref: score
+    type: number
+    style:
+      fill: 'IF(@score < 0, "#cc0000", "#fff3cd")'
+      bold: IF(@score < 0, TRUE(), TRUE())
+---
+score
+-1
+5
+`,
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes as unknown as ArrayBuffer);
+    const ws = wb.worksheets[0] as ExcelJS.Worksheet;
+    for (const at of ["A2", "A3"]) {
+      expect(ws.getCell(at).font?.bold).toBe(true);
+      expect(JSON.stringify(ws.getCell(at).fill)).toMatch(/FFF3CD/i);
+    }
+  });
+});
+
+const load = async (build: (ws: ExcelJS.Worksheet) => void) => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Blad1");
+  ws.addRows([
+    ["naam", "score"],
+    ["a", 5],
+    ["b", -3],
+    ["c", 12],
+  ]);
+  build(ws);
+  const buffer = new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+  return importSpreadsheet(
+    buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+    "cf.xlsx",
+  );
+};
+const red = { fill: { type: "pattern", pattern: "solid", bgColor: { argb: "FFEA9999" } } } as const;
+
+describe("xlsx import of conditional formatting, round trips and ranges", () => {
+  test("an exported workbook comes back with greater, contains and duplicates", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+title: t
+columns:
+  - ref: score
+    type: number
+    style:
+      fill: 'IF(@score > 10, "#ea9999", IF(AND(LEN(@score) > 0, COUNTIF(score, @score) > 1), "#b6d7a8"))'
+  - ref: note
+    style:
+      fill: 'IF(ISNUMBER(SEARCH("x", @note)), "#ffe599")'
+      color: IF(@note = "q", "#cc0000")
+---
+score,note
+1,ax
+1,q
+20,b
+`,
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const { text, report } = await importSpreadsheet(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+      "rt.xlsx",
+    );
+    expect(text).toContain("@score > 10");
+    expect(text).toContain("COUNTIF(score, @score) > 1");
+    expect(text).toContain('ISNUMBER(SEARCH("x", @note))');
+    expect(text).toContain('@note = "q"');
+    expect(report.items.map((i) => i.what).join("\n")).not.toMatch(/conditional format/i);
+  });
+
+  test("containsBlanks and containsText (words only in the formula) are kept", async () => {
+    const { text } = await load((ws) => {
+      ws.addConditionalFormatting({
+        ref: "B2:B4",
+        rules: [
+          { type: "containsText", operator: "containsBlanks", priority: 1, style: red },
+          {
+            type: "containsText",
+            operator: "containsText",
+            text: "x",
+            formulae: ['NOT(ISERROR(SEARCH("x",B2)))'],
+            priority: 2,
+            style: red,
+          },
+        ],
+      } as never);
+    });
+    expect(text).toContain("LEN(@score) = 0");
+    expect(text).toContain('SEARCH("x", @score)');
+  });
+
+  test("a single-cell or header-only range is reported, B:B is kept", async () => {
+    const { text, report } = await load((ws) => {
+      for (const ref of ["B2:B2", "B1:B1"])
+        ws.addConditionalFormatting({
+          ref,
+          rules: [
+            { type: "cellIs", operator: "greaterThan", formulae: [10], priority: 1, style: red },
+          ],
+        } as never);
+      ws.addConditionalFormatting({
+        ref: "B:B",
+        rules: [{ type: "cellIs", operator: "lessThan", formulae: [0], priority: 2, style: red }],
+      } as never);
+    });
+    expect(text).not.toContain("@score > 10");
+    expect(text).toContain("@score < 0");
+    expect(report.items.filter((i) => /conditional format/i.test(i.what))).toHaveLength(2);
+  });
+
+  test("the lowest priority number stays the first match", async () => {
+    const { text } = await load((ws) => {
+      ws.addConditionalFormatting({
+        ref: "B2:B4",
+        rules: [
+          { type: "cellIs", operator: "lessThan", formulae: [0], priority: 5, style: red },
+          { type: "cellIs", operator: "greaterThan", formulae: [10], priority: 1, style: red },
+        ],
+      } as never);
+    });
+    expect(text).toMatch(/IF\(@score > 10, "#ea9999", IF\(@score < 0/);
+  });
+});

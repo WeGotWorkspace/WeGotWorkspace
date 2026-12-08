@@ -10,6 +10,8 @@ import { NO_AUTOFILL } from "@/ui/no-autofill";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
 import {
   FLAG_FIELDS,
+  presetFromTyped,
+  presetToTyped,
   type FlagField,
   type RuleKind,
   type RuleLook,
@@ -28,6 +30,8 @@ export type SheetsRuleDialogProps = {
   kind: RuleKind | undefined;
   /** The conditions this column's type offers, in menu order. */
   kinds: readonly RuleKind[];
+  /** The column's type: a percent threshold is typed as shown (50) and stored as 0.5. */
+  columnType?: string;
   /** Edit this rule instead of adding one (its condition, value and look fill the form). */
   initial?: SheetsRuleDraft;
   onApply: (rule: SheetsRuleDraft) => void;
@@ -56,6 +60,7 @@ export function SheetsRuleDialog({
   kind: startKind,
   kinds,
   initial,
+  columnType,
   onApply,
   onClose,
   labels = sheetsLabels,
@@ -69,7 +74,7 @@ export function SheetsRuleDialog({
   useEffect(() => {
     if (startKind) {
       setKind(startKind);
-      const preset = initial?.preset;
+      const preset = initial && presetToTyped(initial.preset, columnType);
       setText(preset && "value" in preset ? String(preset.value) : "");
       setFill(initial?.look.fill ?? "");
       setColor(initial?.look.color ?? "");
@@ -80,7 +85,8 @@ export function SheetsRuleDialog({
   }, [startKind]);
 
   const needsValue = NEEDS_VALUE.has(kind);
-  const preset = presetOf(kind, text);
+  const typed = presetOf(kind, columnType === "percent" ? text.replace(/%\s*$/, "") : text);
+  const preset = typed && presetFromTyped(typed, columnType);
   const showError = needsValue && text.trim() !== "" && !preset;
   const options = kinds.map((value) => ({ value, label: kindLabel(value, labels) }));
   const look: RuleLook = {

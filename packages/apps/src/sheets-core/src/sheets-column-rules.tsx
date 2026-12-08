@@ -9,6 +9,7 @@ import {
   describePreset,
   FLAG_FIELDS,
   kindsForType,
+  presetToTyped,
   readRules,
   styleWithMovedRule,
   styleWithReplacedRule,
@@ -88,7 +89,7 @@ export function SheetsColumnRules({
       return {
         key: rule.condition,
         name: preset
-          ? describePreset(preset, presetSayings(labels))
+          ? describePreset(presetToTyped(preset, column.type), presetSayings(labels))
           : `${labels.ruleCustom}: ${rule.condition}`,
         look: rule.look,
         remove: () => styleWithoutRule(style, column.ref, rule.condition),
@@ -200,6 +201,7 @@ export function SheetsColumnRules({
       <SheetsRuleDialog
         kind={adding ? (kindsForType(column.type)[0] ?? "empty") : undefined}
         kinds={kindsForType(column.type)}
+        columnType={column.type}
         onClose={() => setAdding(false)}
         onApply={(rule) =>
           onChange({ rest: { style: styleWithRule(column.rawStyle, column.ref, rule) } })
@@ -209,6 +211,7 @@ export function SheetsColumnRules({
       <SheetsRuleDialog
         kind={editing?.draft.preset.kind}
         kinds={kindsForType(column.type)}
+        columnType={column.type}
         initial={editing?.draft}
         onClose={() => setEditing(undefined)}
         onApply={(rule) =>

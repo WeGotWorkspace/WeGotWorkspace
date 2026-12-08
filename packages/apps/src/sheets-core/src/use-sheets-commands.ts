@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
-import { FLAG_FIELDS, parseChain, setBase } from "@/sheets-core/src/model/cond-format";
+import { styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
 import {
   addConditionalRule,
   deleteColumns,
@@ -144,32 +144,12 @@ export function useSheetsCommands(
       if (isWholeCols(range, bounds)) {
         eachColumn((column) => {
           // Start from the style as written: a conditional formula is not in `column.style`.
-          const style: Record<string, unknown> = { ...column.style, ...column.rawStyle };
-          for (const [key, value] of Object.entries(patch)) {
-            const written = style[key];
-            // A colour on a column with rules sets the colour of the other cells, under them.
-            if (
-              (FLAG_FIELDS as readonly string[]).includes(key) &&
-              typeof written === "string" &&
-              parseChain(written, column.ref).rules.length > 0
-            ) {
-              // A mark on a column with rules is the mark of the other cells, under them.
-              const on = parseChain(written, column.ref).base !== "TRUE()";
-              const base = setBase(written, column.ref, on ? "TRUE()" : undefined);
-              if (base === undefined) delete style[key];
-              else style[key] = base;
-            } else if (
-              (key === "fill" || key === "color") &&
-              typeof written === "string" &&
-              !/^#/.test(written)
-            ) {
-              const base = setBase(written, column.ref, value as string | undefined);
-              if (base === undefined) delete style[key];
-              else style[key] = base;
-            } else if (value === undefined) delete style[key];
-            else style[key] = value;
-          }
-          return { rest: { style: Object.keys(style).length ? style : undefined } };
+          const style = styleWithFormatBarPatch(
+            { ...column.style, ...column.rawStyle },
+            column.ref,
+            patch,
+          );
+          return { rest: { style } };
         });
       } else setCellStyles(sheet, selectedCells(), patch);
     };

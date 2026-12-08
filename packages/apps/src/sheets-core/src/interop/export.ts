@@ -9,7 +9,7 @@ import { resolveOrder } from "../model/order";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
-import { addConditionalFormats } from "./export-cond-format";
+import { addConditionalFormats, styleWithChainBases } from "./export-cond-format";
 import { canonicalNumber } from "./numbers";
 
 /**
@@ -220,7 +220,7 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         else if (cell.value instanceof Date)
           cell.numFmt = /T|\d:\d/.test(raw) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
         else if (typeof cell.value === "number" && TIME.test(raw)) cell.numFmt = "hh:mm:ss";
-        const style = col.style;
+        const style = styleWithChainBases(col);
         if (style) {
           if (style.bold || style.italic || style.underline || style.strikethrough || style.color)
             cell.font = {

@@ -12,7 +12,10 @@ import {
   styleWithReplacedRule,
   styleWithRule,
   styleWithoutRule,
+  describePreset,
   parseChain,
+  presetFromTyped,
+  presetToTyped,
   presetCondition,
   recognisePreset,
   removeRule,
@@ -388,5 +391,16 @@ describe("setBase", () => {
     const formula = 'IF(@a < 0, "#111", @colour)';
     expect(setBase(formula, "a", "#fff")).toBe(formula);
     expect(setBase(formula, "a", undefined)).toBe(formula);
+  });
+});
+
+describe("percent columns", () => {
+  it("'greater than 50' matches the stored 0.6 and not 0.4, and the list says 50", () => {
+    const preset = presetFromTyped({ kind: "greater", value: 50 }, "percent");
+    const rule = styleWithRule(undefined, "pct", { preset, look: { fill: "#ff0000" } });
+    const file = `---\ntitle: t\ncolumns:\n  - ref: pct\n    type: percent\n    style:\n      fill: '${String(rule?.fill)}'\n---\npct\n0.6\n0.4\n`;
+    expect(look(file, "pct").fills).toEqual(["#ff0000", undefined]);
+    const say = { greater: (n: number) => `Greater than ${n}` } as never;
+    expect(describePreset(presetToTyped(preset, "percent"), say)).toBe("Greater than 50");
   });
 });

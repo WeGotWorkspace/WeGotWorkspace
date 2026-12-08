@@ -11,6 +11,8 @@ export type SourceConditional = {
     operator?: string;
     formulae?: unknown[];
     text?: string;
+    /** Excel priority: the lower number wins. */
+    priority?: number;
     look?: RuleLook;
   }[];
 };
@@ -50,6 +52,52 @@ const text = (v: unknown): string | undefined => {
   return m ? (m[1] as string).replaceAll('""', '"') : undefined;
 };
 
+/** A formula without spaces and `$` outside its text literals (`B2 > 10` and `$B$2>10` read alike). */
+function compact(formula: string): string {
+  let out = "";
+  let inText = false;
+  for (const ch of formula) {
+    if (ch === '"') inText = !inText;
+    if (!inText && (/\s/.test(ch) || ch === "$")) continue;
+    out += ch;
+  }
+  return out;
+}
+
+const NUM = String.raw`-?\d+(?:\.\d+)?`;
+const STR = String.raw`"((?:[^"]|"")*)"`;
+const unquote = (v: string) => v.replaceAll('""', '"');
+const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The preset a formula condition over `first` (the first cell of the range) is. */
+function presetOfFormula(formula: string, first: string): RulePreset | undefined {
+  const f = compact(formula);
+  const here = escapeRe(first);
+  const letters = escapeRe(first.replace(/\d+$/, ""));
+  if (f === `${first}<0`) return { kind: "negative" };
+  if (f === `LEN(${first})=0`) return { kind: "empty" };
+  if (f === `${first}=TRUE`) return { kind: "checked" };
+  if (f === `${first}=FALSE`) return { kind: "unchecked" };
+  const compare = new RegExp(`^${here}([<>=])(${NUM})$`).exec(f);
+  if (compare) {
+    const value = Number(compare[2]);
+    return { kind: compare[1] === ">" ? "greater" : compare[1] === "<" ? "less" : "equal", value };
+  }
+  const same = new RegExp(`^${here}=${STR}$`).exec(f);
+  if (same) return { kind: "equal", value: unquote(same[1] ?? "") };
+  const contains =
+    new RegExp(`^ISNUMBER\\(SEARCH\\(${STR},${here}\\)\\)$`).exec(f) ??
+    new RegExp(`^NOT\\(ISERROR\\(SEARCH\\(${STR},${here}\\)\\)\\)$`).exec(f);
+  if (contains) return { kind: "contains", value: unquote(contains[1] ?? "") };
+  if (
+    new RegExp(
+      `^AND\\(LEN\\(${here}\\)>0,COUNTIF\\(${letters}\\d*:${letters}\\d*,${here}\\)>1\\)$`,
+    ).test(f)
+  )
+    return { kind: "duplicates" };
+  return undefined;
+}
+
 /** The preset an Excel rule means, when it is one of the everyday ones. */
 function presetOf(rule: SourceConditional["rules"][number], first: string): RulePreset | undefined {
   const operand = String(rule.formulae?.[0] ?? "").trim();
@@ -66,23 +114,52 @@ function presetOf(rule: SourceConditional["rules"][number], first: string): Rule
       return undefined;
     }
     case "containsText":
-      return rule.text ? { kind: "contains", value: rule.text } : undefined;
+      // ExcelJS reads a blanks rule as containsText/containsBlanks and never reads `text`:
+      // the words are in the formula (`NOT(ISERROR(SEARCH("x",B2)))`).
+      if (rule.operator === "containsBlanks") return { kind: "empty" };
+      if (rule.operator && rule.operator !== "containsText") return undefined;
+      if (rule.text) return { kind: "contains", value: rule.text };
+      return presetOfFormula(operand, first);
     case "containsBlanks":
       return { kind: "empty" };
     case "duplicateValues":
       return { kind: "duplicates" };
-    case "expression": {
-      // What this app exports comes back as it went out: `B2<0`, `LEN(B2)=0`.
-      const f = operand.replace(/\s+/g, "");
-      if (f === `${first}<0`) return { kind: "negative" };
-      if (f === `LEN(${first})=0`) return { kind: "empty" };
-      if (f === `${first}=TRUE`) return { kind: "checked" };
-      if (f === `${first}=FALSE`) return { kind: "unchecked" };
-      return undefined;
-    }
+    // What this app exports comes back as it went out (`B2>10`, `LEN(B2)=0`, …).
+    case "expression":
+      return presetOfFormula(operand, first);
     default:
       return undefined;
   }
+}
+
+/**
+ * The column a ref is a rule on, and the first cell its formulas are relative to: every
+ * area must be this one column, covering all data rows (or the whole column). Undefined
+ * for anything else (a part of the column, several columns).
+ */
+function columnOfRef(
+  ref: string,
+  offset: number,
+  rows: number,
+): { c: number; first: string } | undefined {
+  let found: { c: number; first: string } | undefined;
+  for (const area of ref.trim().split(/\s+/)) {
+    const m = /^\$?([A-Z]+)(?:\$?(\d+))?(?::\$?([A-Z]+)(?:\$?(\d+))?)?$/i.exec(area);
+    if (!m) return undefined;
+    const letters = (m[1] as string).toUpperCase();
+    const end = (m[3] ?? letters).toUpperCase();
+    if (letters !== end) return undefined;
+    // `B:B` has no rows; `B2` is a single cell.
+    const whole = m[2] === undefined && m[3] !== undefined && m[4] === undefined;
+    const r1 = whole ? 1 : Number(m[2]);
+    const r2 = whole ? Infinity : Number(m[4] ?? m[2]);
+    if (!whole && m[2] === undefined) return undefined;
+    if (r1 > offset + 1 || r2 < offset + rows) return undefined;
+    const here = { c: colIndex(letters), first: `${letters}${r1}` };
+    if (found && found.c !== here.c) return undefined;
+    found ??= here;
+  }
+  return found;
 }
 
 /**
@@ -96,33 +173,40 @@ export function importConditionalFormats(
   offset: number,
   sheetName: string,
   report: { add: (kind: "lost", what: string) => void },
+  /** Data rows under the header. */
+  rows: number,
 ): void {
   if (!formats?.length) return;
-  const opts = { offset, sheetName, lost: (what: string) => report.add("lost", what) };
-  // Per column, in Excel's priority order; the first must end up outermost.
-  const perColumn = new Map<number, { preset: RulePreset; look: RuleLook }[]>();
+  const lost = (format: SourceConditional, rule: SourceConditional["rules"][number]) =>
+    report.add(
+      "lost",
+      `A conditional format Sheets cannot keep (${sheetName} ${format.ref}): ${rule.type}`,
+    );
+  const perColumn = new Map<
+    number,
+    { preset: RulePreset; look: RuleLook; priority: number; order: number }[]
+  >();
+  let order = 0;
   for (const format of formats) {
+    const target = columnOfRef(format.ref, offset, rows);
     for (const rule of format.rules) {
-      const range = /^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/.exec(format.ref.trim());
-      const c = range ? colIndex(range[1] as string) : -1;
-      const def = columns[c];
-      const first = range ? `${range[1]}${range[2]}` : "";
-      const preset =
-        range && range[1] === range[3] && Number(range[2]) <= opts.offset + 1
-          ? presetOf(rule, first)
-          : undefined;
+      const def = target && columns[target.c];
+      const preset = target ? presetOf(rule, target.first) : undefined;
       const look = rule.look ?? {};
-      if (!def?.ref || !preset || Object.keys(look).length === 0) {
-        opts.lost(
-          `A conditional format Sheets cannot keep (${opts.sheetName} ${format.ref}): ${rule.type}`,
-        );
+      if (!target || !def?.ref || !preset || Object.keys(look).length === 0) {
+        lost(format, rule);
         continue;
       }
-      perColumn.set(c, [...(perColumn.get(c) ?? []), { preset, look }]);
+      perColumn.set(target.c, [
+        ...(perColumn.get(target.c) ?? []),
+        { preset, look, priority: rule.priority ?? Number.MAX_SAFE_INTEGER, order: order++ },
+      ]);
     }
   }
-  for (const [c, rules] of perColumn) {
+  for (const [c, found] of perColumn) {
     const def = columns[c] as ColumnDef;
+    // Priority 1 wins; the sheet's order is no priority order.
+    const rules = [...found].sort((a, b) => a.priority - b.priority || a.order - b.order);
     let style = (def.style && typeof def.style === "object" ? def.style : undefined) as
       Record<string, unknown> | undefined;
     // Lowest priority first: each rule is put in front of the ones before it.
@@ -149,6 +233,7 @@ export function readConditional(ws: unknown): SourceConditional[] {
       operator: rule.operator as string | undefined,
       formulae: rule.formulae,
       text: rule.text as string | undefined,
+      priority: typeof rule.priority === "number" ? rule.priority : undefined,
       look: ruleLook(rule.style),
     })),
   }));

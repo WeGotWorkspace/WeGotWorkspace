@@ -682,7 +682,14 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       } else validationLost = true;
     }
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
-    importConditionalFormats(source.conditional, columns, offset, source.name, report);
+    importConditionalFormats(
+      source.conditional,
+      columns,
+      offset,
+      source.name,
+      report,
+      p.data.length,
+    );
     if (source.merges.length)
       report.add(
         "lost",

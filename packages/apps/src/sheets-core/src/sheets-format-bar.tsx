@@ -35,6 +35,7 @@ import {
   kindsForType,
   type RuleKind,
   type RulePreset,
+  markIsOn,
 } from "@/sheets-core/src/model/cond-format";
 import { kindLabel } from "./sheets-cond-labels";
 import { SheetsRuleDialog } from "./sheets-cond-rule-dialog";
@@ -297,7 +298,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.bold}
         icon={<Bold aria-hidden />}
-        active={Boolean(state.style.bold)}
+        active={
+          Boolean(state.style.bold) ||
+          markIsOn(state.column?.styleFormulas?.bold, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("bold")}
       />
       <FormatBarIconButton
@@ -305,7 +309,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.italic}
         icon={<Italic aria-hidden />}
-        active={Boolean(state.style.italic)}
+        active={
+          Boolean(state.style.italic) ||
+          markIsOn(state.column?.styleFormulas?.italic, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("italic")}
       />
       <FormatBarIconButton
@@ -313,7 +320,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.underline}
         icon={<Underline aria-hidden />}
-        active={Boolean(state.style.underline)}
+        active={
+          Boolean(state.style.underline) ||
+          markIsOn(state.column?.styleFormulas?.underline, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("underline")}
       />
       <FormatBarIconButton
@@ -321,7 +331,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.strikethrough}
         icon={<Strikethrough aria-hidden />}
-        active={Boolean(state.style.strikethrough)}
+        active={
+          Boolean(state.style.strikethrough) ||
+          markIsOn(state.column?.styleFormulas?.strikethrough, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("strikethrough")}
       />
       <FormatBarSeparator />
@@ -432,6 +445,7 @@ export function SheetsFormatBar({
       <SheetsRuleDialog
         kind={ruleKind}
         kinds={ruleKinds}
+        columnType={state.column?.type}
         onApply={commands.addRule}
         onClose={() => setRuleKind(undefined)}
         labels={labels}

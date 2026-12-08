@@ -1,6 +1,13 @@
 import type ExcelJS from "exceljs";
-import { readRules, type RuleLook, type RulePreset } from "../model/cond-format";
-import type { SheetColumn } from "../model/view";
+import {
+  FLAG_FIELDS,
+  parseChain,
+  RULE_FIELDS,
+  readRules,
+  type RuleLook,
+  type RulePreset,
+} from "../model/cond-format";
+import type { CellStyle, SheetColumn } from "../model/view";
 import { colLetters } from "./a1";
 
 const argb = (hex: string) => {
@@ -98,4 +105,23 @@ export function addConditionalFormats(
   if (rules.length)
     ws.addConditionalFormatting({ ref: `${letter}${firstRow}:${letter}${lastRow}`, rules });
   return skipped;
+}
+
+/**
+ * The column's static style with the fallback of its rule chains: a trailing colour or
+ * `TRUE()` is what the cells that match no rule get, so it goes out as their plain style
+ * (the rules sit on top of it in Excel). A chain that ends in a file formula has none.
+ */
+export function styleWithChainBases(col: SheetColumn): CellStyle | undefined {
+  const style: CellStyle = { ...col.style };
+  for (const field of RULE_FIELDS) {
+    const formula = col.styleFormulas?.[field];
+    if (!formula) continue;
+    const { base, tail } = parseChain(formula, col.ref);
+    if (!base || tail) continue;
+    if ((FLAG_FIELDS as readonly string[]).includes(field))
+      (style as Record<string, unknown>)[field] = true;
+    else (style as Record<string, unknown>)[field] = base;
+  }
+  return Object.keys(style).length ? style : undefined;
 }
