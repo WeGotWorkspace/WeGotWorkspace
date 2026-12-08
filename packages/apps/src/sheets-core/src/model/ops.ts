@@ -664,6 +664,53 @@ export function setCellStyles(
   }, LOCAL);
 }
 
+/**
+ * Row heights a person set by dragging a row edge, in CSS pixels at zoom 1, keyed by row id so
+ * they follow the row through inserts, deletes and sorts. The file keeps them as spec §3.8
+ * `row_heights` (data row number → px); file.ts converts both ways. A row without an entry
+ * grows to fit its wrapped text (or keeps the default height).
+ */
+export const ROW_HEIGHT_PREFIX = "_rowHeight:";
+export type RowHeightMap = Record<string, number>;
+export const MIN_ROW_HEIGHT = 16;
+export const MAX_ROW_HEIGHT = 600;
+
+export function readRowHeights(meta: Y.Map<unknown>): RowHeightMap {
+  const out: RowHeightMap = {};
+  // One meta key per row id, so two people resizing different rows both keep theirs and no
+  // container is created lazily (two peers creating it at once would lose one).
+  meta.forEach((px, key) => {
+    if (key.startsWith(ROW_HEIGHT_PREFIX) && typeof px === "number")
+      out[key.slice(ROW_HEIGHT_PREFIX.length)] = px;
+  });
+  return out;
+}
+
+/** Make `meta`'s row heights equal `heights`, touching only the entries that differ. */
+export function writeRowHeights(meta: Y.Map<unknown>, heights: RowHeightMap): void {
+  for (const key of Array.from(meta.keys()))
+    if (key.startsWith(ROW_HEIGHT_PREFIX) && !(key.slice(ROW_HEIGHT_PREFIX.length) in heights))
+      meta.delete(key);
+  for (const [id, px] of Object.entries(heights))
+    if (meta.get(ROW_HEIGHT_PREFIX + id) !== px) meta.set(ROW_HEIGHT_PREFIX + id, px);
+}
+
+/** Set (or, with `undefined`, clear back to automatic) the height of rows. One undo step. */
+export function setRowHeights(sheet: SheetRef, rowIds: string[], height: number | undefined): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    for (const id of rowIds) {
+      if (height === undefined) meta.delete(ROW_HEIGHT_PREFIX + id);
+      else
+        meta.set(
+          ROW_HEIGHT_PREFIX + id,
+          Math.round(Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, height))),
+        );
+    }
+  }, LOCAL);
+}
+
 /** Sheet-level frontmatter keys (name, tab colour). `undefined` removes the key. */
 export function setSheetField(
   doc: Y.Doc,

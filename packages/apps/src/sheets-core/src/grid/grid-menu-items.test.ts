@@ -20,6 +20,7 @@ function deps(over: Partial<MenuDeps> = {}): MenuDeps {
     sel: single({ r: 2, c: 1 }),
     gridOwnsFocus: { current: true },
     wantFocus: { current: true },
+    fileFormAt: () => "",
     onOpenColumnSettings: vi.fn(),
     ...over,
   } as unknown as MenuDeps;

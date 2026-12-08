@@ -6,7 +6,8 @@ import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
 import { CELL_META, type CellMetaMap } from "../model/cell-meta";
-import { readFreeze } from "../model/ops";
+import { readFreeze, readRowHeights } from "../model/ops";
+import { readWrapStyles } from "../model/cell-wrap-file";
 import { resolveOrder } from "../model/order";
 import { normalizeTabColor } from "../model/tab-color";
 import { readColumn, type SheetColumn } from "../model/view";
@@ -197,7 +198,13 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
       });
     }
     const cellMeta = (sheet.meta.get(CELL_META) as CellMetaMap | undefined) ?? {};
+    const rowHeights = readRowHeights(sheet.meta);
+    const cellWrap = readWrapStyles(sheet.meta);
     sheet.rowIds.forEach((rowId, r) => {
+      // A height set in the grid; rows without one grow to fit in Excel on open.
+      const height = rowHeights[rowId];
+      if (height)
+        ws.getRow(r + 1 + headerRows).height = Math.round(((height * 72) / 96) * 100) / 100;
       const cells = sheet.rows.get(rowId);
       if (!cells) return;
       const row = ws.getRow(r + 1 + headerRows);
@@ -250,8 +257,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
             };
           if (style.fill)
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(style.fill) } };
-          if (style.align) cell.alignment = { horizontal: style.align };
         }
+        // A cell override beats the column's wrap, and `false` turns a wrapped column off.
+        const wrap = cellWrap[`${rowId}:${col.colId}`] ?? style?.wrap;
+        if (style?.align || wrap)
+          cell.alignment = {
+            ...(style?.align ? { horizontal: style.align } : null),
+            ...(wrap ? { wrapText: true, vertical: "top" as const } : null),
+          };
       });
     });
     // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.

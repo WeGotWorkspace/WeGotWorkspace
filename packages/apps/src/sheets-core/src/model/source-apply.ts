@@ -1,7 +1,15 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
 import { CELL_META, cellMetaFromFile } from "./cell-meta";
-import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
+import {
+  CSV_DIALECT_KEY,
+  csvDialectOf,
+  parseBook,
+  rowHeightsFromFile,
+  type ParsedBook,
+} from "./file";
+import { writeWrapStyles, wrapFromFile } from "./cell-wrap-file";
+import { writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -179,16 +187,17 @@ export function writeParsedBook(
     // Meta: file keys follow the source; `_` keys are editor state and stay.
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
+    for (const [key, value] of Object.entries(sheet.meta))
+      if (key !== "row_heights" && key !== "cells") setIfChanged(p.meta, key, value);
     // Type, format and original-formula overrides live by id, so they are read back from the
     // text here (and `cells` keeps what is left), as when the file was opened.
-    const held = cellMetaFromFile(sheet.meta.cells, ref);
-    const fileMeta: Record<string, unknown> = { ...sheet.meta };
-    if (sheet.meta.cells !== undefined) {
-      if (Object.keys(held.rest).length) fileMeta.cells = held.rest;
-      else fileMeta.cells = undefined;
-    }
-    for (const [key, value] of Object.entries(fileMeta)) setIfChanged(p.meta, key, value);
+    const cellsIn = wrapFromFile(sheet.meta.cells, ref);
+    const held = cellMetaFromFile(cellsIn.rest, ref);
+    setIfChanged(p.meta, "cells", Object.keys(held.rest).length ? held.rest : undefined);
     setIfChanged(p.meta, CELL_META, Object.keys(held.meta).length ? held.meta : undefined);
+    writeWrapStyles(p.meta, cellsIn.wrap);
+    // Row heights live by row id in `_rowHeight:<id>` meta keys; the file's row numbers are converted here.
+    writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);
