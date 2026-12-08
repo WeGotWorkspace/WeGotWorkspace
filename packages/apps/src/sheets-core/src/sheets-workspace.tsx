@@ -18,6 +18,7 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
+  SlidersHorizontal,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -425,6 +426,17 @@ export function SheetsWorkspace({
       icon: <Keyboard aria-hidden />,
       onClick: openShortcuts,
     },
+    ...(page === "sheet" && !readOnly
+      ? [
+          {
+            id: "column-settings",
+            label: labels.settingsTitle,
+            icon: <SlidersHorizontal aria-hidden />,
+            checked: settingsOpen,
+            onClick: () => setSettingsOpen((open) => !open),
+          },
+        ]
+      : []),
   ];
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;

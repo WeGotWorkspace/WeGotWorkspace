@@ -630,7 +630,8 @@ export function useGridPointerPart4(
         const inside =
           axis === "col" ? idx >= range.c1 && idx <= range.c2 : idx >= range.r1 && idx <= range.r2;
         // A tap on a selected header opens its actions (Numbers does the same).
-        if (whole && inside && s.ranges.length === 1) openMenuAt(e.clientX, e.clientY, axis);
+        if (whole && inside && s.ranges.length === 1)
+          openMenuAt(e.clientX, e.clientY, axis, axis === "col" ? idx : undefined);
         else
           select(
             axis === "col" ? selectCols(idx, idx, bounds, 0) : selectRows(idx, idx, bounds, 0),

@@ -295,7 +295,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
       onSelect: () =>
         setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
     });
-    // Same wording as the ⋮ menu and the shortcuts dialog's panel name.
+    // The ⋮ menu has the same entry, without the ellipsis.
     if (onOpenColumnSettings)
       items.push({
         id: "column-settings",
