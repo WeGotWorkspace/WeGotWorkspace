@@ -10,11 +10,7 @@
  * content-free `check-now`, so their push hub asks the server at once (#1662).
  */
 import { readChatProtectedMessageIds } from "@/lib/offline/meet-chat/meet-chat-jmap-inbound";
-import {
-  getCachedChatMessage,
-  rewriteCachedChatMessage,
-  upsertChatMessageInCache,
-} from "@/lib/offline/meet-chat/meet-chat-offline-store";
+import { rewriteCachedChatMessage } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 import { armUnconfirmedFallback } from "@/lib/offline/meet-chat/meet-chat-unconfirmed-fallback";
 import {
   acceptMeetMeshSender,
@@ -54,12 +50,11 @@ function applyReaction(
 
 async function bumpParentReplyCount(username: string, parentId: string | null | undefined) {
   if (!parentId) return;
-  const parent = await getCachedChatMessage(username, parentId);
-  if (!parent) return;
-  await upsertChatMessageInCache(username, {
+  // Keeps the parent's `unconfirmed` mark: only a server write may clear it.
+  await rewriteCachedChatMessage(username, parentId, (parent) => ({
     ...parent,
     replyCount: (parent.replyCount ?? 0) + 1,
-  });
+  }));
 }
 
 async function applyMessage(

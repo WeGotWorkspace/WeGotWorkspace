@@ -44,6 +44,8 @@ async function runFallback(
     const before = await listUnconfirmedChatMessageIds(username, uiChannelId);
     if (before.length === 0) return;
     const map = await readUiChannelIdMap(username);
+    // A DM whose channel is not cached yet has no REST id: the pull then fails
+    // and the rows wait for the next pull.
     const restId = [...map].find(([, ui]) => ui === uiChannelId)?.[0] ?? uiChannelId;
     await syncChatChannelMessages(username, restId);
     onChanged?.();

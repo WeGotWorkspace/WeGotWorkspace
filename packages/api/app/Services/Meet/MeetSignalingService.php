@@ -321,11 +321,12 @@ final class MeetSignalingService
             $this->store->pruneOldRowsSampled();
 
             $room = $this->cleanRoom($body['room'] ?? null);
-            $this->assertGuestMayEnter($this->actors->tryAuthenticatedUsername($request), $room);
+            $username = $this->actors->tryAuthenticatedUsername($request);
+            $this->assertGuestMayEnter($username, $room);
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $from = $this->store->cleanPeer($body['from'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
-            $this->assertStillMayStayInChannelRoom($this->actors->tryAuthenticatedUsername($request), $room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $text = trim((string) ($body['text'] ?? ''));
             $text = mb_substr($text, 0, 2000);

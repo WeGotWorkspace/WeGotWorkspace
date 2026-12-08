@@ -280,6 +280,19 @@ describe("unconfirmed mesh previews (spec 5.3.1)", () => {
     expect((await row(ID_NEW))?.unconfirmed).toBeTypeOf("number");
   });
 
+  it("a forged reply to a forged parent keeps the parent unconfirmed, and one pull drops both", async () => {
+    await apply(preview(ID_NEW, "forged parent"));
+    const reply = preview(ID_NEW2, "forged reply");
+    if (reply.kind === "channel-message") reply.message.parentId = ID_NEW;
+    expect(await apply(reply)).toBe("applied");
+    expect((await row(ID_NEW))?.unconfirmed).toBeTypeOf("number");
+    expect((await getCachedChatMessage(username, ID_NEW))?.replyCount).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await syncChatChannelMessages(username, CH);
+    expect(await row(ID_NEW)).toBeUndefined();
+    expect(await row(ID_NEW2)).toBeUndefined();
+  });
+
   it("a burst of previews causes one fallback pull for the channel", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     for (const id of [ID_NEW, ID_NEW2, "01A0000000DDDDDDDDDDDDDDDD"]) await apply(preview(id));
