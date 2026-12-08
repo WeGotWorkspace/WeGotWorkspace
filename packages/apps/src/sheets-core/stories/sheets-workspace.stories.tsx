@@ -219,6 +219,24 @@ export const BoldFromFormatBar: Story = {
   },
 };
 
+/** Wrap text from the format bar, on a cell; the grid's undo takes it back. */
+export const WrapFromFormatBar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Wrap text" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveClass("is-wrap"));
+    await expect(canvas.getByRole("button", { name: "Wrap text" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).not.toHaveClass("is-wrap"));
+  },
+};
+
 /** Insert a row from the format bar: the sheet grows by one and the file follows. */
 export const InsertRowFromFormatBar: Story = {
   args: { rowCount: 20 },

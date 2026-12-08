@@ -8,7 +8,12 @@ import { isFramesCodecId, type FramesCodecId, type FramesRung } from "@/lib/rtc/
  */
 
 export type FramesStreamKind = "camera" | "share";
-export type FramesRungWant = "main" | "small";
+/**
+ * Which camera rung(s) of a sender the far side wants on this link (#2638).
+ * A receiver asks for one; a relay asks for every rung one of its children
+ * wants, so `"both"` when they differ.
+ */
+export type FramesRungWant = "main" | "small" | "both";
 
 export type FramesControl =
   /** Maps stream index `idx` on this link to a sender. A relay names the original sender. */
@@ -73,7 +78,7 @@ function parseBody(record: Record<string, unknown>): FramesControl | null {
       return isTime(record.a) && isTime(record.b) ? { t: "pong", a: record.a, b: record.b } : null;
     case "rung":
       if (!isPeerId(record.sender)) return null;
-      return record.want === "main" || record.want === "small"
+      return record.want === "main" || record.want === "small" || record.want === "both"
         ? { t: "rung", sender: record.sender, want: record.want }
         : null;
     default:

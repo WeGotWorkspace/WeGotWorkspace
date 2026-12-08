@@ -33,15 +33,14 @@ export function useGridLayoutPart1(
     frozenCols,
     frozenH,
     frozenW,
+    geo,
     menu,
     overscan,
     readOnly,
     readScroll,
-    rowAtOffset,
     rowCount,
     rowH,
     rowHeadW,
-    rowTop,
     scroll,
     scrollStep,
     sel,
@@ -53,14 +52,13 @@ export function useGridLayoutPart1(
   // While a finger edits, leave room below the last row so it can scroll above the keyboard.
   const kbPad = edit && coarse ? vv.keyboard + dockH : 0;
   // One row of room under the last row for the Add row button.
-  const bodyH = rowTop(rowCount) - frozenH + rowH + kbPad;
+  const bodyH = geo.total - frozenH + rowH + kbPad;
   const viewH = Math.max(0, scroll.h - HEAD - frozenH);
   // Fingers fling: render more rows ahead so momentum scrolling does not show blank rows.
   const os = overscan ?? (coarse ? 12 : 4);
   scrollStep.current = { y: Math.max(1, Math.floor(os / 2)) * rowH, x: 96 };
-  // Hidden rows have no height, so the window is found by offset, then widened by the overscan.
-  const first = Math.max(frozen, rowAtOffset(scroll.top + frozenH) - os);
-  const last = Math.min(rowCount - 1, rowAtOffset(scroll.top + frozenH + viewH) + os);
+  const first = Math.max(frozen, geo.at(frozenH + scroll.top) - os);
+  const last = Math.min(rowCount - 1, geo.at(frozenH + scroll.top + viewH) + os);
   const active = sel.active;
   // Spike 8: columns are windowed too. Every rendered row (header row included) renders the
   // SAME column set in the same DOM order. Browsers build the table model from DOM position,
@@ -178,13 +176,12 @@ export function useGridLayoutPart2(
     fillMode,
     fillPreview,
     frozenCols,
+    geo,
     highlights,
     lefts,
     peers,
     readOnly,
     rowHeadW,
-    rowHeightOf,
-    rowTop,
     sel,
     showFillHandle,
     startEdit,
@@ -217,7 +214,7 @@ export function useGridLayoutPart2(
         left: x0 + (lefts[c1] ?? 0),
         top: yOf(a),
         width: (lefts[c2 + 1] ?? 0) - (lefts[c1] ?? 0),
-        height: rowTop(b + 1) - rowTop(a),
+        height: geo.top(b + 1) - geo.top(a),
       };
     };
     sel.ranges.forEach((range, i) => {
@@ -345,13 +342,13 @@ export function useGridLayoutPart2(
           aria-hidden="true"
           style={{
             left: x0 + (lefts[lr.c2 + 1] ?? 0) - size / 2 - 1,
-            top: yOf(lr.r2) + rowHeightOf(lr.r2) - size / 2 - 1,
+            top: yOf(lr.r2) + geo.height(lr.r2) - size / 2 - 1,
           }}
         />,
       );
     }
     if (part === "scroll" && drop?.axis === "row" && drop.index >= r0 && drop.index <= r1 + 1) {
-      const y = drop.index <= r1 ? yOf(drop.index) : yOf(r1) + rowHeightOf(r1);
+      const y = drop.index <= r1 ? yOf(drop.index) : yOf(r1) + geo.height(r1);
       items.push(
         <div
           key="drop"
@@ -394,14 +391,13 @@ export function useGridLayoutPart3(
     frozenW,
     hRange,
     hWholeCols,
+    geo,
     hWholeRows,
     handle,
     lefts,
     overlayFor,
     rowCount,
-    rowH,
     rowHeadW,
-    rowHeightOf,
     rowTopInView,
     scroll,
     selCols,
@@ -425,7 +421,7 @@ export function useGridLayoutPart3(
       items.push(
         handle(true, "cell", {
           left: rowHeadW + (lefts[hRange.c2 + 1] ?? 0),
-          top: yOf(hRange.r2) + rowHeightOf(hRange.r2),
+          top: yOf(hRange.r2) + geo.height(hRange.r2),
         }),
       );
     return items;
@@ -545,10 +541,11 @@ export function useGridLayoutPart3(
     ? Math.min(Math.max(cellW, textWidth(edit.draft) + 24), Math.max(cellW, scroll.w - cellX - 4))
     : cellW;
   const navX = Math.max(rowHeadW, Math.min(cellX, scroll.w - cellW));
-  const navY = Math.max(HEAD, Math.min(cellY, scroll.h - rowH));
+  const cellH = geo.height(edR);
+  const navY = Math.max(HEAD, Math.min(cellY, scroll.h - cellH));
   const inputBox = edit
-    ? { left: cellX, top: cellY, width: editorW, height: rowH }
-    : { left: navX, top: navY, width: cellW, height: rowH };
+    ? { left: cellX, top: cellY, width: editorW, height: cellH }
+    : { left: navX, top: navY, width: cellW, height: cellH };
   // The active row and column are always rendered (see visCols / bodyRowIdx).
   const activeRendered = active.r < rowCount && active.c < colCount;
   const activeRaw = activeRendered ? fileFormAt(active.r, active.c) : "";

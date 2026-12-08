@@ -24,6 +24,7 @@ import {
 } from "./selection";
 import { edgeSpeed } from "./touch";
 import { DEFAULT_W, modKey } from "./grid-shared";
+import { contextMenuHandler } from "./grid-context-menu";
 import { armLink, fireLink } from "./links";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
@@ -719,13 +720,10 @@ export function useGridPointerTail(
   const {
     autoFit,
     bounds,
-    commit,
     editRef,
     fillDownToNeighbour,
     hitTest,
     lastDown,
-    lastPointer,
-    openMenuAt,
     selRef,
     setSel,
     startEdit,
@@ -753,29 +751,7 @@ export function useGridPointerTail(
       startEdit("edit");
     }
   };
-  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    // Android fires contextmenu on a long-press too; the touch timer already handled it.
-    if (lastPointer.current === "touch") return;
-    const hit = hitTest(e.clientX, e.clientY);
-    if (!hit) return;
-    if (editRef.current) commit(null);
-    const s = selRef.current;
-    let kind: "cell" | "row" | "col" = "cell";
-    const col = hit.zone === "colhead" || hit.zone === "cell" ? hit.c : undefined;
-    if (hit.zone === "colhead") {
-      kind = "col";
-      // Right-click inside any selected run of columns keeps the whole selection.
-      if (!s.ranges.some((x) => isWholeCols(x, bounds) && hit.c >= x.c1 && hit.c <= x.c2))
-        setSel(selectCols(hit.c, hit.c, bounds));
-    } else if (hit.zone === "rowhead") {
-      kind = "row";
-      if (!s.ranges.some((x) => isWholeRows(x, bounds) && hit.r >= x.r1 && hit.r <= x.r2))
-        setSel(selectRows(hit.r, hit.r, bounds));
-    } else if (hit.zone === "cell" && !isSelected(s, hit.r, hit.c))
-      setSel(single({ r: hit.r, c: hit.c }));
-    openMenuAt(e.clientX, e.clientY, kind, col);
-  };
+  const onContextMenu = contextMenuHandler(g);
   // A sheet without rows (a new spreadsheet) has no cell to type in: it opens with one empty
   // row. The file does not keep an empty last row (§7.2), so nothing is saved until someone
   // types. Read from the document, not this render: a second mount adds no second row.

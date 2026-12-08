@@ -5,7 +5,9 @@ import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
 import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
+import { wrapFromFile, wrapToFile, readWrapStyles, writeWrapStyles } from "./cell-wrap-file";
 import { columnLetters } from "./column-letters";
+import { MAX_ROW_HEIGHT, readRowHeights, type RowHeightMap, writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -42,6 +44,7 @@ const SHEET_KEYS = new Set([
   "notes",
   "charts",
   "freeze",
+  "row_heights",
   "frozen_rows",
   "hidden_rows",
   "sorted",
@@ -209,11 +212,18 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
+        if (key === "row_heights" || key === "cells") continue;
         if (key !== HIDDEN_ROWS) p.meta.set(key, value);
         else
           for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
             p.meta.set(HIDDEN_ROW_PREFIX + id, true);
       }
+      // Single-cell wrap goes to the editor's by-row-id styles; the other overrides stay as written.
+      const cellsIn = wrapFromFile(sheet.meta.cells, ref);
+      if (cellsIn.rest) p.meta.set("cells", cellsIn.rest);
+      writeWrapStyles(p.meta, cellsIn.wrap);
+      const heights = rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds);
+      if (heights) writeRowHeights(p.meta, heights);
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -314,6 +324,31 @@ function ordered(record: Record<string, unknown>, preferred: string[]): Record<s
   return out;
 }
 
+/** Spec §3.8 `row_heights` (data row number from 1 → px) to heights by row id. */
+export function rowHeightsFromFile(
+  value: unknown,
+  rowIds: string[],
+): Record<string, number> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out: Record<string, number> = {};
+  for (const [key, px] of Object.entries(value as Record<string, unknown>)) {
+    const row = Number(key);
+    const id = Number.isInteger(row) ? rowIds[row - 1] : undefined;
+    if (id !== undefined && typeof px === "number" && Number.isFinite(px) && px > 0)
+      out[id] = Math.min(MAX_ROW_HEIGHT, Math.round(px));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Heights by row id back to the file's row numbers; rows that are gone drop out. */
+function rowHeightsToFile(heights: RowHeightMap, rowIds: string[]): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  rowIds.forEach((id, i) => {
+    if (typeof heights[id] === "number") out[String(i + 1)] = heights[id];
+  });
+  return Object.keys(out).length ? out : null;
+}
+
 /** One sheet as a YcsvFile (file-form cells), plus its meta. */
 export function sheetToFile(
   doc: Y.Doc,
@@ -334,7 +369,7 @@ export function sheetToFile(
   const hiddenIds: string[] = [];
   p.meta.forEach((value, key) => {
     // `_` keys are editor-only state (cell style overrides by row id) and stay out of the file.
-    if (key.startsWith("_")) return;
+    if (key.startsWith("_") || key === "row_heights" || key === "cells") return;
     if (key.startsWith(HIDDEN_ROW_PREFIX)) {
       if (value === true) hiddenIds.push(key.slice(HIDDEN_ROW_PREFIX.length));
       return;
@@ -343,6 +378,10 @@ export function sheetToFile(
   });
   const numbers = hiddenRowsToNumbers(hiddenIds, scope.self.rowIndex ?? new Map());
   if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
+  const cells = wrapToFile(p.meta.get("cells"), readWrapStyles(p.meta), scope.self);
+  if (cells) meta.cells = cells;
+  const heights = rowHeightsToFile(readRowHeights(p.meta), scope.self.rowIds);
+  if (heights) meta.row_heights = heights;
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))

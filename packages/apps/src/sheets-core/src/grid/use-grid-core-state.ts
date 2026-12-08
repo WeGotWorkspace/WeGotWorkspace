@@ -9,7 +9,9 @@ import {
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
+import type { SheetColumn } from "../model/view";
 import { useSheetData } from "./use-sheet-data";
+import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
 import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
@@ -182,36 +184,22 @@ export function useGridCorePart1(props: Props) {
 
 export type GridCorePart1 = ReturnType<typeof useGridCorePart1>;
 
-/** Row positions; hidden rows take no height. */
-function useRowGeometry(hiddenRows: Set<number>, rowCount: number, rowH: number) {
-  /** Top of each row from the first row, plus the end (only when some row is hidden). */
-  const rowTops = useMemo(() => {
-    if (hiddenRows.size === 0) return null;
-    const tops = new Array<number>(rowCount + 1);
-    let y = 0;
-    for (let r = 0; r < rowCount; r += 1) {
-      tops[r] = y;
-      if (!hiddenRows.has(r)) y += rowH;
-    }
-    tops[rowCount] = y;
-    return tops;
-  }, [hiddenRows, rowCount, rowH]);
-  const rowTop = (r: number) => (rowTops ? (rowTops[Math.min(r, rowCount)] ?? 0) : r * rowH);
-  const rowHeightOf = (r: number) => (hiddenRows.has(r) ? 0 : rowH);
-  /** The row at a vertical offset from the top of the first row (hidden rows are skipped). */
-  const rowAtOffset = (y: number) => {
-    if (y <= 0) return 0;
-    if (!rowTops) return Math.floor(y / rowH);
-    let lo = 0;
-    let hi = rowCount - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if ((rowTops[mid] ?? 0) <= y) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  };
-  return { rowTops, rowTop, rowHeightOf, rowAtOffset };
+/** Left edge of each column, then the right edge of the last. */
+function columnLefts(widths: number[]): number[] {
+  const out: number[] = [];
+  let x = 0;
+  for (const w of widths) {
+    out.push(x);
+    x += w;
+  }
+  out.push(x);
+  return out;
+}
+
+/** Pixel width of a column: hidden ones take none. */
+function columnPixels(col: SheetColumn, live: Record<string, number>, zoom: number): number {
+  if (col.hidden) return 0;
+  return Math.round((live[col.colId] ?? col.width ?? DEFAULT_W) * zoom);
 }
 
 export function useGridCorePart2(g: GridCorePart1) {
@@ -224,9 +212,9 @@ export function useGridCorePart2(g: GridCorePart1) {
     initialSel,
     onActionRef,
     readOnlyRef,
-    rowCount,
     setCellStyleMap,
     sheet,
+    values,
     view,
   } = g;
   useEffect(() => {
@@ -242,8 +230,6 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
   const rowH = Math.round((coarse ? 40 : 36) * zoom);
-  const { rowTops, rowTop, rowHeightOf, rowAtOffset } = useRowGeometry(hiddenRows, rowCount, rowH);
-  const frozenH = rowTop(frozen);
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
   const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
   const selRef = useRef(sel);
@@ -322,24 +308,26 @@ export function useGridCorePart2(g: GridCorePart1) {
   const lastDown = useRef<{ kind: "handle" } | { kind: "resize"; col: number } | null>(null);
   // ---- geometry ---------------------------------------------------------------
   const widths = useMemo(
-    () =>
-      columns.map((col) =>
-        col.hidden ? 0 : Math.round((liveWidths[col.colId] ?? col.width ?? DEFAULT_W) * zoom),
-      ),
+    () => columns.map((col) => columnPixels(col, liveWidths, zoom)),
     [columns, liveWidths, zoom],
   );
-  const lefts = useMemo(() => {
-    const out: number[] = [];
-    let x = 0;
-    for (const w of widths) {
-      out.push(x);
-      x += w;
-    }
-    out.push(x);
-    return out;
-  }, [widths]);
+  const lefts = useMemo(() => columnLefts(widths), [widths]);
   const totalW = lefts[lefts.length - 1] ?? 0;
+  // Row heights: the default, a dragged height, or what wrapped text needs.
+  const { geo, setLiveRowHeights } = useRowGeometry({
+    view,
+    columns,
+    cellStyles: g.cellStyles,
+    values,
+    widths,
+    zoom,
+    rowH,
+    hiddenRows,
+  });
+  const frozenH = geo.top(frozen);
   return {
+    geo,
+    setLiveRowHeights,
     acDismissed,
     acIndex,
     acPicked,
@@ -373,12 +361,8 @@ export function useGridCorePart2(g: GridCorePart1) {
     menu,
     nameBoxRef,
     peers,
-    rowAtOffset,
     rowH,
     rowHeadW,
-    rowHeightOf,
-    rowTop,
-    rowTops,
     say,
     scroll,
     scrollerRef,
@@ -420,14 +404,10 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
     frozen,
     frozenCols,
     frozenH,
+    geo,
     lefts,
-    rowAtOffset,
     rowCount,
-    rowH,
-    rowHeightOf,
     rowHeadW,
-    rowTop,
-    rowTops,
     scroll,
     scrollerRef,
     setScroll,
@@ -449,8 +429,7 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
   /** Left edge of column c in viewport coordinates (frozen columns do not scroll). */
   const colLeftInView = (c: number, left = liveLeft()) =>
     rowHeadW + (lefts[c] ?? 0) - (c < frozenCols ? 0 : left);
-  const rowTopInView = (r: number, top = liveTop()) =>
-    r < frozen ? HEAD + rowTop(r) : HEAD + rowTop(r) - top;
+  const rowTopInView = (r: number, top = liveTop()) => HEAD + geo.top(r) - (r < frozen ? 0 : top);
   const hitTest = useCallback(
     (clientX: number, clientY: number): Hit | null => {
       const el = scrollerRef.current;
@@ -464,16 +443,15 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       const c = colAt(contentX);
       let r: number;
       if (vy < HEAD) r = -1;
-      else if (vy < HEAD + frozenH) r = rowAtOffset(vy - HEAD);
-      else r = Math.max(frozen, rowAtOffset(vy - HEAD + el.scrollTop));
+      else if (vy < HEAD + frozenH) r = geo.at(vy - HEAD);
+      else r = geo.at(vy - HEAD + el.scrollTop);
       r = Math.max(-1, Math.min(rowCount - 1, r));
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
       return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [HEAD, colAt, frozen, frozenH, frozenW, rowCount, rowH, rowHeadW, rowTops, scrollerRef],
+    [HEAD, colAt, frozenH, frozenW, geo, rowCount, rowHeadW, scrollerRef],
   );
   const scrollIntoView = useCallback(
     (cell: Cell) => {
@@ -488,8 +466,8 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
         else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
       }
       if (cell.r >= frozen) {
-        const y = rowTop(cell.r) - frozenH;
-        const h = rowHeightOf(cell.r);
+        const y = geo.top(cell.r) - frozenH;
+        const h = geo.height(cell.r);
         const viewH = el.clientHeight - HEAD - frozenH;
         if (y < el.scrollTop) el.scrollTop = y;
         else if (y + h > el.scrollTop + viewH) el.scrollTop = y + h - viewH;
@@ -497,20 +475,7 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      HEAD,
-      frozen,
-      frozenCols,
-      frozenH,
-      frozenW,
-      lefts,
-      rowH,
-      rowTops,
-      widths,
-      rowHeadW,
-      scrollerRef,
-    ],
+    [HEAD, frozen, frozenCols, frozenH, frozenW, geo, lefts, widths, rowHeadW, scrollerRef],
   );
   /**
    * Scroll position as React state. While nothing is positioned in viewport
