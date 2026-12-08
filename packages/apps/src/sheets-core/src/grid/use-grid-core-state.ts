@@ -8,8 +8,7 @@ import {
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
-import { CELL_META, type CellMetaMap } from "../model/cell-meta";
-import { readCellMeta } from "../model/cell-meta-ops";
+import { useCellMeta } from "./use-cell-meta";
 import { useSheetData } from "./use-sheet-data";
 import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
@@ -118,8 +117,7 @@ export function useGridCorePart1(props: Props) {
   /** Frozen columns; at least one column keeps scrolling. */
   const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
   const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
-  /** Type, format and original-formula overrides keyed `rowId:colId` (see model/cell-meta). */
-  const [cellMeta, setCellMeta] = useState<CellMetaMap>(() => readCellMeta(sheet));
+  const cellMeta = useCellMeta(sheet, view);
   return {
     HEAD,
     HEADER_H,
@@ -155,7 +153,6 @@ export function useGridCorePart1(props: Props) {
     remoteWindowMs,
     rowCount,
     rows,
-    setCellMeta,
     setCellStyleMap,
     sheet,
     sheetId,
@@ -181,7 +178,6 @@ export function useGridCorePart2(g: GridCorePart1) {
     initialSel,
     onActionRef,
     readOnlyRef,
-    setCellMeta,
     setCellStyleMap,
     sheet,
     values,
@@ -191,13 +187,11 @@ export function useGridCorePart2(g: GridCorePart1) {
     const meta = view.meta;
     const read = (event: Y.YMapEvent<unknown>) => {
       if (event.keysChanged.has(CELL_STYLES)) setCellStyleMap(readCellStyles(sheet));
-      if (event.keysChanged.has(CELL_META)) setCellMeta(readCellMeta(sheet));
     };
     setCellStyleMap(readCellStyles(sheet));
-    setCellMeta(readCellMeta(sheet));
     meta.observe(read);
     return () => meta.unobserve(read);
-  }, [view, sheet, setCellStyleMap, setCellMeta]);
+  }, [view, sheet, setCellStyleMap]);
   const vv = useVisualViewport();
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
