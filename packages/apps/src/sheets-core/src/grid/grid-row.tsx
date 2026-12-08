@@ -223,6 +223,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-selected={selected}
         aria-label={h || err ? (link && !err ? `${name}, link` : name) : undefined}
         data-href={link?.href}
+        data-merge-anchor={merge && !anchor ? `${gridId}-cell-${merge.r1}-${merge.c1}` : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
