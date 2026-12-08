@@ -297,24 +297,14 @@ final class VObjectPayloadGuard
             ) (?=[;:,])
             /xi';
 
-        // Same alternatives, but only the value span (after the colon ending the head) succeeds.
-        $valueRegex = '/
-            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:]) (*SKIP)(*FAIL)
-            |
-            (?<=:)(?P<propValue> .+)$
-            |
-            ;(?P<paramName> [A-Z0-9\-]+) (?=[=;:]) (*SKIP)(*FAIL)
-            |
-            (=|,)(?P<paramValue>
-                (?: [^";:,]*) |
-                \"(?: [^"]+)\"
-            ) (?=[;:,]) (*SKIP)(*FAIL)
-            /xi';
-
         $tokens = 0;
-        $delimiters = 0;
-        $failed = false;
-        $countLine = function (string $line) use ($regex, $valueRegex, &$tokens, &$delimiters, &$failed): void {
+        // Sabre splits a value on these after its own reading rules (first colon, quoted-printable
+        // continuations, `=3B` decoding), so count them over the whole card rather than a value span.
+        $encodedSemicolons = preg_match_all('/=3B/i', $vcard);
+        $delimiters = substr_count($vcard, ',') + substr_count($vcard, ';') + substr_count($vcard, '\\')
+            + ($encodedSemicolons === false ? 0 : $encodedSemicolons);
+        $failed = $encodedSemicolons === false;
+        $countLine = function (string $line) use ($regex, &$tokens, &$failed): void {
             $n = preg_match_all($regex, $line);
             if ($n === false) {
                 $failed = true;
@@ -323,17 +313,6 @@ final class VObjectPayloadGuard
             }
             // The name and value alternatives consume text but fail, so only parameter tokens count.
             $tokens += $n;
-
-            $found = preg_match($valueRegex, $line, $m);
-            if ($found === false) {
-                $failed = true;
-
-                return;
-            }
-            if ($found === 1) {
-                $value = $m['propValue'];
-                $delimiters += substr_count($value, ',') + substr_count($value, ';') + substr_count($value, '\\');
-            }
         };
 
         $current = null;

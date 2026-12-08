@@ -223,6 +223,38 @@ final class ContactsGroupCardLimitsTest extends WgwDatabaseTestCase
         $this->assertParseStaysBounded($vcard);
     }
 
+    public function test_a_quoted_printable_value_behind_a_quoted_colon_is_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->groupCardWith('X;ENCODING=QUOTED-PRINTABLE;Q="a:'.str_repeat(';', 4_100_000)."\":v\r\n"));
+    }
+
+    public function test_quoted_printable_continuation_lines_of_semicolons_are_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->groupCardWith("X;ENCODING=QUOTED-PRINTABLE:x=\r\n".str_repeat(';', 4_000_000)."\r\n"));
+        $this->assertParseStaysBounded($this->groupCardWith("X;ENCODING=QUOTED-PRINTABLE:x=\r\n".str_repeat(';', 4_000_000).":v\r\n"));
+    }
+
+    public function test_encoded_semicolons_in_a_quoted_printable_value_are_rejected_before_the_parse(): void
+    {
+        $this->assertParseStaysBounded($this->groupCardWith('X;ENCODING=QUOTED-PRINTABLE:'.str_repeat('=3B', 1_370_000)."\r\n"));
+    }
+
+    public function test_a_quoted_printable_note_with_a_few_encoded_semicolons_still_parses(): void
+    {
+        $vcard = $this->ordinaryCardWith("NOTE;ENCODING=QUOTED-PRINTABLE:a=3Bb=3Bc\r\n");
+
+        $this->assertSame('a;b;c', (string) (new VObjectPayloadGuard)->readVCard($vcard)->NOTE);
+    }
+
+    private function groupCardWith(string $lines): string
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:".Str::uuid()."\r\nFN:Huge\r\nKIND:group\r\nX-ADDRESSBOOKSERVER-KIND:group\r\n"
+            .$lines."END:VCARD\r\n";
+        $this->assertLessThanOrEqual(VObjectPayloadGuard::MAX_GROUP_VCARD_BYTES, strlen($vcard));
+
+        return $vcard;
+    }
+
     public function test_a_note_with_20k_commas_still_parses(): void
     {
         $vcard = $this->ordinaryCardWith('NOTE:'.str_repeat('a, ', 20_000)."\r\n");
