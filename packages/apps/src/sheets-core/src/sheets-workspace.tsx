@@ -55,7 +55,7 @@ import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { SheetGrid, type SelectionStatus } from "@/sheets-core/src/grid/sheet-grid";
-import { single, type Cell, type Selection } from "@/sheets-core/src/grid/selection";
+import { single, type Selection } from "@/sheets-core/src/grid/selection";
 import type { TouchVariant } from "@/sheets-core/src/grid/touch";
 import {
   addSheet,
