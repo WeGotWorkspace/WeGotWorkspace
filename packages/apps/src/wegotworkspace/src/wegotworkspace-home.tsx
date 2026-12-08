@@ -1,4 +1,4 @@
-import { Dashboard } from "@/dashboard-core/src/dashboard";
+import { Dashboard } from "@/wegotworkspace/src/dashboard/dashboard";
 import { useWeGotWorkspaceLogout } from "@/wegotworkspace/src/wegotworkspace-story-logout";
 
 export function WeGotWorkspaceHome() {

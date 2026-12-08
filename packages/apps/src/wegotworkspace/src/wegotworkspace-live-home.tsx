@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dashboard } from "@/dashboard-core/src/dashboard";
+import { Dashboard } from "@/wegotworkspace/src/dashboard/dashboard";
 import {
   fetchWeGotWorkspaceHomeState,
   MOCK_HOME_STATE,

@@ -23,7 +23,7 @@ import {
   DASHBOARD_VIEWS,
   DEFAULT_DASHBOARD_VIEW,
   validateDashboardRouteSearch,
-} from "@/dashboard-core/src/dashboard-route";
+} from "@/wegotworkspace/src/dashboard/dashboard-route";
 import { WeGotWorkspaceLiveHome } from "@/wegotworkspace/src/wegotworkspace-live-home";
 import {
   loginRouteBeforeLoad,

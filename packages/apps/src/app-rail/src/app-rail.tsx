@@ -1,4 +1,4 @@
-import { isDashboardPathname } from "@/dashboard-core/src/dashboard-route";
+import { isDashboardPathname } from "@/lib/dashboard/dashboard-paths";
 import { memo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { WorkspaceAppIcon, WorkspaceHomeIcon } from "@/lib/workspace-app-icon";

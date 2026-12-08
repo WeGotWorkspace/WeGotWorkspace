@@ -10,7 +10,7 @@ import {
 } from "@/meet-core/src/meet-calendar-meeting";
 import { meetCallLiveIcon } from "@/meet-core/src/meet-call-live-icon";
 import type { MeetDirectMessagePerson } from "@/lib/meetings/meet-direct-messages";
-import { MeetChannelKindIcon } from "@/meet-core/src/meet-channel-kind-icon";
+import { MeetChannelKindIcon } from "@/projects-ui/src/meet-channel-kind-icon";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import type { MeetChannel } from "@/lib/models/meet-types";
 import { meetChannelText } from "@/meet-core/src/meet-channel-label";

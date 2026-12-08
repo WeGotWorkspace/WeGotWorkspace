@@ -1,4 +1,4 @@
-import { MeetChannelKindIcon } from "@/meet-core/src/meet-channel-kind-icon";
+import { MeetChannelKindIcon } from "@/projects-ui/src/meet-channel-kind-icon";
 import type { MeetChannel } from "@/lib/models/meet-types";
 import {
   chatNotificationChannel,

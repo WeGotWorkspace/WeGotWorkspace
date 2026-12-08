@@ -27,15 +27,15 @@ import {
   ACTIVITY_FILTER_LABELS,
   matchesActivityFilter,
   type ActivityFilter,
-} from "@/dashboard-core/src/dashboard-activity";
+} from "@/wegotworkspace/src/dashboard/dashboard-activity";
 import {
   dashboardViewFromPathname,
   validateDashboardRouteSearch,
   type DashboardView,
-} from "@/dashboard-core/src/dashboard-route";
-import type { DashboardRow } from "@/dashboard-core/src/dashboard-model";
-import { useDashboardData } from "@/dashboard-core/src/use-dashboard-data";
-import "@/dashboard-core/src/dashboard.css";
+} from "@/wegotworkspace/src/dashboard/dashboard-route";
+import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
+import { useDashboardData } from "@/wegotworkspace/src/dashboard/use-dashboard-data";
+import "@/wegotworkspace/src/dashboard/dashboard.css";
 
 const VIEW_LABELS: Record<DashboardView, string> = {
   overview: "Overview",

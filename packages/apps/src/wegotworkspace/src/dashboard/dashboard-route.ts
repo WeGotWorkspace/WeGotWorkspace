@@ -7,12 +7,15 @@
  * `/` redirects to the default view; the Project scope stays in its shared stored setting,
  * as in every other app.
  */
-import { ACTIVITY_FILTERS, type ActivityFilter } from "@/dashboard-core/src/dashboard-activity";
-
-export const DASHBOARD_VIEWS = ["overview", "activity", "today"] as const;
-export type DashboardView = (typeof DASHBOARD_VIEWS)[number];
-
-export const DEFAULT_DASHBOARD_VIEW: DashboardView = "overview";
+import {
+  DASHBOARD_VIEWS,
+  DEFAULT_DASHBOARD_VIEW,
+  type DashboardView,
+} from "@/lib/dashboard/dashboard-paths";
+import {
+  ACTIVITY_FILTERS,
+  type ActivityFilter,
+} from "@/wegotworkspace/src/dashboard/dashboard-activity";
 
 export type DashboardRouteSearch = { filter?: ActivityFilter };
 
@@ -24,14 +27,6 @@ export function dashboardViewFromPathname(pathname: string): DashboardView {
     : DEFAULT_DASHBOARD_VIEW;
 }
 
-/** True for the home paths, so the rail's Home tile reads active on every view. */
-export function isDashboardPathname(pathname: string): boolean {
-  return (
-    pathname === "/" ||
-    DASHBOARD_VIEWS.some((view) => pathname === `/${view}` || pathname === `/${view}/`)
-  );
-}
-
 export function validateDashboardRouteSearch(
   search: Record<string, unknown>,
 ): DashboardRouteSearch {
@@ -40,3 +35,5 @@ export function validateDashboardRouteSearch(
     ? { filter: filter as ActivityFilter }
     : {};
 }
+
+export { DASHBOARD_VIEWS, DEFAULT_DASHBOARD_VIEW, type DashboardView };

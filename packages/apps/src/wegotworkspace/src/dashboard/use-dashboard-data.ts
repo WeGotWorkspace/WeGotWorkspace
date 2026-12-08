@@ -15,29 +15,27 @@ import { usePushRefreshed } from "@/lib/live/use-push-refreshed";
 import { useNotificationsInbox } from "@/lib/notifications/notifications-inbox-context";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 import { calendarMeetJoinHref } from "@/lib/meetings/calendar-meet-link";
-import { collectionsInProject, TEAM_SCOPE_PREFIX } from "@/lib/projects/project-match";
-import { PERSONAL_PROJECT_ID } from "@/lib/projects/project-filter";
+import { collectionsInProject } from "@/lib/projects/project-match";
 import { useProjects } from "@/lib/projects/projects-store";
-import { docsProjectPathPrefix } from "@/docs-core/src/use-docs-project-scope";
+import {
+  commentRowsOf,
+  newTodayRowsOf,
+  inviteRowsOf,
+  mentionRowsOf,
+} from "@/wegotworkspace/src/dashboard/dashboard-needs-you";
+import { fileSourceOf, filesInScope } from "@/wegotworkspace/src/dashboard/dashboard-files";
 import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
-import {
-  formatNotificationRelativeTime,
-  notificationInboxAppId,
-} from "@/notifications-core/src/notification-inbox-row-meta";
+
 import { notificationInProjectScope } from "@/notifications-core/src/notification-scope";
 import {
   groupChatNotifications,
   type NotificationGroup,
 } from "@/notifications-core/src/group-chat-notifications";
-import { toMention } from "@/notifications-core/src/mentions";
-import { isMentionRow } from "@/notifications-core/src/mentions";
 import {
-  ACTIVITY_FILTERS,
   countUnreadByFilter,
-  matchesActivityFilter,
   type ActivityFilter,
-} from "@/dashboard-core/src/dashboard-activity";
+} from "@/wegotworkspace/src/dashboard/dashboard-activity";
 import {
   DASHBOARD_LIMITS,
   dueTaskRows,
@@ -45,7 +43,7 @@ import {
   recentFileRows,
   TODAY_SHOWS_ENDED_EVENTS,
   type DashboardRow,
-} from "@/dashboard-core/src/dashboard-model";
+} from "@/wegotworkspace/src/dashboard/dashboard-model";
 
 export type DashboardData = {
   overview: {
@@ -68,10 +66,6 @@ export type DashboardData = {
   openGroup: (group: NotificationGroup) => void;
   markGroupRead: (group: NotificationGroup) => void;
 };
-
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
 
 /**
  * The dashboard's reads, narrowed by the suite's Project filter. Every source rides the push
@@ -208,146 +202,24 @@ export function useDashboardData(now: Date): DashboardData {
       return undefined;
     };
 
-    // Invitations that still need an answer, as the shared notification row (the same copy as in
-    // Activity). One row per event: two scheduling notifications of one uid are one invitation.
-    const seenInvites = new Set<string>();
-    const inviteRows: DashboardRow[] = (invites.data ?? [])
-      .filter((n) => n.method === "REQUEST" && n.participationStatus === "needs-action")
-      .filter((n) => !seenInvites.has(n.uid) && seenInvites.add(n.uid))
-      .filter((n) => {
-        const inbox = (inboxItems ?? []).find((row) => row.tag === `calendar.invite:${n.uid}`);
-        return inbox === undefined || notificationInProjectScope(inbox, projectIds);
-      })
-      .map((n) => {
-        const inbox = (inboxItems ?? []).find((row) => row.tag === `calendar.invite:${n.uid}`);
-        const item: NotificationInboxItem = {
-          id: inbox?.id ?? `invite:${n.id}`,
-          domain: "calendar",
-          action: "invite",
-          data: {
-            actor: n.organizerName || n.organizerEmail || "Someone",
-            summary: n.title || "an event",
-            start: n.start ?? null,
-            end: n.end ?? null,
-            location: n.location ?? null,
-            url: n.url ?? null,
-          },
-          title: n.title,
-          body: null,
-          navigate: inbox?.navigate ?? "/calendar",
-          tag: `calendar.invite:${n.uid}`,
-          readAt: null,
-          createdAt: inbox?.createdAt ?? null,
-        };
-        return {
-          id: `invite:${n.id}`,
-          title: n.title || "Invitation",
-          kind: "invites" as const,
-          href: item.navigate,
-          appId: "calendar" as const,
-          unread: true,
-          item,
-          onOpen: () => openItem(item),
-        };
-      });
+    const needs = [
+      ...inviteRowsOf(invites.data ?? [], inboxItems ?? [], projectIds, openItem),
+      ...mentionRowsOf(scoped, openItem),
+      ...commentRowsOf(scoped, openItem),
+    ];
 
-    const mentionRows: DashboardRow[] = scoped
-      .filter((item) => isMentionRow(item) && item.readAt == null)
-      .map((item) => {
-        const m = toMention(item);
-        return {
-          id: `mention:${m.id}`,
-          kind: "mentions" as const,
-          title: m.snippet ?? m.title,
-          detail: m.subject ? `on ${m.subject}` : undefined,
-          href: m.navigate,
-          appId: m.app,
-          meta: formatNotificationRelativeTime(m.createdAt),
-          unread: true,
-          item,
-          onOpen: () => openItem(item),
-        };
-      });
-    const commentRows: DashboardRow[] = scoped
-      .filter(
-        (item) =>
-          item.readAt == null && item.domain === "docs" && item.action === "thread_activity",
-      )
-      .map((item) => ({
-        id: `comment:${item.id}`,
-        title: formatNotificationCopy(item).title,
-        href: item.navigate,
-        appId: "docs" as const,
-        meta: formatNotificationRelativeTime(item.createdAt),
-        unread: true,
-        item,
-        onOpen: () => openItem(item),
-      }));
-
-    // Files: a Project's folder belongs to that Project, anything else under a Team's folder to
-    // the Team; a file of one's own is personal.
-    const keptFiles = (files.data ?? []).filter((entry) => {
-      if (projectIds === null) return true;
-      const clean = entry.path.replace(/^\/+/, "");
-      const parts = clean.split("/");
-      if (parts[0] === "users") return projectIds.includes(PERSONAL_PROJECT_ID);
-      const inSelectedProject = projects.some((project) => {
-        const prefix = docsProjectPathPrefix(project);
-        return (
-          projectIds.includes(project.id) &&
-          prefix &&
-          (clean === prefix || clean.startsWith(`${prefix}/`))
-        );
-      });
-      const team = parts[0] === "groups" ? parts[1] : parts[0];
-      return (
-        inSelectedProject || (team ? projectIds.includes(`${TEAM_SCOPE_PREFIX}${team}`) : false)
-      );
-    });
-
-    // Where a file or chat lives: its Project (name, colour) or else its Team (name). Personal
-    // things and anything unnamed show nothing.
-    const teamName = (slug: string | null | undefined) =>
-      slug ? (teams.find((t) => t.slug === slug)?.displayName ?? slug) : undefined;
-    const fileSource = (path: string) => {
-      const clean = path.replace(/^\/+/, "");
-      const project = projects
-        .filter((p) => {
-          const prefix = docsProjectPathPrefix(p);
-          return prefix && (clean === prefix || clean.startsWith(`${prefix}/`));
-        })
-        .sort((a, b) => b.name.length - a.name.length)[0];
-      if (project) return { label: project.name, color: project.color ?? null };
-      const parts = clean.split("/");
-      const slug = parts[0] === "groups" ? parts[1] : parts[0] === "users" ? undefined : parts[0];
-      const label = teamName(slug);
-      return label ? { label } : undefined;
-    };
-
-    const today0 = startOfDay(now);
-    const newToday: DashboardRow[] = activity
-      .filter((item) => Date.parse(item.createdAt ?? "") >= today0)
-      .slice(0, 8)
-      .map((item) => ({
-        id: `new:${item.id}`,
-        kind: ACTIVITY_FILTERS.find((f) => matchesActivityFilter(item, f)),
-        title: formatNotificationCopy(item).title,
-        href: item.navigate,
-        appId: notificationInboxAppId(item),
-        meta: formatNotificationRelativeTime(item.createdAt),
-        unread: item.readAt == null,
-        item,
-        onOpen: () => openItem(item),
-      }));
+    const newToday = newTodayRowsOf(activity, now, openItem);
 
     return {
       overview: {
         nowAndNext: calendarRows({ limit: DASHBOARD_LIMITS.now }),
-        needsYou: [...inviteRows, ...mentionRows, ...commentRows, ...dueRows].slice(
-          0,
-          DASHBOARD_LIMITS.needsYou,
+        needsYou: [...needs, ...dueRows].slice(0, DASHBOARD_LIMITS.needsYou),
+        recent: recentFileRows(
+          filesInScope(files.data ?? [], projectIds, projects),
+          now,
+          DASHBOARD_LIMITS.recent,
+          (path) => fileSourceOf(path, projects, teams),
         ),
-        recent: recentFileRows(keptFiles, now, DASHBOARD_LIMITS.recent, fileSource),
         // Chats with something unread, as the shared notification row; a quiet channel is not listed.
         chats: unreadChatGroups.slice(0, DASHBOARD_LIMITS.chats).map((group) => ({
           id: `chat:${group.item.id}`,
