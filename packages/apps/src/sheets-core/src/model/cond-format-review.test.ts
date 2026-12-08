@@ -24,6 +24,13 @@ describe("format bar patch on a whole column", () => {
     expect(markIsOn(off?.bold, "score")).toBe(false);
   });
 
+  it("sets the base from the patch, not by flipping", () => {
+    const rules = { bold: "IF(@score < 0, TRUE())" };
+    expect(styleWithFormatBarPatch(rules, "score", { bold: undefined })).toEqual(rules);
+    const based = { bold: "IF(@score < 0, TRUE(), TRUE())" };
+    expect(styleWithFormatBarPatch(based, "score", { bold: true })).toEqual(based);
+  });
+
   it("leaves a flag formula that is no chain as written", () => {
     for (const written of ["IF(@a > 0)", "AND(@a > 0, @b < 1)", "IF(@a < 0, TRUE(), @flag)"]) {
       expect(styleWithFormatBarPatch({ bold: written }, "a", { bold: true })).toEqual({

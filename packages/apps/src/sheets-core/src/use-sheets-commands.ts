@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
-import { styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
+import { markIsOn, styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
 import {
   addConditionalRule,
   deleteColumns,
@@ -173,7 +173,12 @@ export function useSheetsCommands(
           },
         })),
       setFormat: (patch) => eachColumn(() => ({ rest: patch })),
-      toggleStyle: (mark) => applyStyle({ [mark]: state.style[mark] ? undefined : true }),
+      toggleStyle: (mark) => {
+        const formulas = state.column?.styleFormulas as Record<string, unknown> | undefined;
+        const on =
+          Boolean(state.style[mark]) || markIsOn(formulas?.[mark], state.column?.ref ?? "");
+        applyStyle({ [mark]: on ? undefined : true });
+      },
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),
       setColor: (field, hex) => applyStyle({ [field]: hex }),
@@ -203,7 +208,16 @@ export function useSheetsCommands(
         );
       },
     };
-  }, [range, selection.ranges, sheet, state.colSpan, state.rowSpan, state.style, view]);
+  }, [
+    range,
+    selection.ranges,
+    sheet,
+    state.colSpan,
+    state.column,
+    state.rowSpan,
+    state.style,
+    view,
+  ]);
 
   return { state, commands };
 }

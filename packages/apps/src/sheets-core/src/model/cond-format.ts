@@ -275,7 +275,7 @@ export function styleWithFormatBarPatch(
     if ((FLAG_FIELDS as readonly string[]).includes(key) && chain && typeof written === "string") {
       if (chain.tail) continue;
       if (chain.rules.length > 0) {
-        const base = setBase(written, ref, chain.base === ON ? undefined : ON);
+        const base = setBase(written, ref, value === true ? ON : undefined);
         if (base === undefined) delete next[key];
         else next[key] = base;
         continue;
