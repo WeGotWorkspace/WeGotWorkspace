@@ -1261,9 +1261,14 @@ input.sx-namebox:focus {
   outline-offset: 1px;
 }
 .sx-showchip[data-count] {
+  --sx-chip-gap: 4px;
   width: auto;
   min-width: 30px;
   padding: 0 4px;
+  gap: var(--sx-chip-gap);
+}
+.sx-showchip[data-count] svg {
+  margin: 0;
 }
 .sx-showchip__n {
   font-size: 11px;

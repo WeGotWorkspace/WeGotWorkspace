@@ -39,7 +39,7 @@ function SheetsWorkspaceHarness({
     const rows = parts.rowOrder.toArray();
     const sheet = { doc, id };
     setColumnsHidden(sheet, [cols[0], cols[2], cols[3], cols[cols.length - 1]] as string[], true);
-    setRowsHidden(sheet, [rows[3], rows[7], rows[8]] as string[], true);
+    setRowsHidden(sheet, [rows[3], rows[7], rows[8], ...rows.slice(14, 26)] as string[], true);
   }, [doc, hiddenDemo]);
   return (
     <SheetsWorkspace
@@ -79,7 +79,7 @@ export const HiddenChips: Story = {
       ).toBeVisible(),
     );
     await expect(
-      canvas.getByRole("button", { name: "3 hidden rows, choose which to show" }),
+      canvas.getByRole("button", { name: "15 hidden rows, choose which to show" }),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Show prijs and aantal" })).toBeVisible();
   },
