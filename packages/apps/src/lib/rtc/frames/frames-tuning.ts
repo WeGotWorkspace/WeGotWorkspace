@@ -40,4 +40,21 @@ export const FRAMES_TUNING = {
   keyAskQueueShare: 0.25,
   /** A link remembers this many recently sent seqs, to tell whether a delta's ref went out. */
   sentSeqMemory: 16,
+
+  /** Encode, main rung: the frame fits inside this size; never scaled up. */
+  mainWidth: 960,
+  mainHeight: 540,
+  /** Encode, main rung: target bitrate. */
+  mainBitrate: 1_200_000,
+  framerate: 30,
+  /** Encode: temporal layers where `isConfigSupported` accepts them. */
+  scalabilityMode: "L1T3",
+  /** Encode: the encoder is configured once this many viewers show the sender (one before K). */
+  warmAtViewers: 4,
+  /** Encode: keyframe requests within this window make one keyframe. */
+  keyCoalesceMs: 300,
+  /** Encode: a camera frame is dropped at the source while the encoder holds more than this. */
+  maxEncodeQueue: 2,
+  /** Encode: the window of the encode-time p50 and p90. */
+  encodeStatsWindowMs: 3000,
 } as const;
