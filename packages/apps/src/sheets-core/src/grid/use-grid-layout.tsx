@@ -392,18 +392,23 @@ export function useGridLayoutPart5(
       }
     }
     const showHidden =
-      hiddenMark === 0 || readOnly
+      hiddenMark === 0
         ? undefined
         : {
             label: showRowsLabel(runFirst, runIds.length),
             count: runIds.length,
             edge:
               hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
-            onShow: () => {
-              setRowsHidden(sheet, runIds, false);
-              act(
-                runIds.length === 1 ? `Row ${runFirst + 1} shown` : `${runIds.length} rows shown`,
-              );
+            readOnly,
+            menu: {
+              heading: "Hidden rows",
+              entries: runIds.map((id, i) => ({ id, label: `Row ${runFirst + i + 1}` })),
+            },
+            onShow: (ids?: string[]) => {
+              setRowsHidden(sheet, ids ?? runIds, false);
+              const n = ids?.length ?? runIds.length;
+              const first = ids ? runFirst + runIds.indexOf(ids[0] as string) : runFirst;
+              act(n === 1 ? `Row ${first + 1} shown` : `${n} rows shown`);
             },
           };
     return (

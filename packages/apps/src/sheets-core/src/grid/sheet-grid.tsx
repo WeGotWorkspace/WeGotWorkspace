@@ -8,7 +8,13 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
-import { hiddenColumnRuns, ShowHiddenChip, showColumnsLabel } from "./grid-hidden";
+import {
+  columnEntryLabel,
+  hiddenColumnRuns,
+  ShowHiddenChip,
+  showColumnsLabel,
+} from "./grid-hidden";
+import { columnLetters } from "../model/ops";
 import { setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
 import { renderFormulaBar } from "./grid-formula-bar";
@@ -296,40 +302,43 @@ export function SheetGrid(props: Props) {
               {visCols
                 .filter((c) => c >= frozenCols)
                 .map((c) => resizer(c, rowHeadW + (lefts[c + 1] ?? 0)))}
-              {readOnly
-                ? null
-                : hiddenColumnRuns(columns).map((run) => {
-                    const edge =
-                      run.at === 0
-                        ? "start"
-                        : run.at + run.ids.length >= colCount
-                          ? "end"
-                          : undefined;
-                    const label = showColumnsLabel(run.names);
-                    const x = rowHeadW + (lefts[run.at] ?? 0);
-                    return (
-                      <ShowHiddenChip
-                        key={`show-${run.ids[0]}`}
-                        axis="col"
-                        count={run.ids.length}
-                        edge={edge}
-                        label={label}
-                        testId="show-hidden-cols"
-                        style={{
-                          left: x,
-                          top: (HEADER_H - 22) / 2,
-                        }}
-                        onShow={() => {
-                          setColumnsHidden(sheet, run.ids, false);
-                          act(
-                            run.names.length === 1
-                              ? `Column ${run.names[0]} shown`
-                              : `${run.names.length} columns shown`,
-                          );
-                        }}
-                      />
-                    );
-                  })}
+              {hiddenColumnRuns(columns).map((run) => {
+                const edge =
+                  run.at === 0 ? "start" : run.at + run.ids.length >= colCount ? "end" : undefined;
+                const label = showColumnsLabel(run.names);
+                const x = rowHeadW + (lefts[run.at] ?? 0);
+                return (
+                  <ShowHiddenChip
+                    key={`show-${run.ids[0]}`}
+                    axis="col"
+                    count={run.ids.length}
+                    edge={edge}
+                    label={label}
+                    testId="show-hidden-cols"
+                    style={{
+                      left: x,
+                      top: (HEADER_H - 22) / 2,
+                    }}
+                    readOnly={readOnly}
+                    menu={{
+                      heading: "Hidden columns",
+                      entries: run.ids.map((id, i) => ({
+                        id,
+                        label: columnEntryLabel(columnLetters(run.at + i + 1), run.names[i] ?? ""),
+                      })),
+                    }}
+                    onShow={(ids) => {
+                      setColumnsHidden(sheet, ids ?? run.ids, false);
+                      const n = ids?.length ?? run.ids.length;
+                      act(
+                        n === 1
+                          ? `Column ${run.names[ids ? run.ids.indexOf(ids[0] as string) : 0]} shown`
+                          : `${n} columns shown`,
+                      );
+                    }}
+                  />
+                );
+              })}
               {showHandles && hWholeCols
                 ? handle(false, "col", {
                     left: rowHeadW + (lefts[hRange.c1] ?? 0),

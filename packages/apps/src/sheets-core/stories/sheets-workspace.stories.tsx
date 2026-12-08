@@ -72,16 +72,21 @@ export const Default: Story = { args: { colleague: true } };
 export const HiddenChips: Story = {
   args: { hiddenDemo: true, settingsOpen: false },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("button", { name: "4 hidden columns, choose which to show" }),
-      ).toBeVisible(),
-    );
+    const chips = () =>
+      Array.from(canvasElement.querySelectorAll<HTMLElement>(".sx-showchip[aria-haspopup='menu']"));
+    await waitFor(() => expect(chips().length).toBeGreaterThan(1));
+    // A run of several hidden columns opens a menu from the chip itself.
+    const chip = chips()[0] as HTMLElement;
+    await userEvent.click(chip);
+    const menu = within(document.body);
+    await waitFor(() => expect(menu.getByText("Hidden columns")).toBeVisible());
+    await expect(menu.getByRole("menuitem", { name: /Show all/ })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(chip).toHaveFocus());
+    // A single hidden item has no menu: the chip shows it at once.
     await expect(
-      canvas.getByRole("button", { name: "15 hidden rows, choose which to show" }),
-    ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Show prijs and aantal" })).toBeVisible();
+      canvasElement.querySelectorAll(".sx-showchip:not([aria-haspopup])").length,
+    ).toBeGreaterThan(0);
   },
 };
 
