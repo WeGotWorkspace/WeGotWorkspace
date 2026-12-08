@@ -52,7 +52,7 @@ test("an unsupported formula stays marked through copy, sort and reload", async 
     // No menu sets a cell's type: the footer chip is read-only.
     await cellAt(page, 2, 2).click();
     await expect(page.getByTestId("sheets-cell-type")).toContainText("Number");
-    await expect(page.getByRole("button", { name: /Number/ })).toHaveCount(0);
+    await expect(page.getByTestId("sheets-cell-type").getByRole("button")).toHaveCount(0);
 
     // The imported cell with its own type shows it; the marked cell says why.
     expect(await shown(cellAt(page, 1, 2))).toBe("500%");
