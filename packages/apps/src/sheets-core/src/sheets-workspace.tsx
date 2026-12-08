@@ -18,7 +18,6 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
-  SlidersHorizontal,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -219,6 +218,28 @@ export function SheetsWorkspace({
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
   const setSettingsOpen = setSettingsOpenState;
+  /**
+   * "Column settings…" from a context menu names the column under the pointer, which with
+   * several columns selected is not the active cell's. It holds while that selection does.
+   */
+  const [menuColumn, setMenuColumn] = useState<{ col: number; sel: Selection } | null>(null);
+  const [settingsFocus, setSettingsFocus] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const openColumnSettings = (col: number) => {
+    setMenuColumn({ col, sel: selection });
+    setSettingsOpen(true);
+    setSettingsFocus((n) => n + 1);
+  };
+  // Focus moves into the panel once it is open (it is inert while closed), after the menu closed.
+  useEffect(() => {
+    if (!settingsFocus) return;
+    const frame = requestAnimationFrame(() =>
+      settingsRef.current
+        ?.querySelector<HTMLElement>("input, select, button[role='combobox'], textarea")
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [settingsFocus]);
   /** The thread whose card is open, as a popover on its cell. */
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
@@ -404,17 +425,6 @@ export function SheetsWorkspace({
       icon: <Keyboard aria-hidden />,
       onClick: openShortcuts,
     },
-    ...(page === "sheet" && !readOnly
-      ? [
-          {
-            id: "column-settings",
-            label: labels.settingsTitle,
-            icon: <SlidersHorizontal aria-hidden />,
-            checked: settingsOpen,
-            onClick: () => setSettingsOpen((open) => !open),
-          },
-        ]
-      : []),
   ];
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
@@ -490,13 +500,16 @@ export function SheetsWorkspace({
         panel={
           <>
             <div
+              ref={settingsRef}
               className="workspace-app-layout__panel sheets-workspace__settings"
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
               <SheetsRuleNoticeContext.Provider value={showAction}>
                 <SheetsSettingsPanel
-                  column={state.column}
+                  column={
+                    menuColumn?.sel === selection ? view?.columns[menuColumn.col] : state.column
+                  }
                   onChangeColumn={(colId, patch) =>
                     updateColumns({ doc, id: activeId }, [colId], patch)
                   }
@@ -636,6 +649,7 @@ export function SheetsWorkspace({
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
+                      onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
                       onStatusChange={setStatus}
                       showStatus={false}
                       awareness={awareness}
