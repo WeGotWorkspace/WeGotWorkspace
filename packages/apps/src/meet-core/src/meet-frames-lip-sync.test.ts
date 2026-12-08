@@ -36,10 +36,12 @@ function video(report: Partial<FramesSyncReport> | null = null) {
 
 function setup(receiver: FramesAudioReceiver | null) {
   let now = 1_000_000;
+  let linkOpen = true;
   const sent: Array<{ to: string; text: string }> = [];
   const sync = new MeetFramesLipSync({
     wallNow: () => now,
     sendControl: (to, text) => {
+      if (!linkOpen) return false;
       sent.push({ to, text });
       return true;
     },
@@ -53,6 +55,9 @@ function setup(receiver: FramesAudioReceiver | null) {
       now += ms;
     },
     now: () => now,
+    setLinkOpen: (open: boolean) => {
+      linkOpen = open;
+    },
   };
 }
 
@@ -70,6 +75,18 @@ describe("MeetFramesLipSync", () => {
     fake.advance(20);
     fake.sync.pong("s", (ping as { a: number }).a, fake.now() + 300);
     expect(fake.sync.report("s", null)).toMatchObject({ offset: 310, rtt: 20 });
+  });
+
+  it("tries a ping again on the next tick when the link was not open yet", () => {
+    const fake = setup(null);
+    fake.sync.track("s");
+    fake.setLinkOpen(false);
+    fake.sync.ping();
+    expect(fake.sent).toHaveLength(0);
+    fake.setLinkOpen(true);
+    fake.advance(50);
+    fake.sync.ping();
+    expect(fake.sent).toHaveLength(1);
   });
 
   it("hands offset and audio delay to the decoder and holds audio back to the video delay", async () => {

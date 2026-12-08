@@ -505,10 +505,15 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   /**
-   * The codec choice reopens: a step the running encoder could not switch to,
-   * or frames left (null, the RTP tree takes over) or came back.
+   * The codec choice reopens: a step the running encoder could not switch to, or
+   * frames came back, or left (null): then frames go on for 2 s as the RTP tree takes over.
    */
   private reopenEncoder(step: FramesSendStep | null): void {
+    if (!step && this.sender.encoder && this.sender.targets.size > 0) {
+      this.sender.tailUntil ??= this.host.now() + MEET_FRAMES_TAIL_MS;
+      this.host.linksChanged();
+      return;
+    }
     this.closeOwnStream();
     if (step) this.ensureEncoder();
     this.host.linksChanged();

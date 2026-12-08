@@ -89,7 +89,8 @@ export class MeetFramesLipSync {
     for (const [sender, entry] of this.entries) {
       entry.clock.expire(now);
       const text = entry.clock.ping(now);
-      if (text) this.host.sendControl(sender, text);
+      // No open link yet: try again on the next tick, not a whole interval later.
+      if (text && !this.host.sendControl(sender, text)) entry.clock.unsent(now);
     }
   }
 

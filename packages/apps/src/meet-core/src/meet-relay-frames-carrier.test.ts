@@ -484,15 +484,23 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     const node = fake.get("a");
     node.linksChanged.mockClear();
     node.sender.choice = { carrier: "rtp" };
+    fake.emit("a", encoded(1, { key: true }));
     node.sender.hooks.reopen(null);
-    expect(node.encoders[0]?.stop).toHaveBeenCalled();
     expect(node.carrier.canSend()).toBe(false);
-    expect(node.carrier.sending().encoding).toBe(false);
     expect(node.linksChanged).toHaveBeenCalled();
+    // Make before break: frames go on for 2 s while direct video resumes.
+    expect(node.encoders[0]?.stop).not.toHaveBeenCalled();
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    expect(fake.get("c").videoIns[0]?.frames.map((frame) => frame.seq)).toEqual([1, 2]);
+    fake.advance(MEET_FRAMES_TAIL_MS);
+    fake.tickAll();
+    expect(node.encoders[0]?.stop).toHaveBeenCalled();
+    expect(node.carrier.sending().encoding).toBe(false);
     node.sender.choice = VP8_STEP;
     node.sender.hooks.reopen(VP8_STEP);
-    expect(node.encoders).toHaveLength(2);
     expect(node.carrier.canSend()).toBe(true);
+    node.carrier.setTargets(["b"], ["b", "c"]);
+    expect(node.encoders).toHaveLength(2);
   });
 
   it("ticks the codec choice about once a second", () => {
