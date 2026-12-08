@@ -66,8 +66,7 @@ export type SourceCell = {
 export type SourceSheet = {
   name: string;
   hidden: boolean;
-  /** Sheet tab colour as `#rrggbb` (YCSV §3.2 `tab_color`). */
-  tabColor?: string;
+  tabColor?: string; // `#rrggbb`, YCSV §3.2 `tab_color`
   /** Dense grid, row-major, A1 row 1 first. */
   grid: (SourceCell | undefined)[][];
   merges: string[];
@@ -179,7 +178,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   } catch {
     throw new ImportError("unreadable");
   }
-  const sheetNames = wb.worksheets.map((ws) => ws.name);
   // The limit is for the whole workbook, as in the SheetJS path.
   let cells = 0;
   const sheets = wb.worksheets.map((ws): SourceSheet => {
@@ -195,10 +193,8 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     });
     const view = ws.views?.[0] as { state?: string; xSplit?: number; ySplit?: number } | undefined;
     const widths: (number | undefined)[] = [];
-    const columnCount = Math.min(ws.columnCount, 1000);
-    for (let c = 1; c <= columnCount; c += 1) {
-      const width = ws.getColumn(c).width;
-      widths[c - 1] = width ? Math.round(width * 7) : undefined;
+    for (let c = 1; c <= Math.min(ws.columnCount, 1000); c += 1) {
+      widths[c - 1] = Math.round((ws.getColumn(c).width ?? 0) * 7) || undefined;
     }
     return {
       name: ws.name,
@@ -224,7 +220,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     if (entry.ranges.length !== 1) continue;
     names.push({ name: entry.name, ref: entry.ranges[0] as string });
   }
-  void sheetNames;
   return { format: "xlsx", sheets, names, formulas: true };
 }
 
