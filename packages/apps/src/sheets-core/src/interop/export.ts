@@ -6,6 +6,7 @@ import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
 import { readFreeze } from "../model/ops";
 import { resolveOrder } from "../model/order";
+import { normalizeTabColor } from "../model/tab-color";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
@@ -173,7 +174,9 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
     const freeze = readFreeze(sheet.meta);
     const headerRows = sheet.info.header ? 1 : 0;
     const ySplit = freeze.rows > 0 ? freeze.rows + headerRows : headerRows;
+    const tabColor = normalizeTabColor(sheet.meta.get("tab_color"));
     const ws = wb.addWorksheet(sheet.info.excelName, {
+      ...(tabColor ? { properties: { tabColor: { argb: argb(tabColor) } } } : {}),
       views:
         ySplit > 0 || freeze.columns > 0
           ? [{ state: "frozen", xSplit: freeze.columns, ySplit }]

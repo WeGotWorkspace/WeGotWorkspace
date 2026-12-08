@@ -160,7 +160,7 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `name`      | string  | Display name. Defaults to `ref`.                                                                   |
 | `header`    | boolean | Whether the first CSV row is a header (row 0). See §4.1.                                           |
 | `hidden`    | boolean | Hidden sheet (Excel "hidden" and "very hidden" both map here).                                     |
-| `tab_color` | string  | Hex colour of the sheet tab.                                                                       |
+| `tab_color` | string  | Colour of the sheet tab: `#rrggbb` (or `#rgb`). Default none. See below.                           |
 | `columns`   | array   | Column definitions. See §3.3.                                                                      |
 | `cells`     | mapping | Cell overrides. See §3.7.                                                                          |
 | `merges`    | array   | Merged ranges. See §3.8.                                                                           |
@@ -169,6 +169,21 @@ The order of the array is the order of the sheets and of the CSV bodies.
 | `freeze`    | mapping | Frozen rows and columns. See §3.8.                                                                 |
 | `sorted`    | mapping | The column the rows were last sorted by. See §3.8.                                                 |
 | `charts`    | array   | Chart definitions. See §12.                                                                        |
+
+**Tab colour.** `tab_color` is a hex colour, `#rrggbb` or `#rgb` (case is
+not significant; writers write lower-case `#rrggbb`). Absent means the sheet
+has no colour and readers show the default tab. Any other value (a colour
+name, `rgb(…)`, an alpha channel) is ignored by readers, never an error. The
+colour only decorates the sheet in a tab strip or sheet list; it must not be
+the only way to tell sheets apart (the `name` does that), and a reader that
+draws it on a themed surface may darken or lighten it to keep it legible.
+
+| Format       | Read                                                                                                                                                          | Written                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Excel (XLSX) | The sheet's `tabColor` as an `rgb` value (`FFRRGGBB` → `#rrggbb`, alpha dropped). A theme or indexed colour has no fixed RGB here and is not kept.            | `tabColor` with `argb` `FF` + `RRGGBB`.                 |
+| ODS          | The `tab-color` of the table's style (`#rrggbb`), when the reader exposes it. Not read yet: SheetJS gives no tab colour.                                      | Not written (there is no ODS writer in Sheets yet).     |
+
+CSV and Numbers carry no tab colour.
 
 A sheet `ref` follows the same rules as a column ref (§8.2): any text,
 quoted in formulas when it is not an identifier, unique per file

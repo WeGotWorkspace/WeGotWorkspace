@@ -18,6 +18,7 @@ import { bookToDoc, docToYcsv, type ParsedBook, type ParsedSheet } from "../mode
 import { refsThatMustBeQuoted } from "../model/id-refs";
 import { resolveOrder } from "../model/order";
 import { slugSheetRef } from "../model/sheet-ref";
+import { tabColorFromArgb } from "../model/tab-color";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
@@ -71,6 +72,7 @@ export type SourceCell = {
 export type SourceSheet = {
   name: string;
   hidden: boolean;
+  tabColor?: string; // `#rrggbb`, YCSV §3.2 `tab_color`
   /** Dense grid, row-major, A1 row 1 first. */
   grid: (SourceCell | undefined)[][];
   merges: string[];
@@ -183,7 +185,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   } catch {
     throw new ImportError("unreadable");
   }
-  const sheetNames = wb.worksheets.map((ws) => ws.name);
   // The limit is for the whole workbook, as in the SheetJS path.
   let cells = 0;
   const sheets = wb.worksheets.map((ws): SourceSheet => {
@@ -199,14 +200,13 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     });
     const view = ws.views?.[0] as { state?: string; xSplit?: number; ySplit?: number } | undefined;
     const widths: (number | undefined)[] = [];
-    const columnCount = Math.min(ws.columnCount, 1000);
-    for (let c = 1; c <= columnCount; c += 1) {
-      const width = ws.getColumn(c).width;
-      widths[c - 1] = width ? Math.round(width * 7) : undefined;
+    for (let c = 1; c <= Math.min(ws.columnCount, 1000); c += 1) {
+      widths[c - 1] = Math.round((ws.getColumn(c).width ?? 0) * 7) || undefined;
     }
     return {
       name: ws.name,
       hidden: ws.state !== "visible" && ws.state !== undefined,
+      tabColor: tabColorFromArgb(ws.properties?.tabColor?.argb),
       grid,
       merges: ((ws.model as { merges?: string[] }).merges ?? []).slice(),
       freeze:
@@ -228,7 +228,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     if (entry.ranges.length !== 1) continue;
     names.push({ name: entry.name, ref: entry.ranges[0] as string });
   }
-  void sheetNames;
   return { format: "xlsx", sheets, names, formulas: true };
 }
 
@@ -697,6 +696,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       );
     if (source.hidden) report.add("changed", `A hidden sheet is shown (${source.name})`);
     const meta: Record<string, unknown> = { header: info.header };
+    if (source.tabColor) meta.tab_color = source.tabColor;
     if (source.freeze && (source.freeze.rows > 0 || source.freeze.columns > 0)) {
       const rowsFrozen = source.freeze.rows + (info.header ? 0 : 1);
       const freeze: Record<string, number> = {};
