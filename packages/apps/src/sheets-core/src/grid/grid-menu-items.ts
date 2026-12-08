@@ -8,7 +8,23 @@ import {
   setFrozenRows,
 } from "./grid-ops";
 import { setColumnsHidden, setRowsHidden } from "../model/ops";
-import { lastRange } from "./selection";
+import { isWholeCols, isWholeRows, lastRange, type Bounds, type Range } from "./selection";
+
+/** Row or column numbers covered by whole-row or whole-column ranges, sorted, no repeats. */
+export function selectedIndices(
+  ranges: readonly Range[],
+  axis: "row" | "col",
+  bounds: Bounds,
+): number[] {
+  const out = new Set<number>();
+  for (const r of ranges) {
+    if (!(axis === "row" ? isWholeRows(r, bounds) : isWholeCols(r, bounds))) continue;
+    const from = axis === "row" ? r.r1 : r.c1;
+    const to = axis === "row" ? r.r2 : r.c2;
+    for (let i = from; i <= to; i++) out.add(i);
+  }
+  return Array.from(out).sort((x, y) => x - y);
+}
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
@@ -330,20 +346,30 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
           },
     );
   }
-  // #2657: hide the selected rows or columns; show what is hidden next to the selection.
+  // #2657: hide the selected rows or columns (every selected range, so Cmd/Ctrl+click on
+  // several headers hides them all); show what is hidden next to the selection.
   if (kind === "row") {
-    const ids = rowsRef.current.slice(range.r1, range.r2 + 1).map((row) => row.rowId);
-    const hiddenIds = rowsRef.current
-      .slice(Math.max(0, range.r1 - 1), range.r2 + 2)
-      .filter((_, i) => hiddenRows.has(Math.max(0, range.r1 - 1) + i))
-      .map((row) => row.rowId);
+    const bounds = { rows: rowCount, cols: colCount };
+    const picked = selectedIndices(sel.ranges, "row", bounds);
+    const toHide = picked.filter((r) => !hiddenRows.has(r));
+    const ids = toHide.flatMap((r) => rowsRef.current[r]?.rowId ?? []);
+    const next = (r: number) => (r < 0 ? [] : [r]);
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((r) => [...next(r - 1), r, r + 1])
+          .filter((r) => hiddenRows.has(r))
+          .flatMap((r) => rowsRef.current[r]?.rowId ?? []),
+      ),
+    );
+    const n = ids.length;
     items.push("sep", {
       id: "hide-rows",
-      label: rowsN === 1 ? "Hide row" : `Hide ${rowsN} rows`,
-      disabled: rowsN >= rowCount - hiddenRows.size,
+      label: n <= 1 ? "Hide row" : `Hide ${n} rows`,
+      disabled: n === 0 || n >= rowCount - hiddenRows.size,
       onSelect: () => {
         setRowsHidden(sheet, ids, true);
-        act(rowsN === 1 ? "Row hidden" : `${rowsN} rows hidden`);
+        act(n === 1 ? "Row hidden" : `${n} rows hidden`);
       },
     });
     if (hiddenIds.length > 0)
@@ -358,19 +384,24 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
   }
   if (kind === "col") {
     const cols = columnsRef.current;
-    const ids = cols.slice(range.c1, range.c2 + 1).map((col) => col.colId);
-    const hiddenIds = cols
-      .slice(Math.max(0, range.c1 - 1), range.c2 + 2)
-      .filter((col) => col.hidden)
-      .map((col) => col.colId);
+    const picked = selectedIndices(sel.ranges, "col", { rows: rowCount, cols: colCount });
+    const ids = picked.flatMap((c) => (cols[c] && !cols[c].hidden ? [cols[c].colId] : []));
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((c) => [c - 1, c, c + 1])
+          .flatMap((c) => (cols[c]?.hidden ? [cols[c].colId] : [])),
+      ),
+    );
     const visible = cols.filter((col) => !col.hidden).length;
+    const n = ids.length;
     items.push("sep", {
       id: "hide-cols",
-      label: colsN === 1 ? "Hide column" : `Hide ${colsN} columns`,
-      disabled: colsN >= visible,
+      label: n <= 1 ? "Hide column" : `Hide ${n} columns`,
+      disabled: n === 0 || n >= visible,
       onSelect: () => {
         setColumnsHidden(sheet, ids, true);
-        act(colsN === 1 ? "Column hidden" : `${colsN} columns hidden`);
+        act(n === 1 ? "Column hidden" : `${n} columns hidden`);
       },
     });
     if (hiddenIds.length > 0)

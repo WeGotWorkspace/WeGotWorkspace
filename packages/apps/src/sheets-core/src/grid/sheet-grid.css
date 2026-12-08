@@ -1261,7 +1261,7 @@ input.sx-namebox:focus {
   outline-offset: 1px;
 }
 .sx-showchip[data-count] {
-  --sx-chip-gap: 4px;
+  --sx-chip-gap: 3px;
   width: auto;
   min-width: 30px;
   padding: 0 4px;

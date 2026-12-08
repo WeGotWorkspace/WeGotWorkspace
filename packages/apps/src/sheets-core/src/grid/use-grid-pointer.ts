@@ -760,13 +760,12 @@ export function useGridPointerTail(
     let kind: "cell" | "row" | "col" = "cell";
     if (hit.zone === "colhead") {
       kind = "col";
-      const range = lastRange(s);
-      if (!(isWholeCols(range, bounds) && hit.c >= range.c1 && hit.c <= range.c2))
+      // Right-click inside any selected run of columns keeps the whole selection.
+      if (!s.ranges.some((x) => isWholeCols(x, bounds) && hit.c >= x.c1 && hit.c <= x.c2))
         setSel(selectCols(hit.c, hit.c, bounds));
     } else if (hit.zone === "rowhead") {
       kind = "row";
-      const range = lastRange(s);
-      if (!(isWholeRows(range, bounds) && hit.r >= range.r1 && hit.r <= range.r2))
+      if (!s.ranges.some((x) => isWholeRows(x, bounds) && hit.r >= x.r1 && hit.r <= x.r2))
         setSel(selectRows(hit.r, hit.r, bounds));
     } else if (hit.zone === "cell" && !isSelected(s, hit.r, hit.c))
       setSel(single({ r: hit.r, c: hit.c }));

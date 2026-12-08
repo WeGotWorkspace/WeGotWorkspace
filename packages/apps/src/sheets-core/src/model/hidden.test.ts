@@ -4,6 +4,7 @@ import { docToText, textToDoc } from "./file";
 import { readHiddenRows, setColumnsHidden, setRowsHidden, setSheetHidden } from "./ops";
 import { applySourceText } from "./source-apply";
 import { resolveOrder } from "./order";
+import { createSheetUndoManager } from "../collab/undo";
 import { partsOf, sheetIds, sheetsOf } from "./workbook";
 
 const sheetParts = (doc: Y.Doc, id: string) => partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
@@ -68,5 +69,25 @@ describe("hidden rows, columns and sheets (#2657)", () => {
     const text = docToText(doc);
     expect(text).toMatch(/hidden_rows:\n\s+- 1/);
     expect(text).toContain("hidden: true");
+  });
+
+  it("hiding several columns and rows is one undo step", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nycsv_version: 1\nheader: true\n---\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", doc);
+    const id = sheetIds(doc)[0] as string;
+    const sheet = { doc, id };
+    const parts = sheetParts(doc, id);
+    const cols = resolveColIds(parts);
+    const rows = parts.rowOrder.toArray() as string[];
+    const undo = createSheetUndoManager(doc);
+    setColumnsHidden(sheet, [cols[0] as string, cols[2] as string], true);
+    setRowsHidden(sheet, [rows[0] as string, rows[2] as string], true);
+    expect(readHiddenRows(sheet)).toHaveLength(2);
+    undo.undo();
+    expect(readHiddenRows(sheet)).toEqual([]);
+    expect(parts.colData.get(cols[0] as string)?.get("hidden")).toBe(true);
+    undo.undo();
+    expect(parts.colData.get(cols[0] as string)?.get("hidden")).toBeFalsy();
+    expect(parts.colData.get(cols[2] as string)?.get("hidden")).toBeFalsy();
   });
 });
