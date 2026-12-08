@@ -365,7 +365,6 @@ export function useGridPointerPart3(
     const hit = hitTest(e.clientX, e.clientY);
     if (!hit || rowCount === 0 || colCount === 0) return;
     if (e.button === 2) return; // contextmenu handles it
-    armLink(e);
     setMenu(null);
     const cur = editRef.current;
     const handleEl = target.closest("[data-handle]") as HTMLElement | null;
@@ -460,6 +459,7 @@ export function useGridPointerPart3(
       return;
     }
     if (cur) commit(null);
+    armLink(e);
 
     const s = selRef.current;
     const mod = modKey(e);

@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type * as Y from "yjs";
 import { setLocalSheetPresence } from "@/sheets-core/src/collab/presence";
+import { isMac } from "@/sheets-core/src/grid/grid-shared";
 import { SheetView } from "@/sheets-core/src/model/view";
 import { sheetIds } from "@/sheets-core/src/model/workbook";
 import {
@@ -443,7 +444,7 @@ export const LinksInCells: Story = {
       press(2, 0);
       await waitFor(() => expect(opened).toEqual(["https://example.org/label"]));
       // Ctrl/⌘-click opens from a cell that is not active, and "Open link" is in its menu.
-      press(1, 0, { ctrlKey: true });
+      press(1, 0, isMac ? { metaKey: true } : { ctrlKey: true });
       await waitFor(() => expect(opened).toHaveLength(2));
       // Double-clicking a link cell that is not active edits it and does not open the link.
       press(0, 0);
@@ -463,6 +464,25 @@ export const LinksInCells: Story = {
         expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),
       );
       await expect(opened).toHaveLength(2);
+      await userEvent.keyboard("{Escape}");
+      // Double-clicking a link cell that is already active edits it and does not open the link.
+      await pause();
+      const before = opened.length;
+      press(2, 0);
+      press(2, 0);
+      cellAt(canvasElement, 2, 0)!.dispatchEvent(
+        new MouseEvent("dblclick", {
+          bubbles: true,
+          cancelable: true,
+          clientX: dbl.x - 25,
+          clientY: dbl.y,
+        }),
+      );
+      await waitFor(() =>
+        expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),
+      );
+      await pause();
+      await expect(opened).toHaveLength(before);
       await userEvent.keyboard("{Escape}");
       // An unsafe address never opens.
       press(3, 0);

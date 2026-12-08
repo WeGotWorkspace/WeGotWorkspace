@@ -2,6 +2,8 @@
 // plain text, either a URL as it was typed or `=HYPERLINK("url","label")` (YCSV §8.10).
 // The grid reads that text to draw and open links.
 
+import { modKey } from "./grid-shared";
+
 const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
 const PLAIN_URL = /^(?:https?:\/\/|mailto:|tel:)\S+$/i;
 const HYPERLINK = /^=HYPERLINK\(\s*"((?:[^"]|"")*)"\s*(?:,\s*"((?:[^"]|"")*)"\s*)?\)$/i;
@@ -50,8 +52,9 @@ const quote = (text: string) => `"${text.replaceAll('"', '""')}"`;
 export function linkDraft(raw: string): string {
   if (HYPERLINK.test(raw)) return raw;
   const text = raw.trim();
-  if (raw.charCodeAt(0) !== 61 && PLAIN_URL.test(text)) return `=HYPERLINK(${quote(text)})`;
-  return `=HYPERLINK("https://"${raw === "" || raw.charCodeAt(0) === 61 ? "" : `,${quote(raw)}`})`;
+  if (raw.charCodeAt(0) === 61) return raw; // another formula is left as it is
+  if (PLAIN_URL.test(text)) return `=HYPERLINK(${quote(text)})`;
+  return `=HYPERLINK("https://"${raw === "" ? "" : `,${quote(raw)}`})`;
 }
 
 /** Ctrl/⌘+K inserts a link, Ctrl/⌘+Enter opens the active cell's. True when the key was ours. */
@@ -71,7 +74,8 @@ export function linkKey(
 
 // The grid captures the pointer on its scroller, so a `click` never reaches the cell. The
 // grid arms a link on pointerdown and fires it on pointerup, as one plain click.
-let armed: { href: string; x: number; y: number } | null = null;
+let armed: { href: string; x: number; y: number; now: boolean } | null = null;
+let pending: { timer: number } | null = null;
 const DOUBLE_CLICK_MS = 400;
 let lastPress: { cell: HTMLElement; at: number } | null = null;
 
@@ -79,6 +83,11 @@ let lastPress: { cell: HTMLElement; at: number } | null = null;
 export function armLink(e: PointerEvent | React.PointerEvent): void {
   armed = null;
   const cell = (e.target as HTMLElement).closest<HTMLElement>("[data-href]");
+  // A second press while a plain click waits is a double-click: it edits, it does not open.
+  if (pending) {
+    window.clearTimeout(pending.timer);
+    pending = null;
+  }
   // The second press of a double-click is the edit gesture, not a click on the link.
   const now = performance.now();
   const doubled = !!cell && lastPress?.cell === cell && now - lastPress.at < DOUBLE_CLICK_MS;
@@ -86,16 +95,24 @@ export function armLink(e: PointerEvent | React.PointerEvent): void {
   // Touch keeps tap / double-tap / long-press; "Open link" in the cell menu opens there.
   if (!cell || e.pointerType === "touch" || doubled || e.detail > 1) return;
   if (e.button !== 0 || e.shiftKey || e.altKey) return;
-  if (!(e.ctrlKey || e.metaKey || cell.classList.contains("is-active"))) return;
+  if (!(modKey(e) || cell.classList.contains("is-active"))) return;
   if (!overText(cell, e.clientX)) return;
-  armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY };
+  armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY, now: modKey(e) };
 }
 
 /** Pointer released: open the armed link when the pointer did not travel (a click, not a drag). */
 export function fireLink(e: PointerEvent | React.PointerEvent): void {
   const a = armed;
   armed = null;
-  if (a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 4) openLink(a.href);
+  if (!a || Math.hypot(e.clientX - a.x, e.clientY - a.y) >= 4) return;
+  if (a.now) return openLink(a.href);
+  // A plain click waits out the double-click interval: a double-click edits the cell instead.
+  pending = {
+    timer: window.setTimeout(() => {
+      pending = null;
+      openLink(a.href);
+    }, DOUBLE_CLICK_MS),
+  };
 }
 
 /** Is x over the cell's text? The text is drawn from the cell's left padding (data-text or the link). */
@@ -105,6 +122,17 @@ function overText(cell: HTMLElement, x: number): boolean {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return true;
   ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-  const left = cell.getBoundingClientRect().left + (parseFloat(css.paddingLeft) || 0);
-  return x >= left && x <= left + Math.min(ctx.measureText(text).width, cell.clientWidth);
+  const rect = cell.getBoundingClientRect();
+  const pad = parseFloat(css.paddingLeft) || 0;
+  const width = Math.min(ctx.measureText(text).width, cell.clientWidth);
+  const inner = rect.width - pad - (parseFloat(css.paddingRight) || 0);
+  const align = css.textAlign;
+  const shift =
+    align === "right" || align === "end"
+      ? inner - width
+      : align === "center"
+        ? (inner - width) / 2
+        : 0;
+  const left = rect.left + pad + Math.max(0, shift);
+  return x >= left && x <= left + width;
 }
