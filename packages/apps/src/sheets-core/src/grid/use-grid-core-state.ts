@@ -180,6 +180,38 @@ export function useGridCorePart1(props: Props) {
 
 export type GridCorePart1 = ReturnType<typeof useGridCorePart1>;
 
+/** Row positions; hidden rows take no height. */
+function useRowGeometry(hiddenRows: Set<number>, rowCount: number, rowH: number) {
+  /** Top of each row from the first row, plus the end (only when some row is hidden). */
+  const rowTops = useMemo(() => {
+    if (hiddenRows.size === 0) return null;
+    const tops = new Array<number>(rowCount + 1);
+    let y = 0;
+    for (let r = 0; r < rowCount; r += 1) {
+      tops[r] = y;
+      if (!hiddenRows.has(r)) y += rowH;
+    }
+    tops[rowCount] = y;
+    return tops;
+  }, [hiddenRows, rowCount, rowH]);
+  const rowTop = (r: number) => (rowTops ? (rowTops[Math.min(r, rowCount)] ?? 0) : r * rowH);
+  const rowHeightOf = (r: number) => (hiddenRows.has(r) ? 0 : rowH);
+  /** The row at a vertical offset from the top of the first row (hidden rows are skipped). */
+  const rowAtOffset = (y: number) => {
+    if (y <= 0) return 0;
+    if (!rowTops) return Math.floor(y / rowH);
+    let lo = 0;
+    let hi = rowCount - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((rowTops[mid] ?? 0) <= y) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  return { rowTops, rowTop, rowHeightOf, rowAtOffset };
+}
+
 export function useGridCorePart2(g: GridCorePart1) {
   const {
     bounds,
@@ -208,33 +240,7 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** Grid zoom (pinch on touch). Per person and device, not in the document. */
   const [zoom, setZoom] = useState(() => (typeof window === "undefined" ? 1 : loadZoom()));
   const rowH = Math.round((coarse ? 40 : 36) * zoom);
-  /** Top of each row from the first row, plus the end (only when some row is hidden). */
-  const rowTops = useMemo(() => {
-    if (hiddenRows.size === 0) return null;
-    const tops = new Array<number>(rowCount + 1);
-    let y = 0;
-    for (let r = 0; r < rowCount; r += 1) {
-      tops[r] = y;
-      if (!hiddenRows.has(r)) y += rowH;
-    }
-    tops[rowCount] = y;
-    return tops;
-  }, [hiddenRows, rowCount, rowH]);
-  const rowTop = (r: number) => (rowTops ? (rowTops[Math.min(r, rowCount)] ?? 0) : r * rowH);
-  const rowHeightOf = (r: number) => (hiddenRows.has(r) ? 0 : rowH);
-  /** The row at a vertical offset from the top of the first row (hidden rows are skipped). */
-  const rowAtOffset = (y: number) => {
-    if (y <= 0) return 0;
-    if (!rowTops) return Math.floor(y / rowH);
-    let lo = 0;
-    let hi = rowCount - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if ((rowTops[mid] ?? 0) <= y) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo;
-  };
+  const { rowTops, rowTop, rowHeightOf, rowAtOffset } = useRowGeometry(hiddenRows, rowCount, rowH);
   const frozenH = rowTop(frozen);
   const [selRaw, setSel] = useState<Selection>(() => initialSel ?? single({ r: 0, c: 0 }));
   const sel = useMemo(() => clampSelection(selRaw, bounds), [selRaw, bounds]);
