@@ -13,6 +13,7 @@ import { type CellStyleMap } from "../model/ops";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
+import { ShowHiddenChip } from "./grid-hidden";
 import { cellName } from "./a11y";
 import { conditionalLook, type StyleCtx } from "./style-formula";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
@@ -49,6 +50,8 @@ export type GridRowProps = {
   rowH: number;
   /** 1: rows are hidden right above this one; 2: right below it, to the end of the sheet. */
   hiddenMark?: number;
+  /** The chip that shows the hidden rows again (not for view or comment rights). */
+  showHidden?: { label: string; edge?: "start" | "end"; onShow: () => void };
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -100,6 +103,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     top,
     rowH,
     hiddenMark = 0,
+    showHidden,
     rowHeadW,
     totalW,
     columns,
@@ -227,6 +231,15 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }}
       >
         {r + 1}
+        {showHidden ? (
+          <ShowHiddenChip
+            axis="row"
+            edge={showHidden.edge}
+            label={showHidden.label}
+            testId="show-hidden-rows"
+            onShow={showHidden.onShow}
+          />
+        ) : null}
         {headHandle & 1 ? knob(false) : null}
         {headHandle & 2 ? knob(true) : null}
       </div>

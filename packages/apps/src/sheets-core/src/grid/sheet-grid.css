@@ -1229,44 +1229,75 @@ input.sx-namebox:focus {
   display: none;
 }
 
-/* #2657: a marker on the edge where rows or columns are hidden. */
-.sx-rowhead.has-hidden-above::before,
-.sx-rowhead.has-hidden-below::after,
-.sx-colhead.has-hidden-left::before,
-.sx-colhead.has-hidden-right::after {
+/* #2657: where rows or columns are hidden the border is double and carries a chip that shows them. */
+.sx-colhead.has-hidden-left {
+  border-left: 3px double var(--sx-line-strong);
+}
+
+.sx-rowhead.has-hidden-above {
+  border-top: 3px double var(--sx-line-strong);
+}
+
+.sx-showchip {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 6px;
+  background: var(--sx-head-bg);
+  color: var(--sx-fg);
+  cursor: pointer;
+}
+.sx-showchip:hover {
+  background: color-mix(in oklab, var(--sx-head-bg) 88%, var(--sx-fg));
+}
+.sx-showchip:focus-visible {
+  outline: 2px solid var(--sx-brand);
+  outline-offset: 1px;
+}
+.sx-showchip svg {
+  width: 11px;
+  height: 11px;
+  margin: 0 -2px;
+}
+/* A 44px target on touch, without a bigger chip. */
+.sx-showchip::before {
   content: "";
   position: absolute;
-  z-index: 1;
-  background: var(--sx-brand);
-  pointer-events: none;
+  inset: -11px -7px;
 }
-
-.sx-rowhead.has-hidden-above::before,
-.sx-rowhead.has-hidden-below::after {
-  left: 0;
-  right: 0;
-  height: 3px;
+.sx-showchip.is-col {
+  transform: translateX(-50%);
 }
-
-.sx-rowhead.has-hidden-above::before {
-  top: -1px;
+.sx-showchip.is-col.is-start {
+  transform: translateX(2px);
 }
-
-.sx-rowhead.has-hidden-below::after {
-  bottom: -1px;
+.sx-showchip.is-col.is-end {
+  transform: translateX(calc(-100% - 2px));
 }
-
-.sx-colhead.has-hidden-left::before,
-.sx-colhead.has-hidden-right::after {
+.sx-showchip.is-row {
+  left: 50%;
   top: 0;
-  bottom: 0;
-  width: 3px;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.sx-showchip.is-row.is-start {
+  top: 2px;
+  transform: translate(-50%, 0) rotate(90deg);
+}
+.sx-showchip.is-row.is-end {
+  top: auto;
+  bottom: 2px;
+  transform: translate(-50%, 0) rotate(90deg);
+}
+.sx-colhead.has-hidden-right {
+  border-right: 3px double var(--sx-line-strong);
 }
 
-.sx-colhead.has-hidden-left::before {
-  left: -1px;
-}
-
-.sx-colhead.has-hidden-right::after {
-  right: -1px;
+.sx-rowhead.has-hidden-below {
+  border-bottom: 3px double var(--sx-line-strong);
 }

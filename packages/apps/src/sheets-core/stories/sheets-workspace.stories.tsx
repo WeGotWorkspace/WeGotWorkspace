@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useEffect } from "react";
+import { setColumnsHidden, setRowsHidden } from "@/sheets-core/src/model/ops";
+import { sheetIds, sheetParts } from "@/sheets-core/src/model/workbook";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
 import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
 import { fileCells, useMockDoc, useWalkingPeer } from "./sheets-story-scope";
@@ -15,7 +18,10 @@ function SheetsWorkspaceHarness({
   settingsOpen = true,
   engine = "main",
   colleague = false,
+  hiddenDemo = false,
 }: {
+  /** Columns hidden at the start, in the middle and at the end, and two runs of hidden rows. */
+  hiddenDemo?: boolean;
   rowCount?: number;
   settingsOpen?: boolean;
   engine?: "main" | "worker";
@@ -25,6 +31,16 @@ function SheetsWorkspaceHarness({
   const doc = useMockDoc(rowCount);
   window.__workspaceDoc = doc;
   const peer = useWalkingPeer(doc, colleague);
+  useEffect(() => {
+    if (!hiddenDemo) return;
+    const id = sheetIds(doc)[0] as string;
+    const parts = sheetParts(doc, id)!;
+    const cols = parts.colOrder.toArray();
+    const rows = parts.rowOrder.toArray();
+    const sheet = { doc, id };
+    setColumnsHidden(sheet, [cols[0], cols[2], cols[3], cols[cols.length - 1]] as string[], true);
+    setRowsHidden(sheet, [rows[3], rows[7], rows[8]] as string[], true);
+  }, [doc, hiddenDemo]);
   return (
     <SheetsWorkspace
       doc={doc}
@@ -51,6 +67,9 @@ type Story = StoryObj<typeof SheetsWorkspaceHarness>;
  * keyboard button) lists the keys.
  */
 export const Default: Story = { args: { colleague: true } };
+
+/** Hidden columns (start, middle, end) and rows show a chip on the border that brings them back. */
+export const HiddenChips: Story = { args: { hiddenDemo: true, settingsOpen: false } };
 
 /** Settings panel closed: the grid takes the full width. */
 export const SettingsClosed: Story = { args: { settingsOpen: false } };

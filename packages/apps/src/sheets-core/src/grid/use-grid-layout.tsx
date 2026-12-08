@@ -22,6 +22,8 @@ import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
 import { makeStyleContext } from "./style-formula";
+import { showRowsLabel } from "./grid-hidden";
+import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -225,6 +227,9 @@ export function useGridLayoutPart5(
   const {
     HEAD,
     acPlacement,
+    readOnly,
+    act,
+    sheet,
     active,
     activeDetails,
     barMirrorRef,
@@ -367,14 +372,39 @@ export function useGridLayoutPart5(
     // (or the last visible row above one that reaches the end) carries the marker.
     const isHidden = hiddenRows.has(r);
     let hiddenMark = 0;
+    let runIds: string[] = [];
+    let runFirst = 0;
     if (!isHidden && hiddenRows.size > 0) {
-      if (r > 0 && hiddenRows.has(r - 1)) hiddenMark = 1;
-      else if (hiddenRows.has(r + 1)) {
+      if (r > 0 && hiddenRows.has(r - 1)) {
+        hiddenMark = 1;
+        let start = r - 1;
+        while (hiddenRows.has(start - 1)) start -= 1;
+        runFirst = start;
+        runIds = rows.slice(start, r).map((row) => row.rowId);
+      } else if (hiddenRows.has(r + 1)) {
         let end = r + 1;
         while (hiddenRows.has(end)) end += 1;
-        if (end >= rows.length) hiddenMark = 2;
+        if (end >= rows.length) {
+          hiddenMark = 2;
+          runFirst = r + 1;
+          runIds = rows.slice(r + 1, end).map((row) => row.rowId);
+        }
       }
     }
+    const showHidden =
+      hiddenMark === 0 || readOnly
+        ? undefined
+        : {
+            label: showRowsLabel(runFirst, runIds.length),
+            edge:
+              hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
+            onShow: () => {
+              setRowsHidden(sheet, runIds, false);
+              act(
+                runIds.length === 1 ? `Row ${runFirst + 1} shown` : `${runIds.length} rows shown`,
+              );
+            },
+          };
     return (
       <GridRow
         key={row.rowId}
@@ -383,6 +413,7 @@ export function useGridLayoutPart5(
         top={top}
         rowH={isHidden ? 0 : rowH}
         hiddenMark={hiddenMark}
+        showHidden={showHidden}
         rowHeadW={rowHeadW}
         totalW={totalW}
         columns={columns}

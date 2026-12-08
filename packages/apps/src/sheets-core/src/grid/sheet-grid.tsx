@@ -8,6 +8,8 @@ import { lastRange } from "./selection";
 import { cellPlace } from "./a11y";
 import { DEFAULT_W, fileRef } from "./grid-shared";
 import { AddTip } from "./grid-row";
+import { hiddenColumnRuns, ShowHiddenChip, showColumnsLabel } from "./grid-hidden";
+import { setColumnsHidden } from "../model/ops";
 import type { Props } from "./grid-shared";
 import { renderFormulaBar } from "./grid-formula-bar";
 import { useGridCore } from "./use-grid-core";
@@ -66,6 +68,7 @@ export function SheetGrid(props: Props) {
   const {
     HEAD,
     HEADER_H,
+    act,
     acId,
     acIndex,
     acPicked,
@@ -293,6 +296,39 @@ export function SheetGrid(props: Props) {
               {visCols
                 .filter((c) => c >= frozenCols)
                 .map((c) => resizer(c, rowHeadW + (lefts[c + 1] ?? 0)))}
+              {readOnly
+                ? null
+                : hiddenColumnRuns(columns).map((run) => {
+                    const edge =
+                      run.at === 0
+                        ? "start"
+                        : run.at + run.ids.length >= colCount
+                          ? "end"
+                          : undefined;
+                    const label = showColumnsLabel(run.names);
+                    const x = rowHeadW + (lefts[run.at] ?? 0);
+                    return (
+                      <ShowHiddenChip
+                        key={`show-${run.ids[0]}`}
+                        axis="col"
+                        edge={edge}
+                        label={label}
+                        testId="show-hidden-cols"
+                        style={{
+                          left: x,
+                          top: (HEADER_H - 22) / 2,
+                        }}
+                        onShow={() => {
+                          setColumnsHidden(sheet, run.ids, false);
+                          act(
+                            run.names.length === 1
+                              ? `Column ${run.names[0]} shown`
+                              : `${run.names.length} columns shown`,
+                          );
+                        }}
+                      />
+                    );
+                  })}
               {showHandles && hWholeCols
                 ? handle(false, "col", {
                     left: rowHeadW + (lefts[hRange.c1] ?? 0),
