@@ -319,8 +319,11 @@ export class MeetRelayTree {
     }
     // No estimate from the browser (Firefox): what this tab sends now is a
     // lower bound on its uplink. Once a tree runs, the paused direct video
-    // lowers that rate, so the window stays frozen at what it showed before.
-    if (!sampled && sentBps > 0 && this.plan.relays.size > 0) return;
+    // lowers that rate, so the window stays frozen at what it showed before,
+    // also on a tick with no new bytes. The trade-off: while frozen, the budget
+    // cannot see the uplink get worse; relay health and the encoder's own
+    // limits are the signals then.
+    if (!sampled && this.plan.relays.size > 0) return;
     if (!sampled && sentBps > 0) {
       this.budget.push({ at: now, bps: sentBps });
       sampled = true;
