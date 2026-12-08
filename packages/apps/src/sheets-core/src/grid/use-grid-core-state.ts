@@ -50,6 +50,7 @@ export function useGridCorePart1(props: Props) {
     readOnly = false,
     onAction,
     onPasteHeader,
+    onOpenColumnSettings,
   } = props;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
@@ -138,6 +139,7 @@ export function useGridCorePart1(props: Props) {
     height,
     initialSel,
     onActionRef,
+    onOpenColumnSettings,
     onPasteHeaderRef,
     onSelectionChange,
     onStatusChange,
@@ -210,9 +212,12 @@ export function useGridCorePart2(g: GridCorePart1) {
   const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
   const [fillPreview, setFillPreview] = useState<Range | null>(null);
   const [ants, setAnts] = useState<Range | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; kind: "cell" | "row" | "col" } | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    kind: "cell" | "row" | "col";
+    col?: number;
+  } | null>(null);
   const [acIndex, setAcIndex] = useState(0);
   /** An item was chosen with the arrows (a passive list then takes Enter / Tab). */
   const [acPicked, setAcPicked] = useState(false);

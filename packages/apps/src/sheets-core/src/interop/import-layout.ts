@@ -2,6 +2,8 @@
 // the reader for one Excel cell. Kept out of import.ts, which holds the conversion itself.
 import type ExcelJS from "exceljs";
 import type { SourceCell, SourceSheet, SourceValue } from "./import";
+import { hyperlinkLabel } from "./import-links";
+import * as notesOf from "./source-notes";
 
 /** Default row height (15 pt) in pixels: a row at this height has none worth keeping. */
 const DEFAULT_ROW_PX = 20;
@@ -12,7 +14,7 @@ export function excelValue(cell: ExcelJS.Cell): SourceCell {
   if (cell.numFmt) out.numFmt = cell.numFmt;
   if (cell.font?.bold) out.bold = true;
   if (cell.alignment?.wrapText) out.wrap = true;
-  if (cell.note) out.note = true;
+  out.note = notesOf.excelNoteText(cell.note) || undefined;
   if (v === null || v === undefined) return out;
   if (typeof v === "object" && !(v instanceof Date)) {
     const o = v as Record<string, unknown>;
@@ -33,14 +35,8 @@ export function excelValue(cell: ExcelJS.Cell): SourceCell {
       return out;
     }
     if ("hyperlink" in o) {
-      const text = o.text as unknown;
-      out.value =
-        typeof text === "string"
-          ? text
-          : text && typeof text === "object" && "richText" in (text as object)
-            ? (text as { richText: { text: string }[] }).richText.map((p) => p.text).join("")
-            : String(o.hyperlink);
-      out.link = true;
+      out.value = hyperlinkLabel(o);
+      out.link = String(o.hyperlink);
       return out;
     }
     if ("error" in o) {

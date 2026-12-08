@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import type { ColumnType } from "../ycsv/types";
 import { resolveOrder } from "./order";
+import { normalizeTabColor } from "./tab-color";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
 /**
@@ -204,6 +205,10 @@ export class SheetView {
   get name(): string {
     const name = this.parts.map.get("name");
     return typeof name === "string" ? name : this.ref;
+  }
+  /** Tab colour (YCSV §3.2 `tab_color`), `#rrggbb` or undefined. */
+  get tabColor(): string | undefined {
+    return normalizeTabColor(this.parts.meta.get("tab_color"));
   }
   get rowIds(): string[] {
     return this.rowState().ids;

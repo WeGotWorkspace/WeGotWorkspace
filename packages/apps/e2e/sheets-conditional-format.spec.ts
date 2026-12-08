@@ -48,12 +48,12 @@ const ruleActions = (page: import("@playwright/test").Page, name: string) =>
 const cssVar = (page: import("@playwright/test").Page, r: number, c: number, name: string) =>
   cellAt(page, r, c).evaluate((el, v) => (el as HTMLElement).style.getPropertyValue(v), name);
 
-/** The column settings pane may be closed at this width: open it from the ⋮ menu like a person. */
-async function openSettings(page: import("@playwright/test").Page) {
+/** The column settings pane starts closed: open it from the cell context menu like a person. */
+async function openSettings(page: import("@playwright/test").Page, r: number, c: number) {
   const pane = page.locator(".sheets-workspace__settings");
   if ((await pane.getAttribute("data-open")) === "true") return;
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Column settings" }).click();
+  await cellAt(page, r, c).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Column settings…" }).click();
   await expect(pane).toHaveAttribute("data-open", "true");
 }
 
@@ -81,7 +81,7 @@ test.describe("Sheets conditional formatting", () => {
       await page.getByRole("menuitem", { name: "Negative numbers" }).click();
       await expect.poll(() => cssVar(page, 1, 3, "--sx-cell-color")).toBe("#cc0000");
       expect(await cssVar(page, 2, 3, "--sx-cell-color")).toBe("");
-      await openSettings(page);
+      await openSettings(page, 1, 3);
       await expect(
         page.getByLabel("Column settings").getByText("Negative numbers", { exact: true }),
       ).toBeVisible();
@@ -144,7 +144,7 @@ test.describe("Sheets conditional formatting", () => {
 
       // Column settings list the rules; remove "Greater than 4" with a real click.
       await cellAt(page, 1, 2).click();
-      await openSettings(page);
+      await openSettings(page, 1, 2);
       await expect(
         page.getByLabel("Column settings").getByText("Greater than 4", { exact: true }),
       ).toBeVisible();
@@ -271,7 +271,7 @@ test.describe("Sheets conditional formatting", () => {
       await expect.poll(() => cssVar(page, 1, 3, "--sx-cell-color")).toBe("#cc0000");
 
       // Delete from the rule panel; focus stays there; ⌘Z brings it back, ⌘⇧Z deletes again.
-      await openSettings(page);
+      await openSettings(page, 1, 3);
       await ruleActions(page, "Negative numbers").click();
       await page.getByRole("menuitem", { name: "Delete rule" }).click();
       await expect.poll(() => cssVar(page, 1, 3, "--sx-cell-color")).toBe("");

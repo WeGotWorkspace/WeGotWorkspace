@@ -1,3 +1,4 @@
+import { cellLink } from "../grid/links";
 import type * as Y from "yjs";
 import type ExcelJS from "exceljs";
 import type { Value } from "../formula/eval";
@@ -7,6 +8,7 @@ import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
 import { readFreeze, readRowHeights } from "../model/ops";
 import { readWrapStyles } from "../model/cell-wrap-file";
 import { resolveOrder } from "../model/order";
+import { normalizeTabColor } from "../model/tab-color";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
@@ -174,7 +176,9 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
     const freeze = readFreeze(sheet.meta);
     const headerRows = sheet.info.header ? 1 : 0;
     const ySplit = freeze.rows > 0 ? freeze.rows + headerRows : headerRows;
+    const tabColor = normalizeTabColor(sheet.meta.get("tab_color"));
     const ws = wb.addWorksheet(sheet.info.excelName, {
+      ...(tabColor ? { properties: { tabColor: { argb: argb(tabColor) } } } : {}),
       views:
         ySplit > 0 || freeze.columns > 0
           ? [{ state: "frozen", xSplit: freeze.columns, ySplit }]
@@ -206,7 +210,11 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         const raw = cells.get(col.colId);
         if (raw === undefined || raw === "") return;
         const cell = row.getCell(c + 1);
-        if (raw.startsWith("=")) {
+        const link = cellLink(raw);
+        if (link) {
+          // A real hyperlink (relationship in the sheet's .rels), so other apps open it.
+          cell.value = { text: link.label, hyperlink: link.href } as ExcelJS.CellHyperlinkValue;
+        } else if (raw.startsWith("=")) {
           const out = idFormToA1(raw, {
             sheets: byId,
             self: sheet.info,

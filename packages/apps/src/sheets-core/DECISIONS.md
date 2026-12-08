@@ -665,3 +665,14 @@ ycsv-spec §8.2/§8.3, still v1 (no released file used the old meaning).
   guests, so a guest opening a `.csv` or `.ycsv` gets the read-only text view in Docs, as on
   main, and Sheets is read-only for guests. Whether guests get a read-only grid instead is
   open.
+
+## Links in cells (#2663, 2026-12-08)
+
+- **Stored as text.** A link is a `=HYPERLINK("url","label")` formula or a plain URL; no new cell kind (YCSV §8.10).
+- **Plain URLs are links automatically** (display only: the text is never rewritten). Only a cell whose whole text is `http(s):`, `mailto:` or `tel:` counts; `javascript:` and every other scheme stay text.
+- **Opening:** a click on the already-active cell, Ctrl/⌘-click, or Ctrl/⌘+Enter; a first click only selects. New tab with `noopener`. Never while editing.
+- **Insert link:** Ctrl/⌘+K opens the cell for editing with the `HYPERLINK` formula written (URL cell → address, other text → label).
+- **Limit:** only literal addresses are links; `=HYPERLINK(A1,…)` shows its label as text.
+- **Import** of xlsx/ods/xls links writes the formula (a plain URL when label = address); unsafe or in-file (`#Sheet!A1`) targets stay text and are reported.
+- **Why a link did not open at first (2026-12-08):** the grid captures the pointer on its scroller, so a `click` never reaches a cell. Links are armed on pointerdown and opened on pointerup (`armLink` / `fireLink` in `grid/links.ts`); the cell menu also has "Open link". A story that dispatches `click` on the cell hides this: the regression story presses and releases through the grid's own handlers.
+- **Export:** link cells (plain URL or `HYPERLINK` with a text address) are written as real XLSX hyperlinks (external relationship in the sheet's `.rels`, display text = label), so Numbers and Excel open them. Import reads them back (a plain URL when label = address).

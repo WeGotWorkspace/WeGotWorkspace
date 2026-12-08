@@ -18,7 +18,6 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
-  SlidersHorizontal,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -40,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
 import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
 import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
@@ -131,6 +131,8 @@ export type SheetsWorkspaceProps = {
   headerPeople?: ReactNode;
   /** Opens the Drive share dialog for this file; Share shows only when set (Docs' rights). */
   onShare?: () => void;
+  /** The collab save's state: the sheet settings dialog shows it as Saving / Unsaved / Saved. */
+  saveStatus?: AutosaveStatus;
   /** Footer: extra tags (saved / syncing) and the status at the end. */
   footerTags?: ReactNode;
   footerEnd?: ReactNode;
@@ -185,6 +187,7 @@ export function SheetsWorkspace({
   headerPeople,
   onShare,
   footerTags,
+  saveStatus = "saved",
   footerEnd,
   notice,
   onSaveAsYcsv,
@@ -215,6 +218,28 @@ export function SheetsWorkspace({
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
   const setSettingsOpen = setSettingsOpenState;
+  /**
+   * "Column settings…" from a context menu names the column under the pointer, which with
+   * several columns selected is not the active cell's. It holds while that selection does.
+   */
+  const [menuColumn, setMenuColumn] = useState<{ col: number; sel: Selection } | null>(null);
+  const [settingsFocus, setSettingsFocus] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const openColumnSettings = (col: number) => {
+    setMenuColumn({ col, sel: selection });
+    setSettingsOpen(true);
+    setSettingsFocus((n) => n + 1);
+  };
+  // Focus moves into the panel once it is open (it is inert while closed), after the menu closed.
+  useEffect(() => {
+    if (!settingsFocus) return;
+    const frame = requestAnimationFrame(() =>
+      settingsRef.current
+        ?.querySelector<HTMLElement>("input, select, button[role='combobox'], textarea")
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [settingsFocus]);
   /** The thread whose card is open, as a popover on its cell. */
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
@@ -268,7 +293,7 @@ export function SheetsWorkspace({
 
   const navItems: SheetsNavItem[] = ids.map((id) => {
     const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id };
+    return { id, name: sheetView?.name ?? id, tabColor: sheetView?.tabColor };
   });
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
@@ -299,6 +324,7 @@ export function SheetsWorkspace({
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
     if (patch.ref !== undefined && !sheetRefProblem(patch.ref, refsExcept(sheetId)))
       renameSheet(doc, sheetId, patch.ref);
+    if ("tabColor" in patch) setSheetField(doc, sheetId, "tab_color", patch.tabColor);
     if (patch.header === undefined) return;
     // Refused (row 1 has a formula): nothing changed, so no Undo on the toast.
     if (!setColumnNamesRow({ doc, id: sheetId }, patch.header)) toast.show(labels.headerRowFormula);
@@ -374,7 +400,7 @@ export function SheetsWorkspace({
     toast,
   });
 
-  // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
@@ -399,17 +425,6 @@ export function SheetsWorkspace({
       icon: <Keyboard aria-hidden />,
       onClick: openShortcuts,
     },
-    ...(page === "sheet" && !readOnly
-      ? [
-          {
-            id: "column-settings",
-            label: labels.settingsTitle,
-            icon: <SlidersHorizontal aria-hidden />,
-            checked: settingsOpen,
-            onClick: () => setSettingsOpen((open) => !open),
-          },
-        ]
-      : []),
   ];
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
@@ -485,13 +500,16 @@ export function SheetsWorkspace({
         panel={
           <>
             <div
+              ref={settingsRef}
               className="workspace-app-layout__panel sheets-workspace__settings"
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
               <SheetsRuleNoticeContext.Provider value={showAction}>
                 <SheetsSettingsPanel
-                  column={state.column}
+                  column={
+                    menuColumn?.sel === selection ? view?.columns[menuColumn.col] : state.column
+                  }
                   onChangeColumn={(colId, patch) =>
                     updateColumns({ doc, id: activeId }, [colId], patch)
                   }
@@ -631,6 +649,7 @@ export function SheetsWorkspace({
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
+                      onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
                       onStatusChange={setStatus}
                       showStatus={false}
                       awareness={awareness}
@@ -746,6 +765,7 @@ export function SheetsWorkspace({
                 name: editingView.name,
                 ref: editingView.ref,
                 header: columnNamesShown({ doc, id: editingSheetId }),
+                tabColor: editingView.tabColor,
               }
             : undefined
         }
@@ -753,6 +773,7 @@ export function SheetsWorkspace({
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}
         onClose={() => setEditingSheetId(null)}
+        saveStatus={saveStatus}
         labels={labels}
       />
       {csvGuard.dialog}

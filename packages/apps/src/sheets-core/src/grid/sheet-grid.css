@@ -437,6 +437,16 @@
   background-color: var(--sx-cell-fill);
   color: var(--sx-cell-color, inherit);
 }
+/* A link (#2663): link colour and underline; opens on a click in the active cell or Ctrl/⌘-click. */
+.sx-cell.is-link,
+.sx-cell.is-link .sx-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sx-cell .sx-link {
+  cursor: pointer;
+}
 .sx-cell.is-underline {
   text-decoration: underline;
 }

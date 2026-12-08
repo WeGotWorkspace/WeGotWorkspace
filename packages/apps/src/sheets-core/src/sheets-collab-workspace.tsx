@@ -36,6 +36,7 @@ import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { LOCAL } from "@/sheets-core/src/model/workbook";
 import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
+import { useImportedNotes } from "@/sheets-core/src/comments/use-imported-notes";
 import { useSheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-last-edited-tag";
@@ -170,6 +171,12 @@ export function SheetsCollabWorkspace({
     currentUser: commentAuthor,
     canComment,
   });
+  useImportedNotes({
+    doc,
+    ready: ready && !isYcsvEmpty(doc as Y.Doc),
+    canComment,
+    createThread: comments.createThread,
+  });
 
   const awarenessPeers = useDocsCollabAwarenessPresence(awareness);
   const presencePeers = useMemo(
@@ -268,6 +275,9 @@ export function SheetsCollabWorkspace({
           />
         }
         notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
+        saveStatus={
+          collab.pendingSync ? (collab.failedSync || !online ? "unsaved" : "saving") : "saved"
+        }
         footerTags={lastEditedTag}
         footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
       />
