@@ -39,6 +39,7 @@ import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
 import { Tag } from "@/tag/src/tag";
 import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
+import { SheetsCellTypeTag } from "@/sheets-core/src/sheets-cell-type-tag";
 import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
 import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
@@ -694,6 +695,12 @@ export function SheetsWorkspace({
                     <SheetsAggregateTag
                       status={status}
                       format={(value) => number.format(value)}
+                      labels={labels}
+                    />
+                    <SheetsCellTypeTag
+                      state={state}
+                      commands={commands}
+                      readOnly={readOnly}
                       labels={labels}
                     />
                     {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}

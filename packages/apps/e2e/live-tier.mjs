@@ -145,6 +145,7 @@ export const liveTierSpecs = [
   "settings-offline-clear-cache",
   "sheets-a11y",
   "sheets-app",
+  "sheets-cell-type",
   "sheets-collab",
   "sheets-conditional-format",
   "sheets-grid-ops",

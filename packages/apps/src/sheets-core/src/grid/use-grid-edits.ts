@@ -14,6 +14,9 @@ import {
 } from "./grid-ops";
 import { planPaste } from "./paste";
 import { inRange, isWholeCols, isWholeRows, lastRange, type Range } from "./selection";
+import type { CellMeta } from "../model/cell-meta";
+import { readCellMeta } from "../model/cell-meta-ops";
+import { pasteCellMeta } from "./paste-meta";
 import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
@@ -184,17 +187,22 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const cells: string[][] = [];
       const vals: string[][] = [];
       const display: string[][] = [];
+      const held = readCellMeta(sheet);
+      const meta: (CellMeta | null)[][] = [];
       for (let r = range.r1; r <= range.r2; r += 1) {
+        const rm: (CellMeta | null)[] = [];
         const rc: string[] = [];
         const rv: string[] = [];
         const rd: string[] = [];
         for (let c = range.c1; c <= range.c2; c += 1) {
           rc.push(snap.raw(r, c));
+          rm.push(held[`${snap.rowIds[r]}:${snap.colIds[c]}`] ?? null);
           const v = valueAt(r, c);
           rv.push(valueToString(v));
           const col = columns[c];
           rd.push(v === undefined || !col ? "" : showValue(v, col));
         }
+        meta.push(rm);
         cells.push(rc);
         vals.push(rv);
         display.push(rd);
@@ -202,6 +210,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const clip: YcsvClip = {
         v: 1,
         cells,
+        ...(meta.some((row) => row.some(Boolean)) ? { meta } : null),
         values: vals,
         origin: { r: range.r1, c: range.c1 },
         doc: doc.guid,
@@ -211,7 +220,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       };
       return { clip, display };
     },
-    [doc, valueAt, columns, bounds, flash, selRef],
+    [doc, sheet, valueAt, columns, bounds, flash, selRef],
   );
   const onCopyOrCut = useCallback(
     (event: ClipboardEvent<HTMLInputElement>, cut: boolean) => {
@@ -300,6 +309,8 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           ),
         );
         writeCells(sheet, writes);
+        if (incoming.kind === "ycsv" && !valuesOnly)
+          pasteCellMeta(sheet, incoming.clip, snap, plan.at, { h, w }, plan.clearSource);
         pasted = dest;
         headerLike = emptyBefore && !hasColumnNames(sheet) && detectHeader(plan.block);
       }, LOCAL);

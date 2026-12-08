@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
 import { markIsOn, styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
+import { CELL_FORMAT_FIELDS, cellColumn } from "@/sheets-core/src/model/cell-meta";
+import { patchCellMeta, readCellMeta } from "@/sheets-core/src/model/cell-meta-ops";
 import {
   addConditionalRule,
   deleteColumns,
@@ -23,8 +25,12 @@ import type { ColumnType } from "@/sheets-core/src/ycsv/types";
 export type CellAlign = NonNullable<CellStyle["align"]>;
 
 export type SheetsFormatState = {
-  /** Column of the active cell. */
+  /** Column of the active cell, with the cell's own type and format on top of it. */
   column: SheetColumn | undefined;
+  /** The active cell has its own type, not the column's. */
+  ownType: boolean;
+  /** The original formula of the active cell when Sheets cannot run it (it holds a value). */
+  sourceFormula: string | undefined;
   /** Column style merged with the active cell's override. */
   style: CellStyle;
   /** Data rows under the header, and columns from the left, that stay while scrolling. */
@@ -42,7 +48,10 @@ export type SheetsFormatState = {
 };
 
 export type SheetsCommands = {
+  /** The selected cells' type; whole columns take it as the column's type. */
   setType: (type: ColumnType) => void;
+  /** Cells go back to the type and format of their column. */
+  clearCellType: () => void;
   changeDecimals: (delta: -1 | 1) => void;
   /** Fixed fraction digits; undefined is automatic. */
   setDecimals: (digits: number | undefined) => void;
@@ -93,17 +102,19 @@ export function useSheetsCommands(
   const state = useMemo<SheetsFormatState>(() => {
     const column = view.columns[activeC];
     const rowId = view.rowIds[activeR];
-    const override =
-      column && rowId
-        ? (readCellStyles(sheet)[`${rowId}:${column.colId}`] as CellStyle | undefined)
-        : undefined;
+    const key = column && rowId ? `${rowId}:${column.colId}` : "";
+    const override = key ? (readCellStyles(sheet)[key] as CellStyle | undefined) : undefined;
+    const own = key ? readCellMeta(sheet)[key] : undefined;
+    const seen = column ? cellColumn(column, own) : column;
     const freeze = readFreeze(view.meta);
     return {
-      column,
+      column: seen,
+      ownType: own?.type !== undefined,
+      sourceFormula: typeof own?.source_formula === "string" ? own.source_formula : undefined,
       style: { ...column?.style, ...override },
       frozenRows: freeze.rows,
       frozenColumns: freeze.columns,
-      decimals: column?.maximumFractionDigits ?? column?.minimumFractionDigits,
+      decimals: seen?.maximumFractionDigits ?? seen?.minimumFractionDigits,
       activeRow: activeR,
       rowSpan: range.r2 - range.r1 + 1,
       colSpan: range.c2 - range.c1 + 1,
@@ -153,18 +164,58 @@ export function useSheetsCommands(
         });
       } else setCellStyles(sheet, selectedCells(), patch);
     };
+    const wholeCols = isWholeCols(range, bounds);
+    const colById = new Map(view.columns.map((column) => [column.colId, column]));
+    /** The column as one selected cell has it now, its own overrides included. */
+    const seenAt = (cell: { rowId: string; colId: string }) =>
+      cellColumn(
+        colById.get(cell.colId) as SheetColumn,
+        readCellMeta(sheet)[`${cell.rowId}:${cell.colId}`],
+      );
     return {
       setType: (type) =>
-        eachColumn((column) => ({
-          type,
-          rest: type === "currency" && !column.currency ? { currency: "EUR" } : {},
-        })),
+        wholeCols
+          ? eachColumn((column) => ({
+              type,
+              rest: type === "currency" && !column.currency ? { currency: "EUR" } : {},
+            }))
+          : patchCellMeta(
+              sheet,
+              selectedCells(),
+              (cell) => ({
+                type,
+                ...(type === "currency" ? { currency: seenAt(cell).currency ?? "EUR" } : null),
+              }),
+              { replaceFormat: true },
+            ),
+      clearCellType: () =>
+        patchCellMeta(
+          sheet,
+          selectedCells(),
+          Object.fromEntries(CELL_FORMAT_FIELDS.map((field) => [field, undefined])),
+        ),
       changeDecimals: (delta) =>
-        eachColumn((column) => {
-          const digits = Math.max(0, Math.min(10, shownDigits(column) + delta));
-          const type = !column.type || column.type === "string" ? "number" : column.type;
-          return { type, rest: { minimumFractionDigits: digits, maximumFractionDigits: digits } };
-        }),
+        wholeCols
+          ? eachColumn((column) => {
+              const digits = Math.max(0, Math.min(10, shownDigits(column) + delta));
+              const type = !column.type || column.type === "string" ? "number" : column.type;
+              return {
+                type,
+                rest: { minimumFractionDigits: digits, maximumFractionDigits: digits },
+              };
+            })
+          : patchCellMeta(sheet, selectedCells(), (cell) => {
+              const seen = seenAt(cell);
+              const digits = Math.max(0, Math.min(10, shownDigits(seen) + delta));
+              const type = !seen.type || seen.type === "string" ? "number" : seen.type;
+              return {
+                type,
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+                // A cell that takes a type of its own starts from that type's defaults.
+                ...(type === "currency" ? { currency: seen.currency ?? "EUR" } : null),
+              };
+            }),
       setDecimals: (digits) =>
         eachColumn(() => ({
           rest: {

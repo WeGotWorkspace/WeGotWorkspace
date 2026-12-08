@@ -9,6 +9,8 @@ import {
 } from "react";
 import { isCellError } from "../formula/eval";
 import type { CellStyle } from "../model/view";
+import { cellColumn, type CellMetaMap } from "../model/cell-meta";
+import { sheetsLabels } from "../sheets-labels";
 import { type CellStyleMap } from "../model/ops";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
@@ -69,6 +71,8 @@ export type GridRowProps = {
   headHandle: number;
   /** Cell style overrides keyed `rowId:colId` (one object per change, so rows compare by reference). */
   cellStyles: CellStyleMap;
+  /** Cell type, format and original-formula overrides keyed `rowId:colId`. */
+  cellMeta: CellMetaMap;
   /** Columns frozen at the left: drawn in a sticky strip that stays while the row scrolls. */
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
@@ -111,6 +115,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     host,
     head,
     headHandle,
+    cellMeta,
     cellStyles,
     frozenCols,
     defs,
@@ -135,7 +140,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     />
   );
   const cell = (c: number, left: number) => {
-    const col = columns[c]!;
+    const base = columns[c]!;
+    const key = `${row.rowId}:${base.colId}`;
+    // A cell's own type and format replace the column's (spec §3.7).
+    const own = cellMeta[key];
+    const col = cellColumn(base, own);
+    const lost = typeof own?.source_formula === "string" ? own.source_formula : null;
     const value = values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
@@ -159,9 +169,14 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-selected={selected}
         aria-label={h || err ? name : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
-        title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
+        title={
+          err
+            ? ERROR_HELP[value as string]
+            : (invalid ?? (lost ? sheetsLabels.lostFormula(lost) : undefined))
+        }
+        data-source-formula={lost ? "" : undefined}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,

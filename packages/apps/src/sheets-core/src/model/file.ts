@@ -5,6 +5,7 @@ import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
 import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
+import { CELL_META, cellMetaFromFile, cellMetaToFile, type CellMetaMap } from "./cell-meta";
 import { columnLetters } from "./column-letters";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
@@ -176,6 +177,13 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) p.meta.set(key, value);
+      // Type, format and original-formula overrides move to ids (§3.7), so they follow sorts.
+      const held = cellMetaFromFile(sheet.meta.cells, ref);
+      if (Object.keys(held.meta).length) {
+        p.meta.set(CELL_META, held.meta);
+        if (Object.keys(held.rest).length) p.meta.set("cells", held.rest);
+        else p.meta.delete("cells");
+      }
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
         const colMap = new Y.Map<unknown>();
@@ -294,6 +302,11 @@ export function sheetToFile(
     if (key.startsWith("_")) return;
     meta[key] = value;
   });
+  const held = p.meta.get(CELL_META) as CellMetaMap | undefined;
+  if (held && Object.keys(held).length) {
+    const cells = cellMetaToFile(held, meta.cells, scope.self);
+    if (cells) meta.cells = cells;
+  }
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))

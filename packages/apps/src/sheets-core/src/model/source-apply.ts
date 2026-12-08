@@ -1,5 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
+import { CELL_META, cellMetaFromFile } from "./cell-meta";
 import { CSV_DIALECT_KEY, csvDialectOf, parseBook, type ParsedBook } from "./file";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder } from "./order";
@@ -178,7 +179,16 @@ export function writeParsedBook(
     // Meta: file keys follow the source; `_` keys are editor state and stay.
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
-    for (const [key, value] of Object.entries(sheet.meta)) setIfChanged(p.meta, key, value);
+    // Type, format and original-formula overrides live by id, so they are read back from the
+    // text here (and `cells` keeps what is left), as when the file was opened.
+    const held = cellMetaFromFile(sheet.meta.cells, ref);
+    const fileMeta: Record<string, unknown> = { ...sheet.meta };
+    if (sheet.meta.cells !== undefined) {
+      if (Object.keys(held.rest).length) fileMeta.cells = held.rest;
+      else delete fileMeta.cells;
+    }
+    for (const [key, value] of Object.entries(fileMeta)) setIfChanged(p.meta, key, value);
+    setIfChanged(p.meta, CELL_META, Object.keys(held.meta).length ? held.meta : undefined);
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);

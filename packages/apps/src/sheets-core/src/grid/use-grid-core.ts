@@ -329,6 +329,7 @@ export function useGridCoreTail(
     callout: g.callout,
     caretSync: g.caretSync,
     cellFocus,
+    cellMeta: g.cellMeta,
     cellStyles: g.cellStyles,
     chromeInset: g.chromeInset,
     clipRef: g.clipRef,
