@@ -4,9 +4,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { SheetsDeleteSheetDialog } from "@/sheets-core/src/sheets-delete-sheet-dialog";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { ColorSwatchTrigger } from "@/ui/color-swatch-trigger";
-import { FieldLabelRow } from "@/ui/field-label-row";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
-import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
+import { CALENDAR_COLOR_SWATCHES } from "@/lib/calendar/calendar-colors";
 import { SettingsSwitchRow, SettingsTextRow } from "./sheets-settings-fields";
 
 export type SheetSettings = {
@@ -63,6 +62,24 @@ export function SheetsSheetDialog({
                 label={labels.sheetName}
                 value={sheet.name}
                 onCommit={(name) => name.trim() && onChange(sheet.id, { name: name.trim() })}
+                trailing={
+                  <SwatchColorPicker
+                    value={sheet.tabColor ?? ""}
+                    onChange={(tabColor) => onChange(sheet.id, { tabColor })}
+                    colorLabel={labels.tabColor}
+                    swatches={CALENDAR_COLOR_SWATCHES}
+                    clear={{
+                      label: labels.noTabColor,
+                      onClear: () => onChange(sheet.id, { tabColor: undefined }),
+                    }}
+                  >
+                    <ColorSwatchTrigger
+                      color={sheet.tabColor}
+                      label={labels.tabColor}
+                      aria-haspopup="dialog"
+                    />
+                  </SwatchColorPicker>
+                }
               />
               <SettingsTextRow
                 label={labels.sheetRef}
@@ -76,25 +93,6 @@ export function SheetsSheetDialog({
                 checked={sheet.header}
                 onChange={(header) => onChange(sheet.id, { header })}
               />
-              <FieldLabelRow layout="inline" label={labels.tabColor}>
-                <SwatchColorPicker
-                  value={sheet.tabColor ?? ""}
-                  onChange={(tabColor) => onChange(sheet.id, { tabColor })}
-                  colorLabel={labels.tabColor}
-                  swatches={SHEETS_COLORS}
-                  columns={SHEETS_COLOR_COLUMNS}
-                  clear={{
-                    label: labels.noTabColor,
-                    onClear: () => onChange(sheet.id, { tabColor: undefined }),
-                  }}
-                >
-                  <ColorSwatchTrigger
-                    color={sheet.tabColor ?? ""}
-                    label={labels.tabColor}
-                    aria-haspopup="dialog"
-                  />
-                </SwatchColorPicker>
-              </FieldLabelRow>
               <DialogFooter
                 start={
                   canDelete ? (
