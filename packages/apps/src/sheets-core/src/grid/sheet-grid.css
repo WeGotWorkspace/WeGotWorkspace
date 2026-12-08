@@ -1418,9 +1418,26 @@ input.sx-namebox:focus {
   cursor: pointer;
 }
 
+.sx-filter-icon {
+  position: relative;
+  display: inline-flex;
+}
+
 .sx-filter-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
+}
+
+/* The accent dot of the suite's filter button (Tasks, Drive): the filter differs from the default. */
+.sx-filter-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--workspace-accent);
+  box-shadow: 0 0 0 2px var(--workspace-surface);
 }
 
 .sx-filter-btn:hover {
@@ -1429,10 +1446,6 @@ input.sx-namebox:focus {
 
 .sx-filter-btn.is-active {
   color: var(--sx-brand);
-}
-
-.sx-filter-btn.is-active svg {
-  fill: currentColor;
 }
 
 .sx-colhead.is-whole .sx-filter-btn {

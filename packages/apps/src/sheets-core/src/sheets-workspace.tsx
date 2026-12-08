@@ -21,8 +21,7 @@ import {
   MessageSquarePlus,
   Pencil,
   SquareArrowOutUpRight,
-  Funnel,
-  FunnelX,
+  ListX,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
@@ -83,6 +82,7 @@ import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
+import { FilterIcon } from "@/sheets-core/src/grid/grid-filter";
 import { isFiltering } from "@/sheets-core/src/filter/filter";
 import { useSheetFilter } from "@/sheets-core/src/filter/filter-store";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
@@ -649,7 +649,7 @@ export function SheetsWorkspace({
                           <FormatBarIconButton
                             size="lg"
                             label={labels.filterOn}
-                            icon={<Funnel aria-hidden />}
+                            icon={<FilterIcon filtered={isFiltering(filter)} />}
                             active={!!filter}
                             toggle
                             onClick={() => setFilter(filter ? null : { excluded: {} })}
@@ -658,7 +658,7 @@ export function SheetsWorkspace({
                             <FormatBarIconButton
                               size="lg"
                               label={labels.filterClearAll}
-                              icon={<FunnelX aria-hidden />}
+                              icon={<ListX aria-hidden />}
                               onClick={() => setFilter({ excluded: {} })}
                             />
                           ) : null}

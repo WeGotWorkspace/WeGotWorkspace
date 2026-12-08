@@ -1,7 +1,8 @@
 // #2654: a column's filter: the funnel in its header and the menu with the value list. The menu
 // is the suite's checkable dropdown (as the Tasks and Drive filters) with a search field on top.
-import { Funnel } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ListFilter } from "lucide-react";
+import { forwardRef, useMemo, useState, type ButtonHTMLAttributes } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   BLANK_VALUE,
@@ -23,6 +24,43 @@ export type ColumnFilterProps = {
   textAt: (r: number, c: number) => string;
   keep: (r: number) => boolean;
 };
+
+/** The suite's filter icon (Tasks, Drive, Docs: `ListFilter`) with the accent dot while filtered. */
+export function FilterIcon({ filtered }: { filtered: boolean }) {
+  return (
+    <span className="sx-filter-icon">
+      <ListFilter className="size-4" aria-hidden />
+      {filtered ? <span className="sx-filter-dot" aria-hidden /> : null}
+    </span>
+  );
+}
+
+type FilterButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean; tip: string };
+
+/** The header button with its tooltip; forwards what a menu trigger hands it. */
+const FilterButton = forwardRef<HTMLButtonElement, FilterButtonProps>(function FilterButton(
+  { active, tip, children: _children, ...props },
+  ref,
+) {
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            ref={ref}
+            type="button"
+            className={`sx-filter-btn${active ? " is-active" : ""}`}
+            aria-label={tip}
+            {...props}
+          >
+            <FilterIcon filtered={active} />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{tip}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+});
 
 /** The funnel button of a column header; filled when the column is filtered. */
 export function ColumnFilterButton(props: ColumnFilterProps) {
@@ -104,15 +142,11 @@ export function ColumnFilterButton(props: ColumnFilterProps) {
         }}
         items={items}
         trigger={
-          <button
-            type="button"
-            className={`sx-filter-btn${active ? " is-active" : ""}`}
+          <FilterButton
+            active={active}
+            tip={labels.filterColumn(name)}
             data-testid={`filter-${c}`}
-            aria-label={labels.filterColumn(name)}
-            title={labels.filterColumn(name)}
-          >
-            <Funnel aria-hidden />
-          </button>
+          />
         }
       />
     </span>
