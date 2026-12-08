@@ -204,11 +204,13 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       ...rowCtx,
       currentRow: srcId ?? row.rowId,
     });
-    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
+    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
     const style = {
       left,
       width: cellW,
-      ...(cellH ? { height: cellH, lineHeight: `${cellH - 1}px` } : null),
+      ...(cellH
+        ? { height: cellH, ...(look?.wrap ? null : { lineHeight: `${cellH - 1}px` }) }
+        : null),
       // Vars, not inline colours: the selected-cell wash in CSS still wins.
       ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
       ...(look?.color ? { "--sx-cell-color": look.color } : null),
