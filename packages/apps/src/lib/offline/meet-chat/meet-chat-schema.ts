@@ -17,6 +17,13 @@ export type OfflineChatMessageRow = {
   pendingSync: boolean;
   /** Message `createdAt` (epoch ms). Indexed for per-channel timeline reads. */
   createdAt: number;
+  /**
+   * Set only on a row a presence-mesh preview created (#2589, spec 5.3.1): the
+   * stamp of that moment. Not indexed, so it needs no schema version; rows
+   * cached before it existed read as confirmed. Every server write replaces
+   * the row without it. Never shown: the UI treats the row like any other.
+   */
+  unconfirmed?: number;
 };
 
 export const MEET_CHAT_DOMAIN = "meet-chat";
