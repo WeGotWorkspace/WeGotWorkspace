@@ -97,3 +97,9 @@
   @apply px-2.5 pb-1 pt-2 text-xs font-medium;
   color: color-mix(in oklab, var(--workspace-foreground) 64%, transparent);
 }
+
+/* A search field above a long list; it stays while the rows scroll. */
+.dropdown-menu__search {
+  @apply sticky top-0 z-10 p-1;
+  background-color: var(--workspace-surface);
+}

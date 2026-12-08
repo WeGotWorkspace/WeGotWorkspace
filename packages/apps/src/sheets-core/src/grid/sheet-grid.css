@@ -1439,62 +1439,9 @@ input.sx-namebox:focus {
   color: inherit;
 }
 
-.sx-filter-pop {
-  width: 260px;
-  padding: 8px;
-}
-
-.sx-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 14px;
-}
-
-.sx-filter__bulk {
-  display: flex;
-  gap: 12px;
-}
-
-.sx-filter__bulk button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--sx-brand);
-  cursor: pointer;
-  font: inherit;
-}
-
-.sx-filter__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 240px;
+/* The value list scrolls under its search field; the rows are the suite's menu rows. */
+.sx-filter-menu {
+  max-height: min(420px, var(--radix-dropdown-menu-content-available-height));
+  min-width: 240px;
   overflow-y: auto;
-}
-
-.sx-filter__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 2px;
-  cursor: pointer;
-}
-
-.sx-filter__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sx-filter__count,
-.sx-filter__empty {
-  color: var(--sx-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.sx-filter__empty {
-  padding: 4px 2px;
 }

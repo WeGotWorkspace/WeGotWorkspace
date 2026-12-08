@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@/ui/dropdown-menu";
 import { useEffect, useRef, useState } from "react";
+import { Input } from "@/ui/input";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MenuItem, type MenuItemProps } from "@/menu-item/src/menu-item";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,20 @@ export type DropdownMenuSubmenuEntry =
 
 export type DropdownMenuEntry = DropdownMenuSubmenuEntry | DropdownMenuSubmenuProps;
 
+/**
+ * A search field on top of the rows (a long checkable list). Typing anywhere in the menu goes
+ * to it, ArrowDown moves from it to the first row, Escape closes the menu. Filtering the rows
+ * is the host's: it passes only the entries that match.
+ */
+export type DropdownMenuSearch = {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder?: string;
+};
+
 export type DropdownMenuProps = {
+  search?: DropdownMenuSearch;
   trigger: React.ReactNode;
   items: DropdownMenuEntry[];
   disabled?: boolean;
@@ -108,7 +122,9 @@ export function DropdownMenu({
   onOpenChange,
   open,
   modal,
+  search,
 }: DropdownMenuProps) {
+  const searchRef = useRef<HTMLInputElement | null>(null);
   // A submenu opens in place of the list (drill-down): a side flyout does not fit on phones.
   const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
   // After "back", focus returns to the row that opened the submenu.
@@ -134,6 +150,9 @@ export function DropdownMenu({
       modal={modal}
       onOpenChange={(next) => {
         openRef.current = next;
+        // Radix focuses the first row as the menu opens; the search field takes it after.
+        if (next && search)
+          requestAnimationFrame(() => requestAnimationFrame(() => searchRef.current?.focus()));
         onOpenChange?.(next);
         if (next) return;
         setOpenSubmenuId(null);
@@ -147,7 +166,48 @@ export function DropdownMenu({
         className={cn("dropdown-menu__content", contentClassName)}
         style={contentStyle}
         onCloseAutoFocus={onCloseAutoFocus}
+        onKeyDown={
+          search
+            ? (event) => {
+                const typing =
+                  event.key.length === 1 &&
+                  event.key !== " " &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.altKey;
+                if (!typing || event.target === searchRef.current) return;
+                event.preventDefault();
+                search.onChange(search.value + event.key);
+                searchRef.current?.focus();
+              }
+            : undefined
+        }
       >
+        {search ? (
+          <div className="dropdown-menu__search">
+            <Input
+              ref={searchRef}
+              variant="search"
+              size="sm"
+              value={search.value}
+              placeholder={search.placeholder}
+              aria-label={search.label}
+              onChange={(event) => search.onChange(event.target.value)}
+              onKeyDown={(event) => {
+                // Keep Radix's typeahead off the field; the arrow moves into the rows.
+                if (event.key === "Escape") return;
+                event.stopPropagation();
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  event.currentTarget
+                    .closest("[role=menu]")
+                    ?.querySelector<HTMLElement>("[role=menuitem]")
+                    ?.focus();
+                }
+              }}
+            />
+          </div>
+        ) : null}
         {openSubmenu ? (
           <DropdownMenuSubmenuList
             submenu={openSubmenu}

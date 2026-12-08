@@ -55,22 +55,43 @@ test("filter in the real app", async ({ page, browser }) => {
     await shot(page, "1-filter-on");
 
     await page.getByTestId("filter-1").click();
-    await expect(page.getByTestId("filter-popover")).toBeVisible();
-    await page.getByRole("checkbox").nth(0).waitFor();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    // Search has the focus when the menu opens
+    await expect(page.getByRole("searchbox", { name: "Search values" })).toBeFocused();
     await shot(page, "2-popover");
     // uncheck "rood"
-    await page.getByTestId("filter-popover").getByText("rood", { exact: true }).click();
+    await menu.getByRole("menuitem", { name: /^rood/ }).click();
     await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
     await shot(page, "3-filtered");
 
     // Search narrows the list; Clear then Select all act on matches
-    const search = page.getByTestId("filter-popover").getByPlaceholder("Search values");
+    const search = page.getByRole("searchbox", { name: "Search values" });
     await search.fill("g");
-    await page.getByTestId("filter-clear").click();
+    await menu.getByRole("menuitem", { name: "Clear", exact: true }).click();
     await expect.poll(() => visibleRows(page)).toEqual([4]);
-    await page.getByTestId("filter-select-all").click();
+    await menu.getByRole("menuitem", { name: "Select all" }).click();
+    await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
+    await shot(page, "3b-search");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // Keyboard only: open the funnel, type to search, arrow to a row, Space toggles, Escape closes
+    await page.getByTestId("filter-1").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("searchbox", { name: "Search values" })).toBeFocused();
+    await page.keyboard.type("pa");
+    // Down from the field: Select all, Clear, then the matching value
+    for (const row of ["Select all", "Clear", "paars"]) {
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator(":focus")).toContainText(row);
+    }
+    await page.keyboard.press("Space");
+    await expect.poll(() => visibleRows(page)).toEqual([2, 5]);
+    await page.keyboard.press("Space");
     await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     // Reload: still filtered, and the file did not change
     await page.reload();
@@ -110,7 +131,7 @@ test("filter in the real app", async ({ page, browser }) => {
 
     // Manual hide and filter side by side: the chip shows only what was hidden by hand
     await page.getByTestId("filter-1").click();
-    await page.getByTestId("filter-popover").getByText("rood", { exact: true }).click();
+    await menu.getByRole("menuitem", { name: /^rood/ }).click();
     await page.keyboard.press("Escape");
     await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
     await page
