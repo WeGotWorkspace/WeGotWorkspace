@@ -160,7 +160,10 @@ export function useMeetLocalMedia({
     if (cameraTrackRef.current) cameraTrackRef.current.contentHint = CAMERA_CONTENT_HINT;
     syncMeetLocalTrackEnabled(stream, currentMediaWanted());
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    await refreshDeviceList();
+    // Do not await: Firefox holds `enumerateDevices()` until the page has focus,
+    // so awaiting it here hangs the join in a background window. The pickers
+    // update when the list arrives.
+    void refreshDeviceList();
     return stream;
   }, [
     cameraAllowed,
@@ -367,7 +370,7 @@ export function useMeetLocalMedia({
         }
         if (!stream.getAudioTracks().includes(track)) stream.addTrack(track);
         await meetRtc.replaceAudioTrack(track);
-        await refreshDeviceList();
+        void refreshDeviceList();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not switch microphone.");
       }
@@ -400,7 +403,7 @@ export function useMeetLocalMedia({
           await meetRtc.replaceVideoTrack(track);
           if (localVideoRef.current) localVideoRef.current.srcObject = stream;
         }
-        await refreshDeviceList();
+        void refreshDeviceList();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not switch camera.");
       }
