@@ -305,7 +305,7 @@ export function SheetGrid(props: Props) {
               {visCols
                 .filter((c) => c >= frozenCols)
                 .map((c) => resizer(c, rowHeadW + (lefts[c + 1] ?? 0)))}
-              {hiddenColumnRuns(columns).map((run) => {
+              {hiddenColumnRuns(columns).map((run, runIndex) => {
                 const edge =
                   run.at === 0 ? "start" : run.at + run.ids.length >= colCount ? "end" : undefined;
                 const label = showColumnsLabel(run.names);
@@ -317,7 +317,7 @@ export function SheetGrid(props: Props) {
                 ).map((x) => ({
                   id: x.id,
                   c: x.c,
-                  label: x.col.name || columnLetters(x.c + 1),
+                  label: x.col.name || x.col.ref || columnLetters(x.c + 1),
                 }));
                 // The chip whose run holds the first listed column carries the open menu.
                 const firstOpened = columns.find(
@@ -333,7 +333,9 @@ export function SheetGrid(props: Props) {
                     }));
                 return (
                   <ShowHiddenChip
-                    key={`show-${run.ids[0]}`}
+                    // By place, not by first column: showing the first one of a run must not remount
+                    // the chip, or its open menu closes.
+                    key={`show-${runIndex}`}
                     axis="col"
                     count={run.ids.length}
                     edge={edge}

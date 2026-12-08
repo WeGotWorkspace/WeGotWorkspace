@@ -15,10 +15,11 @@ export function selectedIndices(
   ranges: readonly Range[],
   axis: "row" | "col",
   bounds: Bounds,
+  wholeOnly = true,
 ): number[] {
   const out = new Set<number>();
   for (const r of ranges) {
-    if (!(axis === "row" ? isWholeRows(r, bounds) : isWholeCols(r, bounds))) continue;
+    if (wholeOnly && !(axis === "row" ? isWholeRows(r, bounds) : isWholeCols(r, bounds))) continue;
     const from = axis === "row" ? r.r1 : r.c1;
     const to = axis === "row" ? r.r2 : r.c2;
     for (let i = from; i <= to; i++) out.add(i);
@@ -238,6 +239,89 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       onSelect: deleteSelectedCols,
     });
   }
+  // #2657: hide the rows or columns of the selection (every selected range, so Cmd/Ctrl+click on
+  // several headers hides them all) and show what is hidden next to a header selection. Right
+  // under Delete, so it is found without scrolling; a cell selection offers it too.
+  if (kind !== "col") {
+    const bounds = { rows: rowCount, cols: colCount };
+    const picked = selectedIndices(sel.ranges, "row", bounds, kind === "row");
+    const toHide = picked.filter((r) => !hiddenRows.has(r));
+    const ids = toHide.flatMap((r) => rowsRef.current[r]?.rowId ?? []);
+    const next = (r: number) => (r < 0 ? [] : [r]);
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((r) => [...next(r - 1), r, r + 1])
+          .filter((r) => hiddenRows.has(r))
+          .flatMap((r) => rowsRef.current[r]?.rowId ?? []),
+      ),
+    );
+    const n = ids.length;
+    // A cell selection offers it once it spans several rows (or whole rows).
+    const offer =
+      kind === "row" || picked.length > 1 || sel.ranges.some((x) => isWholeRows(x, bounds));
+    if (offer)
+      items.push({
+        id: "hide-rows",
+        label: n <= 1 ? "Hide row" : `Hide ${n} rows`,
+        disabled: n === 0 || n >= rowCount - hiddenRows.size,
+        onSelect: () => {
+          setRowsHidden(sheet, ids, true);
+          act(n === 1 ? "Row hidden" : `${n} rows hidden`);
+        },
+      });
+    if (kind === "row" && hiddenIds.length > 0)
+      items.push({
+        id: "show-rows",
+        label: "Show hidden rows",
+        onSelect: () => {
+          setRowsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Row shown" : `${hiddenIds.length} rows shown`);
+        },
+      });
+  }
+  if (kind !== "row") {
+    const cols = columnsRef.current;
+    const picked = selectedIndices(
+      sel.ranges,
+      "col",
+      { rows: rowCount, cols: colCount },
+      kind === "col",
+    );
+    const ids = picked.flatMap((c) => (cols[c] && !cols[c].hidden ? [cols[c].colId] : []));
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((c) => [c - 1, c, c + 1])
+          .flatMap((c) => (cols[c]?.hidden ? [cols[c].colId] : [])),
+      ),
+    );
+    const visible = cols.filter((col) => !col.hidden).length;
+    const n = ids.length;
+    const offer =
+      kind === "col" ||
+      picked.length > 1 ||
+      sel.ranges.some((x) => isWholeCols(x, { rows: rowCount, cols: colCount }));
+    if (offer)
+      items.push({
+        id: "hide-cols",
+        label: n <= 1 ? "Hide column" : `Hide ${n} columns`,
+        disabled: n === 0 || n >= visible,
+        onSelect: () => {
+          setColumnsHidden(sheet, ids, true);
+          act(n === 1 ? "Column hidden" : `${n} columns hidden`);
+        },
+      });
+    if (kind === "col" && hiddenIds.length > 0)
+      items.push({
+        id: "show-cols",
+        label: "Show hidden columns",
+        onSelect: () => {
+          setColumnsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Column shown" : `${hiddenIds.length} columns shown`);
+        },
+      });
+  }
   items.push("sep", {
     id: "clear",
     label: "Clear contents",
@@ -345,74 +429,6 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
             onSelect: () => setFrozenRows(sheet, range.r2 + 1),
           },
     );
-  }
-  // #2657: hide the selected rows or columns (every selected range, so Cmd/Ctrl+click on
-  // several headers hides them all); show what is hidden next to the selection.
-  if (kind === "row") {
-    const bounds = { rows: rowCount, cols: colCount };
-    const picked = selectedIndices(sel.ranges, "row", bounds);
-    const toHide = picked.filter((r) => !hiddenRows.has(r));
-    const ids = toHide.flatMap((r) => rowsRef.current[r]?.rowId ?? []);
-    const next = (r: number) => (r < 0 ? [] : [r]);
-    const hiddenIds = Array.from(
-      new Set(
-        picked
-          .flatMap((r) => [...next(r - 1), r, r + 1])
-          .filter((r) => hiddenRows.has(r))
-          .flatMap((r) => rowsRef.current[r]?.rowId ?? []),
-      ),
-    );
-    const n = ids.length;
-    items.push("sep", {
-      id: "hide-rows",
-      label: n <= 1 ? "Hide row" : `Hide ${n} rows`,
-      disabled: n === 0 || n >= rowCount - hiddenRows.size,
-      onSelect: () => {
-        setRowsHidden(sheet, ids, true);
-        act(n === 1 ? "Row hidden" : `${n} rows hidden`);
-      },
-    });
-    if (hiddenIds.length > 0)
-      items.push({
-        id: "show-rows",
-        label: "Show hidden rows",
-        onSelect: () => {
-          setRowsHidden(sheet, hiddenIds, false);
-          act(hiddenIds.length === 1 ? "Row shown" : `${hiddenIds.length} rows shown`);
-        },
-      });
-  }
-  if (kind === "col") {
-    const cols = columnsRef.current;
-    const picked = selectedIndices(sel.ranges, "col", { rows: rowCount, cols: colCount });
-    const ids = picked.flatMap((c) => (cols[c] && !cols[c].hidden ? [cols[c].colId] : []));
-    const hiddenIds = Array.from(
-      new Set(
-        picked
-          .flatMap((c) => [c - 1, c, c + 1])
-          .flatMap((c) => (cols[c]?.hidden ? [cols[c].colId] : [])),
-      ),
-    );
-    const visible = cols.filter((col) => !col.hidden).length;
-    const n = ids.length;
-    items.push("sep", {
-      id: "hide-cols",
-      label: n <= 1 ? "Hide column" : `Hide ${n} columns`,
-      disabled: n === 0 || n >= visible,
-      onSelect: () => {
-        setColumnsHidden(sheet, ids, true);
-        act(n === 1 ? "Column hidden" : `${n} columns hidden`);
-      },
-    });
-    if (hiddenIds.length > 0)
-      items.push({
-        id: "show-cols",
-        label: "Show hidden columns",
-        onSelect: () => {
-          setColumnsHidden(sheet, hiddenIds, false);
-          act(hiddenIds.length === 1 ? "Column shown" : `${hiddenIds.length} columns shown`);
-        },
-      });
   }
   // #2491: the column names row and data row 1 trade places (YCSV `header`).
   if (kind === "row" && range.r1 === 0 && range.r2 === 0 && !hasColumnNames(sheet)) {
