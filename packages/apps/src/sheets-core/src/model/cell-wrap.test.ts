@@ -121,3 +121,25 @@ describe("addresses that name no data cell (spec §3.6)", () => {
     expect(saved).toMatch(/b1:/);
   });
 });
+
+describe("address edge cases", () => {
+  const rows = "---\nq,q1\n1,2\n3,4\n";
+  const head = "---\nheader: true\ncolumns:\n  - ref: q\n  - ref: q1\ncells:\n";
+  const styles = (s: ReturnType<typeof open>) =>
+    Object.keys((s.p.meta.get("_cellStyles") ?? {}) as Record<string, unknown>);
+
+  it("the longest column ref wins: q12 is column q1 row 2, q1 is the whole column q1", () => {
+    const s = open(`${head}  q12:\n    style:\n      wrap: true\n${rows}`);
+    expect(styles(s)).toEqual([`${s.rows[1]}:${s.cols[1]}`]);
+    const whole = open(`${head}  q1:\n    style:\n      wrap: true\n${rows}`);
+    expect(styles(whole).sort()).toEqual(
+      [`${whole.rows[0]}:${whole.cols[1]}`, `${whole.rows[1]}:${whole.cols[1]}`].sort(),
+    );
+  });
+
+  it("a range with a bare column on one end only is kept as written", () => {
+    const s = open(`${head}  "q:q12":\n    style:\n      wrap: true\n${rows}`);
+    expect(styles(s)).toEqual([]);
+    expect(docToText(s.doc)).toContain("q:q12");
+  });
+});

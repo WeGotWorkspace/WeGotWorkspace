@@ -35,11 +35,16 @@ function columnOf(ref: RefSheet, text: string): number {
 type Cell = { col: number; row: number | null };
 
 function cellOf(ref: RefSheet, address: string): Cell | null {
-  const m = /^(.*?)(\d+)$/.exec(address.replaceAll("$", ""));
-  const withRow = m ? columnOf(ref, m[1] as string) : -1;
-  if (m && withRow >= 0) return { col: withRow, row: Number(m[2]) };
   const whole = columnOf(ref, address);
-  return whole >= 0 ? { col: whole, row: null } : null;
+  if (whole >= 0) return { col: whole, row: null };
+  const text = address.replaceAll("$", "");
+  const digits = /\d+$/.exec(text)?.[0] ?? "";
+  // The longest column ref wins, so `q12` is column `q1` row 2 when `q1` exists.
+  for (let n = 1; n <= digits.length; n += 1) {
+    const col = columnOf(ref, text.slice(0, text.length - n));
+    if (col >= 0) return { col, row: Number(text.slice(text.length - n)) };
+  }
+  return null;
 }
 
 /** Split `a1:b5` on its colon, but not on one inside a quoted ref. */
@@ -67,7 +72,8 @@ function cellsOf(ref: RefSheet, address: string): [number, number][] | null {
   if (parts.length > 2) return null;
   const a = cellOf(ref, parts[0] as string);
   const b = parts.length === 2 ? cellOf(ref, parts[1] as string) : a;
-  if (!a || !b) return null;
+  // A bare column cannot be one end of a range with a row on the other.
+  if (!a || !b || (a.row === null) !== (b.row === null)) return null;
   const last = ref.rowIds.length;
   const rows =
     a.row === null && b.row === null ? [1, last] : [a.row ?? b.row, b.row ?? a.row].map(Number);
