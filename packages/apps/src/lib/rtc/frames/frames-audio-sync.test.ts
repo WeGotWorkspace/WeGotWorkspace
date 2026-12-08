@@ -19,6 +19,14 @@ const CHROME_ANDROID =
   "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 const FIREFOX =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0";
+const FIREFOX_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0";
+const HEADLESS_CHROMIUM =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36";
+const EDGE =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+/** Chrome on iPhone is WebKit underneath: it plays audio as Safari does. */
+const CHROME_IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.0.0 Mobile/15E148 Safari/604.1";
 
 function report(entries: Record<string, unknown>[]): RTCStatsReport {
   return new Map(entries.map((entry, index) => [String(index), entry])) as RTCStatsReport;
@@ -47,15 +55,35 @@ describe("framesSyncBrowser", () => {
 describe("framesAudioExtraMs", () => {
   it("adds the browser's correction and outputLatency where it reports more than 0", () => {
     expect(framesAudioExtraMs("safari", 0.015625)).toBeCloseTo(60 + 15.625, 6);
-    expect(framesAudioExtraMs("chrome", 0.025)).toBeCloseTo(25, 6);
+    expect(framesAudioExtraMs("chrome", 0.025)).toBeCloseTo(19 + 25, 6);
   });
 
-  it("keeps Safari's 60 ms without outputLatency, and 0 for the others until measured", () => {
+  it("adds the browser's correction alone without outputLatency", () => {
     expect(framesAudioExtraMs("safari", 0)).toBe(60);
     expect(framesAudioExtraMs("safari", undefined)).toBe(60);
-    expect(framesAudioExtraMs("chrome", 0)).toBe(0);
+    expect(framesAudioExtraMs("chrome", 0)).toBe(19);
     expect(framesAudioExtraMs("chrome-android", null)).toBe(0);
-    expect(framesAudioExtraMs("firefox", Number.NaN)).toBe(0);
+    expect(framesAudioExtraMs("firefox", Number.NaN)).toBe(13);
+    expect(framesAudioExtraMs("other", 0)).toBe(0);
+  });
+
+  // Measured in #2640 (heard at the Web Audio tap minus the stats estimate):
+  // Chrome and headless Chromium about 19 ms, Firefox about 13 ms. Safari stays
+  // at its #2567 value; Chrome on Android and the rest are not measured yet.
+  it.each([
+    ["Safari on a Mac", SAFARI_MAC, [], 60],
+    ["Safari on an iPhone", SAFARI_IPHONE, [], 60],
+    ["Chrome on an iPhone (WebKit)", CHROME_IPHONE, [], 60],
+    ["Chrome on a Mac", CHROME_MAC, [], 19],
+    ["Chrome with Client Hints brands", CHROME_MAC, [{ brand: "Chromium" }], 19],
+    ["headless Chromium", HEADLESS_CHROMIUM, [], 19],
+    ["Edge", EDGE, [], 19],
+    ["Chrome on Android", CHROME_ANDROID, [{ brand: "Chromium" }], 0],
+    ["Firefox on a Mac", FIREFOX, [], 13],
+    ["Firefox on Linux", FIREFOX_LINUX, [], 13],
+    ["an unknown client", "curl/8", [], 0],
+  ] as const)("gives %s its own correction", (_name, userAgent, brands, ms) => {
+    expect(framesAudioExtraMs(framesSyncBrowser(userAgent, brands), 0)).toBe(ms);
   });
 });
 
