@@ -160,10 +160,7 @@ export function useMeetLocalMedia({
     if (cameraTrackRef.current) cameraTrackRef.current.contentHint = CAMERA_CONTENT_HINT;
     syncMeetLocalTrackEnabled(stream, currentMediaWanted());
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    // Do not await: Firefox holds `enumerateDevices()` until the page has focus,
-    // so awaiting it here hangs the join in a background window. The pickers
-    // update when the list arrives.
-    void refreshDeviceList();
+    void refreshDeviceList(); // Never await: Firefox holds the list until the page has focus.
     return stream;
   }, [
     cameraAllowed,
