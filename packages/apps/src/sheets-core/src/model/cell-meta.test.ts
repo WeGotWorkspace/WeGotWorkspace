@@ -123,3 +123,18 @@ describe("the Source view and cell overrides", () => {
     expect(docToText(doc)).toContain("type: currency");
   });
 });
+
+describe("cell overrides next to wrapped cells", () => {
+  it("keeps type, original formula and wrap through save and open", () => {
+    const text = TEXT.replace("  bedrag3:", "  item1:\n    style:\n      wrap: true\n  bedrag3:");
+    const doc = new Y.Doc();
+    textToDoc(text, doc);
+    const saved = docToText(doc);
+    expect(saved).toContain("wrap: true");
+    expect(saved).toContain("type: currency");
+    expect(saved).toContain("source_formula: =GOOGLETRANSLATE(A3)");
+    const again = new Y.Doc();
+    textToDoc(saved, again);
+    expect(docToText(again)).toBe(saved);
+  });
+});
