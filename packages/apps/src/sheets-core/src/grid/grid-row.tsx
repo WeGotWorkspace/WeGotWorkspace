@@ -81,7 +81,7 @@ export type GridRowProps = {
    * part outside the frozen pane scrolls with the sheet: every piece shows the top-left value.
    */
   merges: readonly MergeRange[];
-  /** Row ids of the top-left row of each merge on this row that crosses the frozen rows ("r1:rowId;"). */
+  /** Row ids of the top-left row of each merge on this row that is drawn row by row (multi-row, touching a frozen row or column) ("r1:rowId;"). */
   anchors: string;
 };
 
@@ -143,7 +143,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       style={{ left: "50%", top: end ? "100%" : 0 }}
     />
   );
-  // Row ids of the top-left row of a merge across the freeze line ("r1:rowId;"), see `anchors`.
+  // Row ids of the top-left row of a merge drawn row by row ("r1:rowId;"), see `anchors`.
   const anchorIds = new Map<number, string>();
   for (const part of anchors.split(";")) {
     const at = part.indexOf(":");
@@ -153,9 +153,9 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
     // A multi-row merge that touches a frozen row or column is drawn as one row-tall cell on every
     // row of each pane (opaque sticky rows would cover a tall cell); otherwise one cell as tall as the merge.
-    const rowCross = !!merge && merge.r2 > merge.r1 && (merge.r1 < frozen || merge.c1 < frozenCols);
-    const pr1 = merge && !rowCross ? merge.r1 : r;
-    const pr2 = merge && !rowCross ? merge.r2 : r;
+    const byRow = !!merge && merge.r2 > merge.r1 && (merge.r1 < frozen || merge.c1 < frozenCols);
+    const pr1 = merge && !byRow ? merge.r1 : r;
+    const pr2 = merge && !byRow ? merge.r2 : r;
     const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
     const pc2 = merge ? (c < frozenCols ? Math.min(merge.c2, frozenCols - 1) : merge.c2) : c;
     if (merge && (r !== pr1 || c !== pc1)) return null;
