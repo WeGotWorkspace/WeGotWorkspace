@@ -57,7 +57,8 @@ export type SourceCell = {
   formula?: string;
   numFmt?: string;
   bold?: boolean;
-  note?: boolean;
+  /** The cell's note text (Excel note, ODS annotation). */
+  note?: string;
   link?: boolean;
   rich?: boolean;
 };
@@ -118,12 +119,23 @@ export function formatOf(fileName: string): SourceBook["format"] | null {
 
 // ------------------------------------------------------------------ readers
 
+/** An ExcelJS note is a string or a list of rich text parts. */
+function excelNoteText(note: ExcelJS.Cell["note"]): string {
+  if (!note) return "";
+  if (typeof note === "string") return note.trim();
+  return (note.texts ?? [])
+    .map((part) => part.text)
+    .join("")
+    .trim();
+}
+
 function excelValue(cell: ExcelJS.Cell): SourceCell {
   const out: SourceCell = { value: null };
   const v = cell.value as unknown;
   if (cell.numFmt) out.numFmt = cell.numFmt;
   if (cell.font?.bold) out.bold = true;
-  if (cell.note) out.note = true;
+  const note = excelNoteText(cell.note);
+  if (note) out.note = note;
   if (v === null || v === undefined) return out;
   if (typeof v === "object" && !(v instanceof Date)) {
     const o = v as Record<string, unknown>;
@@ -227,7 +239,11 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
 function sheetjsValue(cell: XLSX.CellObject, ods: boolean): SourceCell {
   const out: SourceCell = { value: null };
   if (cell.z && typeof cell.z === "string") out.numFmt = cell.z;
-  if (cell.c && cell.c.length) out.note = true;
+  const note = (cell.c ?? [])
+    .map((part) => part.t ?? "")
+    .join("\n")
+    .trim();
+  if (note) out.note = note;
   if (cell.l) out.link = true;
   if (cell.f) out.formula = ods ? openFormulaToA1(cell.f) : cell.f;
   switch (cell.t) {
@@ -586,11 +602,18 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   const checks: Check[] = [];
   let cellCount = 0;
   let formulaCount = 0;
+  let noteCount = 0;
   const parsedSheets: ParsedSheet[] = planned.map((p, s) => {
     const { info, source } = p;
     const offset = info.header ? 1 : 0;
     const addr = (r: number, c: number) => `${source.name} ${colLetters(c)}${r + 1 + offset}`;
     const cellsMeta: Record<string, Record<string, unknown>> = {};
+    const notes: Record<string, string> = {};
+    // Notes on header cells have no data cell to hang a comment on.
+    if (info.header)
+      (source.grid[0] ?? []).forEach((cell, c) => {
+        if (cell?.note) report.add("lost", "A note on a header cell is not kept", addr(-1, c));
+      });
     const rows = Array.from({ length: p.data.length }, (_, r) => {
       const row = p.data[r] ?? [];
       const out: string[] = [];
@@ -601,7 +624,10 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           continue;
         }
         cellCount += 1;
-        if (cell.note) report.add("lost", "Notes are not kept (Sheets uses comments)", addr(r, c));
+        if (cell.note) {
+          notes[`${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`] = cell.note;
+          noteCount += 1;
+        }
         if (cell.link) report.add("changed", "Links were kept as plain text", addr(r, c));
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
@@ -713,6 +739,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (Object.keys(freeze).length) meta.freeze = freeze;
     }
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (Object.keys(notes).length) meta.notes = notes;
     return {
       ref: info.ref,
       name: source.name !== info.ref ? source.name : undefined,
@@ -734,6 +761,8 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   bookToDoc(parsed, doc);
   const text = docToYcsv(doc);
   if (text.length > IMPORT_MAX_TEXT) throw new ImportError("too-large");
+
+  if (noteCount) report.add("note", sheetsImportLabels.notesBecameComments(noteCount));
 
   if (!book.formulas)
     report.add(

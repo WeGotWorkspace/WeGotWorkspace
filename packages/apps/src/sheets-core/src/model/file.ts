@@ -29,6 +29,7 @@ const SHEET_KEYS = new Set([
   "header",
   "columns",
   "cells",
+  "notes",
   "charts",
   "freeze",
   "frozen_rows",
@@ -46,7 +47,7 @@ const PREFERRED_KEYS = [
   "defs",
   "sheets",
 ];
-const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "charts"];
+const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "notes", "charts"];
 
 export type ParsedSheet = {
   ref: string;

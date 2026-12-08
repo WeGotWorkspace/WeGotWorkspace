@@ -43,6 +43,8 @@ export const sheetsLabels = {
   downloadCsv: "Download as CSV or TSV…",
   csvOneSheet: (sheet: string) => `Only “${sheet}” goes in the file: a CSV holds one sheet.`,
   exportingXlsx: "Preparing the Excel file…",
+  exportLeavesComments: (count: number) =>
+    `${count} ${count === 1 ? "comment is" : "comments are"} not in the Excel file`,
   exportFailed: "Could not make the Excel file. Nothing was downloaded.",
   sizeNoticeRegion: "About this spreadsheet",
   sizeLarge: (cells: string) =>

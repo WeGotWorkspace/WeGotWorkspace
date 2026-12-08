@@ -445,7 +445,33 @@ cells:
 - **`merges`:** a list of ranges (`- product0:totaal0`). The top-left cell
   holds the value; the other cells must be empty.
 - **`notes`:** a mapping of addresses to plain text
-  (`prijs1: Prijs per stuk`). Comment authors and threads are not kept.
+  (`prijs1: Prijs per stuk`). The file holds no note author and no thread.
+  - *Reader.* A reader that has comments shows each note as the **first
+    comment** on its cell, with the note text as the message, so people can
+    reply, resolve and react like on any comment. The author is not the
+    person who opened the file: the message says it is an imported note
+    (Sheets writes `Imported note:` and a line break before the text). A
+    reader without comments shows the note as a plain note on the cell. An
+    address that names no cell (§3.6) is an error that names the key; the
+    entry stays in the file and is not applied.
+  - *Converted once.* The comment is created first; then, in one step, it is
+    pinned to the cell and the note leaves `notes`. A second open finds nothing
+    left to convert, so it never makes a second comment, and a conversion that
+    failed leaves the note in the file for the next open. Only people who can
+    comment convert; a read-only viewer leaves the file alone.
+  - *Writer on save.* A converted note is **removed from `notes`**: the comment
+    is now the only copy, and it follows its cell when rows or columns move
+    (a `notes` address would not). Notes that were not converted yet (nobody
+    with comment rights opened the file, or the address was invalid) are
+    written back untouched, addresses rewritten like all addresses (§3.6). A
+    tool that does not read comments round-trips `notes` as any unknown
+    value.
+  - *Excel and ODS.* Import turns every cell note into a `notes` entry with
+    the note text, so it follows the rules above; the import report counts the
+    notes. A note on a header cell is reported as not kept. Excel export does
+    not write comments yet (they live next to the file, not in it); after the
+    download Sheets says how many comments the Excel file does not hold, so
+    nothing is lost silently.
 - **`freeze`:** `{rows: n, columns: n}`, the number of frozen rows and
   columns from the top left. The header row counts as a row. Freezing is part
   of the document, shared by everyone who opens it.

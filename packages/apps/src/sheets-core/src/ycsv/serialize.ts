@@ -12,6 +12,7 @@ const PREFERRED_KEYS = [
   "columns",
   "defs",
   "cells",
+  "notes",
   "charts",
 ];
 

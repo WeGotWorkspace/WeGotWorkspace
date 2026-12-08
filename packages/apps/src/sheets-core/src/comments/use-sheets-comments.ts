@@ -25,6 +25,8 @@ export type SheetsComments = {
   addReply: (threadId: string, body: string) => void;
   toggleReaction: (threadId: string, emoji: string) => void;
   resolveThread: (threadId: string) => void;
+  /** Creates a thread with this first message and returns its id; null when it cannot. */
+  createThread: (anchorText: string, body: string) => Promise<string | null>;
 };
 
 /**
@@ -109,8 +111,20 @@ export function useSheetsComments({
     [addReplyRaw, doc],
   );
 
+  const { upsert } = source;
+  const createThread = useCallback(
+    async (anchorText: string, body: string) => {
+      if (!canComment || !path) return null;
+      const id = createDocsCommentId();
+      upsert(await client.create(path, { id, kind: "comment", body, anchorText }));
+      return id;
+    },
+    [canComment, client, path, upsert],
+  );
+
   return useMemo(
     () => ({
+      createThread,
       threads: source.comments,
       draft,
       currentUser,
@@ -123,6 +137,7 @@ export function useSheetsComments({
     }),
     [
       addReply,
+      createThread,
       canComment,
       cancelDraft,
       currentUser,
