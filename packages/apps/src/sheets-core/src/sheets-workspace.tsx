@@ -1,4 +1,4 @@
-import { resolveReportCell, type ReportSheet } from "@/sheets-core/src/interop/report-cell";
+import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
 import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -270,26 +270,12 @@ export function SheetsWorkspace({
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
-  /** Selects a cell of the mounted grid (the grid owns its selection once it is mounted). */
-  const goToRef = useRef<((cell: Cell) => void) | null>(null);
-  const reportSheets = (): ReportSheet[] =>
-    ids.map((id) => {
-      const sheetView = book.view(id);
-      return {
-        id,
-        name: sheetView?.name ?? id,
-        ref: sheetView?.ref ?? id,
-        header: sheetView?.meta.get("header") !== false,
-        rows: sheetView?.rowIds.length ?? 0,
-        cols: sheetView?.colIds.length ?? 0,
-      };
-    });
-  const goToReportCell = (address: string) => {
-    const at = resolveReportCell(address, reportSheets());
-    if (!at) return;
-    if (at.sheetId === activeId && page === "sheet") goToRef.current?.({ r: at.r, c: at.c });
-    else selectSheet(at.sheetId, single({ r: at.r, c: at.c }), true);
-  };
+  const { goToRef, canGoTo, goTo } = useReportGoTo({
+    book,
+    ids,
+    gridActiveFor: (id) => id === activeId && page === "sheet",
+    selectCell: (id, cell) => selectSheet(id, single(cell), true),
+  });
   // An undo or redo step of another sheet switches to it and keeps the keyboard in the grid.
   const onStepElsewhere = useCallback(
     (sheetId: string, sel: Selection | undefined) => selectSheet(sheetId, sel, true),
@@ -791,11 +777,7 @@ export function SheetsWorkspace({
         labels={labels}
       />
       {csvGuard.dialog}
-      <SheetsImportReportFor
-        apiPath={importReportPath}
-        canGoTo={(address) => resolveReportCell(address, reportSheets()) !== null}
-        onGoTo={goToReportCell}
-      />
+      <SheetsImportReportFor apiPath={importReportPath} canGoTo={canGoTo} onGoTo={goTo} />
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
