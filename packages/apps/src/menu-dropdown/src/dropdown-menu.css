@@ -98,8 +98,7 @@
   color: color-mix(in oklab, var(--workspace-foreground) 64%, transparent);
 }
 
-/* A search field above a long list; it stays while the rows scroll. */
+/* A search field above a long list, on the menu's own surface; a divider follows it. */
 .dropdown-menu__search {
-  @apply sticky top-0 z-10 p-1;
-  background-color: var(--workspace-surface);
+  @apply p-1;
 }

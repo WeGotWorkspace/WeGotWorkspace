@@ -184,29 +184,32 @@ export function DropdownMenu({
         }
       >
         {search ? (
-          <div className="dropdown-menu__search">
-            <Input
-              ref={searchRef}
-              variant="search"
-              size="sm"
-              value={search.value}
-              placeholder={search.placeholder}
-              aria-label={search.label}
-              onChange={(event) => search.onChange(event.target.value)}
-              onKeyDown={(event) => {
-                // Keep Radix's typeahead off the field; the arrow moves into the rows.
-                if (event.key === "Escape") return;
-                event.stopPropagation();
-                if (event.key === "ArrowDown") {
-                  event.preventDefault();
-                  event.currentTarget
-                    .closest("[role=menu]")
-                    ?.querySelector<HTMLElement>("[role=menuitem]")
-                    ?.focus();
-                }
-              }}
-            />
-          </div>
+          <>
+            <div className="dropdown-menu__search">
+              <Input
+                ref={searchRef}
+                variant="search"
+                size="sm"
+                value={search.value}
+                placeholder={search.placeholder}
+                aria-label={search.label}
+                onChange={(event) => search.onChange(event.target.value)}
+                onKeyDown={(event) => {
+                  // Keep Radix's typeahead off the field; the arrow moves into the rows.
+                  if (event.key === "Escape") return;
+                  event.stopPropagation();
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    event.currentTarget
+                      .closest("[role=menu]")
+                      ?.querySelector<HTMLElement>("[role=menuitem]")
+                      ?.focus();
+                  }
+                }}
+              />
+            </div>
+            <DropdownMenuSeparator />
+          </>
         ) : null}
         {openSubmenu ? (
           <DropdownMenuSubmenuList

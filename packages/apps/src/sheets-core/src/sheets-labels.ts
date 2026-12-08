@@ -320,7 +320,7 @@ export const sheetsLabels = {
   filterColumn: (name: string) => `Filter ${name}`,
   filterSearch: "Search values",
   filterSelectAll: "Select all",
-  filterClear: "Clear",
+  filterSelectNone: "Select none",
   filterBlanks: "(Blanks)",
   filterNoMatch: "No values match",
   filterClearAll: "Clear all filters",

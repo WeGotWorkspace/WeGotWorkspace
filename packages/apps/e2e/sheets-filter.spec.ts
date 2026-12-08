@@ -65,12 +65,14 @@ test("filter in the real app", async ({ page, browser }) => {
     await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
     await shot(page, "3-filtered");
 
-    // Search narrows the list; Clear then Select all act on matches
+    // Search narrows the list; Select none then Select all act on matches
     const search = page.getByRole("searchbox", { name: "Search values" });
     await search.fill("g");
-    await menu.getByRole("menuitem", { name: "Clear", exact: true }).click();
+    // One toggle row: "Select none" while all matches are on
+    await menu.getByRole("menuitem", { name: "Select none" }).click();
     await expect.poll(() => visibleRows(page)).toEqual([4]);
     await menu.getByRole("menuitem", { name: "Select all" }).click();
+    await expect(menu.getByRole("menuitem", { name: "Select none" })).toBeVisible();
     await expect.poll(() => visibleRows(page)).toEqual([2, 4, 5]);
     await shot(page, "3b-search");
     await page.keyboard.press("Escape");
@@ -81,8 +83,8 @@ test("filter in the real app", async ({ page, browser }) => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("searchbox", { name: "Search values" })).toBeFocused();
     await page.keyboard.type("pa");
-    // Down from the field: Select all, Clear, then the matching value
-    for (const row of ["Select all", "Clear", "paars"]) {
+    // Down from the field: the Select all row, then the matching value
+    for (const row of ["Select none", "paars"]) {
       await page.keyboard.press("ArrowDown");
       await expect(page.locator(":focus")).toContainText(row);
     }

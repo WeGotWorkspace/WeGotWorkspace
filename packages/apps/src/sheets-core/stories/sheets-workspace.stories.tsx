@@ -333,7 +333,7 @@ export const Filter: Story = {
       return el;
     });
     await userEvent.click(funnel);
-    await userEvent.click(await page.findByRole("menuitem", { name: "Clear" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Select none" }));
     // Every value is off: the column shows it is filtered, and no data row has height.
     await waitFor(() => expect(funnel).toHaveClass("is-active"));
     await userEvent.click(await page.findByRole("menuitem", { name: "Select all" }));

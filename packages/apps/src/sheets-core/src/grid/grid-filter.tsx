@@ -59,20 +59,15 @@ export function ColumnFilterButton(props: ColumnFilterProps) {
     }
     write(next);
   };
+  // One row for both directions: "Select all" until every shown value is on, then "Select none".
+  const allOn = shown.length > 0 && shown.every((v) => !off.has(v.value));
   const items: DropdownMenuEntry[] = [
     {
-      id: "select-all",
-      label: labels.filterSelectAll,
+      id: "toggle-all",
+      label: allOn ? labels.filterSelectNone : labels.filterSelectAll,
       keepOpen: true,
       disabled: shown.length === 0,
-      onClick: () => setShown(true),
-    },
-    {
-      id: "clear",
-      label: labels.filterClear,
-      keepOpen: true,
-      disabled: shown.length === 0,
-      onClick: () => setShown(false),
+      onClick: () => setShown(!allOn),
     },
     { type: "separator", id: "values-separator" },
     ...(shown.length === 0
