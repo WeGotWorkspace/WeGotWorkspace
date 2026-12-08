@@ -197,7 +197,10 @@ export function useGridMenuPart2(g: GridCore & GridEditing & GridEdits & GridMen
     });
     const how = `${headerName(c)}, ${descending ? "Z to A" : "A to Z"}`;
     // Rows inside a merge do not move; say so (merges.ts).
-    const stayed = mergedRowIds(sheet).size > 0 ? ". Rows with merged cells stayed in place" : "";
+    const merged = mergedRowIds(sheet);
+    const stayed = snap.rowIds.slice(frozen).some((id) => merged.has(id))
+      ? ". Rows with merged cells stayed in place"
+      : "";
     if (changed) act(`Sorted by ${how}${stayed}`);
     else say(`Already sorted by ${how}`);
   };

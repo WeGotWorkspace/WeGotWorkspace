@@ -365,7 +365,10 @@ export function shrinkMergesAfterDelete(
       c2: cols[cols.length - 1] as string,
     });
   }
-  if (JSON.stringify(next) !== JSON.stringify(readMergeIds(p.meta))) writeMergeIds(p.meta, next);
+  const key = (m: MergeIds) => `${m.r1}|${m.c1}|${m.r2}|${m.c2}`;
+  const same = (a: MergeIds[], b: MergeIds[]) =>
+    a.length === b.length && a.every((m, i) => key(m) === key(b[i] as MergeIds));
+  if (!same(next, readMergeIds(p.meta))) writeMergeIds(p.meta, next);
 }
 
 /** Ids of the rows that sit inside a merge (they stay where they are in a sort). */

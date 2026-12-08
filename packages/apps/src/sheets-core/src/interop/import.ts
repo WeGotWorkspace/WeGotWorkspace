@@ -487,9 +487,7 @@ function plan(book: SourceBook, report: Collector): Planned[] {
         }
     }
     // The header is decided from the used rectangle, before merges pad it out.
-    const usedHeight = height;
-    const usedWidth = width;
-    if (cells + width * height > IMPORT_MAX_CELLS) throw new ImportError("too-large");
+    const [usedHeight, usedWidth] = [height, width];
     ({ height, width } = growForMerges(source.merges, height, width, IMPORT_MAX_CELLS - cells));
     // Before the sniff pads rows to this width; convertBook checks the exact count.
     cells += width * height;

@@ -15,7 +15,6 @@ import {
 import { planPaste } from "./paste";
 import { inRange, isWholeCols, mergeAnchor, isWholeRows, lastRange, type Range } from "./selection";
 import { mergeAt } from "../model/merges";
-import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
