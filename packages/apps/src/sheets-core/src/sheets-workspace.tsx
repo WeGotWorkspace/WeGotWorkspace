@@ -18,7 +18,6 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
-  SlidersHorizontal,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -220,6 +219,28 @@ export function SheetsWorkspace({
   // Column settings write the file: not for view or comment rights.
   const settingsOpen = settingsOpenState && !readOnly;
   const setSettingsOpen = setSettingsOpenState;
+  /**
+   * "Column settings…" from a context menu names the column under the pointer, which with
+   * several columns selected is not the active cell's. It holds while that selection does.
+   */
+  const [menuColumn, setMenuColumn] = useState<{ col: number; sel: Selection } | null>(null);
+  const [settingsFocus, setSettingsFocus] = useState(0);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const openColumnSettings = (col: number) => {
+    setMenuColumn({ col, sel: selection });
+    setSettingsOpen(true);
+    setSettingsFocus((n) => n + 1);
+  };
+  // Focus moves into the panel once it is open (it is inert while closed), after the menu closed.
+  useEffect(() => {
+    if (!settingsFocus) return;
+    const frame = requestAnimationFrame(() =>
+      settingsRef.current
+        ?.querySelector<HTMLElement>("input, select, button[role='combobox'], textarea")
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [settingsFocus]);
   /** The thread whose card is open, as a popover on its cell. */
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   /** The main area shows the grid, or the definitions page (from the sidebar). */
@@ -278,12 +299,7 @@ export function SheetsWorkspace({
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
-  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels, () =>
-    window.setTimeout(
-      () => editorRef.current?.querySelector<HTMLElement>('[data-testid="focus-cell"]')?.focus(),
-      0,
-    ),
-  );
+  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels, editorRef);
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
     () => (page === "names" ? defUsage(doc) : undefined),
@@ -386,7 +402,7 @@ export function SheetsWorkspace({
     toast,
   });
 
-  // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
@@ -411,17 +427,6 @@ export function SheetsWorkspace({
       icon: <Keyboard aria-hidden />,
       onClick: openShortcuts,
     },
-    ...(page === "sheet" && !readOnly
-      ? [
-          {
-            id: "column-settings",
-            label: labels.settingsTitle,
-            icon: <SlidersHorizontal aria-hidden />,
-            checked: settingsOpen,
-            onClick: () => setSettingsOpen((open) => !open),
-          },
-        ]
-      : []),
   ];
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
@@ -497,13 +502,16 @@ export function SheetsWorkspace({
         panel={
           <>
             <div
+              ref={settingsRef}
               className="workspace-app-layout__panel sheets-workspace__settings"
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
               <SheetsRuleNoticeContext.Provider value={showAction}>
                 <SheetsSettingsPanel
-                  column={state.column}
+                  column={
+                    menuColumn?.sel === selection ? view?.columns[menuColumn.col] : state.column
+                  }
                   onChangeColumn={(colId, patch) =>
                     updateColumns({ doc, id: activeId }, [colId], patch)
                   }
@@ -612,11 +620,7 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
-                      merge={{
-                        merged: merge.merged,
-                        enabled: merge.enabled,
-                        onToggle: merge.toggle,
-                      }}
+                      merge={merge}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -648,6 +652,7 @@ export function SheetsWorkspace({
                       onStepElsewhere={onStepElsewhere}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
+                      onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
                       onStatusChange={setStatus}
                       showStatus={false}
                       awareness={awareness}
@@ -656,15 +661,7 @@ export function SheetsWorkspace({
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
                       cellMenuExtras={[
-                        ...(merge.enabled
-                          ? [
-                              {
-                                id: "merge-cells",
-                                label: merge.merged ? labels.unmergeCells : labels.mergeCells,
-                                onSelect: merge.toggle,
-                              },
-                            ]
-                          : []),
+                        ...merge.menuItems,
                         ...(activeCellThreadInfo
                           ? [
                               {

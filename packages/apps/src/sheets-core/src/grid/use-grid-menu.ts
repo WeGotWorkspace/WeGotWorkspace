@@ -206,9 +206,10 @@ export function useGridMenuPart2(g: GridCore & GridEditing & GridEdits & GridMen
     if (changed) act(`Sorted by ${how}${stayed}`);
     else say(`Already sorted by ${how}`);
   };
-  const openMenuAt = (x: number, y: number, kind: "cell" | "row" | "col") =>
+  /** `col`: the column under the pointer (Column settings…); unset, the active cell's. */
+  const openMenuAt = (x: number, y: number, kind: "cell" | "row" | "col", col?: number) =>
     // Under a finger, open below the contact point so the lifting finger does not land on an item.
-    setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind });
+    setMenu({ x, y: lastPointer.current === "touch" ? y + 28 : y, kind, col });
   return { openMenuAt, sortBy };
 }
 
@@ -217,7 +218,7 @@ export type GridMenuPart2 = ReturnType<typeof useGridMenuPart2>;
 export function useGridMenuPart3(
   g: GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
 ) {
-  const menuItems = (kind: "cell" | "row" | "col") => gridMenuItems(g, kind);
+  const menuItems = (kind: "cell" | "row" | "col", col?: number) => gridMenuItems(g, kind, col);
   return { menuItems };
 }
 

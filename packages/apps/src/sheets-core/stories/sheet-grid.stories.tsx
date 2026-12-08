@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type * as Y from "yjs";
 import { setLocalSheetPresence } from "@/sheets-core/src/collab/presence";
+import { isMac } from "@/sheets-core/src/grid/grid-shared";
 import { SheetView } from "@/sheets-core/src/model/view";
 import { sheetIds } from "@/sheets-core/src/model/workbook";
 import {
@@ -403,5 +404,110 @@ export const MergedCells: Story = {
     expect(merged).toHaveAttribute("aria-rowspan", "2");
     expect(cellAt(canvasElement, 1, 0)).toBeNull();
     expect(cellAt(canvasElement, 0, 1)).toBeNull();
+  },
+};
+
+const LINKS_SEED = `---
+ycsv_version: 1
+name: Links
+columns:
+  - ref: A
+  - ref: B
+---
+link,note
+https://example.org/plain,tekst
+"=HYPERLINK(""https://example.org/label"",""Open the site"")",x
+"=HYPERLINK(""javascript:alert(1)"",""Not a link"")",y
+`;
+
+/** #2663: a URL and a HYPERLINK cell are links; an unsafe scheme is text. Opens only when asked. */
+export const LinksInCells: Story = {
+  args: { seed: LINKS_SEED },
+  play: async ({ canvasElement }) => {
+    const opened: string[] = [];
+    const realOpen = window.open;
+    window.open = ((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+    try {
+      await waitFor(() => expect(cellAt(canvasElement, 0, 0)).not.toBeNull());
+      await expectCellText(canvasElement, 2, 0, "Open the site");
+      await expect(canvasElement.querySelectorAll("a.sx-link[href]").length).toBe(2);
+      await expect(cellAt(canvasElement, 3, 0)!.querySelector("a")).toBeNull();
+      // The real grid captures the pointer on its scroller, so a `click` never reaches the
+      // cell: only pointerdown/up through the grid's own handlers may open a link.
+      const press = (r: number, c: number, init: PointerEventInit = {}) => {
+        const el = cellAt(canvasElement, r, c)!;
+        const { x, y } = centreOf(el);
+        for (const type of ["pointerdown", "pointerup"] as const)
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clientX: x - 25,
+              clientY: y,
+              button: 0,
+              pointerType: "mouse",
+              ...init,
+            }),
+          );
+      };
+      const pause = () => new Promise((r) => setTimeout(r, 500));
+      // A first click only selects; a second, separate click on the active cell opens.
+      press(2, 0);
+      await expect(opened).toEqual([]);
+      await pause();
+      press(2, 0);
+      await waitFor(() => expect(opened).toEqual(["https://example.org/label"]));
+      // Ctrl/⌘-click opens from a cell that is not active, and "Open link" is in its menu.
+      press(1, 0, isMac ? { metaKey: true } : { ctrlKey: true });
+      await waitFor(() => expect(opened).toHaveLength(2));
+      // Double-clicking a link cell that is not active edits it and does not open the link.
+      press(0, 0);
+      await pause();
+      press(2, 0);
+      press(2, 0);
+      const dbl = centreOf(cellAt(canvasElement, 2, 0)!);
+      cellAt(canvasElement, 2, 0)!.dispatchEvent(
+        new MouseEvent("dblclick", {
+          bubbles: true,
+          cancelable: true,
+          clientX: dbl.x - 25,
+          clientY: dbl.y,
+        }),
+      );
+      await waitFor(() =>
+        expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),
+      );
+      await expect(opened).toHaveLength(2);
+      await userEvent.keyboard("{Escape}");
+      // Double-clicking a link cell that is already active edits it and does not open the link.
+      await pause();
+      const before = opened.length;
+      press(2, 0);
+      press(2, 0);
+      cellAt(canvasElement, 2, 0)!.dispatchEvent(
+        new MouseEvent("dblclick", {
+          bubbles: true,
+          cancelable: true,
+          clientX: dbl.x - 25,
+          clientY: dbl.y,
+        }),
+      );
+      await waitFor(() =>
+        expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),
+      );
+      await pause();
+      await expect(opened).toHaveLength(before);
+      await userEvent.keyboard("{Escape}");
+      // An unsafe address never opens.
+      press(3, 0);
+      await pause();
+      press(3, 0);
+      await expect(opened).toHaveLength(2);
+    } finally {
+      window.open = realOpen;
+    }
   },
 };

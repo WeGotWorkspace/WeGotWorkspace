@@ -51,7 +51,7 @@ export type SheetsFormatBarProps = {
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
   /** Merge or split the selected cells; the bar shows the button when given. */
-  merge?: { merged: boolean; enabled: boolean; onToggle: () => void };
+  merge?: { merged: boolean; enabled: boolean; toggle: () => void };
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
   readOnly?: boolean;
 };
@@ -419,7 +419,7 @@ export function SheetsFormatBar({
           icon={<TableCellsMerge aria-hidden />}
           active={merge.merged}
           disabled={!merge.enabled}
-          onClick={merge.onToggle}
+          onClick={merge.toggle}
         />
       ) : null}
       <FormatBarSeparator />

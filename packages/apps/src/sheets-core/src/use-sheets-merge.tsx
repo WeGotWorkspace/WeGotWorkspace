@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import type * as Y from "yjs";
 import { Button } from "@/button/src/button";
 import {
@@ -35,6 +35,8 @@ export type SheetsMerge = {
   toggle: () => void;
   /** The confirmation; render it once next to the grid. */
   dialog: React.ReactNode;
+  /** The cell-menu entry (empty when merging is not possible). */
+  menuItems: { id: string; label: string; onSelect: () => void }[];
 };
 
 /**
@@ -48,9 +50,15 @@ export function useSheetsMerge(
   selection: Selection,
   readOnly: boolean,
   labels: SheetsLabels = sheetsLabels,
-  /** Give the keyboard back to the grid (so Cmd+Z right after a click undoes the merge). */
-  refocus: () => void = () => undefined,
+  /** The grid's host: the keyboard goes back to it (so Cmd+Z right after a click undoes the merge). */
+  host?: RefObject<HTMLElement | null>,
 ): SheetsMerge {
+  const refocus = () => {
+    window.setTimeout(
+      () => host?.current?.querySelector<HTMLElement>('[data-testid="focus-cell"]')?.focus(),
+      0,
+    );
+  };
   const sheet = useMemo(() => ({ doc, id: view.id }), [doc, view.id]);
   const [pending, setPending] = useState<{ ids: MergeIds; loss: number } | null>(null);
   const merges = view.merges;
@@ -107,5 +115,14 @@ export function useSheetsMerge(
       </AlertDialogContent>
     </AlertDialog>
   );
-  return { merged, enabled, toggle, dialog };
+  const menuItems = enabled
+    ? [
+        {
+          id: "merge-cells",
+          label: merged ? labels.unmergeCells : labels.mergeCells,
+          onSelect: toggle,
+        },
+      ]
+    : [];
+  return { merged, enabled, toggle, dialog, menuItems };
 }
