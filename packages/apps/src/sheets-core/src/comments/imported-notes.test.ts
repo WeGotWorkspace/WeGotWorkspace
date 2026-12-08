@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { docToText, textToDoc } from "@/sheets-core/src/model/file";
 import { Workbook } from "@/sheets-core/src/model/view";
+import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import { sheetIds } from "@/sheets-core/src/model/workbook";
 import { insertRows } from "@/sheets-core/src/model/ops";
 import { placeAnchor, readCellAnchors } from "@/sheets-core/src/comments/cell-comments";
@@ -10,6 +11,8 @@ import {
   importedNoteBody,
   pendingNotes,
   resolveNoteAddress,
+  showImportedThread,
+  withoutDuplicateNotes,
 } from "@/sheets-core/src/comments/imported-notes";
 
 const TEXT =
@@ -45,7 +48,7 @@ describe("notes in the file become comments", () => {
   });
 
   it("converting once leaves nothing to convert on the next open", () => {
-    const { doc, book, sheetId } = open();
+    const { doc, book } = open();
     const [note] = pendingNotes(doc, book);
     expect(finishNote(doc, note!, "t1")).toBe(true);
     // The same note again (a second tab) does nothing.
@@ -59,7 +62,6 @@ describe("notes in the file become comments", () => {
     const again = open(saved);
     expect(pendingNotes(again.doc, again.book)).toEqual([]);
     expect(readCellAnchors(again.doc).size).toBe(0);
-    void sheetId;
   });
 
   it("an address that names no cell stays in the file", () => {
@@ -87,5 +89,57 @@ describe("notes in the file become comments", () => {
   it("notes in a single-sheet file stay with the sheet, as in a book", () => {
     const { doc, book } = open("---\nsheets:\n  - ref: a\n    notes:\n      A1: Hoi\n---\nA\nx\n");
     expect(pendingNotes(doc, book)).toHaveLength(1);
+  });
+
+  const thread = (id: string, body: string, createdAt: string): DocsCommentThread => {
+    const me = { id: "u1", name: "Ann" };
+    return {
+      id,
+      anchorText: "bedrag2",
+      createdAt,
+      createdBy: me,
+      resolved: false,
+      messages: [{ id: `${id}m`, body, createdAt, author: me }],
+    };
+  };
+
+  it("shows an imported note by 'Imported note', without the prefix; the stored body stays", () => {
+    const stored = thread("t1", importedNoteBody("Check met Ann"), "2026-01-01T00:00:00Z");
+    const shown = showImportedThread(stored);
+    expect(shown.createdBy.name).toBe("Imported note");
+    expect(shown.messages[0]).toMatchObject({
+      body: "Check met Ann",
+      author: { id: "", name: "Imported note" },
+    });
+    expect(stored.messages[0]!.body).toBe("Imported note:\nCheck met Ann");
+    const plain = thread("t2", "Imported note: hi", "2026-01-01T00:00:00Z");
+    expect(showImportedThread(plain)).toBe(plain);
+  });
+
+  it("two tabs converting the same note leave one comment", () => {
+    const a = open();
+    const b = new Y.Doc();
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a.doc));
+    const bookB = new Workbook(b);
+    const [noteA] = pendingNotes(a.doc, a.book);
+    const [noteB] = pendingNotes(b, bookB);
+    // Both pin before they see each other's update.
+    expect(finishNote(a.doc, noteA!, "tA")).toBe(true);
+    expect(finishNote(b, noteB!, "tB")).toBe(true);
+    Y.applyUpdate(a.doc, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a.doc));
+    expect(docToText(a.doc)).toBe(docToText(b));
+
+    const body = importedNoteBody("Check met Ann");
+    const threads = [
+      thread("tB", body, "2026-01-01T00:00:02Z"),
+      thread("tA", body, "2026-01-01T00:00:01Z"),
+      thread("tLoser", body, "2026-01-01T00:00:03Z"), // never pinned: its tab lost the race
+      thread("tOwn", "A reply-less comment of a person", "2026-01-01T00:00:04Z"),
+    ];
+    for (const { doc, book } of [a, { doc: b, book: bookB }]) {
+      const kept = withoutDuplicateNotes(threads, readCellAnchors(doc), book).map((t) => t.id);
+      expect(kept).toEqual(["tA", "tOwn"]);
+    }
   });
 });

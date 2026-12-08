@@ -1,10 +1,12 @@
 import type * as Y from "yjs";
+import type { DocsCommentThread } from "@/text-editor-core/docs-collab/docs-comments-types";
 import { LOCAL, sheetParts } from "@/sheets-core/src/model/workbook";
 import type { Workbook } from "@/sheets-core/src/model/view";
 import {
   anchorAt,
   anchorComment,
   cellLabel,
+  placeAnchor,
   type CellAnchor,
 } from "@/sheets-core/src/comments/cell-comments";
 
@@ -22,6 +24,31 @@ export type PendingNote = {
 /** The first message of the converted thread: the file holds no author, so the text says where it came from. */
 export const IMPORTED_NOTE_PREFIX = "Imported note:";
 export const importedNoteBody = (text: string): string => `${IMPORTED_NOTE_PREFIX}\n${text}`;
+
+/** Shown as the author of an imported note: no person wrote it in this file. */
+export const IMPORTED_NOTE_AUTHOR = { id: "", name: "Imported note" };
+
+/** True when the thread's first message is an imported note (stored body starts with the prefix). */
+export const isImportedThread = (thread: DocsCommentThread): boolean =>
+  Boolean(thread.messages[0]?.body.startsWith(`${IMPORTED_NOTE_PREFIX}\n`));
+
+/** The thread as shown: an imported note has the "Imported note" author and no prefix in its text. */
+export function showImportedThread(thread: DocsCommentThread): DocsCommentThread {
+  const [first, ...rest] = thread.messages;
+  if (!first || !isImportedThread(thread)) return thread;
+  return {
+    ...thread,
+    createdBy: IMPORTED_NOTE_AUTHOR,
+    messages: [
+      {
+        ...first,
+        author: IMPORTED_NOTE_AUTHOR,
+        body: first.body.slice(IMPORTED_NOTE_PREFIX.length + 1),
+      },
+      ...rest,
+    ],
+  };
+}
 
 /**
  * The row and column an address names (§3.6): a column ref (quoted when it needs it) and a data
@@ -87,4 +114,26 @@ export function finishNote(doc: Y.Doc, note: PendingNote, threadId: string): boo
     anchorComment(doc, threadId, note.anchor);
   }, LOCAL);
   return true;
+}
+
+/**
+ * An imported note is one thread per cell. A thread without a cell (another tab converted the
+ * note first) or a later one on the same cell is a duplicate and stays out; other threads stay.
+ */
+export function withoutDuplicateNotes(
+  threads: DocsCommentThread[],
+  anchors: Map<string, CellAnchor>,
+  book: Workbook,
+): DocsCommentThread[] {
+  const earliest = new Map<string, DocsCommentThread>();
+  for (const thread of threads) {
+    const anchor = anchors.get(thread.id);
+    const cell = anchor && isImportedThread(thread) ? placeAnchor(book, anchor) : null;
+    if (!cell) continue;
+    const key = `${cell.sheetId}:${cell.r}:${cell.c}`;
+    const first = earliest.get(key);
+    if (!first || thread.createdAt < first.createdAt) earliest.set(key, thread);
+  }
+  const keep = new Set([...earliest.values()].map((thread) => thread.id));
+  return threads.filter((thread) => !isImportedThread(thread) || keep.has(thread.id));
 }

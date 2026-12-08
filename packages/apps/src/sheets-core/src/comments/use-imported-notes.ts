@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type * as Y from "yjs";
 import { Workbook } from "@/sheets-core/src/model/view";
 import {
@@ -24,20 +24,21 @@ export function useImportedNotes({
   canComment: boolean;
   createThread: (anchorText: string, body: string) => Promise<string | null>;
 }): void {
+  // Lives as long as the hook: a re-run of the effect must not post a note whose create is in flight.
+  const busy = useRef(new Set<string>());
   useEffect(() => {
     if (!doc || !ready || !canComment) return;
     const book = new Workbook(doc);
-    const busy = new Set<string>();
     const convert = (note: PendingNote) => {
       const id = `${note.sheetId}:${note.key}`;
-      if (busy.has(id)) return;
-      busy.add(id);
+      if (busy.current.has(id)) return;
+      busy.current.add(id);
       createThread(note.label, importedNoteBody(note.text))
         .then((threadId) => {
           if (threadId) finishNote(doc, note, threadId);
         })
         .catch(() => undefined) // The note stays in the file; the next change tries again.
-        .finally(() => busy.delete(id));
+        .finally(() => busy.current.delete(id));
     };
     const run = () => pendingNotes(doc, book).forEach(convert);
     run();
