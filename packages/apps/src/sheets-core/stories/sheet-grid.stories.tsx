@@ -450,8 +450,14 @@ export const LinksInCells: Story = {
       await pause();
       press(2, 0);
       press(2, 0);
+      const dbl = centreOf(cellAt(canvasElement, 2, 0)!);
       cellAt(canvasElement, 2, 0)!.dispatchEvent(
-        new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
+        new MouseEvent("dblclick", {
+          bubbles: true,
+          cancelable: true,
+          clientX: dbl.x - 25,
+          clientY: dbl.y,
+        }),
       );
       await waitFor(() =>
         expect(canvasElement.querySelector(".sx-input-wrap.is-editing")).not.toBeNull(),

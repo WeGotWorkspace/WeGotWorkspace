@@ -47,7 +47,9 @@ describe("import: links (#2663)", () => {
     const text = JSON.stringify(out.report.items);
     expect(text).toContain("Mixed text styles inside a cell were dropped");
     expect(text).toContain("Bold text in single cells is not kept");
-    expect(out.report.items.filter((i) => JSON.stringify(i).includes("Bold text"))).toHaveLength(2);
+    // Reports group by message, so both rows (a link, a plain cell) show up.
+    expect(text).toContain("Links A2");
+    expect(text).toContain("Links A3");
   });
 
   test("an unsafe address stays text and is reported", () => {

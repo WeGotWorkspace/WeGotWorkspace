@@ -1081,7 +1081,8 @@ any other scheme, or an address that is a reference or a computed value
 instead of text, shows as plain text. A link opens in a new tab without
 access to the page that opened it (`noopener`). Links in XLSX, ODS and XLS
 files are imported as `HYPERLINK` formulas (a plain URL when the label is the
-address) and `HYPERLINK` formulas are exported as they are.
+address). On export to XLSX, a link cell (a plain URL or a `HYPERLINK` with a
+literal address) becomes an XLSX hyperlink with the label as its text.
 
 ---
 
