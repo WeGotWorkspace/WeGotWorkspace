@@ -168,7 +168,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
         style={
           {
             left,
@@ -220,7 +220,13 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       role="row"
       aria-rowindex={r + 2}
       className="sx-row"
-      style={{ top, height: rowH, width: totalW + rowHeadW }}
+      style={{
+        top,
+        height: rowH,
+        width: totalW + rowHeadW,
+        // Cells and the row editor take their height from this.
+        ["--sx-row-h" as string]: `${rowH}px`,
+      }}
     >
       <div
         role="rowheader"
@@ -237,6 +243,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }}
       >
         {r + 1}
+        <div
+          aria-hidden="true"
+          className="sx-rowresize"
+          data-row={r}
+          data-testid={`rowresize-${r}`}
+        />
         {headHandle & 1 ? knob(false) : null}
         {headHandle & 2 ? knob(true) : null}
       </div>

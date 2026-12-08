@@ -14,11 +14,19 @@ import type {
 
 export class FakeFrame implements FramesFrameLike {
   closes = 0;
+  /** Copies made with `clone()` (the small rung's, #2638). */
+  readonly clones: FakeFrame[] = [];
   constructor(
     readonly timestamp: number,
     readonly displayWidth = 1280,
     readonly displayHeight = 720,
   ) {}
+  clone(): FakeFrame {
+    if (this.closes > 0) throw new Error("frame is closed");
+    const copy = new FakeFrame(this.timestamp, this.displayWidth, this.displayHeight);
+    this.clones.push(copy);
+    return copy;
+  }
   close(): void {
     this.closes += 1;
   }

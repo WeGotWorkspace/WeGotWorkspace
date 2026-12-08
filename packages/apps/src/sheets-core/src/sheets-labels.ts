@@ -184,6 +184,7 @@ export const sheetsLabels = {
   italic: "Italic",
   underline: "Underline",
   border: "Border",
+  wrapText: "Wrap text",
   fillColor: "Fill colour",
   textColor: "Text colour",
   noFill: "No fill",

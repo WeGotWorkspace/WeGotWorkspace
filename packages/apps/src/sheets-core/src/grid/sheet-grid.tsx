@@ -16,6 +16,7 @@ import { useGridEdits } from "./use-grid-edits";
 import { useGridMenu } from "./use-grid-menu";
 import { useGridKeyboard } from "./use-grid-keyboard";
 import { useGridPointer } from "./use-grid-pointer";
+import { useGridRowResize } from "./use-grid-row-resize";
 import { useGridViewport } from "./use-grid-viewport";
 import { useGridLayout } from "./use-grid-layout";
 import "./sheet-grid.css";
@@ -36,6 +37,7 @@ export function SheetGrid(props: Props) {
     ...partMenu,
     ...partKeyboard,
   });
+  const rowResize = useGridRowResize(partCore);
   const partViewport = useGridViewport({
     ...partCore,
     ...partEditing,
@@ -78,7 +80,6 @@ export function SheetGrid(props: Props) {
     barRef,
     bodyH,
     bodyRowIdx,
-    bodyRows,
     calloutLeft,
     calloutTop,
     cellFocus,
@@ -102,6 +103,7 @@ export function SheetGrid(props: Props) {
     frozenH,
     frozenOverlay,
     frozenW,
+    geo,
     gridId,
     gridOwnsFocus,
     hRange,
@@ -210,10 +212,11 @@ export function SheetGrid(props: Props) {
           style={{
             inset: 0,
           }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
+          onPointerDown={(e) => rowResize.onRowResizeDown(e) || onPointerDown(e)}
+          onPointerMove={(e) => rowResize.onRowResizeMove(e) || onPointerMove(e)}
+          onPointerUp={(e) => rowResize.onRowResizeUp(e) || onPointerUp(e)}
           onPointerCancel={() => {
+            rowResize.onRowResizeCancel();
             const d = drag.current;
             if (d?.kind === "touch") window.clearTimeout(d.timer);
             drag.current = null;
@@ -226,7 +229,7 @@ export function SheetGrid(props: Props) {
             suppressCompat.current = false;
             e.preventDefault();
           }}
-          onDoubleClick={onDoubleClick}
+          onDoubleClick={(e) => rowResize.onRowResizeDoubleClick() || onDoubleClick(e)}
           onContextMenu={onContextMenu}
           onClick={onAtClick}
         >
@@ -336,20 +339,20 @@ export function SheetGrid(props: Props) {
                 />
               ) : null}
             </div>
-            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + r * rowH))}
+            {Array.from({ length: frozen }, (_, r) => renderRow(r, HEAD + geo.top(r)))}
             {frozen > 0 ? (
               <div
                 className="sx-overlay"
                 aria-hidden="true"
                 style={{ top: HEAD, height: frozenH, zIndex: 1 }}
               >
-                {overlayFor(0, frozen - 1, (r) => r * rowH)}
+                {overlayFor(0, frozen - 1, (r) => geo.top(r))}
               </div>
             ) : null}
-            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => r * rowH, HEAD, frozenH) : null}
+            {frozen > 0 ? frozenOverlay(0, frozen - 1, (r) => geo.top(r), HEAD, frozenH) : null}
             {frozen > 0 && showHandles ? (
               <div className="sx-overlay" style={{ top: HEAD, height: frozenH, zIndex: 2 }}>
-                {handlesFor(0, frozen - 1, (r) => r * rowH)}
+                {handlesFor(0, frozen - 1, (r) => geo.top(r))}
               </div>
             ) : null}
           </div>
@@ -361,11 +364,11 @@ export function SheetGrid(props: Props) {
             data-row-h={rowH}
             style={{ width: totalW + rowHeadW, height: bodyH }}
           >
-            {bodyRowIdx.map((r) => renderRow(r, (r - frozen) * rowH))}
+            {bodyRowIdx.map((r) => renderRow(r, geo.top(r) - frozenH))}
             <div
               hidden={readOnly}
               className="sx-add-row"
-              style={{ top: bodyRows * rowH, width: totalW + rowHeadW, height: rowH }}
+              style={{ top: geo.total - frozenH, width: totalW + rowHeadW, height: rowH }}
             >
               <AddTip label="Add row">
                 <button
@@ -386,12 +389,12 @@ export function SheetGrid(props: Props) {
               </AddTip>
             </div>
             <div className="sx-overlay" aria-hidden="true" style={{ zIndex: 1 }}>
-              {overlayFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+              {overlayFor(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH)}
             </div>
-            {frozenOverlay(Math.max(frozen, first), last, (r) => (r - frozen) * rowH, 0, bodyH)}
+            {frozenOverlay(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH, 0, bodyH)}
             {showHandles ? (
               <div className="sx-overlay" style={{ zIndex: 2 }}>
-                {handlesFor(Math.max(frozen, first), last, (r) => (r - frozen) * rowH)}
+                {handlesFor(Math.max(frozen, first), last, (r) => geo.top(r) - frozenH)}
               </div>
             ) : null}
           </div>
@@ -512,7 +515,7 @@ export function SheetGrid(props: Props) {
             data-testid="column-hint"
             style={
               acPlacement === "above"
-                ? { left: inputBox.left, top: inputBox.top + rowH + 4 }
+                ? { left: inputBox.left, top: inputBox.top + inputBox.height + 4 }
                 : { left: inputBox.left, top: Math.max(0, inputBox.top - 58) }
             }
           >
@@ -530,7 +533,7 @@ export function SheetGrid(props: Props) {
             data-testid="signature"
             style={
               acPlacement === "above"
-                ? { left: inputBox.left, top: inputBox.top + rowH + 4 }
+                ? { left: inputBox.left, top: inputBox.top + inputBox.height + 4 }
                 : { left: inputBox.left, top: Math.max(0, inputBox.top - 58) }
             }
           >
