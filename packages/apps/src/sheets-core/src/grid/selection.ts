@@ -194,23 +194,28 @@ export function cycleWithin(
   const multi =
     !isMerge && (range.r1 !== range.r2 || range.c1 !== range.c2 || sel.ranges.length > 1);
   if (!multi) return move(sel, dir, bounds);
-  let { r, c } = sel.active;
   const width = range.c2 - range.c1 + 1;
   const height = range.r2 - range.r1 + 1;
-  if (dir === "down" || dir === "up") {
-    let idx = (c - range.c1) * height + (r - range.r1) + (dir === "down" ? 1 : -1);
-    const total = width * height;
-    idx = (idx + total) % total;
-    c = range.c1 + Math.floor(idx / height);
-    r = range.r1 + (idx % height);
-  } else {
-    let idx = (r - range.r1) * width + (c - range.c1) + (dir === "right" ? 1 : -1);
-    const total = width * height;
-    idx = (idx + total) % total;
-    r = range.r1 + Math.floor(idx / width);
-    c = range.c1 + (idx % width);
+  const total = width * height;
+  const vertical = dir === "down" || dir === "up";
+  const delta = dir === "down" || dir === "right" ? 1 : -1;
+  const at = (idx: number): Cell =>
+    vertical
+      ? { r: range.r1 + (idx % height), c: range.c1 + Math.floor(idx / height) }
+      : { r: range.r1 + Math.floor(idx / width), c: range.c1 + (idx % width) };
+  const from = sel.active;
+  let idx = vertical
+    ? (from.c - range.c1) * height + (from.r - range.r1)
+    : (from.r - range.r1) * width + (from.c - range.c1);
+  let cell = from;
+  // Skip covered cells: a merge is visited once, on its anchor.
+  for (let i = 0; i < total; i++) {
+    idx = (idx + delta + total) % total;
+    cell = at(idx);
+    const m = bounds.merges ? mergeAt(bounds.merges, cell.r, cell.c) : undefined;
+    if (!m || (m.r1 === cell.r && m.c1 === cell.c)) break;
   }
-  return { ...sel, active: { r, c } };
+  return { ...sel, active: cell };
 }
 
 export function selectAll(bounds: Bounds, active: Cell): Selection {

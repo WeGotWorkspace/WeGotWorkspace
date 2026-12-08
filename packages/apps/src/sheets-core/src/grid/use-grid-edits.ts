@@ -13,7 +13,7 @@ import {
   type CellWrite,
 } from "./grid-ops";
 import { planPaste } from "./paste";
-import { inRange, isWholeCols, isWholeRows, lastRange, type Range } from "./selection";
+import { inRange, isWholeCols, mergeAnchor, isWholeRows, lastRange, type Range } from "./selection";
 import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
@@ -22,6 +22,11 @@ import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
   const { act, blockedWrite, book, doc, say, selRef, setSel, sheet, sheetId } = g;
+  /** A cell covered by a merge reads as the merge's top-left value (writes to it are dropped). */
+  const mergedRaw = (snap: ReturnType<typeof readSnap>, r: number, c: number) => {
+    const a = mergeAnchor({ r, c }, g.bounds.merges);
+    return snap.raw(a.r, a.c);
+  };
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -63,7 +68,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
         const k = down ? target.r2 - src.r2 : src.r1 - target.r1;
         const positions = Array.from({ length: k }, (_, i) => (down ? n + i : -1 - i));
         for (let c = src.c1; c <= src.c2; c += 1) {
-          const source = Array.from({ length: n }, (_, i) => snap.raw(src.r1 + i, c));
+          const source = Array.from({ length: n }, (_, i) => mergedRaw(snap, src.r1 + i, c));
           const out = fillSeries(source, positions, (f, steps) => shiftFormula(f, steps, 0, ctx), {
             increment,
           });
@@ -74,7 +79,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
         const k = right ? target.c2 - src.c2 : src.c1 - target.c1;
         const positions = Array.from({ length: k }, (_, i) => (right ? m + i : -1 - i));
         for (let r = src.r1; r <= src.r2; r += 1) {
-          const source = Array.from({ length: m }, (_, j) => snap.raw(r, src.c1 + j));
+          const source = Array.from({ length: m }, (_, j) => mergedRaw(snap, r, src.c1 + j));
           const out = fillSeries(source, positions, (f, steps) => shiftFormula(f, 0, steps, ctx), {
             increment,
           });
@@ -117,7 +122,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
         if (srcRow < 0) return;
         for (let r = srcRow + 1; r <= range.r2; r += 1)
           for (let c = range.c1; c <= range.c2; c += 1) {
-            const v = snap.raw(srcRow, c);
+            const v = mergedRaw(snap, srcRow, c);
             writes.push({
               rowId: snap.rowIds[r] ?? "",
               colId: snap.colIds[c] ?? "",
@@ -129,7 +134,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
         if (srcCol < 0) return;
         for (let r = range.r1; r <= range.r2; r += 1)
           for (let c = srcCol + 1; c <= range.c2; c += 1) {
-            const v = snap.raw(r, srcCol);
+            const v = mergedRaw(snap, r, srcCol);
             writes.push({
               rowId: snap.rowIds[r] ?? "",
               colId: snap.colIds[c] ?? "",
@@ -189,7 +194,8 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         const rv: string[] = [];
         const rd: string[] = [];
         for (let c = range.c1; c <= range.c2; c += 1) {
-          rc.push(snap.raw(r, c));
+          const a = mergeAnchor({ r, c }, bounds.merges);
+          rc.push(snap.raw(a.r, a.c));
           const v = valueAt(r, c);
           rv.push(valueToString(v));
           const col = columns[c];
