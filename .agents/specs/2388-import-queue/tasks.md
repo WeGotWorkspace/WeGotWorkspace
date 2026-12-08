@@ -14,7 +14,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `local-import-foundation` | builder | workspace, testing | `packages/apps/src/lib/local-import/` | `pnpm --dir packages/apps exec vitest run src/lib/local-import` |
 | `vcard-reader` | builder | workspace, testing | `packages/apps/src/lib/local-import/vcard/` | `pnpm --dir packages/apps exec vitest run src/lib/local-import/vcard` |
 | `vcard-quality-gate` | builder | testing, workspace | `packages/apps/src/lib/local-import/vcard/__fixtures__/`, `packages/api/scripts/` (golden generator) | `pnpm test:apps-done-gate` + local real-export run |
-| `server-contacts-followups` | builder | api, security | `packages/api/app/Services/Jmap/JmapSetErrors.php`, `packages/api/app/Services/Contacts/` | `pnpm test:api-done-gate` |
+| `server-contacts-followups` | builder | api, security | `packages/api/app/Services/Jmap/JmapSetErrors.php`, `packages/api/app/Services/Jmap/JmapCapabilities.php` (request size), `packages/api/app/Services/Contacts/` | `pnpm test:api-done-gate` |
 | `contacts-local-first-ui` | builder | apps-ui, workspace, accessibility | `packages/apps/src/contacts-core/src/`, `packages/apps/src/lib/offline/contacts/` | `pnpm test:apps-done-gate` + browser e2e |
 | `hidden-tab-behaviour` | builder | apps-ui, workspace | `packages/apps/src/lib/local-import/` | browser e2e (blocked by the open decision) |
 | `server-set-followups` | builder | api | `packages/api/app/Services/Tasks/`, `packages/api/app/Services/Jmap/Methods/` | `pnpm test:api-done-gate` |
@@ -32,6 +32,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 - Chunk `id` values match `plan.md` chunks A–N and V in order.
 - `contacts-local-first-ui`, `hidden-tab-behaviour`, `notes-local-first`, `tasks-local-first`, `calendar-local-first` and `abbu-import-dialog` change visible UI: they wait for the product lead's review before merge.
 - `hidden-tab-behaviour` does not start until its open decision in `plan.md` is answered.
+- `server-contacts-followups` also raises `maxSizeRequest` to 5,000,000 bytes (capped by `post_max_size`, exposed in the session capabilities); `local-import-foundation` sizes batches from that value.
 - `vcard-quality-gate` must be green before any UI chunk merges.
 - The real-export run in `vcard-quality-gate` is local only: no export, fixture or log from real data is committed, and the PR carries counts only.
 - The paused draft PRs #2576 and #2577 are not edited or closed by this work.
