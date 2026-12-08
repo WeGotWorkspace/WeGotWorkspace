@@ -69,6 +69,25 @@ export const MEET_RELAY_DEV_OVERRIDE_KEY = "wgw.dev.meetRelayTree";
 
 export const MEET_RELAY_DEV_BUDGET_BPS = 10_000_000;
 
+/**
+ * Development builds only, for a small e2e (one speaker, one relay, one
+ * child): the tree kicks in above this many viewers instead of
+ * `MEET_RELAY_TUNING.kickInViewers`. Unset in every other build.
+ */
+export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
+
+export function meetRelayDevKickIn(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const value = Number(globalThis.localStorage?.getItem(MEET_RELAY_DEV_KICK_IN_KEY) ?? "");
+    return Number.isInteger(value) && value >= 0 && value < MEET_RELAY_TUNING.kickInViewers
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function meetRelayDevOverride(): boolean {
   if (!import.meta.env.DEV) return false;
   try {

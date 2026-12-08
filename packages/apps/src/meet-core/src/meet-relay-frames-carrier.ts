@@ -1,15 +1,31 @@
+import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import { FramesLinkSetup, type FramesChannels } from "@/lib/rtc/frames/frames-channels";
+import { framesPongText, framesWallNow } from "@/lib/rtc/frames/frames-clock";
+import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
+import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
 import {
+  framesDevFaultHooks,
+  framesFaultyLink,
+  type FramesFaultHooks,
+} from "@/lib/rtc/frames/frames-faults";
+import {
   FramesLink,
+  type FramesClockMessage,
   type FramesInStream,
   type FramesLinkChannels,
   type FramesStreamAnnounce,
 } from "@/lib/rtc/frames/frames-link";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
+import {
+  MeetFramesLipSync,
+  type MeetLipSyncReport,
+  type MeetLipSyncVideo,
+} from "@/meet-core/src/meet-frames-lip-sync";
 import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
 
 /**
@@ -33,19 +49,44 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  * Links: every remote gets `frames-cap` on its `meet` channel; the three
  * frame channels open once both sides said `ok`. The planner counts only
  * remotes with open frame channels as relays and children in frames mode.
+ *
+ * Wired in (#2634 with #2635, #2636, #2637):
+ *
+ * - The codec choice (`FramesCodecSender`) picks the sender's codec and size
+ *   from the `frames-cap.dec` of every receiver of its frames (relays and
+ *   their children) and the measured encode cost; it switches the running
+ *   encoder, or leaves frames for the RTP tree when even the lowest step is
+ *   too slow.
+ * - Keyframe asks go up through each hop's `FramesKeyUpstream` (inside
+ *   `FramesFanOut`): one per 500 ms, retried while no keyframe came down.
+ * - Lip sync: a clock to each sender whose frames are decoded here, over this
+ *   tab's own link to that sender, and that sender's audio delay
+ *   (`MeetFramesLipSync`).
+ * - Development builds wrap outgoing frame channels in the recovery e2e's
+ *   fault hooks (`__wgwFramesFaults`).
  */
 
 /** One encoded camera stream in the codec worker (`FramesSentStream` fits). */
 export type MeetFramesEncodeStream = {
   attach(track: MediaStreamTrack): void;
   requestKey(): void;
+  /** Switch codec or size in place; false when the encoder could not. */
+  setStep(step: FramesSendStep): Promise<boolean>;
   stop(): void;
 };
+
+/** The codec choice of this tab's own stream (`FramesCodecSender` fits). */
+export type MeetFramesCodecSender = Pick<
+  FramesCodecSender,
+  "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "tick"
+>;
 
 /** One incoming stream from frame to track (`FramesVideoIn` fits). */
 export type MeetFramesVideoIn = {
   readonly track: Promise<MediaStreamTrack>;
   readonly progress: number;
+  setSync: MeetLipSyncVideo["setSync"];
+  readonly syncReport: MeetLipSyncVideo["syncReport"];
   announce(info: FramesStreamInfo): void;
   push(frame: FramesReceivedFrame): void;
   tick(): void;
@@ -56,13 +97,21 @@ export type MeetFramesVideoIn = {
 export type MeetFramesCodecs = {
   /** The `frames-cap` this tab announces on every link. */
   cap: MeetFramesCap;
-  /** Open the camera encoder, or null where this browser cannot send frames. */
+  /** Open the camera encoder on a step, or null where this browser cannot send frames. */
   openEncoder:
-    | ((handlers: {
-        onFrame: (frame: FramesEncodedFrame) => void;
-        onStop: (reason: "stopped" | "ended" | "error") => void;
-      }) => MeetFramesEncodeStream)
+    | ((
+        step: FramesSendStep,
+        handlers: {
+          onFrame: (frame: FramesEncodedFrame) => void;
+          onStop: (reason: "stopped" | "ended" | "error") => void;
+        },
+      ) => MeetFramesEncodeStream)
     | null;
+  /** The codec choice for this tab's stream; the carrier makes one per call. */
+  openSender: (hooks: {
+    switchTo: (step: FramesSendStep) => Promise<boolean>;
+    reopen: (step: FramesSendStep | null) => void;
+  }) => MeetFramesCodecSender;
   /** A decoder and renderer for one stream, or null where this browser cannot show frames. */
   openVideoIn:
     | ((options: {
@@ -86,10 +135,24 @@ export type MeetFramesHost = {
   trustedRelay: (sender: string) => string | null;
   /** Frame channels of a link opened or closed: the sender plans again. */
   linksChanged: () => void;
+  /** Lip sync: the sender's audio receiver on the direct connection. */
+  audioReceiver?: (sender: string) => FramesAudioReceiver | null;
+  /** Lip sync: audio delay the stats leave out, ms. */
+  audioExtraMs?: () => number;
+  /** The wall clock capture times are on; `framesWallNow` by default. */
+  wallNow?: () => number;
+  /** Fault hooks for the recovery e2e; the development build's own by default. */
+  faults?: FramesFaultHooks | null;
 };
 
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
 export const MEET_FRAMES_TAIL_MS = 2000;
+
+/** The codec choice and lip sync run about once per second. */
+const SLOW_TICK_MS = 1000;
+
+/** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
+const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
 
 /** Stream keys on a link: this tab's own camera, and the stream it forwards. */
 const OWN = "cam";
@@ -99,6 +162,10 @@ type SetupEntry = { pc: RTCPeerConnection; setup: FramesLinkSetup };
 
 type SenderState = {
   targets: Set<string>;
+  /** Everyone who gets this tab's frames: the relays and their children. */
+  receivers: string[];
+  /** The codec choice; null until the codecs are known, or where this tab cannot send. */
+  codec: MeetFramesCodecSender | null;
   /** The tree ended: frames go on to the last targets until then. */
   tailUntil: number | null;
   encoder: MeetFramesEncodeStream | null;
@@ -121,6 +188,8 @@ type RelayState = {
 type InState = {
   relay: string;
   idx: number;
+  /** The codec last announced for the stream. */
+  codec: number | null;
   videoIn: MeetFramesVideoIn;
   track: MediaStreamTrack | null;
 };
@@ -133,11 +202,31 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   private readonly sender: SenderState;
   private relay: RelayState | null = null;
   private readonly ins = new Map<string, InState>();
+  /** `frames-cap.dec` of each remote that said ok. */
+  private readonly decs = new Map<string, readonly FramesCodecId[]>();
+  private readonly lipSync: MeetFramesLipSync;
+  private readonly faults: FramesFaultHooks | null;
+  private readonly wallNow: () => number;
+  private slowTickAt = Number.NEGATIVE_INFINITY;
   private stopped = false;
 
   constructor(private readonly host: MeetFramesHost) {
+    this.wallNow = host.wallNow ?? framesWallNow;
+    this.faults = host.faults === undefined ? framesDevFaultHooks() : host.faults;
+    this.lipSync = new MeetFramesLipSync({
+      wallNow: this.wallNow,
+      sendControl: (sender, text) => {
+        const link = this.links.get(sender);
+        link?.sendControlText(text);
+        return Boolean(link);
+      },
+      audioReceiver: (sender) => host.audioReceiver?.(sender) ?? null,
+      extraMs: () => host.audioExtraMs?.() ?? 0,
+    });
     this.sender = {
       targets: new Set(),
+      receivers: [],
+      codec: null,
       tailUntil: null,
       encoder: null,
       track: null,
@@ -153,12 +242,26 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       return;
     }
     this.codecs = codecs;
+    if (codecs.openEncoder) {
+      this.sender.codec = codecs.openSender({
+        switchTo: (step) => this.sender.encoder?.setStep(step) ?? Promise.resolve(false),
+        reopen: (step) => this.reopenEncoder(step),
+      });
+      this.syncReceivers();
+    }
     for (const id of this.meetOpen) this.announce(id);
+    this.host.linksChanged();
   }
 
-  /** This tab can send its camera as frames now. */
+  /** This tab can send its camera as frames now: it encodes, and the codec choice says frames. */
   canSend(): boolean {
-    return Boolean(this.codecs?.openEncoder) && !this.sender.failed;
+    const codec = this.sender.codec;
+    return (
+      Boolean(this.codecs?.openEncoder) &&
+      !this.sender.failed &&
+      codec !== null &&
+      codec.current().carrier === "frames"
+    );
   }
 
   /** Frame channels to `remoteId` are open both ways. */
@@ -178,11 +281,17 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   /** A parsed `frames-cap` from `remoteId`, with the connection it came on. */
   handleCap(remoteId: string, cap: MeetFramesCap, pc: RTCPeerConnection): void {
     if (this.stopped) return;
-    this.setupFor(remoteId, pc)?.handleCap(cap);
+    const setup = this.setupFor(remoteId, pc);
+    if (!setup) return;
+    if (cap.ok) this.decs.set(remoteId, cap.dec);
+    else this.decs.delete(remoteId);
+    setup.handleCap(cap);
+    if (this.sender.receivers.includes(remoteId)) this.syncReceivers();
   }
 
   peerLeft(remoteId: string): void {
     this.meetOpen.delete(remoteId);
+    this.decs.delete(remoteId);
     this.dropSetup(remoteId);
     if (this.relay?.source === remoteId) this.endRelay();
     for (const [sender, entry] of [...this.ins]) {
@@ -192,6 +301,9 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   stop(): void {
     this.stopped = true;
+    this.sender.codec?.close();
+    this.sender.codec = null;
+    this.lipSync.stop();
     this.stopSender();
     this.endRelay();
     for (const sender of [...this.ins.keys()]) this.release(sender);
@@ -207,6 +319,14 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     for (const link of this.links.values()) link.tick();
     for (const entry of this.ins.values()) entry.videoIn.tick();
     const sender = this.sender;
+    sender.fan.tick();
+    this.relay?.fan.tick();
+    this.lipSync.ping();
+    if (now - this.slowTickAt >= SLOW_TICK_MS) {
+      this.slowTickAt = now;
+      sender.codec?.tick();
+      void this.lipSync.poll((id) => this.ins.get(id)?.videoIn ?? null);
+    }
     if (sender.tailUntil !== null && now >= sender.tailUntil) this.stopSender();
     else if (sender.encoder && sender.track !== this.host.camera()) this.restartEncoder();
     if (this.relay?.tailUntil != null && now >= this.relay.tailUntil) this.endRelay();
@@ -257,11 +377,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   private linkOpened(remoteId: string, channels: FramesLinkChannels): void {
-    const link = new FramesLink({
-      channels,
+    const link: FramesLink = new FramesLink({
+      // Development builds: outgoing pieces obey the recovery e2e's faults.
+      channels: this.faults ? framesFaultyLink(this.faults.link(remoteId), channels) : channels,
       now: this.host.now,
       onStream: (stream) => this.streamAnnounced(remoteId, stream),
       onFrame: (idx, frame) => this.frameIn(remoteId, idx, frame),
+      onClock: (message) => this.clockMessage(remoteId, link, message),
     });
     this.links.set(remoteId, link);
     this.syncRelay();
@@ -273,20 +395,32 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     if (!link) return;
     link.close();
     this.links.delete(remoteId);
+    this.faults?.drop(remoteId);
     this.sender.fan.remove(remoteId);
     this.relay?.fan.remove(remoteId);
-    if (this.relay?.source === remoteId) this.relay.inIdx = null;
+    if (this.relay?.source === remoteId) {
+      this.relay.inIdx = null;
+      this.relay.fan.reset();
+    }
     // A child's stream through this relay stalls; its own fallback swaps back.
     this.host.linksChanged();
   }
 
   // Sender -------------------------------------------------------------------
 
+  /** Lip sync: answer a ping at once on this clock; a pong feeds the clock to that sender. */
+  private clockMessage(remoteId: string, link: FramesLink, message: FramesClockMessage): void {
+    if (message.t === "ping") link.sendControlText(framesPongText(message.a, this.wallNow()));
+    else this.lipSync.pong(remoteId, message.a, message.b);
+  }
+
   /**
-   * The relays this tab's plan sends frames to. Empty ends the tree: frames
-   * go on to the last ones for 2 s, then the encoder stops.
+   * The relays this tab's plan sends frames to, and everyone who gets them
+   * (`receivers`: the relays and their children) for the codec choice. Empty
+   * ends the tree: frames go on to the last ones for 2 s, then the encoder
+   * stops.
    */
-  setTargets(ids: readonly string[]): void {
+  setTargets(ids: readonly string[], receivers: readonly string[] = ids): void {
     const sender = this.sender;
     if (ids.length === 0) {
       if (sender.targets.size > 0 && sender.tailUntil === null) {
@@ -298,16 +432,40 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const next = new Set(ids);
     for (const id of sender.targets) if (!next.has(id)) this.dropTarget(id);
     sender.targets = next;
+    sender.receivers = [...new Set(receivers)];
+    this.syncReceivers();
     this.ensureEncoder();
   }
 
   /** For the e2e and tests. */
-  sending(): { targets: string[]; encoding: boolean; links: string[] } {
+  sending(): {
+    targets: string[];
+    encoding: boolean;
+    links: string[];
+    choice: ReturnType<MeetFramesCodecSender["current"]> | null;
+    /** `frames-cap.dec` of each receiver the codec choice hears. */
+    receivers: Record<string, readonly FramesCodecId[] | null>;
+    keyAsks: FramesFanOut["upstreamStats"];
+  } {
     return {
       targets: [...this.sender.targets],
       encoding: this.sender.encoder !== null,
       links: this.sender.fan.ids(),
+      choice: this.sender.codec?.current() ?? null,
+      receivers: Object.fromEntries(
+        this.sender.receivers.map((id) => [id, this.decs.get(id) ?? null]),
+      ),
+      keyAsks: { ...this.sender.fan.upstreamStats },
     };
+  }
+
+  /** The codec choice hears the `frames-cap.dec` of everyone who gets this tab's frames. */
+  private syncReceivers(): void {
+    const codec = this.sender.codec;
+    if (!codec) return;
+    const wasFrames = codec.current().carrier === "frames";
+    codec.setReceivers(this.sender.receivers.map((id) => this.decs.get(id) ?? ALWAYS_DECODED));
+    if ((codec.current().carrier === "frames") !== wasFrames) this.host.linksChanged();
   }
 
   private dropTarget(id: string): void {
@@ -319,8 +477,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const sender = this.sender;
     const open = this.codecs?.openEncoder;
     const track = this.host.camera();
-    if (sender.encoder || !open || !track || sender.failed) return;
-    const encoder = open({
+    const step = sender.codec?.startStep() ?? null;
+    if (sender.encoder || !open || !track || sender.failed || !step) return;
+    if (sender.targets.size === 0) return;
+    const encoder = open(step, {
       onFrame: (frame) => {
         if (sender.encoder === encoder) this.ownFrame(frame);
       },
@@ -342,6 +502,16 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   private restartEncoder(): void {
     this.closeOwnStream();
     this.ensureEncoder();
+  }
+
+  /**
+   * The codec choice reopens: a step the running encoder could not switch to,
+   * or frames left (null, the RTP tree takes over) or came back.
+   */
+  private reopenEncoder(step: FramesSendStep | null): void {
+    this.closeOwnStream();
+    if (step) this.ensureEncoder();
+    this.host.linksChanged();
   }
 
   /** Stop the encoder and every outgoing own stream; targets stay. */
@@ -375,6 +545,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     };
     for (const id of sender.targets) this.openOut(id, OWN, announce, sender.fan);
     sender.fan.push(frame);
+    sender.codec?.onFrame(frame);
   }
 
   /** Make sure `id` gets stream `key`: announced on its link and added to `fan`. */
@@ -447,12 +618,36 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   /** For the e2e and tests. */
-  relaying(): { source: string | null; kids: string[]; links: string[] } {
+  relaying(): {
+    source: string | null;
+    kids: string[];
+    links: string[];
+    keyAsks: FramesFanOut["upstreamStats"] | null;
+  } {
     return {
       source: this.relay?.source ?? null,
       kids: [...(this.relay?.kids ?? [])],
       links: this.relay?.fan.ids() ?? [],
+      keyAsks: this.relay ? { ...this.relay.fan.upstreamStats } : null,
     };
+  }
+
+  /** For the e2e and the debug stats: what this tab decodes, and its lip sync. */
+  receiving(): Record<
+    string,
+    { relay: string; shown: number; codec: number | null; lip: MeetLipSyncReport | null }
+  > {
+    return Object.fromEntries(
+      [...this.ins].map(([sender, entry]) => [
+        sender,
+        {
+          relay: entry.relay,
+          shown: entry.videoIn.progress,
+          codec: entry.codec,
+          lip: this.lipSync.report(sender, entry.videoIn),
+        },
+      ]),
+    );
   }
 
   private dropKid(kid: string): void {
@@ -546,13 +741,15 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
         // Frames cannot be shown here: the child's start timeout swaps back.
         onFailed: () => this.release(sender),
       });
-      const made: InState = { relay: linkId, idx: stream.idx, videoIn, track: null };
+      const made: InState = { relay: linkId, idx: stream.idx, codec: null, videoIn, track: null };
       this.ins.set(sender, made);
+      this.lipSync.track(sender);
       void videoIn.track.then((track) => {
         if (this.ins.get(sender) === made) made.track = track;
       });
       entry = made;
     }
+    entry.codec = stream.codec;
     entry.videoIn.announce({
       sender: stream.sender,
       codec: stream.codec,
@@ -587,6 +784,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const entry = this.ins.get(sender);
     if (!entry) return;
     this.ins.delete(sender);
+    this.lipSync.untrack(sender);
     entry.videoIn.close();
   }
 }

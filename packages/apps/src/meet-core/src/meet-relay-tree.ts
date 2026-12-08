@@ -143,6 +143,7 @@ export class MeetRelayTree {
     frames: {
       sending: ReturnType<MeetFramesCarrier["sending"]>;
       relaying: ReturnType<MeetFramesCarrier["relaying"]>;
+      receiving: ReturnType<MeetFramesCarrier["receiving"]>;
       planFrames: boolean;
     } | null;
   } {
@@ -156,6 +157,7 @@ export class MeetRelayTree {
         ? {
             sending: this.frames.sending(),
             relaying: this.frames.relaying(),
+            receiving: this.frames.receiving(),
             planFrames: this.planFrames,
           }
         : null,
@@ -390,6 +392,7 @@ export class MeetRelayTree {
           previous: this.plan,
           relayBps: framesMode ? FRAMES_TUNING.mainBitrate : undefined,
           relaysKeepDirect: framesMode,
+          kickInViewers: this.host.kickInViewers?.() ?? undefined,
         });
         this.adopt(next, framesMode);
       } while (this.planAgain);
@@ -450,7 +453,11 @@ export class MeetRelayTree {
         if (this.acked.get(kid) !== relay) this.acked.delete(kid);
       }
     }
-    this.frames?.setTargets(this.planFrames ? [...next.relays.keys()] : []);
+    // The codec choice hears everyone who gets the frames: relays and their children.
+    this.frames?.setTargets(
+      this.planFrames ? [...next.relays.keys()] : [],
+      this.planFrames ? [...next.relays.keys(), ...[...next.relays.values()].flat()] : [],
+    );
     this.refreshIfChanged();
   }
 

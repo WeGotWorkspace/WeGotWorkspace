@@ -85,6 +85,8 @@ export type RelayPlanInput = {
    * direct cost counts too.
    */
   relaysKeepDirect?: boolean;
+  /** Development builds' small e2e: kick in above this many viewers instead of K. */
+  kickInViewers?: number;
 };
 
 export const EMPTY_RELAY_PLAN: RelayPlan = { relays: new Map(), direct: [], drops: [] };
@@ -183,12 +185,16 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const shown = input.viewers.filter((viewer) => viewer.view.on);
   const allDirect = shown.map((viewer) => viewer.id).sort(byId);
   const budget = input.budgetBps;
-  const wanted = input.cameraOn && !input.sharing && shown.length > MEET_RELAY_TUNING.kickInViewers;
+  const kickIn = input.kickInViewers ?? MEET_RELAY_TUNING.kickInViewers;
+  const wanted = input.cameraOn && !input.sharing && shown.length > kickIn;
   if (wanted && budget !== null) {
     const picks = candidates(input, shown, drops);
     // A viewer that never sent relay-cap (an older client) gets no relay frames: it stays direct.
+    // So does one whose link to the sender is down: a peer that vanished without leaving.
     const capable = new Set(
-      shown.filter((viewer) => viewer.cap !== null).map((viewer) => viewer.id),
+      shown
+        .filter((viewer) => viewer.cap !== null && viewer.link.connected)
+        .map((viewer) => viewer.id),
     );
     const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
     for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {

@@ -1,3 +1,4 @@
+import { FramesSlowWatch, framesStallTimeoutMs } from "@/lib/rtc/frames/frames-recovery";
 import { relaySlotOf } from "@/lib/rtc/session/media-send-slots";
 import { meetRelayFrame, type MeetRelayDirectWhy } from "@/lib/rtc/session/meet-relay-frames";
 import { linkConnected, type MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
@@ -18,6 +19,9 @@ export type MeetRelayFramesSource = {
 
 type RelayedRead = { carrier: "rtp" | "frames"; frames: number; track: MediaStreamTrack | null };
 
+/** At most this many slow-watch samples per child tick (a tick is 200 ms). */
+const SLOW_SAMPLES_MAX = 60;
+
 /** How long a child keeps showing frames after the tree ended, while direct video resumes. */
 export const MEET_RELAY_FRAMES_TAIL_MS = 2000;
 
@@ -30,6 +34,13 @@ type ChildState = {
   baseline: number;
   lastFrames: number;
   lastProgressAt: number;
+  /**
+   * No progress for this long is a stall: 1 s on RTP, 0.9–1.2 s drawn per
+   * frames stream (#2635), so a relay's children do not all fall back at once.
+   */
+  stallMs: number;
+  /** Frames only: a link under a quarter of the frame rate for 3 s falls back too. */
+  slow: FramesSlowWatch | null;
   swapped: boolean;
   directTrack: MediaStreamTrack | null;
   relayedTrack: MediaStreamTrack | null;
@@ -86,7 +97,13 @@ export class MeetRelayChild {
       return;
     }
     const now = this.host.clock.now();
-    if ((this.holdUntil.get(sender) ?? Number.NEGATIVE_INFINITY) > now) return;
+    if ((this.holdUntil.get(sender) ?? Number.NEGATIVE_INFINITY) > now) {
+      // Held direct after a fallback the sender may not have heard of (its relay
+      // left first): say so, or the sender counts this tab as served and never
+      // sends this via again.
+      if (relay !== sender && relay !== this.host.myId()) this.refuse(sender, relay);
+      return;
+    }
     if (relay === sender || relay === this.host.myId()) return;
     if (!this.host.peerIds().includes(relay)) return;
     if (state?.relay === relay && !state.ending) return;
@@ -98,6 +115,8 @@ export class MeetRelayChild {
       baseline: -1,
       lastFrames: -1,
       lastProgressAt: now,
+      stallMs: MEET_RELAY_TUNING.stallMs,
+      slow: null,
       swapped: false,
       directTrack: null,
       relayedTrack: null,
@@ -145,12 +164,18 @@ export class MeetRelayChild {
       state.carrier = "frames";
       state.baseline = 0;
       state.lastFrames = frames;
+      state.stallMs = framesStallTimeoutMs("camera");
+      state.slow = new FramesSlowWatch({ onSlow: () => {} });
       if (frames > 0) state.lastProgressAt = now;
     } else if (state.baseline < 0) {
       state.carrier = read?.carrier ?? null;
       state.baseline = frames;
       state.lastFrames = frames;
     } else if (frames > state.lastFrames) {
+      // One sample per frame shown since the last tick, for the slow watch.
+      for (let n = Math.min(frames - state.lastFrames, SLOW_SAMPLES_MAX); n > 0; n -= 1) {
+        state.slow?.shown(now);
+      }
       state.lastFrames = frames;
       state.lastProgressAt = now;
     }
@@ -164,7 +189,8 @@ export class MeetRelayChild {
       return;
     }
     if (!connected) this.fallBack(sender, state, "link");
-    else if (now - state.lastProgressAt > MEET_RELAY_TUNING.stallMs) {
+    else if (now - state.lastProgressAt > state.stallMs || state.slow?.tick(now)) {
+      // A slow link has no small rung yet (#2638): direct video, never a frozen picture.
       this.fallBack(sender, state, "stall");
     }
   }
@@ -222,6 +248,7 @@ export class MeetRelayChild {
     state.relayedTrack = relayed;
     state.swapped = true;
     state.lastProgressAt = this.host.clock.now();
+    state.slow?.reset(state.lastProgressAt);
     this.host.rebind(stream);
     this.host.send(sender, meetRelayFrame({ t: "relay-ok", relay: state.relay }));
   }
@@ -263,8 +290,13 @@ export class MeetRelayChild {
   private fallBack(sender: string, state: ChildState, why: MeetRelayDirectWhy): void {
     this.end(sender, state);
     this.holdUntil.set(sender, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
+    this.refuse(sender, state.relay, why);
+  }
+
+  /** `relay-direct` to the sender and the relay: this tab stays on direct video. */
+  private refuse(sender: string, relay: string, why: MeetRelayDirectWhy = "start"): void {
     const frame = meetRelayFrame({ t: "relay-direct", why, sender });
     this.host.send(sender, frame);
-    this.host.send(state.relay, frame);
+    this.host.send(relay, frame);
   }
 }
