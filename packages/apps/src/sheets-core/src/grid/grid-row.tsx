@@ -48,7 +48,7 @@ export type GridRowProps = {
   top: number;
   /** 0 for a hidden row. */
   rowH: number;
-  /** 1: rows are hidden right above this one; 2: right below it, to the end of the sheet. */
+  /** Bit 1: rows are hidden right above this one; bit 2: right below it, to the end of the sheet. */
   hiddenMark?: number;
   /** The chip that shows the hidden rows again (not for view or comment rights). */
   showHidden?: {
@@ -60,7 +60,7 @@ export type GridRowProps = {
     onMenuOpenChange: (open: boolean) => void;
     menu: HiddenMenu;
     onShow: (ids?: string[]) => void;
-  };
+  }[];
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -230,7 +230,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-colindex={1}
         data-row-id={row.rowId}
         tabIndex={-1}
-        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}${hiddenMark === 1 ? " has-hidden-above" : hiddenMark === 2 ? " has-hidden-below" : ""}`}
+        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}${hiddenMark & 1 ? " has-hidden-above" : ""}${hiddenMark & 2 ? " has-hidden-below" : ""}`}
         style={{
           position: "sticky",
           left: 0,
@@ -242,20 +242,21 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }}
       >
         {r + 1}
-        {showHidden ? (
+        {showHidden?.map((chip) => (
           <ShowHiddenChip
+            key={chip.edge === "end" ? "end" : "above"}
             axis="row"
-            count={showHidden.count}
-            edge={showHidden.edge}
-            label={showHidden.label}
+            count={chip.count}
+            edge={chip.edge}
+            label={chip.label}
             testId="show-hidden-rows"
-            readOnly={showHidden.readOnly}
-            menuOpen={showHidden.menuOpen}
-            onMenuOpenChange={showHidden.onMenuOpenChange}
-            menu={showHidden.menu}
-            onShow={showHidden.onShow}
+            readOnly={chip.readOnly}
+            menuOpen={chip.menuOpen}
+            onMenuOpenChange={chip.onMenuOpenChange}
+            menu={chip.menu}
+            onShow={chip.onShow}
           />
-        ) : null}
+        ))}
         {headHandle & 1 ? knob(false) : null}
         {headHandle & 2 ? knob(true) : null}
       </div>

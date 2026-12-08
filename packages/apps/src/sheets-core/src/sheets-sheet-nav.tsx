@@ -146,7 +146,7 @@ export function SheetsSheetNav({
               color=""
               leading={<EyeOff className="size-3.5" />}
               selected={false}
-              onSelect={() => onShow?.(sheet.id)}
+              onSelect={readOnly ? undefined : () => onShow?.(sheet.id)}
               menuItems={
                 readOnly
                   ? undefined

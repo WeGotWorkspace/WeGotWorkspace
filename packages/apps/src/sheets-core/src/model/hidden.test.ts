@@ -113,4 +113,51 @@ describe("hidden rows, columns and sheets (#2657)", () => {
     undo.undo();
     expect(readHiddenRows(sheet)).toHaveLength(2);
   });
+
+  const SINGLE = "---\nycsv_version: 1\nheader: true\nhidden_rows: [1]\n---\nx,y\n1,2\n3,4\n5,6\n";
+
+  it("a single-sheet file's top-level hidden_rows hides rows and round-trips", () => {
+    const doc = new Y.Doc();
+    textToDoc(SINGLE, doc);
+    const id = sheetIds(doc)[0] as string;
+    const rows = sheetParts(doc, id).rowOrder.toArray() as string[];
+    expect(readHiddenRows({ doc, id })).toEqual([rows[0]]);
+    const first = docToText(doc);
+    expect(first).not.toContain("sheets:");
+    expect(first.match(/hidden_rows/g)).toHaveLength(1);
+    // Hiding another row keeps the single-sheet form with one hidden_rows.
+    setRowsHidden({ doc, id }, [rows[2] as string], true);
+    const text = docToText(doc);
+    expect(text).not.toContain("sheets:");
+    expect(text.match(/hidden_rows/g)).toHaveLength(1);
+    const again = new Y.Doc();
+    textToDoc(text, again);
+    expect(readHiddenRows({ doc: again, id: sheetIds(again)[0] as string })).toHaveLength(2);
+  });
+
+  it("applying a single-sheet Source text with hidden_rows hides the rows", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nycsv_version: 1\nheader: true\n---\nx,y\n1,2\n3,4\n5,6\n", doc);
+    expect(applySourceText(doc, SINGLE).ok).toBe(true);
+    const id = sheetIds(doc)[0] as string;
+    expect(readHiddenRows({ doc, id })).toHaveLength(1);
+    expect(docToText(doc).match(/hidden_rows/g)).toHaveLength(1);
+    expect(applySourceText(doc, SINGLE).ok).toBe(true);
+    expect(readHiddenRows({ doc, id })).toHaveLength(1);
+  });
+
+  it("two people hiding different rows at once both keep their hide", () => {
+    const a = new Y.Doc();
+    textToDoc("---\nycsv_version: 1\nheader: true\n---\nx\n1\n2\n3\n", a);
+    const b = new Y.Doc();
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const id = sheetIds(a)[0] as string;
+    const rows = sheetParts(a, id).rowOrder.toArray() as string[];
+    setRowsHidden({ doc: a, id }, [rows[0] as string], true);
+    setRowsHidden({ doc: b, id }, [rows[2] as string], true);
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(readHiddenRows({ doc: a, id }).sort()).toEqual([rows[0], rows[2]].sort());
+    expect(docToText(a)).toBe(docToText(b));
+  });
 });

@@ -7,7 +7,7 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
-  HIDDEN_ROWS,
+  HIDDEN_ROW_PREFIX,
   LOCAL,
   newSheetMap,
   partsOf,
@@ -285,21 +285,22 @@ export function setColumnsHidden(sheet: SheetRef, colIds: string[], hidden: bool
  */
 
 export function readHiddenRows(sheet: SheetRef): string[] {
-  const raw = parts(sheet).meta.get(HIDDEN_ROWS);
-  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+  const ids: string[] = [];
+  parts(sheet).meta.forEach((value, key) => {
+    if (value === true && key.startsWith(HIDDEN_ROW_PREFIX))
+      ids.push(key.slice(HIDDEN_ROW_PREFIX.length));
+  });
+  return ids;
 }
 
 export function setRowsHidden(sheet: SheetRef, rowIds: string[], hidden: boolean): void {
   if (rowIds.length === 0) return;
   sheet.doc.transact(() => {
     const meta = parts(sheet).meta;
-    const next = new Set(readHiddenRows(sheet));
     for (const id of rowIds) {
-      if (hidden) next.add(id);
-      else next.delete(id);
+      if (hidden) meta.set(HIDDEN_ROW_PREFIX + id, true);
+      else meta.delete(HIDDEN_ROW_PREFIX + id);
     }
-    if (next.size > 0) meta.set(HIDDEN_ROWS, Array.from(next));
-    else meta.delete(HIDDEN_ROWS);
   }, LOCAL);
 }
 

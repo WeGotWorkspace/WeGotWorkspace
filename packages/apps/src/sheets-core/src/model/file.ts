@@ -12,6 +12,7 @@ import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./re
 import { readColumn } from "./view";
 import {
   bookOf,
+  HIDDEN_ROW_PREFIX,
   HIDDEN_ROWS,
   LOCAL,
   newSheetMap,
@@ -42,6 +43,7 @@ const SHEET_KEYS = new Set([
   "charts",
   "freeze",
   "frozen_rows",
+  "hidden_rows",
   "sorted",
 ]);
 
@@ -207,11 +209,10 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
-        if (key !== "hidden_rows") p.meta.set(key, value);
-        else {
-          const ids = hiddenRowsToIds(value, ref.rowIds);
-          if (ids) p.meta.set(key, ids);
-        }
+        if (key !== HIDDEN_ROWS) p.meta.set(key, value);
+        else
+          for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
+            p.meta.set(HIDDEN_ROW_PREFIX + id, true);
       }
       (columnsOf[s] ?? []).forEach((column, c) => {
         const { ref: colRef, name, type, ...rest } = column;
@@ -330,16 +331,18 @@ export function sheetToFile(
     });
   });
   const meta: Record<string, unknown> = {};
+  const hiddenIds: string[] = [];
   p.meta.forEach((value, key) => {
     // `_` keys are editor-only state (cell style overrides by row id) and stay out of the file.
     if (key.startsWith("_")) return;
+    if (key.startsWith(HIDDEN_ROW_PREFIX)) {
+      if (value === true) hiddenIds.push(key.slice(HIDDEN_ROW_PREFIX.length));
+      return;
+    }
     meta[key] = value;
   });
-  if (HIDDEN_ROWS in meta) {
-    const numbers = hiddenRowsToNumbers(meta[HIDDEN_ROWS], scope.self.rowIndex ?? new Map());
-    if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
-    else delete meta[HIDDEN_ROWS];
-  }
+  const numbers = hiddenRowsToNumbers(hiddenIds, scope.self.rowIndex ?? new Map());
+  if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
   const hasHeader = meta.header !== false;
   const header = hasHeader
     ? colDefs.map((col) => (typeof col.name === "string" ? col.name : (col.ref ?? "")))

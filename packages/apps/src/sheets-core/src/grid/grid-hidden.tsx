@@ -23,6 +23,30 @@ export function hiddenColumnRuns(
 }
 
 /** "Show Prijs", "Show Prijs and Aantal", "Show 3 columns". */
+/**
+ * The hidden runs a visible row carries a chip for: the run right above it, and the run right
+ * below it when that reaches the end of the sheet. Both can apply to the same row.
+ */
+export function hiddenRowMarks(
+  hidden: ReadonlySet<number>,
+  r: number,
+  rowCount: number,
+): { first: number; count: number; end: boolean }[] {
+  const runs: { first: number; count: number; end: boolean }[] = [];
+  if (hidden.size === 0) return runs;
+  if (r > 0 && hidden.has(r - 1)) {
+    let start = r - 1;
+    while (hidden.has(start - 1)) start -= 1;
+    runs.push({ first: start, count: r - start, end: false });
+  }
+  if (hidden.has(r + 1)) {
+    let end = r + 1;
+    while (hidden.has(end)) end += 1;
+    if (end >= rowCount) runs.push({ first: r + 1, count: end - r - 1, end: true });
+  }
+  return runs;
+}
+
 export function showColumnsLabel(names: readonly string[]): string {
   if (names.length === 1) return `Show ${names[0]}`;
   if (names.length === 2) return `Show ${names[0]} and ${names[1]}`;

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { useEffect } from "react";
 import { setColumnsHidden, setRowsHidden } from "@/sheets-core/src/model/ops";
-import { sheetIds, sheetParts } from "@/sheets-core/src/model/workbook";
+import { sheetIds, sheetParts, sheetsOf, partsOf } from "@/sheets-core/src/model/workbook";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
 import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
 import { fileCells, useMockDoc, useWalkingPeer } from "./sheets-story-scope";
@@ -19,7 +19,10 @@ function SheetsWorkspaceHarness({
   engine = "main",
   colleague = false,
   hiddenDemo = false,
+  allSheetsHidden = false,
 }: {
+  /** Every sheet carries `hidden` (a file from Excel, or two people hiding the last two). */
+  allSheetsHidden?: boolean;
   /** Columns hidden at the start, in the middle and at the end, and two runs of hidden rows. */
   hiddenDemo?: boolean;
   rowCount?: number;
@@ -41,6 +44,11 @@ function SheetsWorkspaceHarness({
     setColumnsHidden(sheet, [cols[0], cols[2], cols[3], cols[cols.length - 1]] as string[], true);
     setRowsHidden(sheet, [rows[3], rows[7], rows[8], ...rows.slice(14, 26)] as string[], true);
   }, [doc, hiddenDemo]);
+  useEffect(() => {
+    if (!allSheetsHidden) return;
+    for (const id of sheetIds(doc))
+      partsOf(sheetsOf(doc).get(id) as import("yjs").Map<unknown>).meta.set("hidden", true);
+  }, [doc, allSheetsHidden]);
   return (
     <SheetsWorkspace
       doc={doc}
@@ -101,6 +109,14 @@ export const HiddenChips: Story = {
     await expect(
       canvasElement.querySelectorAll(".sx-showchip:not([aria-haspopup])").length,
     ).toBeGreaterThan(0);
+  },
+};
+
+/** A file whose sheets are all hidden still opens, with the sheets listed. */
+export const AllSheetsHidden: Story = {
+  args: { allSheetsHidden: true, settingsOpen: false, rowCount: 20 },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[role="grid"]')).not.toBeNull());
   },
 };
 

@@ -6,6 +6,7 @@ import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import {
   bookOf,
+  HIDDEN_ROW_PREFIX,
   LOCAL,
   newSheetMap,
   partsOf,
@@ -178,9 +179,9 @@ export function writeParsedBook(
     // Meta: file keys follow the source; `_` keys are editor state and stay.
     const metaWant: Record<string, unknown> = { ...sheet.meta };
     if ("hidden_rows" in metaWant) {
-      const ids = hiddenRowsToIds(metaWant.hidden_rows, ref.rowIds);
-      if (ids) metaWant.hidden_rows = ids;
-      else delete metaWant.hidden_rows;
+      for (const id of hiddenRowsToIds(metaWant.hidden_rows, ref.rowIds) ?? [])
+        metaWant[HIDDEN_ROW_PREFIX + id] = true;
+      delete metaWant.hidden_rows;
     }
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in metaWant)) p.meta.delete(key);

@@ -22,7 +22,7 @@ import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
 import { makeStyleContext } from "./style-formula";
-import { focusHeader, showRowsLabel, useHiddenMenu } from "./grid-hidden";
+import { focusHeader, hiddenRowMarks, showRowsLabel, useHiddenMenu } from "./grid-hidden";
 import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
@@ -372,39 +372,16 @@ export function useGridLayoutPart5(
     // Hidden rows keep their place in the list at zero height; the row below a hidden run
     // (or the last visible row above one that reaches the end) carries the marker.
     const isHidden = hiddenRows.has(r);
+    // A row can carry two markers: the run right above it, and a run below it to the end.
+    const runs = isHidden
+      ? []
+      : hiddenRowMarks(hiddenRows, r, rows.length).map((run) => ({
+          ...run,
+          ids: rows.slice(run.first, run.first + run.count).map((x) => x.rowId),
+        }));
     let hiddenMark = 0;
-    let runIds: string[] = [];
-    let runFirst = 0;
-    if (!isHidden && hiddenRows.size > 0) {
-      if (r > 0 && hiddenRows.has(r - 1)) {
-        hiddenMark = 1;
-        let start = r - 1;
-        while (hiddenRows.has(start - 1)) start -= 1;
-        runFirst = start;
-        runIds = rows.slice(start, r).map((row) => row.rowId);
-      } else if (hiddenRows.has(r + 1)) {
-        let end = r + 1;
-        while (hiddenRows.has(end)) end += 1;
-        if (end >= rows.length) {
-          hiddenMark = 2;
-          runFirst = r + 1;
-          runIds = rows.slice(r + 1, end).map((row) => row.rowId);
-        }
-      }
-    }
-    let showHidden:
-      | {
-          label: string;
-          count: number;
-          edge?: "start" | "end";
-          readOnly: boolean;
-          menuOpen: boolean;
-          onMenuOpenChange: (open: boolean) => void;
-          menu: { heading: string; entries: { id: string; label: string }[] };
-          onShow: (ids?: string[]) => void;
-        }
-      | undefined;
-    if (hiddenMark !== 0) {
+    for (const run of runs) hiddenMark |= run.end ? 2 : 1;
+    const showHidden = runs.map(({ first: runFirst, ids: runIds, end }) => {
       const own = runIds.map((id, i) => ({
         id,
         label: `Row ${runFirst + i + 1}`,
@@ -427,15 +404,15 @@ export function useGridLayoutPart5(
         owner = first !== "" && runIds.includes(first);
         if (owner) listed = all;
       }
-      showHidden = {
+      return {
         label: showRowsLabel(runFirst, runIds.length),
         count: runIds.length,
-        edge: hiddenMark === 2 ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
+        edge: end ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
         readOnly,
         menuOpen: owner,
-        onMenuOpenChange: (open) => hiddenMenu.setOpenIds(open ? runIds : null),
+        onMenuOpenChange: (open: boolean) => hiddenMenu.setOpenIds(open ? runIds : null),
         menu: { heading: "Hidden rows", entries: listed },
-        onShow: (ids) => {
+        onShow: (ids?: string[]) => {
           const shown = ids ?? listed.map((e) => e.id);
           setRowsHidden(sheet, shown, false);
           const first = listed.find((e) => e.id === shown[0]);
@@ -448,7 +425,7 @@ export function useGridLayoutPart5(
           } else hiddenMenu.setOpenIds(left.map((e) => e.id));
         },
       };
-    }
+    });
     return (
       <GridRow
         key={row.rowId}

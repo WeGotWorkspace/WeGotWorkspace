@@ -9,7 +9,6 @@ import {
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
-import { HIDDEN_ROWS } from "../model/workbook";
 import { useSheetData } from "./use-sheet-data";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
@@ -87,15 +86,13 @@ export function useGridCorePart1(props: Props) {
   const rowCount = rows.length;
   const colCount = columns.length;
   // Hidden rows (sheet meta, by row id) have no height. Without any, positions are r * rowH.
-  const hiddenRaw = view.meta.get(HIDDEN_ROWS);
+  const hiddenKey = readHiddenRows(sheet).sort().join(",");
   const hiddenRows = useMemo(() => {
-    const ids = new Set(readHiddenRows(sheet));
+    const ids = new Set(hiddenKey === "" ? [] : hiddenKey.split(","));
     const out = new Set<number>();
     if (ids.size > 0) rows.forEach((row, r) => ids.has(row.rowId) && out.add(r));
     return out;
-    // `hiddenRaw` is the list itself: a new one is a new value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hiddenRaw, rows, sheet]);
+  }, [hiddenKey, rows]);
   const hiddenCols = useMemo(
     () => new Set(columns.flatMap((col, c) => (col.hidden ? [c] : []))),
     [columns],

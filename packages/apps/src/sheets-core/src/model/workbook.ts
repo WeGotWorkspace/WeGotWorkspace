@@ -20,8 +20,13 @@ export const SHEETS = "sheets";
 export const SHEET_ORDER = "sheetOrder";
 export const BOOK = "book";
 export const LOCAL = "local";
-/** Sheet meta key of the hidden rows (row ids in the doc, row numbers in the file). */
+/** Sheet meta key of the hidden rows in the file (row numbers). */
 export const HIDDEN_ROWS = "hidden_rows";
+/**
+ * In the doc each hidden row is its own sheet meta key, `hidden_row:<row id>` = true, so two
+ * people hiding different rows at once both keep their change (one array would be last-write-wins).
+ */
+export const HIDDEN_ROW_PREFIX = "hidden_row:";
 
 export type SheetParts = {
   map: Y.Map<unknown>;

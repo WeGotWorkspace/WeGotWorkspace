@@ -202,8 +202,10 @@ export function SheetsWorkspace({
   const [viewSource, setViewSource] = useState(false);
   const allIds = book.sheetIds();
   // Hidden sheets (YCSV `hidden`) are left out of the list and cannot be the open sheet.
-  const ids = allIds.filter((id) => !book.view(id)?.hidden);
-  const hiddenIds = allIds.filter((id) => book.view(id)?.hidden);
+  // When a file has every sheet hidden, all of them stay open so the shell still mounts.
+  const visibleIds = allIds.filter((id) => !book.view(id)?.hidden);
+  const ids = visibleIds.length > 0 ? visibleIds : allIds;
+  const hiddenIds = visibleIds.length > 0 ? allIds.filter((id) => book.view(id)?.hidden) : [];
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
     id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
   }));
