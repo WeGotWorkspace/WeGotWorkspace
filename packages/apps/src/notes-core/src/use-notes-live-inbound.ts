@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { createNotesJmapClient } from "@/lib/api/wgw/notes-jmap";
 import { noteFromVjournal, type NotesVjournalNote } from "@/lib/api/wgw/notes-vjournal";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
-import { usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
-import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapNotesAdapter, type JmapNote, type JmapNotebook } from "@/lib/jmap-client";
 import type { Note } from "@/lib/models/note";
 import {
@@ -20,12 +19,9 @@ import {
 } from "@/lib/offline/notes/notes-offline-store";
 import { noteBodyInRoom } from "@/notes-core/src/note-body-rooms";
 import type { NotesNotebookCollection } from "@/lib/models/notes-types";
-import { NO_PUSH_TYPES } from "@/lib/api/wgw/no-push-types";
 
 /** Backup poll while push is not healthy (REST `/changes` is the mock-tier fallback). */
-export const NOTES_CHANGES_POLL_MS = 10_000;
-
-const PUSH_TYPES = ["Note", "Notebook"] as const;
+export const NOTES_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.Notes.backup.intervalMs;
 
 function jmapNotebookToCollection(notebook: JmapNotebook): NotesNotebookCollection {
   return {
@@ -176,13 +172,10 @@ export function useNotesLiveInbound({
     };
   }, [enabled, notebooks, username]);
 
-  useSharedInboundSync(adapter, "notes", username, () => void latestPatch.current());
-
-  usePushBackupPoll(adapter, NOTES_CHANGES_POLL_MS);
-
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_PUSH_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : false,
-  );
+  useLiveSource("Notes", adapter, {
+    username,
+    onSharedRound: () => void latestPatch.current(),
+  });
 
   return adapter !== null;
 }

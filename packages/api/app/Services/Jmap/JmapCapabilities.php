@@ -232,7 +232,10 @@ final class JmapCapabilities
      * Limits of TeamMember/getAvailability; a larger request is
      * `invalidArguments` before any read.
      *
-     * @return array{maxIdsPerCall: int, maxWeeksPerCall: int, maxPersonWeeksPerCall: int}
+     * `pushType` (#2520) tells the client this server rings that push type, so it can leave
+     * the backup timer to push; an older server lacks it and the client keeps polling.
+     *
+     * @return array{maxIdsPerCall: int, maxWeeksPerCall: int, maxPersonWeeksPerCall: int, pushType: string}
      */
     public static function availabilityAccountCapability(): array
     {
@@ -240,6 +243,7 @@ final class JmapCapabilities
             'maxIdsPerCall' => 50,
             'maxWeeksPerCall' => 54,
             'maxPersonWeeksPerCall' => 540,
+            'pushType' => 'TeamAvailability',
         ];
     }
 

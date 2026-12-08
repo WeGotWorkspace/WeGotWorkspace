@@ -11,6 +11,7 @@ use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarCollectionUris;
 use App\Services\Calendars\CalendarShareInvites;
 use App\Services\Calendars\UserCalendarCollectionsProvisioner;
+use App\Services\Rtc\MeetVideoFramesGate;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -30,6 +31,14 @@ trait MeetTestFixtures
         config(['wgw.auth_realm' => 'SabreDAV']);
         $this->setAppSetting('auth_realm', 'SabreDAV');
         $this->seedMeetRoleMatrix();
+        // A release build, whatever VERSION the checkout carries: frames off (#2630).
+        $this->pinMeetBuild('1.0.0');
+    }
+
+    /** The build the video frames gate sees (#2630): version, APP_ENV local, released constant. */
+    protected function pinMeetBuild(string $version, bool $localEnvironment = false, bool $released = false): void
+    {
+        $this->app->instance(MeetVideoFramesGate::class, new MeetVideoFramesGate($version, $localEnvironment, $released));
     }
 
     protected function seedMeetRoleMatrix(): void

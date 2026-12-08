@@ -56,7 +56,7 @@ export function relayTreeInit(override: boolean) {
   };
 }
 
-/** The tree's state on this tab, or null when no tree runs (switch off). */
+/** The tree's state on this tab, or null when no tree runs. */
 export async function treeState(page: Page): Promise<RelayTreeState | null> {
   return page.evaluate(
     () =>
