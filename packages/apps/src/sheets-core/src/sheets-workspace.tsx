@@ -417,7 +417,7 @@ export function SheetsWorkspace({
     toast,
   });
 
-  const { printOpen, setPrintOpen, print } = useSheetsPrint({
+  const { printOpen, setPrintOpen, print, prepare, discard } = useSheetsPrint({
     doc,
     book,
     values,
@@ -763,6 +763,8 @@ export function SheetsWorkspace({
         open={printOpen}
         onOpenChange={setPrintOpen}
         rowCount={rowCount}
+        onPrepare={prepare}
+        onDiscard={discard}
         onPrint={print}
         labels={labels}
       />

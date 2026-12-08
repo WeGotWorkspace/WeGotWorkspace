@@ -1,6 +1,13 @@
 // Print a sheet (#2659): a plain HTML table in a hidden frame, so the live grid (virtualised,
 // with presence and comment dots) never has to be printed. Colours, bold, number formats and
 // borders come from the same data the grid draws; comment dots and presence never enter it.
+import {
+  createPrintFrame,
+  createPrintSlot,
+  NO_FRAME_DOCUMENT,
+  settleFrame,
+  type BuildPrintFrame,
+} from "@/lib/print/print-frame";
 import { isCellError, type Value } from "./formula/eval";
 import { DEFAULT_W, showValue } from "./grid/grid-shared";
 import type { CellStyle, SheetColumn } from "./model/view";
@@ -140,41 +147,26 @@ td.a-left { text-align: left; } td.a-center { text-align: center; } td.a-right {
 </style></head><body><table>${colgroup}${head}${body}</table></body></html>`;
 }
 
-let activeFrame: HTMLIFrameElement | null = null;
+/** What makes a prepared frame still the right one: the sheet's content and the options. */
+export type PrintKey = { sheetId: string; version: number; options: PrintOptions };
 
-function removeFrame(frame: HTMLIFrameElement | null) {
-  frame?.remove();
-  if (activeFrame === frame) activeFrame = null;
-}
+const sameKey = (a: PrintKey, b: PrintKey) =>
+  a.sheetId === b.sheetId &&
+  a.version === b.version &&
+  a.options.pageSize === b.options.pageSize &&
+  a.options.orientation === b.options.orientation &&
+  a.options.fitToWidth === b.options.fitToWidth;
 
-/** Print `html` from a hidden frame: the page itself never changes. */
-export async function printHtml(html: string): Promise<void> {
-  removeFrame(activeFrame);
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  frame.tabIndex = -1;
-  // Not `display:none`: browsers print a frame that is not rendered as blank.
-  frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;pointer-events:none;";
-  activeFrame = frame;
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  const win = frame.contentWindow;
-  if (!doc || !win) {
-    removeFrame(frame);
-    return;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-  const cleanup = () => removeFrame(frame);
-  win.addEventListener("afterprint", cleanup, { once: true });
-  // `afterprint` is not fired everywhere (iOS): a long timeout is the backstop.
-  window.setTimeout(cleanup, 120_000);
-  await new Promise<void>((resolve) =>
-    win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
-  );
-  if (!frame.isConnected) return;
-  win.focus();
-  win.print();
-}
+/** One slot for Sheets: the frame is built when the dialog opens, printed in the tap. */
+export const printSlot = createPrintSlot<PrintKey>(sameKey);
+
+/** Builds the hidden frame for `html` (`html` is made lazily: only if still wanted). */
+export const frameBuilder =
+  (makeHtml: () => string): BuildPrintFrame =>
+  async (cancelled) => {
+    if (cancelled()) return null;
+    const made = createPrintFrame(makeHtml());
+    if (made === NO_FRAME_DOCUMENT) return NO_FRAME_DOCUMENT;
+    await settleFrame(made.doc, made.win);
+    return made.frame.isConnected && !cancelled() ? made.frame : null;
+  };

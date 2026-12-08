@@ -4,7 +4,13 @@ import type * as Y from "yjs";
 import { literal } from "@/sheets-core/src/engine/engine";
 import { readCellStyles, readFreeze } from "@/sheets-core/src/model/ops";
 import { partsOf, sheetsOf } from "@/sheets-core/src/model/workbook";
-import { buildPrintHtml, printHtml, type PrintOptions } from "@/sheets-core/src/sheets-print";
+import {
+  buildPrintHtml,
+  frameBuilder,
+  printSlot,
+  type PrintKey,
+  type PrintOptions,
+} from "@/sheets-core/src/sheets-print";
 import type { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 
 type Book = ReturnType<typeof useSheetsBook>;
@@ -23,12 +29,12 @@ export function useSheetsPrint({
   title: string;
 }) {
   const [printOpen, setPrintOpen] = useState(false);
-  const print = (options: PrintOptions) => {
+  const html = (options: PrintOptions) => {
     const view = book.view(activeId);
     const sheetMap = sheetsOf(doc).get(activeId);
-    if (!view || !sheetMap) return;
+    if (!view || !sheetMap) return "";
     const freeze = readFreeze(partsOf(sheetMap).meta);
-    const html = buildPrintHtml(
+    return buildPrintHtml(
       {
         title,
         columns: view.columns,
@@ -43,7 +49,24 @@ export function useSheetsPrint({
       },
       options,
     );
-    void printHtml(html);
   };
-  return { printOpen, setPrintOpen, print };
+  const keyOf = (options: PrintOptions): PrintKey => ({
+    sheetId: activeId,
+    version: book.getVersion() + values.getVersion(),
+    options,
+  });
+  // The frame is built ahead (dialog opens, options change) so Print can open the browser's
+  // dialog inside the tap: iOS blocks `print()` after any wait.
+  const prepare = (options: PrintOptions) =>
+    printSlot.prepare(
+      keyOf(options),
+      frameBuilder(() => html(options)),
+    );
+  const discard = () => printSlot.discard();
+  const print = (options: PrintOptions) =>
+    printSlot.print(
+      keyOf(options),
+      frameBuilder(() => html(options)),
+    );
+  return { printOpen, setPrintOpen, print, prepare, discard };
 }

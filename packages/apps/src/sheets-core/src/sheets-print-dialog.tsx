@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/button/src/button";
 import {
   Dialog,
@@ -30,6 +30,11 @@ export type SheetsPrintDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Rows in the sheet: a long one gets a warning before it prints. */
   rowCount: number;
+  /** Build the print frame ahead: on open and on every change of the options. */
+  onPrepare: (options: PrintOptions) => void;
+  /** Dropped unused (cancel, close). */
+  onDiscard: () => void;
+  /** Runs synchronously in the Print tap, so iOS allows the browser's dialog. */
   onPrint: (options: PrintOptions) => void;
   labels?: SheetsLabels;
 };
@@ -39,10 +44,18 @@ export function SheetsPrintDialog({
   open,
   onOpenChange,
   rowCount,
+  onPrepare,
+  onDiscard,
   onPrint,
   labels = sheetsLabels,
 }: SheetsPrintDialogProps) {
   const [options, setOptions] = useState<PrintOptions>(defaultPrintOptions);
+  useEffect(() => {
+    if (open) onPrepare(options);
+    else onDiscard();
+    // Prepare on open and when the options change, not when the callbacks do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, options]);
   const orientations: { value: PrintOrientation; label: string }[] = [
     { value: "portrait", label: labels.printPortrait },
     { value: "landscape", label: labels.printLandscape },
