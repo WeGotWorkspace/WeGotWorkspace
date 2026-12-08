@@ -295,7 +295,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
       onSelect: () =>
         setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
     });
-    // The ⋮ menu has the same entry, without the ellipsis.
+    // Product decision: the panel opens from the column's own menu only, not from the ⋮ menu.
     if (onOpenColumnSettings)
       items.push({
         id: "column-settings",
