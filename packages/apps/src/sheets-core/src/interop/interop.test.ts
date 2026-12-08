@@ -168,6 +168,20 @@ describe("export", () => {
     expect(over.report.items.map((i) => i.what).join("\n")).toMatch(/column names row were split/);
   });
 
+  test("a merge reaching past the last filled cell is kept", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b,c", "x,1,2", "y,3,4", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    // Values only in column A (the merge's other cells are empty in a source), merge A2:C2.
+    sheet.grid = [[{ value: "a" }], [{ value: "x" }], [{ value: "y" }]];
+    sheet.merges = ["A2:C2"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toMatch(/merges:\n {2}- A2:C2\n/);
+    expect(back.report.items.map((i) => i.what).join("\n")).not.toMatch(/were split/);
+  });
+
   test("XLSX round trip keeps every formula", async () => {
     const doc = new Y.Doc();
     textToDoc(TEXT, doc);
@@ -290,11 +304,12 @@ describe("spike 11 fixtures", () => {
     // Spike 11 measured 29 of 37 engine values equal to LibreOffice's; the rest are engine gaps.
     expect(mismatches(report).length).toBeLessThanOrEqual(12);
     const whats = report.items.map((i) => i.what).join("\n");
-    expect(whats).toMatch(/Merged cells/);
+    expect(text).toMatch(/merges:/);
     expect(whats).toMatch(/Notes are not kept/);
     expect(whats).toMatch(/hidden sheet/);
     // Empty rows keep their number (§7.2): the Q1 sheet's second row is empty.
-    expect(text).toContain("---\nOverzicht Q1 2026,\n\nKengetal,Waarde\n");
+    // The title merge A1:D1 reaches past the last filled column: the sheet grows to keep it.
+    expect(text).toContain("---\nOverzicht Q1 2026,,,\n\nKengetal,Waarde,,\n");
     const doc = new Y.Doc();
     textToDoc(text, doc);
     expect(docToYcsv(doc)).toBe(text);

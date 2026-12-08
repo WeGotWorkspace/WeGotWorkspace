@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { docToText, sheetCells, textToDoc } from "./file";
-import { expandToMerges, mergeCells, mergeLoss, mergesNow, unmergeCells } from "./merges";
+import {
+  expandToMerges,
+  mergeCells,
+  mergeCellsByIds,
+  mergeLoss,
+  mergesNow,
+  rangeIds,
+  unmergeCells,
+} from "./merges";
 import { deleteColumns, deleteRows, insertRows, moveRows, sortRows, writeCells } from "./ops";
 import { SheetView } from "./view";
 import { sheetIds } from "./workbook";
@@ -62,6 +70,20 @@ describe("merge and unmerge", () => {
     expect(mergeCells(sheet, range)).toBe(true);
     expect(cells()[0]).toEqual(["Kaas", "", ""]);
     expect(view.merges).toContainEqual(range);
+  });
+
+  it("merges by id: follows a row inserted above, and does nothing when a corner is gone", () => {
+    const { sheet, view, cells } = setup();
+    const ids = rangeIds(sheet, { r1: 0, c1: 0, r2: 0, c2: 2 })!;
+    insertRows(sheet, 0, 1);
+    expect(mergeCellsByIds(sheet, ids)).toBe(true);
+    expect(cells()[1]).toEqual(["Kaas", "", ""]);
+    expect(cells()[0]).toEqual(["", "", ""]);
+    expect(view.merges).toContainEqual({ r1: 1, c1: 0, r2: 1, c2: 2 });
+    const gone = rangeIds(sheet, { r1: 4, c1: 0, r2: 4, c2: 1 })!;
+    deleteRows(sheet, [4]);
+    expect(mergeCellsByIds(sheet, gone)).toBe(false);
+    expect(cells()[3]).toEqual(["appels", "10", "3"]);
   });
 
   it("absorbs a merge inside the range, and refuses one cell", () => {

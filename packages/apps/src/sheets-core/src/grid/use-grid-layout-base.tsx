@@ -74,17 +74,20 @@ export function useGridLayoutPart1(
   for (let c = firstCol; c <= lastCol; c += 1) visCols.push(c);
   for (const extra of [active.c, edit?.c])
     if (extra !== undefined && extra < colCount && !visCols.includes(extra)) visCols.push(extra);
-  // A merge is drawn by its top-left cell: keep that column and row rendered while any of the
-  // merge shows.
-  for (const m of merges)
-    if (m.c1 < firstCol && m.c2 >= firstCol && m.c1 >= frozenCols && !visCols.includes(m.c1))
-      visCols.push(m.c1);
+  // A merge is drawn by the top-left cell of its piece in each pane (a merge across the freeze
+  // line has a piece in the scrolling part): keep that column and row rendered while any of
+  // the merge shows.
+  for (const m of merges) {
+    const left = Math.max(m.c1, frozenCols);
+    if (left < firstCol && m.c2 >= firstCol && !visCols.includes(left)) visCols.push(left);
+  }
   visCols.sort((a, b) => a - b);
   const bodyRowIdx: number[] = [];
   for (let r = first; r <= last; r += 1) bodyRowIdx.push(r);
-  for (const m of merges)
-    if (m.r1 < first && m.r2 >= first && m.r1 >= frozen && !bodyRowIdx.includes(m.r1))
-      bodyRowIdx.push(m.r1);
+  for (const m of merges) {
+    const top = Math.max(m.r1, frozen);
+    if (top < first && m.r2 >= first && !bodyRowIdx.includes(top)) bodyRowIdx.push(top);
+  }
   for (const extra of [active.r, edit?.r])
     if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))
       bodyRowIdx.push(extra);

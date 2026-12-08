@@ -69,11 +69,18 @@ export type GridRowProps = {
   headHandle: number;
   /** Cell style overrides keyed `rowId:colId` (one object per change, so rows compare by reference). */
   cellStyles: CellStyleMap;
+  /** Rows frozen at the top (a merge across the freeze line is drawn in a piece per pane). */
+  frozen: number;
   /** Columns frozen at the left: drawn in a sticky strip that stays while the row scrolls. */
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
-  /** Merged ranges (YCSV §3.8): the top-left cell is drawn across the range, the rest is not drawn. */
+  /**
+   * Merged ranges (YCSV §3.8): the top-left cell is drawn across the range, the rest is not
+   * drawn. A merge across the frozen rows or columns is drawn in one piece per pane, so the
+   * part outside the frozen pane scrolls with the sheet: the top-left piece holds the value,
+   * the others are empty continuations.
+   */
   merges: readonly MergeRange[];
 };
 
@@ -112,6 +119,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     head,
     headHandle,
     cellStyles,
+    frozen,
     frozenCols,
     defs,
     merges,
@@ -136,12 +144,18 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
   const cell = (c: number, left: number) => {
     const col = columns[c]!;
     const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
-    // Under a merge the cell is not drawn; its top-left cell covers it (aria-colspan / rowspan).
-    if (merge && (r !== merge.r1 || c !== merge.c1)) return null;
+    // Under a merge only the top-left cell of each pane's piece is drawn (aria-colspan / rowspan).
+    const pr1 = merge ? (r < frozen ? merge.r1 : Math.max(merge.r1, frozen)) : r;
+    const pr2 = merge ? (r < frozen ? Math.min(merge.r2, frozen - 1) : merge.r2) : r;
+    const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
+    const pc2 = merge ? (c < frozenCols ? Math.min(merge.c2, frozenCols - 1) : merge.c2) : c;
+    if (merge && (r !== pr1 || c !== pc1)) return null;
+    // The piece that holds the merge's top-left cell carries the value; the others continue it.
+    const cont = !!merge && (pr1 !== merge.r1 || pc1 !== merge.c1);
     let cellW = widths[c] ?? 0;
-    if (merge) for (let k = merge.c1 + 1; k <= merge.c2; k += 1) cellW += widths[k] ?? 0;
-    const cellH = merge ? rowH * (merge.r2 - merge.r1 + 1) : undefined;
-    const value = values.get(`${col.ref}@${row.rowId}`);
+    if (merge) for (let k = pc1 + 1; k <= pc2; k += 1) cellW += widths[k] ?? 0;
+    const cellH = merge ? rowH * (pr2 - pr1 + 1) : undefined;
+    const value = cont ? undefined : values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
     const invalid = err ? null : validationProblem(value, col.validate, defs);
@@ -155,6 +169,16 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const h = isActive && !editing ? host : null;
     const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
     const look = own ? { ...col.style, ...own } : col.style;
+    if (cont)
+      return (
+        <div
+          key={col.colId}
+          role="presentation"
+          aria-hidden="true"
+          className={`sx-cell is-merged is-merged-cont`}
+          style={{ left, width: cellW, height: cellH, lineHeight: `${(cellH ?? rowH) - 1}px` }}
+        />
+      );
     return (
       <div
         key={col.colId}

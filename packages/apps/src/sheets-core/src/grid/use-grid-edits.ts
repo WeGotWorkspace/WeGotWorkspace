@@ -1,7 +1,7 @@
 // Writes (clear, fill) and the clipboard for the SheetGrid.
 import { useCallback, type ClipboardEvent } from "react";
 import { readIncoming, toHtml, toTsv, type Incoming, type YcsvClip } from "./clipboard";
-import { fillSeries } from "./fill";
+import { planFill, planFillCopy } from "./fill-plan";
 import { detectHeader } from "../ycsv/header";
 import {
   hasColumnNames,
@@ -14,6 +14,7 @@ import {
 } from "./grid-ops";
 import { planPaste } from "./paste";
 import { inRange, isWholeCols, mergeAnchor, isWholeRows, lastRange, type Range } from "./selection";
+import { mergeAt } from "../model/merges";
 import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
@@ -22,11 +23,6 @@ import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
   const { act, blockedWrite, book, doc, say, selRef, setSel, sheet, sheetId } = g;
-  /** A cell covered by a merge reads as the merge's top-left value (writes to it are dropped). */
-  const mergedRaw = (snap: ReturnType<typeof readSnap>, r: number, c: number) => {
-    const a = mergeAnchor({ r, c }, g.bounds.merges);
-    return snap.raw(a.r, a.c);
-  };
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -61,31 +57,8 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
         const colId = snap.colIds[c];
         if (rowId && colId) writes.push({ rowId, colId, value });
       };
-      const n = src.r2 - src.r1 + 1;
-      const m = src.c2 - src.c1 + 1;
-      if (target.r2 > src.r2 || target.r1 < src.r1) {
-        const down = target.r2 > src.r2;
-        const k = down ? target.r2 - src.r2 : src.r1 - target.r1;
-        const positions = Array.from({ length: k }, (_, i) => (down ? n + i : -1 - i));
-        for (let c = src.c1; c <= src.c2; c += 1) {
-          const source = Array.from({ length: n }, (_, i) => mergedRaw(snap, src.r1 + i, c));
-          const out = fillSeries(source, positions, (f, steps) => shiftFormula(f, steps, 0, ctx), {
-            increment,
-          });
-          out.forEach((v, i) => put(src.r1 + (positions[i] ?? 0), c, v));
-        }
-      } else if (target.c2 > src.c2 || target.c1 < src.c1) {
-        const right = target.c2 > src.c2;
-        const k = right ? target.c2 - src.c2 : src.c1 - target.c1;
-        const positions = Array.from({ length: k }, (_, i) => (right ? m + i : -1 - i));
-        for (let r = src.r1; r <= src.r2; r += 1) {
-          const source = Array.from({ length: m }, (_, j) => mergedRaw(snap, r, src.c1 + j));
-          const out = fillSeries(source, positions, (f, steps) => shiftFormula(f, 0, steps, ctx), {
-            increment,
-          });
-          out.forEach((v, i) => put(r, src.c1 + (positions[i] ?? 0), v));
-        }
-      }
+      for (const w of planFill(src, target, increment, g.bounds.merges, snap.raw, ctx))
+        put(w.r, w.c, w.value);
       writeCells(sheet, writes);
       setSel((s) => ({ ...s, anchor: { r: target.r1, c: target.c1 }, ranges: [target] }));
       act(`Filled ${writes.length === 1 ? "1 cell" : `${writes.length} cells`}`);
@@ -116,32 +89,13 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const range = lastRange(selRef.current);
       const snap = readSnap(book, sheetId);
       const ctx = { colRefs: snap.colRefs, rowIds: snap.rowIds, rowIndex: snap.rowIndex };
-      const writes: CellWrite[] = [];
-      if (axis === "down") {
-        const srcRow = range.r1 === range.r2 ? range.r1 - 1 : range.r1;
-        if (srcRow < 0) return;
-        for (let r = srcRow + 1; r <= range.r2; r += 1)
-          for (let c = range.c1; c <= range.c2; c += 1) {
-            const v = mergedRaw(snap, srcRow, c);
-            writes.push({
-              rowId: snap.rowIds[r] ?? "",
-              colId: snap.colIds[c] ?? "",
-              value: shiftFormula(v, r - srcRow, 0, ctx),
-            });
-          }
-      } else {
-        const srcCol = range.c1 === range.c2 ? range.c1 - 1 : range.c1;
-        if (srcCol < 0) return;
-        for (let r = range.r1; r <= range.r2; r += 1)
-          for (let c = srcCol + 1; c <= range.c2; c += 1) {
-            const v = mergedRaw(snap, r, srcCol);
-            writes.push({
-              rowId: snap.rowIds[r] ?? "",
-              colId: snap.colIds[c] ?? "",
-              value: shiftFormula(v, 0, c - srcCol, ctx),
-            });
-          }
-      }
+      const plan = planFillCopy(range, axis, g.bounds.merges, snap.raw, ctx);
+      if (!plan) return;
+      const writes: CellWrite[] = plan.map((w) => ({
+        rowId: snap.rowIds[w.r] ?? "",
+        colId: snap.colIds[w.c] ?? "",
+        value: w.value,
+      }));
       writeCells(sheet, writes);
       (writes.length ? act : say)(
         writes.length
@@ -184,7 +138,18 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         flash("Copy works on one range at a time.");
         return null;
       }
-      const range = lastRange(s);
+      const selected = lastRange(s);
+      // A range that is exactly one merge is one cell: a 1x1 clip, so a paste does not
+      // overwrite the cells beside the target with the merge's empty ones.
+      const whole = mergeAt(bounds.merges, selected.r1, selected.c1);
+      const range =
+        whole &&
+        whole.r1 === selected.r1 &&
+        whole.c1 === selected.c1 &&
+        whole.r2 === selected.r2 &&
+        whole.c2 === selected.c2
+          ? { r1: whole.r1, c1: whole.c1, r2: whole.r1, c2: whole.c1 }
+          : selected;
       const snap = readSnap(book, sheetId);
       const cells: string[][] = [];
       const vals: string[][] = [];
@@ -196,9 +161,9 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         for (let c = range.c1; c <= range.c2; c += 1) {
           const a = mergeAnchor({ r, c }, bounds.merges);
           rc.push(snap.raw(a.r, a.c));
-          const v = valueAt(r, c);
+          const v = valueAt(a.r, a.c);
           rv.push(valueToString(v));
-          const col = columns[c];
+          const col = columns[a.c];
           rd.push(v === undefined || !col ? "" : showValue(v, col));
         }
         cells.push(rc);

@@ -16,9 +16,11 @@ import {
   expandToMerges,
   intersects,
   mergeCells,
+  mergeCellsByIds,
   mergeLoss,
+  rangeIds,
   unmergeCells,
-  type MergeRange,
+  type MergeIds,
 } from "@/sheets-core/src/model/merges";
 import type { SheetView } from "@/sheets-core/src/model/view";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -50,7 +52,7 @@ export function useSheetsMerge(
   refocus: () => void = () => undefined,
 ): SheetsMerge {
   const sheet = useMemo(() => ({ doc, id: view.id }), [doc, view.id]);
-  const [pending, setPending] = useState<{ range: MergeRange; loss: number } | null>(null);
+  const [pending, setPending] = useState<{ ids: MergeIds; loss: number } | null>(null);
   const merges = view.merges;
   const range = lastRange(selection);
   const whole = expandToMerges(range, merges);
@@ -65,8 +67,11 @@ export function useSheetsMerge(
       return;
     }
     const loss = mergeLoss(sheet, whole);
-    if (loss > 0) setPending({ range: whole, loss });
-    else {
+    if (loss > 0) {
+      // By id: a peer may insert or delete rows or columns before the person confirms.
+      const ids = rangeIds(sheet, whole);
+      if (ids) setPending({ ids, loss });
+    } else {
       mergeCells(sheet, whole);
       refocus();
     }
@@ -93,7 +98,7 @@ export function useSheetsMerge(
             <Button
               label={labels.mergeConfirm}
               onClick={() => {
-                if (pending) mergeCells(sheet, pending.range);
+                if (pending) mergeCellsByIds(sheet, pending.ids);
                 setPending(null);
               }}
             />

@@ -254,6 +254,31 @@ export function mergeCells(sheet: SheetRef, range: MergeRange): boolean {
   return done;
 }
 
+/** The corners of a range as row and column ids, to survive inserts and deletes until used. */
+export function rangeIds(sheet: SheetRef, range: MergeRange): MergeIds | undefined {
+  const o = orders(parts(sheet));
+  const r1 = o.rows[range.r1];
+  const r2 = o.rows[range.r2];
+  const c1 = o.cols[range.c1];
+  const c2 = o.cols[range.c2];
+  return r1 && r2 && c1 && c2 ? { r1, c1, r2, c2 } : undefined;
+}
+
+/**
+ * {@link mergeCells} for a range held by ids ({@link rangeIds}): the corners are resolved now,
+ * so a row or column a peer inserted or deleted meanwhile cannot move the merge onto other
+ * cells. Does nothing when a corner is gone.
+ */
+export function mergeCellsByIds(sheet: SheetRef, ids: MergeIds): boolean {
+  let done = false;
+  sheet.doc.transact(() => {
+    const o = orders(parts(sheet));
+    const [range] = resolveMerges([ids], o.rowIndex, o.colIndex);
+    if (range) done = mergeCells(sheet, range);
+  }, LOCAL);
+  return done;
+}
+
 /** Split every merge the ranges touch. The cells stay where they are (the others are empty). */
 export function unmergeCells(sheet: SheetRef, ranges: readonly MergeRange[]): boolean {
   let done = false;
@@ -340,7 +365,7 @@ export function shrinkMergesAfterDelete(
       c2: cols[cols.length - 1] as string,
     });
   }
-  writeMergeIds(p.meta, next);
+  if (JSON.stringify(next) !== JSON.stringify(readMergeIds(p.meta))) writeMergeIds(p.meta, next);
 }
 
 /** Ids of the rows that sit inside a merge (they stay where they are in a sort). */

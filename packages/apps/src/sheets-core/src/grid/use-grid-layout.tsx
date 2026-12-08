@@ -240,6 +240,7 @@ export function useGridLayoutPart5(
     dockTop,
     edit,
     fileFormAt,
+    frozen,
     frozenCols,
     gridId,
     hRange,
@@ -381,6 +382,7 @@ export function useGridLayoutPart5(
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
         cellStyles={cellStyles}
+        frozen={frozen}
         frozenCols={frozenCols}
         defs={defs}
         merges={merges}

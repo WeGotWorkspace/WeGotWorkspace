@@ -21,7 +21,7 @@ import { slugSheetRef } from "../model/sheet-ref";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
-import { importMerges, quoteAddr, uniqueRef } from "./import-merges";
+import { growForMerges, importMerges, quoteAddr, uniqueRef } from "./import-merges";
 import { canonicalNumber } from "./numbers";
 import { sheetsImportLabels } from "./sheets-import-labels";
 import {
@@ -486,6 +486,7 @@ function plan(book: SourceBook, report: Collector): Planned[] {
           break;
         }
     }
+    ({ height, width } = growForMerges(source.merges, height, width));
     // Before the sniff pads rows to this width; convertBook checks the exact count.
     cells += width * height;
     if (cells > IMPORT_MAX_CELLS) throw new ImportError("too-large");

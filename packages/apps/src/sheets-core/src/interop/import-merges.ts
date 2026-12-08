@@ -5,6 +5,31 @@ export function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
   return quoted.has(ref) ? `'${ref.replaceAll("'", "''")}'` : ref;
 }
 
+const RANGE = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/;
+
+/**
+ * The used area grown to the far corner of every merge that starts inside it: the source keeps
+ * only the top-left value of a merge, so its other cells are empty and would be trimmed away.
+ */
+export function growForMerges(
+  ranges: readonly string[],
+  height: number,
+  width: number,
+): { height: number; width: number } {
+  let h = height;
+  let w = width;
+  for (const range of ranges) {
+    const m = RANGE.exec(range);
+    if (!m) continue;
+    const c1 = colIndex(m[1] as string);
+    const r1 = Number(m[2]) - 1;
+    if (r1 < 0 || r1 >= height || c1 < 0 || c1 >= width) continue;
+    h = Math.max(h, Number(m[4]));
+    w = Math.max(w, colIndex(m[3] as string) + 1);
+  }
+  return { height: h, width: w };
+}
+
 type MergeInput = {
   sheetName: string;
   /** The source's merged ranges, as A1 (`B2:C3`). */
@@ -28,14 +53,19 @@ export function importMerges(input: MergeInput): string[] {
   const { sheetName, ranges, rows, offset, width, refs, quoted, lost } = input;
   const kept: string[] = [];
   const split: string[] = [];
+  const outside: string[] = [];
   for (const range of ranges) {
-    const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range);
+    const m = RANGE.exec(range);
     const c1 = m ? colIndex(m[1] as string) : -1;
     const c2 = m ? colIndex(m[3] as string) : -1;
     const r1 = m ? Number(m[2]) - 1 - offset : -1;
     const r2 = m ? Number(m[4]) - 1 - offset : -1;
-    if (!m || r1 < 0 || r2 >= rows.length || c2 >= width || c1 < 0) {
+    if (!m || r1 < 0 || c1 < 0) {
       split.push(range);
+      continue;
+    }
+    if (r2 >= rows.length || c2 >= width) {
+      outside.push(range);
       continue;
     }
     let dropped = false;
@@ -53,6 +83,10 @@ export function importMerges(input: MergeInput): string[] {
   if (split.length)
     lost(
       `Merged cells in the column names row were split; the value stays in the first cell (${sheetName}: ${split.slice(0, 5).join(", ")}${split.length > 5 ? ", …" : ""})`,
+    );
+  if (outside.length)
+    lost(
+      `Merged cells outside the used area were split; the value stays in the first cell (${sheetName}: ${outside.slice(0, 5).join(", ")}${outside.length > 5 ? ", …" : ""})`,
     );
   return kept;
 }
