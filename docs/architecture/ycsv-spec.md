@@ -1072,6 +1072,20 @@ are here because they decide which refs a writer writes.
 ### 8.10 Hyperlinks
 
 A hyperlink cell is a formula: `=HYPERLINK("https://example.org/","label")`.
+The label is optional; without it the address is shown.
+
+A plain URL typed or pasted into a cell is stored as that text and nothing
+else (`https://example.org/`): the file stays human-editable and no special
+cell kind exists. A reader may show a cell whose whole text is a URL as a
+link; Sheets does so, and the text is not rewritten into a formula.
+
+Only the schemes `http`, `https`, `mailto` and `tel` are opened. A link with
+any other scheme, or an address that is a reference or a computed value
+instead of text, shows as plain text. A link opens in a new tab without
+access to the page that opened it (`noopener`). Links in XLSX, ODS and XLS
+files are imported as `HYPERLINK` formulas (a plain URL when the label is the
+address). On export to XLSX, a link cell (a plain URL or a `HYPERLINK` with a
+literal address) becomes an XLSX hyperlink with the label as its text.
 
 ---
 
