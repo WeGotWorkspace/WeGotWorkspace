@@ -67,6 +67,8 @@ export async function settleBatch<Row extends { id: string }>(args: {
   outcome: (row: Row) => import("./types").SetOutcome;
   onCreated: (row: Row, serverId: string, state?: string) => Row;
   onRefused: (row: Row, reason: string) => Row;
+  /** Keep the outbox row with this payload (the ids not answered yet) instead of deleting it. */
+  remainingPayload?: string;
 }): Promise<{ ok: number; dup: number; refused: number }> {
   const { db, store, table } = args;
   let ok = 0;
@@ -91,7 +93,11 @@ export async function settleBatch<Row extends { id: string }>(args: {
     }
     if (del.length) await table.bulkDelete(del as never);
     if (put.length) await table.bulkPut(put);
-    await db.outbox.delete(args.outboxRowId);
+    if (args.remainingPayload !== undefined) {
+      await db.outbox.update(args.outboxRowId, { payload: args.remainingPayload });
+    } else {
+      await db.outbox.delete(args.outboxRowId);
+    }
     await store.bumpRecord(db, (r) => {
       r.synced += ok + dup;
       r.alreadyOnServer += dup;

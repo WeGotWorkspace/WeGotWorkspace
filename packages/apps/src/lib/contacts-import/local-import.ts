@@ -158,6 +158,13 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
   let first = true;
   let recordId = opts.recordId ?? crypto.randomUUID();
   const counters = { skipped: 0, failedLocal: 0, unconverted: 0 };
+  // On a resume: items the first pass already wrote (a prefix of the write order), not counted again.
+  let alreadyWritten = 0;
+  const dropWritten = (items: WorkerItem[]): WorkerItem[] => {
+    const n = Math.min(alreadyWritten, items.length);
+    alreadyWritten -= n;
+    return items.slice(n);
+  };
 
   /** One chunk = one outbox row = one request: capped by object count AND by serialized size. */
   const writeChunk = async (items: WorkerItem[]): Promise<void> => {
@@ -204,7 +211,9 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
     if (m.type === "total") {
       const existing = await readImportRecord(username);
       if (existing && existing.id === recordId && existing.phase === "saving") {
-        // Resumed: keep its counters; the total is the same file.
+        // Resumed: keep its counters; the total is the same file. Its saved/skipped/failedLocal
+        // items are the first ones in write order (non-groups in file order, then groups).
+        alreadyWritten = existing.saved + existing.skipped + existing.failedLocal;
       } else {
         recordId = opts.recordId ?? crypto.randomUUID();
         const record = emptyRecord(
@@ -219,11 +228,12 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
       }
     } else if (m.type === "chunk") {
       groups.push(...m.items.filter((i) => i.isGroup));
-      await writeChunk(m.items.filter((i) => !i.isGroup));
+      await writeChunk(dropWritten(m.items.filter((i) => !i.isGroup)));
     } else {
       // Groups last, so their members already exist on the server when they are created.
-      for (let i = 0; i < groups.length; i += IMPORT_CHUNK_CARDS) {
-        await writeChunk(groups.slice(i, i + IMPORT_CHUNK_CARDS));
+      const pending = dropWritten(groups);
+      for (let i = 0; i < pending.length; i += IMPORT_CHUNK_CARDS) {
+        await writeChunk(pending.slice(i, i + IMPORT_CHUNK_CARDS));
       }
     }
   };

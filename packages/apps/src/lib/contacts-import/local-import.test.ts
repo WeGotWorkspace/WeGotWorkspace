@@ -278,4 +278,67 @@ describe("the import report", () => {
     await expect(sendCreateBatch(username, row!)).rejects.toThrow();
     expect(await db.outbox.toArray()).toHaveLength(1);
   });
+
+  it("a resume while still saving does not count the cards of the first pass again", async () => {
+    const db = dbFor(username);
+    const file = [card("a"), card("b"), "BEGIN:VCARD\r\nUID:cut\r\nFN:Cut"].join("\r\n");
+    const first = await startLocalImport({ username, text: file, addressBookId: book });
+    await db.meta.put({
+      key: contactsImportStore.recordKey,
+      value: JSON.stringify({ ...first, phase: "saving" }),
+    });
+    const again = await startLocalImport({
+      username,
+      text: file,
+      addressBookId: book,
+      recordId: first.id,
+    });
+    expect(again).toMatchObject({ saved: 2, failedLocal: 1, skipped: 0, total: 3 });
+    expect(importReport(again).addsUp).toBe(true);
+    expect(await db.outbox.toArray()).toHaveLength(1);
+  });
+
+  describe("a row that splits into several requests", () => {
+    const setup = async () => {
+      const db = dbFor(username);
+      const photo = "A".repeat(60_000);
+      const file = [card("a", `NOTE:${photo}`), card("b", `NOTE:${photo}`)].join("\r\n");
+      await startLocalImport({ username, text: file, addressBookId: book });
+      const [row] = await db.outbox.toArray();
+      const ids = (JSON.parse(row!.payload) as { ids: string[] }).ids;
+      expect(ids).toHaveLength(2);
+      sessionLimit.maxSizeRequest = 100_000; // budget 80 KB: one card per request
+      return { db, row: row!, ids };
+    };
+
+    it("keeps only the unsent id on the row after a transient failure", async () => {
+      const { db, row, ids } = await setup();
+      setContactCards
+        .mockResolvedValueOnce({ created: { [ids[0]!]: { id: "srv-a" } } })
+        .mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 }));
+      await expect(sendCreateBatch(username, row)).rejects.toThrow("busy");
+      const [left] = await db.outbox.toArray();
+      expect((JSON.parse(left!.payload) as { ids: string[] }).ids).toEqual([ids[1]]);
+      const stored = await contactsCardsTable(db).toArray();
+      expect(stored.map((r) => r.id).sort()).toEqual(["srv-a", ids[1]].sort());
+    });
+
+    it("refuses only the unsent id after a permanent refusal", async () => {
+      const { db, row, ids } = await setup();
+      setContactCards
+        .mockResolvedValueOnce({ created: { [ids[0]!]: { id: "srv-a" } } })
+        .mockRejectedValueOnce(
+          Object.assign(new Error("too large"), {
+            status: 413,
+            problemType: "urn:ietf:params:jmap:error:limit",
+          }),
+        );
+      await sendCreateBatch(username, row);
+      expect(await db.outbox.toArray()).toHaveLength(0);
+      const stored = await contactsCardsTable(db).toArray();
+      expect(stored.find((r) => r.id === "srv-a")!.syncError).toBeUndefined();
+      expect(stored.find((r) => r.id === ids[1])!.syncError).toMatch(/^limit/);
+      expect(await readImportRecord(username)).toMatchObject({ synced: 1, failedServer: 1 });
+    });
+  });
 });
