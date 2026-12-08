@@ -2,7 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { useEffect } from "react";
 import { setColumnsHidden, setRowsHidden } from "@/sheets-core/src/model/ops";
-import { sheetIds, sheetParts, sheetsOf, partsOf } from "@/sheets-core/src/model/workbook";
+import { docToText } from "@/sheets-core/src/model/file";
+import {
+  sheetHidden,
+  sheetIds,
+  sheetName,
+  sheetParts,
+  sheetsOf,
+  partsOf,
+} from "@/sheets-core/src/model/workbook";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
 import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
 import { fileCells, useMockDoc, useWalkingPeer } from "./sheets-story-scope";
@@ -112,11 +120,21 @@ export const HiddenChips: Story = {
   },
 };
 
-/** A file whose sheets are all hidden still opens, with the sheets listed. */
+/** A file whose sheets are all hidden still opens; Show on one clears its flag. */
 export const AllSheetsHidden: Story = {
   args: { allSheetsHidden: true, settingsOpen: false, rowCount: 20 },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('[role="grid"]')).not.toBeNull());
+    const doc = window.__workspaceDoc as import("yjs").Doc;
+    const [first, second] = sheetIds(doc) as [string, string];
+    const hiddenCount = () => docToText(doc).match(/hidden: true/g)?.length ?? 0;
+    await expect(hiddenCount()).toBe(sheetIds(doc).length);
+    await userEvent.click(
+      within(canvasElement).getByRole("button", { name: sheetName(doc, first) }),
+    );
+    await waitFor(() => expect(sheetHidden(doc, first)).toBe(false));
+    await expect(sheetHidden(doc, second)).toBe(true);
+    await expect(hiddenCount()).toBe(sheetIds(doc).length - 1);
   },
 };
 

@@ -202,14 +202,15 @@ export function SheetsWorkspace({
   const [viewSource, setViewSource] = useState(false);
   const allIds = book.sheetIds();
   // Hidden sheets (YCSV `hidden`) are left out of the list and cannot be the open sheet.
-  // When a file has every sheet hidden, all of them stay open so the shell still mounts.
-  const visibleIds = allIds.filter((id) => !book.view(id)?.hidden);
-  const ids = visibleIds.length > 0 ? visibleIds : allIds;
-  const hiddenIds = visibleIds.length > 0 ? allIds.filter((id) => book.view(id)?.hidden) : [];
+  // When a file has every sheet hidden, the first one is mounted as a view (so the shell
+  // works) but is not listed as a visible tab; all of them stay in the Hidden list to show.
+  const ids = allIds.filter((id) => !book.view(id)?.hidden);
+  const hiddenIds = allIds.filter((id) => book.view(id)?.hidden);
+  const mountIds = ids.length > 0 ? ids : allIds;
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
-    id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
+    id: initialSheetId && mountIds.includes(initialSheetId) ? initialSheetId : (mountIds[0] ?? ""),
   }));
-  const activeId = ids.includes(active.id) ? active.id : (ids[0] ?? "");
+  const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState<SelectionStatus>({
