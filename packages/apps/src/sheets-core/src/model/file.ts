@@ -5,6 +5,7 @@ import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
 import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
+import { wrapFromFile, wrapToFile, readWrapStyles, writeWrapStyles } from "./cell-wrap-file";
 import { columnLetters } from "./column-letters";
 import { MAX_ROW_HEIGHT, readRowHeights, type RowHeightMap, writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
@@ -177,9 +178,13 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
-        if (key === "row_heights") continue;
+        if (key === "row_heights" || key === "cells") continue;
         p.meta.set(key, value);
       }
+      // Single-cell wrap goes to the editor's by-row-id styles; the other overrides stay as written.
+      const cellsIn = wrapFromFile(sheet.meta.cells, ref);
+      if (cellsIn.rest) p.meta.set("cells", cellsIn.rest);
+      writeWrapStyles(p.meta, cellsIn.wrap);
       const heights = rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds);
       if (heights) writeRowHeights(p.meta, heights);
       (columnsOf[s] ?? []).forEach((column, c) => {
@@ -322,9 +327,11 @@ export function sheetToFile(
   const meta: Record<string, unknown> = {};
   p.meta.forEach((value, key) => {
     // `_` keys are editor-only state (cell style overrides by row id) and stay out of the file.
-    if (key.startsWith("_") || key === "row_heights") return;
+    if (key.startsWith("_") || key === "row_heights" || key === "cells") return;
     meta[key] = value;
   });
+  const cells = wrapToFile(p.meta.get("cells"), readWrapStyles(p.meta), scope.self);
+  if (cells) meta.cells = cells;
   const heights = rowHeightsToFile(readRowHeights(p.meta), scope.self.rowIds);
   if (heights) meta.row_heights = heights;
   const hasHeader = meta.header !== false;

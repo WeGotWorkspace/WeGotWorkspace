@@ -5,6 +5,7 @@ import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
 import { readFreeze, readRowHeights } from "../model/ops";
+import { readWrapStyles } from "../model/cell-wrap-file";
 import { resolveOrder } from "../model/order";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
@@ -192,6 +193,7 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
       });
     }
     const rowHeights = readRowHeights(sheet.meta);
+    const cellWrap = readWrapStyles(sheet.meta);
     sheet.rowIds.forEach((rowId, r) => {
       // A height set in the grid; rows without one grow to fit in Excel on open.
       const height = rowHeights[rowId];
@@ -237,12 +239,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
             };
           if (style.fill)
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(style.fill) } };
-          if (style.align || style.wrap)
-            cell.alignment = {
-              ...(style.align ? { horizontal: style.align } : null),
-              ...(style.wrap ? { wrapText: true, vertical: "top" as const } : null),
-            };
         }
+        // A cell override beats the column's wrap, and `false` turns a wrapped column off.
+        const wrap = cellWrap[`${rowId}:${col.colId}`] ?? style?.wrap;
+        if (style?.align || wrap)
+          cell.alignment = {
+            ...(style?.align ? { horizontal: style.align } : null),
+            ...(wrap ? { wrapText: true, vertical: "top" as const } : null),
+          };
       });
     });
     // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.

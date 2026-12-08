@@ -80,7 +80,10 @@ the Docs-like shell of the first pass.
   selected, otherwise to cell overrides.
 - **Cell overrides live doc-only** in sheet meta `_cellStyles` (`rowId:colId`).
   The file writer skips `_` keys, so they don't reach YCSV yet; mapping them to
-  the spec's `cells` block comes with load/save.
+  the spec's `cells` block comes with load/save. Exception: `wrap` is mapped
+  (`model/cell-wrap-file.ts`): it is read and written as
+  `cells.<address>.style.wrap` (§3.7); `wrap: false` on a cell turns a wrapped
+  column off for that cell. Other override fields still stay doc-only.
 - **Column reference rename is disabled** in the panel: `renameColumn` doesn't
   rewrite formulas yet (#2434).
 - **Row numbers**: grid number = formula number. `aria-rowindextext` is used

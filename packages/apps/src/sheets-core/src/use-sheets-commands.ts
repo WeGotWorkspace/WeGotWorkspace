@@ -179,7 +179,9 @@ export function useSheetsCommands(
         const formulas = state.column?.styleFormulas as Record<string, unknown> | undefined;
         const on =
           Boolean(state.style[mark]) || markIsOn(formulas?.[mark], state.column?.ref ?? "");
-        applyStyle({ [mark]: on ? undefined : true });
+        // Wrap off on a cell of a wrapped column is an explicit `false` override (§3.7).
+        const off = mark === "wrap" && state.column?.style?.wrap ? false : undefined;
+        applyStyle({ [mark]: on ? off : true });
       },
       align: (align) => applyStyle({ align: state.style.align === align ? undefined : align }),
       setAlign: (align) => applyStyle({ align }),

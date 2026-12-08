@@ -156,6 +156,7 @@ export const liveTierSpecs = [
   "sheets-too-large",
   "sheets-touch",
   "sheets-wrap",
+  "sheets-wrap-cell",
   "sheets-wrap-collab",
   "sync-notice-bar",
   "tasks-assignees",

@@ -552,8 +552,11 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
         if (cell.bold) report.add("lost", "Bold text in single cells is not kept", addr(r, c));
-        if (cell.wrap && !wrapColumns.has(c))
-          report.add("lost", "Wrapped text in single cells is not kept", addr(r, c));
+        if (cell.wrap && !wrapColumns.has(c)) {
+          // A wrapped cell in a column that is not wrapped throughout: a cell override (§3.7).
+          const at = `${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
+          cellsMeta[at] = { ...cellsMeta[at], style: { wrap: true } };
+        }
         if (cell.formula && book.formulas) {
           formulaCount += 1;
           const t = a1ToFileForm(cell.formula, {
@@ -571,7 +574,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           if (t.fallback) {
             out.push(cellText(cell.value));
             const at = `${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
-            cellsMeta[at] = { source_formula: `=${cell.formula}` };
+            cellsMeta[at] = { ...cellsMeta[at], source_formula: `=${cell.formula}` };
             report.add(
               "lost",
               "Formulas kept as their last value (the original is saved with the cell)",
