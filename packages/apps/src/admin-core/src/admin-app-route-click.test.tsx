@@ -62,9 +62,9 @@ describe("AdminApp sidebar → URL", { timeout: 15_000 }, () => {
     expect(await screen.findByText("Sending")).toBeTruthy();
   });
 
-  it("writes /admin/email-delivery when the user picks Email delivery", async () => {
+  it("writes /admin/email-delivery when the user picks System email", async () => {
     const { history } = await renderAdminApp("/admin");
-    clickSidebarSection(/^Email delivery$/);
+    clickSidebarSection(/^System email$/);
 
     await waitFor(() => {
       expect(history.location.pathname).toBe("/admin/email-delivery");

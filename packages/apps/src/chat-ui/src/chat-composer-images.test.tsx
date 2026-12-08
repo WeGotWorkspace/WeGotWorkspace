@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/ui/tooltip";
-import { ChatComposer, type ChatComposerImagePicker } from "@/chat-ui/src/chat-composer";
+import { ChatComposer } from "@/chat-ui/src/chat-composer";
 import { chatUiLabels } from "@/chat-ui/src/chat-labels";
 import { downscaleImage } from "@/lib/files/image-downscale";
 import type { ChatAttachment, ChatImageUploader } from "@/lib/models/chat-types";
@@ -170,29 +170,6 @@ describe("ChatComposer images", () => {
 
     await waitFor(() => expect(uploader.upload).toHaveBeenCalledTimes(10));
     expect(onNotice).toHaveBeenCalledWith(chatUiLabels.imagesSkipped(2));
-  });
-
-  it("opens the host's image dialog instead of the file chooser, and takes its files", async () => {
-    const uploader = heldUploader();
-    const renderPicker = vi.fn((picker: ChatComposerImagePicker) =>
-      picker.open ? (
-        <button type="button" onClick={() => picker.onFiles([image("drive.png")])}>
-          Pick from Drive
-        </button>
-      ) : null,
-    );
-    renderComposer({ images: { upload: uploader.upload, renderPicker } });
-
-    fireEvent.click(screen.getByRole("button", { name: chatUiLabels.addImage }));
-    fireEvent.click(screen.getByRole("button", { name: "Pick from Drive" }));
-
-    await waitFor(() =>
-      expect(uploader.upload).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "drive.png" }),
-        expect.anything(),
-      ),
-    );
-    expect(screen.queryByRole("button", { name: "Pick from Drive" })).toBeNull();
   });
 
   it("uploads the image made fit to send, not the original", async () => {

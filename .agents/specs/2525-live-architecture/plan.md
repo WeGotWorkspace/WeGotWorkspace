@@ -110,7 +110,8 @@ Related specs, linked and not repeated: `2523-bell-cadence-profiles` (merged in 
 ## Open decisions
 
 - [x] Questions 1 to 12 in spec.md section 8 were decided by the product lead on 2026-12-01 (recorded there). Question 12 now means chunk 4b; chunk 4 itself still keeps the state bytes.
-- [ ] Open: 13 (tolerances, incl. availability 90 s). Marked for the product lead: chunk 4c is now conditional on measurement (decision B stays; see spec 2.6). Decided on 2026-12-01 after the review: 14 (chat previews stay invisible), 15 (keep `*` plus a server cache for expensive sources, chunk 4c), 16 (availability state stays precise; leak documented as a risk note, chunk D of #2520 carries the advice not to build it without a fresh look).
+- [x] 13 (tolerances, incl. availability 90 s) decided as proposed on 2026-12-04. Chunk 4c is now conditional on measurement (decision B stays; see spec 2.6). Decided on 2026-12-01 after the review: 14 (chat previews stay invisible), 15 (keep `*` plus a server cache for expensive sources, chunk 4c), 16 (availability state stays precise; leak documented as a risk note, chunk D of #2520 carries the advice not to build it without a fresh look).
+- [ ] Open: 17 (mentions UI per app: list dots or a sidebar item; later). Chunk 10 builds only the data capability (inbox filtered by app and kind, rides the doorbell), no dot or sidebar UI.
 
 ## Invariants
 
@@ -233,7 +234,7 @@ Related specs, linked and not repeated: `2523-bell-cadence-profiles` (merged in 
 
 - **id:** `live-first-consumer`
 - **Skill:** workspace, api
-- **Done when:** the dashboard becomes live by the contract alone (hybrid, question 2: it reads the inbox filtered by mentions; the producers `docs.mentioned`, `tasks.mentioned`, `sheets.mentioned` write there), touch points counted and recorded against the target of about 6.
+- **Done when:** the dashboard becomes live by the contract alone (hybrid, question 2: it reads the inbox filtered by mentions; the producers `docs.mentioned`, `tasks.mentioned`, `sheets.mentioned` write there), touch points counted and recorded against the target of about 6. The inbox read can be filtered by app and kind so any app can ask "unread mentions for me here" without an extra poll; no dot or sidebar UI (question 17).
 - **Parallel with:** none (after 5, 6 and question 2)
 
 ### Chunk 11: Team room content channel (not planned: question 1 decided wake-only)

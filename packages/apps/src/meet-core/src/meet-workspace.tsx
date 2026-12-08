@@ -482,6 +482,8 @@ export function MeetWorkspace({
     uploadImage: operations?.uploadImage,
     requestLinkPreview: operations?.requestLinkPreview,
     imageDrive: operations?.imageDrive,
+    checkFileAccess: operations?.checkFileAccess,
+    channelGroupSlug: selected?.groupSlug ?? null,
     onNotice: notifyChatNotice,
     onError: notifyChatError,
   });

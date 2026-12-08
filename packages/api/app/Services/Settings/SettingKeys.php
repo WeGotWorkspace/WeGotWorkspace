@@ -100,6 +100,19 @@ final class SettingKeys
     public const UPDATE_CHANNEL = 'update_channel';
 
     /**
+     * Home workspace as identity provider (Epic #2569). Written only by
+     * ProviderSettings, so none of the three is in {@see all()}.
+     * The switch is off by default; the secret is generated once and never returned.
+     */
+    public const FEDERATION_PROVIDER_ENABLED = 'federation_provider_enabled';
+
+    /** JSON list of host origins that may use a client metadata document. Empty allows no fetch. */
+    public const FEDERATION_ALLOWED_ORIGINS = 'federation_allowed_origins';
+
+    /** Key of the pairwise `sub` HMAC. Not derived from APP_KEY, so a key rotation keeps every subject. */
+    public const FEDERATION_SECRET = 'federation_secret';
+
+    /**
      * @return list<string>
      */
     public static function all(): array

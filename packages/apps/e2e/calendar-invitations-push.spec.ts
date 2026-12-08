@@ -7,7 +7,7 @@ import { api, openUser, OWNER, TEAMMATE } from "./helpers/live-matrix";
  * without a reload. Delivering it writes the invitee's event copy, which
  * moves the `CalendarEvent` state.
  *
- * Bound: 8 s, inside the 60 s poll that runs while push is connected.
+ * Bound: 8 s. No poll runs while push is connected (#2582), so only push can deliver it.
  */
 
 const PUSH_BOUND_MS = 8_000;

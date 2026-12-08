@@ -93,7 +93,7 @@ for (const mesh of ["up", "blocked"] as const) {
         const title = `task ${round} ${id}`;
         const taskStart = Date.now();
         await writerCreatesTask(writer, listId, title);
-        await expect(observer.locator(".tasks-main-view__title", { hasText: title })).toBeVisible({
+        await expect(observer.locator(".list-item__title", { hasText: title })).toBeVisible({
           timeout: PUSH_BOUND_MS,
         });
         taskMs.push(Date.now() - taskStart);

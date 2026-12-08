@@ -183,6 +183,41 @@ describe("MeetRtcSession view hints", () => {
     await session.leave();
   });
 
+  it("drops frames-cap before chat and the relay tree while frames are not wired", async () => {
+    const ada = videoPc();
+    meshStub.current = () => ({
+      join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
+      getPeerIds: () => ["ada"],
+      getPeerConnection: () => ada.pc,
+      getMyId: () => "me",
+      sendJsonTo: vi.fn(),
+      leave: vi.fn(async () => {}),
+      sendByeToAll: vi.fn(async () => {}),
+    });
+    const onMeetData = vi.fn();
+    const handleFrame = vi.fn();
+    const session = new MeetRtcSession({
+      rtcSettings: RTC_SETTINGS,
+      getLocalStream: () => null,
+      onMeetData,
+      relayTree: { handleFrame },
+    });
+    await session.join({ room: "room", peerId: "me", name: "Me" });
+    const options = meshOptions.at(-1);
+
+    options?.onMeetData?.(
+      "ada",
+      JSON.stringify({ t: "frames-cap", v: 1, ok: true, dec: [0] }),
+      ada.pc,
+    );
+    options?.onMeetData?.("ada", JSON.stringify({ t: "frames-cap", v: 9 }), ada.pc);
+    expect(onMeetData).not.toHaveBeenCalled();
+    expect(handleFrame).not.toHaveBeenCalled();
+
+    meshStub.current = null;
+    await session.leave();
+  });
+
   it("routes relay frames to the relay tree with the connection, never to chat", async () => {
     const ada = videoPc();
     meshStub.current = () => ({

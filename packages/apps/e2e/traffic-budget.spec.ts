@@ -1,9 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
+import { expect, test, type BrowserContext, type Page, type Request } from "./helpers/live-test";
 import { allowHiding, setHidden } from "./helpers/hidden-tab";
 import { contactsJmap, createContactCards } from "./helpers/contacts-jmap";
 import { docsUrlForFile, E2E_GROUP_ROOT, seedDocAtPath } from "./helpers/docs-live";
 import { apiToken, openUser, OWNER, sleep } from "./helpers/live-matrix";
+import {
+  cleanUpCase,
+  createList,
+  createTask,
+  openTasksTab,
+  revealTask,
+  showAllTasks,
+} from "./helpers/tasks-matrix";
 import {
   BUDGET,
   endpointGroup,
@@ -91,6 +99,38 @@ test("one Docs tab, idle", async ({ browser }) => {
     per10s: BUDGET.per10s,
   });
   await context.close();
+});
+
+/** A task's open comments panel, push up: the thread's `/changes` poll must be off (#2581). */
+test("one Tasks tab with a task's comments open, idle", async ({ browser }) => {
+  const id = `trt${Date.now().toString(36)}`;
+  const title = `traffic ${id}`;
+  const context = await openUser(browser, OWNER);
+  try {
+    await allowHiding(context);
+    const meter = new TrafficMeter(context);
+    await createTask(await createList(`L ${id}`), title);
+    const tab = await openTasksTab(context, "tasks", []);
+    meter.name(tab, "tasks-thread");
+    await showAllTasks(tab);
+    await expect.poll(() => revealTask(tab, title), { timeout: 30_000 }).toBe(true);
+    await tab
+      .locator(".tasks-list-row")
+      .filter({ has: tab.locator(".list-item__title").getByText(title, { exact: true }) })
+      .locator(".list-item__button")
+      .click();
+    await tab.getByRole("region", { name: "Comments" }).waitFor({ timeout: 15_000 });
+    await sleep(30_000);
+    meter.start();
+    await sleep(WINDOW_MS);
+    check(meter.report("tasks-thread-open-idle"), {
+      lastMinute: BUDGET.idlePerMinute,
+      per10s: BUDGET.per10s,
+    });
+  } finally {
+    await context.close();
+    await cleanUpCase(id);
+  }
 });
 
 /**

@@ -43,7 +43,8 @@
   --text-editor-prose-heading-font: var(--font-serif);
 }
 
-[data-typography][data-heading-font="we-got-serif"] .text-editor-prose :is(h1, h2, h3, h4, h5, h6) {
+[data-typography][data-heading-font="we-got-serif"]
+  :is(.text-editor-prose :is(h1, h2, h3, h4, h5, h6), .text-editor-print-title) {
   font-weight: 400;
 }
 
