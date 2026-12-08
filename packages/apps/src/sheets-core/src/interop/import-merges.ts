@@ -6,6 +6,9 @@ export function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
 }
 
 const RANGE = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/;
+/** Last column (XFD) and last row of a sheet: a merge reaching them spans the whole row/column. */
+const MAX_COL = 16383;
+const MAX_ROW = 1048575;
 
 /**
  * The used area grown to the far corner of every merge that starts inside it: the source keeps
@@ -15,6 +18,7 @@ export function growForMerges(
   ranges: readonly string[],
   height: number,
   width: number,
+  budget = Infinity,
 ): { height: number; width: number } {
   let h = height;
   let w = width;
@@ -24,8 +28,15 @@ export function growForMerges(
     const c1 = colIndex(m[1] as string);
     const r1 = Number(m[2]) - 1;
     if (r1 < 0 || r1 >= height || c1 < 0 || c1 >= width) continue;
-    h = Math.max(h, Number(m[4]));
-    w = Math.max(w, colIndex(m[3] as string) + 1);
+    const c2 = colIndex(m[3] as string);
+    const r2 = Number(m[4]) - 1;
+    // A whole-row or whole-column merge is not grown for: it is reported as split.
+    if (c2 >= MAX_COL || r2 >= MAX_ROW) continue;
+    const nh = Math.max(h, r2 + 1);
+    const nw = Math.max(w, c2 + 1);
+    if (nh * nw > budget) continue;
+    h = nh;
+    w = nw;
   }
   return { height: h, width: w };
 }

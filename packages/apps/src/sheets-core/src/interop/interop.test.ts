@@ -178,8 +178,37 @@ describe("export", () => {
     sheet.grid = [[{ value: "a" }], [{ value: "x" }], [{ value: "y" }]];
     sheet.merges = ["A2:C2"];
     const back = convertBook(source, "x.xlsx");
-    expect(back.text).toMatch(/merges:\n {2}- A2:C2\n/);
+    expect(back.text).toMatch(/merges:\n {2}- a1:C1\n/);
     expect(back.report.items.map((i) => i.what).join("\n")).not.toMatch(/were split/);
+  });
+
+  test("padding a merge past the used columns keeps the header row", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b,c", "x,1,2", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    sheet.grid = [
+      [{ value: "Name" }, { value: "Amount" }],
+      [{ value: "Alice" }, { value: "10" }],
+    ];
+    sheet.merges = ["A2:C2"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toContain("header: true");
+    expect(back.text).toMatch(/merges:\n {2}- Name1:C1\n/);
+  });
+
+  test("a whole-row merge does not grow the sheet", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b", "x,1", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    sheet.grid = Array.from({ length: 20 }, (_, r) => [{ value: `a${r}` }, { value: `b${r}` }]);
+    sheet.merges = ["A3:XFD3"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).not.toContain("merges");
+    expect(back.report.items.map((i) => i.what).join("\n")).toMatch(/outside the used area/);
   });
 
   test("XLSX round trip keeps every formula", async () => {

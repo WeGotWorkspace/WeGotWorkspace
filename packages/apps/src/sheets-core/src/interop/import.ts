@@ -486,17 +486,22 @@ function plan(book: SourceBook, report: Collector): Planned[] {
           break;
         }
     }
-    ({ height, width } = growForMerges(source.merges, height, width));
+    // The header is decided from the used rectangle, before merges pad it out.
+    const usedHeight = height;
+    const usedWidth = width;
+    if (cells + width * height > IMPORT_MAX_CELLS) throw new ImportError("too-large");
+    ({ height, width } = growForMerges(source.merges, height, width, IMPORT_MAX_CELLS - cells));
     // Before the sniff pads rows to this width; convertBook checks the exact count.
     cells += width * height;
     if (cells > IMPORT_MAX_CELLS) throw new ImportError("too-large");
-    const sniff = Array.from({ length: Math.min(height, 200) }, (_, r) => {
+    const sniffRows = Array.from({ length: Math.min(usedHeight, 200) }, (_, r) => {
       const row = grid[r];
       const out: string[] = [];
-      for (let c = 0; c < width; c += 1) out.push(sniffText(row?.[c]));
+      for (let c = 0; c < usedWidth; c += 1) out.push(sniffText(row?.[c]));
       return out;
     });
-    const header = detectHeader(sniff);
+    const header = detectHeader(sniffRows);
+    const sniff = sniffRows.map((row) => [...row, ...Array<string>(width - usedWidth).fill("")]);
     const taken = new Set<string>();
     const headerTexts: string[] = [];
     const refs: string[] = [];

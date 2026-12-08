@@ -360,8 +360,8 @@ export function shrinkMergesAfterDelete(
     if (!rows.length || !cols.length || (rows.length === 1 && cols.length === 1)) continue;
     next.push({
       r1: rows[0] as string,
-      r2: rows[rows.length - 1] as string,
       c1: cols[0] as string,
+      r2: rows[rows.length - 1] as string,
       c2: cols[cols.length - 1] as string,
     });
   }

@@ -78,10 +78,11 @@ export type GridRowProps = {
   /**
    * Merged ranges (YCSV §3.8): the top-left cell is drawn across the range, the rest is not
    * drawn. A merge across the frozen rows or columns is drawn in one piece per pane, so the
-   * part outside the frozen pane scrolls with the sheet: the top-left piece holds the value,
-   * the others are empty continuations.
+   * part outside the frozen pane scrolls with the sheet: every piece shows the top-left value.
    */
   merges: readonly MergeRange[];
+  /** Row ids of the top-left row of each merge on this row that crosses the frozen rows ("r1:rowId;"). */
+  anchors: string;
 };
 
 function sameRowProps(a: GridRowProps, b: GridRowProps): boolean {
@@ -123,6 +124,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     frozenCols,
     defs,
     merges,
+    anchors,
   } = props;
   const rowMerges = merges.length ? merges.filter((m) => r >= m.r1 && r <= m.r2) : merges;
   const spans = cover
@@ -141,68 +143,84 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       style={{ left: "50%", top: end ? "100%" : 0 }}
     />
   );
+  // Row ids of the top-left row of a merge across the freeze line ("r1:rowId;"), see `anchors`.
+  const anchorIds = new Map<number, string>();
+  for (const part of anchors.split(";")) {
+    const at = part.indexOf(":");
+    if (at > 0) anchorIds.set(Number(part.slice(0, at)), part.slice(at + 1));
+  }
   const cell = (c: number, left: number) => {
-    const col = columns[c]!;
     const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
-    // Under a merge only the top-left cell of each pane's piece is drawn (aria-colspan / rowspan).
-    const pr1 = merge ? (r < frozen ? merge.r1 : Math.max(merge.r1, frozen)) : r;
-    const pr2 = merge ? (r < frozen ? Math.min(merge.r2, frozen - 1) : merge.r2) : r;
+    // A merge across the freeze line is drawn as one row-tall cell on every row of each pane, so
+    // the sticky and scrolling panes each show the value; otherwise one cell as tall as the merge.
+    const rowCross = !!merge && merge.r1 < frozen && merge.r2 >= frozen;
+    const pr1 = merge && !rowCross ? merge.r1 : r;
+    const pr2 = merge && !rowCross ? merge.r2 : r;
     const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
     const pc2 = merge ? (c < frozenCols ? Math.min(merge.c2, frozenCols - 1) : merge.c2) : c;
     if (merge && (r !== pr1 || c !== pc1)) return null;
-    // The piece that holds the merge's top-left cell carries the value; the others continue it.
-    const cont = !!merge && (pr1 !== merge.r1 || pc1 !== merge.c1);
+    // Only the merge's top-left cell is the gridcell; the other pieces repeat what it shows.
+    const anchor = !merge || (r === merge.r1 && c === merge.c1);
+    const src = columns[merge ? merge.c1 : c]!;
+    const srcId = !merge || r === merge.r1 ? row.rowId : anchorIds.get(merge.r1);
+    const col = columns[c]!;
     let cellW = widths[c] ?? 0;
     if (merge) for (let k = pc1 + 1; k <= pc2; k += 1) cellW += widths[k] ?? 0;
     const cellH = merge ? rowH * (pr2 - pr1 + 1) : undefined;
-    const value = cont ? undefined : values.get(`${col.ref}@${row.rowId}`);
+    const value = srcId === undefined ? undefined : values.get(`${src.ref}@${srcId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
-    const invalid = err ? null : validationProblem(value, col.validate, defs);
+    const invalid = err ? null : validationProblem(value, src.validate, defs);
     const selected = spans.some(([a, b]) => c >= a && c <= b);
-    const isActive = c === activeC;
-    const text = value === undefined || value === "" ? "" : showValue(value, col);
+    const isActive = anchor && c === activeC;
+    const text = value === undefined || value === "" ? "" : showValue(value, src);
     const shown = isActive && editing ? "" : text;
     const name = cellName(shown, err ? (value as string) : null);
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
-    const own = cellStyles[`${row.rowId}:${col.colId}`] as CellStyle | undefined;
-    const look = own ? { ...col.style, ...own } : col.style;
-    if (cont)
+    const own = cellStyles[`${srcId}:${src.colId}`] as CellStyle | undefined;
+    const look = own ? { ...src.style, ...own } : src.style;
+    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
+    const style = {
+      left,
+      width: cellW,
+      ...(cellH ? { height: cellH, lineHeight: `${cellH - 1}px` } : null),
+      // Vars, not inline colours: the selected-cell wash in CSS still wins.
+      ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
+      ...(look?.color ? { "--sx-cell-color": look.color } : null),
+    } as CSSProperties;
+    if (!anchor)
       return (
         <div
           key={col.colId}
           role="presentation"
           aria-hidden="true"
-          className={`sx-cell is-merged is-merged-cont`}
-          style={{ left, width: cellW, height: cellH, lineHeight: `${(cellH ?? rowH) - 1}px` }}
-        />
+          aria-selected={selected}
+          className={`${cls} is-merged-cont`}
+          style={style}
+        >
+          {text}
+        </div>
       );
+    // aria-colspan / rowspan describe this piece, not the whole merge.
+    const colspan = pc2 - pc1 + 1;
+    const rowspan = pr2 - pr1 + 1;
     return (
       <div
         key={col.colId}
         id={`${gridId}-cell-${r}-${c}`}
         role="gridcell"
         aria-colindex={c + 2}
-        aria-colspan={merge && merge.c2 > merge.c1 ? merge.c2 - merge.c1 + 1 : undefined}
-        aria-rowspan={merge && merge.r2 > merge.r1 ? merge.r2 - merge.r1 + 1 : undefined}
+        aria-colspan={colspan > 1 ? colspan : undefined}
+        aria-rowspan={rowspan > 1 ? rowspan : undefined}
         aria-selected={selected}
         aria-label={h || err ? name : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
         title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
-        style={
-          {
-            left,
-            width: cellW,
-            ...(cellH ? { height: cellH, lineHeight: `${cellH - 1}px` } : null),
-            // Vars, not inline colours: the selected-cell wash in CSS still wins.
-            ...(look?.fill ? { "--sx-cell-fill": look.fill } : null),
-            ...(look?.color ? { "--sx-cell-color": look.color } : null),
-          } as CSSProperties
-        }
+        className={cls}
+        style={style}
         {...(h
           ? {
               tabIndex: 0,

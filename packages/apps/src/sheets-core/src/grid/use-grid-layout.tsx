@@ -358,6 +358,10 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
+    let anchors = "";
+    for (const m of merges)
+      if (r >= m.r1 && r <= m.r2 && m.r1 < frozen && m.r2 >= frozen && r !== m.r1)
+        anchors += `${m.r1}:${rows[m.r1]?.rowId ?? ""};`;
     return (
       <GridRow
         key={row.rowId}
@@ -386,6 +390,7 @@ export function useGridLayoutPart5(
         frozenCols={frozenCols}
         defs={defs}
         merges={merges}
+        anchors={anchors}
       />
     );
   };
