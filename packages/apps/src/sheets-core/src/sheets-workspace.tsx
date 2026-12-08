@@ -697,12 +697,7 @@ export function SheetsWorkspace({
                       format={(value) => number.format(value)}
                       labels={labels}
                     />
-                    <SheetsCellTypeTag
-                      state={state}
-                      commands={commands}
-                      readOnly={readOnly}
-                      labels={labels}
-                    />
+                    <SheetsCellTypeTag state={state} labels={labels} />
                     {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
                     {footerTags}
                   </>

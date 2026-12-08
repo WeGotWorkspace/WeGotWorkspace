@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { cellColumn, parseCellAddress } from "./cell-meta";
-import { patchCellMeta, readCellMeta } from "./cell-meta-ops";
+import { readCellMeta } from "./cell-meta-ops";
 import { docToText, textToDoc } from "./file";
 import { sortRows, writeCells } from "./ops";
 import { applySourceText } from "./source-apply";
@@ -37,7 +37,7 @@ function open() {
   return { doc, sheet: { doc, id }, view, bedrag: view.colIds[1]!, rows: view.rowIds };
 }
 
-describe("cell type and original formula overrides", () => {
+describe("import-set cell overrides (type, original formula)", () => {
   it("reads single-cell entries by id and writes them back as addresses", () => {
     const { sheet, bedrag, rows } = open();
     const meta = readCellMeta(sheet);
@@ -71,19 +71,6 @@ describe("cell type and original formula overrides", () => {
     writeCells(sheet, [{ rowId: rows[2]!, colId: bedrag, value: "7" }]);
     expect(readCellMeta(sheet)[`${rows[2]}:${bedrag}`]).toBeUndefined();
     expect(docToText(sheet.doc)).not.toContain("source_formula");
-  });
-
-  it("sets and clears a type for cells, one undo step each", () => {
-    const { sheet, bedrag, rows } = open();
-    patchCellMeta(
-      sheet,
-      [{ rowId: rows[0]!, colId: bedrag }],
-      { type: "percent" },
-      { replaceFormat: true },
-    );
-    expect(readCellMeta(sheet)[`${rows[0]}:${bedrag}`]).toEqual({ type: "percent" });
-    patchCellMeta(sheet, [{ rowId: rows[0]!, colId: bedrag }], { type: undefined });
-    expect(readCellMeta(sheet)[`${rows[0]}:${bedrag}`]).toBeUndefined();
   });
 
   it("a cell type replaces the column's format options, not just the type", () => {

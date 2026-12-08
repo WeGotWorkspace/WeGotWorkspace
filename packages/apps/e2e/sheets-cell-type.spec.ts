@@ -1,6 +1,6 @@
-// Cell type and unsupported formulas per cell (#2665), driven like a person: the footer chip
-// names the active cell's type, a menu gives one cell its own type, and a cell that holds
-// only the last value of a formula Sheets cannot run is marked and keeps the original.
+// Unsupported formulas visible per cell (#2665), driven like a person: a cell that holds only
+// the last value of a formula Sheets cannot run is marked and the footer shows the original;
+// a type an import gave one cell (§3.7) stays with it when copied and sorted.
 import { expect, test } from "./helpers/live-test";
 import {
   cellAt,
@@ -23,6 +23,8 @@ columns:
   - ref: bedrag
     type: number
 cells:
+  bedrag1:
+    type: percent
   bedrag3:
     source_formula: =GOOGLETRANSLATE(A3)
 ---
@@ -44,32 +46,27 @@ async function withFile(run: (apiPath: string) => Promise<void>) {
 
 const text = (apiPath: string) => async () => (await readSheetFile(OWNER, apiPath)) ?? "";
 
-test("own type per cell, copied and sorted with its cell, kept after a reload", async ({
-  page,
-}) => {
+test("an unsupported formula stays marked through copy, sort and reload", async ({ page }) => {
   await withFile(async (apiPath) => {
     await openSheet(page, apiPath);
+    // No menu sets a cell's type: the footer chip is read-only.
+    await cellAt(page, 2, 2).click();
+    await expect(page.getByTestId("sheets-cell-type")).toContainText("Number");
+    await expect(page.getByRole("button", { name: /Number/ })).toHaveCount(0);
 
-    // The imported formula cell: marked, says why, shows the original in the footer menu.
+    // The imported cell with its own type shows it; the marked cell says why.
+    expect(await shown(cellAt(page, 1, 2))).toBe("500%");
+    expect(await shown(cellAt(page, 2, 2))).toBe("3");
     const lost = cellAt(page, 3, 2);
     await expect(lost).toHaveAttribute("data-source-formula", "");
     await expect(lost).toHaveAttribute("title", /GOOGLETRANSLATE/);
     await lost.click();
-    await expect(page.getByTestId("sheets-cell-type")).toContainText("Number");
     await page.getByTestId("sheets-lost-formula").click();
     await expect(page.getByRole("menuitem", { name: "=GOOGLETRANSLATE(A3)" })).toBeVisible();
+    await page.screenshot({ path: "test-results/marker-and-original-formula.png" });
     await page.keyboard.press("Escape");
 
-    // Give one cell its own type from the footer menu; its neighbours keep the column's.
-    await cellAt(page, 1, 2).click();
-    await page.getByTestId("sheets-cell-type").click();
-    await page.getByRole("menuitem", { name: "Percent" }).first().click();
-    await expect(page.getByTestId("sheets-cell-type")).toContainText("Percent (this cell)");
-    await expect.poll(() => shown(cellAt(page, 1, 2))).toBe("500%");
-    expect(await shown(cellAt(page, 2, 2))).toBe("3");
-    await page.screenshot({ path: "test-results/own-type-and-marker.png" });
-
-    // Copy and paste carry the type.
+    // Copy and paste carry the import-set type.
     await goTo(page, "bedrag1");
     await page.keyboard.press("ControlOrMeta+c");
     await goTo(page, "bedrag2");
@@ -99,27 +96,17 @@ test("own type per cell, copied and sorted with its cell, kept after a reload", 
   });
 });
 
-test("a cell goes back to its column's type, and a value of its own ends the marker", async ({
-  page,
-}) => {
+test("a value typed over a marked cell ends the marker", async ({ page }) => {
   await withFile(async (apiPath) => {
     await openSheet(page, apiPath);
-    await goTo(page, "bedrag1");
-    await page.getByTestId("sheets-cell-type").click();
-    await page.getByRole("menuitem", { name: "Percent" }).first().click();
-    await expect.poll(() => shown(cellAt(page, 1, 2))).toBe("500%");
-    await expect(page.getByTestId("sheets-cell-type")).toContainText("Percent (this cell)");
-    await page.waitForTimeout(1000);
-    await page.getByTestId("sheets-cell-type").click();
-    await page.getByRole("menuitem", { name: "Same as the column" }).click({ timeout: 5_000 });
-    await expect(page.getByTestId("sheets-cell-type")).not.toContainText("this cell");
-    await expect.poll(() => shown(cellAt(page, 1, 2))).toBe("5");
-
     await goTo(page, "bedrag3");
     await page.keyboard.type("9", { delay: 10 });
     await page.keyboard.press("Enter");
     await expect(cellAt(page, 3, 2)).not.toHaveAttribute("data-source-formula", "");
+    await expect(page.getByTestId("sheets-lost-formula")).toHaveCount(0);
     await expect.poll(text(apiPath), { timeout: 30_000 }).not.toContain("source_formula");
-    expect(await text(apiPath)()).not.toContain("type: percent");
+    // The other cell's type is not touched.
+    expect(await text(apiPath)()).toMatch(/bedrag1:\s+type: percent/);
+    await page.screenshot({ path: "test-results/marker-gone-after-typing.png" });
   });
 });

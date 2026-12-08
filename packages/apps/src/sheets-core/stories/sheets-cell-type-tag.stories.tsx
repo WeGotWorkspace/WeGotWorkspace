@@ -4,13 +4,17 @@ import { SheetsCellTypeTag } from "@/sheets-core/src/sheets-cell-type-tag";
 import type { SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
 import { SheetsStoryScope, useMockSheetState } from "./sheets-story-scope";
 
-function Harness({ own = false, formula }: { own?: boolean; formula?: string }) {
-  const { state, commands } = useMockSheetState(10, 0, { r: 1, c: 2 });
-  const shown: SheetsFormatState = { ...state, ownType: own, sourceFormula: formula };
+function Harness({ type, formula }: { type?: SheetsFormatState["cellType"]; formula?: string }) {
+  const { state } = useMockSheetState(10, 0, { r: 1, c: 2 });
+  const shown: SheetsFormatState = {
+    ...state,
+    cellType: type ?? state.cellType,
+    sourceFormula: formula,
+  };
   return (
     <SheetsStoryScope className="p-6">
       <div className="flex justify-end gap-2">
-        <SheetsCellTypeTag state={shown} commands={commands} />
+        <SheetsCellTypeTag state={shown} />
       </div>
     </SheetsStoryScope>
   );
@@ -25,22 +29,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof Harness>;
 
-/** The footer chip names the active cell's type. */
+/** The footer chip names the active cell's type (set per column). */
 export const ColumnType: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByTestId("sheets-cell-type")).toBeInTheDocument();
   },
 };
 
-/** A type of its own says so, and the menu offers the way back to the column's type. */
-export const OwnType: Story = {
-  args: { own: true },
+/** A cell an import gave a type of its own shows that type (read-only; no menu). */
+export const ImportedCellType: Story = {
+  args: { type: "date" },
   play: async ({ canvasElement }) => {
-    const chip = within(canvasElement).getByTestId("sheets-cell-type");
-    await expect(chip).toHaveTextContent("(this cell)");
-    await userEvent.click(chip);
-    const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByText("Same as the column")).toBeInTheDocument();
+    await expect(within(canvasElement).getByTestId("sheets-cell-type")).toHaveTextContent("Date");
   },
 };
 

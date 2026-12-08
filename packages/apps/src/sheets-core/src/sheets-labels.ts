@@ -229,11 +229,6 @@ export const sheetsLabels = {
   rowsTag: (count: number) => `${count.toLocaleString()} rows`,
   columnsTag: (count: number) => `${count} columns`,
   sizeMenu: (current: string) => `${current}, choose what to count`,
-  // Type of the active cell (footer chip)
-  cellTypeOwn: (type: string) => `${type} (this cell)`,
-  cellTypeMenu: (current: string) => `${current}, choose the type of the selected cells`,
-  cellTypeHeading: "Type of the selected cells",
-  cellTypeFromColumn: "Same as the column",
   // A formula Sheets cannot run: the cell keeps its last value
   lostFormulaTag: "Formula not supported",
   lostFormulaHeading: "Original formula (click to copy)",

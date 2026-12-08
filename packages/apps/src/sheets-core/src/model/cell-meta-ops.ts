@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import { CELL_FORMAT_FIELDS, CELL_META, type CellMeta, type CellMetaMap } from "./cell-meta";
+import { CELL_META, type CellMeta, type CellMetaMap } from "./cell-meta";
 import { LOCAL, partsOf, sheetsOf } from "./workbook";
 
 type SheetRef = { doc: Y.Doc; id: string };
@@ -15,15 +15,13 @@ export function readCellMeta(sheet: SheetRef): CellMetaMap {
 }
 
 /**
- * Merge a patch into the type/format overrides of cells (`undefined` removes a field). One
- * undo step. `replaceFormat` first clears the cell's old type and format fields, so a new
- * type does not keep the options of the old one; the original formula is never touched.
+ * Merge a patch into the overrides of cells (`undefined` removes a field). One undo step.
+ * Pasting uses it so copied overrides travel; no screen sets a cell type (§3.7: set by import).
  */
 export function patchCellMeta(
   sheet: SheetRef,
   cells: { rowId: string; colId: string }[],
   patch: CellMeta | ((cell: { rowId: string; colId: string }) => CellMeta),
-  { replaceFormat = false } = {},
 ): void {
   if (cells.length === 0) return;
   sheet.doc.transact(() => {
@@ -33,7 +31,6 @@ export function patchCellMeta(
     for (const { rowId, colId } of cells) {
       const key = `${rowId}:${colId}`;
       const held: CellMeta = { ...next[key] };
-      if (replaceFormat) for (const field of CELL_FORMAT_FIELDS) delete held[field];
       const fields = typeof patch === "function" ? patch({ rowId, colId }) : patch;
       for (const [field, value] of Object.entries(fields)) {
         if (value === undefined) delete held[field as keyof CellMeta];
