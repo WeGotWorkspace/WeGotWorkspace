@@ -104,7 +104,8 @@ describe("restoreWorkbookToText", () => {
     const want = text(target);
     const started = performance.now();
     doc.transact(() => void restoreWorkbookToText(doc, want), VERSION_RESTORE_ORIGIN);
-    expect(performance.now() - started).toBeLessThan(10_000);
+    // Coverage on CI runners takes 10–12 s here; the same room as the test above.
+    expect(performance.now() - started).toBeLessThan(20_000);
     expect(docToText(doc)).toBe(want);
   }, 60_000);
 });
