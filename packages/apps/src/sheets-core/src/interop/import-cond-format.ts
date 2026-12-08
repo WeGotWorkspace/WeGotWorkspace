@@ -95,7 +95,7 @@ export function importConditionalFormats(
       const range = /^\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/.exec(format.ref.trim());
       const c = range ? colIndex(range[1] as string) : -1;
       const def = columns[c];
-      const colours = ruleColours(rule);
+      const colours = { fill: rule.fill, color: rule.color };
       const first = range ? `${range[1]}${range[2]}` : "";
       const preset =
         range && range[1] === range[3] && Number(range[2]) <= opts.offset + 1

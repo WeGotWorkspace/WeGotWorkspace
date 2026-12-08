@@ -281,7 +281,7 @@ export const sheetsLabels = {
   ruleCondition: "Format cells that are",
   ruleValue: "Value",
   ruleValueInvalid: "Enter a number.",
-  ruleApplyTo: "Colour",
+  ruleApplyTo: "Apply colour to",
   ruleTargetFill: "Fill",
   ruleTargetText: "Text",
   ruleColour: "Colour",
