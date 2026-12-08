@@ -163,4 +163,97 @@ export const FRAMES_TUNING = {
   slowBelowShare: 0.2,
   /** Slow link: this long below the line moves the child to the small rung or to direct video. */
   slowAfterMs: 3000,
+
+  /**
+   * Small rung (#2638, spec "Small rung"): a second stream of the camera for
+   * small tiles and slow links, in the room codec with the main rung's
+   * layers. The frame fits inside this size; never scaled up.
+   */
+  smallWidth: 320,
+  smallHeight: 180,
+  /** Small rung: target bitrate. */
+  smallBitrate: 150_000,
+  /** Small rung: a receiver wants it while its view hint for the sender is this tall or less. */
+  smallViewMaxPx: 180,
+  /**
+   * Small rung: the sender keeps encoding it this long after the last
+   * receiver stopped wanting it, so a tile resizing back and forth does not
+   * restart the encoder each time.
+   */
+  smallLingerMs: 5000,
+  /**
+   * Small rung: a receiver moved to it by a slow link tries the main rung
+   * again after this long; each slow spell within the hold right after a try
+   * doubles it, up to the max.
+   */
+  rungSlowHoldMs: 30_000,
+  rungSlowHoldMaxMs: 240_000,
+} as const;
+
+/** Browsers that get their own audio delay correction (#2636). */
+export type FramesSyncBrowser = "safari" | "chrome" | "chrome-android" | "firefox" | "other";
+
+/**
+ * Lip sync (#2636, spec "Lip sync"). A decoded frame is shown at its capture
+ * time on this clock plus a target that covers both the video delay and the
+ * audio delay of the sender's WebRTC audio track.
+ */
+export const FRAMES_SYNC_TUNING = {
+  /** Clock: ping the sender this often over the direct link. */
+  clockPingIntervalMs: 2000,
+  /** Clock: samples older than this are forgotten. */
+  clockWindowMs: 30_000,
+  /** Clock: the median offset of this many lowest round trips is the estimate. */
+  clockBestSamples: 5,
+  /** Clock: a slower round trip is not a sample. */
+  clockMaxRttMs: 2000,
+  /** Clock: pings waiting for a pong; an older one is forgotten. */
+  clockMaxOutstanding: 8,
+
+  /** Target: the video delay is this percentile… */
+  videoPercentile: 0.9,
+  /** …over this window. */
+  videoWindowMs: 3000,
+  /** Target: added to the video percentile, for decode and render jitter. */
+  videoMarginMs: 0,
+  /** Target: moves by at most this many ms per second, so the picture never jumps. */
+  slewMsPerS: 10,
+  /**
+   * Target: for this long after the first frame it follows the wanted value at
+   * once. The call just started, so the first audio delay need not take
+   * seconds to slew in.
+   */
+  settleMs: 2000,
+  /** A frame is never held longer than this after it was decoded. */
+  maxHoldMs: 300,
+  /** Decoded frames held per stream; the oldest is closed first. */
+  maxHeldFrames: 30,
+  /** The codec worker reports target, delays and lip sync this often. */
+  reportIntervalMs: 500,
+  /** Lip sync offset in the report: median of shown frames over this window. */
+  lipSyncWindowMs: 3000,
+
+  /** Audio: one Opus packet is captured before it is sent. */
+  audioPacketMs: 20,
+  /**
+   * Audio delay the browser's stats leave out, per browser, added to the
+   * stats estimate always (`outputLatency` comes on top where it is above 0).
+   * Safari (Mac and iPhone) starts at 60 ms: in the spike (#2567) its stats
+   * said 55 ms while the audio played 119 ms after capture, and in this
+   * slice's harness its stats said 50 ms while Web Audio heard it after
+   * 104 ms, upstream of the sound card (Safari 26 reports an `outputLatency`
+   * of 16 ms, so a rule "outputLatency, else the browser value" would drop
+   * this). The others are 0 until #2640 measures them on real devices.
+   */
+  audioCorrectionMs: {
+    safari: 60,
+    chrome: 0,
+    "chrome-android": 0,
+    firefox: 0,
+    other: 0,
+  } as Readonly<Record<FramesSyncBrowser, number>>,
+  /** Audio hold: raise `jitterBufferTarget` only when video is this much slower. */
+  audioHoldMinMs: 15,
+  /** Audio hold: never ask the audio jitter buffer for more than this. */
+  audioHoldMaxMs: 400,
 } as const;

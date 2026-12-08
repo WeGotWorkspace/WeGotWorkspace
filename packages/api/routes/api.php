@@ -39,6 +39,7 @@ use App\Http\Controllers\Api\V1\Chat\ChatChannelsController;
 use App\Http\Controllers\Api\V1\Chat\ChatFileAccessController;
 use App\Http\Controllers\Api\V1\Chat\ChatImagesController;
 use App\Http\Controllers\Api\V1\Chat\ChatMessagesController;
+use App\Http\Controllers\Api\V1\Contacts\ContactArchiveImportController;
 use App\Http\Controllers\Api\V1\Contacts\ContactCardImportController;
 use App\Http\Controllers\Api\V1\Dav\CapabilitiesController as DavCapabilitiesController;
 use App\Http\Controllers\Api\V1\Files\DocsThreadsController;
@@ -435,6 +436,10 @@ Route::middleware(['wgw.auth', 'throttle:wgw-api', 'wgw.role:user'])->group(func
 
     Route::middleware('wgw.contacts')->group(function (): void {
         Route::post('contacts/cards/import', ContactCardImportController::class);
+        // Apple Contacts archive (.abbu zip): unpack, list sources, convert one source in steps.
+        Route::post('contacts/imports/apple-archive', [ContactArchiveImportController::class, 'prepare']);
+        Route::post('contacts/imports/apple-archive/{archiveId}/steps', [ContactArchiveImportController::class, 'step']);
+        Route::delete('contacts/imports/apple-archive/{archiveId}', [ContactArchiveImportController::class, 'destroy']);
     });
 
     // JMAP transport envelope (RFC 8620) — deliberately outside any domain

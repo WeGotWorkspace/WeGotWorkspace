@@ -7,13 +7,15 @@ import {
 import type {
   FramesEncodedFrame,
   FramesEncoderReady,
-  FramesEncoderStats,
+  FramesEncoderStep,
 } from "@/lib/rtc/frames/frames-encoder";
 import type {
   FramesEncodeReply,
   FramesEncodeRequest,
   FramesEncodeStartOptions,
 } from "@/lib/rtc/frames/frames-encode-host";
+import type { FramesRungEncoderStats } from "@/lib/rtc/frames/frames-rung-encoder";
+import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
 
 /**
  * The page side of encoding (#2632): opens an encoder in the codec worker,
@@ -25,6 +27,8 @@ import type {
  *   `track.clone()`; the original stays on the page.
  * - `stop()` (camera off, tree ended) stops capture and frees the encoder in
  *   the worker. An ended track or a worker error stops it too.
+ * - `setSmall()` opens or closes the camera's small rung (#2638). Its frames
+ *   come to the same `onFrame` with `rung: 1`.
  */
 
 /** The part of a `Worker` (or a `MessagePort`) the client uses. */
@@ -40,6 +44,8 @@ export type FramesSentStreamOptions = FramesEncodeStartOptions & {
   onFrame(frame: FramesEncodedFrame): void;
   /** Called once, whatever stopped the stream. */
   onStop?(reason: FramesStopReason, message?: string): void;
+  /** The small rung stopped on its own (failed, or not encodable); the main rung goes on. */
+  onSmallStop?(message: string): void;
 };
 
 export type FramesSentStream = {
@@ -48,15 +54,25 @@ export type FramesSentStream = {
   readonly ready: Promise<FramesEncoderReady | null>;
   /** Start reading the camera. A second call is ignored. */
   attach(track: MediaStreamTrack, path: FramesCapturePath): void;
-  requestKey(): void;
-  stats(): Promise<FramesEncoderStats | null>;
+  /** Ask a rung for a keyframe: the main rung by default. */
+  requestKey(rung?: FramesRung): void;
+  /** Open or close the small rung (#2638); it follows the main rung's codec. */
+  setSmall(on: boolean): void;
+  /**
+   * Switch codec or size (#2637); the next frame is a keyframe with the
+   * config-change flag. Resolves false when the worker could not.
+   */
+  setStep(step: FramesEncoderStep): Promise<boolean>;
+  stats(): Promise<FramesRungEncoderStats | null>;
   stop(): void;
 };
 
 type Stream = {
   options: FramesSentStreamOptions;
   resolveReady(ready: FramesEncoderReady | null): void;
-  stats: Array<(stats: FramesEncoderStats | null) => void>;
+  stats: Array<(stats: FramesRungEncoderStats | null) => void>;
+  /** Open `setStep` answers by request number; a step's answer may overtake an older one. */
+  steps: Map<number, (ok: boolean) => void>;
   finish(reason: FramesStopReason, message?: string): void;
 };
 
@@ -65,6 +81,7 @@ export class FramesEncodeClient {
   private readonly streams = new Map<number, Stream>();
   private readonly probes: Array<(workerProcessor: boolean) => void> = [];
   private nextId = 1;
+  private nextStep = 1;
   private readonly listener = (event: MessageEvent): void => this.receive(event.data);
 
   constructor(port: FramesEncodePort) {
@@ -101,15 +118,16 @@ export class FramesEncodeClient {
       this.post({ t: "enc-stop", id });
       resolveReady(null);
       for (const answer of stream.stats.splice(0)) answer(null);
+      for (const answer of stream.steps.values()) answer(false);
+      stream.steps.clear();
       options.onStop?.(reason, message);
     };
-    const stream: Stream = { options, resolveReady, stats: [], finish };
+    const stream: Stream = { options, resolveReady, stats: [], steps: new Map(), finish };
     this.streams.set(id, stream);
     this.post({
       t: "enc-start",
       id,
       codec: options.codec,
-      rung: options.rung,
       maxWidth: options.maxWidth,
       maxHeight: options.maxHeight,
       bitrate: options.bitrate,
@@ -159,9 +177,20 @@ export class FramesEncodeClient {
           if (configured) startCapture(track, path);
         });
       },
-      requestKey: () => {
-        if (!stopped) this.post({ t: "enc-key", id });
+      requestKey: (rung = 0) => {
+        if (!stopped) this.post({ t: "enc-key", id, rung });
       },
+      setSmall: (on) => {
+        if (!stopped) this.post({ t: "enc-small", id, on });
+      },
+      setStep: (step) =>
+        stopped
+          ? Promise.resolve(false)
+          : new Promise((resolve) => {
+              const n = this.nextStep++;
+              stream.steps.set(n, resolve);
+              this.post({ t: "enc-step", id, n, ...step });
+            }),
       stats: () =>
         stopped
           ? Promise.resolve(null)
@@ -204,6 +233,15 @@ export class FramesEncodeClient {
         break;
       case "enc-stats":
         stream.stats.shift()?.(data.stats);
+        break;
+      case "enc-step": {
+        const answer = stream.steps.get(data.n);
+        stream.steps.delete(data.n);
+        answer?.(data.ok === true);
+        break;
+      }
+      case "enc-small-stop":
+        stream.options.onSmallStop?.(data.message);
         break;
       case "enc-ended":
         stream.finish("ended");

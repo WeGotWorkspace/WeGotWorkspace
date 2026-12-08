@@ -50,6 +50,17 @@
   @apply size-3 shrink-0 rounded-full;
 }
 
+.color-swatch-trigger__dot--none {
+  background-image: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.5px),
+    color-mix(in oklab, var(--workspace-foreground) 35%, transparent) calc(50% - 0.5px),
+    color-mix(in oklab, var(--workspace-foreground) 35%, transparent) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 20%, transparent);
+}
+
 .color-swatch-trigger__icon {
   @apply inline-flex size-3.5 shrink-0 items-center justify-center;
 }

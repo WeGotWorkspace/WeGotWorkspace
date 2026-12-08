@@ -28,7 +28,6 @@ final class TaskPatchRequest extends FormRequest
             'taskListId' => ['prohibited'],
             'taskListIds' => ['prohibited'],
             'isDraft' => ['prohibited'],
-            'sortOrder' => ['prohibited'],
             'uid' => ['prohibited'],
         ]);
     }
@@ -51,6 +50,8 @@ final class TaskPatchRequest extends FormRequest
                 Rule::in(['needs-action', 'in-process', 'completed', 'cancelled', 'pending', 'failed']),
             ],
             'progress' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
+            // The task's place among its siblings (0 = none); one drop on a board writes one task.
+            'sortOrder' => ['sometimes', 'integer', 'min:0', 'max:999999999999999'],
             'priority' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:9'],
             'categories' => ['sometimes', 'array'],
             'categories.*' => ['string', 'max:255'],

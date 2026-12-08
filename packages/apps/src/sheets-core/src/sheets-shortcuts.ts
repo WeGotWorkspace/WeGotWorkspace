@@ -86,6 +86,7 @@ export function sheetsShortcutGroups(mac = isMac()): ShortcutGroup[] {
       title: "Format",
       rows: [
         { label: "Bold / italic", keys: [`${mod}B`, `${mod}I`] },
+        { label: "Strikethrough", keys: [`${mod}${shift}X`] },
         {
           label: "Align left / centre / right",
           keys: [`${mod}${shift}L`, `${mod}${shift}E`, `${mod}${shift}R`],
@@ -126,6 +127,8 @@ export function matchFormatShortcut(
     return undefined;
   }
   switch (event.code) {
+    case "KeyX":
+      return () => commands.toggleStyle("strikethrough");
     case "KeyL":
       return () => commands.align("left");
     case "KeyE":

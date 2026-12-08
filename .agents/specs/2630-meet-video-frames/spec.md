@@ -154,7 +154,7 @@ Piece header, 32 bytes, big-endian:
 
 - `{t: "key", idx}`: ask for a keyframe;
 - `{t: "ping", a}` and `{t: "pong", a, b}`: clock sync;
-- `{t: "rung", sender, want: "main" | "small"}`: which rung a receiver wants.
+- `{t: "rung", sender, want: "main" | "small" | "both"}`: which camera rung(s) of `sender` the far side wants on this link. A receiver asks for one; a relay asks for every rung one of its children gets, so `"both"` when they differ.
 
 **Receiver limits.** Every check below runs on the header **before anything is allocated**. The frame length is a `u32` a peer chose, so a reassembler must never size a buffer from it unchecked. A piece is dropped when:
 
@@ -294,9 +294,11 @@ What browsers announce (`mediaCapabilities`, `webrtc`): Chrome and Safari on a M
 
 - A second stream at 320×180, about 150 kbps, `L1T3`, in the room codec, encoded only while at least one receiver wants it.
 - **Who wants it.** A receiver wants the small rung when its view hint for the sender is 180 px tall or less. It also wants it when its link has not carried the main rung's T0 for 3 s: one stream only thins to a quarter of its frame rate, so a slower link needs a smaller stream.
-- **Per link.** Each link carries one camera rung per sender per receiver. A relay gets every rung one of its children wants and forwards each child only its own.
-- **Switching.** A rung switch happens at a keyframe of the new rung; the child shows the old rung until the new one decodes.
-- **Cost.** The gate counts both encodes.
+- **Per link.** Each link carries one camera rung per sender per receiver. A relay gets every rung one of its children wants and forwards each child only its own. Each rung is its own stream: own seq space, own index on every link, own fan-out at the sender and at each relay.
+- **Switching.** A rung switch happens at a keyframe of the new rung; the child shows the old rung until the new one decodes. The hop keeps sending the old rung on that link until the new rung's keyframe went out there, and keeps asking the hop above for it until then.
+- **Back to main.** A receiver moved to the small rung by a slow link tries the main rung again after 30 s; slow again right after a try doubles the hold, up to 240 s. Slow while already on the small rung falls back to direct video.
+- **On and off.** The sender opens the small rung's encoder as soon as a link wants it, and closes it 5 s after the last one stopped wanting it.
+- **Cost.** The gate counts both encodes: each sample is the main rung's encode time plus the small rung's for the same camera frame.
 
 ## Screen share
 

@@ -346,3 +346,132 @@ describe("FramesEncoder encode time", () => {
     expect(encoder.stats()).toMatchObject({ encodeMsP50: 5, encodeMsP90: 9 });
   });
 });
+
+describe("FramesEncoder setStep (#2637)", () => {
+  it("switches codec at the next frame: a keyframe with the config-change flag", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(), 1);
+    fake().output();
+    encoder.encode(frame(), 2);
+    fake().output({ layer: 2 });
+
+    expect(await encoder.setStep({ codec: 1, width: 960, height: 540 })).toBe(true);
+    encoder.encode(frame(), 3);
+    fake().output();
+
+    expect(fake().configs.at(-1)).toMatchObject({
+      codec: "vp09.00.10.08",
+      width: 960,
+      height: 540,
+      scalabilityMode: "L1T3",
+    });
+    expect(fake().encoded.at(-1)?.keyFrame).toBe(true);
+    const switched = out.at(-1)!;
+    expect(switched).toMatchObject({ key: true, configChange: true, codec: 1, ref: FRAMES_NO_REF });
+    const check = checkFramePiece(switched.pieces[0]);
+    expect("header" in check && check.header).toMatchObject({ codec: 1, configChange: true });
+    expect(encoder.stats().codec).toBe(1);
+  });
+
+  it("tags a frame encoded before the switch with the codec it was encoded with", async () => {
+    const { encoder, out, fake } = await setup({ codec: 1 });
+    encoder.encode(frame(), 1);
+    fake().output();
+    encoder.encode(frame(), 2);
+    await encoder.setStep({ codec: 0, width: 960, height: 540 });
+    encoder.encode(frame(), 3);
+    fake().output({ layer: 2 });
+    fake().output();
+    expect(out.map((entry) => [entry.codec, entry.key, entry.configChange])).toEqual([
+      [1, true, true],
+      [1, false, false],
+      [0, true, true],
+    ]);
+  });
+
+  it("steps down in size within one codec", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360 });
+    encoder.encode(frame(), 2);
+    fake().output();
+    expect(out.at(-1)).toMatchObject({ codec: 0, width: 640, height: 360, configChange: true });
+  });
+
+  it("flags the step's keyframe as a config change even when the size stays the same", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(640, 360), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360 });
+    encoder.encode(frame(640, 360), 2);
+    fake().output();
+    encoder.requestKey();
+    encoder.encode(frame(640, 360), 3);
+    fake().output();
+    expect(out.map((entry) => [entry.key, entry.configChange])).toEqual([
+      [true, true],
+      [true, true],
+      [true, false],
+    ]);
+  });
+
+  it("still flags the switch when rate control drops the step's keyframe", async () => {
+    const { encoder, out, fake } = await setup();
+    encoder.encode(frame(640, 360), 1);
+    fake().output();
+    await encoder.setStep({ codec: 0, width: 640, height: 360 });
+    encoder.encode(frame(640, 360), 2);
+    fake().output({ type: "delta" });
+    encoder.encode(frame(640, 360), 3);
+    fake().output();
+    expect(out.map((entry) => [entry.key, entry.configChange])).toEqual([
+      [true, true],
+      [false, false],
+      [true, true],
+    ]);
+  });
+
+  it("keeps its codec when the new one cannot be encoded", async () => {
+    const { encoder, out, fake } = await setup({
+      accept: (config) => config.codec === "vp8",
+    });
+    expect(await encoder.setStep({ codec: 1, width: 960, height: 540 })).toBe(false);
+    encoder.encode(frame(), 1);
+    fake().output();
+    expect(fake().configs).toHaveLength(1);
+    expect(out.at(-1)?.codec).toBe(0);
+  });
+
+  it("drops an older switch that a newer one overtook", async () => {
+    const { encoder, out, fake } = await setup();
+    const first = encoder.setStep({ codec: 1, width: 960, height: 540 });
+    const second = encoder.setStep({ codec: 0, width: 640, height: 360 });
+    expect(await first).toBe(false);
+    expect(await second).toBe(true);
+    encoder.encode(frame(), 1);
+    fake().output();
+    expect(out.at(-1)).toMatchObject({ codec: 0, width: 640 });
+  });
+
+  it("starts on a step set before it is configured", async () => {
+    const deps = fakeEncoderDeps();
+    const encoder = new FramesEncoder({ deps, onFrame: () => undefined });
+    expect(await encoder.setStep({ codec: 1, width: 640, height: 360 })).toBe(true);
+    await encoder.configure();
+    expect(deps.encoders[0].configs[0]).toMatchObject({
+      codec: "vp09.00.10.08",
+      width: 640,
+      height: 360,
+    });
+  });
+
+  it("reports the encode time of each output", async () => {
+    const { encoder, out, fake, deps } = await setup();
+    deps.clock.now = 100;
+    encoder.encode(frame(), 1);
+    deps.clock.now = 108;
+    fake().output();
+    expect(out.at(-1)?.encodeMs).toBe(8);
+  });
+});

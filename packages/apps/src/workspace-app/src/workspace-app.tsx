@@ -86,6 +86,11 @@ export type WorkspaceAppProps = {
    * View Transition captures the right new snapshot.
    */
   initialDetailOpenMobile?: boolean;
+  /**
+   * Replaces the list column and the detail pane with one full-width main (a board);
+   * the sidebar and `panel` stay.
+   */
+  main?: (chrome: WorkspaceAppChrome) => ReactNode;
   /** A side panel after the detail pane (e.g. Calendar invitations). */
   panel?: ReactNode;
 };
@@ -109,6 +114,7 @@ export const WorkspaceApp = forwardRef<WorkspaceAppHandle, WorkspaceAppProps>(fu
     detailScrollClassName,
     detailScrollResetKey,
     initialDetailOpenMobile = false,
+    main,
     panel,
   },
   ref,
@@ -203,22 +209,28 @@ export const WorkspaceApp = forwardRef<WorkspaceAppHandle, WorkspaceAppProps>(fu
     <TooltipProvider delayDuration={tooltipDelayDuration}>
       <WorkspaceAppLayout style={workspaceRoot.style} className={workspaceRoot.className}>
         {sidebar(chrome)}
-        <CollectionListWorkspace
-          header={listProps.header}
-          listTop={listProps.listTop}
-          listContent={listProps.listContent}
-          hasItems={listProps.hasItems}
-          emptyLabel={listProps.emptyLabel}
-          emptyIcon={listProps.emptyIcon}
-          floatingActionBar={listProps.floatingActionBar}
-          dropZone={listProps.dropZone}
-        />
-        <main
-          className={cn("workspace-detail-pane", detailClassName)}
-          data-open={detailOpenMobile ? "true" : "false"}
-        >
-          {detailWrapper ? detailWrapper(detailChrome, chrome) : detailChrome}
-        </main>
+        {main ? (
+          main(chrome)
+        ) : (
+          <>
+            <CollectionListWorkspace
+              header={listProps.header}
+              listTop={listProps.listTop}
+              listContent={listProps.listContent}
+              hasItems={listProps.hasItems}
+              emptyLabel={listProps.emptyLabel}
+              emptyIcon={listProps.emptyIcon}
+              floatingActionBar={listProps.floatingActionBar}
+              dropZone={listProps.dropZone}
+            />
+            <main
+              className={cn("workspace-detail-pane", detailClassName)}
+              data-open={detailOpenMobile ? "true" : "false"}
+            >
+              {detailWrapper ? detailWrapper(detailChrome, chrome) : detailChrome}
+            </main>
+          </>
+        )}
         {panel}
       </WorkspaceAppLayout>
     </TooltipProvider>
