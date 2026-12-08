@@ -243,12 +243,14 @@ export function removeRule(formula: string | undefined, ref: string, index: numb
 
 /**
  * Set the colour every cell gets when no rule matches (the format bar on a column that has
- * rules). Undefined removes it. The rules stay; no rules left means the plain colour.
+ * rules). Undefined removes it (a mark is set with TRUE()). The rules stay; no rules left means the plain colour.
  */
 export function setBase(formula: string | undefined, ref: string, hex: string | undefined) {
   const chain = parseChain(formula, ref);
   if (chain.rules.length === 0 && !chain.tail) return hex;
-  let rest = hex ? text(hex.toLowerCase()) : undefined;
+  // A file's own formula after the rules is never rewritten.
+  if (chain.tail) return formula;
+  let rest = hex ? valueText(hex) : undefined;
   for (let i = chain.rules.length - 1; i >= 0; i -= 1) {
     const rule = chain.rules[i] as ChainRule;
     rest = link(rule.condition, rule.value, rest);

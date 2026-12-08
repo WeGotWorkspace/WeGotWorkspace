@@ -361,4 +361,32 @@ describe("round trip and rename", () => {
     renameColumn({ doc, id }, view.colIds[0] as string, "punten");
     expect(docToText(doc)).toContain('fill: IF(@punten < 0, "#ea9999")');
   });
+
+  it("renaming rewrites rules that set every flag", () => {
+    const flags = ["bold", "italic", "underline", "strikethrough"]
+      .map((f) => `      ${f}: IF(@score < 0, TRUE())`)
+      .join("\n");
+    const doc = new Y.Doc();
+    textToDoc(sheet(flags, ["score,name", "-1,a"]), doc);
+    const book = new Workbook(doc);
+    const id = book.sheetIds()[0] as string;
+    const view = book.view(id) as NonNullable<ReturnType<Workbook["view"]>>;
+    renameColumn({ doc, id }, view.colIds[0] as string, "punten");
+    const out = docToText(doc);
+    expect(out).not.toContain("@score");
+    for (const f of ["bold", "italic", "underline", "strikethrough"])
+      expect(out).toContain(`${f}: IF(@punten < 0, TRUE())`);
+  });
+});
+
+describe("setBase", () => {
+  it("sets a mark under the rules", () => {
+    expect(setBase("IF(@a < 0, TRUE())", "a", "TRUE()")).toBe("IF(@a < 0, TRUE(), TRUE())");
+  });
+
+  it("keeps a chain that ends in a file formula", () => {
+    const formula = 'IF(@a < 0, "#111", @colour)';
+    expect(setBase(formula, "a", "#fff")).toBe(formula);
+    expect(setBase(formula, "a", undefined)).toBe(formula);
+  });
 });

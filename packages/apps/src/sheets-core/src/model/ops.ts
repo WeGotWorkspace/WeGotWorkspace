@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
 import { columnLetters } from "./column-letters";
-import { styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
+import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
@@ -196,9 +196,9 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
     const p = parts(sheet);
     const sorted = readSorted(p.meta);
     if (sorted?.by === from) p.meta.set("sorted", { ...sorted, by: ref });
-    renameInStyleFormulas(p.colData, { sheetId: sheet.id, from, to: ref, home: true });
     sheetsOf(sheet.doc).forEach((map, sheetId) => {
       const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
+      renameInStyleFormulas(partsOf(map).colData, rename);
       partsOf(map).rowData.forEach((cells) => {
         cells.forEach((value, key) => {
           if (value.charCodeAt(0) !== 61) return;
@@ -221,7 +221,7 @@ function renameInStyleFormulas(
     if (!style || typeof style !== "object") return;
     const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
     let changed = false;
-    for (const field of ["fill", "color", "bold"]) {
+    for (const field of RULE_FIELDS) {
       const value = next[field];
       if (typeof value !== "string" || !/^IF\(/i.test(value.trim())) continue;
       // The formula engine's rewrite works on `=formula` text.

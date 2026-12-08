@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
-import { setBase } from "@/sheets-core/src/model/cond-format";
+import { FLAG_FIELDS, parseChain, setBase } from "@/sheets-core/src/model/cond-format";
 import {
   addConditionalRule,
   deleteColumns,
@@ -149,6 +149,16 @@ export function useSheetsCommands(
             const written = style[key];
             // A colour on a column with rules sets the colour of the other cells, under them.
             if (
+              (FLAG_FIELDS as readonly string[]).includes(key) &&
+              typeof written === "string" &&
+              parseChain(written, column.ref).rules.length > 0
+            ) {
+              // A mark on a column with rules is the mark of the other cells, under them.
+              const on = parseChain(written, column.ref).base !== "TRUE()";
+              const base = setBase(written, column.ref, on ? "TRUE()" : undefined);
+              if (base === undefined) delete style[key];
+              else style[key] = base;
+            } else if (
               (key === "fill" || key === "color") &&
               typeof written === "string" &&
               !/^#/.test(written)
