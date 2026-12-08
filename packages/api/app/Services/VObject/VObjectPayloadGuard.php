@@ -62,9 +62,9 @@ final class VObjectPayloadGuard
     /**
      * Apple and Microsoft exports soft-wrap quoted-printable values (the line
      * ends in `=`) without the folding space, and VObject joins those only in
-     * forgiving mode. Forgiving mode is used for such cards alone: for every
-     * other card the read is the strict one, so a malformed line stays a 400
-     * and is never dropped or glued onto its neighbour.
+     * forgiving mode. Forgiving mode is used for such cards alone, and it applies to
+     * the whole card: every other card is read strictly, so a malformed line
+     * stays a 400 there.
      */
     private static function hasSoftWrappedQuotedPrintable(string $vcard): bool
     {
@@ -87,6 +87,8 @@ final class VObjectPayloadGuard
             $charset = strtoupper(trim((string) ($property['CHARSET'] ?? '')));
             $parts = array_map(static fn (mixed $part): mixed => is_string($part) ? self::toUtf8($part, $charset) : $part, $property->getParts());
             $property->setParts($parts);
+            // The value is UTF-8 now; a stale CHARSET would mislabel it when the card is serialized.
+            unset($property['CHARSET']);
         }
     }
 

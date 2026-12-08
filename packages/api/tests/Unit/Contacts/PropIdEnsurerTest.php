@@ -38,6 +38,17 @@ VCARD;
         $this->assertNotSame($matches[1][0], $matches[1][1]);
     }
 
+    public function test_latin1_quoted_printable_value_survives_prop_id_round_trip(): void
+    {
+        $vcard = "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Test\r\nNOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Na=EFve\r\nEND:VCARD\r\n";
+
+        $result = $this->ensurer->ensure($vcard);
+
+        $this->assertTrue($result['changed']);
+        $stored = \Sabre\VObject\Reader::read($result['vcard']);
+        $this->assertSame('Naïve', (string) $stored->NOTE);
+    }
+
     public function test_preserves_existing_prop_ids(): void
     {
         $existing = '44444444-4444-4444-8444-444444444444';
