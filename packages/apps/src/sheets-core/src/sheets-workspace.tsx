@@ -400,7 +400,7 @@ export function SheetsWorkspace({
     toast,
   });
 
-  // Less used header actions sit behind ⋮; the column settings only for a sheet page.
+  // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
   const moreItems: DropdownMenuEntry[] = [
