@@ -22,3 +22,13 @@
 .sheets-rule-row {
   @apply flex items-center gap-2;
 }
+
+/* "Add rule" is a text action under the rows: its text starts at the section heading's edge. */
+.sheets-rule-add {
+  @apply flex justify-start pt-1;
+}
+
+/* "Add rule" is a text action under the rows: its text starts at the section heading's edge. */
+.sheets-rule-add > button {
+  padding-inline-start: 0;
+}

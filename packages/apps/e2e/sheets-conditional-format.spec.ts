@@ -141,10 +141,10 @@ test.describe("Sheets conditional formatting", () => {
       await expect(
         page.getByLabel("Column settings").getByText("Greater than 4", { exact: true }),
       ).toBeVisible();
-      // No empty-state text, and "Add rule…" is a plain menu item.
+      // No empty-state text, and "Add rule" is a plain text action.
       await expect(page.getByText(/No rules/)).toHaveCount(0);
       await expect(
-        page.getByLabel("Column settings").getByRole("button", { name: /Add rule/ }),
+        page.getByLabel("Column settings").getByRole("button", { name: "Add rule" }),
       ).toBeVisible();
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOTS}/5-settings.png` });

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
-import { MenuItem } from "@/menu-item/src/menu-item";
+import { X } from "lucide-react";
+import { Button } from "@/button/src/button";
 import { IconButton } from "@/button/src/icon-button";
 import {
   describePreset,
@@ -101,11 +101,11 @@ export function SheetsColumnRules({
           </span>
         </FieldLabelRow>
       ))}
-      <MenuItem
-        icon={<Plus aria-hidden />}
-        label={labels.rulesAdd}
-        onClick={() => setAdding(true)}
-      />
+      <div className="sheets-rule-add">
+        <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+          {labels.rulesAdd}
+        </Button>
+      </div>
       <SheetsRuleDialog
         kind={adding ? (kindsForType(column.type)[0] ?? "empty") : undefined}
         kinds={kindsForType(column.type)}

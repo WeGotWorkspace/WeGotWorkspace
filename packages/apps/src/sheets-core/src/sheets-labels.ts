@@ -261,7 +261,7 @@ export const sheetsLabels = {
   // Conditional formatting (issue #2656)
   conditionalFormatting: "Conditional formatting",
   rulesSection: "Conditional formatting",
-  rulesAdd: "Add rule…",
+  rulesAdd: "Add rule",
   ruleNegative: "Negative numbers",
   ruleEmpty: "Empty cells",
   ruleDuplicates: "Duplicate values",

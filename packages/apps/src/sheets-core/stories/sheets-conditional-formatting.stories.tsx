@@ -88,11 +88,15 @@ export const GreaterThanDialog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Conditional formatting" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Greater than…" }));
     await userEvent.type(await body.findByRole("textbox", { name: "Value" }), "10");
-    await expect(body.getByRole("button", { name: "Add rule" })).toBeDisabled();
+    await expect(
+      within(body.getByRole("dialog")).getByRole("button", { name: "Add rule" }),
+    ).toBeDisabled();
     await userEvent.click(body.getByRole("button", { name: "Text style" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Bold" }));
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(body.getByRole("button", { name: "Add rule" }));
+    await userEvent.click(
+      within(body.getByRole("dialog")).getByRole("button", { name: "Add rule" }),
+    );
     await waitFor(() => expect(cellAt(canvasElement, 1, 1)?.classList).toContain("is-bold"));
     // The file's own rule stays as written.
     await expect(fill(canvasElement, 0, 1)).toBe("#fff3cd");
