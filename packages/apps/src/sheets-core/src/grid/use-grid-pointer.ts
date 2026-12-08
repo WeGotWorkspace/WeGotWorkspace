@@ -1,4 +1,3 @@
-import { armLink, fireLink } from "./links";
 // Pointer and touch handling for the SheetGrid: select, drag, fill, resize, menus.
 import {
   useEffect,
@@ -25,6 +24,7 @@ import {
 } from "./selection";
 import { edgeSpeed } from "./touch";
 import { DEFAULT_W, modKey } from "./grid-shared";
+import { armLink, fireLink } from "./links";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
