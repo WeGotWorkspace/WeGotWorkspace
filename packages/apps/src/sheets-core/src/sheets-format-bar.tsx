@@ -15,6 +15,7 @@ import {
   TableCellsMerge,
   Underline,
   Trash2,
+  WrapText,
 } from "lucide-react";
 import { Button } from "@/button/src/button";
 import { forwardRef, useState, type ReactNode } from "react";
@@ -382,6 +383,14 @@ export function SheetsFormatBar({
         icon={<Square aria-hidden className="sheets-format-bar__border-icon" />}
         active={Boolean(state.style.border)}
         onClick={() => commands.toggleStyle("border")}
+      />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.wrapText}
+        icon={<WrapText aria-hidden />}
+        active={Boolean(state.style.wrap)}
+        onClick={() => commands.toggleStyle("wrap")}
       />
       <DropdownMenu
         trigger={

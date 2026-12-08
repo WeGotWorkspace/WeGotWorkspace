@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/t
 import { cellName } from "./a11y";
 import { conditionalLook, type StyleCtx } from "./style-formula";
 import { cellLink } from "./links";
+import type { RowGeometry } from "./row-geometry";
 import { ERROR_HELP, showValue, SheetCol } from "./grid-shared";
 
 export type HostProps = {
@@ -48,6 +49,8 @@ export type GridRowProps = {
   r: number;
   top: number;
   rowH: number;
+  /** Row geometry: a merge across rows is as tall as the rows it covers. */
+  geo: RowGeometry;
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -108,6 +111,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     r,
     top,
     rowH,
+    geo,
     rowHeadW,
     totalW,
     columns,
@@ -173,7 +177,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const col = columns[c]!;
     let cellW = widths[c] ?? 0;
     if (merge) for (let k = pc1 + 1; k <= pc2; k += 1) cellW += widths[k] ?? 0;
-    const cellH = merge ? rowH * (pr2 - pr1 + 1) : undefined;
+    const cellH = merge ? geo.top(pr2 + 1) - geo.top(pr1) : undefined;
     const value = srcId === undefined ? undefined : values.get(`${src.ref}@${srcId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
@@ -271,7 +275,13 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       role="row"
       aria-rowindex={r + 2}
       className="sx-row"
-      style={{ top, height: rowH, width: totalW + rowHeadW }}
+      style={{
+        top,
+        height: rowH,
+        width: totalW + rowHeadW,
+        // Cells and the row editor take their height from this.
+        ["--sx-row-h" as string]: `${rowH}px`,
+      }}
     >
       <div
         role="rowheader"
@@ -288,6 +298,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }}
       >
         {r + 1}
+        <div
+          aria-hidden="true"
+          className="sx-rowresize"
+          data-row={r}
+          data-testid={`rowresize-${r}`}
+        />
         {headHandle & 1 ? knob(false) : null}
         {headHandle & 2 ? knob(true) : null}
       </div>

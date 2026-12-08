@@ -273,9 +273,13 @@ export function clampSelection(sel: Selection, bounds: Bounds): Selection {
     const b = clampCell({ r: range.r2, c: range.c2 }, bounds);
     return rangeOf(a, b);
   };
-  return {
-    active: clampCell(sel.active, bounds),
-    anchor: clampCell(sel.anchor, bounds),
-    ranges: sel.ranges.map(clampRange),
-  };
+  // A merge is one cell: the clamped selection always covers whole merges (snapToMerges).
+  return snapToMerges(
+    {
+      active: clampCell(sel.active, bounds),
+      anchor: clampCell(sel.anchor, bounds),
+      ranges: sel.ranges.map(clampRange),
+    },
+    bounds.merges ?? [],
+  );
 }

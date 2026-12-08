@@ -91,6 +91,41 @@ test.describe("Sheets merged cells", () => {
     });
   });
 
+  test("a merge across rows of different heights is as tall as those rows together", async ({
+    page,
+  }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-merge-heights-${Date.now()}.ycsv`;
+    await putSheet(
+      OWNER,
+      apiPath,
+      FILE(["naam1:prijs2"]).replace(
+        "    merges:",
+        '    row_heights:\n      "1": 110\n    merges:',
+      ),
+    );
+    try {
+      await openSheet(page, apiPath);
+      const merged = cellAt(page, 1, 1);
+      await expect(merged).toHaveAttribute("aria-rowspan", "2");
+      const row1 = (await cellAt(page, 1, 3).boundingBox())!;
+      const row2 = (await cellAt(page, 2, 3).boundingBox())!;
+      expect(row1.height).toBeGreaterThan(100);
+      const box = (await merged.boundingBox())!;
+      expect(Math.abs(box.height - (row1.height + row2.height))).toBeLessThan(3);
+      // A click on its lower half still selects the whole merge, and the editor covers it.
+      await page.mouse.click(box.x + box.width - 30, box.y + box.height - 20);
+      await expect(page.getByTestId("namebox")).toHaveValue("naam1:prijs2");
+      await page.mouse.dblclick(box.x + box.width - 30, box.y + box.height - 20);
+      const input = page.locator(".sx-input-wrap input, .sx-input-wrap textarea").first();
+      await expect(input).toBeVisible();
+      const editor = (await input.boundingBox())!;
+      expect(Math.abs(editor.height - box.height)).toBeLessThan(3);
+      await page.screenshot({ path: "test-results/merge-11-row-heights.png" });
+    } finally {
+      await removeSheet(OWNER, apiPath);
+    }
+  });
+
   test("merge from the format bar over empty cells, type into it, reload, split from the menu", async ({
     page,
   }) => {

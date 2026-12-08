@@ -192,6 +192,7 @@ export const sheetsLabels = {
       n === 1 ? "1 other cell has a value" : `${n} other cells have values`
     } that will be cleared.`,
   mergeConfirm: "Merge cells",
+  wrapText: "Wrap text",
   fillColor: "Fill colour",
   textColor: "Text colour",
   noFill: "No fill",

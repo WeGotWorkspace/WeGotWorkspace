@@ -2,7 +2,7 @@ import { loadFixture } from "./__tests__/fixtures/load-fixture";
 import { describe, expect, test } from "vitest";
 import * as Y from "yjs";
 import { refsThatMustBeQuoted } from "../model/id-refs";
-import { docToYcsv, textToDoc } from "../model/file";
+import { docToText, docToYcsv, textToDoc } from "../model/file";
 import { sheetIds } from "../model/workbook";
 import { InThreadValues } from "../engine/host";
 import { a1ToFileForm, openFormulaToA1, type ImportSheet } from "./a1";
@@ -220,6 +220,48 @@ describe("export", () => {
     expect(back.text).toContain("=SUM(prijs)");
     expect(back.text).toMatch(/=SUM\(producten!totaal1:(producten!)?totaal2\)/);
     expect(back.text).toContain("'=hack");
+  });
+
+  test("XLSX round trip keeps wrap text and row heights", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      "---\nheader: true\ncolumns:\n  - ref: notitie\n    style:\n      wrap: true\n  - ref: n\nrow_heights:\n  2: 80\n---\nnotitie,n\nlang,1\nkort,2\n",
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(book.sheets[0]?.grid[1]?.[0]?.wrap).toBe(true);
+    expect(book.sheets[0]?.grid[1]?.[1]?.wrap).toBeUndefined();
+    // 80 px is 60 pt in the file, and 80 px again on the way back.
+    expect(book.sheets[0]?.heights?.[2]).toBe(80);
+    const back = convertBook(book, "x.xlsx");
+    expect(back.text).toMatch(/wrap: true/);
+    expect(back.text).toMatch(/row_heights:\n\s+"?2"?: 80/);
+  });
+
+  test("XLSX round trip keeps wrap on a single cell and a column override", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      "---\nheader: true\ncolumns:\n  - ref: a\n  - ref: b\n    style:\n      wrap: true\ncells:\n  a1:\n    style:\n      wrap: true\n  b2:\n    style:\n      wrap: false\n---\na,b\nlang,lang\nkort,kort\n",
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const grid = book.sheets[0]?.grid;
+    expect(grid?.[1]?.[0]?.wrap).toBe(true);
+    expect(grid?.[2]?.[0]?.wrap).toBeUndefined();
+    expect(grid?.[1]?.[1]?.wrap).toBe(true);
+    expect(grid?.[2]?.[1]?.wrap).toBeUndefined();
+    const back = convertBook(book, "x.xlsx");
+    expect(back.text).toMatch(/a1:\n\s+style:\n\s+wrap: true/);
+    expect(back.text).not.toMatch(/a2:/);
+    expect(back.report.items.some((item) => /single cells is not kept/.test(item.what))).toBe(
+      false,
+    );
+    // Reading it again keeps the cell wrapped.
+    const doc2 = new Y.Doc();
+    textToDoc(back.text, doc2);
+    expect(docToText(doc2)).toMatch(/a1:\n\s+style:\n\s+wrap: true/);
   });
 
   test("CSV: values, injection escaped, BOM and CRLF", () => {

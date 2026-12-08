@@ -3,13 +3,16 @@ import {
   readTrackFrames,
   type FramesCapture,
 } from "@/lib/rtc/frames/frames-capture";
-import {
-  FramesEncoder,
-  type FramesEncodedFrame,
-  type FramesEncoderDeps,
-  type FramesEncoderReady,
-  type FramesEncoderStats,
+import type {
+  FramesEncodedFrame,
+  FramesEncoderDeps,
+  FramesEncoderReady,
 } from "@/lib/rtc/frames/frames-encoder";
+import {
+  FramesRungEncoder,
+  type FramesClonableFrame,
+  type FramesRungEncoderStats,
+} from "@/lib/rtc/frames/frames-rung-encoder";
 import { isFramesCodecId, type FramesCodecId, type FramesRung } from "@/lib/rtc/frames/frames-wire";
 
 /**
@@ -22,11 +25,14 @@ import { isFramesCodecId, type FramesCodecId, type FramesRung } from "@/lib/rtc/
  *
  * Messages come from this page only, but the host still checks their shape:
  * a wrong message is ignored, and a `VideoFrame` in it is closed.
+ *
+ * A camera stream is a `FramesRungEncoder`: the main rung, plus the small
+ * rung while the page asks for it (`enc-small`, #2638). Outputs of both rungs
+ * come back as `enc-out` of the same id; `frame.rung` tells them apart.
  */
 
 export type FramesEncodeStartOptions = {
   codec?: FramesCodecId;
-  rung?: FramesRung;
   maxWidth?: number;
   maxHeight?: number;
   bitrate?: number;
@@ -37,7 +43,8 @@ export type FramesEncodeRequest =
   | ({ t: "enc-start"; id: number } & FramesEncodeStartOptions)
   | { t: "enc-frame"; id: number; frame: VideoFrame; capture: number }
   | { t: "enc-track"; id: number; track: MediaStreamTrack }
-  | { t: "enc-key"; id: number }
+  | { t: "enc-key"; id: number; rung?: FramesRung }
+  | { t: "enc-small"; id: number; on: boolean }
   | { t: "enc-step"; id: number; n: number; codec: FramesCodecId; width: number; height: number }
   | { t: "enc-stats"; id: number }
   | { t: "enc-stop"; id: number }
@@ -47,7 +54,9 @@ export type FramesEncodeRequest =
 export type FramesEncodeReply =
   | { t: "enc-ready"; id: number; ready: FramesEncoderReady }
   | { t: "enc-out"; id: number; frame: FramesEncodedFrame }
-  | { t: "enc-stats"; id: number; stats: FramesEncoderStats | null }
+  | { t: "enc-stats"; id: number; stats: FramesRungEncoderStats | null }
+  /** The small rung stopped on its own; the main rung goes on. */
+  | { t: "enc-small-stop"; id: number; message: string }
   | { t: "enc-step"; id: number; n: number; ok: boolean }
   | { t: "enc-ended"; id: number }
   | { t: "enc-error"; id: number; message: string }
@@ -63,7 +72,7 @@ export type FramesEncodeHost = {
 };
 
 type Entry = {
-  encoder: FramesEncoder;
+  encoder: FramesRungEncoder;
   capture: FramesCapture | null;
   track: MediaStreamTrack | null;
 };
@@ -112,14 +121,12 @@ export function createFramesEncodeHost(
       return;
     }
     const codec = isFramesCodecId(data.codec) ? data.codec : 0;
-    const rung = data.rung === 1 || data.rung === 2 ? data.rung : 0;
     const bitrate =
       Number.isFinite(data.bitrate) && (data.bitrate as number) > 0
         ? (data.bitrate as number)
         : undefined;
-    const encoder = new FramesEncoder({
+    const encoder = new FramesRungEncoder({
       codec,
-      rung,
       maxWidth: sizeOption(data.maxWidth),
       maxHeight: sizeOption(data.maxHeight),
       bitrate,
@@ -129,6 +136,7 @@ export function createFramesEncodeHost(
         stop(id);
         post({ t: "enc-error", id, message: error.message });
       },
+      onSmallStop: (message) => post({ t: "enc-small-stop", id, message }),
     });
     streams.set(id, { encoder, capture: null, track: null });
     void encoder.configure().then((ready) => {
@@ -191,7 +199,7 @@ export function createFramesEncodeHost(
         const entry = streams.get(id);
         const capture = data.capture;
         if (entry && Number.isFinite(capture) && data.frame) {
-          entry.encoder.encode(data.frame as VideoFrame, capture as number);
+          entry.encoder.encode(data.frame as FramesClonableFrame, capture as number);
         } else closeFrameIn(data);
         break;
       }
@@ -199,7 +207,10 @@ export function createFramesEncodeHost(
         attachTrack(id, data);
         break;
       case "enc-key":
-        streams.get(id)?.encoder.requestKey();
+        streams.get(id)?.encoder.requestKey(data.rung === 1 ? 1 : 0);
+        break;
+      case "enc-small":
+        streams.get(id)?.encoder.setSmall(data.on === true);
         break;
       case "enc-step": {
         const encoder = streams.get(id)?.encoder;

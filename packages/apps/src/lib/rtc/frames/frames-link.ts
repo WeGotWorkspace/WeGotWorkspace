@@ -2,6 +2,7 @@ import {
   framesControlText,
   parseFramesControl,
   type FramesControl,
+  type FramesRungWant,
   type FramesStreamKind,
 } from "@/lib/rtc/frames/frames-control";
 import {
@@ -72,6 +73,8 @@ export type FramesLinkOptions = {
   onFrame: (idx: number, frame: FramesAssembled) => void;
   /** The other side asks for a keyframe of a stream this side sends. */
   onKeyAsk?: (key: string) => void;
+  /** The other side wants these camera rungs of `sender` on this link (#2638). */
+  onRung?: (sender: string, want: FramesRungWant) => void;
 };
 
 export type FramesOutHooks = {
@@ -126,6 +129,11 @@ export class FramesLink {
   /** Ask the other side for a keyframe of its stream `idx`. */
   askKey(idx: number): void {
     if (this.inbound.has(idx)) this.sendControl({ t: "key", idx });
+  }
+
+  /** Tell the other side which camera rungs of `sender` this side wants (#2638). */
+  sendRung(sender: string, want: FramesRungWant): void {
+    this.sendControl({ t: "rung", sender, want });
   }
 
   sendControlText(text: string): void {
@@ -237,8 +245,11 @@ export class FramesLink {
           this.options.onKeyAsk?.(key);
         }
         return;
+      case "rung":
+        this.options.onRung?.(message.sender, message.want);
+        return;
       default:
-        // Clock sync (#2636) and rungs (#2638) are not wired yet.
+        // Clock sync (#2636) is not wired yet.
         return;
     }
   }
