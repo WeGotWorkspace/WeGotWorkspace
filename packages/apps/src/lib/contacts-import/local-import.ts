@@ -27,6 +27,8 @@ import { normalizeContactUidForMatch } from "@/lib/local-import/vcard/vcard-to-j
 import { sha256Base64Url } from "@/lib/local-import/vcard/sha256";
 import { readVcardSource } from "@/lib/local-import/vcard/decode";
 import { notifyImportProgress } from "./notify";
+import { contactsJmapClient } from "@/lib/api/wgw/contacts";
+import { requestBudgetBytes, serializedBytes, splitBySize } from "@/lib/local-import/request-size";
 import { commitChunk, finishIfDrained } from "@/lib/local-import/commit-chunk";
 import type { WorkerIn } from "@/lib/local-import/vcard/import-worker";
 import {
@@ -157,7 +159,21 @@ export async function startLocalImport(opts: StartLocalImportOptions): Promise<L
   let recordId = opts.recordId ?? crypto.randomUUID();
   const counters = { skipped: 0, failedLocal: 0, unconverted: 0 };
 
+  /** One chunk = one outbox row = one request: capped by object count AND by serialized size. */
   const writeChunk = async (items: WorkerItem[]): Promise<void> => {
+    const client = contactsJmapClient();
+    const budget = requestBudgetBytes(client.isConnected ? client.session : null);
+    const sizes = items.map((i) =>
+      i.card && !i.error ? serializedBytes(JSON.stringify(i.card)) : 0,
+    );
+    let from = 0;
+    for (const end of splitBySize(sizes, budget, IMPORT_CHUNK_CARDS)) {
+      await writeOneChunk(items.slice(from, end));
+      from = end;
+    }
+  };
+
+  const writeOneChunk = async (items: WorkerItem[]): Promise<void> => {
     const { rows, ids } = newRows(items, seen, addressBookId, counters);
     await commitChunk({
       db,

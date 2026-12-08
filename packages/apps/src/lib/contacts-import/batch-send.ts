@@ -4,13 +4,16 @@
  * settled in ONE IndexedDB transaction (re-key the local rows to their server
  * ids, drop the ones the server already had, mark the refused ones).
  */
-import { connectedContacts } from "@/lib/api/wgw/contacts";
+import { connectedContacts, contactsJmapClient } from "@/lib/api/wgw/contacts";
 import type { ContactCard } from "@/lib/models/contacts-types";
 import { sendPaced } from "@/lib/local-import/paced-set";
+import { requestBudgetBytes, serializedBytes, splitBySize } from "@/lib/local-import/request-size";
+import { isRefusedRequest } from "@/lib/local-import/refused-request";
 import { isAlreadyExistsError } from "@/lib/local-import/types";
 import {
   settleBatch,
   importDrained as importDrainedShared,
+  importHasFreshBatch,
   finishIfDrained,
 } from "@/lib/local-import/commit-chunk";
 import {
@@ -40,6 +43,20 @@ async function sendBatchRequest(create: Record<string, unknown>): Promise<{
   return { created: value.created ?? {}, notCreated: value.notCreated };
 }
 
+/** The server's `maxObjectsInSet` (200 on this server); a chunk never holds more. */
+const MAX_OBJECTS_PER_REQUEST = 200;
+
+function refusalReason(error: unknown): string {
+  const e = error as {
+    status?: number;
+    problemType?: string;
+    errorType?: string;
+    message?: string;
+  };
+  const code = e.problemType ?? e.errorType ?? (e.status ? `http-${e.status}` : "refused");
+  return `${code.split(":").pop()}: ${e.message ?? ""}`.slice(0, 200);
+}
+
 /** Sends one `createBatch` row. Returns normally when the row is settled. */
 export async function sendCreateBatch(username: string, row: OfflineOutboxRow): Promise<void> {
   const db = dbFor(username);
@@ -65,15 +82,44 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
   }
 
   setImportSending(true);
-  let answer: Awaited<ReturnType<typeof sendBatchRequest>>;
+  const created: Record<string, SetEntry> = {};
+  const notCreated: NonNullable<SetErrors> = {};
   try {
-    answer = await sendBatchRequest(create);
+    // Split by the live session limit: the rows were sized when written, the limit may have changed.
+    const entries = Object.entries(create);
+    const client = contactsJmapClient();
+    const session = client.isConnected ? client.session : null;
+    const sizes = entries.map(([, body]) => serializedBytes(JSON.stringify(body)));
+    let from = 0;
+    for (const end of splitBySize(sizes, requestBudgetBytes(session), MAX_OBJECTS_PER_REQUEST)) {
+      const part = Object.fromEntries(entries.slice(from, end));
+      from = end;
+      const answer = await sendBatchRequest(part);
+      Object.assign(created, answer.created);
+      Object.assign(notCreated, answer.notCreated ?? {});
+    }
   } catch (error) {
-    // The row stays queued; live pulls must not stay paused behind a failing send.
     setImportSending(false);
-    throw error;
+    if (!isRefusedRequest(error)) {
+      // Transient (offline, 429, 5xx): the row stays queued and the runner retries with back-off.
+      throw error;
+    }
+    // The server refused the whole request and would refuse it again: settle every card of this
+    // chunk as refused so the import ends honestly and the pull of server changes carries on.
+    const reason = refusalReason(error);
+    await settleBatch<OfflineContactCardRow>({
+      db,
+      store: contactsImportStore,
+      table: cards,
+      outboxRowId: row.id,
+      rows: localRows,
+      outcome: () => ({ kind: "refused", reason }),
+      onCreated: (r) => r,
+      onRefused: (r, why) => ({ ...r, syncError: why }),
+    });
+    notifyImportProgress(username);
+    return;
   }
-  const { created, notCreated } = answer;
 
   await settleBatch<OfflineContactCardRow>({
     db,
@@ -107,6 +153,10 @@ export async function sendCreateBatch(username: string, row: OfflineOutboxRow): 
 /** True when no `createBatch` row is left in the outbox. */
 export const importDrained = (username: string): Promise<boolean> =>
   importDrainedShared(dbFor(username), CONTACTS_DOMAIN);
+
+/** True while a chunk is queued that the next flush still has to send: the pull waits for it. */
+export const importHasFreshBatchFor = (username: string): Promise<boolean> =>
+  importHasFreshBatch(dbFor(username), CONTACTS_DOMAIN);
 
 /** Marks the import done once everything it queued has been answered. */
 export async function finishImportIfDrained(username: string): Promise<void> {

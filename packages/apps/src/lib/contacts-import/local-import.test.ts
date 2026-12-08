@@ -10,8 +10,17 @@ import { finishImportIfDrained, sendCreateBatch } from "./batch-send";
 import { startLocalImport } from "./local-import";
 
 const setContactCards = vi.fn();
+const sessionLimit = vi.hoisted(() => ({ maxSizeRequest: 2_000_000 as number | null }));
 vi.mock("@/lib/api/wgw/contacts", () => ({
   connectedContacts: async () => ({ contacts: { setContactCards }, accountId: "acc" }),
+  contactsJmapClient: () => ({
+    isConnected: sessionLimit.maxSizeRequest !== null,
+    session: {
+      capabilities: {
+        "urn:ietf:params:jmap:core": { maxSizeRequest: sessionLimit.maxSizeRequest },
+      },
+    },
+  }),
 }));
 vi.mock("@/lib/offline/contacts/contacts-hybrid-operations", () => ({
   getContactsSyncRunner: () => ({
@@ -51,6 +60,7 @@ const FILE = [
 ].join("\r\n");
 
 beforeEach(async () => {
+  sessionLimit.maxSizeRequest = 2_000_000;
   setContactCards.mockReset();
   const db = dbFor(username);
   await db.outbox.clear();
@@ -195,5 +205,65 @@ describe("the import report", () => {
     expect(again).toMatchObject({ total: 1, saved: 0, skipped: 1, phase: "done" });
     expect(importReport(again).addsUp).toBe(true);
     expect(CONTACTS_DOMAIN).toBe("contacts");
+  });
+
+  it("caps a chunk by serialized size, read from the session, not only by count", async () => {
+    const photo = "A".repeat(60_000); // ~60 KB per card
+    const file = Array.from({ length: 40 }, (_v, i) => card(`p${i}`, `NOTE:${photo}`)).join("\r\n");
+    sessionLimit.maxSizeRequest = 500_000; // budget 400 KB: at most 6 such cards per request
+    await startLocalImport({ username, text: file, addressBookId: book });
+    const rows = await dbFor(username).outbox.toArray();
+    expect(rows.length).toBeGreaterThan(5);
+    const perRow = rows.map((r) => (JSON.parse(r.payload) as { ids: string[] }).ids.length);
+    expect(Math.max(...perRow)).toBeLessThanOrEqual(6);
+    expect(perRow.reduce((a, b) => a + b, 0)).toBe(40);
+  });
+
+  it("puts a card bigger than the whole limit alone in its own request", async () => {
+    const huge = "B".repeat(300_000);
+    const file = [card("s1"), card("big", `NOTE:${huge}`), card("s2")].join("\r\n");
+    sessionLimit.maxSizeRequest = 200_000;
+    await startLocalImport({ username, text: file, addressBookId: book });
+    const sizes = (await dbFor(username).outbox.toArray())
+      .map((r) => (JSON.parse(r.payload) as { ids: string[] }).ids.length)
+      .sort();
+    expect(sizes).toEqual([1, 1, 1]);
+  });
+
+  it("a request the server refuses for good ends the import as incomplete and drops the row", async () => {
+    const db = dbFor(username);
+    await startLocalImport({
+      username,
+      text: [card("a"), card("b")].join("\r\n"),
+      addressBookId: book,
+    });
+    const [row] = await db.outbox.toArray();
+    setContactCards.mockRejectedValue(
+      Object.assign(new Error("too large"), {
+        status: 413,
+        problemType: "urn:ietf:params:jmap:error:limit",
+      }),
+    );
+    await sendCreateBatch(username, row!); // settles, does not throw
+    await finishImportIfDrained(username);
+    expect(await db.outbox.toArray()).toHaveLength(0);
+    const record = (await readImportRecord(username))!;
+    expect(record).toMatchObject({ failedServer: 2, synced: 0 });
+    expect(importReport(record).refusedByServer).toBe(2);
+    const stored = await contactsCardsTable(db).toArray();
+    expect(stored.every((r) => r.syncError?.startsWith("limit"))).toBe(true);
+    expect(importReport(record).allConfirmed).toBe(false);
+  });
+
+  it("a transient failure (429/5xx/offline) keeps the row queued for a retry", async () => {
+    const db = dbFor(username);
+    await startLocalImport({ username, text: card("a"), addressBookId: book });
+    const [row] = await db.outbox.toArray();
+    setContactCards.mockRejectedValue(Object.assign(new Error("busy"), { status: 503 }));
+    await expect(sendCreateBatch(username, row!)).rejects.toThrow("busy");
+    expect(await db.outbox.toArray()).toHaveLength(1);
+    setContactCards.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(sendCreateBatch(username, row!)).rejects.toThrow();
+    expect(await db.outbox.toArray()).toHaveLength(1);
   });
 });

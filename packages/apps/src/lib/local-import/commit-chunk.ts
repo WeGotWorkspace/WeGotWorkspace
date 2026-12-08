@@ -111,6 +111,19 @@ export async function importDrained(
 }
 
 /**
+ * True while a `createBatch` row is queued that has not failed yet, i.e. one the next flush will
+ * still send. A row that already errored (offline, 429, 5xx) is retried with back-off by the
+ * runner and must not hold the pull of server changes back forever.
+ */
+export async function importHasFreshBatch(
+  db: WgwOfflineDatabase,
+  outboxDomain: string,
+): Promise<boolean> {
+  const rows = await db.outbox.where("domain").equals(outboxDomain).toArray();
+  return rows.some((r) => r.op === OUTBOX_CREATE_BATCH && !r.lastError);
+}
+
+/**
  * Marks the import done once everything it queued has been answered AND the numbers add up
  * (`importReport`). When the queue is empty but they do not, the phase becomes `incomplete`, so the
  * status never claims "done" for an import that lost track of something. The saved source text is

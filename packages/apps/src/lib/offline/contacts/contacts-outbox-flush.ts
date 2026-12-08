@@ -14,7 +14,7 @@ import type { OfflineOutboxRow } from "@/lib/offline/core/types";
 import { CONTACTS_DOMAIN, contactsCardsTable } from "@/lib/offline/contacts/contacts-schema";
 import {
   finishImportIfDrained,
-  importDrained,
+  importHasFreshBatchFor,
   sendCreateBatch,
 } from "@/lib/contacts-import/batch-send";
 import {
@@ -148,8 +148,8 @@ export async function flushContactsOutbox(username: string): Promise<OutboxFlush
   });
 
   await finishImportIfDrained(username);
-  // while import chunks are still queued the pull waits; it would download the cards just created, once per flush.
-  if (!(await importDrained(username))) {
+  // while unsent import chunks are queued the pull waits (an errored one retries on its own); it would download the cards just created, once per flush.
+  if (await importHasFreshBatchFor(username)) {
     return { stateMismatches, bootstrap: null };
   }
   await pullAddressBookChanges(username);
