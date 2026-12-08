@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type * as Y from "yjs";
 import { literal } from "@/sheets-core/src/engine/engine";
-import { readCellStyles, readFreeze } from "@/sheets-core/src/model/ops";
+import { readCellStyles, readFreeze, readHiddenRows } from "@/sheets-core/src/model/ops";
 import { partsOf, sheetsOf } from "@/sheets-core/src/model/workbook";
 import {
   buildPrintHtml,
@@ -46,6 +46,7 @@ export function useSheetsPrint({
           return values.formulaValue(activeId, col.ref, rowId) ?? "";
         },
         cellStyles: readCellStyles({ doc, id: activeId }),
+        hiddenRows: new Set(readHiddenRows({ doc, id: activeId })),
       },
       options,
     );
@@ -68,5 +69,10 @@ export function useSheetsPrint({
       keyOf(options),
       frameBuilder(() => html(options)),
     );
-  return { printOpen, setPrintOpen, print, prepare, discard };
+  // Offered in the dialog only when there is something to skip.
+  const hasHidden =
+    printOpen &&
+    (book.view(activeId)?.columns.some((col) => col.hidden) === true ||
+      readHiddenRows({ doc, id: activeId }).length > 0);
+  return { hasHidden, printOpen, setPrintOpen, print, prepare, discard };
 }

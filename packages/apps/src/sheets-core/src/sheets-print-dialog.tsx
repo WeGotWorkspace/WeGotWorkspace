@@ -30,6 +30,8 @@ export type SheetsPrintDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Rows in the sheet: a long one gets a warning before it prints. */
   rowCount: number;
+  /** The sheet has hidden columns or rows: only then the switch is offered. */
+  hasHidden: boolean;
   /** Build the print frame ahead: on open and on every change of the options. */
   onPrepare: (options: PrintOptions) => void;
   /** Dropped unused (cancel, close). */
@@ -44,6 +46,7 @@ export function SheetsPrintDialog({
   open,
   onOpenChange,
   rowCount,
+  hasHidden,
   onPrepare,
   onDiscard,
   onPrint,
@@ -97,6 +100,14 @@ export function SheetsPrintDialog({
             checked={options.fitToWidth}
             onChange={(fitToWidth) => setOptions((o) => ({ ...o, fitToWidth }))}
           />
+          {hasHidden ? (
+            <SettingsSwitchRow
+              label={labels.printSkipHidden}
+              description={labels.printSkipHiddenDescription}
+              checked={options.skipHidden}
+              onChange={(skipHidden) => setOptions((o) => ({ ...o, skipHidden }))}
+            />
+          ) : null}
           <DialogFooter>
             <Button
               type="button"

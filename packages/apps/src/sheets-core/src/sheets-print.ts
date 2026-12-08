@@ -20,12 +20,15 @@ export type PrintOptions = {
   orientation: PrintOrientation;
   /** Shrink a wide sheet so every column fits the page width (never enlarges). */
   fitToWidth: boolean;
+  /** Leave hidden columns and rows out (#2657); off prints them like any other. */
+  skipHidden: boolean;
 };
 
 export const defaultPrintOptions: PrintOptions = {
   pageSize: "a4",
   orientation: "portrait",
   fitToWidth: true,
+  skipHidden: true,
 };
 
 /** Above this many rows the dialog warns first: a long sheet prints as many pages. */
@@ -57,8 +60,7 @@ export type PrintSheet = {
   hiddenRows?: ReadonlySet<string>;
 };
 
-export const isHiddenColumn = (col: SheetColumn): boolean =>
-  (col as { hidden?: boolean }).hidden === true;
+export const isHiddenColumn = (col: SheetColumn): boolean => col.hidden === true;
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
@@ -100,8 +102,10 @@ export function fitScale(columns: SheetColumn[], options: PrintOptions): number 
 
 /** The whole print document. Pure: tested without a browser. */
 export function buildPrintHtml(sheet: PrintSheet, options: PrintOptions): string {
-  const columns = sheet.columns.filter((col) => !isHiddenColumn(col));
-  const hidden = sheet.hiddenRows;
+  const columns = options.skipHidden
+    ? sheet.columns.filter((col) => !isHiddenColumn(col))
+    : sheet.columns;
+  const hidden = options.skipHidden ? sheet.hiddenRows : undefined;
   const rowIds = hidden ? sheet.rowIds.filter((id) => !hidden.has(id)) : sheet.rowIds;
   const frozen = Math.min(
     sheet.frozenRows,
@@ -155,7 +159,8 @@ const sameKey = (a: PrintKey, b: PrintKey) =>
   a.version === b.version &&
   a.options.pageSize === b.options.pageSize &&
   a.options.orientation === b.options.orientation &&
-  a.options.fitToWidth === b.options.fitToWidth;
+  a.options.fitToWidth === b.options.fitToWidth &&
+  a.options.skipHidden === b.options.skipHidden;
 
 /** One slot for Sheets: the frame is built when the dialog opens, printed in the tap. */
 export const printSlot = createPrintSlot<PrintKey>(sameKey);

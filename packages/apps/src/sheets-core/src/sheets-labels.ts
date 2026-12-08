@@ -56,6 +56,8 @@ export const sheetsLabels = {
   printFitDescription: "Shrinks a wide sheet so no column runs off the page.",
   printLarge: (rows: string) =>
     `This sheet has ${rows} rows and will print on many pages. To keep it short, hide rows first or save only what you need.`,
+  printSkipHidden: "Skip hidden columns and rows",
+  printSkipHiddenDescription: "Off prints them too.",
   printConfirm: "Print",
   printCancel: "Cancel",
   exportingXlsx: "Preparing the Excel file…",

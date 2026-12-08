@@ -37,13 +37,44 @@ describe("buildPrintHtml", () => {
   it("leaves out hidden columns and rows", () => {
     const html = buildPrintHtml(
       sheet({
-        columns: [col("a"), { ...col("b"), hidden: true } as SheetColumn],
+        columns: [col("a"), col("b", { hidden: true })],
         hiddenRows: new Set(["r2"]),
       }),
       defaultPrintOptions,
     );
     expect(html).not.toContain("<th>B</th>");
     expect(html).not.toContain("r2");
+  });
+
+  it("prints hidden columns and rows when skipping is off", () => {
+    const html = buildPrintHtml(
+      sheet({ columns: [col("a"), col("b", { hidden: true })], hiddenRows: new Set(["r2"]) }),
+      { ...defaultPrintOptions, skipHidden: false },
+    );
+    expect(html).toContain("<th>B</th>");
+    expect(html).toContain("r2");
+  });
+
+  it("keeps the header working when a frozen row is hidden", () => {
+    const html = buildPrintHtml(
+      sheet({ frozenRows: 2, hiddenRows: new Set(["r1"]) }),
+      defaultPrintOptions,
+    );
+    const head = html.slice(html.indexOf("<thead>"), html.indexOf("</thead>"));
+    expect(head).not.toContain("r1");
+    expect(head).toContain("r2");
+    expect(html.slice(html.indexOf("<tbody>"))).toContain("r3");
+  });
+
+  it("fits the width of the printed columns only", () => {
+    const wide = Array.from({ length: 20 }, (_, i) => col(`c${i}`, i < 18 ? { hidden: true } : {}));
+    const html = buildPrintHtml(sheet({ columns: wide }), defaultPrintOptions);
+    expect(html).not.toContain("zoom");
+    const all = buildPrintHtml(sheet({ columns: wide }), {
+      ...defaultPrintOptions,
+      skipHidden: false,
+    });
+    expect(all).toContain("zoom");
   });
 
   it("prints fill, colour, bold and border from column and cell styles", () => {
