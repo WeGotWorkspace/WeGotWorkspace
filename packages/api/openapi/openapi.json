@@ -13199,6 +13199,91 @@
         "x-wgw-access": "user"
       }
     },
+      "/contacts/imports/apple-archive": {
+        "post": {
+          "tags": ["Contacts"],
+          "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
+          "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
+          "security": [{ "bearerAuth": [] }],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContactArchivePrepareRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Archive unpacked",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ContactArchivePrepareResponse" }
+                }
+              }
+            },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "422": {
+              "description": "The archive cannot be imported; `code` says why.",
+              "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            }
+          },
+          "x-wgw-access": "user"
+        }
+      },
+      "/contacts/imports/apple-archive/{archiveId}/steps": {
+        "post": {
+          "tags": ["Contacts"],
+          "summary": "Convert and import the next part of one archive source",
+          "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
+          "security": [{ "bearerAuth": [] }],
+          "parameters": [
+            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContactArchiveStepRequest" }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Step done",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ContactArchiveStepResponse" }
+                }
+              }
+            },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "404": { "$ref": "#/components/responses/JmapNotFound" },
+            "409": { "$ref": "#/components/responses/JmapConflict" }
+          },
+          "x-wgw-access": "user"
+        }
+      },
+      "/contacts/imports/apple-archive/{archiveId}": {
+        "delete": {
+          "tags": ["Contacts"],
+          "summary": "Discard an unpacked archive",
+          "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
+          "security": [{ "bearerAuth": [] }],
+          "parameters": [
+            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "204": { "description": "Discarded" },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "404": { "$ref": "#/components/responses/JmapNotFound" }
+          },
+          "x-wgw-access": "user"
+        }
+      },
     "/jmap/session": {
       "get": {
         "tags": [

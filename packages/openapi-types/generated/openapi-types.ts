@@ -12970,6 +12970,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contacts/imports/apple-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpack an uploaded Apple Contacts archive and list its sources
+         * @description Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContactArchivePrepareRequest"];
+                };
+            };
+            responses: {
+                /** @description Archive unpacked */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactArchivePrepareResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                /** @description The archive cannot be imported; `code` says why. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports/apple-archive/{archiveId}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert and import the next part of one archive source
+         * @description Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    archiveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContactArchiveStepRequest"];
+                };
+            };
+            responses: {
+                /** @description Step done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContactArchiveStepResponse"];
+                    };
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+                409: components["responses"]["JmapConflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contacts/imports/apple-archive/{archiveId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Discard an unpacked archive
+         * @description Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    archiveId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Discarded */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["JmapBadRequest"];
+                403: components["responses"]["JmapForbidden"];
+                404: components["responses"]["JmapNotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17835,6 +17980,80 @@ export interface components {
             id?: number;
             /** @enum {string} */
             state?: "active" | "suspended" | "ended" | "blocked";
+        };
+        /** @description An Apple Contacts archive (.abbu, zipped) the caller uploaded to their own account (POST /jmap/upload/{accountId}). */
+        ContactArchivePrepareRequest: {
+            blobId: components["schemas"]["JmapId"];
+        };
+        ContactArchiveSource: {
+            /** @description Source id inside the archive ('root' for the archive's own address book, else the folder id of an account). */
+            id: string;
+            /** @description Display name. The archive does not store account names, so this is derived from the folder id. */
+            name: string;
+            contacts: number;
+            groups: number;
+        };
+        ContactArchivePrepareResponse: {
+            /** @description Opaque id of the unpacked archive; valid for the blob TTL. */
+            archiveId: string;
+            /** @description Non-empty sources only. */
+            sources: components["schemas"]["ContactArchiveSource"][];
+            /** @description Sources that could not be read; the others are unaffected. */
+            failedSources: {
+                id: string;
+                code: string;
+            }[];
+        };
+        ContactArchiveStepRequest: {
+            sourceId: string;
+            /** @description Target address book; must be writable by the caller. */
+            addressBookId: string;
+            /** @description The cursor of the previous response (omit or null for the first step). Repeating the cursor of the last answered step returns that answer again. */
+            cursor?: string | null;
+        };
+        /** @description Cumulative numbers for one source. `balanced` is true only when the source is finished and every contact is converted, skipped as empty or failed with a typed reason, and every card sent is imported, already there or failed with a code. */
+        ContactArchiveReport: {
+            contactsInFile: number;
+            contactsConverted: number;
+            contactsSkippedEmpty: number;
+            /** @description Conversion failures by reason (too_large, photo_unreadable, photo_too_large, photo_needs_gd). */
+            cardsFailed: {
+                [key: string]: number;
+            };
+            groupsInFile: number;
+            groupsConverted: number;
+            groupsSkippedCatchAll: number;
+            groupsEmpty: number;
+            groupMembers: number;
+            groupCardsSplit: number;
+            photosEmbedded: number;
+            photosFromThumbnail: number;
+            photosReduced: number;
+            photosMissing: number;
+            /** @description Archive data with no vCard mapping yet, by kind. */
+            unconvertedFields: {
+                [key: string]: number;
+            };
+            cardsSent: number;
+            imported: number;
+            alreadyThere: number;
+            importFailed: {
+                [key: string]: number;
+            };
+            cardsConverted: number;
+            balanced: boolean;
+        };
+        ContactArchiveStepResponse: {
+            archiveId: string;
+            sourceId: string;
+            /** @description Send this with the next step; null when the source is finished. */
+            cursor: string | null;
+            done: boolean;
+            /** @description Counters this step moved. */
+            step: {
+                [key: string]: number;
+            };
+            report: components["schemas"]["ContactArchiveReport"];
         };
     };
     responses: {
