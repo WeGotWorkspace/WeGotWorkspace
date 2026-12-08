@@ -71,6 +71,12 @@ export const FRAMES_TUNING = {
   maxIncompletePerStream: 8,
   /** Reassembler: an incomplete frame is dropped after this long. */
   incompleteTtlMs: 1000,
+  /**
+   * Reassembler: bytes held in incomplete frames on one link, all streams
+   * together; the oldest frame goes first. Bounds a peer that announces many
+   * streams and starts a 1 MB frame on each.
+   */
+  maxIncompleteBytesPerLink: 4 * 1024 * 1024,
 
   /** `vctl`: a longer control message is dropped before `JSON.parse`. */
   controlMaxBytes: 256,
@@ -113,4 +119,15 @@ export const FRAMES_TUNING = {
   maxEncodeQueue: 2,
   /** Encode: the window of the encode-time p50 and p90. */
   encodeStatsWindowMs: 3000,
+
+  /** Receiver: a missing seq is waited for this long before it counts as lost. */
+  gapWaitMs: 40,
+  /** Receiver: complete frames held for ordering per stream; the oldest goes first. */
+  receiverMaxPending: 32,
+  /** Receiver: bytes of complete frames held for ordering per stream; the oldest goes first. */
+  receiverMaxPendingBytes: 4 * 1024 * 1024,
+  /** Receiver: decoded seqs remembered per stream, to tell whether a delta's ref was decoded. */
+  decodedSeqMemory: 64,
+  /** Decoder: more chunks than this waiting in `VideoDecoder` resets it and asks for a keyframe. */
+  maxDecodeQueue: 16,
 } as const;
