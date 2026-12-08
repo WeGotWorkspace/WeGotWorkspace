@@ -1,4 +1,4 @@
-// Conditional styling (YCSV §3.3.1): evaluate a column's `fill`, `color` and `bold` formulas.
+// Conditional styling (YCSV §3.3.1): evaluate a column's `fill`, `color`, `bold`, `italic`, `underline` and `strikethrough` formulas.
 import type { Node } from "../formula/ast";
 import { evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval";
 import { parseFormula } from "../formula/parser";

@@ -18,7 +18,7 @@ export type CellStyle = {
   border?: boolean;
 };
 
-/** Spec §3.3.1 conditional styling: the `IF(...)` text of a column's `fill`, `color` or `bold`. */
+/** Spec §3.3.1 conditional styling: the `IF(...)` text of a column's `fill`, `color`, `bold`, `italic`, `underline` or `strikethrough`. */
 export type StyleFormulas = Partial<
   Record<"fill" | "color" | "bold" | "italic" | "underline" | "strikethrough", string>
 >;
@@ -311,7 +311,6 @@ export class Workbook {
    * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
    * on a sheet is an unknown field, kept in the doc but not used.
    */
-
   defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
     return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};

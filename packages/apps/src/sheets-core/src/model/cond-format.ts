@@ -260,7 +260,7 @@ export function setBase(formula: string | undefined, ref: string, hex: string | 
 
 /**
  * A column `style` after a whole-column format bar edit. A colour on a column with rules is
- * the colour of the other cells (under the rules); a mark on one flips a `TRUE()` base. A
+ * the colour of the other cells (under the rules); a mark on one sets or removes a `TRUE()` base. A
  * formula the file wrote that is no chain of rules (a tail) stays as written.
  */
 export function styleWithFormatBarPatch(

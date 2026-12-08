@@ -36,11 +36,6 @@ export type SheetsColumnRulesProps = {
   labels?: SheetsLabels;
 };
 
-/**
- * The column's conditional formatting rules (YCSV §3.3.1 style formulas), read from the
- * file: a rule a preset made says what it is, any other says "Custom formula" and shows
- * its text. Each can be removed; "Add rule…" opens the same dialog as the format bar.
- */
 /** One icon on a rule row (colour, text style): a tooltip with its name, the name for readers. */
 function RuleChip({
   label,
@@ -73,6 +68,11 @@ function RuleChip({
   );
 }
 
+/**
+ * The column's conditional formatting rules (YCSV §3.3.1 style formulas), read from the
+ * file: a rule a preset made says what it is, any other says "Custom formula" and shows
+ * its text. Each can be removed; "Add rule…" opens the same dialog as the format bar.
+ */
 export function SheetsColumnRules({
   column,
   onChange,
