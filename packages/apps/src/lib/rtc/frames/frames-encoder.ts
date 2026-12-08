@@ -32,6 +32,10 @@ import {
  *   the encoder asks again on the next frame.
  * - Every `VideoFrame` handed to `encode()` is closed exactly once, also when
  *   it is dropped.
+ * - The codec choice (#2637) switches codec and size with `setStep`: the
+ *   next frame is a keyframe with the config-change flag. Each output carries
+ *   the codec and size it was encoded with, also when it comes out after the
+ *   switch, and its encode time for the encode-cost gate.
  */
 
 /** The part of a `VideoFrame` the encoder reads. */
@@ -85,7 +89,12 @@ export type FramesEncodedFrame = FramesOutFrame & {
   height: number;
   /** Encoded bytes, without headers. */
   byteLength: number;
+  /** From `encode()` to this output, ms; null when it was not measured. */
+  encodeMs: number | null;
 };
+
+/** A codec and the size the camera is fitted into (`FramesSendStep` fits). */
+export type FramesEncoderStep = { codec: FramesCodecId; width: number; height: number };
 
 export type FramesEncoderOptions = {
   onFrame(frame: FramesEncodedFrame): void;
@@ -139,7 +148,14 @@ export type FramesEncoderReady = {
 const MAX_PENDING = 64;
 const MAX_SEQ = 0xfffffffe;
 
-type Pending = { capture: number; start: number; index: number };
+type Pending = {
+  capture: number;
+  start: number;
+  index: number;
+  codec: FramesCodecId;
+  width: number;
+  height: number;
+};
 
 type Size = { width: number; height: number };
 
@@ -177,13 +193,19 @@ function percentile(sorted: readonly number[], share: number): number | null {
 export class FramesEncoder {
   private readonly options: FramesEncoderOptions;
   private readonly deps: FramesEncoderDeps;
-  private readonly codec: FramesCodecId;
+  private codec: FramesCodecId;
   private readonly rung: FramesRung;
-  private readonly max: Size;
+  private max: Size;
   private encoder: FramesVideoEncoderLike | null = null;
   private config: VideoEncoderConfig | null = null;
   private scalabilityMode: string | null = null;
   private stateValue: FramesEncoderState = "idle";
+  /** A switch `setStep` checked; applied before the next frame is encoded. */
+  private nextStep: { codec: FramesCodecId; max: Size; config: VideoEncoderConfig } | null = null;
+  /** Bumped per `setStep`, so an older check that resolves late is dropped. */
+  private stepGeneration = 0;
+  /** The camera's last display size, to fit a new step's config before the next frame. */
+  private cameraSize: Size | null = null;
 
   private readonly pending = new Map<number, Pending>();
   private encodeIndex = 0;
@@ -235,22 +257,7 @@ export class FramesEncoder {
     if (this.stateValue !== "idle") return this.ready();
     this.stateValue = "configuring";
     const fitted = fitFramesSize(size.width, size.height, this.max);
-    const base: VideoEncoderConfig = {
-      codec: FRAMES_CODECS[this.codec],
-      width: fitted.width,
-      height: fitted.height,
-      bitrate: this.options.bitrate ?? FRAMES_TUNING.mainBitrate,
-      framerate: this.options.framerate ?? FRAMES_TUNING.framerate,
-      latencyMode: "realtime",
-    };
-    const layered = { ...base, scalabilityMode: FRAMES_TUNING.scalabilityMode };
-    let config: VideoEncoderConfig | null = null;
-    for (const candidate of [layered, base]) {
-      if (await this.supported(candidate)) {
-        config = candidate;
-        break;
-      }
-    }
+    const config = await this.pickConfig(this.codec, fitted);
     if (this.stateValue !== "configuring") return null;
     if (!config) {
       this.close();
@@ -287,7 +294,9 @@ export class FramesEncoder {
         this.counts.dropped += 1;
         return;
       }
-      this.fitTo(encoder, config, frame);
+      this.cameraSize = { width: frame.displayWidth, height: frame.displayHeight };
+      this.applyStep(encoder);
+      this.fitTo(encoder, this.config ?? config, frame);
       if (encoder.encodeQueueSize > FRAMES_TUNING.maxEncodeQueue) {
         // Drop at the source instead of building delay.
         this.counts.dropped += 1;
@@ -295,7 +304,15 @@ export class FramesEncoder {
       }
       const key = this.forceKey;
       const index = this.encodeIndex++;
-      this.remember(frame.timestamp, { capture, start: this.deps.now(), index });
+      const coded = this.config ?? config;
+      this.remember(frame.timestamp, {
+        capture,
+        start: this.deps.now(),
+        index,
+        codec: this.codec,
+        width: coded.width,
+        height: coded.height,
+      });
       encoder.encode(frame, { keyFrame: key });
       if (key) {
         this.forceKey = false;
@@ -319,6 +336,35 @@ export class FramesEncoder {
     this.keyRequestedAt = now;
     this.counts.keyRequests += 1;
     this.forceKey = true;
+  }
+
+  /**
+   * Switch to another codec or size (#2637). Resolves true once the new
+   * config is checked; the next frame then reconfigures the encoder and is a
+   * keyframe with the config-change flag. False when this browser cannot
+   * encode it, or a later `setStep` or `close()` replaced it; the encoder
+   * then keeps what it had.
+   */
+  async setStep(step: FramesEncoderStep): Promise<boolean> {
+    if (this.stateValue === "closed") return false;
+    const generation = ++this.stepGeneration;
+    const max = { width: step.width, height: step.height };
+    const camera = this.cameraSize ?? this.config ?? max;
+    const config = await this.pickConfig(
+      step.codec,
+      fitFramesSize(camera.width, camera.height, max),
+    );
+    // A later `setStep` or `close()` bumped the generation.
+    if (generation !== this.stepGeneration) return false;
+    if (!config) return false;
+    if (this.stateValue === "idle") {
+      // Not configured yet: `configure()` starts on this step.
+      this.codec = step.codec;
+      this.max = max;
+      return true;
+    }
+    this.nextStep = { codec: step.codec, max, config };
+    return true;
   }
 
   stats(): FramesEncoderStats {
@@ -345,6 +391,8 @@ export class FramesEncoder {
     this.encoder = null;
     this.pending.clear();
     this.samples = [];
+    this.nextStep = null;
+    this.stepGeneration += 1;
     if (encoder && encoder.state !== "closed") {
       try {
         encoder.close();
@@ -358,6 +406,36 @@ export class FramesEncoder {
     const config = this.config;
     if (!config || this.stateValue !== "ready") return null;
     return { scalabilityMode: this.scalabilityMode, width: config.width, height: config.height };
+  }
+
+  /** `L1T3` where this browser accepts it, else one layer; null when neither. */
+  private async pickConfig(codec: FramesCodecId, size: Size): Promise<VideoEncoderConfig | null> {
+    const base: VideoEncoderConfig = {
+      codec: FRAMES_CODECS[codec],
+      width: size.width,
+      height: size.height,
+      bitrate: this.options.bitrate ?? FRAMES_TUNING.mainBitrate,
+      framerate: this.options.framerate ?? FRAMES_TUNING.framerate,
+      latencyMode: "realtime",
+    };
+    const layered = { ...base, scalabilityMode: FRAMES_TUNING.scalabilityMode };
+    for (const candidate of [layered, base]) {
+      if (await this.supported(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  /** Apply a checked `setStep` before encoding: reconfigure, and the next frame is a keyframe. */
+  private applyStep(encoder: FramesVideoEncoderLike): void {
+    const step = this.nextStep;
+    if (!step) return;
+    this.nextStep = null;
+    encoder.configure(step.config);
+    this.codec = step.codec;
+    this.max = step.max;
+    this.config = step.config;
+    this.scalabilityMode = step.config.scalabilityMode ?? null;
+    this.forceKey = true;
   }
 
   private async supported(config: VideoEncoderConfig): Promise<boolean> {
@@ -403,8 +481,9 @@ export class FramesEncoder {
     const now = this.deps.now();
     const entry = this.pending.get(chunk.timestamp);
     this.pending.delete(chunk.timestamp);
-    if (entry) {
-      this.samples.push([now, now - entry.start]);
+    const encodeMs = entry ? now - entry.start : null;
+    if (encodeMs !== null) {
+      this.samples.push([now, encodeMs]);
       this.trimSamples(now);
     }
 
@@ -420,16 +499,19 @@ export class FramesEncoder {
     else if (!layered || layer === 2 || this.lastT0 === FRAMES_NO_REF) ref = previous;
     else ref = this.lastT0;
 
-    const config = this.config ?? { width: this.max.width, height: this.max.height };
+    // What this output was encoded with: a frame encoded before a switch keeps its codec.
+    const current = this.config ?? this.max;
+    const codec = entry?.codec ?? this.codec;
+    const config = entry ?? { width: current.width, height: current.height };
     let configChange = false;
     if (key) {
       const last = this.lastKey;
       configChange =
         !last ||
-        last.codec !== this.codec ||
+        last.codec !== codec ||
         last.width !== config.width ||
         last.height !== config.height;
-      this.lastKey = { codec: this.codec, width: config.width, height: config.height };
+      this.lastKey = { codec, width: config.width, height: config.height };
       this.keyAskIndex = -1;
       this.counts.keys += 1;
     } else if (this.keyAskIndex >= 0 && entry && entry.index >= this.keyAskIndex) {
@@ -454,7 +536,7 @@ export class FramesEncoder {
         key,
         configChange,
         layer,
-        codec: this.codec,
+        codec,
         stream: 0,
         rung: this.rung,
         seq,
@@ -471,13 +553,14 @@ export class FramesEncoder {
       seq,
       ref,
       pieces,
-      codec: this.codec,
+      codec,
       rung: this.rung,
       configChange,
       capture,
       width: config.width,
       height: config.height,
       byteLength: data.byteLength,
+      encodeMs,
     });
   }
 

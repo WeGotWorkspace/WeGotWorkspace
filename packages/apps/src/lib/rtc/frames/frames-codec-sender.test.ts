@@ -1,0 +1,283 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  FramesCodecChoice,
+  framesEngine,
+  type FramesCostMemory,
+  type FramesSendStep,
+} from "@/lib/rtc/frames/frames-codec-choice";
+import { FramesCodecSender, browserFramesEngine } from "@/lib/rtc/frames/frames-codec-sender";
+import { FakeFrame, fakeEncoderDeps } from "@/lib/rtc/frames/frames-encoder.fixture";
+import { FramesEncoder, type FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
+import { FramesDecoder } from "@/lib/rtc/frames/frames-decoder";
+import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
+import { FramesReceiver, type FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import { FRAMES_CODEC_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import { FRAMES_CODECS, type FramesCodecId } from "@/lib/rtc/frames/frames-wire";
+import { FakeFrameLedger, fakeDecoderDeps } from "@/lib/rtc/frames/test-utils/frames-fakes";
+
+const CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+const SAFARI =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Safari/605.1.15";
+const FIREFOX =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0";
+
+const VP9: FramesCodecId = 1;
+const VP8: FramesCodecId = 0;
+const BOTH: FramesCodecId[] = [VP8, VP9];
+
+function memory(): FramesCostMemory {
+  const costs = new Map<string, number>();
+  const key = (step: FramesSendStep) => `${step.codec}:${step.width}x${step.height}`;
+  return {
+    get: (step) => costs.get(key(step)) ?? null,
+    set: (step, ms) => void costs.set(key(step), ms),
+  };
+}
+
+function setup(
+  options: { userAgent?: string; encodable?: FramesCodecId[]; switchOk?: boolean } = {},
+) {
+  const clock = { now: 0 };
+  const choice = new FramesCodecChoice({
+    engine: framesEngine(options.userAgent ?? CHROME),
+    encodable: options.encodable ?? BOTH,
+    memory: memory(),
+    now: () => clock.now,
+  });
+  const switches: FramesSendStep[] = [];
+  const reopens: Array<FramesSendStep | null> = [];
+  const sender = new FramesCodecSender({
+    choice,
+    switchTo: async (step) => {
+      switches.push(step);
+      return options.switchOk ?? true;
+    },
+    reopen: (step) => reopens.push(step),
+  });
+  return { clock, choice, sender, switches, reopens };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function encoded(
+  codec: FramesCodecId,
+  encodeMs: number,
+  extra: Partial<FramesEncodedFrame> = {},
+): FramesEncodedFrame {
+  return {
+    key: false,
+    layer: 0,
+    seq: 1,
+    ref: 0,
+    pieces: [],
+    codec,
+    rung: 0,
+    configChange: false,
+    capture: 0,
+    width: 960,
+    height: 540,
+    byteLength: 100,
+    encodeMs,
+    ...extra,
+  };
+}
+
+/** Feed a full gate window of encode times at 30 fps. */
+function feed(
+  sender: FramesCodecSender,
+  clock: { now: number },
+  codec: FramesCodecId,
+  ms: number,
+  first: Partial<FramesEncodedFrame> = {},
+) {
+  for (let index = 0; index <= 95; index++) {
+    clock.now += 1000 / 30;
+    sender.onFrame(encoded(codec, ms, index === 0 ? first : {}));
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("FramesCodecSender: the pick", () => {
+  it("opens on VP9 for a Chrome sender whose receivers all decode VP9", () => {
+    const { sender, reopens } = setup();
+    sender.setReceivers([BOTH, BOTH]);
+    expect(sender.startStep()).toEqual({ codec: VP9, width: 960, height: 540 });
+    expect(reopens).toEqual([]);
+  });
+
+  it("opens on VP9 for a Safari sender", () => {
+    const { sender } = setup({ userAgent: SAFARI });
+    sender.setReceivers([BOTH]);
+    expect(sender.startStep()?.codec).toBe(VP9);
+  });
+
+  it("sends VP8 from Firefox, even when everyone decodes VP9", () => {
+    const { sender } = setup({ userAgent: FIREFOX });
+    sender.setReceivers([BOTH, BOTH]);
+    expect(sender.startStep()?.codec).toBe(VP8);
+  });
+
+  it("sends VP8 when the encoder cannot send VP9 with L1T3", () => {
+    const { sender } = setup({ encodable: [VP8] });
+    expect(sender.startStep()?.codec).toBe(VP8);
+  });
+
+  it("reads the engine from the browser", () => {
+    vi.stubGlobal("navigator", { userAgent: FIREFOX });
+    expect(browserFramesEngine()).toBe("gecko");
+    vi.stubGlobal("navigator", { userAgent: SAFARI, userAgentData: undefined });
+    expect(browserFramesEngine()).toBe("webkit");
+    vi.stubGlobal("navigator", {
+      userAgent: "x",
+      userAgentData: { brands: [{ brand: "Chromium" }] },
+    });
+    expect(browserFramesEngine()).toBe("chromium");
+  });
+});
+
+describe("FramesCodecSender: fallback", () => {
+  it("switches the running encoder to VP8 at once when a receiver without VP9 joins", () => {
+    const { sender, switches, reopens } = setup();
+    sender.setReceivers([BOTH]);
+    sender.setReceivers([BOTH, [VP8]]);
+    expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+    expect(reopens).toEqual([]);
+    expect(sender.current()).toMatchObject({ carrier: "frames", codec: VP8 });
+  });
+
+  it("goes back to VP9 only 30 s after that receiver left", () => {
+    const { sender, clock, switches } = setup();
+    sender.setReceivers([BOTH, [VP8]]);
+    sender.setReceivers([BOTH]);
+    clock.now += FRAMES_CODEC_TUNING.joinerHoldMs - 1;
+    sender.tick();
+    expect(sender.current()).toMatchObject({ codec: VP8 });
+    clock.now += 1;
+    sender.tick();
+    expect(sender.current()).toMatchObject({ codec: VP9 });
+    expect(switches.map((step) => step.codec)).toEqual([VP8, VP9]);
+  });
+
+  it("steps VP9 down to VP8 when encoding is too slow", () => {
+    const { sender, clock, switches } = setup();
+    feed(sender, clock, VP9, 20);
+    expect(switches).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+  });
+
+  it("does not count frames encoded before the switch against the new step", () => {
+    const { sender, clock, switches } = setup();
+    feed(sender, clock, VP9, 20);
+    // Slow VP8 frames that are not the switch keyframe yet do not count.
+    feed(sender, clock, VP8, 20);
+    expect(switches).toHaveLength(1);
+    // From the config-change keyframe on, they do: VP8 960 → VP8 640.
+    feed(sender, clock, VP8, 20, { key: true, configChange: true });
+    expect(switches.at(-1)).toEqual({ codec: VP8, width: 640, height: 360 });
+  });
+
+  it("leaves frames for the RTP path when even 640x360 VP8 is too slow", () => {
+    const { sender, clock, reopens } = setup({ encodable: [VP8] });
+    feed(sender, clock, VP8, 20);
+    feed(sender, clock, VP8, 20, { key: true, configChange: true });
+    expect(reopens).toEqual([null]);
+    expect(sender.startStep()).toBeNull();
+  });
+
+  it("opens a fresh encoder when a switch fails", async () => {
+    const { sender, reopens } = setup({ switchOk: false });
+    sender.setReceivers([[VP8]]);
+    await flush();
+    expect(reopens).toEqual([{ codec: VP8, width: 960, height: 540 }]);
+  });
+});
+
+describe("a receiver gets the chosen codec", () => {
+  it("reconfigures its decoder from VP9 to VP8 at the sender's switch keyframe", async () => {
+    // Sender: the choice drives a real encoder on a fake VideoEncoder.
+    const deps = fakeEncoderDeps();
+    const pieces: ArrayBuffer[] = [];
+    const announces: FramesStreamInfo[] = [];
+    let last: FramesStreamInfo | null = null;
+    const encoder = new FramesEncoder({
+      deps,
+      onFrame: (frame) => {
+        // As the link does: re-announce on vctl when codec or size changed, then send.
+        const info = { sender: "alice", codec: frame.codec, w: frame.width, h: frame.height };
+        if (!last || last.codec !== info.codec || last.w !== info.w || last.h !== info.h) {
+          announces.push(info);
+          last = info;
+        }
+        pieces.push(...frame.pieces);
+      },
+    });
+    const switches: Array<Promise<boolean>> = [];
+    const sender = new FramesCodecSender({
+      choice: new FramesCodecChoice({ engine: "chromium", encodable: BOTH, memory: memory() }),
+      switchTo: (next) => {
+        const done = encoder.setStep(next);
+        switches.push(done);
+        return done;
+      },
+      reopen: () => undefined,
+    });
+    sender.setReceivers([BOTH]);
+    expect(await encoder.setStep(sender.startStep()!)).toBe(true);
+    await encoder.configure();
+
+    // Receiver: reassembler → receiver → decoder on a fake VideoDecoder.
+    const ledger = new FakeFrameLedger();
+    const { deps: decoderDeps, decoders } = fakeDecoderDeps(ledger);
+    const decoder = new FramesDecoder({
+      deps: decoderDeps,
+      onFrame: (frame) => frame.close(),
+      onError: () => undefined,
+    });
+    const reassembler = new FramesReassembler();
+    reassembler.announce(0);
+    const receiver = new FramesReceiver({
+      idx: 0,
+      sendControl: () => undefined,
+      decode: (input) => decoder.decode(input),
+    });
+    let seen = 0;
+    const deliver = () => {
+      for (const info of announces.splice(0)) receiver.announce(info, 0);
+      for (const piece of pieces.splice(0)) {
+        const frame = reassembler.push(piece, 0);
+        if (frame) receiver.push(frame, 0);
+      }
+      seen = decoders[0]?.chunks.length ?? 0;
+    };
+
+    let timestamp = 0;
+    const encodeOne = () => {
+      timestamp += 33_333;
+      encoder.encode(new FakeFrame(timestamp, 1280, 720), timestamp / 1000);
+      deps.encoders[0].output({ layer: 0 });
+    };
+    encodeOne();
+    encodeOne();
+    deliver();
+    expect(decoders[0].configs.map((config) => config.codec)).toEqual([FRAMES_CODECS[VP9]]);
+
+    // A viewer without VP9 joins: the sender switches the encoder to VP8.
+    sender.setReceivers([BOTH, [VP8]]);
+    expect(sender.startStep()?.codec).toBe(VP8);
+    expect(await switches[0]).toBe(true);
+    encodeOne();
+    encodeOne();
+    deliver();
+
+    expect(decoders[0].configs.map((config) => config.codec)).toEqual([
+      FRAMES_CODECS[VP9],
+      FRAMES_CODECS[VP8],
+    ]);
+    expect(receiver.stream).toMatchObject({ codec: VP8, w: 960, h: 540 });
+    expect(seen).toBe(4);
+    expect(receiver.stats.decoded).toBe(4);
+  });
+});

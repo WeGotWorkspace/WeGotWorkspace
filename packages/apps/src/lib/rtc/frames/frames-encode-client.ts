@@ -8,6 +8,7 @@ import type {
   FramesEncodedFrame,
   FramesEncoderReady,
   FramesEncoderStats,
+  FramesEncoderStep,
 } from "@/lib/rtc/frames/frames-encoder";
 import type {
   FramesEncodeReply,
@@ -49,6 +50,11 @@ export type FramesSentStream = {
   /** Start reading the camera. A second call is ignored. */
   attach(track: MediaStreamTrack, path: FramesCapturePath): void;
   requestKey(): void;
+  /**
+   * Switch codec or size (#2637); the next frame is a keyframe with the
+   * config-change flag. Resolves false when the worker could not.
+   */
+  setStep(step: FramesEncoderStep): Promise<boolean>;
   stats(): Promise<FramesEncoderStats | null>;
   stop(): void;
 };
@@ -57,6 +63,8 @@ type Stream = {
   options: FramesSentStreamOptions;
   resolveReady(ready: FramesEncoderReady | null): void;
   stats: Array<(stats: FramesEncoderStats | null) => void>;
+  /** Open `setStep` answers by request number; a step's answer may overtake an older one. */
+  steps: Map<number, (ok: boolean) => void>;
   finish(reason: FramesStopReason, message?: string): void;
 };
 
@@ -65,6 +73,7 @@ export class FramesEncodeClient {
   private readonly streams = new Map<number, Stream>();
   private readonly probes: Array<(workerProcessor: boolean) => void> = [];
   private nextId = 1;
+  private nextStep = 1;
   private readonly listener = (event: MessageEvent): void => this.receive(event.data);
 
   constructor(port: FramesEncodePort) {
@@ -101,9 +110,11 @@ export class FramesEncodeClient {
       this.post({ t: "enc-stop", id });
       resolveReady(null);
       for (const answer of stream.stats.splice(0)) answer(null);
+      for (const answer of stream.steps.values()) answer(false);
+      stream.steps.clear();
       options.onStop?.(reason, message);
     };
-    const stream: Stream = { options, resolveReady, stats: [], finish };
+    const stream: Stream = { options, resolveReady, stats: [], steps: new Map(), finish };
     this.streams.set(id, stream);
     this.post({
       t: "enc-start",
@@ -162,6 +173,14 @@ export class FramesEncodeClient {
       requestKey: () => {
         if (!stopped) this.post({ t: "enc-key", id });
       },
+      setStep: (step) =>
+        stopped
+          ? Promise.resolve(false)
+          : new Promise((resolve) => {
+              const n = this.nextStep++;
+              stream.steps.set(n, resolve);
+              this.post({ t: "enc-step", id, n, ...step });
+            }),
       stats: () =>
         stopped
           ? Promise.resolve(null)
@@ -205,6 +224,12 @@ export class FramesEncodeClient {
       case "enc-stats":
         stream.stats.shift()?.(data.stats);
         break;
+      case "enc-step": {
+        const answer = stream.steps.get(data.n);
+        stream.steps.delete(data.n);
+        answer?.(data.ok === true);
+        break;
+      }
       case "enc-ended":
         stream.finish("ended");
         break;
