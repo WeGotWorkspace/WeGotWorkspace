@@ -497,7 +497,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     return {
       targets: [...this.sender.targets],
       encoding: this.sender.encoder !== null,
-      links: main.ids(),
+      links: unionIds(this.sender.fans.values()),
       choice: this.sender.codec?.current() ?? null,
       receivers: Object.fromEntries(
         this.sender.receivers.map((id) => [id, this.decs.get(id) ?? null]),
@@ -780,10 +780,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   /** Children frames go to now; the health report's `enc`. */
   forwardingCount(): number {
-    const kids = new Set<string>();
-    for (const entry of this.relay?.rungs.values() ?? [])
-      for (const id of entry.fan.ids()) kids.add(id);
-    return kids.size;
+    return unionIds([...(this.relay?.rungs.values() ?? [])].map((entry) => entry.fan)).length;
   }
 
   /** For the e2e and tests. */
@@ -802,7 +799,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     return {
       source: relay?.source ?? null,
       kids: [...(relay?.kids ?? [])],
-      links: main?.fan.ids() ?? [],
+      links: unionIds([...(relay?.rungs.values() ?? [])].map((entry) => entry.fan)),
       keyAsks: main ? { ...main.fan.upstreamStats } : null,
       rungs: Object.fromEntries(
         [...(relay?.kids ?? [])].map((kid) => [kid, relay!.router.sending(kid)]),
@@ -1043,6 +1040,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.lipSync.untrack(sender);
     entry.videoIn.close();
   }
+}
+
+/** Every link some fan-out sends to, once each. */
+function unionIds(fans: Iterable<FramesFanOut>): string[] {
+  const ids = new Set<string>();
+  for (const fan of fans) for (const id of fan.ids()) ids.add(id);
+  return [...ids];
 }
 
 function announceOf(stream: FramesInStream): FramesStreamAnnounce {
