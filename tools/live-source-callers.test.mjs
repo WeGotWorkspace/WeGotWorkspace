@@ -79,16 +79,25 @@ const SERVER_SOURCES = join(
 
 /** Server types without a `LIVE_SOURCES` entry, and where the wake goes instead. */
 const SERVER_ONLY_TYPES = {
-  DocThread: "docs threads source (use-docs-threads-source, backup poll via use-push-pulled-list)",
+  DocThread:
+    "docs threads source (use-docs-threads-source, backup poll via use-push-pulled-list)",
+  TeamAvailability:
+    "use-team-availability-refresh (its own coalesced bell and backup poll, built before the declaration; migrate in a follow-up)",
   RtcRoom: "the room doorbell of lib/rtc (heartbeat wake, not a pull)",
 };
 
 function serverTypes() {
   return readdirSync(SERVER_SOURCES)
-    .filter((name) => name.endsWith("PushSource.php") && name !== "AbstractPushSource.php")
+    .filter(
+      (name) =>
+        name.endsWith("PushSource.php") && name !== "AbstractPushSource.php",
+    )
     .flatMap((name) => {
       const text = readFileSync(join(SERVER_SOURCES, name), "utf8");
-      const body = /function types\(\): array\s*\{\s*return \[([^\]]*)\]/.exec(text)?.[1] ?? "";
+      const body =
+        /function types\(\): array\s*\{\s*return \[([^\]]*)\]/.exec(
+          text,
+        )?.[1] ?? "";
       return [...body.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]);
     });
 }
@@ -102,7 +111,10 @@ function clientTypes() {
 
 test("every client push type exists in the server registry", () => {
   const server = new Set(serverTypes());
-  assert.ok(server.size > 10, "the scan of the server sources found too few types");
+  assert.ok(
+    server.size > 10,
+    "the scan of the server sources found too few types",
+  );
   assert.deepEqual(
     clientTypes().filter((type) => !server.has(type)),
     [],
@@ -113,10 +125,15 @@ test("every client push type exists in the server registry", () => {
 test("every server push type has a client source or a named other path", () => {
   const client = new Set(clientTypes());
   assert.deepEqual(
-    serverTypes().filter((type) => !client.has(type) && !(type in SERVER_ONLY_TYPES)),
+    serverTypes().filter(
+      (type) => !client.has(type) && !(type in SERVER_ONLY_TYPES),
+    ),
     [],
     "Declare the type in src/lib/live/sources.ts, or name where its wake goes in SERVER_ONLY_TYPES.",
   );
   for (const type of Object.keys(SERVER_ONLY_TYPES))
-    assert.ok(!client.has(type), `${type} is declared now: remove it from SERVER_ONLY_TYPES`);
+    assert.ok(
+      !client.has(type),
+      `${type} is declared now: remove it from SERVER_ONLY_TYPES`,
+    );
 });

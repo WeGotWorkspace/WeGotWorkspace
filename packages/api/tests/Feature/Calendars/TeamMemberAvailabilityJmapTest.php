@@ -48,7 +48,7 @@ final class TeamMemberAvailabilityJmapTest extends WgwDatabaseTestCase
         $account = $session->json('accounts.carol.accountCapabilities');
         $this->assertIsArray($account);
         $this->assertSame(
-            ['maxIdsPerCall' => 50, 'maxWeeksPerCall' => 54, 'maxPersonWeeksPerCall' => 540],
+            ['maxIdsPerCall' => 50, 'maxWeeksPerCall' => 54, 'maxPersonWeeksPerCall' => 540, 'pushType' => 'TeamAvailability'],
             $account[JmapCapabilities::AVAILABILITY] ?? null,
         );
     }

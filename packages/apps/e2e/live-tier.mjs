@@ -24,6 +24,7 @@ export const liveTierSpecs = [
   "calendar-push",
   "calendar-shared-caches",
   "calendar-team-availability-offline",
+  "calendar-team-availability-push",
   "calendar-visible-refresh",
   "contacts-detail-pass",
   "contacts-first-download",

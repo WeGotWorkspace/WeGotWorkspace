@@ -70,14 +70,14 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@commitlint/types": "^21.2.3",
-    "concurrently": "^10.0.7",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
+    "concurrently": "^10.1.0",
     "husky": "^9.1.7",
     "jscpd": "4.3.0",
-    "lint-staged": "^17.6.0",
-    "turbo": "^2.11.10"
+    "lint-staged": "^17.6.3",
+    "turbo": "^2.11.13"
   },
   "pnpm": {
     "overrides": {
