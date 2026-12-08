@@ -74,6 +74,11 @@ final class FakeThreadSubject implements ThreadSubjectType
         return ['activity' => 'fakenotes.thread_activity', 'mentioned' => 'fakenotes.mentioned'];
     }
 
+    public function notificationFacts(ThreadSubject $subject): array
+    {
+        return ['label' => 'Fake note '.$subject->id, 'projectId' => null];
+    }
+
     public function navigate(ThreadSubject $subject): string
     {
         return '/fakenotes/'.$subject->id;
