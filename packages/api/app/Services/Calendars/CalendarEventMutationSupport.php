@@ -15,6 +15,7 @@ use App\Services\Calendars\Conversion\ICalendarJmapEventConverter;
 use App\Services\Search\BestEffortSearchIndexSync;
 use App\Services\Search\SearchIndexerService;
 use App\Services\VObject\ICalendarUidGroupSplitter;
+use App\Services\VObject\VJournalUidGuard;
 use App\Services\VObject\VObjectPayloadGuard;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,7 +57,13 @@ final class CalendarEventMutationSupport
             $ics = $this->mapper->toIcs($eventPayload);
             $this->assertRecurrenceAllowed($ics);
 
-            $this->backends->calBackend()->createCalendarObject($this->collections->backendId($instance), $eventUri, $ics);
+            try {
+                $this->backends->calBackend()->createCalendarObject($this->collections->backendId($instance), $eventUri, $ics);
+            } catch (\PDOException $exception) {
+                // Another event in this calendar already holds the UID (`calendarid_uid` index).
+                VJournalUidGuard::throwIfUniqueViolation($exception, 'An event with this UID already exists in this calendar.');
+                throw $exception;
+            }
             $this->meetLinkHook->afterPersist(
                 $ics,
                 null,
