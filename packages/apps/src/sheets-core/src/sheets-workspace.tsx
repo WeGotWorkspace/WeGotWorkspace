@@ -20,7 +20,6 @@ import {
   Keyboard,
   MessageSquarePlus,
   Pencil,
-  Printer,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -83,6 +82,7 @@ import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
+import { inviteMenuItem, printMenuItem, shareMenuItems } from "@/lib/share-menu/share-menu-items";
 import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
 import { useSheetsPrint } from "@/sheets-core/src/use-sheets-print";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
@@ -428,8 +428,17 @@ export function SheetsWorkspace({
   // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
+  // Share menu, as in Docs: Invite others, then Print (the browser's dialog saves as PDF too).
+  const shareItems = shareMenuItems({
+    invite: onShare ? inviteMenuItem({ label: labels.inviteOthers, onClick: onShare }) : undefined,
+    print: printMenuItem({
+      label: labels.print,
+      disabled: page !== "sheet",
+      onClick: () => setPrintOpen(true),
+    }),
+  });
   const moreItems: DropdownMenuEntry[] = [
-    ...(isMobile ? sheetsPhoneMenuItems({ labels, onShare }) : []),
+    ...(isMobile ? sheetsPhoneMenuItems({ labels, shareItems }) : []),
     {
       id: "download-xlsx",
       label: labels.downloadXlsx,
@@ -442,13 +451,6 @@ export function SheetsWorkspace({
       icon: <FileDown aria-hidden />,
       disabled: page !== "sheet",
       onClick: () => setCsvOpen(true),
-    },
-    {
-      id: "print",
-      label: labels.print,
-      icon: <Printer aria-hidden />,
-      disabled: page !== "sheet",
-      onClick: () => setPrintOpen(true),
     },
     { type: "separator", id: "download-sep" },
     {
@@ -581,14 +583,19 @@ export function SheetsWorkspace({
             }
             actions={
               <>
-                {onShare && !isMobile ? (
-                  <Button
-                    label={labels.share}
-                    icon={<SquareArrowOutUpRight aria-hidden />}
-                    size="md"
-                    variant="outline"
-                    className="sheets-workspace__share"
-                    onClick={onShare}
+                {!isMobile ? (
+                  <DropdownMenu
+                    align="end"
+                    trigger={
+                      <Button
+                        label={labels.share}
+                        icon={<SquareArrowOutUpRight aria-hidden />}
+                        size="md"
+                        variant="outline"
+                        className="sheets-workspace__share"
+                      />
+                    }
+                    items={shareItems}
                   />
                 ) : null}
                 <DropdownMenu
