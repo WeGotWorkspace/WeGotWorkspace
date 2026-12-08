@@ -333,7 +333,7 @@ export function SheetGrid(props: Props) {
                     }));
                 return (
                   <ShowHiddenChip
-                    key={owner ? "show-open" : `show-${run.ids[0]}`}
+                    key={`show-${run.ids[0]}`}
                     axis="col"
                     count={run.ids.length}
                     edge={edge}

@@ -90,4 +90,27 @@ describe("hidden rows, columns and sheets (#2657)", () => {
     expect(parts.colData.get(cols[0] as string)?.get("hidden")).toBeFalsy();
     expect(parts.colData.get(cols[2] as string)?.get("hidden")).toBeFalsy();
   });
+
+  it("showing every hidden column and row again is one undo step", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nycsv_version: 1\nheader: true\n---\nx,y,z\n1,2,3\n4,5,6\n7,8,9\n", doc);
+    const id = sheetIds(doc)[0] as string;
+    const sheet = { doc, id };
+    const parts = sheetParts(doc, id);
+    const cols = resolveColIds(parts) as string[];
+    const rows = parts.rowOrder.toArray() as string[];
+    setColumnsHidden(sheet, [cols[0] as string, cols[1] as string], true);
+    setRowsHidden(sheet, [rows[0] as string, rows[1] as string], true);
+    const undo = createSheetUndoManager(doc);
+    // "Show all" on a run: one call each for columns and rows.
+    setColumnsHidden(sheet, [cols[0] as string, cols[1] as string], false);
+    expect(cols.every((c) => !parts.colData.get(c)?.get("hidden"))).toBe(true);
+    undo.undo();
+    expect(parts.colData.get(cols[0] as string)?.get("hidden")).toBe(true);
+    expect(parts.colData.get(cols[1] as string)?.get("hidden")).toBe(true);
+    setRowsHidden(sheet, [rows[0] as string, rows[1] as string], false);
+    expect(readHiddenRows(sheet)).toEqual([]);
+    undo.undo();
+    expect(readHiddenRows(sheet)).toHaveLength(2);
+  });
 });

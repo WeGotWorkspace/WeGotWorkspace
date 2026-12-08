@@ -118,36 +118,38 @@ export function ShowHiddenChip({
       />
     );
   return (
-    <DropdownMenu
-      align="start"
-      open={menuOpen}
-      onOpenChange={(next) => onMenuOpenChange?.(next)}
-      trigger={<Chip {...common} onClick={(e) => e.stopPropagation()} />}
-      items={[
-        { type: "heading", id: "heading", label: menu.heading },
-        // One click shows that one and the menu stays, so several can follow at once.
-        ...menu.entries.map((entry, i) => ({
-          id: entry.id,
-          label: entry.label,
-          disabled: readOnly,
-          keepOpen: true,
-          onClick: () => {
-            onShow([entry.id]);
-            if (menu.entries.length > 1) focusMenuItem(i);
+    <span style={{ display: "contents" }} {...keepFromGrid}>
+      <DropdownMenu
+        align="start"
+        open={menuOpen}
+        onOpenChange={(next) => onMenuOpenChange?.(next)}
+        trigger={<Chip {...common} onClick={(e) => e.stopPropagation()} />}
+        items={[
+          { type: "heading", id: "heading", label: menu.heading },
+          // One click shows that one and the menu stays, so several can follow at once.
+          ...menu.entries.map((entry, i) => ({
+            id: entry.id,
+            label: entry.label,
+            disabled: readOnly,
+            keepOpen: true,
+            onClick: () => {
+              onShow([entry.id]);
+              if (menu.entries.length > 1) focusMenuItem(i);
+            },
+          })),
+          { type: "separator" as const, id: "sep" },
+          {
+            id: "all",
+            label: "Show all",
+            disabled: readOnly,
+            onClick: () => {
+              onShow();
+              onMenuOpenChange?.(false);
+            },
           },
-        })),
-        { type: "separator" as const, id: "sep" },
-        {
-          id: "all",
-          label: "Show all",
-          disabled: readOnly,
-          onClick: () => {
-            onShow();
-            onMenuOpenChange?.(false);
-          },
-        },
-      ]}
-    />
+        ]}
+      />
+    </span>
   );
 }
 
@@ -189,3 +191,18 @@ export function focusMenuItem(index: number): void {
 export function focusHeader(selector: string): void {
   setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 80);
 }
+
+/**
+ * The menu is portaled, but React still bubbles its events to the grid that holds the chip:
+ * the grid's pointer handler took the pointer on a menu row's pointerdown, so the click never
+ * reached the row ("Show all" did nothing), and its keys moved the selection. Stop them here.
+ */
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+const keepFromGrid = {
+  onPointerDown: stop,
+  onMouseDown: stop,
+  onClick: stop,
+  onDoubleClick: stop,
+  onContextMenu: stop,
+  onKeyDown: stop,
+};
