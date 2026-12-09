@@ -23,6 +23,7 @@ import { tabColorFromArgb } from "../model/tab-color";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
+import { growForMerges, importMerges, uniqueRef } from "./import-merges";
 import {
   importConditionalFormats,
   readConditional,
@@ -405,13 +406,6 @@ const VOLATILE = /\b(TODAY|NOW|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT)\s*\(/
 
 // ------------------------------------------------------------------ convert
 
-function uniqueRef(base: string, taken: Set<string>): string {
-  let ref = base;
-  for (let k = 2; taken.has(ref.toLowerCase()); k += 1) ref = `${base} ${k}`;
-  taken.add(ref.toLowerCase());
-  return ref;
-}
-
 type Planned = {
   source: SourceSheet;
   info: ImportSheet;
@@ -439,16 +433,20 @@ function plan(book: SourceBook, report: Collector): Planned[] {
           break;
         }
     }
+    // The header is decided from the used rectangle, before merges pad it out.
+    const [usedHeight, usedWidth] = [height, width];
+    ({ height, width } = growForMerges(source.merges, height, width, IMPORT_MAX_CELLS - cells));
     // Before the sniff pads rows to this width; convertBook checks the exact count.
     cells += width * height;
     if (cells > IMPORT_MAX_CELLS) throw new ImportError("too-large");
-    const sniff = Array.from({ length: Math.min(height, 200) }, (_, r) => {
+    const sniffRows = Array.from({ length: Math.min(usedHeight, 200) }, (_, r) => {
       const row = grid[r];
       const out: string[] = [];
-      for (let c = 0; c < width; c += 1) out.push(sniffText(row?.[c]));
+      for (let c = 0; c < usedWidth; c += 1) out.push(sniffText(row?.[c]));
       return out;
     });
-    const header = detectHeader(sniff);
+    const header = detectHeader(sniffRows);
+    const sniff = sniffRows.map((row) => [...row, ...Array<string>(width - usedWidth).fill("")]);
     const taken = new Set<string>();
     const headerTexts: string[] = [];
     const refs: string[] = [];
@@ -665,11 +663,16 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       report,
       p.data.length,
     );
-    if (source.merges.length)
-      report.add(
-        "lost",
-        `Merged cells were split; the value stays in the first cell (${source.name}: ${source.merges.slice(0, 5).join(", ")}${source.merges.length > 5 ? ", …" : ""})`,
-      );
+    const keptMerges = importMerges({
+      sheetName: source.name,
+      ranges: source.merges,
+      rows,
+      offset,
+      width: p.width,
+      refs: info.refs,
+      quoted: info.quoted,
+      lost: (what) => report.add("lost", what),
+    });
     if (source.hidden) report.add("changed", `A hidden sheet is shown (${source.name})`);
     const meta: Record<string, unknown> = { header: info.header };
     if (source.tabColor) meta.tab_color = source.tabColor;
@@ -683,6 +686,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
     const rowHeights = rowHeightsOf(source, offset, p.data.length);
     if (rowHeights) meta.row_heights = rowHeights;
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (keptMerges.length) meta.merges = keptMerges;
     if (Object.keys(notes).length) meta.notes = notes;
     return {
       ref: info.ref,

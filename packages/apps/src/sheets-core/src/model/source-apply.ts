@@ -12,6 +12,7 @@ import {
 import { writeWrapStyles, wrapFromFile } from "./cell-wrap-file";
 import { writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
+import { MERGES, mergesFromFile } from "./merges";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import {
@@ -196,7 +197,8 @@ export function writeParsedBook(
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in metaWant)) p.meta.delete(key);
     for (const [key, value] of Object.entries(metaWant))
-      if (key !== "row_heights" && key !== "cells") setIfChanged(p.meta, key, value);
+      if (key !== "row_heights" && key !== "cells" && key !== "merges")
+        setIfChanged(p.meta, key, value);
     // Type, format and original-formula overrides live by id, so they are read back from the
     // text here (and `cells` keeps what is left), as when the file was opened.
     const cellsIn = wrapFromFile(sheet.meta.cells, ref);
@@ -206,6 +208,9 @@ export function writeParsedBook(
     writeWrapStyles(p.meta, cellsIn.wrap);
     // Row heights live by row id in `_rowHeight:<id>` meta keys; the file's row numbers are converted here.
     writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
+    // Merges are kept by id in the doc; the file's addresses are read here (merges.ts).
+    const merges = mergesFromFile(sheet.meta.merges, scope);
+    setIfChanged(p.meta, MERGES, merges.length ? merges : undefined);
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);

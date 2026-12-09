@@ -15,9 +15,13 @@ export type Selection = {
   ranges: Range[];
 };
 
+import { expandToMerges, mergeAt, type MergeRange } from "../model/merges";
+
+/** `merges`: merged ranges (YCSV §3.8). Arrows jump over one, and a selection holds it whole. */
 export type Bounds = {
   rows: number;
   cols: number;
+  merges?: readonly MergeRange[];
   /** Hidden rows and columns: an arrow step passes over them. */
   hiddenRows?: ReadonlySet<number>;
   hiddenCols?: ReadonlySet<number>;
@@ -87,7 +91,15 @@ const DELTA: Record<Dir, Cell> = {
 
 export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
   const d = DELTA[dir];
-  let next = { r: cell.r + d.r, c: cell.c + d.c };
+  // From inside a merge, leave it: the next cell is past its far edge, not its second row.
+  const m = mergeAt(bounds.merges, cell.r, cell.c);
+  const from = m
+    ? {
+        r: d.r < 0 ? m.r1 : d.r > 0 ? m.r2 : cell.r,
+        c: d.c < 0 ? m.c1 : d.c > 0 ? m.c2 : cell.c,
+      }
+    : cell;
+  let next = { r: from.r + d.r, c: from.c + d.c };
   const hidden = (x: Cell) => !!(bounds.hiddenRows?.has(x.r) || bounds.hiddenCols?.has(x.c));
   while (hidden(next)) {
     const after = { r: next.r + d.r, c: next.c + d.c };
@@ -97,6 +109,32 @@ export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
     next = after;
   }
   return clampCell(next, bounds);
+}
+
+/** The top-left cell of the merge a cell is in; the cell itself otherwise. */
+export function mergeAnchor(cell: Cell, merges: readonly MergeRange[] | undefined): Cell {
+  const m = mergeAt(merges, cell.r, cell.c);
+  return m ? { r: m.r1, c: m.c1 } : cell;
+}
+
+/** A selection that never cuts a merge: ranges grow to whole merges, the active cell is a top-left. */
+export function snapToMerges(sel: Selection, merges: readonly MergeRange[]): Selection {
+  if (merges.length === 0) return sel;
+  let changed = false;
+  const ranges = sel.ranges.map((range) => {
+    const next = expandToMerges(range, merges);
+    if (
+      next.r1 !== range.r1 ||
+      next.c1 !== range.c1 ||
+      next.r2 !== range.r2 ||
+      next.c2 !== range.c2
+    )
+      changed = true;
+    return next;
+  });
+  const active = mergeAnchor(sel.active, merges);
+  if (active.r !== sel.active.r || active.c !== sel.active.c) changed = true;
+  return changed ? { ...sel, active, ranges } : sel;
 }
 
 /**
@@ -165,25 +203,35 @@ export function cycleWithin(
   bounds: Bounds,
 ): Selection {
   const range = lastRange(sel);
-  const multi = range.r1 !== range.r2 || range.c1 !== range.c2 || sel.ranges.length > 1;
+  // A selected merge is one cell, not a range to walk through.
+  const isMerge = bounds.merges?.some(
+    (m) => m.r1 === range.r1 && m.c1 === range.c1 && m.r2 === range.r2 && m.c2 === range.c2,
+  );
+  const multi =
+    !isMerge && (range.r1 !== range.r2 || range.c1 !== range.c2 || sel.ranges.length > 1);
   if (!multi) return move(sel, dir, bounds);
-  let { r, c } = sel.active;
   const width = range.c2 - range.c1 + 1;
   const height = range.r2 - range.r1 + 1;
-  if (dir === "down" || dir === "up") {
-    let idx = (c - range.c1) * height + (r - range.r1) + (dir === "down" ? 1 : -1);
-    const total = width * height;
-    idx = (idx + total) % total;
-    c = range.c1 + Math.floor(idx / height);
-    r = range.r1 + (idx % height);
-  } else {
-    let idx = (r - range.r1) * width + (c - range.c1) + (dir === "right" ? 1 : -1);
-    const total = width * height;
-    idx = (idx + total) % total;
-    r = range.r1 + Math.floor(idx / width);
-    c = range.c1 + (idx % width);
+  const total = width * height;
+  const vertical = dir === "down" || dir === "up";
+  const delta = dir === "down" || dir === "right" ? 1 : -1;
+  const at = (idx: number): Cell =>
+    vertical
+      ? { r: range.r1 + (idx % height), c: range.c1 + Math.floor(idx / height) }
+      : { r: range.r1 + Math.floor(idx / width), c: range.c1 + (idx % width) };
+  const from = sel.active;
+  let idx = vertical
+    ? (from.c - range.c1) * height + (from.r - range.r1)
+    : (from.r - range.r1) * width + (from.c - range.c1);
+  let cell = from;
+  // Skip covered cells: a merge is visited once, on its anchor.
+  for (let i = 0; i < total; i++) {
+    idx = (idx + delta + total) % total;
+    cell = at(idx);
+    const m = bounds.merges ? mergeAt(bounds.merges, cell.r, cell.c) : undefined;
+    if (!m || (m.r1 === cell.r && m.c1 === cell.c)) break;
   }
-  return { ...sel, active: { r, c } };
+  return { ...sel, active: cell };
 }
 
 export function selectAll(bounds: Bounds, active: Cell): Selection {
@@ -241,9 +289,13 @@ export function clampSelection(sel: Selection, bounds: Bounds): Selection {
     const b = clampCell({ r: range.r2, c: range.c2 }, bounds);
     return rangeOf(a, b);
   };
-  return {
-    active: clampCell(sel.active, bounds),
-    anchor: clampCell(sel.anchor, bounds),
-    ranges: sel.ranges.map(clampRange),
-  };
+  // A merge is one cell: the clamped selection always covers whole merges (snapToMerges).
+  return snapToMerges(
+    {
+      active: clampCell(sel.active, bounds),
+      anchor: clampCell(sel.anchor, bounds),
+      ranges: sel.ranges.map(clampRange),
+    },
+    bounds.merges ?? [],
+  );
 }

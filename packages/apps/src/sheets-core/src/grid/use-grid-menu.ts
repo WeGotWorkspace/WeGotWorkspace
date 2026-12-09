@@ -15,7 +15,9 @@ import {
   moveRows,
   setColumnWidth,
   sortRows,
+  trailingSummaryRows,
 } from "./grid-ops";
+import { mergedRowIds } from "../model/merges";
 import { lastRange, selectCols, selectRows, single } from "./selection";
 import { readSnap } from "./snapshot";
 import { showValue, textWidth } from "./grid-shared";
@@ -195,7 +197,13 @@ export function useGridMenuPart2(g: GridCore & GridEditing & GridEdits & GridMen
       valueFor: (rowId) => byRow.get(rowId),
     });
     const how = `${headerName(c)}, ${descending ? "Z to A" : "A to Z"}`;
-    if (changed) act(`Sorted by ${how}`);
+    // Rows inside a merge do not move; say so (merges.ts).
+    const merged = mergedRowIds(sheet);
+    const tail = trailingSummaryRows(sheet, frozen);
+    const stayed = snap.rowIds.slice(frozen, snap.rowIds.length - tail).some((id) => merged.has(id))
+      ? ". Rows with merged cells stayed in place"
+      : "";
+    if (changed) act(`Sorted by ${how}${stayed}`);
     else say(`Already sorted by ${how}`);
   };
   /** `col`: the column under the pointer (Column settings…); unset, the active cell's. */

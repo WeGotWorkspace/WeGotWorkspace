@@ -96,7 +96,12 @@ export function armLink(e: PointerEvent | React.PointerEvent): void {
   if (!cell || e.pointerType === "touch" || doubled || e.detail > 1) return;
   // Ctrl that is not the platform modifier is a secondary click (Mac Ctrl-click): the menu opens, not the link.
   if (e.button !== 0 || e.shiftKey || e.altKey || (e.ctrlKey && !modKey(e))) return;
-  if (!(modKey(e) || cell.classList.contains("is-active"))) return;
+  // A merge piece that is not the anchor is never `is-active`: its anchor (data-merge-anchor) is.
+  const anchorId = cell.dataset.mergeAnchor;
+  const active =
+    cell.classList.contains("is-active") ||
+    (!!anchorId && !!document.getElementById(anchorId)?.classList.contains("is-active"));
+  if (!(modKey(e) || active)) return;
   if (!overText(cell, e.clientX)) return;
   armed = { href: cell.dataset.href!, x: e.clientX, y: e.clientY, now: modKey(e) };
 }

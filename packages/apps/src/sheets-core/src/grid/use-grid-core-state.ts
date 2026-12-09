@@ -16,7 +16,14 @@ import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
 import type { LastDown } from "./checkbox-pointer";
-import { clampSelection, single, type Cell, type Range, type Selection } from "./selection";
+import {
+  clampSelection,
+  mergeAnchor,
+  single,
+  type Cell,
+  type Range,
+  type Selection,
+} from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
 
@@ -90,6 +97,8 @@ export function useGridCorePart1(props: Props) {
   const gridId = useId().replaceAll(":", "");
   const rowCount = rows.length;
   const colCount = columns.length;
+  // The view hands out the same array until a merge, row or column changes.
+  const merges = view.merges;
   // Hidden rows (sheet meta, by row id) have no height. Without any, positions are r * rowH.
   const hiddenKey = readHiddenRows(sheet).sort().join(",");
   const hiddenRows = useMemo(() => {
@@ -103,8 +112,8 @@ export function useGridCorePart1(props: Props) {
     [columns],
   );
   const bounds = useMemo(
-    () => ({ rows: rowCount, cols: colCount, hiddenRows, hiddenCols }),
-    [rowCount, colCount, hiddenRows, hiddenCols],
+    () => ({ rows: rowCount, cols: colCount, merges, hiddenRows, hiddenCols }),
+    [rowCount, colCount, merges, hiddenRows, hiddenCols],
   );
   const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
@@ -145,6 +154,7 @@ export function useGridCorePart1(props: Props) {
     barSlotRef,
     book,
     bounds,
+    merges,
     cellFocus,
     cellMeta,
     cellStyles,
@@ -453,9 +463,11 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       const inRowHead = vx < rowHeadW;
       const zone =
         r < 0 && inRowHead ? "corner" : r < 0 ? "colhead" : inRowHead ? "rowhead" : "cell";
-      return { zone, r: Math.max(0, r), c, x: contentX, y: vy };
+      // A merge is one cell: a point anywhere in it is its top-left cell.
+      const at = zone === "cell" ? mergeAnchor({ r: Math.max(0, r), c }, g.bounds.merges) : null;
+      return { zone, r: at ? at.r : Math.max(0, r), c: at ? at.c : c, x: contentX, y: vy };
     },
-    [HEAD, colAt, frozenH, frozenW, geo, rowCount, rowHeadW, scrollerRef],
+    [HEAD, colAt, frozenH, frozenW, geo, rowCount, rowHeadW, scrollerRef, g.bounds.merges],
   );
   const scrollIntoView = useCallback(
     (cell: Cell) => {
