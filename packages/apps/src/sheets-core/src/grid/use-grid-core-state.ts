@@ -25,8 +25,9 @@ import {
   type Selection,
 } from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
-export type ValidationTarget = { r1: number; r2: number; c1: number; c2: number };
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
+
+export type ValidationTarget = { r1: number; r2: number; c1: number; c2: number };
 
 /** A collaborator's cursor and selection, from awareness. */
 export type Peer = {
