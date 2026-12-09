@@ -2,7 +2,7 @@ import type * as Y from "yjs";
 import { HEADER_ROW } from "../formula/eval";
 import { renameColumnRefs } from "../grid/shift";
 import { toFileForm, toIdForm, type ColInfo } from "./id-refs";
-import type { ColumnValidation } from "./view";
+import type { ColumnValidation, SheetView } from "./view";
 
 /**
  * Spec §3.3.2 / §3.6: sheet-level `validate` rules, `{ at, …rule }`. In the doc `at` is kept
@@ -271,4 +271,14 @@ export function shrinkRulesForRows(
   if (!changed) return;
   if (next.length) meta.set(VALIDATE_KEY, next);
   else meta.delete(VALIDATE_KEY);
+}
+
+/** The sheet's range rules for the sheet settings list: address, range text and a summary. */
+export function ruleItems(view: SheetView): { at: string; range: string; summary: string }[] {
+  const cols = view.colRefs.map((ref, c) => ({ colId: view.colIds[c] as string, ref }));
+  return readRangeRules(view.meta).map(({ at, ...rule }) => ({
+    at,
+    range: addressText(at, cols, view.rowIds, view.rowIndex),
+    summary: ruleParts(rule).join(", "),
+  }));
 }

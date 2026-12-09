@@ -74,8 +74,8 @@ import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items"
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
-import type { SheetView } from "@/sheets-core/src/model/view";
-import { addressText, readRangeRules, ruleParts } from "@/sheets-core/src/model/range-rules";
+import { plainDefs } from "@/sheets-core/src/model/defs-text";
+import { ruleItems } from "@/sheets-core/src/model/range-rules";
 import { removeRangeRule } from "@/sheets-core/src/model/range-rules-ops";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
@@ -171,21 +171,6 @@ const text = (value: unknown): string | undefined =>
  * YCSV frontmatter in the right panel (where Docs has review).
  */
 /** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
-/** The sheet's range validation rules for the sheet settings list. */
-function sheetRuleItems(view: SheetView) {
-  const cols = view.colRefs.map((ref, c) => ({ colId: view.colIds[c] as string, ref }));
-  return readRangeRules(view.meta).map(({ at, ...rule }) => ({
-    at,
-    range: addressText(at, cols, view.rowIds, view.rowIndex),
-    summary: ruleParts(rule).join(", "),
-  }));
-}
-
-const plainDefs = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
 export function SheetsWorkspace({
   doc,
   initialSheetId,
@@ -794,7 +779,7 @@ export function SheetsWorkspace({
             : undefined
         }
         canDelete={ids.length > 1}
-        rules={editingView ? sheetRuleItems(editingView) : []}
+        rules={editingView ? ruleItems(editingView) : []}
         onRemoveRule={(sheetId, at) => removeRangeRule({ doc, id: sheetId }, at)}
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}
