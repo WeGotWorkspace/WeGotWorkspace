@@ -171,8 +171,18 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, col);
-    const shown = isActive && editing ? "" : text;
-    const name = cellName(shown, err ? (value as string) : null);
+    // A yes/no column draws a checkbox; the stored value stays true / false (§5). An empty cell
+    // is unchecked; a text that is not yes/no stays text so nothing is hidden.
+    const isCheck =
+      col.type === "boolean" &&
+      (value === true || value === false || value === undefined || value === "");
+    const checked = value === true;
+    const shown = (isActive && editing) || isCheck ? "" : text;
+    const name = isCheck
+      ? checked
+        ? "Checked"
+        : "Unchecked"
+      : cellName(shown, err ? (value as string) : null);
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
@@ -190,6 +200,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         role="gridcell"
         aria-colindex={c + 2}
         aria-selected={selected}
+        aria-checked={isCheck ? checked : undefined}
         aria-label={h || err ? (link && !err ? `${name}, link` : name) : undefined}
         data-href={link?.href}
         aria-describedby={isActive ? activeDescribedBy : undefined}
@@ -200,7 +211,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }
         data-source-formula={lost ? "" : undefined}
         aria-invalid={invalid ? true : undefined}
-        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}`}
+        className={`sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${look?.align ? ` is-align-${look.align}` : ""}${isCheck ? " has-check" : ""}`}
         style={
           {
             left,
@@ -245,6 +256,22 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         ) : (
           shown
         )}
+        {isCheck ? (
+          <span className={`sx-check${checked ? " is-checked" : ""}`} aria-hidden="true">
+            {checked ? (
+              <svg viewBox="0 0 16 16" width="12" height="12" focusable="false">
+                <path
+                  d="M3.5 8.5l3 3 6-6.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : null}
+          </span>
+        ) : null}
       </div>
     );
   };

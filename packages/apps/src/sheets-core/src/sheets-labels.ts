@@ -333,5 +333,5 @@ export const COLUMN_TYPE_LABELS = {
   date: "Date",
   time: "Time",
   datetime: "Date and time",
-  boolean: "Yes / no",
+  boolean: "Checkbox",
 } as const;

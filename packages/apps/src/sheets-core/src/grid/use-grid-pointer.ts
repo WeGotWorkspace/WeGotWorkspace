@@ -5,6 +5,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { checkClick, checkDown, checkTap, checkUp } from "./checkbox-pointer";
 import { wantsRef } from "./formula-assist";
 import { LOCAL, moveColumns, moveRows, setColumnWidth } from "./grid-ops";
 import {
@@ -260,6 +261,7 @@ export function useGridPointerPart2(
    */
   const lastPointerDownAt = useRef(0);
   const onAtClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (checkClick(g, e, performance.now() - lastPointerDownAt.current)) return;
     if (performance.now() - lastPointerDownAt.current < 1000) return;
     const t = (e.target as HTMLElement).closest<HTMLElement>(
       '[role="gridcell"], [role="columnheader"], [role="rowheader"]',
@@ -405,7 +407,7 @@ export function useGridPointerPart3(
       ? { kind: "handle" }
       : resizeEl
         ? { kind: "resize", col: Number(resizeEl.dataset.col) }
-        : null;
+        : checkDown(e, hit);
 
     if (handleEl) {
       if (cur) commit(null);
@@ -604,7 +606,7 @@ export function useGridPointerPart4(
     const d = drag.current;
     drag.current = null;
     dragPos.current = null;
-    if (!d) return;
+    if (!d || checkUp(g, e, d.kind)) return;
     if (d.kind === "touch") {
       window.clearTimeout(d.timer);
       if (d.moved) return;
@@ -644,6 +646,7 @@ export function useGridPointerPart4(
         focusGrid();
         return;
       }
+      if (checkTap(g, e, cell)) return;
       const now = performance.now();
       const prev = lastTap.current;
       lastTap.current = { t: now, r: cell.r, c: cell.c };
@@ -734,6 +737,7 @@ export function useGridPointerTail(
       fillDownToNeighbour();
       return;
     }
+    if (down?.kind === "check") return;
     if (down?.kind === "resize") {
       const c = down.col;
       const range = lastRange(selRef.current);
