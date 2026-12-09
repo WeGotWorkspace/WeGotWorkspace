@@ -4,6 +4,7 @@
 // cell (same font, padding, width and wrapping) and the matching pieces are measured there.
 // Only the cells in view are measured, once per frame at most.
 import { useEffect, useRef } from "react";
+import "./sheets-find-marks.css";
 import { compileQuery, type FindMatch, type FindOptions } from "./find";
 
 const CELL_ID = /-cell-(\d+)-(\d+)$/;
@@ -23,7 +24,17 @@ const COPIED = [
   "boxSizing",
 ] as const;
 
-function mark(box: { left: number; top: number; width: number; height: number }, current: boolean) {
+/**
+ * One mark: a box on the match with the cell's text again inside it, shifted so each letter
+ * lands on the one beneath. `origin` is the cell's box, relative to the mark.
+ */
+function mark(
+  box: { left: number; top: number; width: number; height: number },
+  origin: { left: number; top: number; width: number; height: number },
+  probe: HTMLElement,
+  text: string,
+  current: boolean,
+) {
   const el = document.createElement("div");
   el.className = `sheets-find-mark${current ? " is-current" : ""}`;
   Object.assign(el.style, {
@@ -32,6 +43,17 @@ function mark(box: { left: number; top: number; width: number; height: number },
     width: `${box.width}px`,
     height: `${box.height}px`,
   });
+  const copy = document.createElement("div");
+  copy.className = "sheets-find-mark__text";
+  for (const name of COPIED) copy.style[name] = probe.style[name];
+  Object.assign(copy.style, {
+    left: `${origin.left}px`,
+    top: `${origin.top}px`,
+    width: `${origin.width}px`,
+    height: `${origin.height}px`,
+  });
+  copy.textContent = text;
+  el.append(copy);
   return el;
 }
 
@@ -147,6 +169,9 @@ export function SheetsFindMarks({
                   width: right - left,
                   height: bottom - top,
                 },
+                { left: box.left - left, top: box.top - top, width: box.width, height: box.height },
+                probe,
+                text,
                 isCurrent,
               ),
             );

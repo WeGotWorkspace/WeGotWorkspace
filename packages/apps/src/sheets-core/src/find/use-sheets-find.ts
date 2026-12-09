@@ -1,7 +1,7 @@
 // #2653: the state of the find bar: what is searched, the matches, stepping, and Replace.
 // The current match is the first one at or after the selected cell, so stepping moves the
 // selection and clicking elsewhere moves the search with it.
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ValueSource } from "../engine/host";
 import { readSheetFilter } from "../filter/filter-store";
 import type { Cell } from "../grid/selection";
@@ -78,15 +78,22 @@ export function useSheetsFind(input: SheetsFindInput) {
   const order = options.allSheets ? sheetIds : [activeId];
   const at = { sheetId: activeId, ...selected };
   const current = matchFrom(visible, at, order);
-  const position =
-    current && current.sheetId === activeId && current.r === selected.r && current.c === selected.c
-      ? visible.indexOf(current) + 1
-      : 0;
+  const position = current ? visible.indexOf(current) + 1 : 0;
 
   const jump = useCallback(
     (match: FindMatch | undefined) => match && goTo(match.sheetId, { r: match.r, c: match.c }),
     [goTo],
   );
+  // A new search (typing, an option) makes the first match at or after the selection the active
+  // one: the selection goes there, and the cursor stays in the field. Clicking elsewhere only
+  // moves the search along.
+  useEffect(() => {
+    if (!open || !current) return;
+    if (current.sheetId !== activeId || current.r !== selected.r || current.c !== selected.c)
+      jump(current);
+    // Only a change of the search itself moves the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query, options]);
   const next = () => jump(matchFrom(visible, at, order, true));
   const previous = () => jump(matchBefore(visible, at, order));
 

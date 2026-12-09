@@ -359,9 +359,10 @@ export const FindAndReplace: Story = {
     );
     await userEvent.click(field);
     await userEvent.type(field, "boter");
-    await waitFor(() => expect(within(bar).getByText(/^(\d+|–) \/ \d+$/)).toBeVisible());
-    await userEvent.keyboard("{Enter}");
+    // The first match is active at once.
     await waitFor(() => expect(within(bar).getByText(/^1 \/ \d+$/)).toBeVisible());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(within(bar).getByText(/^2 \/ \d+$/)).toBeVisible());
     // The menu entry opens Replace too; the chevron folds it away again.
     expect(within(bar).getByRole("button", { name: "Hide replace" })).toHaveAttribute(
       "aria-expanded",

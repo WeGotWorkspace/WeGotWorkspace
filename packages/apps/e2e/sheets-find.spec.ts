@@ -73,6 +73,11 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(field).toBeFocused();
     await field.fill("app");
     await expect(bar.getByRole("status").first()).toHaveText(counts(3));
+    // A new search makes the first match from the selected cell the active one, at once: the
+    // selection follows it and the cursor stays in the field.
+    await expect(page.getByTestId("namebox")).toHaveValue("naam5");
+    await expect(bar.getByRole("status").first()).toHaveText("3 / 3");
+    await expect(field).toBeFocused();
     // Only the matching text is marked, not the whole cell: narrower than the cell it sits in.
     await expect.poll(() => marks(page)).toEqual({ count: 3, current: 1 });
     const markWidth = await page
@@ -98,7 +103,40 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await shot(page, "1c-existing-format-menu");
     await page.keyboard.press("Escape");
 
-    // Enter steps forward from the selected cell, Shift+Enter back, both wrap; the bar keeps the keyboard.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    // One look for every match, whatever is under it: a filled cell, the selected cell, a plain one.
+    await page.evaluate(() => {
+      for (const id of ["-cell-0-0", "-cell-4-0"]) {
+        const el = document.querySelector<HTMLElement>(`[role="gridcell"][id$="${id}"]`);
+        if (el) el.style.background = "oklch(0.7 0.15 250)";
+      }
+    });
+    const looks = await page.evaluate(() =>
+      [...document.querySelectorAll(".sheets-find-mark")].map((m) => ({
+        current: m.classList.contains("is-current"),
+        bg: getComputedStyle(m).backgroundColor,
+        ink: getComputedStyle(m.firstElementChild!).color,
+        radius: getComputedStyle(m).borderTopLeftRadius,
+      })),
+    );
+    expect(new Set(looks.filter((l) => !l.current).map((l) => l.bg + l.ink)).size).toBe(1);
+    expect(looks.every((l) => parseFloat(l.radius) <= 2)).toBe(true);
+    expect(looks.find((l) => l.current)!.bg).not.toBe(looks.find((l) => !l.current)!.bg);
+    await page.waitForTimeout(300);
+    await shot(page, "1d-marks-light");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.waitForTimeout(600);
+    await shot(page, "1e-marks-dark");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll<HTMLElement>('[role="gridcell"]'))
+        el.style.background = "";
+    });
+
+    // Match case moved the active match to the one that is left (naam2); turning it off again
+    // leaves it there. Enter steps forward from the selected cell, Shift+Enter back, both wrap;
+    // the bar keeps the keyboard.
+    await expect(page.getByTestId("namebox")).toHaveValue("naam2");
     await field.press("Enter");
     await expect(page.getByTestId("namebox")).toHaveValue("naam5");
     await field.press("Enter");
@@ -110,6 +148,7 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(page.getByTestId("namebox")).toHaveValue("naam1");
     await field.press("Shift+Enter");
     await expect(page.getByTestId("namebox")).toHaveValue("naam5");
+    await expect(bar.getByRole("status").first()).toHaveText("3 / 3");
     await expect(field).toBeFocused();
 
     // Options: match case (Appel and Appel groen), whole cell (just Appel).
@@ -195,7 +234,7 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await page.keyboard.press("ControlOrMeta+F");
     await field.fill("groen");
     await expect(bar.getByRole("status").first()).toHaveText(counts(1));
-    await expect(bar.locator(".sheets-find__field").first()).toHaveAttribute(
+    await expect(bar.locator(".find-bar__field").first()).toHaveAttribute(
       "title",
       "2 more in hidden or filtered rows or columns.",
     );

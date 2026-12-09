@@ -1,0 +1,48 @@
+@import "../../styles.css" reference;
+
+/* The card: a column of rows. Where it sits and how wide it is belongs to the host. */
+.find-bar {
+  @apply flex-col items-stretch;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.find-bar__row {
+  @apply flex items-center gap-1;
+}
+
+.find-bar__field {
+  @apply relative min-w-0 flex-1;
+}
+
+/* The count sits at the end of the search field, over its padding. */
+.find-bar__field .find-bar__count {
+  @apply pointer-events-none absolute whitespace-nowrap text-xs;
+  inset-block: 0;
+  inset-inline-end: 0.625rem;
+  display: flex;
+  align-items: center;
+  color: var(--workspace-muted-foreground, inherit);
+}
+
+.find-bar__field input {
+  padding-inline-end: 6.5rem;
+}
+
+/* The heading is the handle the card is dragged by; the close button sits at its end. */
+.find-bar__head {
+  @apply flex items-center justify-between;
+}
+
+/* Look and size come from `.field-label-row__label`, as in the sidebars. */
+.find-bar__title {
+  @apply m-0 flex-1 select-none;
+  padding-inline: 0.25rem;
+  --field-label-color: var(--workspace-label-color, var(--workspace-foreground));
+}
+
+@media print {
+  .find-bar {
+    display: none;
+  }
+}
