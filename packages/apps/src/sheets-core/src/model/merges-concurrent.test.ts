@@ -14,6 +14,7 @@ import {
   unmergeCells,
   writeMergeIds,
 } from "./merges";
+import { deleteColumns, deleteRows } from "./ops";
 import { LOCAL, partsOf, sheetIds, sheetsOf } from "./workbook";
 import { SheetView } from "./view";
 
@@ -99,7 +100,7 @@ describe("merges edited by two people at once", () => {
     it("a shrink is not overtaken by the old extent", () => {
       const { sync, sa, sb } = legacyPeers();
       const shrunk = { r1: 0, c1: 0, r2: 0, c2: 1 };
-      // Peer A's merge loses its bottom row (the anchor stays, so the same key holds the new extent).
+      // Peer A's merge loses its bottom row (a shrink is a new key; the old extent is tombstoned).
       const meta = metaOf(sa.doc, sa.id);
       const view = new SheetView(sa.doc, sa.id);
       const [r0] = view.rowIds as [string];
@@ -232,5 +233,48 @@ describe("use as column names with a merge in row 1", () => {
     expect(mergesNow(sheet)).toEqual([]);
     undo.undo();
     expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 0, c2: 1 }]);
+  });
+});
+
+describe("a shrink onto an extent that was removed earlier", () => {
+  const setup = (header: boolean) => {
+    const doc = new Y.Doc();
+    textToDoc(header ? BASE.replace("header: false\n", "") : BASE, doc);
+    const id = sheetIds(doc)[0] as string;
+    return { doc, id, sheet: { doc, id } };
+  };
+
+  it("keeps the merge after deleteRows (unmerged extent)", () => {
+    const { sheet } = setup(false);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 1, c2: 1 });
+    unmergeCells(sheet, [{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 2, c2: 1 });
+    deleteRows(sheet, [2]);
+    expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+  });
+
+  it("keeps the merge after deleteRows (absorbed extent)", () => {
+    const { sheet } = setup(false);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 0, c2: 1 });
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 1, c2: 1 });
+    deleteRows(sheet, [1]);
+    expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 0, c2: 1 }]);
+  });
+
+  it("keeps the merge after deleteColumns (absorbed extent)", () => {
+    const { sheet } = setup(false);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 1, c2: 0 });
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 1, c2: 1 });
+    deleteColumns(sheet, [1]);
+    expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 1, c2: 0 }]);
+  });
+
+  it("keeps the merge after use as column names", () => {
+    const { sheet } = setup(true);
+    mergeCells(sheet, { r1: 1, c1: 0, r2: 2, c2: 0 });
+    unmergeCells(sheet, [{ r1: 1, c1: 0, r2: 2, c2: 0 }]);
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 2, c2: 0 });
+    firstRowToNames(sheet);
+    expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 1, c2: 0 }]);
   });
 });

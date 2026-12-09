@@ -478,7 +478,16 @@ export function shrinkMergesAfterDelete(
   const key = (m: MergeIds) => `${m.r1}|${m.c1}|${m.r2}|${m.c2}`;
   const same = (a: MergeIds[], b: MergeIds[]) =>
     a.length === b.length && a.every((m, i) => key(m) === key(b[i] as MergeIds));
-  if (!same(next, readMergeIds(p.meta))) writeMergeIds(p.meta, next);
+  const held = readMergeIds(p.meta);
+  if (same(next, held)) return;
+  // An extent this delete creates may match one that was unmerged or absorbed earlier: clear its
+  // tombstone. Merges already live keep theirs (deleting it would race a concurrent unmerge).
+  const live = new Set(held.map(key));
+  writeMergeIds(
+    p.meta,
+    next,
+    next.filter((m) => !live.has(key(m))),
+  );
 }
 
 /** Ids of the rows that sit inside a merge (they stay where they are in a sort). */
