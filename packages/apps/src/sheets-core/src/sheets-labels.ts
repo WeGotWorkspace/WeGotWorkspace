@@ -324,7 +324,7 @@ export const sheetsLabels = {
   filterBlanks: "(Blanks)",
   filterNoMatch: "No values match",
   filterClearAll: "Clear all filters",
-  filterRowsShown: (shown: number, total: number) => `${shown} of ${total} rows`,
+  filterPasteBlocked: "Paste would overwrite rows hidden by the filter. Clear the filter first.",
   // Collab
   joining: "Opening spreadsheet…",
   tooLargeToOpen: "This spreadsheet is too large to open here.",

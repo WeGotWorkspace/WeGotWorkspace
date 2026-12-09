@@ -233,3 +233,47 @@ test("filter next to hidden rows, merges and wrap", async ({ page }) => {
     await removeSheet(OWNER, apiPath);
   }
 });
+
+test("delete rows across a filtered row leaves that row alone", async ({ page }) => {
+  const apiPath = `${TEAM_ROOT}/e2e-filter-delete-${Date.now()}.ycsv`;
+  const rows = [
+    ["appel", "rood"],
+    ["peer", "groen"],
+    ["kers", "rood"],
+    ["pruim", "paars"],
+  ];
+  await putSheet(OWNER, apiPath, ycsv("blad", [{ ref: "naam" }, { ref: "kleur" }], rows));
+  try {
+    await openSheet(page, apiPath);
+    await page.getByRole("button", { name: "Filter rows" }).click();
+    await page.getByTestId("filter-1").click();
+    const menu = page.getByRole("menu");
+    // Switch groen off: row 2 is hidden by the filter
+    await menu.getByRole("menuitem", { name: /^groen/ }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => visibleRows(page)).toEqual([1, 3, 4]);
+    // Select rows 1 to 3 by their headers and delete them
+    await page
+      .getByRole("rowheader", { name: /^(Row )?1$/ })
+      .first()
+      .click();
+    await page
+      .getByRole("rowheader", { name: /^(Row )?3$/ })
+      .first()
+      .click({ modifiers: ["Shift"] });
+    await page
+      .getByRole("rowheader", { name: /^(Row )?3$/ })
+      .first()
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: /^Delete (\d+ rows|row)/ }).click();
+    // Rows 1 and 3 are gone; the filtered row survives, and shows again with the filter off
+    await page.getByRole("button", { name: "Clear all filters" }).click();
+    await expect.poll(() => visibleRows(page)).toEqual([1, 2]);
+    expect([await shown(cellAt(page, 1, 1)), await shown(cellAt(page, 2, 1))]).toEqual([
+      "peer",
+      "pruim",
+    ]);
+  } finally {
+    await removeSheet(OWNER, apiPath);
+  }
+});

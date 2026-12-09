@@ -1,6 +1,7 @@
 import { r1c1ToIdForm, tileSize, type Incoming } from "./clipboard";
 import type { CellMeta } from "../model/cell-meta";
 import { shiftFormula, type ShiftCtx } from "./shift";
+import { sheetsLabels as labels } from "../sheets-labels";
 
 export type PasteCtx = ShiftCtx & {
   docId: string;
@@ -30,6 +31,20 @@ export type PastePlan = {
 /** Whether a block of `h` rows from `r` would land on a row the predicate marks (filtered away). */
 export const pasteHitsRows = (r: number, h: number, hidden: (r: number) => boolean): boolean =>
   rowSpan(r, r + h - 1).some(hidden);
+
+/**
+ * The filter is local, so a paste that would write rows it hides does so unseen: refused, with a
+ * message, and nothing is written.
+ */
+export function pasteBlocked(
+  plan: PastePlan,
+  filtered: ReadonlySet<number>,
+  flash: (text: string) => void,
+): boolean {
+  if (!pasteHitsRows(plan.at.r, plan.block.length, (r) => filtered.has(r))) return false;
+  flash(labels.filterPasteBlocked);
+  return true;
+}
 
 /** Row indexes r1..r2, inclusive. */
 export const rowSpan = (r1: number, r2: number): number[] =>

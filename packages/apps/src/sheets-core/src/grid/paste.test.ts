@@ -140,13 +140,20 @@ describe("clip with a filtered row left out", () => {
   it("shifts a formula from its recorded source row", () => {
     const shiftCtx = {
       ...ctx,
-      rowIndex: new Map(),
+      rowIds: ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"],
+      rowIndex: new Map(["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"].map((id, i) => [id, i])),
     } as unknown as Parameters<typeof planPaste>[2];
-    const plan = planPaste(clip(false, [["1"], ["2"]]), { r1: 5, c1: 3, r2: 5, c2: 3 }, shiftCtx, {
-      valuesOnly: false,
-      commaDecimal: false,
-    });
-    expect(plan?.block).toEqual([["1"], ["2"]]);
+    const plan = planPaste(
+      clip(false, [["x"], ["=a@r0"]]),
+      { r1: 5, c1: 0, r2: 5, c2: 0 },
+      shiftCtx,
+      {
+        valuesOnly: false,
+        commaDecimal: false,
+      },
+    );
+    // Source row 2 lands on row 6: four rows down, not five (row 1 is not the source).
+    expect(plan?.block).toEqual([["x"], ["=a@r4"]]);
     expect(plan?.clearRows).toBeUndefined();
   });
 });

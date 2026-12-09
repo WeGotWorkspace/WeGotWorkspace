@@ -8,12 +8,12 @@ import {
   BLANK_VALUE,
   distinctValues,
   filteredColumnIds,
+  isFiltering,
   searchValues,
   withExcluded,
   type SheetFilter,
 } from "../filter/filter";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
-import { isFiltering } from "../filter/filter";
 import { useSheetFilter } from "../filter/filter-store";
 import { sheetsLabels as labels } from "../sheets-labels";
 import { keepFromGrid } from "./grid-hidden";
