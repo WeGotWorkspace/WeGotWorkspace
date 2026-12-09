@@ -24,29 +24,32 @@ const PENDING_DESTROY_GRACE_MS = 20;
 type GuardedPrototype = {
   updatePluginViews: (this: EditorView, ...args: unknown[]) => void;
   destroy: (this: EditorView) => void;
-  __editorViewLeakGuard?: true;
+  /** Shared by every evaluation of this file: the patch below runs once per worker. */
+  __editorViewLeakGuard?: Map<EditorView, string>;
 };
 
-const liveViews = new Map<EditorView, string>();
 const proto = EditorView.prototype as unknown as GuardedPrototype;
 
 if (!proto.__editorViewLeakGuard) {
-  proto.__editorViewLeakGuard = true;
+  const views = new Map<EditorView, string>();
+  proto.__editorViewLeakGuard = views;
   // The constructor calls updatePluginViews() last; later calls only re-add
   // a view that is still alive.
   const updatePluginViews = proto.updatePluginViews;
   proto.updatePluginViews = function (this: EditorView, ...args: unknown[]) {
-    if (!this.isDestroyed && !liveViews.has(this)) {
-      liveViews.set(this, expect.getState().currentTestName ?? "(outside a test)");
+    if (!this.isDestroyed && !views.has(this)) {
+      views.set(this, expect.getState().currentTestName ?? "(outside a test)");
     }
     return updatePluginViews.apply(this, args);
   };
   const destroy = proto.destroy;
   proto.destroy = function (this: EditorView) {
-    liveViews.delete(this);
+    views.delete(this);
     return destroy.call(this);
   };
 }
+
+const liveViews = proto.__editorViewLeakGuard!;
 
 afterAll(async () => {
   if (liveViews.size === 0) return;
@@ -54,6 +57,7 @@ afterAll(async () => {
   if (liveViews.size === 0) return;
   const leaks = [...liveViews.entries()];
   for (const [view] of leaks) view.destroy();
+  liveViews.clear();
   const names = [...new Set(leaks.map(([, testName]) => testName))];
   throw new Error(
     `${leaks.length} ProseMirror EditorView(s) were never destroyed (#2739). ` +
