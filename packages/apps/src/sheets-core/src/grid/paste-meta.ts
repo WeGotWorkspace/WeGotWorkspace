@@ -3,6 +3,7 @@ import { coveredCells } from "../model/merges";
 import { patchCellMeta } from "../model/cell-meta-ops";
 import { inRange, type Range } from "./selection";
 import type { YcsvClip } from "./clipboard";
+import { rowSpan } from "./paste";
 
 type SheetRef = Parameters<typeof patchCellMeta>[0];
 type Ids = { rowIds: readonly string[]; colIds: readonly string[] };
@@ -23,7 +24,9 @@ export function pasteCellMeta(
   const want = new Map<string, CellMeta | null>();
   const key = (r: number, c: number) => `${snap.rowIds[r] ?? ""}:${snap.colIds[c] ?? ""}`;
   if (clearSource && clip.cut)
-    for (let r = clearSource.r1; r <= clearSource.r2; r += 1)
+    for (const r of clip.rows?.length === clip.cells.length
+      ? clip.rows
+      : rowSpan(clearSource.r1, clearSource.r2))
       for (let c = clearSource.c1; c <= clearSource.c2; c += 1)
         if (!inRange(dest, r, c)) want.set(key(r, c), null);
   const rows = clip.meta?.length ?? 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looseBoolean, planPaste } from "./paste";
+import { looseBoolean, pasteHitsRows, planPaste } from "./paste";
 
 describe("yes / no paste (#2658)", () => {
   it("reads true, yes, 1, false, no, 0 in any case and leaves other text alone", () => {
@@ -110,5 +110,61 @@ describe("yes / no paste (#2658)", () => {
       expect(plan(incoming([[{ type: "string" }]]), true, true)).toEqual([["true"]]);
       expect(plan(incoming([[{ type: "boolean" }]]), false, true)).toEqual([["yes"]]);
     });
+  });
+});
+
+describe("clip with a filtered row left out", () => {
+  const ctx = {
+    colRefs: ["a"],
+    rowIds: ["r0", "r1", "r2"],
+    rowIndex: new Map(),
+    docId: "d",
+    toId: (t: string) => t,
+    refAt: () => null,
+  } as unknown as Parameters<typeof planPaste>[2];
+  const clip = (cut: boolean, cells: string[][]) =>
+    ({
+      kind: "ycsv",
+      grid: cells,
+      clip: { v: 1, cells, values: cells, origin: { r: 0, c: 0 }, rows: [0, 2], doc: "d", cut },
+    }) as unknown as Parameters<typeof planPaste>[0];
+
+  it("clears exactly the copied source rows on a cut", () => {
+    const plan = planPaste(clip(true, [["x"], ["y"]]), { r1: 5, c1: 3, r2: 5, c2: 3 }, ctx, {
+      valuesOnly: false,
+      commaDecimal: false,
+    });
+    expect(plan?.clearRows).toEqual([0, 2]);
+  });
+
+  it("shifts a formula from its recorded source row", () => {
+    const shiftCtx = {
+      ...ctx,
+      rowIds: ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"],
+      rowIndex: new Map(["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"].map((id, i) => [id, i])),
+    } as unknown as Parameters<typeof planPaste>[2];
+    const plan = planPaste(
+      clip(false, [["x"], ["=a@r0"]]),
+      { r1: 5, c1: 0, r2: 5, c2: 0 },
+      shiftCtx,
+      {
+        valuesOnly: false,
+        commaDecimal: false,
+      },
+    );
+    // Source row 2 lands on row 6: four rows down, not five (row 1 is not the source).
+    expect(plan?.block).toEqual([["x"], ["=a@r4"]]);
+    expect(plan?.clearRows).toBeUndefined();
+  });
+});
+
+describe("paste across rows the filter hides", () => {
+  const hidden = (r: number) => r === 3;
+  it("is refused when a landing row is filtered away", () => {
+    expect(pasteHitsRows(2, 3, hidden)).toBe(true);
+  });
+  it("is allowed when the landing rows are all visible", () => {
+    expect(pasteHitsRows(0, 3, hidden)).toBe(false);
+    expect(pasteHitsRows(4, 3, hidden)).toBe(false);
   });
 });

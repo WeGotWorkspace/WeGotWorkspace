@@ -64,7 +64,7 @@ import {
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
-import { defUsage } from "@/sheets-core/src/model/def-usage";
+import { defUsage, plainDefs } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
@@ -80,6 +80,7 @@ import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
+import { SheetsFilterButtons } from "@/sheets-core/src/grid/grid-filter";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { sheetsHeaderMenus } from "@/sheets-core/src/sheets-header-menus";
 import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
@@ -159,6 +160,8 @@ export type SheetsWorkspaceProps = {
   readOnly?: boolean;
   /** The file's API path: its pending import report is shown once, with links to its cells. */
   importReportPath?: string | null;
+  /** The document (its room): a person's filter of each sheet survives a refresh (#2654). */
+  filterKey?: string;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -197,6 +200,7 @@ export function SheetsWorkspace({
   comments,
   readOnly = false,
   importReportPath = null,
+  filterKey,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -633,6 +637,7 @@ export function SheetsWorkspace({
                       labels={labels}
                       readOnly={readOnly}
                       merge={merge}
+                      filter={<SheetsFilterButtons filterKey={filterKey} sheetId={activeId} />}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -656,6 +661,7 @@ export function SheetsWorkspace({
                       key={activeId}
                       book={book}
                       sheetId={activeId}
+                      filterKey={filterKey}
                       values={values}
                       undo={undo}
                       readOnly={readOnly}

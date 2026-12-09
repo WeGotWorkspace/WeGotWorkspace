@@ -265,6 +265,7 @@ export function SheetsCollabWorkspace({
         comments={commentsEnabled ? comments : undefined}
         readOnly={readOnly}
         importReportPath={importReportPath}
+        filterKey={urls.room}
         // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
         autoFocus
         defaultSettingsOpen={false}

@@ -54,3 +54,9 @@ export function defUsage(doc: Y.Doc): Map<string, number> {
   });
   return counts;
 }
+
+/** A defs value as a plain record, `{}` when it is not one. */
+export const plainDefs = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};

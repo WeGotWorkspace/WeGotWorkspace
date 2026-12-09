@@ -26,6 +26,7 @@ import {
 } from "./selection";
 import { loadZoom, useCoarsePointer, useVisualViewport } from "./touch";
 import { DEFAULT_W, Drag, EditState, Hit, Props, User, VIEW_ONLY } from "./grid-shared";
+import { useGridFilter } from "../filter/use-grid-filter";
 
 export type ValidationTarget = { r1: number; r2: number; c1: number; c2: number };
 
@@ -64,6 +65,7 @@ export function useGridCorePart1(props: Props) {
     onAction,
     onPasteHeader,
     onOpenColumnSettings,
+    filterKey,
   } = props;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
@@ -102,8 +104,10 @@ export function useGridCorePart1(props: Props) {
   // The view hands out the same array until a merge, row or column changes.
   const merges = view.merges;
   // Hidden rows (sheet meta, by row id) have no height. Without any, positions are r * rowH.
+  // `manualHiddenRows` are the ones a person hid (the chip shows them again); `hiddenRows` adds
+  // what the person's filter (#2654) hides, which only the filter shows again.
   const hiddenKey = readHiddenRows(sheet).sort().join(",");
-  const hiddenRows = useMemo(() => {
+  const manualHiddenRows = useMemo(() => {
     const ids = new Set(hiddenKey === "" ? [] : hiddenKey.split(","));
     const out = new Set<number>();
     if (ids.size > 0) rows.forEach((row, r) => ids.has(row.rowId) && out.add(r));
@@ -112,10 +116,6 @@ export function useGridCorePart1(props: Props) {
   const hiddenCols = useMemo(
     () => new Set(columns.flatMap((col, c) => (col.hidden ? [c] : []))),
     [columns],
-  );
-  const bounds = useMemo(
-    () => ({ rows: rowCount, cols: colCount, merges, hiddenRows, hiddenCols }),
-    [rowCount, colCount, merges, hiddenRows, hiddenCols],
   );
   const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
@@ -145,6 +145,22 @@ export function useGridCorePart1(props: Props) {
   const frozen = Math.max(0, Math.min(freezeRaw.rows, rowCount));
   /** Frozen columns; at least one column keeps scrolling. */
   const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
+  const { filter, setFilter, filteredOut, filteredRef, filterKeep, filterText, hiddenRows } =
+    useGridFilter({
+      filterKey,
+      sheetId,
+      sheet,
+      columns,
+      rows,
+      values,
+      rowCount,
+      frozen,
+      manualHiddenRows,
+    });
+  const bounds = useMemo(
+    () => ({ rows: rowCount, cols: colCount, merges, hiddenRows, hiddenCols }),
+    [rowCount, colCount, merges, hiddenRows, hiddenCols],
+  );
   const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
   const cellMeta = useCellMeta(sheet, view);
   return {
@@ -169,7 +185,14 @@ export function useGridCorePart1(props: Props) {
     frozenCols,
     gridId,
     headRef,
+    filter,
+    filteredOut,
+    filteredRef,
+    filterKeep,
+    filterText,
     hiddenRows,
+    manualHiddenRows,
+    setFilter,
     height,
     initialSel,
     onActionRef,

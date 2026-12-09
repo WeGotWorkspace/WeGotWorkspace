@@ -1,6 +1,7 @@
 import { r1c1ToIdForm, tileSize, type Incoming } from "./clipboard";
 import type { CellMeta } from "../model/cell-meta";
 import { shiftFormula, type ShiftCtx } from "./shift";
+import { sheetsLabels as labels } from "../sheets-labels";
 
 export type PasteCtx = ShiftCtx & {
   docId: string;
@@ -21,9 +22,33 @@ export type PastePlan = {
   at: { r: number; c: number };
   /** Source range to clear after a cut from this document. */
   clearSource?: { r1: number; c1: number; r2: number; c2: number };
+  /** The source rows to clear, when the cut clip skipped filtered rows. */
+  clearRows?: number[];
   wholeRows: boolean;
   wholeCols: boolean;
 };
+
+/** Whether a block of `h` rows from `r` would land on a row the predicate marks (filtered away). */
+export const pasteHitsRows = (r: number, h: number, hidden: (r: number) => boolean): boolean =>
+  rowSpan(r, r + h - 1).some(hidden);
+
+/**
+ * The filter is local, so a paste that would write rows it hides does so unseen: refused, with a
+ * message, and nothing is written.
+ */
+export function pasteBlocked(
+  plan: PastePlan,
+  filtered: ReadonlySet<number>,
+  flash: (text: string) => void,
+): boolean {
+  if (!pasteHitsRows(plan.at.r, plan.block.length, (r) => filtered.has(r))) return false;
+  flash(labels.filterPasteBlocked);
+  return true;
+}
+
+/** Row indexes r1..r2, inclusive. */
+export const rowSpan = (r1: number, r2: number): number[] =>
+  Array.from({ length: Math.max(0, r2 - r1 + 1) }, (_, i) => r1 + i);
 
 /**
  * Text from outside: a number with a thousands separator or currency sign becomes
@@ -71,6 +96,7 @@ export function planPaste(
 ): PastePlan | null {
   let block: string[][];
   let clearSource: PastePlan["clearSource"];
+  let clearRows: number[] | undefined;
   let wholeRows = false;
   let wholeCols = false;
   const at = { r: target.r1, c: target.c1 };
@@ -94,6 +120,7 @@ export function planPaste(
         r2: clip.origin.r + h - 1,
         c2: clip.origin.c + w - 1,
       };
+      if (clip.rows?.length === h) clearRows = clip.rows;
     } else {
       block = clip.cells;
     }
@@ -124,6 +151,7 @@ export function planPaste(
   const meta = incoming.kind === "ycsv" ? incoming.clip.meta : undefined;
   const metaRows = meta?.length ?? 0;
   const origin = incoming.kind === "ycsv" ? incoming.clip.origin : at;
+  const srcRows = incoming.kind === "ycsv" ? incoming.clip.rows : undefined;
   const out: string[][] = [];
   for (let i = 0; i < size.rows; i += 1) {
     const row: string[] = [];
@@ -143,10 +171,17 @@ export function planPaste(
       }
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
-        row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));
+        row.push(
+          shiftFormula(
+            v,
+            at.r + i - (srcRows?.[si] ?? origin.r + si),
+            at.c + j - (origin.c + sj),
+            ctx,
+          ),
+        );
       } else row.push(v);
     }
     out.push(row);
   }
-  return { block: out, at, clearSource, wholeRows, wholeCols };
+  return { block: out, at, clearSource, clearRows, wholeRows, wholeCols };
 }
