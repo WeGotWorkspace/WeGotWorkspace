@@ -8,6 +8,7 @@ import {
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
+import { useCellMeta } from "./use-cell-meta";
 import { useSheetData } from "./use-sheet-data";
 import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
@@ -116,6 +117,7 @@ export function useGridCorePart1(props: Props) {
   /** Frozen columns; at least one column keeps scrolling. */
   const frozenCols = Math.max(0, Math.min(freezeRaw.columns, colCount - 1));
   const [cellStyles, setCellStyleMap] = useState<CellStyleMap>(() => readCellStyles(sheet));
+  const cellMeta = useCellMeta(sheet, view);
   return {
     HEAD,
     HEADER_H,
@@ -126,6 +128,7 @@ export function useGridCorePart1(props: Props) {
     book,
     bounds,
     cellFocus,
+    cellMeta,
     cellStyles,
     chromeInset,
     coarse,

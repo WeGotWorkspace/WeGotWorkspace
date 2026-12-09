@@ -230,6 +230,7 @@ export function useGridLayoutPart5(
     barMirrorRef,
     barRef,
     cellFocus,
+    cellMeta,
     cellStyles,
     coarse,
     colCount,
@@ -384,6 +385,7 @@ export function useGridLayoutPart5(
         host={cellFocus && r === active.r ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
+        cellMeta={cellMeta}
         cellStyles={cellStyles}
         frozenCols={frozenCols}
         defs={defs}

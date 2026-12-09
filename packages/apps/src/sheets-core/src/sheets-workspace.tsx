@@ -1,3 +1,5 @@
+import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
+import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
@@ -36,9 +38,7 @@ import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
-import { Tag } from "@/tag/src/tag";
-import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
-import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import { SheetsFooterTags } from "@/sheets-core/src/sheets-footer-tags";
 import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -152,6 +152,8 @@ export type SheetsWorkspaceProps = {
    * The format bar keeps only the comment button; sheets, settings and source are locked.
    */
   readOnly?: boolean;
+  /** The file's API path: its pending import report is shown once, with links to its cells. */
+  importReportPath?: string | null;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -194,6 +196,7 @@ export function SheetsWorkspace({
   onBackToHome,
   comments,
   readOnly = false,
+  importReportPath = null,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
@@ -285,6 +288,12 @@ export function SheetsWorkspace({
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
+  const { goToRef, canGoTo, goTo } = useReportGoTo({
+    book,
+    ids,
+    gridActiveFor: (id) => id === activeId && page === "sheet",
+    selectCell: (id, cell) => selectSheet(id, single(cell), true),
+  });
   // An undo or redo step of another sheet switches to it and keeps the keyboard in the grid.
   const onStepElsewhere = useCallback(
     (sheetId: string, sel: Selection | undefined) => selectSheet(sheetId, sel, true),
@@ -647,6 +656,7 @@ export function SheetsWorkspace({
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      goToRef={goToRef}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
@@ -703,16 +713,16 @@ export function SheetsWorkspace({
                   />
                 }
                 tags={
-                  <>
-                    <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
-                    <SheetsAggregateTag
-                      status={status}
-                      format={(value) => number.format(value)}
-                      labels={labels}
-                    />
-                    {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
-                    {footerTags}
-                  </>
+                  <SheetsFooterTags
+                    rows={rowCount}
+                    columns={view.columns.length}
+                    status={status}
+                    format={(value) => number.format(value)}
+                    state={state}
+                    csv={Boolean(csvGuard.csv)}
+                    labels={labels}
+                    extra={footerTags}
+                  />
                 }
                 end={footerEnd}
               />
@@ -777,6 +787,7 @@ export function SheetsWorkspace({
         labels={labels}
       />
       {csvGuard.dialog}
+      <SheetsImportReportFor apiPath={importReportPath} canGoTo={canGoTo} onGoTo={goTo} />
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}

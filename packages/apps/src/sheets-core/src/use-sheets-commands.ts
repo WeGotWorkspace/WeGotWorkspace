@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import type * as Y from "yjs";
 import { isWholeCols, lastRange, type Selection } from "@/sheets-core/src/grid/selection";
 import { markIsOn, styleWithFormatBarPatch } from "@/sheets-core/src/model/cond-format";
+import { cellColumn } from "@/sheets-core/src/model/cell-meta";
+import { readCellMeta } from "@/sheets-core/src/model/cell-meta-ops";
 import {
   addConditionalRule,
   deleteColumns,
@@ -25,6 +27,10 @@ export type CellAlign = NonNullable<CellStyle["align"]>;
 export type SheetsFormatState = {
   /** Column of the active cell. */
   column: SheetColumn | undefined;
+  /** The active cell's type: the column's, unless an import gave the cell its own (§3.7). */
+  cellType: ColumnType;
+  /** The original formula of the active cell when Sheets cannot run it (it holds a value). */
+  sourceFormula: string | undefined;
   /** Column style merged with the active cell's override. */
   style: CellStyle;
   /** Data rows under the header, and columns from the left, that stay while scrolling. */
@@ -95,13 +101,15 @@ export function useSheetsCommands(
   const state = useMemo<SheetsFormatState>(() => {
     const column = view.columns[activeC];
     const rowId = view.rowIds[activeR];
-    const override =
-      column && rowId
-        ? (readCellStyles(sheet)[`${rowId}:${column.colId}`] as CellStyle | undefined)
-        : undefined;
+    const key = column && rowId ? `${rowId}:${column.colId}` : "";
+    const override = key ? (readCellStyles(sheet)[key] as CellStyle | undefined) : undefined;
+    const own = key ? readCellMeta(sheet)[key] : undefined;
+    const seen = column ? cellColumn(column, own) : column;
     const freeze = readFreeze(view.meta);
     return {
       column,
+      cellType: seen?.type ?? "string",
+      sourceFormula: typeof own?.source_formula === "string" ? own.source_formula : undefined,
       style: { ...column?.style, ...override },
       frozenRows: freeze.rows,
       frozenColumns: freeze.columns,
