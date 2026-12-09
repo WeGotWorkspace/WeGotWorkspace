@@ -45,6 +45,8 @@ function readAll(): Stored {
 /** What this tab holds, per `docKey/sheetId`; the storage is only the copy that survives. */
 const memory = new Map<string, SheetFilter>();
 const listeners = new Set<() => void>();
+/** Counts every write of any sheet's filter, for what must follow all of them. */
+let changes = 0;
 const loaded = new Set<string>();
 
 const slot = (docKey: string, sheetId: string) => `${docKey}\u0000${sheetId}`;
@@ -97,8 +99,6 @@ export function writeSheetFilter(
   listeners.forEach((listener) => listener());
 }
 
-/** Counts every write of any sheet's filter, for what must follow all of them. */
-let changes = 0;
 export const getSheetFilterVersion = () => changes;
 
 export const subscribeSheetFilters = (listener: () => void) => subscribe(listener);
