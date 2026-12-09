@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looseBoolean, planPaste } from "./paste";
+import { looseBoolean, pasteHitsRows, planPaste } from "./paste";
 
 describe("yes / no paste (#2658)", () => {
   it("reads true, yes, 1, false, no, 0 in any case and leaves other text alone", () => {
@@ -148,5 +148,16 @@ describe("clip with a filtered row left out", () => {
     });
     expect(plan?.block).toEqual([["1"], ["2"]]);
     expect(plan?.clearRows).toBeUndefined();
+  });
+});
+
+describe("paste across rows the filter hides", () => {
+  const hidden = (r: number) => r === 3;
+  it("is refused when a landing row is filtered away", () => {
+    expect(pasteHitsRows(2, 3, hidden)).toBe(true);
+  });
+  it("is allowed when the landing rows are all visible", () => {
+    expect(pasteHitsRows(0, 3, hidden)).toBe(false);
+    expect(pasteHitsRows(4, 3, hidden)).toBe(false);
   });
 });

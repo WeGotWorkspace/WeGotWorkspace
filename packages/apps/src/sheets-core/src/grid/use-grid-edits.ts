@@ -12,7 +12,7 @@ import {
   writeCells,
   type CellWrite,
 } from "./grid-ops";
-import { planPaste, rowSpan } from "./paste";
+import { pasteHitsRows, planPaste, rowSpan } from "./paste";
 import {
   inRange,
   isWholeCols,
@@ -154,13 +154,15 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const next = atRaw === "true" ? "false" : "true";
       const writes: CellWrite[] = [];
       for (const g of ranges)
-        for (let r = g.r1; r <= g.r2; r += 1)
+        for (let r = g.r1; r <= g.r2; r += 1) {
+          if (filteredAway(r)) continue;
           for (let c = g.c1; c <= g.c2; c += 1) {
             if (!isCheckCell(columns, cellMeta, snap.rowIds[r], c)) continue;
             const raw = snap.raw(r, c);
             if (!isCheckRaw(raw) || raw === next) continue;
             writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: next });
           }
+        }
       if (!writes.length) return;
       writeCells(sheet, writes);
       say(
@@ -318,6 +320,11 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         if (!plan) return;
         const h = plan.block.length;
         const w = plan.block[0]?.length ?? 0;
+        // The filter is local; a paste would write the shared rows it hides, unseen.
+        if (!insert && pasteHitsRows(plan.at.r, h, (r) => filteredRef.current.has(r))) {
+          flash("Paste would overwrite rows hidden by the filter. Clear the filter first.");
+          return;
+        }
         // Grow the sheet when the block runs past the edge.
         const needRows = plan.at.r + h - snap.rowIds.length;
         const needCols = plan.at.c + w - snap.colIds.length;

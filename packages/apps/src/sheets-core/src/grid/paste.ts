@@ -27,6 +27,10 @@ export type PastePlan = {
   wholeCols: boolean;
 };
 
+/** Whether a block of `h` rows from `r` would land on a row the predicate marks (filtered away). */
+export const pasteHitsRows = (r: number, h: number, hidden: (r: number) => boolean): boolean =>
+  rowSpan(r, r + h - 1).some(hidden);
+
 /** Row indexes r1..r2, inclusive. */
 export const rowSpan = (r1: number, r2: number): number[] =>
   Array.from({ length: Math.max(0, r2 - r1 + 1) }, (_, i) => r1 + i);
