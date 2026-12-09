@@ -1,9 +1,11 @@
 import type { CalendarSchedulingNotification } from "@/lib/api/wgw/calendar-scheduling";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
-import { formatNotificationRelativeTime } from "@/notifications-core/src/notification-inbox-row-meta";
+import {
+  formatNotificationRelativeTime,
+  notificationInboxAppId,
+} from "@/notifications-core/src/notification-inbox-row-meta";
 import { isMentionRow, toMention } from "@/notifications-core/src/mentions";
-import { notificationInboxAppId } from "@/notifications-core/src/notification-inbox-row-meta";
 import {
   ACTIVITY_FILTERS,
   matchesActivityFilter,

@@ -26,7 +26,6 @@ import {
 import { fileSourceOf, filesInScope } from "@/wegotworkspace/src/dashboard/dashboard-files";
 import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
-
 import { notificationInProjectScope } from "@/notifications-core/src/notification-scope";
 import {
   groupChatNotifications,
