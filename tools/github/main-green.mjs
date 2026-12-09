@@ -7,9 +7,11 @@
 //
 // Skipped runs pass: the review loop and path filters skip runs on purpose.
 // Only the newest run of each workflow counts, so a green rerun clears an
-// earlier failure. Runs started by another workflow (event workflow_run: the
-// review loop, the security signal) are ignored; GitHub records them on the
-// default branch's HEAD, but they report on pull requests, not on the commit.
+// earlier failure. Only runs that check the code count (push, schedule,
+// merge_group, workflow_dispatch). GitHub also records runs started by other
+// events on the default branch's HEAD (workflow_run: the review loop and the
+// security signal; issues; pull_request_target), but they do not report on the
+// commit.
 // A commit with no Security or CI run is not checked yet and fails. Runs are
 // keyed by workflowName: `name` is the run title, the commit subject here.
 import { execFileSync } from "node:child_process";
@@ -17,7 +19,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const REQUIRED = ["Security", "CI"];
-export const LIMIT = 100;
+export const LIMIT = 1000;
+const CHECKS = new Set([
+  "push",
+  "schedule",
+  "merge_group",
+  "workflow_dispatch",
+]);
 const GOOD = new Set(["success", "skipped", "neutral"]);
 
 /**
@@ -27,7 +35,7 @@ const GOOD = new Set(["success", "skipped", "neutral"]);
 export function verdict(runs) {
   const latest = new Map();
   for (const run of runs) {
-    if (run.event === "workflow_run") continue;
+    if (!CHECKS.has(run.event ?? "")) continue;
     const seen = latest.get(run.workflowName);
     if (!seen || run.createdAt > seen.createdAt)
       latest.set(run.workflowName, run);

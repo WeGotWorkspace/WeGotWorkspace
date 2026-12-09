@@ -81,11 +81,27 @@ test("runs started by another workflow are ignored, in progress or failed", () =
   );
 });
 
-test("workflows are told apart by workflowName, not the shared run title", () => {
-  const { ok, problems } = verdict([
-    run("Security", "completed", "failure"),
-    run("CI", "completed", "success"),
+test("runs started by issues or pull_request_target are ignored", () => {
+  assert.equal(
+    verdict([
+      ...green,
+      run("Require issue summary", "in_progress", null, undefined, "issues"),
+      run(
+        "Review loop - cleanup",
+        "completed",
+        "failure",
+        undefined,
+        "pull_request_target",
+      ),
+    ]).ok,
+    true,
+  );
+});
+
+test("workflows are told apart by workflowName, not the run title", () => {
+  const { problems } = verdict([
+    { ...run("Security", "completed", "failure"), name: "same title" },
+    { ...run("CI", "completed", "success"), name: "same title" },
   ]);
-  assert.equal(ok, false);
   assert.deepEqual(problems, ["Security: failure"]);
 });
