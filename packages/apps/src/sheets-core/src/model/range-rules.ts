@@ -370,7 +370,9 @@ export function ruleItems(view: SheetView): { at: string; range: string; summary
  * A sort moved the rows: a rule keeps covering the same positions (a sort moves values, not
  * the frame; the same choice as formula ranges, sort-ranges.ts). Its row-id corners become the
  * ids now at the old corner positions. A whole-column rule and a header-bounded corner have no
- * row id in the data to move, so they stay as they are. Call inside the sort's transaction.
+ * row id in the data to move, so they stay as they are. A one-cell rule (`status@r_x`) is one
+ * row-id endpoint and is retargeted the same way, keeping its one-endpoint form. Call inside the
+ * sort's transaction.
  */
 export function rewriteRulesForSort(
   meta: Y.Map<unknown>,
@@ -381,6 +383,15 @@ export function rewriteRulesForSort(
   const rules = readRangeRules(meta);
   let changed = false;
   const next = rules.map((rule) => {
+    const single = /^(.+)@(\$?)([A-Za-z0-9_]+)$/.exec(rule.at);
+    if (single && !rule.at.includes(":")) {
+      const id = single[3] as string;
+      const i = id === HEADER_ROW ? undefined : oldIndex.get(id);
+      const moved = i === undefined ? undefined : order[i];
+      if (moved === undefined || moved === id) return rule;
+      changed = true;
+      return { ...rule, at: `${single[1]}@${single[2]}${moved}` };
+    }
     const at = rewriteRangesForSort(`=${rule.at}`, sheetId, sheetId, oldIndex, order).slice(1);
     if (at === rule.at) return rule;
     changed = true;

@@ -162,8 +162,6 @@ describe("range rules through Source apply and version restore", () => {
     // The next save still writes the rules, identical.
     expect(rulesOf(doc)).toBe(before);
     expect(before).toContain("at: status1:status2");
-    const { sheet } = { sheet: { doc, id: sheetIds(doc)[0] as string } };
-    void sheet;
   });
 
   it("keeps the rules after a version restore", async () => {
@@ -196,6 +194,8 @@ validate:
     list: [done]
   - at: status0:status3
     list: [open]
+  - at: status2
+    list: [done]
 ---
 naam,status
 c,open
@@ -225,7 +225,9 @@ b,open
     const before = covered();
     expect(sortRows({ doc, id }, view.colIds[0] as string)).toBe(true);
     expect(before).toContainEqual([1, 2, 1, 1]);
-    expect(before).toHaveLength(4);
+    // A one-cell rule keeps its position too: data index 1.
+    expect(before).toContainEqual([1, 1, 1, 1]);
+    expect(before).toHaveLength(5);
     // Header-bounded: the header corner is index -1, the data corner is row 3.
     expect(before).toContainEqual([-1, 2, 1, 1]);
     expect(covered()).toEqual(before);
@@ -234,5 +236,6 @@ b,open
     expect(text).toContain("at: status2:status3");
     expect(text).toContain("at: status1:status4");
     expect(text).toContain("at: status0:status3");
+    expect(text).toContain("at: status2\n");
   });
 });
