@@ -45,17 +45,39 @@ export function relayTreeInit(override: boolean) {
         if (on) localStorage.setItem(key, "1");
         else localStorage.removeItem(key);
         const sent: string[] = [];
-        (window as unknown as { __relayFrames: string[] }).__relayFrames = sent;
-        const send = RTCDataChannel.prototype.send;
-        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-          const payload: unknown = data;
+        const received: string[] = [];
+        const w = window as unknown as { __relayFrames: string[]; __relayFramesIn: string[] };
+        w.__relayFrames = sent;
+        w.__relayFramesIn = received;
+        // Relay frames only, with the wall-clock time (ms, last 6 digits) so pages line up.
+        const relayText = (payload: unknown): string | null => {
           let text = "";
           if (typeof payload === "string") text = payload;
           else if (payload instanceof ArrayBuffer) text = new TextDecoder().decode(payload);
           else if (ArrayBuffer.isView(payload)) text = new TextDecoder().decode(payload);
-          if (text.includes('"t":"relay-')) sent.push(text);
+          const at = text.indexOf('{"t":"relay-');
+          return at < 0 ? null : `${Date.now() % 1_000_000} ${text.slice(at)}`;
+        };
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+          const text = relayText(data);
+          if (text) sent.push(text);
           return send.call(this, data);
         };
+        const onmessage = Object.getOwnPropertyDescriptor(RTCDataChannel.prototype, "onmessage");
+        Object.defineProperty(RTCDataChannel.prototype, "onmessage", {
+          ...onmessage,
+          set(this: RTCDataChannel, handler: ((event: MessageEvent) => void) | null) {
+            const wrapped =
+              handler &&
+              ((event: MessageEvent) => {
+                const text = relayText(event.data);
+                if (text) received.push(text);
+                handler.call(this, event);
+              });
+            onmessage?.set?.call(this, wrapped);
+          },
+        });
       },
       { key: OVERRIDE_KEY, on: override },
     );
@@ -76,6 +98,13 @@ export async function treeState(page: Page): Promise<RelayTreeState | null> {
 export async function relayFramesSent(page: Page): Promise<string[]> {
   return page.evaluate(
     () => (window as unknown as { __relayFrames?: string[] }).__relayFrames ?? [],
+  );
+}
+
+/** Relay frames this tab received, each prefixed with the time it arrived. */
+export async function relayFramesIn(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __relayFramesIn?: string[] }).__relayFramesIn ?? [],
   );
 }
 

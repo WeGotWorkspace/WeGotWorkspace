@@ -1,10 +1,11 @@
 // Shared by the frames specs (#2634, #2639): three browsers in a call where
 // "Hint 1" speaks, one viewer relays and one is a child of the relay tree.
-import { expect, type BrowserContext } from "./live-test";
+import type { Page } from "@playwright/test";
+import { expect, test, type BrowserContext } from "./live-test";
 import { OWNER } from "./live-matrix";
 import { hintUsers, openCallTab, startCall, teamChannel, type CallTab } from "./meet-video-stats";
 import { cameraOff, pinTile, relayTreeInit, tilePlays, treeState } from "./meet-relay-tree";
-import { smallTreeInit } from "./meet-video-frames";
+import { framesState, smallTreeInit } from "./meet-video-frames";
 
 export const SPEAKER = "Hint 1";
 export const VIEWPORT = { width: 1280, height: 800 };
@@ -117,10 +118,55 @@ export async function childOnFrames(
       { timeout: 45_000, message: `${child.user} swapped to the relay's frames` },
     )
     .toBe(relayId);
+  await playsRelayed(child, `${child.user} plays frames`);
+}
+
+/** The speaker's tile plays relayed video; on a miss, note what the tile holds (#2729). */
+export async function playsRelayed(child: CallTab, message: string): Promise<void> {
   await expect
-    .poll(() => tilePlays(child.page, SPEAKER, "relayed"), {
-      timeout: 15_000,
-      message: `${child.user} plays frames`,
-    })
-    .toBe(true);
+    .poll(() => tilePlays(child.page, SPEAKER, "relayed"), { timeout: 15_000, message })
+    .toBe(true)
+    .catch(async (error: unknown) => {
+      test.info().annotations.push({
+        type: `${child.user} tile at failure`,
+        description: JSON.stringify({
+          tile: await tileDebug(child.page, SPEAKER),
+          frames: (await framesState(child.page))?.receiving,
+          tree: (await treeState(child.page))?.served,
+        }),
+      });
+      throw error;
+    });
+}
+
+/** What `name`'s tile element plays: video element state and the tracks of its stream. */
+async function tileDebug(page: Page, name: string): Promise<unknown> {
+  return page.evaluate((who) => {
+    const tiles = [...document.querySelectorAll(".meet-peer-tile")].filter(
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+    );
+    return tiles.map((tile) => ({
+      className: tile.className,
+      videos: [...tile.querySelectorAll<HTMLVideoElement>("video")].map((video) => {
+        const stream = video.srcObject as MediaStream | null;
+        const rect = video.getBoundingClientRect();
+        return {
+          hidden: video.closest(".sr-only") !== null,
+          paused: video.paused,
+          readyState: video.readyState,
+          width: video.videoWidth,
+          shown: video.getVideoPlaybackQuality().totalVideoFrames,
+          rect: [rect.x, rect.y, rect.width, rect.height].map(Math.round),
+          stream: stream?.id ?? null,
+          tracks: (stream?.getTracks() ?? []).map((track) => ({
+            kind: track.kind,
+            id: track.id.slice(0, 8),
+            state: track.readyState,
+            muted: track.muted,
+            enabled: track.enabled,
+          })),
+        };
+      }),
+    }));
+  }, name);
 }
