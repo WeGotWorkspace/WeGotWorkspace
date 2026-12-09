@@ -27,6 +27,11 @@ function channelsOf(pc: FakeFramesPc): FramesLinkChannels {
   };
 }
 
+/** `vctl` messages a side sent, without the `hello` every link starts with. */
+function sentNoHello(channel: Parameters<typeof sentControl>[0]) {
+  return sentControl(channel).filter((message) => message.t !== "hello");
+}
+
 function pair() {
   const now = 50_000;
   const a = new FakeFramesPc();
@@ -67,7 +72,7 @@ describe("FramesLink", () => {
     expect(forwarded).not.toBeNull();
     expect(fake.sender.outIndex("cam")).toBe(0);
     expect(fake.sender.outIndex("fwd:alice")).toBe(1);
-    expect(sentControl(fake.a.channel("vctl"))).toEqual([
+    expect(sentNoHello(fake.a.channel("vctl"))).toEqual([
       { t: "stream", idx: 0, sender: "relay", ...CAMERA },
       { t: "stream", idx: 1, sender: "alice", ...CAMERA },
     ]);
@@ -89,7 +94,7 @@ describe("FramesLink", () => {
     fake.sender.openOut("cam", { sender: "me", ...CAMERA }, hooks);
     fake.sender.reannounce("cam", { sender: "me", ...CAMERA });
     fake.sender.reannounce("cam", { sender: "me", ...CAMERA, codec: 1 });
-    expect(sentControl(fake.a.channel("vctl"))).toHaveLength(2);
+    expect(sentNoHello(fake.a.channel("vctl"))).toHaveLength(2);
     fake.sender.closeOut("cam");
     fake.sender.openOut("fwd:x", { sender: "x", ...CAMERA }, hooks);
     expect(fake.sender.outIndex("fwd:x")).toBe(0);
@@ -109,7 +114,7 @@ describe("FramesLink", () => {
     expect(fake.keyAsks).toEqual(["fwd:x"]);
     // An index the other side never announced is not asked for.
     fake.receiver.askKey(9);
-    expect(sentControl(fake.b.channel("vctl"))).toEqual([{ t: "key", idx: 1 }]);
+    expect(sentNoHello(fake.b.channel("vctl"))).toEqual([{ t: "key", idx: 1 }]);
   });
 
   it("hands clock pings and pongs to the owner", () => {
@@ -153,12 +158,48 @@ describe("FramesLink", () => {
   });
 });
 
+describe("FramesLink hello (#2729)", () => {
+  it("says hello once when it starts", () => {
+    const fake = pair();
+    expect(sentControl(fake.a.channel("vctl"))).toEqual([{ t: "hello" }]);
+    expect(sentControl(fake.b.channel("vctl"))).toEqual([{ t: "hello" }]);
+  });
+
+  it("announces its streams again when the far side starts reading after they went out", () => {
+    const a = new FakeFramesPc();
+    const b = new FakeFramesPc();
+    connectFakePcs(a, b);
+    const aChannels = channelsOf(a);
+    const bChannels = channelsOf(b);
+    const sender = new FramesLink({
+      channels: aChannels,
+      now: () => 0,
+      onStream: () => {},
+      onFrame: () => {},
+    });
+    sender.openOut("cam", { sender: "alice", ...CAMERA }, { askKey: () => {} });
+    // The announce went out before the far side listened: it is gone.
+    const streams: FramesInStream[] = [];
+    new FramesLink({
+      channels: bChannels,
+      now: () => 0,
+      onStream: (stream) => streams.push(stream),
+      onFrame: () => {},
+    });
+    expect(streams.map((stream) => [stream.idx, stream.sender])).toEqual([[0, "alice"]]);
+    expect(sentNoHello(a.channel("vctl"))).toEqual([
+      { t: "stream", idx: 0, sender: "alice", ...CAMERA },
+      { t: "stream", idx: 0, sender: "alice", ...CAMERA },
+    ]);
+  });
+});
+
 describe("FramesLink rung wants (#2638)", () => {
   it("hands the far side's rung want to the owner", () => {
     const fake = pair();
     fake.receiver.sendRung("alice", "small");
     fake.receiver.sendRung("alice", "both");
-    expect(sentControl(fake.b.channel("vctl"))).toEqual([
+    expect(sentNoHello(fake.b.channel("vctl"))).toEqual([
       { t: "rung", sender: "alice", want: "small" },
       { t: "rung", sender: "alice", want: "both" },
     ]);

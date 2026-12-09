@@ -119,6 +119,7 @@ export class FramesLink {
     channels.key.addEventListener("message", this.onPiece);
     channels.delta.addEventListener("message", this.onPiece);
     channels.control.addEventListener("message", this.onControl);
+    this.sendControl({ t: "hello" });
   }
 
   /** Streams the other side announced on this link. */
@@ -251,6 +252,12 @@ export class FramesLink {
         return;
       case "rung":
         this.options.onRung?.(message.sender, message.want);
+        return;
+      case "hello":
+        // The far side reads from now on: what it missed goes out again.
+        for (const out of this.outbound.values()) {
+          this.sendControl({ t: "stream", idx: out.idx, ...out.announce });
+        }
         return;
       case "ping":
       case "pong":

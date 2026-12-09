@@ -28,6 +28,13 @@ export type { MeetRelayTreeHost } from "@/meet-core/src/meet-relay-host";
 /** The child role checks for stalls this often. */
 const CHILD_TICK_MS = 200;
 
+/**
+ * A child that has not confirmed its relay hears `relay-via` again this often
+ * (#2729). A frame sent before the data channel opened is gone, and a child
+ * drops a via for a relay it does not know yet; neither tells the sender.
+ */
+const VIA_RESEND_MS = 2000;
+
 /** The frames carrier runs its receivers' gap timers and expiries this often. */
 const FRAMES_TICK_MS = 50;
 
@@ -59,6 +66,8 @@ export class MeetRelayTree {
   private plan: RelayPlan = EMPTY_RELAY_PLAN;
   private readonly sentPlans = new Map<string, string>();
   private readonly sentVia = new Map<string, string>();
+  /** When `relay-via` last went to each child in `sentVia`. */
+  private readonly viaSentAt = new Map<string, number>();
   /**
    * Relays that took this tab's current plan: a relay reports health only to
    * the sender it relays for. Children hear of a relay only after that, so a
@@ -171,6 +180,11 @@ export class MeetRelayTree {
     this.sentCaps.delete(remoteId);
     this.syncCaps();
     this.frames?.channelOpened(remoteId);
+    // Anything sent before the channel opened was dropped (#2729): plan and via again.
+    this.sentPlans.delete(remoteId);
+    this.viaSentAt.delete(remoteId);
+    this.resendVias();
+    this.replanSoon();
   }
 
   /** A `frames-cap` from `remoteId` (#2634). Dropped without a frames carrier. */
@@ -186,6 +200,7 @@ export class MeetRelayTree {
     this.acked.delete(remoteId);
     this.sentPlans.delete(remoteId);
     this.sentVia.delete(remoteId);
+    this.viaSentAt.delete(remoteId);
     for (const [kid, relay] of [...this.acked]) if (relay === remoteId) this.acked.delete(kid);
     this.forward.peerLeft(remoteId);
     this.child.peerLeft(remoteId);
@@ -250,8 +265,20 @@ export class MeetRelayTree {
     for (const id of this.host.peerIds()) this.slots.sync(id);
     await this.sampleBudget();
     await this.replan();
+    this.resendVias();
     await this.forward.tick();
     this.syncRelayFrames();
+  }
+
+  /** `relay-via` again to children that did not confirm it within `VIA_RESEND_MS`. */
+  private resendVias(): void {
+    const now = this.host.clock.now();
+    for (const [kid, relay] of this.sentVia) {
+      if (this.acked.get(kid) === relay) continue;
+      if (now - (this.viaSentAt.get(kid) ?? Number.NEGATIVE_INFINITY) < VIA_RESEND_MS) continue;
+      this.host.send(kid, meetRelayFrame({ t: "relay-via", relay }));
+      this.viaSentAt.set(kid, now);
+    }
   }
 
   /** The frames carrier's relay role follows the accepted plan (#2634). */
@@ -483,11 +510,13 @@ export class MeetRelayTree {
       this.host.send(kid, meetRelayFrame({ t: "relay-via", relay }));
       if (relay === null) {
         this.sentVia.delete(kid);
+        this.viaSentAt.delete(kid);
         // Make before break, undone at once: the child's own hint applies again. No hold:
         // a clean end (camera, share, budget) may plan the child again on the next tick.
         this.acked.delete(kid);
       } else {
         this.sentVia.set(kid, relay);
+        this.viaSentAt.set(kid, now);
         if (this.acked.get(kid) !== relay) this.acked.delete(kid);
       }
     }

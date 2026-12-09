@@ -401,12 +401,27 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     source: string | null;
     kids: string[];
     links: string[];
+    /** The source announced the stream this tab forwards. */
+    announced: boolean;
+    /** Remotes with open frame channels. */
+    open: string[];
+    /** The source's index this tab forwards, and what the source announced on its link. */
+    inIdx: number | null;
+    sourceStreams: { idx: number; sender: string; kind: string; rung?: number }[];
     keyAsks: FramesFanOut["upstreamStats"] | null;
   } {
     return {
       source: this.relay?.source ?? null,
       kids: [...(this.relay?.kids ?? [])],
       links: this.relay?.fan.ids() ?? [],
+      announced: Boolean(this.relay?.announce && this.relay.inIdx !== null),
+      open: [...this.links.keys()],
+      inIdx: this.relay?.inIdx ?? null,
+      sourceStreams: this.relay
+        ? (this.links.get(this.relay.source)?.inStreams() ?? []).map(
+            ({ idx, sender, kind, rung }) => ({ idx, sender, kind, rung }),
+          )
+        : [],
       keyAsks: this.relay ? { ...this.relay.fan.upstreamStats } : null,
     };
   }

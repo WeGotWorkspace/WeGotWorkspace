@@ -23,6 +23,12 @@ export class MeetRelayForward {
   /** The sender this tab relays for, or null. */
   private source: string | null = null;
   private kids: Record<string, MeetDcView> = Object.create(null);
+  /**
+   * The children the source's plan named, also those this tab did not know yet
+   * (#2729): at call start the plan can name a child before its link here is up.
+   * The tick adds them once they are in the roster; the plan is not sent again.
+   */
+  private planned: Record<string, MeetDcView> = Object.create(null);
   /** The current plan is in frames mode: no relay slot carries anything. */
   private frames = false;
   /** Bumped whenever the plan, the source or a child's hold changes; an older apply stops. */
@@ -74,6 +80,7 @@ export class MeetRelayForward {
     if (frames && !this.frames) for (const id of Object.keys(next)) this.clear(id);
     this.generation += 1;
     this.source = from;
+    this.planned = kids;
     this.kids = next;
     this.frames = frames;
     if (changed) this.onSourceChange();
@@ -94,6 +101,7 @@ export class MeetRelayForward {
       this.stop();
       return;
     }
+    delete this.planned[remoteId];
     if (remoteId in this.kids) {
       this.generation += 1;
       delete this.kids[remoteId];
@@ -106,6 +114,7 @@ export class MeetRelayForward {
     this.generation += 1;
     for (const id of Object.keys(this.kids)) this.clear(id);
     this.kids = Object.create(null);
+    this.planned = Object.create(null);
     this.frames = false;
     const had = this.source !== null;
     this.source = null;
@@ -115,12 +124,22 @@ export class MeetRelayForward {
   /** Re-apply every child and, every 2 s, report health. */
   async tick(): Promise<void> {
     if (this.source === null) return;
+    if (this.plannedJoined()) this.onPlan(this.source, this.planned, this.frames);
     await this.apply();
     const now = this.host.clock.now();
     if (now - this.lastHealthAt >= MEET_RELAY_TUNING.healthIntervalMs) {
       this.lastHealthAt = now;
       await this.reportHealth();
     }
+  }
+
+  /** A child the plan named is in the roster now, but not served yet. */
+  private plannedJoined(): boolean {
+    const roster = new Set(this.host.peerIds());
+    const me = this.host.myId();
+    return Object.keys(this.planned).some(
+      (id) => !(id in this.kids) && id !== this.source && id !== me && roster.has(id),
+    );
   }
 
   private clear(kid: string): void {

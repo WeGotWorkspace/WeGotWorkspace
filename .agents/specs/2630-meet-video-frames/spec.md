@@ -155,6 +155,7 @@ Piece header, 32 bytes, big-endian:
 - `{t: "key", idx}`: ask for a keyframe;
 - `{t: "ping", a}` and `{t: "pong", a, b}`: clock sync;
 - `{t: "rung", sender, want: "main" | "small" | "both"}`: which camera rung(s) of `sender` the far side wants on this link. A receiver asks for one; a relay asks for every rung one of its children gets, so `"both"` when they differ.
+- `{t: "hello"}`: sent once when a link starts (#2729). The channels are negotiated, so one side's channels open before the other side made its own, and what it sent in that gap is lost. On `hello` a side announces all its streams again. The side that starts later always reaches a side that already reads, so one `hello` each is enough.
 
 **Receiver limits.** Every check below runs on the header **before anything is allocated**. The frame length is a `u32` a peer chose, so a reassembler must never size a buffer from it unchecked. A piece is dropped when:
 

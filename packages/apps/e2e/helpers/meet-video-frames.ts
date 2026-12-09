@@ -47,6 +47,10 @@ export type FramesState = {
     source: string | null;
     kids: string[];
     links: string[];
+    announced?: boolean;
+    open?: string[];
+    inIdx?: number | null;
+    sourceStreams?: { idx: number; sender: string; kind: string; rung?: number }[];
     keyAsks: { asks: number; sent: number; absorbed: number; retries: number } | null;
   };
   receiving: Record<
