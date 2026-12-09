@@ -727,15 +727,57 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     const c = fake.get("c");
     a.encoders[0]?.onSmallStop();
     expect(a.carrier.sending()).toMatchObject({ small: false, rungs: { b: [0] } });
-    fake.emit("a", encoded(4, { key: true }));
-    // The relay hears no small rung any more: its children on it go back to main.
+    // The relay hears no small rung any more while main goes on: its children go back to main.
     fake.advance(2000);
+    fake.emit("a", encoded(4, { key: true }));
     fake.tickAll();
     expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
     fake.emit("a", encoded(5, { layer: 2, ref: 4 }));
     // The relay's retained main keyframe, then the delta.
     expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([4, 5]);
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
+  });
+
+  it("keeps a child on small when the source sends nothing on either rung for a while", () => {
+    const fake = smallTree();
+    const c = fake.get("c");
+    fake.advance(2000);
+    fake.tickAll();
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
+    fake.advance(1000);
+    fake.tickAll();
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+    expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(1);
+  });
+
+  it("keeps a child on small after the source's link closed and came back", () => {
+    const fake = smallTree();
+    // The link to the source closes (the relay stays) and a new one opens.
+    (fake.get("b").carrier as unknown as { dropSetup(id: string): void }).dropSetup("a");
+    expect(fake.get("b").carrier.linkOpen("a")).toBe(false);
+    fake.get("b").carrier.channelOpened("a");
+    fake.get("a").carrier.channelOpened("b");
+    fake.advance(2000);
+    fake.tickAll();
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+  });
+
+  it("gives small to a child that asks again soon after the relay stopped asking for it", () => {
+    const fake = smallTree();
+    const c = fake.get("c");
+    c.carrier.setView("a", BIG_TILE);
+    expect(fake.get("b").carrier.relaying().askedUp).toBe("main");
+    fake.advance(1000);
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    c.carrier.setView("a", SMALL_TILE);
+    fake.advance(1000);
+    fake.emit("a", encoded(3, { layer: 2, ref: 1 }));
+    fake.tickAll();
+    fake.emit("a", smallFrame(3, { key: true }));
+    expect(fake.get("b").carrier.relaying().rungs.c).toEqual([1]);
+    expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(1);
   });
 
   it("asks for the small rung on a slow link, then says to go direct when already on it", () => {

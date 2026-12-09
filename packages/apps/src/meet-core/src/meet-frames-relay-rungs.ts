@@ -148,6 +148,9 @@ export class MeetFramesRelayRungs {
 
   /** About once per second: a rung the source stopped sends its children back to main. */
   checkGone(now: number): void {
+    // Small counts as stopped only while main keeps arriving: a quiet source or link says nothing.
+    const main = this.rungs.get(FRAMES_RUNG_MAIN)?.lastFrameAt;
+    if (main === null || main === undefined || now - main >= RUNG_GONE_MS) return;
     for (const [rung, entry] of this.rungs) {
       if (rung === FRAMES_RUNG_MAIN || entry.lastFrameAt === null) continue;
       if (now - entry.lastFrameAt < RUNG_GONE_MS) continue;
@@ -210,6 +213,7 @@ export class MeetFramesRelayRungs {
 
   private forget(entry: RelayRung): void {
     entry.inIdx = null;
+    entry.lastFrameAt = null;
     entry.fan.reset();
   }
 
@@ -228,6 +232,10 @@ export class MeetFramesRelayRungs {
     if (!link) return;
     link.sendRung(this.source, want);
     this.askedUp = want;
+    // A rung no longer asked for goes quiet on purpose: its old frame time says nothing later.
+    if (want === "main")
+      for (const [rung, entry] of this.rungs)
+        if (rung !== FRAMES_RUNG_MAIN) entry.lastFrameAt = null;
   }
 }
 
