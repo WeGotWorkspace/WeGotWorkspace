@@ -47,7 +47,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
     sheet,
     sheetId,
   } = g;
-  // Rows the person's filter hides are left alone by clear and fill (#2654).
+  // Rows the person's filter hides are left alone by clear, fill and checkbox toggle (#2654).
   const filteredAway = (r: number) => filteredRef.current.has(r);
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
