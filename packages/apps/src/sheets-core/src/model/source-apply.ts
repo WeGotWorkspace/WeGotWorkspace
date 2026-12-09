@@ -13,6 +13,7 @@ import { writeWrapStyles, wrapFromFile } from "./cell-wrap-file";
 import { writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { MERGES, mergesFromFile } from "./merges";
+import { rulesToDoc, VALIDATE_KEY } from "./range-rules";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import {
@@ -194,6 +195,9 @@ export function writeParsedBook(
         metaWant[HIDDEN_ROW_PREFIX + id] = true;
       delete metaWant.hidden_rows;
     }
+    // Range rules are kept by row id in the doc, as when the file was opened (range-rules.ts).
+    if (VALIDATE_KEY in metaWant)
+      metaWant[VALIDATE_KEY] = rulesToDoc(metaWant[VALIDATE_KEY], ref.cols, ref.rowIds);
     for (const key of Array.from(p.meta.keys()))
       if (!key.startsWith("_") && !(key in metaWant)) p.meta.delete(key);
     for (const [key, value] of Object.entries(metaWant))

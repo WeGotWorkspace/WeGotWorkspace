@@ -1,6 +1,7 @@
 import type * as Y from "yjs";
 import { HEADER_ROW } from "../formula/eval";
 import { renameColumnRefs } from "../grid/shift";
+import { rewriteRangesForSort } from "./sort-ranges";
 import { toFileForm, toIdForm, type ColInfo } from "./id-refs";
 import type { ColumnValidation, SheetView } from "./view";
 
@@ -363,4 +364,27 @@ export function ruleItems(view: SheetView): { at: string; range: string; summary
     range: addressText(at, cols, view.rowIds, view.rowIndex),
     summary: ruleParts(rule).join(", "),
   }));
+}
+
+/**
+ * A sort moved the rows: a rule keeps covering the same positions (a sort moves values, not
+ * the frame; the same choice as formula ranges, sort-ranges.ts). Its row-id corners become the
+ * ids now at the old corner positions. A whole-column rule and a header-bounded corner have no
+ * row id in the data to move, so they stay as they are. Call inside the sort's transaction.
+ */
+export function rewriteRulesForSort(
+  meta: Y.Map<unknown>,
+  sheetId: string,
+  oldIndex: ReadonlyMap<string, number>,
+  order: readonly string[],
+): void {
+  const rules = readRangeRules(meta);
+  let changed = false;
+  const next = rules.map((rule) => {
+    const at = rewriteRangesForSort(`=${rule.at}`, sheetId, sheetId, oldIndex, order).slice(1);
+    if (at === rule.at) return rule;
+    changed = true;
+    return { ...rule, at };
+  });
+  if (changed) storeRangeRules(meta, next);
 }

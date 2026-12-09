@@ -150,3 +150,84 @@ describe("range validation rules", () => {
     expect(docToText(doc)).not.toContain("at: aantal1");
   });
 });
+
+describe("range rules through Source apply and version restore", () => {
+  const rulesOf = (doc: Y.Doc) => docToText(doc).match(/validate:[\s\S]*?\n---/)?.[0];
+
+  it("keeps the rules after a Source-pane apply", async () => {
+    const { applySourceText } = await import("./source-apply");
+    const { doc } = load();
+    const before = rulesOf(doc);
+    expect(applySourceText(doc, docToText(doc)).ok).toBe(true);
+    // The next save still writes the rules, identical.
+    expect(rulesOf(doc)).toBe(before);
+    expect(before).toContain("at: status1:status2");
+    const { sheet } = { sheet: { doc, id: sheetIds(doc)[0] as string } };
+    void sheet;
+  });
+
+  it("keeps the rules after a version restore", async () => {
+    const { restoreWorkbookToText } = await import("../collab/restore-ycsv");
+    const { doc } = load();
+    const target = docToText(doc);
+    const before = rulesOf(doc);
+    restoreWorkbookToText(doc, target);
+    expect(rulesOf(doc)).toBe(before);
+    // And onto a doc that had other rules.
+    const other = new Y.Doc();
+    textToDoc(FILE.replace("at: status1:status2", "at: status2:status3"), other);
+    restoreWorkbookToText(other, target);
+    expect(rulesOf(other)).toBe(before);
+  });
+});
+
+describe("range rules and sort", () => {
+  const SORT_FILE = `---
+ycsv_version: 1
+columns:
+  - ref: naam
+  - ref: status
+validate:
+  - at: status
+    list: [open, done]
+  - at: status2:status3
+    list: [open]
+  - at: status1:status4
+    list: [done]
+---
+naam,status
+c,open
+a,open
+d,open
+b,open
+`;
+
+  it("keeps each rule on the same positions, so the same cells stay marked", async () => {
+    const { sortRows } = await import("./ops");
+    const { SheetView } = await import("./view");
+    const doc = new Y.Doc();
+    textToDoc(SORT_FILE, doc);
+    const id = sheetIds(doc)[0] as string;
+    const view = new SheetView(doc, id);
+    const covered = () => {
+      const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+      const rows = p.rowOrder.toArray();
+      const idx = new Map(rows.map((r, i) => [r, i] as const));
+      return resolveRangeRules(readRangeRules(p.meta), ["naam", "status"], idx).map((r) => [
+        r.r1,
+        r.r2,
+        r.c1,
+        r.c2,
+      ]);
+    };
+    const before = covered();
+    expect(sortRows({ doc, id }, view.colIds[0] as string)).toBe(true);
+    expect(before).toContainEqual([1, 2, 1, 1]);
+    expect(before).toHaveLength(3);
+    expect(covered()).toEqual(before);
+    const text = docToText(doc);
+    expect(text).toContain("at: status\n");
+    expect(text).toContain("at: status2:status3");
+    expect(text).toContain("at: status1:status4");
+  });
+});
