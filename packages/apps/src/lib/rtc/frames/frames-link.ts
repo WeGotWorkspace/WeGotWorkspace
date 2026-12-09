@@ -122,16 +122,16 @@ export class FramesLink {
     this.sendControl({ t: "hello" });
   }
 
+  inStream(idx: number): FramesInStream | null {
+    return this.inbound.get(idx) ?? null;
+  }
+
   /**
    * Streams the other side announced on this link, oldest announce first. A
    * stream the other side stopped is not taken back on the wire, so an index
    * may still name a stream that no longer runs; the latest announce of a
    * sender's rung is the one that does (#2728).
    */
-  inStream(idx: number): FramesInStream | null {
-    return this.inbound.get(idx) ?? null;
-  }
-
   inStreams(): FramesInStream[] {
     return [...this.inbound.values()];
   }

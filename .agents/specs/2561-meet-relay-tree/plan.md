@@ -192,7 +192,7 @@ None — every choice for chunks A to G is made. The values of K, R, F, uplift a
   - **Child:**
     - swaps the track in the sender's stream after relayed frames decode, and re-binds video elements;
     - sends `relay-ok`;
-    - falls back on a 1 s stall, a link drop, or no start within 5 s, and holds direct for 30 s.
+    - falls back on a 1 s stall, a link drop, or no start within 5 s (counted once the relay link is up and again from the frames stream's first announce, at most 15 s after `relay-via`; #2728), and holds direct for 30 s.
   - `MeetRtcSession` wires it only when `limits.relayTree` is true.
   - A camera turned off, a share starting, or the sender leaving ends the tree.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/meet-core/src/meet-relay-tree.test.ts src/meet-core/src/meet-rtc-session.test.ts src/meet-core/src/meet-send-encoding.test.ts`
