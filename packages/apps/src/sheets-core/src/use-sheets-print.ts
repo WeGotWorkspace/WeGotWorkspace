@@ -78,6 +78,7 @@ export function useSheetsPrint({
   };
   const keyOf = (options: PrintOptions): PrintKey => ({
     sheetId: activeId,
+    title,
     version: book.getVersion() + values.getVersion(),
     options,
   });

@@ -207,10 +207,17 @@ td.a-left { text-align: left; } td.a-center { text-align: center; } td.a-right {
 }
 
 /** What makes a prepared frame still the right one: the sheet's content and the options. */
-export type PrintKey = { sheetId: string; version: number; options: PrintOptions };
+export type PrintKey = {
+  sheetId: string;
+  /** The file name: the document title, which is the default PDF name. */
+  title: string;
+  version: number;
+  options: PrintOptions;
+};
 
 const sameKey = (a: PrintKey, b: PrintKey) =>
   a.sheetId === b.sheetId &&
+  a.title === b.title &&
   a.version === b.version &&
   a.options.pageSize === b.options.pageSize &&
   a.options.orientation === b.options.orientation &&
