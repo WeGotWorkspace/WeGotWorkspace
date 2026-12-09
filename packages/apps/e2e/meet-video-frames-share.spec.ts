@@ -1,5 +1,5 @@
 import { loadavg } from "node:os";
-import { expect, test, type Browser, type BrowserContext } from "./helpers/live-test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import { deleteTeam, relayTreeInit, tilePlays, treeState } from "./helpers/meet-relay-tree";
 import {
@@ -27,7 +27,6 @@ import {
   startShareProbe,
 } from "./helpers/meet-share-probe";
 import { framesState, pageNow } from "./helpers/meet-video-frames";
-import type { Page } from "@playwright/test";
 
 /**
  * A screen share as encoded frames through the relay tree (#2639). Three
