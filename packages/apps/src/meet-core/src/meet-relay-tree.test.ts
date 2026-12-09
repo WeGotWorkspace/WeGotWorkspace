@@ -766,7 +766,9 @@ describe("MeetRelayTree child", () => {
 });
 
 /** A frames carrier stand-in: the tree's side of #2634, without channels or codecs. */
-function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
+function fakeCarrier(
+  opts: { canSend?: boolean; links?: string[]; slow?: Array<"small" | "direct"> } = {},
+) {
   const shown = new Map<
     string,
     { relay: string; frames: number; track: MediaStreamTrack | null; kind: "camera" | "share" }
@@ -801,6 +803,8 @@ function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
     release: vi.fn((sender: string) => {
       shown.delete(sender);
     }),
+    // The small rung first (#2638), as the test says; absent: direct video.
+    ...(opts.slow ? { slow: vi.fn(() => opts.slow?.shift() ?? "direct") } : {}),
   };
   return {
     carrier: carrier as unknown as MeetFramesCarrier,
@@ -959,8 +963,8 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
   });
 
   describe("child", () => {
-    function framesChild() {
-      const frames = fakeCarrier({ links: ["s", "r"] });
+    function framesChild(slow?: Array<"small" | "direct">) {
+      const frames = fakeCarrier({ links: ["s", "r"], slow });
       const fake = setup(["s", "r"], {}, frames.carrier);
       return { ...fake, fc: frames };
     }
@@ -1034,6 +1038,36 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(shown).toBeGreaterThanOrEqual(
         1 + (FRAMES_TUNING.slowWindowMs + FRAMES_TUNING.slowAfterMs) / 200,
       );
+    });
+
+    it("moves a slow link to the small rung first, then to direct video (#2638)", async () => {
+      const fake = framesChild(["small", "direct"]);
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown);
+      await fake.childTick();
+      const spell = 1 + (FRAMES_TUNING.slowWindowMs + FRAMES_TUNING.slowAfterMs) / 200;
+      // 5 fps for one slow spell: the carrier moves to the small rung, frames stay.
+      for (let n = 0; n < spell; n += 1) {
+        fake.advance(200);
+        shown += 1;
+        fake.fc.show("s", "r", shown);
+        await fake.childTick();
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(1);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // Still slow on the small rung: the slow watch starts over, then direct video.
+      for (let n = 0; n < spell + 2 && fake.framesTo("s", "relay-direct").length === 0; n += 1) {
+        fake.advance(200);
+        shown += 1;
+        fake.fc.show("s", "r", shown);
+        await fake.childTick();
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(2);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
     });
 
     it("waits the drawn 2.7–3.6 s for a still share, and never counts it slow (#2639)", async () => {

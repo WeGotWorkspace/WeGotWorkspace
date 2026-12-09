@@ -33,6 +33,7 @@ import {
   freezeReport,
   pageNow,
   startFreezeWatch,
+  tileVideoHeight,
   type FramesState,
 } from "./helpers/meet-video-frames";
 
@@ -55,9 +56,16 @@ import {
  * rate) and a relay that stops for 2 s (its children fall back, and come back
  * under a relay only after the 30 s hold).
  *
+ * The third test is the small rung (#2638): a small tile on the child moves
+ * the speaker's camera to its small rung on that link only, and back; a slow
+ * link to the child moves to the small rung, and back to main after the hold.
+ *
  * Numbers go to the test's annotations; the asserts are loose enough for a
  * busy machine.
  */
+
+/** A link too slow for the main rung's T0 (under 6 fps), fast enough for the small rung. */
+const SLOW_LINK_KBPS = 110;
 
 test.use({
   storageState: { cookies: [], origins: [] },
@@ -70,7 +78,33 @@ test.use({
 test.describe.configure({ mode: "serial" });
 
 const groups: string[] = [];
+// A failed test records every tab's page errors and its tree and frames state (#2729).
+const watchedTabs: CallTab[] = [];
+const pageErrors: string[] = [];
+function watchTab(tab: CallTab): CallTab {
+  watchedTabs.push(tab);
+  tab.page.on("pageerror", (error) =>
+    pageErrors.push(`${tab.user} pageerror: ${String(error.stack ?? error).slice(0, 600)}`),
+  );
+  tab.page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning")
+      pageErrors.push(`${tab.user} ${message.type()}: ${message.text().slice(0, 400)}`);
+  });
+  return tab;
+}
+/** Every watched tab's page errors and its tree and frames state, while the tabs are still open. */
+async function dumpTabs(): Promise<void> {
+  note("page errors", pageErrors.slice(0, 60));
+  for (const tab of watchedTabs) {
+    note(`state ${tab.user}`, {
+      tree: await treeState(tab.page).catch(() => null),
+      frames: await framesState(tab.page).catch(() => null),
+    });
+  }
+}
 test.afterEach(async () => {
+  watchedTabs.splice(0);
+  pageErrors.splice(0);
   for (const group of groups.splice(0)) await deleteTeam(group);
 });
 
@@ -84,7 +118,7 @@ test("frames go speaker → relay → child, the child falls back when the relay
   test.setTimeout(420_000);
   let tabs: CallTab[] = [];
   try {
-    const call = await threeInACall(browser, groups);
+    const call = await threeInACall(browser, groups, undefined, watchTab);
     tabs = call.tabs;
     const { speaker, speakerId, relay, child } = call;
     const relayId = await idOf(relay);
@@ -182,7 +216,7 @@ test("frames go speaker → relay → child, the child falls back when the relay
     expect(fallback.longestMs).toBeLessThanOrEqual(2_000);
 
     // 4. A late joiner: one of the two remaining viewers relays to the other.
-    const late = await joinTab(browser, call.users[3] as string, call.channelId);
+    const late = watchTab(await joinTab(browser, call.users[3] as string, call.channelId));
     tabs.push(late);
     const joinedAt = Date.now();
     await clickCallButton(late, "Join");
@@ -238,6 +272,9 @@ test("frames go speaker → relay → child, the child falls back when the relay
     expect(lateIn?.shown ?? 0).toBeGreaterThan(0);
     // The late joiner plays the speaker either way.
     expect(await tilePlays(late.page, SPEAKER, "any")).toBe(true);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }
@@ -255,10 +292,12 @@ async function sixInACall(browser: Browser) {
   const tabs: CallTab[] = [];
   for (const user of users) {
     tabs.push(
-      await openCallTab(browser, user, channelId, {
-        viewport: VIEWPORT,
-        beforeOpen: relayTreeInit(true),
-      }),
+      watchTab(
+        await openCallTab(browser, user, channelId, {
+          viewport: VIEWPORT,
+          beforeOpen: relayTreeInit(true),
+        }),
+      ),
     );
   }
   const speaker = tabs[1] as CallTab;
@@ -440,6 +479,145 @@ test("six in a call: frames through a relay to two children, recovering from los
     await expect
       .poll(() => tilePlays(otherChild.page, SPEAKER, "any"), { timeout: 10_000 })
       .toBe(true);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
+  } finally {
+    for (const tab of tabs) await tab.context.close().catch(() => {});
+  }
+});
+
+/** The child's state for the speaker: the rung it asks for and the rung its tile shows. */
+async function childRung(child: CallTab, speakerId: string) {
+  const received = (await framesState(child.page))?.receiving[speakerId];
+  return received ? { want: received.want, rung: received.rung } : null;
+}
+
+test("the small rung: a small tile and a slow link get it, and go back to main (#2638)", async ({
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  let tabs: CallTab[] = [];
+  try {
+    const call = await threeInACall(browser, groups, undefined, watchTab);
+    tabs = call.tabs;
+    const { speaker, speakerId, relay, child } = call;
+    const relayId = await idOf(relay);
+    const childId = await idOf(child);
+    await childOnFrames(child, speakerId, relayId);
+    expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
+    // The tile may have been small before the pin: the small rung closes after its linger.
+    await expect
+      .poll(async () => (await framesState(speaker.page))?.sending.small, { timeout: 15_000 })
+      .toBe(false);
+
+    // 1. A small tile: the child's window shrinks until its view hint is 180 px.
+    await child.page.setViewportSize({ width: 400, height: 300 });
+    const smallAt = Date.now();
+    await expect
+      .poll(() => childRung(child, speakerId), {
+        timeout: 20_000,
+        message: "the child's small tile shows the small rung",
+      })
+      .toEqual({ want: "small", rung: 1 })
+      .catch(async (error: unknown) => {
+        note("small tile at failure", {
+          child: await framesState(child.page),
+          relay: await framesState(relay.page),
+          speaker: (await framesState(speaker.page))?.sending,
+        });
+        throw error;
+      });
+    note("small tile: on the small rung after (ms)", Date.now() - smallAt);
+    const speakerSmall = (await framesState(speaker.page))?.sending;
+    const relaySmall = (await framesState(relay.page))?.relaying;
+    note("small tile: speaker and relay", { speaker: speakerSmall, relay: relaySmall });
+    expect(speakerSmall?.small).toBe(true);
+    expect(speakerSmall?.rungs[relayId]).toEqual([1]);
+    expect(relaySmall?.rungs[childId]).toEqual([1]);
+    expect(relaySmall?.askedUp).toBe("small");
+    await expect.poll(() => tileVideoHeight(child.page, SPEAKER), { timeout: 5_000 }).toBe(180);
+    expect(await tilePlays(child.page, SPEAKER, "relayed")).toBe(true);
+    await startFreezeWatch(child.page, SPEAKER);
+    let from = await pageNow(child.page);
+    await child.page.waitForTimeout(8_000);
+    const onSmall = await freezeReport(child.page, from);
+    note("small tile on the small rung (8 s)", onSmall);
+    expect(onSmall.freezes).toBe(0);
+    expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
+
+    // 2. Back to a big tile: main again, and the speaker closes the small rung after the linger.
+    await child.page.setViewportSize(VIEWPORT);
+    await expect
+      .poll(() => childRung(child, speakerId), {
+        timeout: 20_000,
+        message: "the child's big tile shows main again",
+      })
+      .toEqual({ want: "main", rung: 0 });
+    await expect.poll(() => tileVideoHeight(child.page, SPEAKER), { timeout: 5_000 }).toBe(540);
+    await expect
+      .poll(async () => (await framesState(speaker.page))?.sending.small, {
+        timeout: 15_000,
+        message: "the speaker closes the small rung once nobody wants it",
+      })
+      .toBe(false);
+    expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
+
+    // 3. A slow link to the child: the small rung within the slow rule, still on frames.
+    await child.page.waitForTimeout(2_000);
+    const slowAt = Date.now();
+    await startFreezeWatch(child.page, SPEAKER);
+    from = await pageNow(child.page);
+    await faults(relay.page, { rate: SLOW_LINK_KBPS, peer: childId });
+    await expect
+      .poll(() => childRung(child, speakerId), {
+        timeout: 20_000,
+        intervals: [250],
+        message: "a slow link moves the child to the small rung",
+      })
+      .toEqual({ want: "small", rung: 1 })
+      .catch(async (error: unknown) => {
+        note("slow link at failure", {
+          served: (await treeState(child.page))?.served[speakerId] ?? null,
+          child: await framesState(child.page),
+        });
+        throw error;
+      });
+    const slowMovedMs = Date.now() - slowAt;
+    await child.page.waitForTimeout(6_000);
+    const slowReport = await freezeReport(child.page, from);
+    note("slow link: on the small rung after (ms)", slowMovedMs);
+    note("slow link: picture since the limit", slowReport);
+    expect((await treeState(child.page))?.served[speakerId]?.relay, "still on frames").toBe(
+      relayId,
+    );
+    expect(slowMovedMs).toBeLessThanOrEqual(15_000);
+
+    // 4. The link is fast again: after the 30 s hold the child tries main, and keeps it.
+    await faults(relay.page, { rate: null, peer: childId });
+    const fastAt = Date.now();
+    await expect
+      .poll(() => childRung(child, speakerId), {
+        timeout: 60_000,
+        intervals: [500],
+        message: "back to main after the hold",
+      })
+      .toEqual({ want: "main", rung: 0 });
+    const backMs = Date.now() - slowAt;
+    note("slow link: back on main after (ms since the limit)", backMs);
+    note("slow link: back on main after (ms since fast again)", Date.now() - fastAt);
+    expect(backMs).toBeGreaterThanOrEqual(25_000);
+    await startFreezeWatch(child.page, SPEAKER);
+    from = await pageNow(child.page);
+    await child.page.waitForTimeout(6_000);
+    const backOnMain = await freezeReport(child.page, from);
+    note("back on main (6 s)", backOnMain);
+    expect(backOnMain.freezes).toBe(0);
+    expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
+    expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }

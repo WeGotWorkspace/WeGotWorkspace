@@ -224,6 +224,8 @@ export const FRAMES_TUNING = {
    * restart the encoder each time.
    */
   smallLingerMs: 5000,
+  /** The shown rung sent nothing this long: a keyframe of another rung may take over the tile. */
+  rungIdleMs: 500,
   /**
    * Small rung: a receiver moved to it by a slow link tries the main rung
    * again after this long; each slow spell within the hold right after a try

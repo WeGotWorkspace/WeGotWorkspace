@@ -9,12 +9,14 @@ import {
   type FramesShareRung,
 } from "@/lib/rtc/frames/frames-share";
 import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
-import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
+import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type {
   MeetFramesCodecSender,
   MeetFramesCodecs,
   MeetFramesEncodeStream,
+  MeetFramesSending,
 } from "@/meet-core/src/meet-frames-adapters";
+import { MeetFramesOwnRungs } from "@/meet-core/src/meet-frames-own-rungs";
 
 /**
  * The sender role of the frames carrier (`MeetFramesCarrier`, #2634): this
@@ -32,6 +34,9 @@ import type {
  *   share's size and frame rate (`framesShareCodecTuning`), and the share's
  *   rung, bitrate and detail hint in the encoder. A switch between camera and
  *   share is a new encoder: the stream closes and opens again on every link.
+ * - Rungs (#2638): the camera's main and small rung are each their own
+ *   stream (`MeetFramesOwnRungs`); each target gets the rungs it asked for.
+ *   A share has no small rung: it goes to every target as the main stream.
  */
 
 /** Which of this tab's videos its own stream carries. */
@@ -56,6 +61,8 @@ export type MeetFramesOwnSenderHost = {
   /** `frames-cap.dec` of a remote that said ok. */
   dec: (id: string) => readonly FramesCodecId[] | undefined;
   newFan: (askUpstream: () => void) => FramesFanOut;
+  /** The rungs `id` asked for before it became a target (#2638); main when it asked none. */
+  storedRungs: (id: string) => FramesRung[];
 };
 
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
@@ -63,9 +70,6 @@ export const MEET_FRAMES_TAIL_MS = 2000;
 
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
-
-/** Stream key of this tab's own stream on a link. */
-const OWN = "cam";
 
 /** Make sure `id` gets stream `key` on `link`: announced and added to `fan`. */
 export function framesOpenOut(
@@ -104,7 +108,8 @@ export class MeetFramesOwnSender {
   private tailUntil: number | null = null;
   private encoder: MeetFramesEncodeStream | null = null;
   private track: MediaStreamTrack | null = null;
-  private readonly fan: FramesFanOut;
+  /** Each camera rung's stream to the targets (#2638); a share rides the main one. */
+  private readonly rungs: MeetFramesOwnRungs;
   /** Encoding failed for this kind: the tree uses the RTP carrier (a share: direct video). */
   private readonly failed = new Set<MeetFramesKind>();
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
@@ -112,7 +117,14 @@ export class MeetFramesOwnSender {
   private stopped = false;
 
   constructor(private readonly host: MeetFramesOwnSenderHost) {
-    this.fan = host.newFan(() => this.encoder?.requestKey());
+    this.rungs = new MeetFramesOwnRungs({
+      now: host.now,
+      link: host.link,
+      openOut: (id, key, announce, fan) => framesOpenOut(host.link(id), id, key, announce, fan),
+      newFan: host.newFan,
+      requestKey: (rung) => this.encoder?.requestKey(rung),
+      setSmall: (on) => this.setSmall(on),
+    });
   }
 
   /** The browser's codecs are known: open the camera's codec choice where this tab can encode. */
@@ -164,19 +176,25 @@ export class MeetFramesOwnSender {
 
   /** The link to `id` closed. */
   linkClosed(id: string): void {
-    this.fan.remove(id);
+    this.rungs.linkClosed(id);
+  }
+
+  /** A `{t: "rung"}` from target `id` for this tab's camera (#2638). */
+  setWant(id: string, rungs: FramesRung[]): void {
+    this.rungs.setWant(id, rungs);
   }
 
   /** Every carrier tick: key asks, the tail, and the source (a share starting or ending). */
   tick(now: number): void {
-    this.fan.tick();
+    this.rungs.tick();
     if (this.tailUntil !== null && now >= this.tailUntil) this.stopSending();
     else this.syncSource();
   }
 
-  /** About once per second: the codec choice. */
-  slowTick(): void {
+  /** About once per second: the codec choice, and the small rung's linger. */
+  slowTick(now: number): void {
     this.activeCodec()?.tick();
+    this.rungs.slowTick(now);
   }
 
   /**
@@ -194,10 +212,9 @@ export class MeetFramesOwnSender {
     }
     this.tailUntil = null;
     const next = new Set(ids);
-    for (const id of this.targets) {
-      if (next.has(id)) continue;
-      this.fan.remove(id);
-      this.host.link(id)?.closeOut(OWN);
+    for (const id of this.targets) if (!next.has(id)) this.rungs.removeTarget(id);
+    for (const id of next) {
+      if (!this.targets.has(id)) this.rungs.addTarget(id, this.host.storedRungs(id));
     }
     this.targets = next;
     this.receivers = [...new Set(receivers)];
@@ -206,27 +223,18 @@ export class MeetFramesOwnSender {
   }
 
   /** For the e2e and tests. */
-  sending(): {
-    kind: MeetFramesKind;
-    /** The cost gate's last p90 encode time per frame, ms (debug stats, e2e). */
-    encodeP90Ms: number | null;
-    targets: string[];
-    encoding: boolean;
-    links: string[];
-    choice: ReturnType<MeetFramesCodecSender["current"]> | null;
-    /** `frames-cap.dec` of each receiver the codec choice hears. */
-    receivers: Record<string, readonly FramesCodecId[] | null>;
-    keyAsks: FramesFanOut["upstreamStats"];
-  } {
+  sending(): MeetFramesSending {
     return {
       kind: this.kind,
       encodeP90Ms: this.activeCodec()?.costP90Ms?.() ?? null,
       targets: [...this.targets],
       encoding: this.encoder !== null,
-      links: this.fan.ids(),
+      links: this.rungs.links(),
       choice: this.activeCodec()?.current() ?? null,
       receivers: Object.fromEntries(this.receivers.map((id) => [id, this.host.dec(id) ?? null])),
-      keyAsks: { ...this.fan.upstreamStats },
+      keyAsks: this.rungs.keyAsks,
+      rungs: Object.fromEntries([...this.targets].map((id) => [id, this.rungs.sending(id)])),
+      small: this.small,
     };
   }
 
@@ -241,12 +249,14 @@ export class MeetFramesOwnSender {
 
   /**
    * Open or close the small rung (#2638): the encoder runs it and the cost
-   * gate counts both rungs. Its frames are not forwarded until rung routing.
+   * gate counts both rungs. `FramesSmallRungSwitch` calls it while some
+   * target wants the small rung.
    */
   setSmall(on: boolean): void {
     this.small = on;
     this.codec?.setSmall(on);
     if (this.kind === "camera") this.encoder?.setSmall(on);
+    if (!on) this.rungs.smallClosed();
   }
 
   stop(): void {
@@ -350,7 +360,10 @@ export class MeetFramesOwnSender {
           }
         },
         onSmallStop: () => {
-          if (this.encoder === encoder) this.setSmall(false);
+          // The encoder closed the small rung on its own: every target on it goes back to main.
+          if (this.encoder !== encoder) return;
+          this.rungs.smallStopped();
+          this.setSmall(false);
         },
       },
       kind === "share" ? (this.shareRung ?? undefined) : undefined,
@@ -382,13 +395,13 @@ export class MeetFramesOwnSender {
     const encoder = this.encoder;
     this.encoder = null;
     this.track = null;
-    for (const id of this.fan.ids()) this.host.link(id)?.closeOut(OWN);
-    this.fan.clear();
+    this.rungs.closeStreams();
     encoder?.stop();
   }
 
   private stopSending(): void {
     this.closeOwnStream();
+    for (const id of this.targets) this.rungs.removeTarget(id);
     this.targets = new Set();
     this.tailUntil = null;
   }
@@ -405,9 +418,6 @@ export class MeetFramesOwnSender {
       h: frame.height,
     };
     this.activeCodec()?.onFrame(frame);
-    // The small rung is not forwarded until rung routing; a share's rung is 2.
-    if (frame.rung === 1) return;
-    for (const id of this.targets) framesOpenOut(this.host.link(id), id, OWN, announce, this.fan);
-    this.fan.push(frame);
+    this.rungs.push(frame, announce, this.targets);
   }
 }

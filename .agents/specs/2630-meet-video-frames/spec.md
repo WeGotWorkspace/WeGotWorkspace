@@ -297,8 +297,11 @@ What browsers announce (`mediaCapabilities`, `webrtc`): Chrome and Safari on a M
 - **Who wants it.** A receiver wants the small rung when its view hint for the sender is 180 px tall or less. It also wants it when its link has not carried the main rung's T0 for 3 s: one stream only thins to a quarter of its frame rate, so a slower link needs a smaller stream.
 - **Per link.** Each link carries one camera rung per sender per receiver. A relay gets every rung one of its children wants and forwards each child only its own. Each rung is its own stream: own seq space, own index on every link, own fan-out at the sender and at each relay.
 - **Switching.** A rung switch happens at a keyframe of the new rung; the child shows the old rung until the new one decodes. The hop keeps sending the old rung on that link until the new rung's keyframe went out there, and keeps asking the hop above for it until then.
+- **One decoder per sender.** The child keeps one receiver per rung stream, but one decoder and one track for the tile. The shown rung goes to the decoder until a keyframe of the wanted rung arrives; that keyframe configures the decoder for its size, and from then on the old rung is dropped. The tile never swaps tracks.
+- **The view hint picks the rung.** The child reads the hint it sends the sender (`rungForView(view).height`). A relay asks the hop above for `"main"`, `"small"` or `"both"`, the union of what its children get.
 - **Back to main.** A receiver moved to the small rung by a slow link tries the main rung again after 30 s; slow again right after a try doubles the hold, up to 240 s. Slow while already on the small rung falls back to direct video.
 - **On and off.** The sender opens the small rung's encoder as soon as a link wants it, and closes it 5 s after the last one stopped wanting it.
+- **The small rung stops on its own** (it failed, or this browser cannot encode it): the sender's links on it go back to main. A relay whose source sent the small rung before and then nothing for 1.5 s does the same for its children. A child whose shown rung sent nothing for 500 ms takes a keyframe of the other rung, so the tile does not freeze.
 - **Cost.** The gate counts both encodes: each sample is the main rung's encode time plus the small rung's for the same camera frame.
 
 ## Screen share

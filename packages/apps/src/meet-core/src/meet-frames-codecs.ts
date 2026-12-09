@@ -84,7 +84,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
             });
             return {
               attach: (track) => stream.attach(track, capturePath),
-              requestKey: () => stream.requestKey(),
+              requestKey: (rung) => stream.requestKey(rung),
               setStep: (next) => stream.setStep(next),
               setSmall: (on) => stream.setSmall(on),
               stop: () => stream.stop(),
@@ -93,11 +93,12 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
         : null,
     openSender: (hooks, tuning) => createFramesCodecSender({ encodable, ...hooks, tuning }),
     openVideoIn: renderPath
-      ? ({ idx, sendControl, onFailed }) =>
+      ? ({ idx, rung, sendControl, onFailed }) =>
           new FramesVideoIn({
             client: decodeClient,
             path: renderPath,
             idx,
+            rung,
             sendControl,
             now: () => Date.now(),
             onFailed: () => onFailed(),

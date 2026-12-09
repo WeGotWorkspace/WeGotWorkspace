@@ -65,15 +65,23 @@ export async function idOf(tab: CallTab): Promise<string> {
   return (await treeState(tab.page))?.me as string;
 }
 
-/** Three in a call; returns once the speaker planned one relay with one child in frames mode. */
-export async function threeInACall(browser: Browser, groups: string[], init?: Init) {
+/**
+ * Three in a call; returns once the speaker planned one relay with one child in frames mode.
+ * `watch` sees each tab as it opens, so a spec can record a failed setup too.
+ */
+export async function threeInACall(
+  browser: Browser,
+  groups: string[],
+  init?: Init,
+  watch: (tab: CallTab) => CallTab = (tab) => tab,
+) {
   const users = [OWNER, ...(await hintUsers(3))];
   const group = `e2e-frames-${Date.now().toString(36)}`;
   groups.push(group);
   const channelId = await teamChannel(group, users);
-  const owner = await joinTab(browser, OWNER, channelId, init);
-  const speaker = await joinTab(browser, users[1] as string, channelId, init);
-  const viewer = await joinTab(browser, users[2] as string, channelId, init);
+  const owner = watch(await joinTab(browser, OWNER, channelId, init));
+  const speaker = watch(await joinTab(browser, users[1] as string, channelId, init));
+  const viewer = watch(await joinTab(browser, users[2] as string, channelId, init));
   const tabs = [owner, speaker, viewer];
   await startCall(tabs);
   for (const tab of [owner, viewer]) await viewSpeaker(tab);
