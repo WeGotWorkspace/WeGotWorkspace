@@ -80,6 +80,17 @@ Fix failing checks before expecting merge.
 
 A merge that skips the queue, such as a merge from a private fork, skips these checks. [`main-quality-guard.yml`](../../../.github/workflows/main-quality-guard.yml) runs the repo-wide ratchets and the fast PHP static checks on every push to `main`, and on a failure opens or comments on the issue titled `main fails a quality check after a push`.
 
+### Red main
+
+`main` can go red with no code change: a new advisory is published for a dependency and the Security workflow (Trivy lockfile scan) starts to fail on the next push or nightly run. The merge queue stays green, so the failure is easy to miss (unzipper, 2026-12-07 to 2026-12-09).
+
+- [`security-signal.yml`](../../../.github/workflows/security-signal.yml) opens or comments on the issue titled `main fails the Security workflow` after a failed push or nightly Security run on `main`, and comments once when a run passes again. It never closes the issue.
+- [`main-quality-guard.yml`](../../../.github/workflows/main-quality-guard.yml) does the same for the repo-wide ratchets, on its own issue.
+- `pnpm release:publish` refuses to release from a commit whose workflows are not all green or finished (`tools/github/main-green.mjs`). Skipped runs pass.
+- **Owner:** whoever is cutting the next release, or the first person or session that sees the issue. It is not left for someone else. Open the fix as a pull request the same day.
+- **Dependabot:** security updates are on and open a pull request for a vulnerable dependency. They cannot change an `overrides` entry in the root `package.json`. When the finding is a pinned override, bump the override by hand (the unzipper fix did this).
+- Never add an id to `.trivyignore` to get a release out. An accepted exception needs a dated reason and a revisit date, in that file.
+
 **Default: merge commit, via the queue.** Preserve branch commits on `main` — feature work is split into small, auditable Conventional Commits; squashing collapses that history.
 
 Only when the user asks to land the PR:

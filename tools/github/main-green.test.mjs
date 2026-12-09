@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { verdict } from "./main-green.mjs";
+
+const run = (name, status, conclusion, createdAt = "2026-12-09T08:00:00Z") => ({ name, status, conclusion, createdAt });
+const green = [run("Security", "completed", "success"), run("CI", "completed", "success")];
+
+test("all green passes, skipped runs included", () => {
+  assert.deepEqual(verdict([...green, run("Edge build", "completed", "skipped")]), { ok: true, problems: [] });
+});
+
+test("a failed run fails, naming it", () => {
+  const { ok, problems } = verdict([run("Security", "completed", "failure"), run("CI", "completed", "success")]);
+  assert.equal(ok, false);
+  assert.deepEqual(problems, ["Security: failure"]);
+});
+
+test("a run still going fails", () => {
+  assert.deepEqual(verdict([...green, run("CI MySQL (full)", "in_progress", null)]).problems, ["CI MySQL (full): still in_progress"]);
+});
+
+test("a green rerun clears an older failure", () => {
+  const rerun = [run("Security", "completed", "failure", "2026-12-09T08:00:00Z"), run("Security", "completed", "success", "2026-12-09T09:00:00Z"), green[1]];
+  assert.equal(verdict(rerun).ok, true);
+});
+
+test("a commit without Security or CI is not checked yet", () => {
+  assert.deepEqual(verdict([]).problems, ["Security: no run for this commit", "CI: no run for this commit"]);
+});
+
+test("review-loop runs are ignored", () => {
+  assert.equal(verdict([...green, run("Review loop - CI feedback", "completed", "failure")]).ok, true);
+});
