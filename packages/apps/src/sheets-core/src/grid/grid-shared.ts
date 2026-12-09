@@ -1,5 +1,6 @@
 // Types, constants and helpers shared by the SheetGrid hooks.
 
+import type { MutableRefObject } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { isCellError, type Value } from "../formula/eval";
@@ -21,6 +22,8 @@ export type Props = {
   undo: Y.UndoManager;
   /** An undo or redo step belongs to another tab: the workbook switches to it. */
   onStepElsewhere?: (sheetId: string, sel: Selection | undefined) => void;
+  /** Filled with a function that selects a cell and scrolls it into view, while mounted. */
+  goToRef?: MutableRefObject<((cell: Cell) => void) | null>;
   /** Selection to start with (after a tab switch by undo). */
   initialSel?: Selection;
   height?: number | string;
@@ -69,6 +72,8 @@ export type Props = {
   onAction?: (message: string) => void;
   /** Rows the app adds at the end of the cell menu, after a separator (comments). */
   cellMenuExtras?: { id: string; label: string; disabled?: boolean; onSelect: () => void }[];
+  /** "Column settings…" in the cell and column menus: opens the app's panel for that column (index). */
+  onOpenColumnSettings?: (col: number) => void;
   /** A paste from outside into an empty sheet whose first row looks like column names (#2491). */
   onPasteHeader?: () => void;
 };

@@ -93,6 +93,7 @@ export function useGridViewportTail(
     edit,
     frozen,
     frozenH,
+    geo,
     headRef,
     rowH,
     rowHeadW,
@@ -112,7 +113,7 @@ export function useGridViewportTail(
     const visibleBottom = Math.min(rect.top + el.clientHeight, vv.top + vv.height - dockH);
     if (edit.r < frozen) return;
     const cellTop = rect.top + rowTopInView(edit.r, el.scrollTop);
-    const cellBottom = cellTop + rowH;
+    const cellBottom = cellTop + geo.height(edit.r);
     if (cellBottom > visibleBottom - 8) el.scrollTop += cellBottom - (visibleBottom - 8);
     else if (cellTop < visibleTop) el.scrollTop -= visibleTop - cellTop;
     // Only when the edited cell, the keyboard or the dock changes.

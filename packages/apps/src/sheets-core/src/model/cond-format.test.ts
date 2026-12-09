@@ -118,6 +118,7 @@ function look(file: string, column: string) {
       const at = key.lastIndexOf("@");
       return engine.value(id, key.slice(0, at), key.slice(at + 1));
     },
+    raw: () => "",
   };
   const rows = view.rowIds.map((rowId) => ({ rowId }));
   const ctx = makeStyleContext(values, columns, rows, book.defs(id));
@@ -286,6 +287,7 @@ describe("looks: text colour, fill, text style", () => {
     const values = {
       get: (k: string) =>
         engine.value(id, k.slice(0, k.lastIndexOf("@")), k.slice(k.lastIndexOf("@") + 1)),
+      raw: () => "",
     };
     const rows = view.rowIds.map((rowId) => ({ rowId }));
     const ctx = makeStyleContext(values, view.columns, rows, book.defs(id));

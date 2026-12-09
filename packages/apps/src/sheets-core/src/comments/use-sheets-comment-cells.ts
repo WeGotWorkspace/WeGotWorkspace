@@ -8,6 +8,10 @@ import {
   type CellAnchor,
   type PlacedCell,
 } from "@/sheets-core/src/comments/cell-comments";
+import {
+  showImportedThread,
+  withoutDuplicateNotes,
+} from "@/sheets-core/src/comments/imported-notes";
 import type { SheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
 
 export type SheetsCommentCells = {
@@ -58,13 +62,16 @@ export function useSheetsCommentCells(
         anchorFrom: order.indexOf(cell.sheetId) * 1e12 + cell.r * 1e5 + cell.c,
       };
     };
-    const placedThreads = threads.map((thread) => decorate(thread, anchors.get(thread.id)));
+    const shown = withoutDuplicateNotes(threads, anchors, book);
+    const placedThreads = shown.map((thread) =>
+      decorate(showImportedThread(thread), anchors.get(thread.id)),
+    );
     return {
       threads: placedThreads,
       draft: draft ? decorate(draft.thread, draft.anchor) : null,
       placed,
       openAt,
-      openCount: threads.filter((thread) => !thread.resolved).length,
+      openCount: shown.filter((thread) => !thread.resolved).length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes on each doc edit.
   }, [book, doc, draft, threads, version]);

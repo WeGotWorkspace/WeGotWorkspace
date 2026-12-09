@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { columnLetters } from "../model/ops";
 import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../collab/presence";
 import { guardedUndo } from "./grid-ops";
-import { rangeOf, type Cell, type Range, type Selection } from "./selection";
+import { rangeOf, single, type Cell, type Range, type Selection } from "./selection";
 import { RemoteDigest } from "./a11y";
 import { Props, User, fileRef } from "./grid-shared";
 
@@ -329,6 +329,7 @@ export function useGridCoreTail(
     callout: g.callout,
     caretSync: g.caretSync,
     cellFocus,
+    cellMeta: g.cellMeta,
     cellStyles: g.cellStyles,
     chromeInset: g.chromeInset,
     clipRef: g.clipRef,
@@ -372,6 +373,7 @@ export function useGridCoreTail(
     live: g.live,
     menu: g.menu,
     nameBoxRef: g.nameBoxRef,
+    onOpenColumnSettings: g.onOpenColumnSettings,
     onPasteHeaderRef: g.onPasteHeaderRef,
     onSelectionChange: g.onSelectionChange,
     onStatusChange: g.onStatusChange,
@@ -383,6 +385,7 @@ export function useGridCoreTail(
     readScroll: g.readScroll,
     rootRef,
     rowCount: g.rowCount,
+    geo: g.geo,
     rowH: g.rowH,
     rowHeadW: g.rowHeadW,
     rowTopInView: g.rowTopInView,
@@ -405,6 +408,7 @@ export function useGridCoreTail(
     setEdit: g.setEdit,
     setFillFor: g.setFillFor,
     setFillPreview: g.setFillPreview,
+    setLiveRowHeights: g.setLiveRowHeights,
     setLiveWidths: g.setLiveWidths,
     setMenu: g.setMenu,
     setSel,
@@ -439,7 +443,17 @@ export function useGridCore(props: Props) {
   const p3 = useGridCorePart3({ ...p1, ...p2 });
   const p4 = useGridCorePart4({ ...p1, ...p2, ...p3 });
   const p5 = useGridCorePart5({ ...p1, ...p2, ...p3, ...p4 });
-  return useGridCoreTail({ ...p1, ...p2, ...p3, ...p4, ...p5 });
+  const core = useGridCoreTail({ ...p1, ...p2, ...p3, ...p4, ...p5 });
+  const { goToRef } = props;
+  const { select } = core;
+  useEffect(() => {
+    if (!goToRef) return;
+    goToRef.current = (cell) => select(single(cell));
+    return () => {
+      goToRef.current = null;
+    };
+  }, [goToRef, select]);
+  return core;
 }
 
 export type GridCore = ReturnType<typeof useGridCore>;

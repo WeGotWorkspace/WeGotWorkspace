@@ -37,12 +37,13 @@ export const sheetsLabels = {
   renameSpreadsheetTitle: "Rename spreadsheet",
   renameSpreadsheetDescription: "Change the name; the file extension cannot be edited.",
   renameSpreadsheetConfirm: "Rename",
-  settingsToggle: "Settings panel",
   moreActions: "More actions",
   downloadXlsx: "Download as Excel (.xlsx)",
   downloadCsv: "Download as CSV or TSV…",
   csvOneSheet: (sheet: string) => `Only “${sheet}” goes in the file: a CSV holds one sheet.`,
   exportingXlsx: "Preparing the Excel file…",
+  exportLeavesComments: (count: number) =>
+    `${count} ${count === 1 ? "comment is" : "comments are"} not in the Excel file`,
   exportFailed: "Could not make the Excel file. Nothing was downloaded.",
   sizeNoticeRegion: "About this spreadsheet",
   sizeLarge: (cells: string) =>
@@ -123,6 +124,8 @@ export const sheetsLabels = {
   sheetName: "Name",
   sheetRef: "Reference",
   sheetRefDescription: "Used in formulas.",
+  tabColor: "Colour",
+  noTabColor: "No colour",
   headerRow: "First row is column names",
   headerRowDescription: "Off: the column names become row 1. Formulas keep their results.",
   headerRowOn: "Row 1 is now the column names",
@@ -181,6 +184,7 @@ export const sheetsLabels = {
   italic: "Italic",
   underline: "Underline",
   border: "Border",
+  wrapText: "Wrap text",
   fillColor: "Fill colour",
   textColor: "Text colour",
   noFill: "No fill",
@@ -225,6 +229,12 @@ export const sheetsLabels = {
   rowsTag: (count: number) => `${count.toLocaleString()} rows`,
   columnsTag: (count: number) => `${count} columns`,
   sizeMenu: (current: string) => `${current}, choose what to count`,
+  // A formula Sheets cannot run: the cell keeps its last value
+  lostFormulaTag: "Formula not supported",
+  lostFormulaHeading: "Original formula (click to copy)",
+  lostFormulaNote: "Sheets cannot run it, so the cell keeps its last value.",
+  lostFormula: (formula: string) =>
+    `Sheets cannot run this formula, so the cell keeps its last value. Original: ${formula}`,
   aggregateName: {
     sum: "Sum",
     average: "Average",

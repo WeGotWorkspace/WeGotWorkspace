@@ -1,11 +1,15 @@
+import { cellLink } from "../grid/links";
 import type * as Y from "yjs";
 import type ExcelJS from "exceljs";
 import type { Value } from "../formula/eval";
 import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
-import { readFreeze } from "../model/ops";
+import { CELL_META, type CellMetaMap } from "../model/cell-meta";
+import { readFreeze, readRowHeights } from "../model/ops";
+import { readWrapStyles } from "../model/cell-wrap-file";
 import { resolveOrder } from "../model/order";
+import { normalizeTabColor } from "../model/tab-color";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
@@ -173,7 +177,9 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
     const freeze = readFreeze(sheet.meta);
     const headerRows = sheet.info.header ? 1 : 0;
     const ySplit = freeze.rows > 0 ? freeze.rows + headerRows : headerRows;
+    const tabColor = normalizeTabColor(sheet.meta.get("tab_color"));
     const ws = wb.addWorksheet(sheet.info.excelName, {
+      ...(tabColor ? { properties: { tabColor: { argb: argb(tabColor) } } } : {}),
       views:
         ySplit > 0 || freeze.columns > 0
           ? [{ state: "frozen", xSplit: freeze.columns, ySplit }]
@@ -191,7 +197,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         cell.font = { bold: true };
       });
     }
+    const cellMeta = (sheet.meta.get(CELL_META) as CellMetaMap | undefined) ?? {};
+    const rowHeights = readRowHeights(sheet.meta);
+    const cellWrap = readWrapStyles(sheet.meta);
     sheet.rowIds.forEach((rowId, r) => {
+      // A height set in the grid; rows without one grow to fit in Excel on open.
+      const height = rowHeights[rowId];
+      if (height)
+        ws.getRow(r + 1 + headerRows).height = Math.round(((height * 72) / 96) * 100) / 100;
       const cells = sheet.rows.get(rowId);
       if (!cells) return;
       const row = ws.getRow(r + 1 + headerRows);
@@ -199,7 +212,11 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         const raw = cells.get(col.colId);
         if (raw === undefined || raw === "") return;
         const cell = row.getCell(c + 1);
-        if (raw.startsWith("=")) {
+        const link = cellLink(raw);
+        if (link) {
+          // A real hyperlink (relationship in the sheet's .rels), so other apps open it.
+          cell.value = { text: link.label, hyperlink: link.href } as ExcelJS.CellHyperlinkValue;
+        } else if (raw.startsWith("=")) {
           const out = idFormToA1(raw, {
             sheets: byId,
             self: sheet.info,
@@ -213,7 +230,15 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
             });
           cell.value = { formula: out.text } as ExcelJS.CellFormulaValue;
         } else {
-          cell.value = literalCell(raw);
+          // A formula Sheets cannot run: the original goes back, the stored value is its result.
+          const original = cellMeta[`${rowId}:${col.colId}`]?.source_formula;
+          cell.value =
+            typeof original === "string" && original.startsWith("=")
+              ? ({
+                  formula: original.slice(1),
+                  result: literalCell(raw),
+                } as ExcelJS.CellFormulaValue)
+              : literalCell(raw);
         }
         const numFmt = excelFormat(col);
         if (numFmt) cell.numFmt = numFmt;
@@ -232,8 +257,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
             };
           if (style.fill)
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(style.fill) } };
-          if (style.align) cell.alignment = { horizontal: style.align };
         }
+        // A cell override beats the column's wrap, and `false` turns a wrapped column off.
+        const wrap = cellWrap[`${rowId}:${col.colId}`] ?? style?.wrap;
+        if (style?.align || wrap)
+          cell.alignment = {
+            ...(style?.align ? { horizontal: style.align } : null),
+            ...(wrap ? { wrapText: true, vertical: "top" as const } : null),
+          };
       });
     });
     // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.

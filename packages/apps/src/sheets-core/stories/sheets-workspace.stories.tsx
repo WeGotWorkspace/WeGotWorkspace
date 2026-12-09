@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
-import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
+import { cellAt, centreOf, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
 import { fileCells, useMockDoc, useWalkingPeer } from "./sheets-story-scope";
 
 declare global {
@@ -133,6 +133,24 @@ export const BoldFromFormatBar: Story = {
   },
 };
 
+/** Wrap text from the format bar, on a cell; the grid's undo takes it back. */
+export const WrapFromFormatBar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Wrap text" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveClass("is-wrap"));
+    await expect(canvas.getByRole("button", { name: "Wrap text" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).not.toHaveClass("is-wrap"));
+  },
+};
+
 /** Insert a row from the format bar: the sheet grows by one and the file follows. */
 export const InsertRowFromFormatBar: Story = {
   args: { rowCount: 20 },
@@ -182,5 +200,36 @@ export const ShortcutsDialog: Story = {
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(nameBox(canvasElement).value).toBe("product2"));
+  },
+};
+
+/** "Column settings…" on a column header opens the closed panel for that column and focuses it. */
+export const ColumnSettingsFromHeaderMenu: Story = {
+  args: { settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    // Start in column A; the right-click on header E selects that column and the panel shows it.
+    await clickCell(canvasElement, 0, 0);
+    const head = await canvas.findByTestId("colhead-4");
+    const { x, y } = centreOf(head);
+    head.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Column settings…" }));
+    const panel = await canvas.findByRole("complementary", { name: "Column settings" });
+    await waitFor(() =>
+      expect(within(panel).getByRole("heading", { name: "btw" })).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(panel.contains(canvasElement.ownerDocument.activeElement)).toBe(true),
+    );
   },
 };

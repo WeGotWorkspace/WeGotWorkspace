@@ -25,6 +25,8 @@ import {
 } from "./selection";
 import { edgeSpeed } from "./touch";
 import { DEFAULT_W, modKey } from "./grid-shared";
+import { contextMenuHandler } from "./grid-context-menu";
+import { armLink, fireLink } from "./links";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -304,14 +306,14 @@ export function useGridPointerPart2(
     if (d.zone === "colhead") {
       if (!(isWholeCols(range, bounds) && d.cell.c >= range.c1 && d.cell.c <= range.c2))
         setSel(selectCols(d.cell.c, d.cell.c, bounds));
-      openMenuAt(d.startX, d.startY, "col");
+      openMenuAt(d.startX, d.startY, "col", d.cell.c);
     } else if (d.zone === "rowhead") {
       if (!(isWholeRows(range, bounds) && d.cell.r >= range.r1 && d.cell.r <= range.r2))
         setSel(selectRows(d.cell.r, d.cell.r, bounds));
       openMenuAt(d.startX, d.startY, "row");
     } else if (d.zone === "cell") {
       if (!isSelected(s, d.cell.r, d.cell.c)) setSel(single(d.cell));
-      openMenuAt(d.startX, d.startY, "cell");
+      openMenuAt(d.startX, d.startY, "cell", d.cell.c);
     }
   };
   return { beginTouchEdit, lastPointerDownAt, onAtClick, onTouchLongPress };
@@ -460,6 +462,7 @@ export function useGridPointerPart3(
       return;
     }
     if (cur) commit(null);
+    armLink(e);
 
     const s = selRef.current;
     const mod = modKey(e);
@@ -599,6 +602,7 @@ export function useGridPointerPart4(
     kickEdgeLoop();
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    fireLink(e);
     const d = drag.current;
     drag.current = null;
     dragPos.current = null;
@@ -632,7 +636,8 @@ export function useGridPointerPart4(
         const inside =
           axis === "col" ? idx >= range.c1 && idx <= range.c2 : idx >= range.r1 && idx <= range.r2;
         // A tap on a selected header opens its actions (Numbers does the same).
-        if (whole && inside && s.ranges.length === 1) openMenuAt(e.clientX, e.clientY, axis);
+        if (whole && inside && s.ranges.length === 1)
+          openMenuAt(e.clientX, e.clientY, axis, axis === "col" ? idx : undefined);
         else
           select(
             axis === "col" ? selectCols(idx, idx, bounds, 0) : selectRows(idx, idx, bounds, 0),
@@ -718,13 +723,10 @@ export function useGridPointerTail(
   const {
     autoFit,
     bounds,
-    commit,
     editRef,
     fillDownToNeighbour,
     hitTest,
     lastDown,
-    lastPointer,
-    openMenuAt,
     selRef,
     setSel,
     startEdit,
@@ -753,29 +755,7 @@ export function useGridPointerTail(
       startEdit("edit");
     }
   };
-  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    // Android fires contextmenu on a long-press too; the touch timer already handled it.
-    if (lastPointer.current === "touch") return;
-    const hit = hitTest(e.clientX, e.clientY);
-    if (!hit) return;
-    if (editRef.current) commit(null);
-    const s = selRef.current;
-    let kind: "cell" | "row" | "col" = "cell";
-    if (hit.zone === "colhead") {
-      kind = "col";
-      const range = lastRange(s);
-      if (!(isWholeCols(range, bounds) && hit.c >= range.c1 && hit.c <= range.c2))
-        setSel(selectCols(hit.c, hit.c, bounds));
-    } else if (hit.zone === "rowhead") {
-      kind = "row";
-      const range = lastRange(s);
-      if (!(isWholeRows(range, bounds) && hit.r >= range.r1 && hit.r <= range.r2))
-        setSel(selectRows(hit.r, hit.r, bounds));
-    } else if (hit.zone === "cell" && !isSelected(s, hit.r, hit.c))
-      setSel(single({ r: hit.r, c: hit.c }));
-    openMenuAt(e.clientX, e.clientY, kind);
-  };
+  const onContextMenu = contextMenuHandler(g);
   // A sheet without rows (a new spreadsheet) has no cell to type in: it opens with one empty
   // row. The file does not keep an empty last row (§7.2), so nothing is saved until someone
   // types. Read from the document, not this render: a second mount adds no second row.

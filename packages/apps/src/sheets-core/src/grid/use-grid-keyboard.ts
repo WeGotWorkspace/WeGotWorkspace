@@ -23,6 +23,7 @@ import {
 } from "./selection";
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
+import { linkKey } from "./links";
 import type { GridCore } from "./use-grid-core";
 import { readSnap } from "./snapshot";
 import { checkKey, isCheckRaw } from "./checkbox-pointer";
@@ -65,8 +66,8 @@ export function useGridKeyboardPart2(
     pageRows,
     pasteFromMenu,
     peers,
+    geo,
     rowCount,
-    rowH,
     rowTopInView,
     say,
     scrollerRef,
@@ -230,7 +231,7 @@ export function useGridKeyboardPart2(
       e.preventDefault();
       const rect = scrollerRef.current?.getBoundingClientRect();
       const x = (rect?.left ?? 0) + colLeftInView(s.active.c) + 8;
-      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + rowH;
+      const y = (rect?.top ?? 0) + rowTopInView(s.active.r) + geo.height(s.active.r);
       const range = lastRange(s);
       openMenuAt(
         x,
@@ -384,7 +385,9 @@ export function useGridKeyboardPart3(
   const onCellKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.key === "Dead" || e.key === "Process") return;
     if (spaceChecks(e)) return;
-    navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
+    const { r, c } = selRef.current.active;
+    if (!modKey(e) || !linkKey(e, g.fileFormAt(r, c), startEdit))
+      navKey(e as unknown as KeyboardEvent<HTMLInputElement>);
   };
   /**
    * Cell focus model: text arrived in the focused cell (typing, IME, dead key, dictation).

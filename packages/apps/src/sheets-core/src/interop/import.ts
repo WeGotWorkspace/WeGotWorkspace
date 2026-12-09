@@ -16,8 +16,10 @@ import { ERROR_LITERALS } from "../formula/tokenize";
 import { errorText } from "../grid/format-value";
 import { bookToDoc, docToYcsv, type ParsedBook, type ParsedSheet } from "../model/file";
 import { refsThatMustBeQuoted } from "../model/id-refs";
+import { importLink } from "./import-links";
 import { resolveOrder } from "../model/order";
 import { slugSheetRef } from "../model/sheet-ref";
+import { tabColorFromArgb } from "../model/tab-color";
 import { partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { detectHeader } from "../ycsv/header";
 import type { ColumnDef } from "../ycsv/types";
@@ -28,7 +30,9 @@ import {
 } from "./import-cond-format";
 import { collector, type Collector } from "./import-report";
 import { canonicalNumber } from "./numbers";
+import { excelHeights, excelValue, wrapColumnsOf, rowHeightsOf } from "./import-layout";
 import { sheetsImportLabels } from "./sheets-import-labels";
+import * as notesOf from "./source-notes";
 import {
   a1ToFileForm,
   colIndex,
@@ -63,14 +67,18 @@ export type SourceCell = {
   formula?: string;
   numFmt?: string;
   bold?: boolean;
-  note?: boolean;
-  link?: boolean;
+  /** Alignment `wrapText`. */
+  wrap?: boolean;
+  note?: string;
+  /** The address of a link on the cell (its label is the value). */
+  link?: string;
   rich?: boolean;
 };
 
 export type SourceSheet = {
   name: string;
   hidden: boolean;
+  tabColor?: string; // `#rrggbb`, YCSV §3.2 `tab_color`
   /** Dense grid, row-major, A1 row 1 first. */
   grid: (SourceCell | undefined)[][];
   merges: string[];
@@ -78,6 +86,8 @@ export type SourceSheet = {
   freeze?: { rows: number; columns: number };
   /** Column width in pixels by position. */
   widths: (number | undefined)[];
+  /** Row height in pixels by position (A1 row 1 first); only rows with a set height. */
+  heights?: (number | undefined)[];
   /** A1 address → rule. */
   validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
   conditional?: SourceConditional[];
@@ -125,53 +135,6 @@ export function formatOf(fileName: string): SourceBook["format"] | null {
 
 // ------------------------------------------------------------------ readers
 
-function excelValue(cell: ExcelJS.Cell): SourceCell {
-  const out: SourceCell = { value: null };
-  const v = cell.value as unknown;
-  if (cell.numFmt) out.numFmt = cell.numFmt;
-  if (cell.font?.bold) out.bold = true;
-  if (cell.note) out.note = true;
-  if (v === null || v === undefined) return out;
-  if (typeof v === "object" && !(v instanceof Date)) {
-    const o = v as Record<string, unknown>;
-    if ("formula" in o || "sharedFormula" in o) {
-      out.formula = cell.formula || undefined;
-      const result = o.result as unknown;
-      out.value =
-        result === undefined || result === null
-          ? null
-          : typeof result === "object" && !(result instanceof Date)
-            ? { error: String((result as { error?: unknown }).error ?? "#VALUE!") }
-            : (result as SourceValue);
-      return out;
-    }
-    if ("richText" in o) {
-      out.value = (o.richText as { text: string }[]).map((part) => part.text).join("");
-      out.rich = true;
-      return out;
-    }
-    if ("hyperlink" in o) {
-      const text = o.text as unknown;
-      out.value =
-        typeof text === "string"
-          ? text
-          : text && typeof text === "object" && "richText" in (text as object)
-            ? (text as { richText: { text: string }[] }).richText.map((p) => p.text).join("")
-            : String(o.hyperlink);
-      out.link = true;
-      return out;
-    }
-    if ("error" in o) {
-      out.value = { error: String(o.error) };
-      return out;
-    }
-    out.value = String(cell.text ?? "");
-    return out;
-  }
-  out.value = v as SourceValue;
-  return out;
-}
-
 export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   precheckXlsx(bytes);
   const { default: ExcelJSLib } = (await import("exceljs")) as unknown as {
@@ -183,7 +146,6 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
   } catch {
     throw new ImportError("unreadable");
   }
-  const sheetNames = wb.worksheets.map((ws) => ws.name);
   // The limit is for the whole workbook, as in the SheetJS path.
   let cells = 0;
   const sheets = wb.worksheets.map((ws): SourceSheet => {
@@ -199,14 +161,14 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     });
     const view = ws.views?.[0] as { state?: string; xSplit?: number; ySplit?: number } | undefined;
     const widths: (number | undefined)[] = [];
-    const columnCount = Math.min(ws.columnCount, 1000);
-    for (let c = 1; c <= columnCount; c += 1) {
-      const width = ws.getColumn(c).width;
-      widths[c - 1] = width ? Math.round(width * 7) : undefined;
+    for (let c = 1; c <= Math.min(ws.columnCount, 1000); c += 1) {
+      widths[c - 1] = Math.round((ws.getColumn(c).width ?? 0) * 7) || undefined;
     }
+    const heights = excelHeights(ws);
     return {
       name: ws.name,
       hidden: ws.state !== "visible" && ws.state !== undefined,
+      tabColor: tabColorFromArgb(ws.properties?.tabColor?.argb),
       grid,
       merges: ((ws.model as { merges?: string[] }).merges ?? []).slice(),
       freeze:
@@ -215,6 +177,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
           : undefined,
       widths,
       conditional: readConditional(ws),
+      heights,
       validations: new Map(
         Object.entries(
           (ws as unknown as { dataValidations: { model: Record<string, unknown> } }).dataValidations
@@ -228,15 +191,14 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<SourceBook> {
     if (entry.ranges.length !== 1) continue;
     names.push({ name: entry.name, ref: entry.ranges[0] as string });
   }
-  void sheetNames;
   return { format: "xlsx", sheets, names, formulas: true };
 }
 
 function sheetjsValue(cell: XLSX.CellObject, ods: boolean): SourceCell {
   const out: SourceCell = { value: null };
   if (cell.z && typeof cell.z === "string") out.numFmt = cell.z;
-  if (cell.c && cell.c.length) out.note = true;
-  if (cell.l) out.link = true;
+  out.note = notesOf.sheetjsNoteText(cell.c) || undefined;
+  if (cell.l) out.link = String(cell.l.Target ?? "");
   if (cell.f) out.formula = ods ? openFormulaToA1(cell.f) : cell.f;
   switch (cell.t) {
     case "n":
@@ -298,6 +260,7 @@ export async function readWithSheetJs(
       grid,
       merges: (ws["!merges"] ?? []).map((m) => XLSXLib.utils.encode_range(m)),
       widths: (ws["!cols"] ?? []).map((col) => (col?.wpx ? Math.round(col.wpx) : undefined)),
+      heights: (ws["!rows"] ?? []).map((row) => (row?.hpx ? Math.round(row.hpx) : undefined)),
       validations: new Map(),
     };
   });
@@ -515,10 +478,6 @@ function plan(book: SourceBook, report: Collector): Planned[] {
   });
 }
 
-function quoteAddr(ref: string, quoted: ReadonlySet<string>): string {
-  return quoted.has(ref) ? `'${ref.replaceAll("'", "''")}'` : ref;
-}
-
 /** Turn a neutral source book into YCSV text plus the report. */
 export function convertBook(book: SourceBook, sourceName: string): ImportResult {
   const report = collector();
@@ -570,11 +529,17 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   const checks: Check[] = [];
   let cellCount = 0;
   let formulaCount = 0;
+  let noteCount = 0;
   const parsedSheets: ParsedSheet[] = planned.map((p, s) => {
     const { info, source } = p;
     const offset = info.header ? 1 : 0;
     const addr = (r: number, c: number) => `${source.name} ${colLetters(c)}${r + 1 + offset}`;
     const cellsMeta: Record<string, Record<string, unknown>> = {};
+    const wrapColumns = wrapColumnsOf(p.data, p.width);
+    const notes = notesOf.collectNotes(p.data, info, source.grid[0], (c) =>
+      report.add("lost", "A note on a header cell is not kept", addr(-1, c)),
+    );
+    noteCount += Object.keys(notes).length;
     const rows = Array.from({ length: p.data.length }, (_, r) => {
       const row = p.data[r] ?? [];
       const out: string[] = [];
@@ -585,11 +550,19 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
           continue;
         }
         cellCount += 1;
-        if (cell.note) report.add("lost", "Notes are not kept (Sheets uses comments)", addr(r, c));
-        if (cell.link) report.add("changed", "Links were kept as plain text", addr(r, c));
         if (cell.rich)
           report.add("changed", "Mixed text styles inside a cell were dropped", addr(r, c));
         if (cell.bold) report.add("lost", "Bold text in single cells is not kept", addr(r, c));
+        if (cell.wrap && !wrapColumns.has(c)) {
+          // A wrapped cell in a column that is not wrapped throughout: a cell override (§3.7).
+          const at = `${notesOf.quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
+          cellsMeta[at] = { ...cellsMeta[at], style: { wrap: true } };
+        }
+        const linked = importLink(cell, (what) => report.add("changed", what, addr(r, c)));
+        if (linked !== undefined) {
+          out.push(linked);
+          continue;
+        }
         if (cell.formula && book.formulas) {
           formulaCount += 1;
           const t = a1ToFileForm(cell.formula, {
@@ -606,8 +579,8 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
             );
           if (t.fallback) {
             out.push(cellText(cell.value));
-            const at = `${quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
-            cellsMeta[at] = { source_formula: `=${cell.formula}` };
+            const at = `${notesOf.quoteAddr(info.refs[c] as string, info.quoted)}${r + 1}`;
+            cellsMeta[at] = { ...cellsMeta[at], source_formula: `=${cell.formula}` };
             report.add(
               "lost",
               "Formulas kept as their last value (the original is saved with the cell)",
@@ -642,8 +615,10 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       const width = source.widths[c];
       if (width && Math.abs(width - 100) > 2) def.width = width;
       const columnCells = p.data.map((row) => row[c]).filter(Boolean) as SourceCell[];
-      if (columnCells.length > 1 && columnCells.every((cell) => cell.bold))
-        def.style = { bold: true };
+      const style: Record<string, boolean> = {};
+      if (columnCells.length > 1 && columnCells.every((cell) => cell.bold)) style.bold = true;
+      if (wrapColumns.has(c)) style.wrap = true;
+      if (Object.keys(style).length) def.style = style;
       return def;
     });
     // Validation rules: one rule over cells of a single column becomes the column's rule.
@@ -697,6 +672,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       );
     if (source.hidden) report.add("changed", `A hidden sheet is shown (${source.name})`);
     const meta: Record<string, unknown> = { header: info.header };
+    if (source.tabColor) meta.tab_color = source.tabColor;
     if (source.freeze && (source.freeze.rows > 0 || source.freeze.columns > 0)) {
       const rowsFrozen = source.freeze.rows + (info.header ? 0 : 1);
       const freeze: Record<string, number> = {};
@@ -704,7 +680,10 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (source.freeze.columns > 0) freeze.columns = source.freeze.columns;
       if (Object.keys(freeze).length) meta.freeze = freeze;
     }
+    const rowHeights = rowHeightsOf(source, offset, p.data.length);
+    if (rowHeights) meta.row_heights = rowHeights;
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (Object.keys(notes).length) meta.notes = notes;
     return {
       ref: info.ref,
       name: source.name !== info.ref ? source.name : undefined,
@@ -727,12 +706,12 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
   const text = docToYcsv(doc);
   if (text.length > IMPORT_MAX_TEXT) throw new ImportError("too-large");
 
+  if (noteCount) report.add("note", sheetsImportLabels.notesBecameComments(noteCount));
   if (!book.formulas)
     report.add(
       "note",
       "This file came in without formulas: Sheets reads the last values from Numbers files. To keep formulas, export from Numbers as Excel (.xlsx) and import that.",
     );
-
   // Every formula's result against the value the source app saved (Appendix C).
   if (checks.length) {
     const engine = new WorkbookEngine(doc);

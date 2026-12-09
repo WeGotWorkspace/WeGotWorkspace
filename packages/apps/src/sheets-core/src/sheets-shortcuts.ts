@@ -46,6 +46,8 @@ export function sheetsShortcutGroups(mac = isMac()): ShortcutGroup[] {
       rows: [
         { label: "Edit the cell", keys: ["Enter", "F2"] },
         { label: "Replace the cell", keys: ["Start typing"] },
+        { label: "Insert a link", keys: [`${mod}K`] },
+        { label: "Open the link of the cell", keys: [`${mod}Enter`] },
         { label: "Show the allowed values", keys: [`${alt}↓`] },
         { label: "Save and move down / up", keys: ["Enter", `${shift}Enter`] },
         { label: "Save and move right / left", keys: ["Tab", `${shift}Tab`] },
