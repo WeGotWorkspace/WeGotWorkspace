@@ -6,9 +6,9 @@ import {
   deleteSheet,
   moveSheet,
   renameSheet,
-  setFrozenRows,
   setSheetField,
 } from "@/sheets-core/src/model/ops";
+import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import type { AutosaveStatus } from "@/ui/autosave-status";
 import { SheetsSheetDialog } from "@/sheets-core/src/sheets-sheet-dialog";
 import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
@@ -33,6 +33,8 @@ function SheetsSheetNavHarness({ saveStatus = "saved" }: { saveStatus?: Autosave
         onEdit={setEditing}
         onMove={(id, to) => moveSheet(doc, id, ids.filter((other) => other !== id)[to] ?? null)}
         onDelete={(id) => deleteSheet(doc, id)}
+        namedValuesOpen={false}
+        onOpenNamedValues={() => undefined}
       />
       <SheetsSheetDialog
         sheet={
@@ -41,8 +43,8 @@ function SheetsSheetNavHarness({ saveStatus = "saved" }: { saveStatus?: Autosave
                 id: editing,
                 name: editingView.name,
                 ref: editingView.ref,
-                frozenRows: Number(editingView.meta.get("frozen_rows") ?? 0),
-                rowCount: editingView.rowIds.length,
+                header: columnNamesShown({ doc, id: editing }),
+                tabColor: editingView.tabColor,
               }
             : undefined
         }
@@ -50,7 +52,8 @@ function SheetsSheetNavHarness({ saveStatus = "saved" }: { saveStatus?: Autosave
         onChange={(id, patch) => {
           if (patch.name !== undefined) setSheetField(doc, id, "name", patch.name);
           if (patch.ref !== undefined) renameSheet(doc, id, patch.ref);
-          if (patch.frozenRows !== undefined) setFrozenRows({ doc, id }, patch.frozenRows);
+          if ("tabColor" in patch) setSheetField(doc, id, "tab_color", patch.tabColor);
+          if (patch.header !== undefined) setColumnNamesRow({ doc, id }, patch.header);
         }}
         onDelete={(id) => deleteSheet(doc, id)}
         onClose={() => setEditing(null)}
