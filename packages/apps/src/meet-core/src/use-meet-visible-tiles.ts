@@ -75,26 +75,20 @@ export function useMeetVisibleTiles(options: {
     return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
   }, []);
 
-  // Also catch a hand-set localStorage key: same tab by polling (no `storage`
-  // event fires there), other tabs by the `storage` event.
+  // Another tab changed the override: the `storage` event says so. A key set
+  // by hand in this tab applies on the next setter call, rejoin or reload.
   useEffect(() => {
     if (!meetTuningAllowed()) return;
     let seen = meetVisibleTilesOverride();
-    const check = () => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== MEET_VISIBLE_TILES_OVERRIDE_KEY) return;
       const now = meetVisibleTilesOverride();
       if (now === seen) return;
       seen = now;
       setTick((n) => n + 1);
     };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === MEET_VISIBLE_TILES_OVERRIDE_KEY) check();
-    };
-    const id = window.setInterval(check, MEET_VISIBLE_TILES_TUNING.tickMs);
     window.addEventListener("storage", onStorage);
-    return () => {
-      window.clearInterval(id);
-      window.removeEventListener("storage", onStorage);
-    };
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const remoteKey = remoteIds.join("|");
