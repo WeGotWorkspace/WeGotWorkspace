@@ -650,6 +650,7 @@ describe("MeetFramesCarrier screen share (#2639)", () => {
       framerate: FRAMES_SHARE_TUNING.framerate,
       bitrate: FRAMES_SHARE_TUNING.bitrate,
       contentHint: "detail",
+      repeatIdleMs: FRAMES_SHARE_TUNING.repeatIdleMs,
     });
     // Its own codec choice: one size, the share's frame interval; it hears the receivers.
     expect(a.shareTuning?.mainSize).toEqual({

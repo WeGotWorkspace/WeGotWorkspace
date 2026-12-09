@@ -94,6 +94,12 @@ export const FRAMES_SHARE_TUNING = {
   lowDataBitrate: 150_000,
   /** `VideoEncoderConfig.contentHint` where the browser knows it: text and lines first. */
   contentHint: "detail",
+  /**
+   * A still screen gives no new frames (the capture only sends changes), so
+   * the encoder sends the last one again after this long without one. Relayed
+   * viewers then see a frame well within their 3 s share stall rule.
+   */
+  repeatIdleMs: 1000,
 } as const;
 
 export const FRAMES_TUNING = {

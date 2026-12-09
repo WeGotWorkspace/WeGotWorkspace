@@ -30,6 +30,7 @@ describe("framesShareRung (#2639)", () => {
       framerate: 8,
       bitrate: FRAMES_SHARE_TUNING.bitrate,
       contentHint: "detail",
+      repeatIdleMs: 1000,
     });
     const box = { width: rung.maxWidth, height: rung.maxHeight };
     expect(fitFramesSize(3440, 1440, box)).toEqual({ width: 1720, height: 720 });

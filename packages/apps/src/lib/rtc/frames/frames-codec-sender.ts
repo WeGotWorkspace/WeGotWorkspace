@@ -41,7 +41,8 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 export type FramesCodecChoiceLike = Pick<
   FramesCodecChoice,
   "current" | "setReceivers" | "recordEncode" | "tick"
->;
+> &
+  Partial<Pick<FramesCodecChoice, "costP90Ms">>;
 
 export type FramesCodecSenderOptions = {
   choice: FramesCodecChoiceLike;
@@ -77,12 +78,17 @@ export class FramesRungCost {
     this.smallMs.clear();
   }
 
-  /** One encoded frame's time; returns the samples complete now (ms per camera frame). */
+  /**
+   * One encoded frame's time; returns the samples complete now (ms per
+   * captured frame). Every rung but the small one is a stream's main rung:
+   * the camera's 0, or a share's 2 (#2639), which has no small rung.
+   */
   add(rung: number, capture: number, ms: number): number[] {
-    if (rung !== 0 && rung !== 1) return [];
-    if (!this.small) return rung === 0 ? [ms] : [];
-    const own = rung === 0 ? this.main : this.smallMs;
-    const other = rung === 0 ? this.smallMs : this.main;
+    if (rung !== 0 && rung !== 1 && rung !== 2) return [];
+    const isMain = rung !== 1;
+    if (!this.small) return isMain ? [ms] : [];
+    const own = isMain ? this.main : this.smallMs;
+    const other = isMain ? this.smallMs : this.main;
     const half = other.get(capture);
     if (half !== undefined) {
       other.delete(capture);
@@ -94,7 +100,7 @@ export class FramesRungCost {
       const [oldest, oldestMs] = own.entries().next().value as [number, number];
       own.delete(oldest);
       // A main frame alone still costs what it cost; a lone small half is dropped.
-      if (rung === 0) out.push(oldestMs);
+      if (isMain) out.push(oldestMs);
     }
     return out;
   }
@@ -119,6 +125,11 @@ export class FramesCodecSender {
   /** What the sender sends now. */
   current(): FramesSendChoice {
     return this.applied;
+  }
+
+  /** The gate's last p90 encode time per frame, ms; null until it measured one. */
+  costP90Ms(): number | null {
+    return this.options.choice.costP90Ms?.() ?? null;
   }
 
   /** The step to open the encoder on; null when the sender uses the RTP path. */
@@ -154,7 +165,7 @@ export class FramesCodecSender {
     if (!step) return;
     // The sample counts under the step's nominal size; the encoder fits the camera into it.
     if (!this.measuring) {
-      if (!(frame.rung === 0 && frame.key && frame.configChange && frame.codec === step.codec)) {
+      if (!(frame.rung !== 1 && frame.key && frame.configChange && frame.codec === step.codec)) {
         return;
       }
       this.measuring = true;

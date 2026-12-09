@@ -28,7 +28,8 @@ export type MeetFramesEncodeStream = {
 export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
->;
+> &
+  Partial<Pick<FramesCodecSender, "costP90Ms">>;
 
 /** One incoming stream from frame to track (`FramesVideoIn` fits). */
 export type MeetFramesVideoIn = {

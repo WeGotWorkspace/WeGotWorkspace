@@ -19,6 +19,8 @@ export type FramesShareRung = {
   framerate: number;
   bitrate: number;
   contentHint: string;
+  /** The encoder sends the last frame again after this long without a new one. */
+  repeatIdleMs: number;
 };
 
 export type FramesShareInput = {
@@ -51,6 +53,7 @@ export function framesShareRung(input: FramesShareInput): FramesShareRung {
     framerate: input.lowData ? tuning.lowDataFramerate : tuning.framerate,
     bitrate: input.lowData ? tuning.lowDataBitrate : tuning.bitrate,
     contentHint: tuning.contentHint,
+    repeatIdleMs: tuning.repeatIdleMs,
   };
 }
 

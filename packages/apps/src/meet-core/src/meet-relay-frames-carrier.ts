@@ -447,6 +447,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   /** For the e2e and tests. */
   sending(): {
     kind: MeetFramesKind;
+    /** The cost gate's last p90 encode time per frame, ms (debug stats, e2e). */
+    encodeP90Ms: number | null;
     targets: string[];
     encoding: boolean;
     links: string[];
@@ -457,6 +459,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   } {
     return {
       kind: this.sender.kind,
+      encodeP90Ms: this.activeCodec()?.costP90Ms?.() ?? null,
       targets: [...this.sender.targets],
       encoding: this.sender.encoder !== null,
       links: this.sender.fan.ids(),

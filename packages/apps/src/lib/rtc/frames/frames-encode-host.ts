@@ -1,5 +1,6 @@
 import {
   framesTrackProcessor,
+  framesWallClockMs,
   readTrackFrames,
   type FramesCapture,
 } from "@/lib/rtc/frames/frames-capture";
@@ -41,6 +42,8 @@ export type FramesEncodeStartOptions = {
   framerate?: number;
   /** One of `FRAMES_CONTENT_HINTS`; anything else is dropped. */
   contentHint?: string;
+  /** Send the last frame again after this long without one (a share, #2639); 200–10000 ms. */
+  repeatIdleMs?: number;
 };
 
 /** `VideoEncoderConfig.contentHint` values a page may ask the worker for. */
@@ -86,6 +89,8 @@ type Entry = {
   encoder: FramesRungEncoder;
   capture: FramesCapture | null;
   track: MediaStreamTrack | null;
+  /** The idle-repeat timer of a share (#2639). */
+  repeat: ReturnType<typeof setInterval> | null;
 };
 
 const MAX_STREAMS = 8;
@@ -120,6 +125,7 @@ export function createFramesEncodeHost(
     const entry = streams.get(id);
     if (!entry) return;
     streams.delete(id);
+    if (entry.repeat !== null) clearInterval(entry.repeat);
     entry.capture?.stop();
     // The worker holds a clone only; the page keeps the original track.
     entry.track?.stop();
@@ -146,8 +152,15 @@ export function createFramesEncodeHost(
       typeof data.contentHint === "string" && FRAMES_CONTENT_HINTS.includes(data.contentHint)
         ? data.contentHint
         : undefined;
+    const repeatIdleMs =
+      Number.isFinite(data.repeatIdleMs) &&
+      (data.repeatIdleMs as number) >= 200 &&
+      (data.repeatIdleMs as number) <= 10_000
+        ? (data.repeatIdleMs as number)
+        : undefined;
     const encoder = new FramesRungEncoder({
       codec,
+      repeatIdleMs,
       rung: data.rung === 2 ? 2 : 0,
       maxWidth: sizeOption(data.maxWidth),
       maxHeight: sizeOption(data.maxHeight),
@@ -162,7 +175,15 @@ export function createFramesEncodeHost(
       },
       onSmallStop: (message) => post({ t: "enc-small-stop", id, message }),
     });
-    streams.set(id, { encoder, capture: null, track: null });
+    const entry: Entry = { encoder, capture: null, track: null, repeat: null };
+    if (repeatIdleMs) {
+      // A worker timer: a presenter's call tab is often in the background, where page timers slow.
+      entry.repeat = setInterval(
+        () => encoder.repeatIfIdle(performance.now(), framesWallClockMs()),
+        repeatIdleMs / 4,
+      );
+    }
+    streams.set(id, entry);
     void encoder.configure().then((ready) => {
       if (streams.get(id)?.encoder !== encoder) return;
       if (ready) post({ t: "enc-ready", id, ready });

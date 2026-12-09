@@ -134,6 +134,7 @@ export class FramesEncodeClient {
       rung: options.rung,
       framerate: options.framerate,
       contentHint: options.contentHint,
+      repeatIdleMs: options.repeatIdleMs,
     });
 
     const sendFrame = (frame: VideoFrame, at: number): void => {

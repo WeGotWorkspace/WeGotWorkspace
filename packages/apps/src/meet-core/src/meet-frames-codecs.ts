@@ -76,6 +76,7 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
                 bitrate: share.bitrate,
                 framerate: share.framerate,
                 contentHint: share.contentHint,
+                repeatIdleMs: share.repeatIdleMs,
               }),
               onFrame,
               onStop,
