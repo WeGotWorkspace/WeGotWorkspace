@@ -95,6 +95,17 @@ sync_main_branch() {
   git -C "$ROOT" pull --ff-only origin main
 }
 
+# A release must come from a main whose workflows all passed. Advisories turn
+# the Security workflow red with no code change, and nobody else looks.
+require_green_main() {
+  local sha
+  sha="$(git -C "$ROOT" rev-parse HEAD)"
+  node "$ROOT/tools/github/main-green.mjs" "$sha" || {
+    echo "error: refusing to release from a main that is not green. Fix it, or wait for the runs to finish." >&2
+    exit 1
+  }
+}
+
 write_version() {
   printf '%s\n' "$1" >"$VERSION_FILE"
 }
@@ -255,6 +266,7 @@ cmd_publish() {
   require_clean_tree
   require_main_branch
   sync_main_branch
+  require_green_main
   assert_version_matches_latest_tag
   resolve_git_tag_signing
 

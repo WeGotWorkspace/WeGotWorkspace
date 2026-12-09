@@ -2,15 +2,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { createDefaultCalendarApiSource } from "@/calendar-core/src/calendar-api-source";
 import { createDefaultTasksApiSource } from "@/tasks-core/src/tasks-api-source";
 import { createDefaultDriveApiSource } from "@/drive-core/src/drive-api-source";
-import {
-  fetchCalendarSchedulingNotifications,
-  respondCalendarSchedulingNotification,
-  type CalendarSchedulingNotification,
-  type CalendarSchedulingRespondStatus,
-} from "@/lib/api/wgw/calendar-scheduling";
+import { fetchCalendarSchedulingNotifications } from "@/lib/api/wgw/calendar-scheduling";
 import { listNotifications } from "@/lib/api/wgw/notifications";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import type { QuickRespond } from "@/notifications-core/src/notification-quick-actions";
 import { usePushRefreshed } from "@/lib/live/use-push-refreshed";
 import { useNotificationsInbox } from "@/lib/notifications/notifications-inbox-context";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
@@ -36,6 +30,7 @@ import {
   type ActivityFilter,
 } from "@/wegotworkspace/src/dashboard/dashboard-activity";
 import {
+  DASHBOARD_FILES_FETCH_LIMIT,
   DASHBOARD_LIMITS,
   dueTaskRows,
   nowAndNextRows,
@@ -58,8 +53,6 @@ export type DashboardData = {
   unreadByFilter: Record<ActivityFilter, number>;
   /** True while a source has not had its first answer. */
   loading: boolean;
-  /** What a notification can be answered with in place; an answer marks it read. */
-  quickFor: (item: NotificationInboxItem) => QuickRespond | undefined;
   openItem: (item: NotificationInboxItem) => void;
   markRead: (item: NotificationInboxItem) => void;
   openGroup: (group: NotificationGroup) => void;
@@ -70,7 +63,7 @@ export type DashboardData = {
  * The dashboard's reads, narrowed by the suite's Project filter. Every source rides the push
  * doorbell (`usePushRefreshed`); notifications come from the inbox, which already does.
  */
-export function useDashboardData(now: Date): DashboardData {
+export function useDashboardData(now: Date, sessionEmail?: string): DashboardData {
   const live = wgwLiveApiEnabled();
   const projectIds = useSelectedProjectIds();
   const calendar = usePushRefreshed(
@@ -83,7 +76,7 @@ export function useDashboardData(now: Date): DashboardData {
   );
   const files = usePushRefreshed(async () => {
     const ops = createDefaultDriveApiSource().createOperations();
-    const page = await ops?.listAllFiles?.({ offset: 0, limit: 40 });
+    const page = await ops?.listAllFiles?.({ offset: 0, limit: DASHBOARD_FILES_FETCH_LIMIT });
     return page?.entries ?? [];
   }, ["FileNode"]);
   const invites = usePushRefreshed(
@@ -97,9 +90,9 @@ export function useDashboardData(now: Date): DashboardData {
   // server returns the newest 100). Reloads on the Notification doorbell, and when the
   // bell's unread set changes (a row read or opened here).
   const allNotifications = usePushRefreshed(
-    () =>
+    ({ backup }) =>
       live
-        ? listNotifications({ foreground: true }).then((payload) => payload.list)
+        ? listNotifications({ foreground: !backup }).then((payload) => payload.list)
         : Promise.resolve(null),
     ["Notification"],
   );
@@ -154,7 +147,15 @@ export function useDashboardData(now: Date): DashboardData {
       : [];
     const calendarRows = (opts: Parameters<typeof nowAndNextRows>[6]) =>
       boot
-        ? nowAndNextRows(events, keptCalendars, origin, now, calendarMeetJoinHref, undefined, opts)
+        ? nowAndNextRows(
+            events,
+            keptCalendars,
+            origin,
+            now,
+            calendarMeetJoinHref,
+            sessionEmail,
+            opts,
+          )
         : [];
 
     // Tasks: only the lists the filter keeps.
@@ -165,41 +166,6 @@ export function useDashboardData(now: Date): DashboardData {
     const due = dueTaskRows(keptTasks, keptLists, now, 50);
     // Tasks of one's own lists that are due count as "Assigned to me" for the filter.
     const dueRows = due.rows.map((row) => ({ ...row, kind: "assigned" as const }));
-
-    const respondInvite = (
-      n: CalendarSchedulingNotification,
-      status: CalendarSchedulingRespondStatus,
-    ) =>
-      void respondCalendarSchedulingNotification(n.id, status).then(() => {
-        invites.reload();
-        void markReadWhere?.((row) => row.tag === `calendar.invite:${n.uid}`).then(() =>
-          reloadAllNotifications(),
-        );
-      });
-    const quickFor = (item: NotificationInboxItem): QuickRespond | undefined => {
-      if (item.domain === "calendar" && item.action === "invite") {
-        const n = (invites.data ?? []).find((c) => item.tag === `calendar.invite:${c.uid}`);
-        return n
-          ? {
-              rsvp: {
-                status: n.participationStatus,
-                respond: (status) => respondInvite(n, status),
-              },
-            }
-          : undefined;
-      }
-      const messageId = item.data?.messageId;
-      if (item.domain === "chat" && typeof messageId === "string" && messageId !== "") {
-        return { replyable: true };
-      }
-      if (
-        ["docs", "sheets", "tasks"].includes(item.domain) &&
-        (item.action === "mentioned" || item.action === "thread_activity")
-      ) {
-        return { replyable: true };
-      }
-      return undefined;
-    };
 
     const needs = [
       ...inviteRowsOf(invites.data ?? [], inboxItems ?? [], projectIds, openItem),
@@ -244,23 +210,26 @@ export function useDashboardData(now: Date): DashboardData {
       unreadActivity,
       unreadByFilter: countUnreadByFilter(scoped),
       loading: calendar.loading || tasks.loading || files.loading,
-      quickFor,
       openItem,
       markRead,
       openGroup,
       markGroupRead,
     };
   }, [
-    calendar,
-    tasks,
-    files,
+    calendar.data,
+    calendar.loading,
+    tasks.data,
+    tasks.loading,
+    files.data,
+    files.loading,
+    invites.data,
     projects,
     teams,
-    invites,
     projectIds,
     inboxItems,
     onOpenItem,
     markReadWhere,
+    sessionEmail,
     now,
   ]);
 }
