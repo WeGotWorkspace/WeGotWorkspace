@@ -166,6 +166,8 @@ export function createFramesEncodeHost(
       maxHeight: sizeOption(data.maxHeight),
       bitrate,
       framerate,
+      // A share encodes at its own frame rate, not the capture's (#2639).
+      maxFramerate: data.rung === 2 ? framerate : undefined,
       contentHint,
       deps,
       onFrame: (frame) => post({ t: "enc-out", id, frame }, [...frame.pieces]),
@@ -180,7 +182,8 @@ export function createFramesEncodeHost(
       // A worker timer: a presenter's call tab is often in the background, where page timers slow.
       entry.repeat = setInterval(
         () => encoder.repeatIfIdle(performance.now(), framesWallClockMs()),
-        repeatIdleMs / 4,
+        // Often enough to send a capped frame once it is due.
+        Math.min(repeatIdleMs / 4, data.rung === 2 && framerate ? 1000 / framerate : Infinity),
       );
     }
     streams.set(id, entry);

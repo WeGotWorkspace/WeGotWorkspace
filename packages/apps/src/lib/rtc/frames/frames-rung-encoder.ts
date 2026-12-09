@@ -50,6 +50,13 @@ export type FramesRungEncoderOptions = {
    * #2639: a still screen gives no frames). Off when absent.
    */
   repeatIdleMs?: number;
+  /**
+   * Encode at most this many frames a second (a share, #2639: a screen capture
+   * gives up to 30). Frames that come early are dropped; with `repeatIdleMs`
+   * the latest dropped one is sent once it is due, so a screen that just went
+   * still shows its last state. Off when absent.
+   */
+  maxFramerate?: number;
   /** A copy of `frame` with another timestamp; `new VideoFrame(frame, {timestamp})` by default. */
   retime?: (frame: FramesClonableFrame, timestamp: number) => FramesClonableFrame;
   deps?: Partial<FramesEncoderDeps>;
@@ -71,10 +78,18 @@ export class FramesRungEncoder {
   private lastAt = 0;
   private lastTimestamp = 0;
   repeats = 0;
+  /** Frame cap: µs between encoded frames, when the next one is due, and a newer frame waits. */
+  private readonly intervalUs: number;
+  private nextDue = Number.NEGATIVE_INFINITY;
+  private pending = false;
+  /** Frames the cap dropped. */
+  capped = 0;
 
   constructor(options: FramesRungEncoderOptions) {
     this.options = options;
     this.codec = options.codec ?? 0;
+    const cap = options.maxFramerate;
+    this.intervalUs = cap && cap > 0 ? 1_000_000 / cap : 0;
     this.main = new FramesEncoder({
       codec: this.codec,
       rung: options.rung ?? 0,
@@ -108,7 +123,25 @@ export class FramesRungEncoder {
   /** Encode one camera frame on every open rung. Takes ownership of `frame`. */
   encode(frame: FramesClonableFrame, capture: number): void {
     if (this.options.repeatIdleMs) this.keep(frame);
+    if (this.intervalUs > 0) {
+      if (frame.timestamp < this.nextDue) {
+        this.capped += 1;
+        this.pending = this.last !== null;
+        frame.close();
+        return;
+      }
+      this.due(frame.timestamp);
+    }
     this.encodeNow(frame, capture);
+  }
+
+  /** The frame cap sent a frame at `timestamp`: the next one is due an interval later. */
+  private due(timestamp: number): void {
+    const gap = timestamp - this.nextDue;
+    // Keep the average rate over a steady capture; start over after a pause.
+    this.nextDue =
+      gap > this.intervalUs ? timestamp + this.intervalUs : this.nextDue + this.intervalUs;
+    this.pending = false;
   }
 
   /**
@@ -119,6 +152,20 @@ export class FramesRungEncoder {
   repeatIfIdle(now: number, capture: number): void {
     const idle = this.options.repeatIdleMs;
     const last = this.last;
+    if (this.pending && last && this.main.state === "ready") {
+      // The cap dropped the latest frame and nothing newer came: send it now it is due.
+      if ((now - this.lastAt) * 1000 < this.intervalUs) return;
+      let copy: FramesClonableFrame | null = null;
+      try {
+        copy = last.clone() as FramesClonableFrame;
+      } catch {
+        this.pending = false;
+        return;
+      }
+      this.due(last.timestamp);
+      this.encodeNow(copy, capture);
+      return;
+    }
     if (!idle || !last || this.main.state !== "ready" || now - this.lastAt < idle) return;
     const timestamp = this.lastTimestamp + Math.max(1, Math.round((now - this.lastAt) * 1000));
     let copy: FramesClonableFrame | null = null;

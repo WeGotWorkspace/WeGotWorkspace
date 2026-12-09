@@ -195,12 +195,13 @@ describe("FramesRungEncoder: the small rung", () => {
 });
 
 describe("FramesRungEncoder: a share's idle repeat (#2639)", () => {
-  async function share() {
+  async function share(maxFramerate?: number) {
     const deps = fakeEncoderDeps();
     const out: FramesEncodedFrame[] = [];
     const encoder = new FramesRungEncoder({
       rung: 2,
       repeatIdleMs: 1000,
+      maxFramerate,
       retime: (source, timestamp) =>
         new FakeFrame(timestamp, source.displayWidth, source.displayHeight),
       deps,
@@ -236,6 +237,34 @@ describe("FramesRungEncoder: a share's idle repeat (#2639)", () => {
     const kept = first.clones[0]!;
     encoder.close();
     expect(kept.closes).toBe(1);
+  });
+
+  it("caps a 30 fps capture at 8 fps and sends the latest dropped frame once it is due", async () => {
+    const { deps, encoder, main } = await share(8);
+    const frames: FakeFrame[] = [];
+    // One second of capture at 30 fps.
+    for (let index = 0; index < 30; index += 1) {
+      const next = new FakeFrame(index * 33_333, 1920, 1080);
+      frames.push(next);
+      deps.clock.now = index * 33.333;
+      encoder.encode(next, index);
+    }
+    const stamps = main().encoded.map((entry) => entry.timestamp);
+    expect(stamps.length).toBe(8);
+    expect(stamps.slice(0, 3)).toEqual([0, 133_332, 266_664]);
+    expect(encoder.capped).toBe(22);
+    // Every dropped frame was closed.
+    expect(frames.every((item) => item.closes === 1)).toBe(true);
+    // The screen goes still on a dropped frame: it is sent once due, then not again.
+    const last = frames.at(-1)!.timestamp;
+    expect(stamps).not.toContain(last);
+    encoder.repeatIfIdle(29 * 33.333 + 100, 31);
+    expect(main().encoded).toHaveLength(8);
+    encoder.repeatIfIdle(29 * 33.333 + 125, 32);
+    expect(main().encoded.at(-1)?.timestamp).toBe(last);
+    encoder.repeatIfIdle(29 * 33.333 + 300, 33);
+    expect(main().encoded).toHaveLength(9);
+    expect(encoder.repeats).toBe(0);
   });
 
   it("never repeats for a camera", async () => {

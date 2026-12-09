@@ -1,6 +1,6 @@
 // Shared by the frames specs (#2634, #2639): three browsers in a call where
 // "Hint 1" speaks, one viewer relays and one is a child of the relay tree.
-import { expect } from "./live-test";
+import { expect, type BrowserContext } from "./live-test";
 import { OWNER } from "./live-matrix";
 import { hintUsers, openCallTab, startCall, teamChannel, type CallTab } from "./meet-video-stats";
 import { cameraOff, pinTile, relayTreeInit, tilePlays, treeState } from "./meet-relay-tree";
@@ -11,14 +11,41 @@ export const VIEWPORT = { width: 1280, height: 800 };
 
 export type Browser = Parameters<typeof openCallTab>[0];
 
-export async function joinTab(browser: Browser, user: string, channelId: string): Promise<CallTab> {
+type Init = (context: BrowserContext) => Promise<void>;
+
+export async function joinTab(
+  browser: Browser,
+  user: string,
+  channelId: string,
+  init?: Init,
+): Promise<CallTab> {
   return openCallTab(browser, user, channelId, {
     viewport: VIEWPORT,
     beforeOpen: async (context) => {
       await relayTreeInit(true)(context);
       await smallTreeInit(1)(context);
+      await init?.(context);
     },
   });
+}
+
+/**
+ * Before the page opens: VP9 decode reports power-efficient (`true`) or not.
+ * Headless Chromium says not, so its `frames-cap.dec` is VP8 only; real
+ * browsers on recent Macs say VP9 too.
+ */
+export function vp9DecodeInit(vp9: boolean): Init {
+  return async (context) => {
+    await context.addInitScript((on) => {
+      const caps = navigator.mediaCapabilities;
+      const original = caps.decodingInfo.bind(caps);
+      caps.decodingInfo = async (config) => {
+        const info = await original(config);
+        if (!/vp9|vp09/i.test(config.video?.contentType ?? "")) return info;
+        return { ...info, supported: on || info.supported, powerEfficient: on, smooth: true };
+      };
+    }, vp9);
+  };
 }
 
 export async function viewSpeaker(tab: CallTab): Promise<void> {
@@ -38,14 +65,14 @@ export async function idOf(tab: CallTab): Promise<string> {
 }
 
 /** Three in a call; returns once the speaker planned one relay with one child in frames mode. */
-export async function threeInACall(browser: Browser, groups: string[]) {
+export async function threeInACall(browser: Browser, groups: string[], init?: Init) {
   const users = [OWNER, ...(await hintUsers(3))];
   const group = `e2e-frames-${Date.now().toString(36)}`;
   groups.push(group);
   const channelId = await teamChannel(group, users);
-  const owner = await joinTab(browser, OWNER, channelId);
-  const speaker = await joinTab(browser, users[1] as string, channelId);
-  const viewer = await joinTab(browser, users[2] as string, channelId);
+  const owner = await joinTab(browser, OWNER, channelId, init);
+  const speaker = await joinTab(browser, users[1] as string, channelId, init);
+  const viewer = await joinTab(browser, users[2] as string, channelId, init);
   const tabs = [owner, speaker, viewer];
   await startCall(tabs);
   for (const tab of [owner, viewer]) await viewSpeaker(tab);
