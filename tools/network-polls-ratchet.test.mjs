@@ -283,7 +283,6 @@ const ALLOWED = {
   "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
     "local-ui",
     "no network: re-ranks visible tiles while the grid overflows",
-    2,
   ],
   "meet-core/src/use-peer-stream-presence.ts::setInterval": [
     "local-ui",
