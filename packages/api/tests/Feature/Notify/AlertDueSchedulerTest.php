@@ -65,7 +65,7 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
 
     public function test_date_only_task_alarm_stores_a_date_and_words_it_without_a_clock(): void
     {
-        $now = new DateTimeImmutable('2026-12-07T23:55:00Z', new DateTimeZone('UTC'));
+        $now = new DateTimeImmutable('2026-12-07T23:50:00Z', new DateTimeZone('UTC'));
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:alarm-task-date\r\nSUMMARY:File taxes\r\nDUE;VALUE=DATE:20261208\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
         $this->seedTaskViaPdo('bob', 'alarm-task-date.ics', $ics);
 
