@@ -33,8 +33,6 @@ export type DashboardRow = {
   joinHref?: string;
   /** Opens the row some other way than a link (an inbox row marks itself read first). */
   onOpen?: () => void;
-  /** Buttons on the right (Accept / Decline on an invite). */
-  actions?: readonly DashboardAction[];
   /** Which activity filter keeps this row; rows without one are hidden while a filter is on. */
   kind?: "mentions" | "invites" | "shared" | "assigned";
   /** The notification behind the row: it then shows as the shared notification row, as in Activity and the bell. */
@@ -46,13 +44,6 @@ export type DashboardRow = {
 };
 
 export type DashboardSource = { label: string; color?: string | null };
-
-export type DashboardAction = {
-  label: string;
-  /** The first action is the answer the row wants; the rest are quieter. */
-  primary?: boolean;
-  onClick: () => void;
-};
 
 /** A source needs a name; without one the row shows nothing there (never a generic app label). */
 function sourceOf(
@@ -70,6 +61,14 @@ function sourceOf(
 export const TODAY_SHOWS_ENDED_EVENTS = false;
 
 /** The dashboard's caps: a glance, not a list app. */
+/**
+ * How many files the dashboard asks Drive for before narrowing to the Project filter and showing
+ * `DASHBOARD_LIMITS.recent`. The filter runs here on the client, so the page must be wide enough
+ * that a Team or Project whose files are not among the newest ones still has its latest few.
+ * 200 newest files across all drives is one request and a few tens of KB.
+ */
+export const DASHBOARD_FILES_FETCH_LIMIT = 200;
+
 export const DASHBOARD_LIMITS = { now: 4, needsYou: 6, recent: 5, chats: 4 } as const;
 
 function startOfDay(date: Date): Date {
