@@ -1,4 +1,31 @@
+import type { ColumnType } from "../ycsv/types";
 import type { ColumnValidation } from "./view";
+
+const NUMBERS = new Set<string>(["number", "currency", "percent"]);
+const TIME = /^\d{1,2}:\d{2}(:\d{2})?$/;
+
+/**
+ * Spec §5: a value that cannot be read as the cell's type stays text and is flagged. Returns
+ * a short reason, or null. An empty value is never flagged; a serial number is a date (§7.6).
+ */
+export function typeProblem(value: unknown, type: ColumnType | undefined): string | null {
+  if (!type || type === "string" || value === undefined || value === null || value === "")
+    return null;
+  if (typeof value === "string" && value.startsWith("#")) return null;
+  if (type === "boolean") return value === true || value === false ? null : "Use true or false.";
+  if (NUMBERS.has(type)) {
+    if (typeof value === "number") return null;
+    return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))
+      ? null
+      : "Use a number.";
+  }
+  const what = type === "date" ? "a date" : type === "time" ? "a time" : "a date and time";
+  if (typeof value === "number") return null;
+  if (typeof value !== "string") return `Use ${what}.`;
+  const text = value.trim();
+  if (type === "time" && TIME.test(text)) return null;
+  return Number.isNaN(new Date(text).getTime()) ? `Use ${what}.` : null;
+}
 
 /**
  * Spec §3.3.2: does a cell's value break its column's `validate` rules? Returns the first
@@ -13,9 +40,18 @@ export function validationProblem(
   value: unknown,
   rule: ColumnValidation | undefined,
   defs: Record<string, unknown>,
+  type?: ColumnType,
+): string | null {
+  if (typeof value === "string" && value.startsWith("#")) return null;
+  return ruleProblem(value, rule, defs) ?? typeProblem(value, type);
+}
+
+function ruleProblem(
+  value: unknown,
+  rule: ColumnValidation | undefined,
+  defs: Record<string, unknown>,
 ): string | null {
   if (!rule) return null;
-  if (typeof value === "string" && value.startsWith("#")) return null;
   const text = value === undefined || value === null ? "" : String(value).trim();
   if (text === "") return rule.required ? "A value is required." : null;
 

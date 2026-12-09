@@ -169,7 +169,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const value = values.get(`${col.ref}@${row.rowId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
-    const invalid = err ? null : validationProblem(value, ruleAt(r, c), defs);
+    const invalid = err ? null : validationProblem(value, ruleAt(r, c), defs, col.type);
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, col);

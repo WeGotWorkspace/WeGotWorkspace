@@ -160,6 +160,7 @@ export const liveTierSpecs = [
   "sheets-slow-read-keeps-content",
   "sheets-too-large",
   "sheets-touch",
+  "sheets-type-mark",
   "sheets-wrap",
   "sheets-wrap-cell",
   "sheets-wrap-collab",

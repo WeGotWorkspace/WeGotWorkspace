@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import { isCellError } from "../formula/eval";
+import { cellColumn } from "../model/cell-meta";
 import { validationProblem } from "../model/validate";
 import {
   hereText,
@@ -60,9 +61,12 @@ export function useGridLayoutPart4(
     activeRaw,
     activeValue,
     bounds,
+    cellMeta,
     coarse,
+    columns,
     defs,
     ruleAt,
+    rows,
     docked,
     edit,
     gridId,
@@ -80,6 +84,11 @@ export function useGridLayoutPart4(
     valueAt,
     vv,
   } = g;
+  // The cell's own type (spec §3.7) decides over the column's.
+  const activeCol = columns[active.c];
+  const activeType = activeCol
+    ? cellColumn(activeCol, cellMeta[`${rows[active.r]?.rowId}:${activeCol.colId}`]).type
+    : undefined;
   const activeDetails = edit
     ? ""
     : cellDetails({
@@ -87,7 +96,7 @@ export function useGridLayoutPart4(
         errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
         invalid: isCellError(activeValue)
           ? null
-          : validationProblem(activeValue, ruleAt(active.r, active.c), defs),
+          : validationProblem(activeValue, ruleAt(active.r, active.c), defs, activeType),
         peers: peers
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
