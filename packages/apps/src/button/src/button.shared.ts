@@ -35,6 +35,7 @@ export const BUTTON_BASE_CLASSNAME = "button";
 export const BUTTON_PILL_CLASSNAME = "button--pill";
 export const BUTTON_ICON_SLOT_CLASSNAME = "button__icon";
 export const BUTTON_SIZE_ICON_CLASSNAME = "button--size-icon";
+export const ICON_BUTTON_BASE_CLASSNAME = "icon-button";
 export const ICON_BUTTON_ACTIVE_CLASSNAME = "icon-button--active";
 
 /**
