@@ -22,7 +22,7 @@ import { isWholeCols, isWholeRows, lastRange } from "./selection";
 import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
-import { cellChecker, makeStyleContext } from "./style-formula";
+import { cellTypeAt, makeStyleContext } from "./style-formula";
 import { focusHeader, hiddenRowMarks, showRowsLabel, useHiddenMenu } from "./grid-hidden";
 import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
@@ -449,7 +449,10 @@ export function useGridLayoutPart5(
   // Conditional formatting reads other cells: one context per data change, not per row.
   const styleCtx = useMemo(
     () =>
-      makeStyleContext(values, columns, rows, defs, cellChecker(columns, rows, cellMeta, ruleAt)),
+      makeStyleContext(values, columns, rows, defs, {
+        ruleAt,
+        typeAt: cellTypeAt(columns, rows, cellMeta),
+      }),
     [values, columns, rows, defs, ruleAt, cellMeta],
   );
   const renderRow = (r: number, top: number) => {

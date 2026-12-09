@@ -4,7 +4,7 @@ import { evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval
 import { parseFormula } from "../formula/parser";
 import type { CellStyle, ColumnValidation, SheetColumn } from "../model/view";
 import type { ColumnType } from "../ycsv/types";
-import { cellColumn, type CellMeta } from "../model/cell-meta";
+import { cellColumn, type CellMetaMap } from "../model/cell-meta";
 import { lookup } from "../engine/engine";
 import { validationProblem } from "../model/validate";
 import type { SheetRow, ValueLookup } from "./use-sheet-data";
@@ -110,17 +110,15 @@ export function conditionalLook(
   return next;
 }
 
-/** What `VALID`/`INVALID` check a cell against: its rule (a range rule or the column's) and its own type. */
-export function cellChecker(
+/** The type each cell is checked against: its own (spec §3.7) or its column's. */
+export function cellTypeAt(
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
-  cellMeta: Record<string, CellMeta | undefined>,
-  ruleAt: (r: number, c: number) => ColumnValidation | undefined,
+  cellMeta: CellMetaMap,
 ) {
-  return (r: number, c: number) => {
-    const base = columns[c];
-    const own = base ? cellMeta[`${rows[r]?.rowId}:${base.colId}`] : undefined;
-    return { rule: ruleAt(r, c), type: base ? cellColumn(base, own).type : undefined };
+  return (r: number, c: number): ColumnType | undefined => {
+    const col = columns[c];
+    return col ? cellColumn(col, cellMeta[`${rows[r]?.rowId}:${col.colId}`]).type : undefined;
   };
 }
 
@@ -134,8 +132,11 @@ export function makeStyleContext(
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
   defs: Record<string, unknown>,
-  /** The rule and type a cell is checked against (a range rule, a cell's own type); else the column's. */
-  checkAt?: (r: number, c: number) => { rule?: ColumnValidation; type?: ColumnType },
+  /** The rule and type of one cell by index, as the cell marker resolves them (range rules, own type). */
+  cellCheck?: {
+    ruleAt: (r: number, c: number) => ColumnValidation | undefined;
+    typeAt: (r: number, c: number) => ColumnType | undefined;
+  },
 ): StyleCtx {
   const rowOrder = rows.map((row) => row.rowId);
   const rowIndex = new Map(rowOrder.map((id, i) => [id, i]));
@@ -151,14 +152,14 @@ export function makeStyleContext(
   };
   const byRef = new Map(columns.map((col) => [col.ref, col]));
   return {
-    // The same check the cell's corner uses (spec §3.3.1): the row being styled picks the rule.
     valid: (ref, value, row) => {
       const r = rowIndex.get(row);
       const c = columns.findIndex((col) => col.ref === ref);
-      const check = r !== undefined && c >= 0 ? checkAt?.(r, c) : undefined;
-      return check
-        ? validationProblem(value, check.rule, defs, check.type) === null
-        : validationProblem(value, byRef.get(ref)?.validate, defs, byRef.get(ref)?.type) === null;
+      if (!cellCheck || r === undefined || c < 0)
+        return validationProblem(value, byRef.get(ref)?.validate, defs) === null;
+      return (
+        validationProblem(value, cellCheck.ruleAt(r, c), defs, cellCheck.typeAt(r, c)) === null
+      );
     },
     cell: (col, row) => {
       const index = rowIndex.get(row);

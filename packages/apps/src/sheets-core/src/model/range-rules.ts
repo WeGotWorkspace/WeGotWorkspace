@@ -27,36 +27,27 @@ export const VALIDATE_KEY = "validate";
 const bare = /^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*$/;
 const quote = (ref: string) => (bare.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`);
 
-/**
- * An entry the grid cannot apply (no `at`, an address that names nothing, a row past the data)
- * is kept as it was read and written back unchanged: spec §3.6 says it "is not applied", not
- * that it is removed. In the doc it carries `unapplied: true`, stripped again on write.
- */
-const UNAPPLIED = "unapplied";
+/** Marks the `at` of an entry the file wrote that cannot be mapped; `rulesToFile` strips it. */
+const UNMAPPED = "\u0000unmapped:";
 
 const isRule = (rule: unknown): rule is RangeRule =>
   Boolean(rule) &&
   typeof rule === "object" &&
   typeof (rule as RangeRule).at === "string" &&
-  !(rule as Record<string, unknown>)[UNAPPLIED];
+  !(rule as RangeRule).at.startsWith(UNMAPPED);
 
-/** The rules the grid applies. */
+/** The rules that apply. Entries the file wrote that cannot be mapped are not among them. */
 export function readRangeRules(meta: Y.Map<unknown>): RangeRule[] {
   const raw = meta.get(VALIDATE_KEY);
   return Array.isArray(raw) ? raw.filter(isRule) : [];
 }
 
-/** Every stored entry, so an edit can write back the ones it does not touch. */
-export function readAllRangeEntries(meta: Y.Map<unknown>): unknown[] {
+/** Store the rules, keeping the unmapped file entries in front, untouched. */
+export function storeRangeRules(meta: Y.Map<unknown>, rules: readonly RangeRule[]): void {
   const raw = meta.get(VALIDATE_KEY);
-  return Array.isArray(raw) ? raw : [];
-}
-
-/** Rewrite the rules the grid applies, keeping the unapplied entries where they were. */
-export function writeRangeRules(meta: Y.Map<unknown>, rules: RangeRule[]): void {
-  const keep = readAllRangeEntries(meta).filter((entry) => !isRule(entry));
-  const next = [...rules, ...keep];
-  if (next.length) meta.set(VALIDATE_KEY, next);
+  const kept = Array.isArray(raw) ? raw.filter((rule) => !isRule(rule)) : [];
+  const all = [...kept, ...rules];
+  if (all.length) meta.set(VALIDATE_KEY, all);
   else meta.delete(VALIDATE_KEY);
 }
 
@@ -93,7 +84,7 @@ export function resolveAt(
     const c = colRefs.findIndex((r) => r.toLowerCase() === ref.toLowerCase());
     if (c < 0) return null;
     if (m[3] === undefined) return { c, r: null as number | null };
-    // The header row sits above the first data row (index -1), so it marks no data cell.
+    // The header row is above the data: it is index -1, so it never marks a data row.
     const r = m[3] === HEADER_ROW ? -1 : rowIndex.get(m[3]);
     return r === undefined ? null : { c, r };
   });
@@ -169,26 +160,21 @@ export function rulesToFile(
 ): RangeRule[] | undefined {
   if (!Array.isArray(rules)) return undefined;
   const out: RangeRule[] = [];
-  for (const entry of rules as unknown[]) {
-    if (!isRule(entry)) {
-      // Not applied since it was read: written back as it came.
-      if (entry && typeof entry === "object") {
-        const { [UNAPPLIED]: _flag, ...rest } = entry as Record<string, unknown>;
-        out.push(rest as RangeRule);
-      }
+  const refs = cols.map((col) => col.ref);
+  const index = rowIndex ?? new Map(rowIds.map((id, i) => [id, i] as const));
+  for (const rule of rules as RangeRule[]) {
+    // Entries the reader could not map (no string `at`, unknown column, a row past the data)
+    // were kept as the file wrote them: they are not applied, but they are not ours to delete.
+    if (!isRule(rule)) {
+      out.push(
+        rule && typeof rule === "object" && typeof (rule as RangeRule).at === "string"
+          ? { ...(rule as RangeRule), at: (rule as RangeRule).at.slice(UNMAPPED.length) }
+          : rule,
+      );
       continue;
     }
-    const rule = entry;
-    // A rule that applied when read and lost its column or rows since is dropped.
-    const index = rowIndex ?? new Map(rowIds.map((id, i) => [id, i] as const));
-    if (
-      !resolveAt(
-        rule.at,
-        cols.map((col) => col.ref),
-        index,
-      )
-    )
-      continue;
+    // A rule that resolved when read and has lost its column or rows is dropped.
+    if (!resolveAt(rule.at, refs, index)) continue;
     const ordered = inOrder(rule.at, cols, rowIds, index);
     const at = toFileForm(`=${ordered}`, cols, rowIds, rowIndex).slice(1);
     if (at.includes("#REF!")) continue;
@@ -200,14 +186,16 @@ export function rulesToFile(
 /** The reverse, on read: a file's addresses become id-form so they follow moves. */
 export function rulesToDoc(rules: unknown, cols: ColInfo[], rowIds: string[]): unknown {
   if (!Array.isArray(rules)) return rules;
-  const colRefs = cols.map((col) => col.ref);
-  const rowIndex = new Map(rowIds.map((id, i) => [id, i] as const));
+  const refs = cols.map((col) => col.ref);
+  const index = new Map(rowIds.map((id, i) => [id, i] as const));
   return rules.map((rule) => {
     if (!rule || typeof rule !== "object" || typeof (rule as RangeRule).at !== "string")
-      return rule && typeof rule === "object" ? { ...rule, [UNAPPLIED]: true } : rule;
-    const at = toIdForm(`=${(rule as RangeRule).at}`, cols, rowIds).slice(1);
-    if (at.includes("#REF!") || !resolveAt(at, colRefs, rowIndex))
-      return { ...(rule as RangeRule), [UNAPPLIED]: true };
+      return rule;
+    const file = (rule as RangeRule).at;
+    const at = toIdForm(`=${file}`, cols, rowIds).slice(1);
+    // Unknown column or row: not applied, and written back as the file had it.
+    if (at.includes("#REF!") || !resolveAt(at, refs, index))
+      return { ...(rule as RangeRule), at: `${UNMAPPED}${file}` };
     return { ...(rule as RangeRule), at };
   });
 }
@@ -224,7 +212,54 @@ export function renameInRules(meta: Y.Map<unknown>, from: string, to: string): v
     changed = true;
     return { ...rule, at };
   });
-  if (changed) writeRangeRules(meta, next);
+  if (changed) storeRangeRules(meta, next);
+}
+
+/**
+ * Columns are being deleted: a rule whose corner column goes covers the columns of its span
+ * that stay, and goes when none stay. Call inside the delete's transaction, with the column
+ * refs in order as they were before.
+ */
+export function shrinkRulesForColumns(
+  meta: Y.Map<unknown>,
+  refs: readonly string[],
+  gone: ReadonlySet<string>,
+): void {
+  const rules = readRangeRules(meta);
+  const lower = refs.map((ref) => ref.toLowerCase());
+  const goneLower = new Set([...gone].map((ref) => ref.toLowerCase()));
+  let changed = false;
+  const next: RangeRule[] = [];
+  for (const rule of rules) {
+    const ends = splitAt(rule.at).map((part) => ENDPOINT.exec(part));
+    if (ends.length > 2 || ends.some((m) => !m)) {
+      next.push(rule);
+      continue;
+    }
+    const names = ends.map((m) => {
+      const ref = (m?.[2] as string).startsWith("'")
+        ? (m?.[2] as string).slice(1, -1).replaceAll("''", "'")
+        : (m?.[2] as string);
+      return ref.toLowerCase();
+    });
+    const at = names.map((name) => lower.indexOf(name));
+    if (at.some((i) => i < 0) || !names.some((name) => goneLower.has(name))) {
+      next.push(rule);
+      continue;
+    }
+    const alive = refs
+      .slice(Math.min(...at), Math.max(...at) + 1)
+      .filter((ref) => !goneLower.has(ref.toLowerCase()));
+    changed = true;
+    if (!alive.length) continue;
+    const end = (i: number, ref: string) =>
+      `${quote(ref)}${ends[i]?.[3] === undefined ? "" : `@${ends[i]?.[3]}`}`;
+    const left = end(0, alive[0] as string);
+    const right = ends.length > 1 ? end(1, alive[alive.length - 1] as string) : null;
+    next.push({ ...rule, at: right && right !== left ? `${left}:${right}` : left });
+  }
+  if (!changed) return;
+  storeRangeRules(meta, next);
 }
 
 /** Drop empty fields so a stored rule stays minimal. */
@@ -307,47 +342,8 @@ export function shrinkRulesForRows(
     const right = ends.length > 1 ? `${col(1)}@${last}` : null;
     next.push({ ...rule, at: right && right !== left ? `${left}:${right}` : left });
   }
-  if (changed) writeRangeRules(meta, next);
-}
-
-/**
- * Columns are being deleted: a rule whose corner column goes moves onto the columns of its span
- * that stay, and goes when none stay. `order` is the column refs before the delete. Call inside
- * the delete's transaction, before the columns are removed.
- */
-export function shrinkRulesForColumns(
-  meta: Y.Map<unknown>,
-  order: readonly string[],
-  gone: ReadonlySet<string>,
-): void {
-  const lower = order.map((ref) => ref.toLowerCase());
-  const goneLower = new Set([...gone].map((ref) => ref.toLowerCase()));
-  const refOf = (m: RegExpExecArray) =>
-    m[2]?.startsWith("'") ? m[2].slice(1, -1).replaceAll("''", "'") : (m[2] as string);
-  let changed = false;
-  const next: RangeRule[] = [];
-  for (const rule of readRangeRules(meta)) {
-    const ends = splitAt(rule.at).map((part) => ENDPOINT.exec(part));
-    if (ends.some((m) => !m)) {
-      next.push(rule);
-      continue;
-    }
-    const found = ends.map((m) => lower.indexOf(refOf(m as RegExpExecArray).toLowerCase()));
-    if (found.some((i) => i < 0) || !found.some((i) => goneLower.has(lower[i] as string))) {
-      next.push(rule);
-      continue;
-    }
-    changed = true;
-    const alive = order
-      .slice(Math.min(...found), Math.max(...found) + 1)
-      .filter((ref) => !goneLower.has(ref.toLowerCase()));
-    if (!alive.length) continue;
-    const rowPart = (i: number) => (ends[i]?.[3] === undefined ? "" : `@${ends[i]?.[3]}`);
-    const left = `${quote(alive[0] as string)}${rowPart(0)}`;
-    const right = `${quote(alive[alive.length - 1] as string)}${rowPart(ends.length > 1 ? 1 : 0)}`;
-    next.push({ ...rule, at: right !== left ? `${left}:${right}` : left });
-  }
-  if (changed) writeRangeRules(meta, next);
+  if (!changed) return;
+  storeRangeRules(meta, next);
 }
 
 /** The sheet's range rules for the sheet settings list: address, range text and a summary. */
