@@ -12,7 +12,7 @@ import {
   writeCells,
   type CellWrite,
 } from "./grid-ops";
-import { planPaste } from "./paste";
+import { planPaste, rowSpan } from "./paste";
 import {
   inRange,
   isWholeCols,
@@ -217,6 +217,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const display: string[][] = [];
       const held = readCellMeta(sheet);
       const meta: (CellMeta | null)[][] = [];
+      const srcRows: number[] = [];
       for (let r = range.r1; r <= range.r2; r += 1) {
         if (filteredRef.current.has(r)) continue;
         const rm: (CellMeta | null)[] = [];
@@ -232,6 +233,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           const col = columns[a.c];
           rd.push(v === undefined || !col ? "" : showValue(v, col));
         }
+        srcRows.push(r);
         meta.push(rm);
         cells.push(rc);
         vals.push(rv);
@@ -243,6 +245,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         ...(meta.some((row) => row.some(Boolean)) ? { meta } : null),
         values: vals,
         origin: { r: range.r1, c: range.c1 },
+        ...(srcRows.some((r, i) => r !== range.r1 + i) ? { rows: srcRows } : null),
         doc: doc.guid,
         wholeRows: isWholeRows(range, bounds),
         wholeCols: isWholeCols(range, bounds),
@@ -325,7 +328,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         const dest = { r1: plan.at.r, c1: plan.at.c, r2: plan.at.r + h - 1, c2: plan.at.c + w - 1 };
         if (plan.clearSource) {
           const src = plan.clearSource;
-          for (let r = src.r1; r <= src.r2; r += 1)
+          for (const r of plan.clearRows ?? rowSpan(src.r1, src.r2))
             for (let c = src.c1; c <= src.c2; c += 1)
               if (!inRange(dest, r, c))
                 writes.push({

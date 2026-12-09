@@ -21,9 +21,15 @@ export type PastePlan = {
   at: { r: number; c: number };
   /** Source range to clear after a cut from this document. */
   clearSource?: { r1: number; c1: number; r2: number; c2: number };
+  /** The source rows to clear, when the cut clip skipped filtered rows. */
+  clearRows?: number[];
   wholeRows: boolean;
   wholeCols: boolean;
 };
+
+/** Row indexes r1..r2, inclusive. */
+export const rowSpan = (r1: number, r2: number): number[] =>
+  Array.from({ length: Math.max(0, r2 - r1 + 1) }, (_, i) => r1 + i);
 
 /**
  * Text from outside: a number with a thousands separator or currency sign becomes
@@ -71,6 +77,7 @@ export function planPaste(
 ): PastePlan | null {
   let block: string[][];
   let clearSource: PastePlan["clearSource"];
+  let clearRows: number[] | undefined;
   let wholeRows = false;
   let wholeCols = false;
   const at = { r: target.r1, c: target.c1 };
@@ -94,6 +101,7 @@ export function planPaste(
         r2: clip.origin.r + h - 1,
         c2: clip.origin.c + w - 1,
       };
+      if (clip.rows?.length === h) clearRows = clip.rows;
     } else {
       block = clip.cells;
     }
@@ -124,6 +132,7 @@ export function planPaste(
   const meta = incoming.kind === "ycsv" ? incoming.clip.meta : undefined;
   const metaRows = meta?.length ?? 0;
   const origin = incoming.kind === "ycsv" ? incoming.clip.origin : at;
+  const srcRows = incoming.kind === "ycsv" ? incoming.clip.rows : undefined;
   const out: string[][] = [];
   for (let i = 0; i < size.rows; i += 1) {
     const row: string[] = [];
@@ -143,10 +152,17 @@ export function planPaste(
       }
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
-        row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));
+        row.push(
+          shiftFormula(
+            v,
+            at.r + i - (srcRows?.[si] ?? origin.r + si),
+            at.c + j - (origin.c + sj),
+            ctx,
+          ),
+        );
       } else row.push(v);
     }
     out.push(row);
   }
-  return { block: out, at, clearSource, wholeRows, wholeCols };
+  return { block: out, at, clearSource, clearRows, wholeRows, wholeCols };
 }
