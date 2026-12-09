@@ -95,6 +95,9 @@ final class UiStaticServer
      * `packages/apps/.../wegotworkspace-routes.tsx`. Architecture test
      * SpaShellRouteAllowlistTest fails when a router top-level path is missing here.
      *
+     * The suite home's views (`/overview`, `/today`, `/activity`) come from DASHBOARD_VIEWS;
+     * SpaShellRouteAllowlistTest checks them separately.
+     *
      * When adding a new top-level app route (e.g. `/share`, `/tasks`): update this list,
      * FrontRoutingTest, and the apps router together.
      *
@@ -144,6 +147,7 @@ final class UiStaticServer
     {
         return [
             '/',
+            '/activity',
             '/admin',
             '/calendar',
             '/contacts',
@@ -153,10 +157,12 @@ final class UiStaticServer
             '/logout',
             '/meet',
             '/notes',
+            '/overview',
             '/settings',
             '/share',
             '/sheets',
             '/tasks',
+            '/today',
         ];
     }
 

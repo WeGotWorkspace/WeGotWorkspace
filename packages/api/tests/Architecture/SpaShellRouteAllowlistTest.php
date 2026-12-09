@@ -72,6 +72,28 @@ final class SpaShellRouteAllowlistTest extends TestCase
         );
     }
 
+    /**
+     * The suite home's views are built from DASHBOARD_VIEWS, not written as
+     * `path: "/overview"` in the router, so the scan above cannot see them. A hard
+     * refresh on a missing one answers 404 from the server.
+     */
+    public function test_dashboard_views_are_allowlisted_on_ui_static_server(): void
+    {
+        $file = dirname(__DIR__, 4).'/packages/apps/src/lib/dashboard/dashboard-paths.ts';
+        $this->assertFileExists($file);
+
+        preg_match('/DASHBOARD_VIEWS\s*=\s*\[([^\]]+)\]/', (string) file_get_contents($file), $list);
+        $this->assertNotEmpty($list, 'Expected DASHBOARD_VIEWS in dashboard-paths.ts');
+        preg_match_all('/[\'"]([a-z-]+)[\'"]/', $list[1], $views);
+        $this->assertNotEmpty($views[1]);
+
+        $missing = array_values(array_diff(
+            array_map(static fn (string $view): string => '/'.$view, $views[1]),
+            UiStaticServer::spaRoutePrefixes(),
+        ));
+        $this->assertSame([], $missing, "Dashboard view(s) missing from UiStaticServer::spaRoutePrefixes():\n".implode("\n", $missing));
+    }
+
     private function topLevelPrefix(string $path): string
     {
         if ($path === '/' || $path === '') {
