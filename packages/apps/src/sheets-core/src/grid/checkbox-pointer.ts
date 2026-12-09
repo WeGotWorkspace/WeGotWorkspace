@@ -2,6 +2,7 @@
 import type { Selection } from "./selection";
 import { single, type Cell } from "./selection";
 import type { Hit } from "./grid-shared";
+import { cellColumn, type CellMetaMap } from "../model/cell-meta";
 
 /** What the last pointerdown hit; a checkbox press is ticked on release. */
 export type LastDown = { kind: "handle" } | { kind: "resize"; col: number } | CheckDown | null;
@@ -19,6 +20,17 @@ type Ctl = {
 
 /** Raw contents a checkbox cell can hold: unchecked (empty or false) or checked. Other text stays text. */
 export const isCheckRaw = (raw: string) => raw === "" || raw === "true" || raw === "false";
+
+/** Whether a cell is a yes/no cell: its own type (spec §3.7) wins over its column's, as in the renderer. */
+export const isCheckCell = (
+  columns: readonly { colId: string; type?: string }[],
+  cellMeta: CellMetaMap,
+  rowId: string | undefined,
+  c: number,
+) => {
+  const col = columns[c];
+  return !!col && cellColumn(col, cellMeta[`${rowId}:${col.colId}`]).type === "boolean";
+};
 
 const boxOf = (target: EventTarget | null) =>
   (target as HTMLElement | null)?.closest?.(".sx-check");

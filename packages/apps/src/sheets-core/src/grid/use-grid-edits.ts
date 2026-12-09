@@ -19,13 +19,14 @@ import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
 import { shiftFormula } from "./shift";
 import { readSnap } from "./snapshot";
-import { isCheckRaw } from "./checkbox-pointer";
+import { isCheckCell, isCheckRaw } from "./checkbox-pointer";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
-  const { act, blockedWrite, book, columns, doc, say, selRef, setSel, sheet, sheetId } = g;
+  const { act, blockedWrite, book, cellMeta, columns, doc, say, selRef, setSel, sheet, sheetId } =
+    g;
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -166,13 +167,13 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const ranges = inside ? sel.ranges : [{ r1: at.r, c1: at.c, r2: at.r, c2: at.c }];
       const atRaw = snap.raw(at.r, at.c);
       // Text the grid draws as text (not a checkbox) is left alone; formulas compute their own.
-      if (!isCheckRaw(atRaw)) return;
+      if (!isCheckCell(columns, cellMeta, snap.rowIds[at.r], at.c) || !isCheckRaw(atRaw)) return;
       const next = atRaw === "true" ? "false" : "true";
       const writes: CellWrite[] = [];
       for (const g of ranges)
         for (let r = g.r1; r <= g.r2; r += 1)
           for (let c = g.c1; c <= g.c2; c += 1) {
-            if (columns[c]?.type !== "boolean") continue;
+            if (!isCheckCell(columns, cellMeta, snap.rowIds[r], c)) continue;
             const raw = snap.raw(r, c);
             if (!isCheckRaw(raw) || raw === next) continue;
             writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: next });
@@ -187,7 +188,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
             : "Unchecked",
       );
     },
-    [blockedWrite, book, columns, say, selRef, sheet, sheetId],
+    [blockedWrite, book, cellMeta, columns, say, selRef, sheet, sheetId],
   );
   return { applyFill, clearRanges, fillCopy, fillDownToNeighbour, toggleChecks };
 }
