@@ -43,6 +43,14 @@ describe("text rules (#2653)", () => {
     expect(replaceText("Brood en brood", "brood", "", opts)).toBe(" en ");
     expect(replaceText("aa", "a", "aa", opts)).toBe("aaaa");
   });
+
+  it("keeps positions when lower-casing would change the text length (İ)", () => {
+    expect(replaceText("İstanbul ist", "ist", "X", opts)).toBe("İstanbul X");
+    expect(replaceText("AİB", "b", "X", opts)).toBe("AİX");
+    expect(replaceText("İstanbul", "İ", "X", opts)).toBe("Xstanbul");
+    expect(textMatches("AİB", "b", opts)).toBe(true);
+    expect(replaceText("a$b", "$", "$&", opts)).toBe("a$&b");
+  });
 });
 
 describe("finding in sheets (#2653)", () => {

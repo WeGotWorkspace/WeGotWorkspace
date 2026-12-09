@@ -3,7 +3,7 @@
 // selection and clicking elsewhere moves the search with it.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ValueSource } from "../engine/host";
-import { readSheetFilter } from "../filter/filter-store";
+import { getSheetFilterVersion, subscribeSheetFilters } from "../filter/filter-store";
 import type { Cell } from "../grid/selection";
 import type { Workbook } from "../model/view";
 import {
@@ -49,7 +49,7 @@ export function useSheetsFind(input: SheetsFindInput) {
   const [options, setOptions] = useState<FindOptions>(DEFAULT_FIND_OPTIONS);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const valuesVersion = useSyncExternalStore(values.subscribe, values.getVersion);
-  const filter = readSheetFilter(filterKey ?? "", activeId);
+  const filterVersion = useSyncExternalStore(subscribeSheetFilters, getSheetFilterVersion);
 
   const result = useMemo<FindResult>(() => {
     if (!open || query === "") return { matches: [], problem: null };
@@ -58,7 +58,7 @@ export function useSheetsFind(input: SheetsFindInput) {
       .map((id) => findSheetOf(book, values, id, filterKey, options.formulas))
       .filter((sheet): sheet is FindSheet => sheet !== null);
     return findInSheets(sheets, query, options);
-    // `version` and `valuesVersion` stand for the cells, `filter` for the person's filter.
+    // `version` and `valuesVersion` stand for the cells, `filterVersion` for the person's filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     open,
@@ -71,7 +71,7 @@ export function useSheetsFind(input: SheetsFindInput) {
     filterKey,
     version,
     valuesVersion,
-    filter,
+    filterVersion,
   ]);
   const all = result.matches;
   const visible = useMemo(() => visibleMatches(all), [all]);

@@ -32,8 +32,10 @@ export function replaceMatches(
       skipped += 1;
       continue;
     }
+    // By id: the matches are from the last render, and rows may have moved since.
+    const stored = book.view(match.sheetId)?.rawById(match.rowId, match.colId);
+    if (stored === undefined) continue;
     const snap = readSnap(book, match.sheetId);
-    const stored = snap.raw(match.r, match.c);
     const next = snap.toId(compiled.matcher.replace(snap.toFile(stored), replacement));
     if (next === stored) continue;
     const writes = bySheet.get(match.sheetId) ?? [];

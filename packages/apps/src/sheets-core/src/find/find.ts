@@ -55,36 +55,24 @@ export const REGEX_BUDGET_MS = 1000;
 /** `(a+)+`, `(a*)*`: a repeat inside a repeat, the shape that backtracks without end. */
 const NESTED_REPEAT = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
 
-const fold = (text: string, options: FindOptions) =>
-  options.matchCase ? text : text.toLowerCase();
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * Plain text, found by a regex of the escaped query: with Match case off the `i` flag compares
+ * letter by letter, so positions stay those of the original text (lower-casing a string changes
+ * its length for a letter such as İ).
+ */
 function plainMatcher(query: string, options: FindOptions): Matcher {
-  const needle = fold(query, options);
+  const source = escapeRegExp(query);
+  const flags = options.matchCase ? "g" : "gi";
+  const re = new RegExp(options.wholeCell ? `^(?:${source})$` : source, flags);
   return {
-    ranges: (text) => {
-      if (needle === "") return [];
-      const hay = fold(text, options);
-      // A letter that changes length when folded (İ) makes the positions unreliable.
-      if (hay.length !== text.length) return [];
-      if (options.wholeCell) return hay === needle ? [[0, text.length]] : [];
-      const out: [number, number][] = [];
-      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length))
-        out.push([at, at + needle.length]);
-      return out;
-    },
-    test: (text) =>
-      options.wholeCell ? fold(text, options) === needle : fold(text, options).includes(needle),
-    replace: (text, replacement) => {
-      const hay = fold(text, options);
-      if (options.wholeCell) return hay === needle ? replacement : text;
-      let out = "";
-      let from = 0;
-      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, from)) {
-        out += text.slice(from, at) + replacement;
-        from = at + needle.length;
-      }
-      return out + text.slice(from);
-    },
+    ranges: (text) =>
+      query === ""
+        ? []
+        : [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length] as [number, number]),
+    test: (text) => query !== "" && text.search(re) >= 0,
+    replace: (text, replacement) => (query === "" ? text : text.replace(re, () => replacement)),
   };
 }
 

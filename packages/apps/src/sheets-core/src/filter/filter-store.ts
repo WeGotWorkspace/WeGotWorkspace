@@ -93,8 +93,15 @@ export function writeSheetFilter(
       // Private mode or a full store: the filter is a convenience, so it stays in this tab only.
     }
   }
+  changes += 1;
   listeners.forEach((listener) => listener());
 }
+
+/** Counts every write of any sheet's filter, for what must follow all of them. */
+let changes = 0;
+export const getSheetFilterVersion = () => changes;
+
+export const subscribeSheetFilters = (listener: () => void) => subscribe(listener);
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

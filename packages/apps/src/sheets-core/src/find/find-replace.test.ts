@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { createSheetUndoManager } from "../collab/undo";
 import { textToDoc } from "../model/file";
 import { Workbook } from "../model/view";
+import { moveRows } from "../model/ops";
 import { sheetIds } from "../model/workbook";
 import { DEFAULT_FIND_OPTIONS, findInSheets } from "./find";
 import { findSheetOf } from "./find-book";
@@ -105,6 +106,15 @@ describe("replace (#2653)", () => {
       skipped: 2,
     });
     expect(view.raw(0, 2)).toBe(before);
+  });
+
+  it("writes to the cell it found when rows move before the replace", () => {
+    const { doc, book, ids } = setup();
+    const { options, matches } = search(book, ids, "brood");
+    moveRows({ doc, id: ids[0] as string }, 2, 1, 0);
+    replaceMatches(book, matches, "brood", "x", options);
+    const view = book.view(ids[0] as string)!;
+    expect([0, 1, 2].map((r) => view.raw(r, 0))).toEqual(["Melk", "x", "xje"]);
   });
 
   it("does not touch hidden rows", () => {
