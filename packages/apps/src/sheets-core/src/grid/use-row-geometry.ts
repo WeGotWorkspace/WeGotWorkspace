@@ -115,11 +115,14 @@ export function useRowGeometry(input: Input): {
   const manual = useMemo(() => ({ ...stored, ...live }), [stored, live]);
   const geo = useMemo(() => {
     const wrapCols: number[] = [];
+    // A hidden column has no width and nothing to wrap: it never makes a row taller.
+    const hiddenColIds = new Set(columns.flatMap((col) => (col.hidden ? [col.colId] : [])));
     columns.forEach((col, c) => {
-      if (col.style?.wrap) wrapCols.push(c);
+      if (col.style?.wrap && !col.hidden) wrapCols.push(c);
     });
     const cellWrap = new Set<string>();
-    for (const [key, style] of Object.entries(cellStyles)) if (style.wrap) cellWrap.add(key);
+    for (const [key, style] of Object.entries(cellStyles))
+      if (style.wrap && !hiddenColIds.has(key.slice(key.indexOf(":") + 1))) cellWrap.add(key);
     const hasManual = Object.keys(manual).length > 0;
     const anyWrap = wrapCols.length > 0 || cellWrap.size > 0;
     if (!anyWrap && !hasManual && hiddenRows.size === 0)
@@ -144,7 +147,7 @@ export function useRowGeometry(input: Input): {
           const col = columns[c] as SheetColumn;
           const own = cellStyles[`${rowId}:${col.colId}`] as CellStyle | undefined;
           const wrap = own?.wrap ?? col.style?.wrap;
-          if (!wrap) continue;
+          if (!wrap || col.hidden) continue;
           const value = values.get(`${col.ref}@${rowId}`);
           if (value === undefined || value === "") continue;
           const text = showValue(value, col);
