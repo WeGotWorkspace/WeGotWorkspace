@@ -32,6 +32,11 @@ import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
+/** Where a paste lands: rows inserted inside a merge would be covered by it, so they go above it. */
+function pasteTarget(sheet: SheetRef, picked: Range, insert: "rows" | "cols" | null): Range {
+  return insert === "rows" ? { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) } : picked;
+}
+
 export function useGridEditsPart1(g: GridCore & GridEditing) {
   const {
     act,
@@ -276,10 +281,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     (incoming: Incoming | null, valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
       if (blockedWrite()) return;
       if (!incoming) return;
-      const picked = lastRange(selRef.current);
-      // Rows inserted inside a merge would be covered by it (their values dropped): they go above it.
-      const target =
-        insert === "rows" ? { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) } : picked;
+      const target = pasteTarget(sheet, lastRange(selRef.current), insert);
       const commaDecimal = (columns[target.c1]?.locale ?? navigator.language).startsWith("nl");
       let pasted: Range | null = null;
       let headerLike = false;
