@@ -19,6 +19,7 @@ import {
 } from "@/lib/offline/calendars/calendars-scheduling-offline-store";
 import { setCalendarsSchedulingConflictListener } from "@/lib/offline/calendars/calendars-sync-conflicts";
 import { resolveCalendarsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { linkedInviteUid } from "@/calendar-core/src/calendar-route-search";
 
 export type UseCalendarInvitationsOptions = {
   username?: string;
@@ -301,3 +302,6 @@ export function useCalendarInvitations(
     refreshIfIdle,
   };
 }
+
+/** True when a notification link (`?invite=<uid>`) opened this page: the panel starts open. */
+export const linkOpen = () => linkedInviteUid() !== null;

@@ -64,7 +64,7 @@ export type AppSidebarProps = {
  * Inbox tray alone — kept below the lockup so unread / presence-driven inbox
  * refreshes do not re-render {@link AppSwitchButton} or rewrite the inlined SVG.
  */
-function AppSidebarNotifications({ inRail = false }: { inRail?: boolean }) {
+export function AppSidebarNotifications({ inRail = false }: { inRail?: boolean }) {
   const inbox = useNotificationsInbox();
   // No inbox (signed out, stories, tests): nothing to show, and no router needed.
   if (!inbox) return null;

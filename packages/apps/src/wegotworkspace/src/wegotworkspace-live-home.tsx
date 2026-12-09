@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { AppsHomeScreen } from "@/apps-home-screen/src/apps-home-screen";
-import { orderedWorkspaceHomeApps } from "@/wegotworkspace/src/wegotworkspace-home-apps";
+import { Dashboard } from "@/wegotworkspace/src/dashboard/dashboard";
 import {
   fetchWeGotWorkspaceHomeState,
   MOCK_HOME_STATE,
@@ -9,8 +7,8 @@ import {
 } from "@/wegotworkspace/src/wegotworkspace-home-state";
 import { useWeGotWorkspaceLogout } from "@/wegotworkspace/src/wegotworkspace-story-logout";
 
+/** The suite home: the dashboard, with the signed-in user's name from the settings state. */
 export function WeGotWorkspaceLiveHome() {
-  const navigate = useNavigate();
   const onLogout = useWeGotWorkspaceLogout();
   const [homeState, setHomeState] = useState<WeGotWorkspaceHomeState>(MOCK_HOME_STATE);
 
@@ -24,25 +22,5 @@ export function WeGotWorkspaceLiveHome() {
     };
   }, []);
 
-  const apps = orderedWorkspaceHomeApps(
-    (app) => {
-      void navigate({ to: app.to });
-    },
-    {
-      showCalendar: homeState.showCalendar,
-      showContacts: homeState.showContacts,
-      showTasks: homeState.showTasks,
-      showAdmin: homeState.showAdmin,
-    },
-  );
-
-  return (
-    <AppsHomeScreen
-      apps={apps}
-      className="min-h-dvh"
-      userDisplayName={homeState.userDisplayName}
-      showUserMenu={homeState.showUserMenu}
-      onLogout={onLogout}
-    />
-  );
+  return <Dashboard userDisplayName={homeState.userDisplayName} onLogout={onLogout} />;
 }

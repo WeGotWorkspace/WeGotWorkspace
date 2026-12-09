@@ -1,7 +1,11 @@
 import { CalendarDays, Hash, Users, type LucideIcon } from "lucide-react";
-import { isTeamChat } from "@/meet-core/src/meet-channel-partition";
 import { isProjectCollection } from "@/lib/projects/project-match";
 import type { MeetChannel } from "@/lib/models/meet-types";
+
+/** A chat a Team owns (Team channel or the Team's named channel), not a Project channel or meeting. */
+export function isTeamChat(channel: MeetChannel): boolean {
+  return channel.kind === "channel" && channel.scope === "group" && !isProjectCollection(channel);
+}
 
 /**
  * The mark of a conversation, shared by its sidebar row and the main header: a meeting, a

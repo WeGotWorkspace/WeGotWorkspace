@@ -111,7 +111,7 @@ describe("in-app toasts", () => {
     const status = toast();
     expect(status).not.toBeNull();
     expect(status!.textContent).toContain("Admin");
-    expect(status!.textContent).toContain("sent you a direct message");
+    expect(status!.textContent).toContain("messaged you");
     expect(status!.textContent).toContain("Lunch at one?");
     expect(status!.textContent).toContain("Meet");
     // A status region that never takes focus.
