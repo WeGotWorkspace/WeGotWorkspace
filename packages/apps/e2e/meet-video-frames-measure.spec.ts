@@ -1,0 +1,612 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+  expect,
+  resetApiBudgetAfterSetup,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
+import {
+  hintUsers,
+  openCallTab,
+  startCall,
+  teamChannel,
+  type CallTab,
+} from "./helpers/meet-video-stats";
+import {
+  cameraOff,
+  closeCallChat,
+  deleteTeam,
+  pinTile,
+  relayFramesSent,
+  relayTreeInit,
+  setRelaySwitch,
+  tilePlays,
+  tileSource,
+  treeState,
+} from "./helpers/meet-relay-tree";
+import {
+  faults,
+  framesState,
+  freezeReport,
+  pageNow,
+  startFreezeWatch,
+  type FreezeReport,
+} from "./helpers/meet-video-frames";
+import {
+  latencyInit,
+  percentile,
+  startLatencyProbe,
+  stopLatencyProbe,
+  type LatencySamples,
+} from "./helpers/meet-latency";
+
+/**
+ * Manual measurement for the video frames release gate (#2640), skipped
+ * unless `WGW_MEET_MEASURE=1`. One speaker ("Hint 1", the only camera on)
+ * pinned by everyone else, 10 and 12 people, on one machine. Each person
+ * runs in a browser of their own, so CPU is read per person from Chrome's
+ * own process list (`SystemInfo.getProcessInfo`: renderer, GPU and utility
+ * processes, the codec worker included).
+ *
+ * Carriers, one call each:
+ * - `vp8`, `vp9`: frames on (a development build serves `videoFrames`), the
+ *   relay switch off, as on an edge build. Headless Chrome reports VP9
+ *   decoding as not power-efficient, so every receiver would announce VP8
+ *   only; `vp9` makes each tab report VP9 as efficient and `vp8` reports it
+ *   as not, so the codec choice picks the codec under test.
+ * - `rtp`: the re-encode tree of #2562 for the same-day comparison: the
+ *   relay switch on and the join result's `videoFrames` set to false.
+ *
+ * Phases per frames call, in order, in one call: `steady`, `loss` (10% of the
+ * unreliable messages dropped on the speaker's frames links: relays copy what
+ * arrives, so every frames viewer sees about 10%), `slow` (one relayed child's link at 250 kbps), `pause` (one relay
+ * passes nothing on for 2 s). The `rtp` call runs `steady` only: the fault
+ * hooks belong to the frames path.
+ *
+ * Per phase: camera-to-screen delay p50/p95 (barcode probe, direct and
+ * relayed), lip sync two ways (the probe's video − audio, and the carrier's
+ * own report), fps, freezes and the longest gap per viewer, CPU of the
+ * speaker, the relays and the viewers, video kbps in per viewer (RTP and the
+ * frames channels together), the codec picked and how often the speaker's
+ * encode-cost gate moved it back to RTP.
+ *
+ *   WGW_MEET_MEASURE=1 WGW_APPS_E2E_BASE_URL=http://127.0.0.1:<app port> \
+ *   pnpm --filter @wgw/apps exec playwright test --config playwright.live.config.mjs \
+ *     e2e/meet-video-frames-measure.spec.ts
+ *
+ * Optional: `WGW_MEET_MEASURE_PEOPLE` (default `10,12`),
+ * `WGW_MEET_MEASURE_CARRIERS` (default `vp8,vp9,rtp`),
+ * `WGW_MEET_MEASURE_PHASES` (default `steady,loss,slow,pause`),
+ * `WGW_MEET_MEASURE_SETTLE_S` (default 20), `WGW_MEET_MEASURE_WINDOW_S`
+ * (default 20; `pause` always runs 8 s), `WGW_MEET_MEASURE_MAX_LOAD` (before each
+ * call, wait until this machine's 1-minute load average is below it; a running
+ * call loads the machine itself, so phases inside a call do not wait),
+ * `WGW_MEET_MEASURE_OUT` (default `test-results/meet-video-frames`).
+ *
+ * Results: `.agents/specs/2630-meet-video-frames/measurements-2640.md`.
+ */
+
+const MEASURE = process.env.WGW_MEET_MEASURE === "1";
+const PEOPLE = (process.env.WGW_MEET_MEASURE_PEOPLE ?? "10,12").split(",").map(Number);
+const CARRIERS = (process.env.WGW_MEET_MEASURE_CARRIERS ?? "vp8,vp9,rtp").split(",") as Carrier[];
+const PHASES = (process.env.WGW_MEET_MEASURE_PHASES ?? "steady,loss,slow,pause").split(
+  ",",
+) as Phase[];
+const SETTLE_MS = Number(process.env.WGW_MEET_MEASURE_SETTLE_S ?? 20) * 1000;
+const WINDOW_MS = Number(process.env.WGW_MEET_MEASURE_WINDOW_S ?? 20) * 1000;
+const PAUSE_WINDOW_MS = 8_000;
+const MAX_LOAD = Number(process.env.WGW_MEET_MEASURE_MAX_LOAD ?? 0);
+const OUT = process.env.WGW_MEET_MEASURE_OUT ?? path.join("test-results", "meet-video-frames");
+const SPEAKER = "Hint 1";
+const VIEWPORT = { width: 1280, height: 800 };
+
+type Carrier = "vp8" | "vp9" | "rtp";
+type Hop = "direct" | "relay" | "child";
+const HOPS: readonly Hop[] = ["direct", "relay", "child"];
+type Phase = "steady" | "loss" | "slow" | "pause";
+
+test.skip(!MEASURE, "manual measurement: set WGW_MEET_MEASURE=1");
+test.describe.configure({ mode: "serial" });
+test.use({ storageState: { cookies: [], origins: [] }, actionTimeout: 15_000 });
+
+/** Before the page opens: what this tab says it decodes power-efficiently. */
+function decodeInit(carrier: Carrier) {
+  return async (context: BrowserContext): Promise<void> => {
+    if (carrier === "rtp") return;
+    await context.addInitScript((vp9) => {
+      const caps = navigator.mediaCapabilities;
+      const original = caps.decodingInfo.bind(caps);
+      caps.decodingInfo = async (config) => {
+        const info = await original(config);
+        const type = config.video?.contentType ?? "";
+        if (/vp9|vp09/i.test(type)) {
+          return { ...info, supported: vp9 || info.supported, powerEfficient: vp9, smooth: true };
+        }
+        return info;
+      };
+    }, carrier === "vp9");
+  };
+}
+
+/** Before the page opens: the join result says `videoFrames: false` (the re-encode tree). */
+function framesOffInit() {
+  return async (context: BrowserContext): Promise<void> => {
+    // The join is a POST to the room's `/participants`.
+    await context.route(/\/participants(\?|$)/, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.json().catch(() => null)) as {
+        rtc?: { limits?: Record<string, unknown> };
+      } | null;
+      if (!body?.rtc?.limits) return route.fulfill({ response });
+      body.rtc.limits.videoFrames = false;
+      await route.fulfill({ response, json: body });
+    });
+  };
+}
+
+/** CPU time of every process of this browser, ms. */
+async function browserCpuMs(browser: Browser): Promise<number> {
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const info = (await session.send("SystemInfo.getProcessInfo")) as {
+      processInfo: Array<{ type: string; id: number; cpuTime: number }>;
+    };
+    return info.processInfo.reduce((sum, entry) => sum + entry.cpuTime * 1000, 0);
+  } finally {
+    await session.detach().catch(() => {});
+  }
+}
+
+type Bytes = { videoOut: number; videoIn: number; framesOut: number; framesIn: number };
+
+/** Video bytes over RTP and over the frames channels (`vkey`, `vdelta`), every live connection. */
+async function tabBytes(page: Page): Promise<Bytes> {
+  return page.evaluate(async () => {
+    const all = (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? [];
+    const totals = { videoOut: 0, videoIn: 0, framesOut: 0, framesIn: 0 };
+    for (const pc of all) {
+      if (pc.connectionState === "closed") continue;
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type === "outbound-rtp" && r.kind === "video") {
+          totals.videoOut += Number(r.bytesSent ?? 0);
+        }
+        if (r.type === "inbound-rtp" && r.kind === "video") {
+          totals.videoIn += Number(r.bytesReceived ?? 0);
+        }
+        if (r.type === "data-channel" && (r.label === "vkey" || r.label === "vdelta")) {
+          totals.framesOut += Number(r.bytesSent ?? 0);
+          totals.framesIn += Number(r.bytesReceived ?? 0);
+        }
+      });
+    }
+    return totals;
+  });
+}
+
+type Delay = {
+  viewers: number;
+  frames: number;
+  p50: number | null;
+  p95: number | null;
+  audioP50: number | null;
+  /** Median over viewers of (video p50 − audio p50): above zero, video is behind. */
+  lipSync: number | null;
+  /** Largest |video p50 − audio p50| over these viewers. */
+  lipSyncWorst: number | null;
+};
+
+function delayOf(samples: LatencySamples[]): Delay | null {
+  if (samples.length === 0) return null;
+  const video = samples.flatMap((s) => s.video);
+  const offsets = samples
+    .map((s) => {
+      const v = percentile(s.video, 50);
+      const a = percentile(s.audio, 50);
+      return v === null || a === null ? null : v - a;
+    })
+    .filter((value): value is number => value !== null);
+  return {
+    viewers: samples.length,
+    frames: video.length,
+    p50: percentile(video, 50),
+    p95: percentile(video, 95),
+    audioP50: percentile(
+      samples.flatMap((s) => s.audio),
+      50,
+    ),
+    lipSync: percentile(offsets, 50),
+    lipSyncWorst: offsets.length ? Math.max(...offsets.map((o) => Math.abs(o))) : null,
+  };
+}
+
+type PhaseRow = {
+  people: number;
+  carrier: Carrier;
+  phase: Phase;
+  battery: string;
+  loadBefore: number;
+  loadAfter: number;
+  relays: number;
+  children: number;
+  codec: string;
+  speakerCarrier: string;
+  speakerCpuMsPerS: number;
+  relayCpuMsPerS: number;
+  viewerCpuMsPerS: number;
+  speakerOutKbps: number;
+  relayOutKbps: number;
+  /** Video in per viewer, kbps, per hop (see `delay`). */
+  directInKbps: number;
+  relayInKbps: number;
+  childInKbps: number;
+  /**
+   * By how the viewer got the speaker: `direct` RTP from the speaker,
+   * `relay` (a relay's own picture: frames, or RTP with the tree on, straight
+   * from the speaker), `child` (through a relay, the second hop).
+   */
+  delay: Record<Hop, Delay | null>;
+  /** The frames carrier's own lip sync report per hop (median, worst over viewers), ms. */
+  carrierLipSync: Record<Hop, { median: number | null; worst: number | null; viewers: number }>;
+  fps: { min: number; median: number };
+  freezes: number;
+  longestMs: number;
+  recoveryMedianMs: number | null;
+  fallbacks: string[];
+  /** The speaker's codec choice and key asks during the phase, about once a second. */
+  speakerTimeline: Array<{ s: number; choice: string; keyAsks: number; keysSent: number }>;
+  /** The child or relay a fault was put on. */
+  target: string | null;
+  /** The slowed child: fps and whether it was still on its relay after. */
+  slowChild: { fps: number; longestMs: number; stillRelayed: boolean } | null;
+  /** Children of the paused relay: longest gap, and how many were back on direct video. */
+  pausedChildren: { longestMs: number[]; direct: number } | null;
+};
+
+const mean = (values: number[]) =>
+  values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+const round = (value: number) => Math.round(value * 10) / 10;
+
+function battery(): string {
+  try {
+    const out = execFileSync("pmset", ["-g", "batt"], { encoding: "utf8" });
+    const source = /'(.+?)'/.exec(out)?.[1] ?? "?";
+    const level = /(\d+)%/.exec(out)?.[1] ?? "?";
+    return `${source === "Battery Power" ? "battery" : "AC"} ${level}%`;
+  } catch {
+    return "?";
+  }
+}
+
+type Person = { browser: Browser; tab: CallTab };
+
+async function waitForLoad(): Promise<void> {
+  while (MAX_LOAD > 0 && (os.loadavg()[0] ?? 0) >= MAX_LOAD) {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+}
+
+async function measureCall(
+  launch: () => Promise<Browser>,
+  people: number,
+  carrier: Carrier,
+): Promise<PhaseRow[]> {
+  await setRelaySwitch(carrier === "rtp");
+  const users = [OWNER, ...(await hintUsers(people - 1))];
+  const group = `e2e-frames-measure-${Date.now().toString(36)}`;
+  const channelId = await teamChannel(group, users);
+  resetApiBudgetAfterSetup();
+  const persons: Person[] = [];
+  const rows: PhaseRow[] = [];
+  try {
+    for (const [index, user] of users.entries()) {
+      const browser = await launch();
+      const tab = await openCallTab(browser, user, channelId, {
+        viewport: VIEWPORT,
+        beforeOpen: async (context) => {
+          await relayTreeInit(true)(context);
+          await latencyInit(index === 1)(context);
+          await decodeInit(carrier)(context);
+          if (carrier === "rtp") await framesOffInit()(context);
+        },
+      });
+      persons.push({ browser, tab });
+    }
+    const tabs = persons.map((p) => p.tab);
+    await startCall(tabs);
+    const speaker = persons[1] as Person;
+    const viewers = persons.filter((p) => p !== speaker);
+    for (const viewer of viewers) await cameraOff(viewer.tab.page);
+    for (const tab of tabs) await closeCallChat(tab.page);
+    for (const viewer of viewers) await pinTile(viewer.tab.page, SPEAKER);
+    for (const viewer of viewers) {
+      await expect
+        .poll(() => tilePlays(viewer.tab.page, SPEAKER, "any"), {
+          timeout: 120_000,
+          message: `${viewer.tab.user} plays the speaker`,
+        })
+        .toBe(true);
+    }
+    await speaker.tab.page.waitForTimeout(SETTLE_MS);
+
+    const ids = await Promise.all(
+      persons.map(async (p) => (await treeState(p.tab.page))?.me ?? ""),
+    );
+    const byId = new Map(ids.map((id, index) => [id, persons[index] as Person]));
+    const speakerId = ids[1] as string;
+    const phases = carrier === "rtp" ? PHASES.filter((p) => p === "steady") : PHASES;
+    let gateFallbacks = 0;
+
+    for (const phase of phases) {
+      const plan = await treeState(speaker.tab.page);
+      const relayIds = Object.keys(plan?.relays ?? {});
+      const relays = relayIds.map((id) => byId.get(id)).filter((p): p is Person => !!p);
+      const childIds = Object.values(plan?.relays ?? {}).flat();
+      let target: string | null = null;
+      let slowChildPerson: Person | null = null;
+      let pausedKids: Person[] = [];
+
+      const loadBefore = os.loadavg()[0] ?? 0;
+      const batteryNow = battery();
+      for (const viewer of viewers) await startLatencyProbe(viewer.tab.page, SPEAKER);
+      for (const viewer of viewers) await startFreezeWatch(viewer.tab.page, SPEAKER);
+      const from = await Promise.all(viewers.map((v) => pageNow(v.tab.page)));
+      const bytesBefore = await Promise.all(persons.map((p) => tabBytes(p.tab.page)));
+      const cpuBefore = await Promise.all(persons.map((p) => browserCpuMs(p.browser)));
+      const startedAt = Date.now();
+
+      if (phase === "loss") {
+        await faults(speaker.tab.page, { loss: 0.1 });
+      }
+      if (phase === "slow") {
+        const [relayId, kids] = Object.entries(plan?.relays ?? {})[0] ?? [];
+        const kid = kids?.[0];
+        const relay = relayId ? byId.get(relayId) : undefined;
+        if (relay && kid) {
+          target = kid;
+          slowChildPerson = byId.get(kid) ?? null;
+          await faults(relay.tab.page, { rate: 250, peer: kid });
+        }
+      }
+      const windowMs = phase === "pause" ? PAUSE_WINDOW_MS : WINDOW_MS;
+      if (phase === "pause") {
+        const [relayId, kids] = Object.entries(plan?.relays ?? {})[0] ?? [];
+        const relay = relayId ? byId.get(relayId) : undefined;
+        if (relay) {
+          target = relayId ?? null;
+          pausedKids = (kids ?? []).map((id) => byId.get(id)).filter((p): p is Person => !!p);
+          await speaker.tab.page.waitForTimeout(1_000);
+          await faults(relay.tab.page, { cut: 2_000 });
+        }
+      }
+      // The speaker's codec choice and key asks once a second: a gate step shows when it happened.
+      const timeline: PhaseRow["speakerTimeline"] = [];
+      const until = Date.now() + windowMs;
+      while (Date.now() < until) {
+        const state = await framesState(speaker.tab.page);
+        const c = state?.sending.choice;
+        timeline.push({
+          s: Math.round((Date.now() - startedAt) / 100) / 10,
+          choice: c ? `${c.carrier}${c.codec !== undefined ? ` ${c.codec} ${c.height}` : ""}` : "-",
+          keyAsks: state?.sending.keyAsks.asks ?? 0,
+          keysSent: state?.sending.keyAsks.sent ?? 0,
+        });
+        await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(1_000, until - Date.now())));
+      }
+      if (phase === "loss") {
+        await faults(speaker.tab.page, { loss: 0 });
+      }
+      if (phase === "slow" && target) {
+        const relay = byId.get(Object.keys(plan?.relays ?? {})[0] as string);
+        if (relay) await faults(relay.tab.page, { rate: null, peer: target });
+      }
+
+      const seconds = (Date.now() - startedAt) / 1000;
+      const cpuAfter = await Promise.all(persons.map((p) => browserCpuMs(p.browser)));
+      const bytesAfter = await Promise.all(persons.map((p) => tabBytes(p.tab.page)));
+      const freezes = await Promise.all(
+        viewers.map((v, index) => freezeReport(v.tab.page, from[index])),
+      );
+      const latency = await Promise.all(viewers.map((v) => stopLatencyProbe(v.tab.page)));
+      const sources = await Promise.all(
+        viewers.map(async (v) => (await tileSource(v.tab.page, SPEAKER)).source),
+      );
+      const frames = await Promise.all(viewers.map((v) => framesState(v.tab.page)));
+      const speakerFrames = await framesState(speaker.tab.page);
+      const speakerCarrier =
+        speakerFrames?.sending.choice?.carrier ?? (carrier === "rtp" ? "rtp" : "?");
+      if (carrier !== "rtp" && speakerCarrier === "rtp") gateFallbacks += 1;
+      const loadAfter = os.loadavg()[0] ?? 0;
+
+      const cpu = (p: Person) => {
+        const i = persons.indexOf(p);
+        return ((cpuAfter[i] as number) - (cpuBefore[i] as number)) / seconds;
+      };
+      const kbps = (p: Person, pick: (b: Bytes) => number) => {
+        const i = persons.indexOf(p);
+        return (
+          ((pick(bytesAfter[i] as Bytes) - pick(bytesBefore[i] as Bytes)) * 8) / 1000 / seconds
+        );
+      };
+      const out = (b: Bytes) => b.videoOut + b.framesOut;
+      const inn = (b: Bytes) => b.videoIn + b.framesIn;
+      const relaySet = new Set(relays);
+      const plainViewers = viewers.filter((v) => !relaySet.has(v));
+      const childSet = new Set(childIds);
+      const hops: Hop[] = viewers.map((v, i) => {
+        if (relaySet.has(v)) return "relay";
+        const id = ids[persons.indexOf(v)] ?? "";
+        return childSet.has(id) && sources[i] === "relayed" ? "child" : "direct";
+      });
+      const onHop = (hop: Hop) => viewers.filter((_, i) => hops[i] === hop);
+      const lipsOn = (hop: Hop) =>
+        frames
+          .filter((_, i) => hops[i] === hop)
+          .map((state) => state?.receiving[speakerId]?.lip?.sync?.lipSync ?? null)
+          .filter((value): value is number => value !== null);
+      const lipOf = (hop: Hop) => {
+        const lips = lipsOn(hop);
+        return {
+          median: percentile(lips, 50),
+          worst: lips.length ? round(Math.max(...lips.map((l) => Math.abs(l)))) : null,
+          viewers: lips.length,
+        };
+      };
+      const fpsAll = freezes.map((f) => f.fps).sort((a, b) => a - b);
+      const reportOf = (p: Person): FreezeReport | undefined => freezes[viewers.indexOf(p)];
+      const fallbacks = (await Promise.all(viewers.map((v) => relayFramesSent(v.tab.page))))
+        .flat()
+        .filter((frame) => frame.includes('"t":"relay-direct"'))
+        .map((frame) => /"why":"(\w+)"/.exec(frame)?.[1] ?? "?");
+
+      let slowChild: PhaseRow["slowChild"] = null;
+      if (slowChildPerson) {
+        const report = reportOf(slowChildPerson);
+        const served = (await treeState(slowChildPerson.tab.page))?.served[speakerId];
+        slowChild = {
+          fps: round(report?.fps ?? 0),
+          longestMs: report?.longestMs ?? 0,
+          stillRelayed: !!served,
+        };
+      }
+      let pausedChildren: PhaseRow["pausedChildren"] = null;
+      if (pausedKids.length) {
+        pausedChildren = {
+          longestMs: pausedKids.map((kid) => reportOf(kid)?.longestMs ?? 0),
+          direct: (
+            await Promise.all(
+              pausedKids.map(async (kid) => (await tileSource(kid.tab.page, SPEAKER)).source),
+            )
+          ).filter((source) => source === "direct").length,
+        };
+      }
+      const choice = speakerFrames?.sending.choice;
+      const row: PhaseRow = {
+        people,
+        carrier,
+        phase,
+        battery: batteryNow,
+        loadBefore: round(loadBefore),
+        loadAfter: round(loadAfter),
+        relays: relayIds.length,
+        children: childIds.length,
+        codec:
+          carrier === "rtp"
+            ? "rtp"
+            : choice?.codec === 1
+              ? `VP9 ${choice.width}x${choice.height}`
+              : choice?.codec === 0
+                ? `VP8 ${choice.width}x${choice.height}`
+                : String(choice?.carrier ?? "?"),
+        speakerCarrier,
+        speakerCpuMsPerS: round(cpu(speaker)),
+        relayCpuMsPerS: round(mean(relays.map(cpu))),
+        viewerCpuMsPerS: round(mean(plainViewers.map(cpu))),
+        speakerOutKbps: round(kbps(speaker, out)),
+        relayOutKbps: round(mean(relays.map((r) => kbps(r, out)))),
+        directInKbps: round(mean(onHop("direct").map((v) => kbps(v, inn)))),
+        relayInKbps: round(mean(onHop("relay").map((v) => kbps(v, inn)))),
+        childInKbps: round(mean(onHop("child").map((v) => kbps(v, inn)))),
+        delay: {
+          direct: delayOf(latency.filter((_, i) => hops[i] === "direct")),
+          relay: delayOf(latency.filter((_, i) => hops[i] === "relay")),
+          child: delayOf(latency.filter((_, i) => hops[i] === "child")),
+        },
+        carrierLipSync: { direct: lipOf("direct"), relay: lipOf("relay"), child: lipOf("child") },
+        fps: { min: round(fpsAll[0] ?? 0), median: round(percentile(fpsAll, 50) ?? 0) },
+        freezes: freezes.reduce((sum, f) => sum + f.freezes, 0),
+        longestMs: Math.max(0, ...freezes.map((f) => f.longestMs)),
+        recoveryMedianMs: percentile(
+          freezes.map((f) => f.recoveryMedianMs).filter((v): v is number => v !== null),
+          50,
+        ),
+        fallbacks,
+        speakerTimeline: timeline,
+        target,
+        slowChild,
+        pausedChildren,
+      };
+      console.log(JSON.stringify({ ...row, gateFallbacks }));
+      rows.push(row);
+      // Let the call settle between phases (fallen-back children come back after their hold).
+      await speaker.tab.page.waitForTimeout(phase === "steady" ? 2_000 : 10_000);
+    }
+    return rows;
+  } finally {
+    for (const person of persons) await person.browser.close().catch(() => {});
+    await setRelaySwitch(false);
+    await deleteTeam(group);
+  }
+}
+
+const ms = (value: number | null | undefined) =>
+  value === null || value === undefined ? "–" : `${Math.round(value)}`;
+
+function tables(rows: PhaseRow[]): string {
+  const main = [
+    "| people | carrier | phase | power | load | relays / children | codec | speaker CPU ms/s | relay CPU ms/s | viewer CPU ms/s | speaker up kbps | relay up kbps | in kbps direct / relay / child | fps min / median | freezes | longest gap ms | fallbacks |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.map(
+      (r) =>
+        `| ${r.people} | ${r.carrier} | ${r.phase} | ${r.battery} | ${r.loadBefore}→${r.loadAfter} | ${r.relays} / ${r.children} | ${r.codec} | ${r.speakerCpuMsPerS} | ${r.relayCpuMsPerS || "–"} | ${r.viewerCpuMsPerS} | ${r.speakerOutKbps} | ${r.relayOutKbps || "–"} | ${r.directInKbps || "–"} / ${r.relayInKbps || "–"} / ${r.childInKbps || "–"} | ${r.fps.min} / ${r.fps.median} | ${r.freezes} | ${r.longestMs} | ${r.fallbacks.join(" ") || "0"} |`,
+    ),
+  ].join("\n");
+  const delay = [
+    "| people | carrier | phase | video | viewers | delay p50 ms | delay p95 ms | audio p50 ms | lip sync median ms | lip sync worst ms | carrier lip sync median / worst ms |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.flatMap((r) =>
+      HOPS.flatMap((source) => {
+        const d = r.delay[source];
+        if (!d) return [];
+        const lip = r.carrierLipSync[source];
+        const carrierLip = lip.viewers ? `${ms(lip.median)} / ${ms(lip.worst)}` : "–";
+        return [
+          `| ${r.people} | ${r.carrier} | ${r.phase} | ${source} | ${d.viewers} | ${ms(d.p50)} | ${ms(d.p95)} | ${ms(d.audioP50)} | ${ms(d.lipSync)} | ${ms(d.lipSyncWorst)} | ${carrierLip} |`,
+        ];
+      }),
+    ),
+  ].join("\n");
+  const faultRows = rows.filter((r) => r.slowChild || r.pausedChildren);
+  const faultTable = [
+    "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | paused relay's children longest gap ms | back on direct |",
+    "|---|---|---|---|---|---|",
+    ...faultRows.map(
+      (r) =>
+        `| ${r.people} | ${r.carrier} | ${r.phase} | ${r.slowChild ? `${r.slowChild.fps} / ${r.slowChild.longestMs} / ${r.slowChild.stillRelayed ? "yes" : "no"}` : "–"} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`,
+    ),
+  ].join("\n");
+  return `${main}\n\n${delay}\n\n${faultTable}\n`;
+}
+
+test("video frames vs the re-encode tree, 10 and 12 people", async ({ browser }) => {
+  test.setTimeout(PEOPLE.length * CARRIERS.length * 900_000);
+  const browserType = browser.browserType();
+  const launch = () =>
+    browserType.launch({
+      args: [
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream=fps=30",
+        "--autoplay-policy=no-user-gesture-required",
+      ],
+    });
+  const rows: PhaseRow[] = [];
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const people of PEOPLE) {
+    for (const carrier of CARRIERS) {
+      await waitForLoad();
+      const callRows = await measureCall(launch, people, carrier);
+      rows.push(...callRows);
+      fs.writeFileSync(path.join(OUT, "rows.json"), JSON.stringify(rows, null, 2));
+      fs.writeFileSync(path.join(OUT, "table.md"), tables(rows));
+    }
+  }
+  const table = tables(rows);
+  console.log(table);
+  test.info().annotations.push({ type: "tables", description: table });
+});
