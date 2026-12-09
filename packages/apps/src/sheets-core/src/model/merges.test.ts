@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { readCellMeta } from "./cell-meta-ops";
 import { docToText, sheetCells, textToDoc } from "./file";
 import {
   expandToMerges,
@@ -163,5 +164,35 @@ describe("sort", () => {
     expect(cells().map((r) => r[0])).toEqual(["Kaas", "Brood", "appels", "peren"]);
     sortRows(sheet, view.colIds[0]!, true);
     expect(cells().map((r) => r[0])).toEqual(["peren", "Brood", "appels", "Kaas"]);
+  });
+});
+
+describe("merge and cell meta", () => {
+  it("merging drops the covered cells' overrides and keeps the top-left's", () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+ycsv_version: 1
+columns:
+  - ref: a
+  - ref: b
+cells:
+  a1:
+    type: percent
+  b1:
+    source_formula: =GOOGLETRANSLATE(A1)
+---
+a,b
+1,2
+`,
+      doc,
+    );
+    const id = sheetIds(doc)[0]!;
+    const view = new SheetView(doc, id);
+    const sheet = { doc, id };
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 0, c2: 1 });
+    const meta = readCellMeta(sheet);
+    expect(meta[`${view.rowIds[0]}:${view.colIds[0]}`]).toEqual({ type: "percent" });
+    expect(meta[`${view.rowIds[0]}:${view.colIds[1]}`]).toBeUndefined();
   });
 });

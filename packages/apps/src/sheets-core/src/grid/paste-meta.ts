@@ -1,4 +1,5 @@
 import { CELL_META_FIELDS, type CellMeta } from "../model/cell-meta";
+import { coveredCells } from "../model/merges";
 import { patchCellMeta } from "../model/cell-meta-ops";
 import { inRange, type Range } from "./selection";
 import type { YcsvClip } from "./clipboard";
@@ -32,7 +33,9 @@ export function pasteCellMeta(
         key(at.r + i, at.c + j),
         rows ? (clip.meta?.[i % rows]?.[j % (clip.meta?.[0]?.length || 1)] ?? null) : null,
       );
+  const covered = coveredCells(sheet);
   const cells = [...want.keys()]
+    .filter((k) => !covered.has(k))
     .map((k) => {
       const [rowId = "", colId = ""] = k.split(":");
       return { rowId, colId };

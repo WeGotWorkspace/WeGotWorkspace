@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { HEADER_ROW } from "../formula/eval";
 import { bookToFileForm, bookToIdForm, type RefScope } from "./refs";
+import { CELL_META, type CellMetaMap } from "./cell-meta";
 import { resolveOrder } from "./order";
 import { LOCAL, partsOf, sheetsOf, type SheetParts } from "./workbook";
 
@@ -235,13 +236,20 @@ export function mergeCells(sheet: SheetRef, range: MergeRange): boolean {
       const [at] = resolveMerges([m], o.rowIndex, o.colIndex);
       return !at || !intersects(at, range);
     });
+    const held = p.meta.get(CELL_META) as CellMetaMap | undefined;
+    const keptMeta: CellMetaMap | null = held ? { ...held } : null;
     rowIds.forEach((rowId, i) => {
       const cells = p.rowData.get(rowId);
       colIds.forEach((colId, j) => {
         if (i === 0 && j === 0) return;
         cells?.delete(colId);
+        if (keptMeta) delete keptMeta[`${rowId}:${colId}`];
       });
     });
+    if (keptMeta && Object.keys(keptMeta).length !== Object.keys(held ?? {}).length) {
+      if (Object.keys(keptMeta).length) p.meta.set(CELL_META, keptMeta);
+      else p.meta.delete(CELL_META);
+    }
     ids.push({
       r1: rowIds[0] as string,
       c1: colIds[0] as string,
