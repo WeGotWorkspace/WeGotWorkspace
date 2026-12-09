@@ -6,6 +6,9 @@ namespace App\Support;
 
 final class AppVersion
 {
+    /** What {@see self::current()} returns without a VERSION file: a development checkout. */
+    public const DEVELOPMENT = '0.0.0-dev';
+
     public function __construct(private WgwInstallConfig $install) {}
 
     public function current(): string
@@ -22,6 +25,6 @@ final class AppVersion
             }
         }
 
-        return '0.0.0-dev';
+        return self::DEVELOPMENT;
     }
 }

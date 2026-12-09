@@ -190,6 +190,67 @@ function useHarness(
   return { media, setMicOn, setVideoOn, videoOn };
 }
 
+describe("useMeetLocalMedia join without focus", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("finishes the join while enumerateDevices() never resolves", async () => {
+    // Firefox holds `enumerateDevices()` until the page has focus.
+    const enumerateDevices = vi.fn(() => new Promise<MediaDeviceInfo[]>(() => undefined));
+    const stream = fakeStream(fakeTrack("audio", "mic"), fakeTrack("video", "cam"));
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => stream),
+        enumerateDevices,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    const mediaHolders = holders(null);
+    const { result } = renderHook(() => useHarness({ mic: true, video: true }, mediaHolders));
+
+    let joined: MediaStream | undefined;
+    await act(async () => {
+      joined = await result.current.media.ensureLocalMedia();
+    });
+
+    expect(joined).toBe(stream);
+    expect(mediaHolders.localStream.current).toBe(stream);
+    expect(enumerateDevices).toHaveBeenCalledTimes(2);
+  });
+
+  it("fills the device pickers when the held device list arrives after the join", async () => {
+    const held = deferred<MediaDeviceInfo[]>();
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => fakeStream(fakeTrack("audio", "mic"))),
+        enumerateDevices: vi.fn(() => held.promise),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    const { result } = renderHook(() => useHarness({ mic: true, video: false }, holders(null)));
+
+    await act(async () => {
+      await result.current.media.ensureLocalMedia();
+    });
+    expect(result.current.media.audioInputs).toEqual([]);
+
+    await act(async () => {
+      held.resolve([mediaDevice("audioinput", "mic-1"), mediaDevice("videoinput", "cam-1")]);
+      await held.promise;
+    });
+
+    expect(result.current.media.audioInputs.map((entry) => entry.deviceId)).toEqual(["mic-1"]);
+    expect(result.current.media.videoInputs.map((entry) => entry.deviceId)).toEqual(["cam-1"]);
+  });
+});
+
+function mediaDevice(kind: MediaDeviceKind, deviceId: string): MediaDeviceInfo {
+  return { kind, deviceId, label: deviceId, groupId: "group", toJSON: () => ({}) };
+}
+
 describe("useMeetLocalMedia camera state", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

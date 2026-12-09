@@ -244,7 +244,7 @@ export async function decodingLinks(page: Page, minFrames = 10): Promise<number>
 }
 
 /** Click a call button; a cold dev server can still be loading the channel, so reload once. */
-async function clickCallButton(tab: CallTab, name: string): Promise<void> {
+export async function clickCallButton(tab: CallTab, name: string): Promise<void> {
   const button = () => tab.page.getByRole("button", { name, exact: true }).first();
   try {
     await button().click({ timeout: 30_000 });

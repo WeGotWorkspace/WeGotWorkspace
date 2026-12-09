@@ -15,6 +15,7 @@
     "dev:storybook": "tools/with-root-env.sh -- turbo run dev:storybook --filter=@wgw/apps",
     "preview": "tools/with-root-env.sh run 'export WGW_PROXY_TARGET=http://127.0.0.1:9080 && pnpm run preview:bootstrap && concurrently -k \"bash packages/api/scripts/dev-php-server.sh\" \"turbo run preview --filter=@wgw/apps\"'",
     "preview:bootstrap": "composer --working-dir packages/api install --no-interaction --prefer-dist && php packages/api/artisan wgw:dev-install && pnpm --filter @wgw/apps run build",
+    "live:new": "node tools/live-new.mjs",
     "setup:storybook-live-api": "bash tools/setup-storybook-live-api.sh --set-password",
     "jmap:e2e:token": "bash tools/jmap-e2e-token.sh",
     "test:jmap-client-e2e": "bash tools/test-jmap-client-e2e.sh",
@@ -24,7 +25,7 @@
     "build": "tools/with-root-env.sh run 'turbo run build --filter=@wgw/openapi-types --filter=@wgw/apps && composer --working-dir packages/api prune && node packages/api/scripts/prune-swagger-ui-vendor.mjs && node packages/api/scripts/sync-runtime-api-package.mjs --with-vendor && node packages/apps/scripts/sync-runtime-app-builds.mjs'",
     "ci:quality": "pnpm run ci:quality:api && pnpm run ci:quality:apps",
     "ci:quality:api": "tools/with-root-env.sh run 'turbo run typegen:check --filter=@wgw/openapi-types && composer --working-dir packages/api lint && composer --working-dir packages/api format:check && composer --working-dir packages/api done-gate'",
-    "ci:quality:apps": "tools/with-root-env.sh run 'turbo run typegen:check --filter=@wgw/openapi-types && turbo run lint format:check --filter=@wgw/apps' && tools/node-test.sh tools/check-vitest-versions.test.mjs tools/check-dist-mock-markers.test.mjs tools/file-size-ratchet.test.mjs tools/hook-size-ratchet.test.mjs tools/network-polls-ratchet.test.mjs tools/duplicate-code-ratchet.test.mjs tools/coverage-ratchet.test.mjs tools/coverage-scope.test.mjs tools/live-e2e-webserver.test.mjs tools/node-test.test.mjs tools/github/issue-summary.test.mjs tools/github/pr-line-delta.test.mjs tools/github/main-quality-guard.test.mjs tools/git/cursor-attribution.test.mjs tools/setup-docker-install.test.mjs tools/docker-install-compose.test.mjs tools/publish-release-channel.test.mjs tools/edge-version.test.mjs tools/ghcr-prune-edge-images.test.mjs tools/build-wegotworkspace-release.test.mjs && node tools/check-vitest-versions.mjs && pnpm run check:agent-docs && pnpm run check:file-size && pnpm run check:hook-size && pnpm run check:duplicate-code && pnpm run check:import-boundaries && pnpm run test:apps-done-gate",
+    "ci:quality:apps": "tools/with-root-env.sh run 'turbo run typegen:check --filter=@wgw/openapi-types && turbo run lint format:check --filter=@wgw/apps' && tools/node-test.sh tools/check-vitest-versions.test.mjs tools/check-dist-mock-markers.test.mjs tools/file-size-ratchet.test.mjs tools/hook-size-ratchet.test.mjs tools/network-polls-ratchet.test.mjs tools/live-source-callers.test.mjs tools/duplicate-code-ratchet.test.mjs tools/coverage-ratchet.test.mjs tools/coverage-scope.test.mjs tools/live-e2e-webserver.test.mjs tools/node-test.test.mjs tools/github/issue-summary.test.mjs tools/github/pr-line-delta.test.mjs tools/github/main-quality-guard.test.mjs tools/git/cursor-attribution.test.mjs tools/setup-docker-install.test.mjs tools/docker-install-compose.test.mjs tools/publish-release-channel.test.mjs tools/edge-version.test.mjs tools/ghcr-prune-edge-images.test.mjs tools/build-wegotworkspace-release.test.mjs && node tools/check-vitest-versions.mjs && pnpm run check:agent-docs && pnpm run check:file-size && pnpm run check:hook-size && pnpm run check:duplicate-code && pnpm run check:import-boundaries && pnpm run test:apps-done-gate",
     "check:api-types": "tools/with-root-env.sh -- turbo run typegen:check --filter=@wgw/openapi-types",
     "lint": "tools/with-root-env.sh -- turbo run lint --filter=@wgw/apps",
     "format:check": "tools/with-root-env.sh -- turbo run format:check --filter=@wgw/apps",
@@ -69,14 +70,14 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@commitlint/types": "^21.2.3",
-    "concurrently": "^10.0.7",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
+    "concurrently": "^10.1.0",
     "husky": "^9.1.7",
     "jscpd": "4.3.0",
-    "lint-staged": "^17.6.0",
-    "turbo": "^2.11.10"
+    "lint-staged": "^17.6.3",
+    "turbo": "^2.11.13"
   },
   "pnpm": {
     "overrides": {
@@ -101,7 +102,7 @@
       "source-map-js@1": "1.2.2",
       "undici@7": "^7.29.0",
       "undici@8": "^8.12.2",
-      "unzipper@0.10": "0.12.3",
+      "unzipper@0.10": "0.12.5",
       "ws@8": "^8.23.0"
     }
   }

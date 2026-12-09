@@ -11,7 +11,9 @@ import type { Tab } from "./live-matrix";
  */
 export function spyOnMesh() {
   const connections: RTCPeerConnection[] = [];
+  const channels: RTCDataChannel[] = [];
   const state = {
+    channels,
     open: 0,
     checkNow: 0,
     previews: 0,
@@ -31,6 +33,7 @@ export function spyOnMesh() {
     if (text.includes("channel-message")) state.previews += 1;
   };
   const track = (channel: RTCDataChannel) => {
+    channels.push(channel);
     channel.addEventListener("open", () => (state.open += 1));
     // Frames are bytes; decode leniently, a frame may hold a binary header.
     channel.addEventListener("message", (event: MessageEvent) => {
@@ -57,6 +60,7 @@ export function spyOnMesh() {
 }
 
 type SpyState = {
+  channels: RTCDataChannel[];
   open: number;
   checkNow: number;
   previews: number;
@@ -122,7 +126,35 @@ export function pushConnected(context: BrowserContext): Promise<unknown> {
 export function recordPushRequests(context: BrowserContext): number[] {
   const starts: number[] = [];
   context.on("request", (request) => {
+    // The service worker's own fetch of the same request is a second event; count the page's.
+    if (request.serviceWorker()) return;
     if (/\/jmap\/events\//.test(request.url())) starts.push(Date.now());
   });
   return starts;
+}
+
+/**
+ * Sends one presence envelope the app never produced, as raw frames on every
+ * open data channel of the tab. The frame encoding comes from the app's own
+ * module, so the peer parses it like any hint.
+ */
+export function forgeMeshEnvelope(tab: Tab, envelope: unknown): Promise<number> {
+  return tab.evaluate(async (payload) => {
+    const path = "/src/lib/rtc/session/data-channel-frames.ts";
+    const module = (await import(/* @vite-ignore */ path)) as {
+      encodeDataChannelMessage(json: string): Uint8Array;
+      encodeBinaryFrames(payload: Uint8Array, messageId: number): Uint8Array[];
+    };
+    const bytes = module.encodeDataChannelMessage(JSON.stringify(payload));
+    const messageId = Math.floor(Math.random() * 0xffffffff);
+    let sent = 0;
+    for (const channel of (window as SpyWindow).__meshSpy?.channels ?? []) {
+      if (channel.readyState !== "open") continue;
+      for (const frame of module.encodeBinaryFrames(bytes, messageId)) {
+        channel.send(frame as unknown as ArrayBuffer);
+      }
+      sent += 1;
+    }
+    return sent;
+  }, envelope);
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseMeetDcMessage, parseMeetDcView } from "@/lib/rtc/session/meet-data-channel";
 import {
+  isMeetFramesCapType,
+  meetFramesCapFrame,
   MEET_RELAY_FRAME_LIMITS,
   MEET_RELAY_MAX_KIDS,
   meetRelayFrame,
   meetRelayFrameType,
+  parseMeetFramesCap,
   parseMeetRelayFrame,
   type MeetRelayFrame,
 } from "@/lib/rtc/session/meet-relay-frames";
@@ -22,6 +25,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-slot", mid: "3" },
     { t: "relay-plan", kids: { carol: SHOWN, dave: { on: false } }, up: 1_500_000 },
     { t: "relay-plan", kids: {}, up: 1_500_000 },
+    { t: "relay-plan", kids: { carol: SHOWN }, up: 1_200_000, c: "frames" },
     { t: "relay-via", relay: "bob" },
     { t: "relay-via", relay: null },
     { t: "relay-ok", relay: "bob" },
@@ -31,6 +35,12 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     { t: "relay-health", lim: "cpu", enc: 3 },
     { t: "relay-health", lim: "none", enc: 0 },
   ];
+
+  it("keeps only the frames carrier marker of a plan", () => {
+    const plan = { t: "relay-plan", kids: { carol: SHOWN }, up: 1_200_000 };
+    expect(parseMeetRelayFrame(wire({ ...plan, c: "rtp" }))).toEqual(plan);
+    expect(parseMeetRelayFrame(wire({ ...plan, c: 1 }))).toEqual(plan);
+  });
 
   it("round-trips every frame type with v 1", () => {
     for (const frame of frames) {
@@ -51,7 +61,7 @@ describe("meetRelayFrame and parseMeetRelayFrame", () => {
     const largest: MeetRelayFrame[] = [
       { t: "relay-cap", ok: false },
       { t: "relay-slot", mid: "m".repeat(16) },
-      { t: "relay-plan", kids, up: 10_000_000 },
+      { t: "relay-plan", kids, up: 10_000_000, c: "frames" },
       { t: "relay-via", relay: longId },
       { t: "relay-ok", relay: longId },
       { t: "relay-direct", why: "start", sender: longId },
@@ -209,5 +219,53 @@ describe("relay frames never reach chat", () => {
         ),
       ).toBeNull();
     }
+  });
+});
+
+describe("frames-cap", () => {
+  it("round-trips and is not chat, a view or a relay frame", () => {
+    const raw = JSON.stringify(meetFramesCapFrame({ ok: true, dec: [1, 0] }));
+    expect(JSON.parse(raw)).toEqual({ t: "frames-cap", v: 1, ok: true, dec: [1, 0] });
+    expect(parseMeetFramesCap(raw)).toEqual({ ok: true, dec: [1, 0] });
+    expect(isMeetFramesCapType(raw)).toBe(true);
+    expect(parseMeetDcMessage(raw)).toBeNull();
+    expect(parseMeetDcView(raw)).toBeNull();
+    expect(meetRelayFrameType(raw)).toBeNull();
+    expect(parseMeetRelayFrame(raw)).toBeNull();
+  });
+
+  it("drops a frame over 128 bytes before parsing", () => {
+    const raw = JSON.stringify({ t: "frames-cap", v: 1, ok: true, dec: [0], pad: "x".repeat(80) });
+    expect(raw.length).toBeGreaterThan(128);
+    expect(parseMeetFramesCap(raw)).toBeNull();
+  });
+
+  it("leaves out codec ids this build does not know, such as reserved AV1", () => {
+    const raw = JSON.stringify({ t: "frames-cap", v: 1, ok: true, dec: [2, 0, 0, 9], extra: 1 });
+    expect(parseMeetFramesCap(raw)).toEqual({ ok: true, dec: [0] });
+  });
+
+  it("drops an invalid frame", () => {
+    const bad = [
+      { t: "frames-cap", v: 2, ok: true, dec: [0] },
+      { t: "frames-cap", v: 1, ok: "yes", dec: [0] },
+      { t: "frames-cap", v: 1, ok: true },
+      { t: "frames-cap", v: 1, ok: true, dec: [0, -1] },
+      { t: "frames-cap", v: 1, ok: true, dec: [0, 1.5] },
+      { t: "frames-cap", v: 1, ok: true, dec: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
+    ];
+    for (const frame of bad) expect(parseMeetFramesCap(JSON.stringify(frame))).toBeNull();
+    expect(parseMeetFramesCap("not json")).toBeNull();
+  });
+
+  it("does not take chat that quotes the type for a capability frame", () => {
+    const chat = JSON.stringify({
+      t: "chat",
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      text: '{"t":"frames-cap","v":1,"ok":true,"dec":[0]}',
+      ts: 1,
+    });
+    expect(isMeetFramesCapType(chat)).toBe(false);
+    expect(parseMeetFramesCap(chat)).toBeNull();
   });
 });

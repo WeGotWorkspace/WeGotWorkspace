@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useJmapPushConnected, useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
-import {
-  CALENDAR_BACKGROUND_POLL_MS,
-  CALENDAR_PUSH_POLL_MS,
-} from "@/calendar-core/src/calendar-refresh";
+import { useLivePull } from "@/lib/live/use-live-pull";
+import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
 import type { CalendarAPIOperations } from "@/lib/models/calendar-types";
 import type { CalendarInvitee } from "@/lib/models/calendar-attendees";
 import {
@@ -12,7 +9,7 @@ import {
   type CalendarSchedulingRespondOptions,
   type CalendarSchedulingRespondStatus,
 } from "@/lib/api/wgw/calendar-scheduling";
-import { useIdleGatedInterval } from "@/lib/activity/use-idle-gated-interval";
+import { useIntervalPollTarget, usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
 import { readBrowserOnline, subscribeBrowserOnline } from "@/lib/offline/core/browser-online";
 import {
   readCalendarInviteesDirectory,
@@ -22,6 +19,7 @@ import {
 } from "@/lib/offline/calendars/calendars-scheduling-offline-store";
 import { setCalendarsSchedulingConflictListener } from "@/lib/offline/calendars/calendars-sync-conflicts";
 import { resolveCalendarsOfflineUsername } from "@/lib/offline/core/offline-session";
+import { linkedInviteUid } from "@/calendar-core/src/calendar-route-search";
 
 export type UseCalendarInvitationsOptions = {
   username?: string;
@@ -128,7 +126,6 @@ export function useCalendarInvitations(
   const operationsRef = useRef(operations);
   operationsRef.current = operations;
   const canListNotifications = Boolean(operations?.listSchedulingNotifications);
-  const pushConnected = useJmapPushConnected();
   const username = cacheUsername(options?.username);
   const { invitees, canSubmitEmail } = useInviteesDirectory(operations, username);
 
@@ -201,21 +198,22 @@ export function useCalendarInvitations(
     };
   }, [busy, canListNotifications, refreshIfIdle]);
 
-  // Invitations keep their own interval, slower while push is connected (#2287).
-  // A pushed `CalendarEvent` state refreshes them (below), as delivering an
-  // invitation writes the invitee's event copy, so while push is connected an
-  // idle browser rests the safety poll; the first input refreshes at once (#2284).
-  useIdleGatedInterval(
-    () => {
-      if (busy || (typeof document !== "undefined" && document.hidden)) return;
-      void refreshIfIdle().catch(() => undefined);
-    },
-    pushConnected ? CALENDAR_PUSH_POLL_MS : CALENDAR_BACKGROUND_POLL_MS,
-    pushConnected,
-    canListNotifications,
+  // The invitations backup poll: armed only while push is down (#2582). A pushed
+  // `CalendarEvent` state refreshes them (below), as delivering an invitation
+  // writes the invitee's event copy, so while push is connected no timer runs.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  // Stable, so a busy flip does not restart the timer.
+  const pollTick = useCallback(() => {
+    if (busyRef.current || (typeof document !== "undefined" && document.hidden)) return;
+    void refreshIfIdle().catch(() => undefined);
+  }, [refreshIfIdle]);
+  usePushBackupPoll(
+    useIntervalPollTarget(canListNotifications ? pollTick : null),
+    CALENDAR_BACKGROUND_POLL_MS,
   );
 
-  useJmapStateChange(["CalendarEvent"], () => {
+  useLivePull("CalendarInvitations", () => {
     if (!canListNotifications || busy) return;
     if (typeof document !== "undefined" && document.hidden) return;
     // Hidden, busy and missing-list exits stay void: the visibility handler and
@@ -304,3 +302,6 @@ export function useCalendarInvitations(
     refreshIfIdle,
   };
 }
+
+/** True when a notification link (`?invite=<uid>`) opened this page: the panel starts open. */
+export const linkOpen = () => linkedInviteUid() !== null;

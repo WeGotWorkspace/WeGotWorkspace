@@ -63,6 +63,16 @@ describe("classifyRequest", () => {
     expect(classifyRequest("GET", url("/api/v1/notifications"))).toBe("background");
   });
 
+  it("lets a read somebody waits for opt out of the poll rules", () => {
+    expect(classifyRequest("GET", url("/api/v1/notifications"), "/api/v1", "foreground")).toBe(
+      "foreground",
+    );
+    // Only a GET: a marked write stays a write, and a poll never gets faster by being a POST.
+    expect(classifyRequest("POST", url("/api/v1/notifications"), "/api/v1", "foreground")).toBe(
+      "write",
+    );
+  });
+
   it("leaves other origins' paths and the app shell alone", () => {
     expect(classifyRequest("GET", url("/assets/app.js"))).toBeNull();
     expect(classifyRequest("GET", url("/api/v10/me"))).toBeNull();

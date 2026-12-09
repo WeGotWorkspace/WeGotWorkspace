@@ -37,6 +37,10 @@ export function formatNotificationCopy(
       return formatDocsShared(data);
     case "docs.thread_activity":
       return formatDocsThreadActivity(data);
+    case "docs.mentioned":
+    case "sheets.mentioned":
+    case "tasks.mentioned":
+      return formatThreadMentioned(item.domain, data);
     case "calendar.alert_due":
     case "tasks.alert_due":
       return formatAlertDue(item.domain, data);
@@ -70,11 +74,7 @@ function formatDocsShared(data: NotificationFacts): NotificationCopy {
   if (!fileName) {
     fileName = path ? basename(path) || path : "a document";
   }
-  return withActorTitle(
-    actor,
-    ` shared ${fileName} with you`,
-    pathSubtitle(path || fileName, fileName),
-  );
+  return withActorTitle(actor, ` shared ${fileName}`, pathSubtitle(path || fileName, fileName));
 }
 
 function formatDocsThreadActivity(data: NotificationFacts): NotificationCopy {
@@ -88,8 +88,25 @@ function formatDocsThreadActivity(data: NotificationFacts): NotificationCopy {
   const isReply = data.isReply === true;
   const snippet = trimStr(data.snippet) || null;
   const noun = kind === "suggestion" ? "suggestion" : "comment";
-  const titleRest = isReply ? ` replied on ${fileName}` : ` left a ${noun} on ${fileName}`;
+  const titleRest = isReply
+    ? ` replied on ${fileName}`
+    : noun === "comment"
+      ? ` commented on ${fileName}`
+      : ` left a ${noun} on ${fileName}`;
   return withActorTitle(actor, titleRest, snippet);
+}
+
+/** Match PHP ThreadMentionedNotify::formatCopy (#2591). */
+function formatThreadMentioned(domain: string, data: NotificationFacts): NotificationCopy {
+  const actor = trimStr(data.actor) || "Someone";
+  const label = trimStr(data.summary);
+  const fallback =
+    domain === "sheets" ? "a spreadsheet" : domain === "tasks" ? "a task" : "a document";
+  return withActorTitle(
+    actor,
+    ` mentioned you on ${label || fallback}`,
+    trimStr(data.snippet) || null,
+  );
 }
 
 function formatAlertDue(domain: string, data: NotificationFacts): NotificationCopy {
@@ -113,10 +130,11 @@ function formatCalendarInvite(data: NotificationFacts): NotificationCopy {
   }
   const start = parseDate(data.start);
   const end = parseDate(data.end);
-  const location = trimStr(data.location) || null;
+  // A place, or else the video call the invite links to.
+  const location = trimStr(data.location) || (trimStr(data.url) ? "Video call" : null);
   const parts: string[] = [];
   if (start) {
-    parts.push(whenLabel("calendar", start, end));
+    parts.push(inviteWhenLabel(start, end, trimStr(data.start)));
   }
   if (location) {
     parts.push(location);
@@ -139,11 +157,7 @@ function formatChatMessagePosted(data: NotificationFacts): NotificationCopy {
   if (!snippet) {
     snippet = "New message";
   }
-  return withActorTitle(
-    actor,
-    isDm ? " sent you a direct message" : ` sent a message in ${where}`,
-    snippet,
-  );
+  return withActorTitle(actor, isDm ? " messaged you" : ` in ${where}`, snippet);
 }
 
 function formatChatMentioned(data: NotificationFacts): NotificationCopy {
@@ -192,7 +206,7 @@ function formatCollectionShared(domain: string, data: NotificationFacts): Notifi
   }
   const access = trimStr(data.access) || "read";
   const noun = domain === "notes" ? "notebook" : domain === "tasks" ? "task list" : "calendar";
-  return withActorTitle(actor, ` shared ${name} with you`, `${noun} access: ${access}`);
+  return withActorTitle(actor, ` shared ${name}`, `${noun} access: ${access}`);
 }
 
 function formatTaskStatusChanged(data: NotificationFacts): NotificationCopy {
@@ -201,12 +215,19 @@ function formatTaskStatusChanged(data: NotificationFacts): NotificationCopy {
   if (!summary) {
     summary = "a task";
   }
-  const to = trimStr(data.toStatus);
-  const from = trimStr(data.fromStatus);
-  const titleRest = to === "completed" ? ` completed ${summary}` : ` updated ${summary}`;
-  const body = from && to ? `${from} → ${to}` : to || null;
-  return withActorTitle(actor, titleRest, body);
+  // The status is the verb, in the Tasks app's own words ("Not started" going back = reopened).
+  // An unknown or future status falls back to "updated"; there is never a separate status line.
+  const status = trimStr(data.toStatus);
+  const verb = Object.hasOwn(STATUS_VERBS, status) ? STATUS_VERBS[status] : "updated";
+  return withActorTitle(actor, ` ${verb} ${summary}`, null);
 }
+
+const STATUS_VERBS: Record<string, string> = {
+  "in-process": "started",
+  completed: "completed",
+  cancelled: "cancelled",
+  "needs-action": "reopened",
+};
 
 function formatTaskAssigned(data: NotificationFacts): NotificationCopy {
   const actor = trimStr(data.actor) || "Someone";
@@ -242,6 +263,22 @@ function withActorTitle(actor: string, titleRest: string, body: string | null): 
     titleRest,
     body,
   };
+}
+
+/**
+ * When an invite happens: "Tue 8 Dec · 21:37 · 15 min" (a day and time, then how long), the day
+ * alone for an all-day event (a date without a time), the full range when it crosses midnight.
+ */
+function inviteWhenLabel(start: Date, end: Date | null, rawStart: string): string {
+  if (rawStart !== "" && !rawStart.includes("T")) return formatDay(start);
+  if (!end || end.getTime() <= start.getTime() || !sameYmd(start, end)) {
+    return whenLabel("calendar", start, end);
+  }
+  const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const length = hours === 0 ? `${rest} min` : rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+  return `${formatDay(start)} · ${formatTime(start)} · ${length}`;
 }
 
 /** Match PHP AlertDueNotify::whenLabel (D j M · H:i). */
@@ -314,4 +351,49 @@ function sameYmd(a: Date, b: Date): boolean {
     a.getUTCMonth() === b.getUTCMonth() &&
     a.getUTCDate() === b.getUTCDate()
   );
+}
+
+/**
+ * The object a title names ("Stand-up design", "#research", a file): it keeps full ink
+ * while the verb around it dims. Empty when the title has no single object.
+ */
+export function notificationCopyObject(
+  item: Pick<NotificationInboxItem, "domain" | "action" | "data">,
+): string {
+  const data = item.data;
+  if (data == null) return "";
+  switch (`${item.domain}.${item.action}`) {
+    case "docs.shared":
+    case "docs.thread_activity": {
+      const path = trimStr(data.path);
+      return trimStr(data.fileName) || (path ? basename(path) || path : "");
+    }
+    case "docs.mentioned":
+    case "sheets.mentioned":
+    case "tasks.mentioned":
+    case "calendar.invite":
+    case "calendar.rsvp":
+    case "tasks.status_changed":
+    case "tasks.assigned":
+      return trimStr(data.summary);
+    case "calendar.shared":
+    case "notes.shared":
+    case "tasks.list_shared":
+      return (
+        trimStr(data.calendarName) ||
+        trimStr(data.notebookName) ||
+        trimStr(data.listName) ||
+        trimStr(data.collectionName)
+      );
+    case "chat.message_posted":
+    case "chat.mentioned": {
+      const isDm =
+        data.isDm === true ||
+        trimStr(data.channelKind) === "dm" ||
+        trimStr(data.channelUri).startsWith("chat-dm-");
+      return isDm ? "" : channelTitle(trimStr(data.channelKind), trimStr(data.channelName));
+    }
+    default:
+      return "";
+  }
 }

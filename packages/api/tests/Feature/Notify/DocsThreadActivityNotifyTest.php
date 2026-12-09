@@ -139,11 +139,18 @@ final class DocsThreadActivityNotifyTest extends WgwDatabaseTestCase
             'anchorText' => 'Plan',
         ])->assertCreated();
 
+        // The mention row replaces the general one (#2591) ...
         $this->assertSame(1, Notification::query()
+            ->where('principal', 'carol')
+            ->where('domain', 'docs')
+            ->where('action', 'mentioned')
+            ->count());
+        $this->assertSame(0, Notification::query()
             ->where('principal', 'carol')
             ->where('action', DocsThreadActivityNotify::ACTION)
             ->count());
 
+        // ... and she still follows the thread.
         Notification::query()->delete();
 
         $this->asBob()->postJson($this->threadUrl($rootId.'/replies'), [

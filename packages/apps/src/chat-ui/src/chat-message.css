@@ -28,7 +28,7 @@
 /* No z-index on the row itself: a hovered row stays under the sticky day
    headers (z-[5]); only its floating actions rise above them (see below). */
 .chat-message:hover,
-.chat-message:focus-within {
+.chat-message:has(:focus-visible) {
   background-color: var(
     --collection-sidebar-row-hover-bg,
     var(
@@ -104,7 +104,7 @@
 }
 
 .chat-message--continuation:hover .chat-message__time,
-.chat-message--continuation:focus-within .chat-message__time {
+.chat-message--continuation:has(:focus-visible) .chat-message__time {
   @apply visible;
 }
 
@@ -188,7 +188,7 @@
 }
 
 .chat-message:hover .chat-message__actions,
-.chat-message:focus-within .chat-message__actions {
+.chat-message:has(:focus-visible) .chat-message__actions {
   @apply flex;
 }
 
@@ -229,15 +229,49 @@
     center / contain no-repeat;
 }
 
-/* A previewed link reads quieter than a plain one: full text, a thin faint underline. */
-.chat-message__body a:has(.chat-inline-link__title) {
+/* A file link: the file's Drive icon (the small avatar scaled to the line), then the name. */
+.chat-message__body .chat-inline-file__avatar {
+  --file-avatar-size: 1.25em;
+  --file-avatar-radius: 0.3em;
+  @apply align-[-0.25em];
+  margin-inline-end: 0.3em;
+  width: var(--file-avatar-size);
+  height: var(--file-avatar-size);
+}
+
+/* The avatar's own label sizes would shrink its em: keep the square sized from the line. */
+.chat-message__body .chat-inline-file__avatar.drive-file-avatar {
+  font-size: 1em;
+}
+
+/* The label is sized from the line, not from the avatar, so the square can follow the line too. */
+.chat-message__body .chat-inline-file__label {
+  @apply whitespace-nowrap;
+  font-size: 0.5em;
+}
+
+.chat-message__body .drive-file-avatar--long .chat-inline-file__label {
+  font-size: 0.4em;
+}
+
+.chat-message__body .chat-inline-file__avatar svg {
+  @apply size-[0.9em];
+}
+
+.chat-message__body .chat-inline-file__address {
+  @apply hidden;
+}
+
+/* Every link reads quiet: text colour, a thin faint underline that firms up on hover/focus. */
+.chat-message__body .text-editor-prose a {
+  color: inherit;
   text-decoration-thickness: 1px;
   text-decoration-color: color-mix(in oklab, var(--primary) 30%, transparent);
   transition: text-decoration-color 120ms;
 }
 
-.chat-message__body a:has(.chat-inline-link__title):hover,
-.chat-message__body a:has(.chat-inline-link__title):focus-visible {
+.chat-message__body .text-editor-prose a:hover,
+.chat-message__body .text-editor-prose a:focus-visible {
   text-decoration-color: color-mix(in oklab, var(--primary) 70%, transparent);
 }
 

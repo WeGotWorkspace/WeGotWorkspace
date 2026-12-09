@@ -18,6 +18,10 @@ use App\Services\Identity\EmailAddress;
  * ambiguous match (several accounts sharing the address) both return null, which
  * callers treat like a wrong password. A disabled account still resolves: the
  * password checks refuse it, exactly as for a typed username.
+ *
+ * A person from another workspace (`users.origin = federated`, Epic #2569) never resolves:
+ * there is no local password to try, so typing their generated username or any address is
+ * "no such user", the same answer a wrong password gets.
  */
 final class LoginIdentifierResolver
 {
@@ -29,7 +33,7 @@ final class LoginIdentifierResolver
         }
 
         if (! str_contains($identifier, '@')) {
-            return User::query()->where('username', strtolower($identifier))->first();
+            return $this->localOnly(User::query()->where('username', strtolower($identifier))->first());
         }
 
         $email = EmailAddress::normalize($identifier);
@@ -53,7 +57,12 @@ final class LoginIdentifierResolver
             return null;
         }
 
-        return User::query()->where('username', $username)->first();
+        return $this->localOnly(User::query()->where('username', $username)->first());
+    }
+
+    private function localOnly(?User $user): ?User
+    {
+        return $user !== null && ! $user->isFederated() ? $user : null;
     }
 
     /**

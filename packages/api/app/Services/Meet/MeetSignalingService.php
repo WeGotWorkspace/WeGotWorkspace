@@ -35,6 +35,8 @@ final class MeetSignalingService
 
     private readonly HttpSignalingStore $store;
 
+    private readonly MeetRecentLeaves $recentLeaves;
+
     public function __construct(
         private MeetActorResolver $actors,
         private RtcSettingsService $rtcSettingsService,
@@ -43,6 +45,7 @@ final class MeetSignalingService
         private RtcRelayService $relays,
     ) {
         $this->store = new HttpSignalingStore(RtcSignalingPolicy::meet());
+        $this->recentLeaves = new MeetRecentLeaves($this->store->policy()->peerTimeoutSeconds);
     }
 
     /**
@@ -137,7 +140,7 @@ final class MeetSignalingService
 
     /**
      * @param  array<string, mixed>  $body
-     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool}}}
+     * @return array{peers: list<array{id: string, name: string}>, sessionKey: string|null, rtc: array{limits: array{maxPeers: int, maxVideoProfile: string, maxVideoProfileRelay: string, relayTree: bool, videoFrames: bool}}}
      */
     public function join(Request $request, array $body): array
     {
@@ -185,6 +188,7 @@ final class MeetSignalingService
 
             $browserId = RtcBrowserId::read($body);
             $this->store->assertPeerIdFree($room, $peerId, $ownerMarker);
+            $peersBefore = $this->store->countPeers($room);
             $this->store->upsertPeer($room, $peerId, $name, $ownerMarker, time(), $browserId, [
                 'caps' => RtcPeerCaps::encode($body['caps'] ?? null),
                 'net' => RtcNetClass::normalize($body['net'] ?? null),
@@ -201,8 +205,17 @@ final class MeetSignalingService
                 $this->reservations->markActivated($room, $username);
             }
 
+            // The cap can drop under a running call (the relay tree switch, a lower
+            // admin choice). Someone already in it stays: a rejoin that replaced its
+            // own row does not grow the room, and a reload whose leave beacon already
+            // removed the row is recognised by its browser (and account, for a Team member) (#2627).
             $maxPeers = $this->rtcSettingsService->meetMaxPeers();
-            if ($this->store->countPeers($room) > $maxPeers) {
+            $peers = $this->store->countPeers($room);
+            if (
+                $peers > $maxPeers
+                && $peers > $peersBefore
+                && ! $this->recentLeaves->takeReturning($room, $browserId, $ownerMarker)
+            ) {
                 $this->store->deletePeer($room, $peerId);
                 $this->fail('room_full', 409);
             }
@@ -233,6 +246,7 @@ final class MeetSignalingService
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $peerId = $this->store->cleanPeer($body['peerId'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $peerId, $ownerMarker);
 
             $knownRosterSig = is_string($body['sig'] ?? null) ? (string) $body['sig'] : null;
 
@@ -262,6 +276,7 @@ final class MeetSignalingService
             $from = $this->store->readSendFrom($body);
             $to = $this->store->cleanPeer($body['to'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $type = (string) ($body['type'] ?? '');
             $this->assertNotWaitingInLobby($room, $from, $type);
@@ -288,7 +303,9 @@ final class MeetSignalingService
                 return ['ok' => true];
             }
             $this->store->assertPeerOwnedByActor($room, $peerId, $ownerMarker);
+            $browserId = $this->store->browserIdOfPeer($room, $peerId) ?? '';
             $this->store->leave($room, $peerId);
+            $this->recentLeaves->remember($room, $browserId, $ownerMarker);
 
             return ['ok' => true];
         });
@@ -304,10 +321,12 @@ final class MeetSignalingService
             $this->store->pruneOldRowsSampled();
 
             $room = $this->cleanRoom($body['room'] ?? null);
-            $this->assertGuestMayEnter($this->actors->tryAuthenticatedUsername($request), $room);
+            $username = $this->actors->tryAuthenticatedUsername($request);
+            $this->assertGuestMayEnter($username, $room);
             $ownerMarker = $this->actors->requireActorMarker($request, $body);
             $from = $this->store->cleanPeer($body['from'] ?? null);
             $this->store->assertPeerOwnedByActor($room, $from, $ownerMarker);
+            $this->assertStillMayStayInChannelRoom($username, $room, $from, $ownerMarker);
 
             $text = trim((string) ($body['text'] ?? ''));
             $text = mb_substr($text, 0, 2000);
@@ -501,6 +520,34 @@ final class MeetSignalingService
         }
 
         return $targets;
+    }
+
+    /**
+     * Membership is checked on every poll, send and chat, not only on join
+     * (collab and principal already do): someone removed from a channel while
+     * their peer row is alive stops receiving and sending at the next call.
+     * Who stays: an ACL member; a peer that is still knocking (the lobby), or
+     * was admitted by a member. Rooms without a channel (ad-hoc codes, saved
+     * meetings) have no roster and are unchanged (#2589, spec 5.3.4).
+     */
+    private function assertStillMayStayInChannelRoom(
+        ?string $username,
+        string $room,
+        string $peerId,
+        string $ownerMarker,
+    ): void {
+        $channel = $this->channelJoinPolicy->resolveChannelForRoom($room);
+        if ($channel === null) {
+            return;
+        }
+        if ($username !== null && $username !== '' && $this->channelJoinPolicy->isChannelMember($username, $channel)) {
+            return;
+        }
+        if ($this->isKnockPeer($room, $peerId) || $this->store->isPeerAdmitted($room, $peerId, $ownerMarker)) {
+            return;
+        }
+
+        $this->fail('forbidden', 403, 'You are no longer a member of this conversation.');
     }
 
     private function isKnockPeer(string $room, string $peerId): bool

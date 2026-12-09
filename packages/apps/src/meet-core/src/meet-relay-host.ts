@@ -37,6 +37,8 @@ export type MeetRelayTreeHost = {
   mayRelay: () => boolean;
   /** An injected outgoing budget (development override), else null: measure it. */
   fixedBudgetBps: () => number | null;
+  /** Development builds' small e2e: the tree's kick-in threshold, or null for K. */
+  kickInViewers?: () => number | null;
 };
 
 export function linkConnected(pc: RTCPeerConnection | null): boolean {

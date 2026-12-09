@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Services\Federation\Provider\ProviderSettings;
 use App\Services\Mcp\McpEnabled;
 use App\Support\McpPaths;
 use Closure;
@@ -20,6 +21,13 @@ final class EnsureMcpEnabled
     public function handle(Request $request, Closure $next): Response
     {
         if (! McpPaths::matches($request) || $this->mcp->isOn()) {
+            return $next($request);
+        }
+
+        // The web sign-in step is shared: while workspace sign-in (federation)
+        // is on, `/oauth/session` must work even with assistants switched off.
+        // Authorize, consent and token of the MCP server stay refused.
+        if ($request->is('oauth/session') && app(ProviderSettings::class)->isEnabled()) {
             return $next($request);
         }
 

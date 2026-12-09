@@ -1,0 +1,18 @@
+@import "../../styles.css" reference;
+
+/* One column, one gap: the file name, then the rows. */
+.chat-file-access {
+  @apply flex flex-col gap-3;
+}
+
+.chat-file-access__files {
+  @apply truncate text-sm font-medium;
+}
+
+/*
+ * The share rows carry their own inset (px-2). Pull them out by the same amount so the avatar
+ * lines up with the title above and the select with the dialog's right edge.
+ */
+.chat-file-access__rows {
+  @apply -mx-2 flex flex-col gap-1;
+}

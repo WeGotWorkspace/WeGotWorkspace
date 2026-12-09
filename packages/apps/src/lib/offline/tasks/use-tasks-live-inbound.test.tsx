@@ -1,10 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  syncTasksIfStale,
-  TASKS_SHARED_PULL_WAIT_MS,
-  useTasksLiveInbound,
-} from "@/lib/offline/tasks/use-tasks-live-inbound";
+import { SHARED_ROUND_WAIT_MS } from "@/lib/jmap-client/adapter/inbound-sync-share";
+import { syncTasksIfStale, useTasksLiveInbound } from "@/lib/offline/tasks/use-tasks-live-inbound";
 
 const mocks = vi.hoisted(() => ({
   syncTasksInbound: vi.fn(),
@@ -36,7 +33,7 @@ vi.mock("@/lib/api/wgw/use-shared-inbound-sync", () => ({
   },
 }));
 vi.mock("@/lib/api/wgw/use-jmap-state-change", () => ({
-  useJmapPushHealthy: () => mocks.pushConnected,
+  useJmapPushConnected: () => mocks.pushConnected,
   useJmapStateChange: (
     types: readonly string[],
     listener: (states: Record<string, string>) => unknown,
@@ -118,7 +115,7 @@ describe("syncTasksIfStale in a tab that does not sync", () => {
   it("pulls itself when the syncing tab does not store the state in time", async () => {
     const onChanged = vi.fn(async () => undefined);
     const result = syncTasksIfStale("admin", { Task: "s2" }, onChanged, () => false);
-    await vi.advanceTimersByTimeAsync(TASKS_SHARED_PULL_WAIT_MS - 600);
+    await vi.advanceTimersByTimeAsync(SHARED_ROUND_WAIT_MS - 600);
     expect(mocks.syncTasksInbound).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(700);
     await expect(result).resolves.toBe(true);

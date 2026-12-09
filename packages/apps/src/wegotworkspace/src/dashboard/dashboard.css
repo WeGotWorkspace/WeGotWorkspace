@@ -1,0 +1,131 @@
+@import "../../../styles.css" reference;
+
+/* Suite home: the shared workspace layout; one calm column on the main paper. */
+/* Same content width and side gutter as the Settings and Admin panes. */
+.dashboard {
+  --workspace-main-content-max-width: 56rem;
+}
+
+.dashboard .workspace-app-layout__main-content {
+  padding-inline: 2rem;
+}
+
+.dashboard__column {
+  @apply flex w-full flex-col;
+  gap: 2rem;
+}
+
+.dashboard__header {
+  margin-block-end: 0.5rem;
+}
+
+.dashboard__greeting {
+  @apply m-0 font-serif font-normal tracking-tight;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  line-height: 1.1;
+}
+
+.dashboard__date {
+  @apply m-0 mt-3 text-base;
+  color: color-mix(in oklab, var(--workspace-foreground) 55%, transparent);
+}
+
+.dashboard__section-title {
+  @apply m-0 mb-2 text-xs font-medium;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+.dashboard__rows {
+  @apply m-0 flex list-none flex-col p-0;
+}
+
+.dashboard__row {
+  @apply flex items-center gap-3 rounded-lg;
+  min-block-size: 2.75rem;
+  padding-inline-end: 0.25rem;
+}
+
+.dashboard__row:hover {
+  background-color: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+}
+
+.dashboard__row-link {
+  @apply flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-1 text-left no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  color: inherit;
+}
+
+.dashboard__icon {
+  @apply shrink-0;
+  block-size: 1.75rem;
+  inline-size: 1.75rem;
+}
+
+.dashboard__row-title {
+  @apply min-w-0 truncate text-sm;
+  font-weight: 450;
+}
+
+.dashboard__row[data-unread] .dashboard__row-title {
+  @apply font-semibold;
+}
+
+.dashboard__row-detail {
+  @apply min-w-0 shrink truncate text-sm;
+  /* On a narrow screen the quiet detail gives way before the title does. */
+  flex-shrink: 3;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+.dashboard__row-detail[data-tone="warn"] {
+  color: var(--color-warning-text);
+}
+
+.dashboard__row-detail[data-tone="error"] {
+  color: var(--color-error-text);
+}
+
+.dashboard__row-meta {
+  @apply shrink-0 pl-3 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+.dashboard__empty {
+  @apply m-0 text-sm;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+.dashboard__row-actions {
+  @apply flex shrink-0 items-center;
+  gap: 0.5rem;
+}
+
+/* The page scrolls, not the list: no 28rem tray cap. */
+.dashboard__activity.notification-inbox-tray__list {
+  @apply max-h-none overflow-visible;
+  /* The tray's hover wash is defined on its popover; the page list needs it too. */
+  --notification-inbox-hover-bg: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+  /* Same inset as the other rows (their link starts 0.25rem in), so the wash has room around the text. */
+  --notification-inbox-inset: 0.25rem;
+  --notification-inbox-aside: 3.75rem;
+}
+
+/* The same rounded hover as the other rows. */
+.dashboard__rows.notification-inbox-tray__list .notification-inbox-tray__row,
+.dashboard__activity .notification-inbox-tray__row {
+  @apply rounded-lg;
+}
+
+/* Rows sit on the column edges like the other views: avatar on the left edge, the time flush right. */
+.dashboard__activity .notification-inbox-tray__aside {
+  inset-inline-end: 0.25rem;
+}
+
+/* Where a row lives: a colour dot and the name, one quiet truncating line like the time. */
+.dashboard__row-source {
+  @apply flex min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 pl-3 text-xs;
+  color: color-mix(in oklab, var(--workspace-foreground) 50%, transparent);
+}
+
+.dashboard__row-source-name {
+  @apply min-w-0 truncate;
+}

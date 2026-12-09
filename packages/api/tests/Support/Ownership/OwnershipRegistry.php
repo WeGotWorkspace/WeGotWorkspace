@@ -130,6 +130,7 @@ final class OwnershipRegistry
             'GET /capabilities' => 'Static instance capabilities.',
             'POST /csp-reports' => 'Browser CSP report sink.',
             'GET /.well-known/jwks.json' => 'Public signing keys.',
+            'GET /oidc/callback' => 'Pre-auth redirect URI; the flow is bound to the browser by its own cookie and holds no user data.',
             'GET /installer/bootstrap' => 'Pre-install wizard state, guarded by the installer session.',
             'POST /installer/action' => 'Pre-install wizard action, guarded by the installer session.',
             'GET /dav/capabilities' => 'Static DAV capabilities.',
@@ -174,6 +175,9 @@ final class OwnershipRegistry
             'DELETE /calendars/reply-mailbox' => "Deletes only the caller's own reply mailbox row (CalendarReplyMailboxApiTest).",
             'POST /calendars/reply-mailbox/test' => "Tests only the caller's own stored mailbox (CalendarReplyMailboxApiTest).",
             'JMAP Mailbox/get' => "Lists only the caller's own stored mailbox; another accountId is accountNotFound (CalendarReplyMailboxApiTest).",
+            'POST /contacts/imports/apple-archive' => "Unpacks only the caller's own uploaded blob (find() is scoped to the account) into a job folder keyed by a hash of their username (AppleArchiveImportApiTest::test_a_blob_of_another_user_is_unknown).",
+            'POST /contacts/imports/apple-archive/{archiveId}/steps' => "Reads only the caller's own job folder (another user's archiveId is the 404 of an unknown one) and writes through the vCard import, which checks write access to addressBookId on every step (AppleArchiveImportApiTest::test_another_users_archive_is_not_found, test_a_read_only_address_book_is_refused).",
+            'DELETE /contacts/imports/apple-archive/{archiveId}' => "Deletes only the caller's own job folder; another user's archiveId is the 404 of an unknown one (AppleArchiveImportApiTest::test_another_users_archive_is_not_found).",
             'POST /link-previews' => 'Issues a preview to the caller only, under a cache key with their username; a message embeds only ids issued to its sender (LinkPreviewServiceTest, ChatMessagePreviewsTest).',
         ];
         foreach ($selfOnly as $operation => $why) {

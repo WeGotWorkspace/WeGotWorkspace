@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useJmapPushHealthy, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import { useJmapPushConnected, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import { randomSpreadMs } from "@/lib/traffic/jitter";
 
@@ -24,7 +24,7 @@ export function usePushBackupPoll(
   intervalMs: number,
   hub: JmapPushHubLike | null = defaultJmapPushHub(),
 ): void {
-  const healthy = useJmapPushHealthy(hub);
+  const healthy = useJmapPushConnected(hub);
   useEffect(() => {
     if (!target || healthy) return;
     const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";

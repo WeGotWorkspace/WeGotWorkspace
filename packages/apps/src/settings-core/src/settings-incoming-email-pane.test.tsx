@@ -38,11 +38,37 @@ function renderSection(operations = spiedOperations()) {
   return operations;
 }
 
-function type(label: string, value: string): void {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** The mailbox dialog's field named `label`. */
+function dialogField(label: string): HTMLInputElement {
+  return within(screen.getByRole("dialog")).getByLabelText(label) as HTMLInputElement;
 }
 
-/** The connection tag (in the card title here; the Settings page puts it in its title row). */
+function type(label: string, value: string): void {
+  fireEvent.change(dialogField(label), { target: { value } });
+}
+
+/** The row's Connect or Edit button opens the dialog. */
+async function openDialog(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name }));
+  return screen.findByRole("dialog");
+}
+
+/** The dialog's own Save or Connect button. */
+function submit(name: string): void {
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+}
+
+/** An item of the row's ⋮ menu. */
+async function chooseFromMenu(name: string): Promise<void> {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: labels.moreOptions }), {
+    button: 0,
+    ctrlKey: false,
+    pointerType: "mouse",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+}
+
+/** The connection tag in the row (none while nothing is connected). */
 function tag(): string {
   return screen.getByRole("status").textContent ?? "";
 }
@@ -52,7 +78,7 @@ function tagDetail(): string | null {
   return screen.getByRole("status").getAttribute("aria-description");
 }
 
-/** A connected mailbox; Test connection gets it back unchanged. */
+/** A connected mailbox; Check connection gets it back unchanged. */
 function seeded(overrides: Parameters<typeof mockCalendarReplyMailbox>[0] = {}) {
   const seed = mockCalendarReplyMailbox(overrides);
   const operations = spiedOperations(seed);
@@ -77,16 +103,16 @@ afterEach(() => {
 });
 
 describe("SettingsIncomingEmailPane", () => {
-  it("connects a mailbox after the login succeeds, then offers Test connection and Disconnect", async () => {
+  it("connects a mailbox in the dialog after the login succeeds, then shows it as one row", async () => {
     const operations = renderSection();
-    await screen.findByLabelText(labels.host);
-    expect(tag()).toBe(labels.tag.notConnected);
-    expect(screen.queryByRole("button", { name: labels.disconnect })).toBeNull();
+    expect(await screen.findByText(labels.noMailbox)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
 
+    await openDialog(labels.connect);
     fillNewMailbox("app-password");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
-    await screen.findByRole("button", { name: labels.disconnect });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(operations.save).toHaveBeenCalledWith({
       host: "imap.example.org",
       security: "ssl",
@@ -96,10 +122,9 @@ describe("SettingsIncomingEmailPane", () => {
     });
     expect(toast.success).toHaveBeenCalledWith(labels.connected);
     expect(tag()).toBe(labels.tag.connected);
+    expect(screen.getByText("imap.example.org")).toBeTruthy();
+    expect(screen.getByRole("button", { name: labels.edit })).toBeTruthy();
     expect(screen.queryByRole("button", { name: labels.connect })).toBeNull();
-    expect(screen.getByRole("button", { name: labels.check })).toBeTruthy();
-    expect((screen.getByLabelText(labels.passwordHidden) as HTMLInputElement).readOnly).toBe(true);
-    expect(screen.getByRole("button", { name: labels.passwordChange })).toBeTruthy();
   });
 
   it("shows Connecting while the first login runs", async () => {
@@ -112,17 +137,19 @@ describe("SettingsIncomingEmailPane", () => {
         }),
     );
     renderSection(operations);
-    await screen.findByLabelText(labels.host);
 
+    await openDialog(labels.connect);
     fillNewMailbox("app-password");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
-    const pending = await screen.findByRole("button", { name: labels.connecting });
+    const pending = await within(screen.getByRole("dialog")).findByRole("button", {
+      name: labels.connecting,
+    });
     expect((pending as HTMLButtonElement).disabled).toBe(true);
-    expect(tag()).toBe(labels.tag.connecting);
 
     finish();
-    await screen.findByRole("button", { name: labels.disconnect });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(tag()).toBe(labels.tag.connected);
   });
 
   it("shows Connected when signing in works, even before any sender can be verified", async () => {
@@ -131,37 +158,38 @@ describe("SettingsIncomingEmailPane", () => {
       mailbox: mockCalendarReplyMailbox({ host: update.host, trustedServer: null }),
     }));
     renderSection(operations);
-    await screen.findByLabelText(labels.host);
 
+    await openDialog(labels.connect);
     fillNewMailbox("app-password");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
-    await screen.findByRole("button", { name: labels.disconnect });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(toast.success).toHaveBeenCalledWith(labels.connected);
     expect(tag()).toBe(labels.tag.connected);
     expect(screen.queryByText(/calendar|invitation/i)).toBeNull();
   });
 
-  it("keeps the form as typed and says why when the login fails", async () => {
+  it("keeps the dialog as typed and says why when the login fails", async () => {
     const operations = renderSection();
-    await screen.findByLabelText(labels.host);
 
+    await openDialog(labels.connect);
     fillNewMailbox("wrong");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
     expect((await screen.findByRole("alert")).textContent).toBe(labels.errors.auth_failed);
     expect(operations.save).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText(labels.host) as HTMLInputElement).value).toBe("imap.example.org");
-    expect(screen.getByRole("button", { name: labels.connect })).toBeTruthy();
+    expect(dialogField(labels.host).value).toBe("imap.example.org");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("asks for the password before the first connect", async () => {
     const operations = renderSection();
-    await screen.findByLabelText(labels.host);
 
+    await openDialog(labels.connect);
     type(labels.host, "imap.example.org");
     type(labels.username, "me@example.org");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
     expect((await screen.findByRole("alert")).textContent).toBe(labels.required);
     expect(operations.save).not.toHaveBeenCalled();
@@ -169,11 +197,11 @@ describe("SettingsIncomingEmailPane", () => {
 
   it("rejects a port that is not a number instead of sending it", async () => {
     const operations = renderSection();
-    await screen.findByLabelText(labels.host);
 
+    await openDialog(labels.connect);
     fillNewMailbox("app-password");
     type(labels.port, "99a");
-    fireEvent.click(screen.getByRole("button", { name: labels.connect }));
+    submit(labels.connect);
 
     expect((await screen.findByRole("alert")).textContent).toBe(labels.invalid);
     expect(operations.save).not.toHaveBeenCalled();
@@ -185,7 +213,7 @@ describe("SettingsIncomingEmailPane", () => {
       new MailboxLoginsLimitedError("POST failed (429)", 120, "rate_limited"),
     );
     renderSection(operations);
-    fireEvent.click(await screen.findByRole("button", { name: labels.check }));
+    await chooseFromMenu(labels.check);
 
     const alert = (await screen.findByRole("alert")).textContent ?? "";
     expect(alert).toMatch(/^The mail server was tested several times in a row\. Test again after /);
@@ -196,11 +224,11 @@ describe("SettingsIncomingEmailPane", () => {
     const operations = renderSection(
       spiedOperations(mockCalendarReplyMailbox({ active: false, lastError: "auth_failed" })),
     );
-    await screen.findByRole("button", { name: labels.disconnect });
+    await screen.findByRole("button", { name: labels.edit });
     expect(tag()).toBe(labels.tag.paused);
     expect(operations.test).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: labels.check }));
+    await chooseFromMenu(labels.check);
 
     await waitFor(() => expect(tag()).toBe(labels.tag.connected));
     expect(operations.test).toHaveBeenCalledTimes(1);
@@ -208,18 +236,15 @@ describe("SettingsIncomingEmailPane", () => {
     expect(toast.success).toHaveBeenCalledWith(labels.checked);
   });
 
-  it("marks edits Unsaved and saves them with Test connection, keeping the password and the folder", async () => {
+  it("saves edits from the dialog with a login, keeping the password and the folder", async () => {
     const operations = renderSection(seeded({ folder: "Calendar replies" }));
-    await screen.findByRole("button", { name: labels.disconnect });
-    expect(screen.queryByLabelText("Folder")).toBeNull();
 
+    await openDialog(labels.edit);
+    expect(dialogField(labels.host).value).toBe("imap.example.com");
+    expect(screen.getByText("Saved")).toBeTruthy();
     type(labels.username, "me+cal@example.com");
-
-    await waitFor(() => expect(tag()).toBe(labels.tag.unsaved));
-    expect(tagDetail()).toBe(labels.unsavedDetail);
     expect(operations.save).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: labels.check }));
+    submit(labels.save);
 
     await waitFor(() =>
       expect(operations.save).toHaveBeenCalledWith({
@@ -231,47 +256,37 @@ describe("SettingsIncomingEmailPane", () => {
     );
     expect(operations.save).toHaveBeenCalledTimes(1);
     expect(operations.test).not.toHaveBeenCalled();
-    await waitFor(() => expect(tag()).toBe(labels.tag.connected));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(toast.success).toHaveBeenCalledWith(labels.saved);
   });
 
-  it("needs the password again for a new port, given in the Change dialog", async () => {
+  it("needs the password again for a new port, typed after Replace", async () => {
     const operations = renderSection(seeded());
-    await screen.findByRole("button", { name: labels.disconnect });
 
+    await openDialog(labels.edit);
     type(labels.port, "1993");
-    fireEvent.click(screen.getByRole("button", { name: labels.check }));
+    submit(labels.save);
 
     expect((await screen.findByRole("alert")).textContent).toBe(labels.passwordAgain);
     expect(operations.save).not.toHaveBeenCalled();
+    // The password field is open now; the stored one cannot go to another port.
+    type(labels.password, "app-password");
+    submit(labels.save);
 
-    fireEvent.click(screen.getByRole("button", { name: labels.passwordChange }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText(labels.passwordNew), {
-      target: { value: "app-password" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: labels.passwordSubmit }));
-
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(labels.passwordChanged));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(labels.saved));
     expect(operations.save).toHaveBeenCalledWith(
       expect.objectContaining({ port: 1993, password: "app-password" }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the Change dialog open with the reason when the new password fails", async () => {
+  it("keeps the dialog open with the reason when a new password fails", async () => {
     renderSection(seeded());
-    fireEvent.click(await screen.findByRole("button", { name: labels.passwordChange }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openDialog(labels.edit);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: labels.passwordSubmit }));
-    expect(await within(dialog).findByText(labels.passwordRequired)).toBeTruthy();
-
-    fireEvent.change(within(dialog).getByLabelText(labels.passwordNew), {
-      target: { value: "wrong" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: labels.passwordSubmit }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+    type(labels.password, "wrong");
+    submit(labels.save);
 
     expect(await within(dialog).findByText(labels.errors.auth_failed)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBe(dialog);
@@ -279,14 +294,14 @@ describe("SettingsIncomingEmailPane", () => {
 
   it("asks before it disconnects a mailbox", async () => {
     const operations = renderSection(seeded());
-    fireEvent.click(await screen.findByRole("button", { name: labels.disconnect }));
+    await chooseFromMenu(labels.disconnect);
 
     const confirm = await screen.findByRole("alertdialog");
     expect(confirm.textContent).toContain(labels.disconnectDescription);
     fireEvent.click(within(confirm).getByRole("button", { name: labels.cancel }));
     expect(operations.disconnect).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: labels.disconnect }));
+    await chooseFromMenu(labels.disconnect);
     fireEvent.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
         name: labels.disconnect,
@@ -295,8 +310,8 @@ describe("SettingsIncomingEmailPane", () => {
 
     await screen.findByRole("button", { name: labels.connect });
     expect(operations.disconnect).toHaveBeenCalledTimes(1);
-    expect((screen.getByLabelText(labels.host) as HTMLInputElement).value).toBe("");
-    expect(tag()).toBe(labels.tag.notConnected);
+    expect(screen.getByText(labels.noMailbox)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it.each([
@@ -309,21 +324,21 @@ describe("SettingsIncomingEmailPane", () => {
     ],
   ])("shows how reading goes (%o)", async (overrides, tagLabel, detail) => {
     renderSection(seeded(overrides));
-    await screen.findByRole("button", { name: labels.disconnect });
+    await screen.findByRole("button", { name: labels.edit });
     expect(tag()).toBe(tagLabel);
     expect(tagDetail()).toContain(detail);
   });
 
   it("shows a mailbox without a trusted receiving server as Connected, with no error", async () => {
     renderSection(seeded({ trustedServer: null, lastError: "untrusted_server_unknown" as const }));
-    await screen.findByRole("button", { name: labels.disconnect });
+    await screen.findByRole("button", { name: labels.edit });
     expect(tag()).toBe(labels.tag.connected);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("explains what is read and the Gmail app password step behind the info button", async () => {
     renderSection();
-    await screen.findByLabelText(labels.host);
+    await screen.findByText(labels.noMailbox);
     expect(screen.getByRole("button", { name: labels.about })).toBeTruthy();
     expect(screen.queryByText(labels.reading)).toBeNull();
     expect(labels.reading).toContain("Nothing is marked, moved or deleted");

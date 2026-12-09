@@ -20,6 +20,7 @@ import type { TasksUILabels } from "@/tasks-core/src/tasks-labels";
 import { canWriteTaskList, taskListDotColor } from "@/lib/models/task-lists";
 import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { TasksListRow } from "@/tasks-core/src/tasks-list-row";
+import { TasksViewToggle, type TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
 import { TasksFilterMenu } from "@/tasks-core/src/tasks-filter-menu";
 import type { PriorityFilterSlug } from "@/tasks-core/src/tasks-priority";
 import type { TaskWorkflowStatus } from "@/tasks-core/src/tasks-task-utils";
@@ -85,7 +86,99 @@ export type TasksListPanelProps = {
   onTaskExitAnimationEnd: (taskId: string) => void;
   itemDragHandlers: (id: string) => Record<string, unknown>;
   isItemDragging: (id: string) => boolean;
+  /** The List / Board switch in the header; without it there is none. */
+  viewMode?: TasksViewMode;
+  onViewModeChange?: (mode: TasksViewMode) => void;
 };
+
+type TasksPaneHeaderProps = Pick<
+  TasksListPanelProps,
+  | "L"
+  | "sidebarOpen"
+  | "onToggleSidebar"
+  | "viewLabel"
+  | "statusFilter"
+  | "priorityFilter"
+  | "statusFilterApplies"
+  | "onToggleStatusFilter"
+  | "onTogglePriorityFilter"
+  | "listRefreshing"
+  | "onRefreshList"
+  | "searchQuery"
+  | "setSearchQuery"
+  | "searchInputRef"
+  | "viewMode"
+  | "onViewModeChange"
+> & { count: number; countLabel: string; searchHidden: boolean };
+
+/** The pane header the list and the board share: title, count, view switch, filters, search. */
+export function TasksPaneHeader({
+  L,
+  sidebarOpen,
+  onToggleSidebar,
+  viewLabel,
+  count,
+  countLabel,
+  statusFilter,
+  priorityFilter,
+  statusFilterApplies,
+  onToggleStatusFilter,
+  onTogglePriorityFilter,
+  listRefreshing,
+  onRefreshList,
+  searchQuery,
+  setSearchQuery,
+  searchInputRef,
+  searchHidden,
+  viewMode,
+  onViewModeChange,
+}: TasksPaneHeaderProps) {
+  return (
+    <ViewHeader
+      sidebarOpen={sidebarOpen}
+      onToggleSidebar={onToggleSidebar}
+      title={viewLabel}
+      // Before the title, as Calendar's presentation switch: it stays put when the view changes.
+      titlePrefix={
+        viewMode && onViewModeChange ? (
+          <TasksViewToggle value={viewMode} onChange={onViewModeChange} L={L} />
+        ) : undefined
+      }
+      titleSuffix={
+        <span className="view-header__title-count" aria-label={countLabel}>
+          ({count})
+        </span>
+      }
+      actions={
+        <div className="tasks-list-panel__header-actions flex items-center gap-2">
+          <TasksFilterMenu
+            L={L}
+            statusFilter={statusFilter}
+            priorityFilter={priorityFilter}
+            statusApplies={statusFilterApplies}
+            onToggleStatus={onToggleStatusFilter}
+            onTogglePriority={onTogglePriorityFilter}
+          />
+          {onRefreshList ? (
+            <IconButton
+              label={L.refreshList}
+              onClick={onRefreshList}
+              disabled={listRefreshing}
+              icon={<RefreshSpinIcon spinning={listRefreshing} className="size-4" />}
+              size="md"
+              variant="outline"
+            />
+          ) : null}
+        </div>
+      }
+      searchPlaceholder={L.searchPlaceholder}
+      searchValue={searchQuery}
+      onSearchInput={setSearchQuery}
+      searchInputRef={searchInputRef}
+      searchHidden={searchHidden}
+    />
+  );
+}
 
 /**
  * The Tasks list column, built like `NotesListPanel`: the pane header with the
@@ -129,48 +222,34 @@ export function TasksListPanel({
   onTaskExitAnimationEnd,
   itemDragHandlers,
   isItemDragging,
+  viewMode,
+  onViewModeChange,
 }: TasksListPanelProps) {
   const multiSelecting = selectionMode || selectedIds.length > 1;
   const count = multiSelecting ? selectedIds.length : displayTasks.length;
   const countLabel = multiSelecting ? L.listSelected(count) : L.listTasks(count);
   return {
     header: (
-      <ViewHeader
+      <TasksPaneHeader
+        L={L}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={onToggleSidebar}
-        title={viewLabel}
-        titleSuffix={
-          <span className="view-header__title-count" aria-label={countLabel}>
-            ({count})
-          </span>
-        }
-        actions={
-          <div className="tasks-list-panel__header-actions flex items-center gap-2">
-            <TasksFilterMenu
-              L={L}
-              statusFilter={statusFilter}
-              priorityFilter={priorityFilter}
-              statusApplies={statusFilterApplies}
-              onToggleStatus={onToggleStatusFilter}
-              onTogglePriority={onTogglePriorityFilter}
-            />
-            {onRefreshList ? (
-              <IconButton
-                label={L.refreshList}
-                onClick={onRefreshList}
-                disabled={listRefreshing}
-                icon={<RefreshSpinIcon spinning={listRefreshing} className="size-4" />}
-                size="md"
-                variant="outline"
-              />
-            ) : null}
-          </div>
-        }
-        searchPlaceholder={L.searchPlaceholder}
-        searchValue={searchQuery}
-        onSearchInput={setSearchQuery}
+        viewLabel={viewLabel}
+        count={count}
+        countLabel={countLabel}
+        statusFilter={statusFilter}
+        priorityFilter={priorityFilter}
+        statusFilterApplies={statusFilterApplies}
+        onToggleStatusFilter={onToggleStatusFilter}
+        onTogglePriorityFilter={onTogglePriorityFilter}
+        listRefreshing={listRefreshing}
+        onRefreshList={onRefreshList}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
         searchInputRef={searchInputRef}
         searchHidden={multiSelecting}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
       />
     ),
     listTop: (
@@ -213,8 +292,8 @@ export function TasksListPanel({
   };
 }
 
-/** "Create a task… (Press Enter)": a title only; the rest is set in the detail pane. */
-function TasksQuickAdd({
+/** "Create a task…": a title only; the rest is set in the detail pane. */
+export function TasksQuickAdd({
   L,
   disabled,
   inputRef,
@@ -279,6 +358,27 @@ function TasksQuickAddListMenu({
   onChange: (listId: string) => void;
 }) {
   const current = lists.find((list) => list.id === listId) ?? lists[0]!;
+  // Nothing to pick (a list is selected in the sidebar): the field shows its list, disabled.
+  if (lists.length <= 1) {
+    return (
+      <IconButton
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled
+        className="tasks-list-panel__quick-add-list"
+        label={`${L.quickAddListLabel}: ${current.name}`}
+        icon={
+          <span className="tasks-list-panel__quick-add-mark" aria-hidden>
+            <span
+              className="tasks-list-panel__quick-add-dot"
+              style={{ backgroundColor: taskListDotColor(current) }}
+            />
+          </span>
+        }
+      />
+    );
+  }
   return (
     <DropdownMenu
       align="end"

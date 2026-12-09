@@ -12,6 +12,12 @@ export type RelayTreeState = {
   acked: Record<string, string>;
   relayingFor: string | null;
   served: Record<string, { relay: string; swapped: boolean }>;
+  /** The frames carrier (#2634), on development and edge builds. */
+  frames: {
+    sending: { targets: string[]; encoding: boolean; links: string[] };
+    relaying: { source: string | null; kids: string[]; links: string[] };
+    planFrames: boolean;
+  } | null;
 };
 
 /** The admin switch "Relay tree for large calls". */
@@ -39,24 +45,46 @@ export function relayTreeInit(override: boolean) {
         if (on) localStorage.setItem(key, "1");
         else localStorage.removeItem(key);
         const sent: string[] = [];
-        (window as unknown as { __relayFrames: string[] }).__relayFrames = sent;
-        const send = RTCDataChannel.prototype.send;
-        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-          const payload: unknown = data;
+        const received: string[] = [];
+        const w = window as unknown as { __relayFrames: string[]; __relayFramesIn: string[] };
+        w.__relayFrames = sent;
+        w.__relayFramesIn = received;
+        // Relay frames only, with the wall-clock time (ms, last 6 digits) so pages line up.
+        const relayText = (payload: unknown): string | null => {
           let text = "";
           if (typeof payload === "string") text = payload;
           else if (payload instanceof ArrayBuffer) text = new TextDecoder().decode(payload);
           else if (ArrayBuffer.isView(payload)) text = new TextDecoder().decode(payload);
-          if (text.includes('"t":"relay-')) sent.push(text);
+          const at = text.indexOf('{"t":"relay-');
+          return at < 0 ? null : `${Date.now() % 1_000_000} ${text.slice(at)}`;
+        };
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+          const text = relayText(data);
+          if (text) sent.push(text);
           return send.call(this, data);
         };
+        const onmessage = Object.getOwnPropertyDescriptor(RTCDataChannel.prototype, "onmessage");
+        Object.defineProperty(RTCDataChannel.prototype, "onmessage", {
+          ...onmessage,
+          set(this: RTCDataChannel, handler: ((event: MessageEvent) => void) | null) {
+            const wrapped =
+              handler &&
+              ((event: MessageEvent) => {
+                const text = relayText(event.data);
+                if (text) received.push(text);
+                handler.call(this, event);
+              });
+            onmessage?.set?.call(this, wrapped);
+          },
+        });
       },
       { key: OVERRIDE_KEY, on: override },
     );
   };
 }
 
-/** The tree's state on this tab, or null when no tree runs (switch off). */
+/** The tree's state on this tab, or null when no tree runs. */
 export async function treeState(page: Page): Promise<RelayTreeState | null> {
   return page.evaluate(
     () =>
@@ -70,6 +98,13 @@ export async function treeState(page: Page): Promise<RelayTreeState | null> {
 export async function relayFramesSent(page: Page): Promise<string[]> {
   return page.evaluate(
     () => (window as unknown as { __relayFrames?: string[] }).__relayFrames ?? [],
+  );
+}
+
+/** Relay frames this tab received, each prefixed with the time it arrived. */
+export async function relayFramesIn(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __relayFramesIn?: string[] }).__relayFramesIn ?? [],
   );
 }
 
@@ -90,7 +125,11 @@ export async function maxVideoTransceivers(page: Page): Promise<number> {
 }
 
 export type TileSource = {
-  /** `direct`: the first video receiver of a connection; `relayed`: a later one (the relay slot). */
+  /**
+   * `direct`: the first video receiver of a connection; `relayed`: a later one
+   * (the relay slot), or a track that no connection receives: the frames
+   * carrier's decoded track (#2634).
+   */
   source: "direct" | "relayed" | "none";
   frames: number;
 };
@@ -99,7 +138,7 @@ export type TileSource = {
 export async function tileSource(page: Page, name: string): Promise<TileSource> {
   return page.evaluate((who) => {
     const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
-      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
     );
     const video = tile?.querySelector<HTMLVideoElement>(
       ".meet-peer-tile__media:not(.sr-only) video",
@@ -114,6 +153,8 @@ export async function tileSource(page: Page, name: string): Promise<TileSource> 
       if (index === 0) return { source: "direct" as const, frames };
       if (index > 0) return { source: "relayed" as const, frames };
     }
+    // Not received on any connection: rendered from encoded frames.
+    if (track.readyState === "live") return { source: "relayed" as const, frames };
     return { source: "none" as const, frames };
   }, name);
 }
@@ -139,9 +180,9 @@ export async function tilePlays(
  * can land on a neighbour's pin. Hover, then click that exact button.
  */
 export async function pinTile(page: Page, name: string): Promise<void> {
-  const unpin = page.getByRole("button", { name: `Unpin ${name}` }).first();
+  const unpin = page.getByRole("button", { name: `Unpin ${name}`, exact: true }).first();
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const pin = page.getByRole("button", { name: `Pin ${name}` }).first();
+    const pin = page.getByRole("button", { name: `Pin ${name}`, exact: true }).first();
     const tile = pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]");
     await tile.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await tile.hover({ force: true });

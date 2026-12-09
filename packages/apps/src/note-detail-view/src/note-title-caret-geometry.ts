@@ -22,6 +22,7 @@ const MIRRORED_PROPERTIES = [
   "padding-left",
   "font-family",
   "font-size",
+  "font-size-adjust",
   "font-style",
   "font-variant",
   "font-weight",

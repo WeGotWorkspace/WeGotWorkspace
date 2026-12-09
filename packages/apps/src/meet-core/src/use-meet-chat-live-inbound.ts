@@ -6,9 +6,8 @@ import {
 } from "@/lib/api/wgw/meet-chat";
 import { createMeetChatJmapClient } from "@/lib/api/wgw/meet-chat-jmap";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
-import { usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
-import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
+import { LIVE_ADAPTER_SOURCES } from "@/lib/live/sources";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import { JmapChatAdapter, type JmapChatChannel, type JmapChatMessage } from "@/lib/jmap-client";
 import { backfillChatChannelHistory } from "@/lib/offline/meet-chat/meet-chat-inbound-sync";
 import {
@@ -22,10 +21,8 @@ import { notifyMeetChatCacheChanged } from "@/lib/offline/meet-chat/meet-chat-ca
 import { isChatChannelBackfilled } from "@/lib/offline/meet-chat/meet-chat-offline-store";
 
 /** Backup `/changes` poll while push is not healthy: chat cadence (Notes polls every 10 s). */
-export const CHAT_CHANGES_POLL_MS = 4_000;
+export const CHAT_CHANGES_POLL_MS = LIVE_ADAPTER_SOURCES.MeetChat.backup.intervalMs;
 
-const PUSH_TYPES = ["ChatChannel", "ChatMessage"] as const;
-const NO_TYPES: readonly string[] = [];
 const noSharedRepaint = () => undefined;
 
 /** JMAP wire chat objects mirror the REST schemas: see docs/meet-chat-client.md. */
@@ -133,20 +130,15 @@ export function useMeetChatLiveInbound({
   }, [enabled, username]);
 
   // The syncing tab already tells the others per write (`notifyMeetChatCacheChanged`).
-  useSharedInboundSync(adapter, "meet-chat", username, noSharedRepaint);
-
-  usePushBackupPoll(adapter, CHAT_CHANGES_POLL_MS);
-
   const latestOnPush = useRef(onPush);
   useEffect(() => {
     latestOnPush.current = onPush;
   }, [onPush]);
 
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, async (states, accountId) => {
-    if (!adapter) return false;
-    const synced = await adapter.syncIfStale(states, accountId);
-    // The doorbell also retries history this device still lacks (a failed first pull).
-    latestOnPush.current?.();
-    return synced;
+  // The doorbell also retries history this device still lacks (a failed first pull).
+  useLiveSource("MeetChat", adapter, {
+    username,
+    onSharedRound: noSharedRepaint,
+    afterRing: () => latestOnPush.current?.(),
   });
 }

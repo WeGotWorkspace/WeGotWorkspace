@@ -1,4 +1,3 @@
-import { useIdleGatedInterval } from "@/lib/activity/use-idle-gated-interval";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEventsMap } from "@/lib/calendar-engine";
@@ -42,9 +41,16 @@ import { useCalendarSectionCollapsed } from "@/calendar-core/src/use-calendar-se
 import { withIds } from "@/sidebar-section/src/section-toggle-all";
 import type { TeamAvailabilityCoverage } from "@/calendar-core/src/calendar-availability-notice";
 import { calendarViewPrefs } from "@/calendar-core/src/calendar-view-prefs";
+import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
+import type { JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
+import {
+  TEAM_AVAILABILITY_IDLE_GAP_MS,
+  TEAM_AVAILABILITY_TICK_MS,
+  useTeamAvailabilityRefresh,
+} from "@/calendar-core/src/use-team-availability-refresh";
 
-/** Availability does not need the 10-second calendar poll (`calendar-refresh.ts`). */
-export const TEAM_AVAILABILITY_TICK_MS = 60_000;
+/** Re-exported: the refresh rules live in `use-team-availability-refresh.ts`. */
+export { TEAM_AVAILABILITY_IDLE_GAP_MS, TEAM_AVAILABILITY_TICK_MS };
 
 /** `TeamMember/get` and `TeamMember/getAvailability`; null members = server lacks the capability. */
 export type TeamAvailabilitySource = {
@@ -52,6 +58,13 @@ export type TeamAvailabilitySource = {
   getAvailability: (
     args: JmapTeamMemberGetAvailabilityArgs,
   ) => Promise<JmapTeamMemberGetAvailabilityResponse>;
+  /**
+   * True once the server says it rings `TeamAvailability` (the session's availability capability).
+   * Missing or false: an older server, so the backup timer keeps running even while push is healthy.
+   */
+  pushServed?: () => boolean;
+  /** True once a connected session was read, so `pushServed` is an answer. Missing: always. */
+  pushKnown?: () => boolean;
 };
 
 export function teamAvailabilitySourceFromJmap(client: JmapClient): TeamAvailabilitySource {
@@ -66,6 +79,8 @@ export function teamAvailabilitySourceFromJmap(client: JmapClient): TeamAvailabi
       await ready();
       return availability.getAvailability(args);
     },
+    pushServed: () => availability.servesPushType(),
+    pushKnown: () => client.isConnected,
   };
 }
 
@@ -89,7 +104,10 @@ export type UseTeamAvailabilityArgs = {
   online: boolean;
   preset?: TeamAvailabilityPreset | null;
   now?: () => number;
+  /** Backup poll interval and minimum gap between pulls after a ring. */
   tickMs?: number;
+  /** The browser's push hub; null leaves only the timer. */
+  pushHub?: JmapPushHubLike | null;
   /** Title of untitled busy blocks. */
   busyLabel?: string;
   /** Overrides the Team of the selected Project filter (#818); null lists everyone. */
@@ -207,12 +225,34 @@ function useTeamAvailabilityPrefs(presetShownIds: readonly string[] | undefined)
   return { shownIds, toggleShown, setShown, collapsed, toggleCollapsed };
 }
 
+/** Paints the cached team list first, unless a fresher one arrived. */
+function useCachedTeamMembers(
+  viewer: string | null | undefined,
+  membersRef: { current: CachedTeamMembers | null },
+  applyMembers: (next: CachedTeamMembers) => void,
+) {
+  useEffect(() => {
+    if (!viewer) return;
+    let cancelled = false;
+    void readCachedTeamMembers(viewer)
+      .then((cached) => {
+        if (!cancelled && cached && !membersRef.current) applyMembers(cached);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [applyMembers, membersRef, viewer]);
+}
+
 /**
  * Team availability for the Calendar sidebar and grid (#1910). Only ticked
  * teammates are fetched: the weeks in view at once on every range change,
- * and on a 60-second tick the `TeamMember/get` state, the weeks in view and
- * the prefetch window (current week + 4). Everything fetched goes through the
- * per-week Dexie cache, which is also what paints, online and offline.
+ * and on every ring of the `TeamAvailability` doorbell (at most one pull per gap, coalesced)
+ * the `TeamMember/get` state, the weeks in view and the prefetch window (current week + 4).
+ * The 60-second timer is only the backup poll while push is unhealthy, or while the server
+ * does not ring the type. Everything fetched goes through the per-week Dexie cache, which is
+ * also what paints, online and offline.
  */
 export function useTeamAvailability({
   source,
@@ -224,6 +264,7 @@ export function useTeamAvailability({
   preset,
   now = Date.now,
   tickMs = TEAM_AVAILABILITY_TICK_MS,
+  pushHub = defaultJmapPushHub(),
   busyLabel = defaultCalendarLabels.teamAvailabilityBusy,
   teamSlug: teamSlugOverride,
 }: UseTeamAvailabilityArgs): TeamAvailabilityState {
@@ -268,18 +309,7 @@ export function useTeamAvailability({
     setMembers(next);
   }, []);
 
-  useEffect(() => {
-    if (presetMode || !viewer) return;
-    let cancelled = false;
-    void readCachedTeamMembers(viewer)
-      .then((cached) => {
-        if (!cancelled && cached && !membersRef.current) applyMembers(cached);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [applyMembers, presetMode, viewer]);
+  useCachedTeamMembers(presetMode ? null : viewer, membersRef, applyMembers);
 
   const refreshMembers = useCallback(async (): Promise<CachedTeamMembers | null> => {
     if (!source || !viewer) return null;
@@ -322,11 +352,12 @@ export function useTeamAvailability({
     [source, viewer],
   );
 
-  const tick = useCallback(async () => {
-    if (!viewer) return;
+  /** True when the pull worked (or had nothing to do); false keeps a doorbell ring pending. */
+  const tick = useCallback(async (): Promise<boolean> => {
+    if (!viewer) return true;
     try {
       const current = await refreshMembers();
-      if (!current) return;
+      if (!current) return true;
       // From the list just fetched: state set above may not have rendered yet.
       const { visibleWeeks: weeks, shownIds: shown } = latest.current;
       const ids = current.list.filter((member) => shown.has(member.id)).map((m) => m.id);
@@ -334,17 +365,21 @@ export function useTeamAvailability({
       fetchedKeyRef.current = `${weeks.join(",")}|${ids.join(",")}`;
       await fetchWeeks(ids, [...weeks, ...prefetch], current.list);
       await evictAvailabilityWeeks(viewer, { now: nowRef.current(), keepWeeks: prefetch });
+      return true;
     } catch {
-      // Offline or refused: the cache keeps painting; the next tick retries.
+      // Offline or refused: the cache keeps painting; the next ring or backup poll retries.
+      return false;
     }
   }, [fetchWeeks, refreshMembers, viewer]);
 
-  useEffect(() => {
-    if (!live || !online) return;
-    void tick();
-  }, [live, online, tick]);
-  // An idle browser rests the refresh; the first input runs it at once (#2284).
-  useIdleGatedInterval(() => void tick(), tickMs, true, live && online);
+  useTeamAvailabilityRefresh({
+    live: live && online,
+    ticked: shownList.length > 0,
+    pull: tick,
+    source,
+    tickMs,
+    pushHub,
+  });
 
   const membersKnown = members !== null;
   useEffect(() => {

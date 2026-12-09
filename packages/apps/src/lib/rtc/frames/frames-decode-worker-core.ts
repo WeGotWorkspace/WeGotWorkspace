@@ -1,0 +1,200 @@
+import {
+  FramesDecoder,
+  type FramesDecoderDeps,
+  type FramesDecoderFailure,
+} from "@/lib/rtc/frames/frames-decoder";
+import type { FramesDecodeInput } from "@/lib/rtc/frames/frames-receiver";
+import { FramesSync, type FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
+import { FRAMES_SYNC_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import {
+  FramesGeneratorWriter,
+  workerGeneratorCtor,
+  type FramesTrackGenerator,
+} from "@/lib/rtc/frames/frames-render";
+
+/**
+ * The decode half of the codec worker (#2633). It holds one `FramesDecoder`
+ * per incoming stream and sends each decoded frame either back to the page
+ * (`output: "page"`, for `MediaStreamTrackGenerator` or canvas) or into a
+ * `VideoTrackGenerator` here, whose track goes to the page once (Safari).
+ *
+ * It is a plain message handler, so the one codec worker per call can mount
+ * it next to the encoder (#2632) with a few lines; `frames-decode-worker.ts`
+ * is a worker that runs only this half.
+ *
+ * Lip sync (#2636): every decoded frame passes a `FramesSync`, which holds it
+ * until its time. The page sends the clock offset and the audio delay with
+ * `sync`; the worker reports target, delays and the lip sync offset back with
+ * `sync-report`, at most every 500 ms per stream.
+ */
+
+export type FramesDecodeOutput = "page" | "generator";
+
+export type FramesDecodeToWorker =
+  | { t: "probe" }
+  | { t: "open"; id: number; output: FramesDecodeOutput }
+  /** `frame.data` is a view over a buffer transferred with the message. */
+  | { t: "decode"; id: number; frame: FramesDecodeInput }
+  | { t: "close"; id: number }
+  /** Sender clock minus page clock, and the sender's audio delay, ms; null while unknown. */
+  | { t: "sync"; id: number; offset: number | null; audio: number | null };
+
+export type FramesDecodeFromWorker =
+  | { t: "caps"; workerGenerator: boolean }
+  | { t: "track"; id: number; track: MediaStreamTrack }
+  | { t: "frame"; id: number; frame: VideoFrame }
+  | { t: "error"; id: number; why: FramesDecoderFailure | "render" }
+  | { t: "sync-report"; id: number; report: FramesSyncReport };
+
+/** The worker's clock and timer; a test passes fakes. */
+export type FramesWorkerClock = {
+  /** Wall clock in ms, the clock capture times are on. */
+  now: () => number;
+  setTimeout: (run: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+};
+
+export type FramesDecodeWorkerDeps = {
+  post: (message: FramesDecodeFromWorker, transfer: Transferable[]) => void;
+  decoder?: FramesDecoderDeps;
+  /** `VideoTrackGenerator`, where this worker has it. */
+  createGenerator?: (() => FramesTrackGenerator) | null;
+  clock?: FramesWorkerClock;
+};
+
+type Stream = {
+  decoder: FramesDecoder;
+  writer: FramesGeneratorWriter | null;
+  sync: FramesSync<VideoFrame>;
+  timer: unknown;
+  reportedAt: number;
+};
+
+const browserClock: FramesWorkerClock = {
+  now: () => performance.timeOrigin + performance.now(),
+  setTimeout: (run, ms) => setTimeout(run, ms),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+function defaultGenerator(): (() => FramesTrackGenerator) | null {
+  const ctor = workerGeneratorCtor();
+  return ctor ? () => new ctor() : null;
+}
+
+export class FramesDecodeWorkerCore {
+  private readonly deps: FramesDecodeWorkerDeps;
+  private readonly createGenerator: (() => FramesTrackGenerator) | null;
+  private readonly clock: FramesWorkerClock;
+  private readonly streams = new Map<number, Stream>();
+
+  constructor(deps: FramesDecodeWorkerDeps) {
+    this.deps = deps;
+    this.clock = deps.clock ?? browserClock;
+    this.createGenerator =
+      deps.createGenerator === undefined ? defaultGenerator() : deps.createGenerator;
+  }
+
+  get openStreams(): number {
+    return this.streams.size;
+  }
+
+  handle(message: FramesDecodeToWorker): void {
+    switch (message.t) {
+      case "probe":
+        this.deps.post({ t: "caps", workerGenerator: this.createGenerator !== null }, []);
+        return;
+      case "open":
+        this.open(message.id, message.output);
+        return;
+      case "decode":
+        this.streams.get(message.id)?.decoder.decode(message.frame);
+        return;
+      case "close":
+        this.close(message.id);
+        return;
+      case "sync": {
+        const stream = this.streams.get(message.id);
+        if (!stream) return;
+        stream.sync.setOffset(message.offset);
+        stream.sync.setAudioDelay(message.audio);
+        this.pump(message.id, stream);
+        return;
+      }
+    }
+  }
+
+  private open(id: number, output: FramesDecodeOutput): void {
+    this.close(id);
+    let writer: FramesGeneratorWriter | null = null;
+    if (output === "generator") {
+      if (!this.createGenerator) {
+        this.deps.post({ t: "error", id, why: "render" }, []);
+        return;
+      }
+      let generator: FramesTrackGenerator;
+      try {
+        generator = this.createGenerator();
+      } catch {
+        this.deps.post({ t: "error", id, why: "render" }, []);
+        return;
+      }
+      writer = new FramesGeneratorWriter(generator.writable);
+      this.deps.post({ t: "track", id, track: generator.track }, [
+        generator.track as unknown as Transferable,
+      ]);
+    }
+    const sync = new FramesSync<VideoFrame>({
+      show: (frame) => {
+        if (writer) writer.write(frame);
+        else this.deps.post({ t: "frame", id, frame }, [frame]);
+      },
+    });
+    const stream: Stream = {
+      decoder: new FramesDecoder({
+        deps: this.deps.decoder,
+        onFrame: (frame) => {
+          stream.sync.push(frame, this.clock.now());
+          this.pump(id, stream);
+        },
+        onError: (why) => this.deps.post({ t: "error", id, why }, []),
+      }),
+      writer,
+      sync,
+      timer: null,
+      reportedAt: Number.NEGATIVE_INFINITY,
+    };
+    this.streams.set(id, stream);
+  }
+
+  /** Show what is due, report when it is time, and wake up for the next held frame. */
+  private pump(id: number, stream: Stream): void {
+    if (this.streams.get(id) !== stream) return;
+    const now = this.clock.now();
+    stream.sync.release(now);
+    if (now - stream.reportedAt >= FRAMES_SYNC_TUNING.reportIntervalMs) {
+      stream.reportedAt = now;
+      this.deps.post({ t: "sync-report", id, report: stream.sync.report(now) }, []);
+    }
+    if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
+    stream.timer = null;
+    const due = stream.sync.nextDue(now);
+    if (due === null) return;
+    stream.timer = this.clock.setTimeout(
+      () => {
+        stream.timer = null;
+        this.pump(id, stream);
+      },
+      Math.max(0, due - now),
+    );
+  }
+
+  private close(id: number): void {
+    const stream = this.streams.get(id);
+    if (!stream) return;
+    this.streams.delete(id);
+    if (stream.timer !== null) this.clock.clearTimeout(stream.timer);
+    stream.decoder.close();
+    stream.sync.close();
+    stream.writer?.close();
+  }
+}

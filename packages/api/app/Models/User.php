@@ -32,8 +32,10 @@ use Laravel\Passport\HasApiTokens;
  * @property string $digest
  * @property bool $enabled
  * @property bool $is_admin
+ * @property string|null $federation_uid
  * @property int $ui_session_epoch
  * @property int $access_token_epoch
+ * @property string $origin `local`, or `federated` for a person who signs in from another workspace
  */
 final class User extends Model implements AuthenticatableContract, OAuthenticatable
 {
@@ -43,6 +45,10 @@ final class User extends Model implements AuthenticatableContract, OAuthenticata
     use HasFactory;
 
     use UsesWgwConnection;
+
+    public const ORIGIN_LOCAL = 'local';
+
+    public const ORIGIN_FEDERATED = 'federated';
 
     protected $table = 'users';
 
@@ -55,6 +61,7 @@ final class User extends Model implements AuthenticatableContract, OAuthenticata
         'digesta1',
         'enabled',
         'is_admin',
+        'origin',
     ];
 
     /** @var list<string> */
@@ -74,6 +81,12 @@ final class User extends Model implements AuthenticatableContract, OAuthenticata
             'ui_session_epoch' => 'integer',
             'access_token_epoch' => 'integer',
         ];
+    }
+
+    /** A person from another workspace (Epic #2569): no local password, no local email slot. */
+    public function isFederated(): bool
+    {
+        return $this->origin === self::ORIGIN_FEDERATED;
     }
 
     public function isEnabled(): bool

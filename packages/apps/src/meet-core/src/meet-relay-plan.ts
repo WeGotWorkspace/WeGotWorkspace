@@ -73,6 +73,28 @@ export type RelayPlanInput = {
   /** Children that fell back, until when they stay direct. */
   childHoldUntil: ReadonlyMap<string, number>;
   previous: RelayPlan | null;
+  /**
+   * What one relay link costs the sender, in bps. The RTP tree sends each
+   * relay an uplift stream (`upliftBps`, the default); in frames mode a relay
+   * gets the frame stream, so the caller passes its bitrate (#2634).
+   */
+  relayBps?: number;
+  /**
+   * Relays keep their own direct video next to what they forward (frames
+   * mode, until a relay shows the frame stream in its own tile): their
+   * direct cost counts too.
+   */
+  relaysKeepDirect?: boolean;
+  /** Development builds' small e2e: kick in above this many viewers instead of K. */
+  kickInViewers?: number;
+  /**
+   * Plan the share instead of the camera (#2639, frames mode only): a tree
+   * while a share is live, over the viewers whose `view` for the presenter is
+   * on (the share audience; while a share is live the tile shows it), with
+   * the same K, R, F, eligibility, stickiness, holds and budget. The camera
+   * plan still has no tree while a share is live.
+   */
+  share?: boolean;
 };
 
 export const EMPTY_RELAY_PLAN: RelayPlan = { relays: new Map(), direct: [], drops: [] };
@@ -164,19 +186,25 @@ function placeChildren(
 /**
  * Plan the tree for this tick. No tree (empty `relays`) while the camera is
  * off, a share is live, K or fewer viewers show the camera, there is no
- * budget median yet, or not even one relay fits the budget.
+ * budget median yet, or not even one relay fits the budget. A share plan
+ * (`share`) has a tree only while the share is live, by the same rules.
  */
 export function planRelayTree(input: RelayPlanInput): RelayPlan {
   const drops = healthDrops(input);
   const shown = input.viewers.filter((viewer) => viewer.view.on);
   const allDirect = shown.map((viewer) => viewer.id).sort(byId);
   const budget = input.budgetBps;
-  const wanted = input.cameraOn && !input.sharing && shown.length > MEET_RELAY_TUNING.kickInViewers;
+  const kickIn = input.kickInViewers ?? MEET_RELAY_TUNING.kickInViewers;
+  const live = input.share ? input.sharing : input.cameraOn && !input.sharing;
+  const wanted = live && shown.length > kickIn;
   if (wanted && budget !== null) {
     const picks = candidates(input, shown, drops);
     // A viewer that never sent relay-cap (an older client) gets no relay frames: it stays direct.
+    // So does one whose link to the sender is down: a peer that vanished without leaving.
     const capable = new Set(
-      shown.filter((viewer) => viewer.cap !== null).map((viewer) => viewer.id),
+      shown
+        .filter((viewer) => viewer.cap !== null && viewer.link.connected)
+        .map((viewer) => viewer.id),
     );
     const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
     for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
@@ -190,8 +218,10 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
       if (placed.relays.size === 0) continue;
       const served = new Set([...placed.relays.keys(), ...[...placed.relays.values()].flat()]);
       const direct = allDirect.filter((id) => !served.has(id));
-      const directCost = direct.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
-      if (placed.relays.size * MEET_RELAY_TUNING.upliftBps + directCost <= budget) {
+      const paid = input.relaysKeepDirect ? [...direct, ...placed.relays.keys()] : direct;
+      const directCost = paid.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
+      const relayBps = input.relayBps ?? MEET_RELAY_TUNING.upliftBps;
+      if (placed.relays.size * relayBps + directCost <= budget) {
         return { relays: placed.relays, direct, drops };
       }
     }

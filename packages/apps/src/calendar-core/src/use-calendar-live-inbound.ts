@@ -1,11 +1,5 @@
-import { CALENDAR_BACKGROUND_POLL_MS } from "@/calendar-core/src/calendar-refresh";
-import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
-import { usePushBackupPoll } from "@/lib/live/use-push-backup-poll";
-import { useSharedInboundSync } from "@/lib/api/wgw/use-shared-inbound-sync";
+import { useLiveSource } from "@/lib/live/use-live-source";
 import type { JmapEventsAdapter } from "@/lib/jmap-client";
-
-const PUSH_TYPES = ["CalendarEvent", "Calendar"] as const;
-const NO_TYPES: readonly string[] = [];
 
 /**
  * Live inbound Calendar sync (#1664): a push for `CalendarEvent` or `Calendar`
@@ -20,11 +14,5 @@ export function useCalendarLiveInbound(
   username: string | null | undefined,
   onSharedRound: () => void,
 ): void {
-  useSharedInboundSync(adapter, "calendar", username, onSharedRound);
-
-  usePushBackupPoll(adapter, CALENDAR_BACKGROUND_POLL_MS);
-
-  useJmapStateChange(adapter ? PUSH_TYPES : NO_TYPES, (states, accountId) =>
-    adapter ? adapter.syncIfStale(states, accountId) : false,
-  );
+  useLiveSource("Calendar", adapter, { username, onSharedRound });
 }

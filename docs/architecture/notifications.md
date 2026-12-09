@@ -8,6 +8,7 @@ Detail lives in two companion docs:
 
 - [jmap-push.md](jmap-push.md): per-user state, the JMAP event source, the push hub and its transports.
 - [suite-notify.md](suite-notify.md): the server pipeline for active news (inbox rows, local-ack, Web Push).
+- [mentions-data.md](mentions-data.md): mentions as inbox rows (`docs|sheets|tasks|chat.mentioned`) and the `useMentions` hook.
 
 ---
 
@@ -118,7 +119,7 @@ While push is down, the inbox polls every 15 s (`NOTIFICATIONS_INBOX_POLL_MS`) a
    A tab answers another tab's first `tab` message with its own, so a tab that joins (for example one opened in the background) knows every tab's focus at once and elects the same front tab. The decision is kept per browser in `localStorage` (`wgw.offline.notifications.toastDecided`, newest 500), so a row toasts at most once, also when the front tab moves or a slower tab fetches the row later. Rows already unread when the app loads never toast.
 5. The toast uses the existing toast primitive (`ui/sonner.tsx`, `AppToastCallout`) in a notification style. It names the app and the actor, acts on click through the item's `navigate`, and marks the row read on that click. It is `role="status"`, never takes focus, and follows reduced motion.
 6. **No toast for what you are looking at.** If the item's `navigate` points at the screen the toast tab already shows (a comment on the Doc you have open), the item goes to the popover without a toast. The open app already shows the change. "Points at" means the same path (DM peers compared case-insensitively) and every query parameter of `navigate` present on the route with the same value; `/calendar` matches the Calendar start screen, not a week view under `/calendar/…`.
-7. The 15 s poll is only the fallback while push is down, below the 20 s local-ack grace; then every tab polls. While push is connected no tab polls the inbox (#2287): the `Notification` state is the doorbell, and a fetch for it that fails leaves the state unconfirmed, so the hub offers it again. A 60 s tick (`NOTIFICATIONS_INBOX_PUSH_POLL_MS`) only retries a read ack that failed.
+7. The 15 s poll is only the fallback while push is down, below the 20 s local-ack grace; then every tab polls. While push is connected no tab polls the inbox (#2287): the `Notification` state is the doorbell, and a fetch for it that fails leaves the state unconfirmed, so the hub offers it again. No timer runs while push is connected (#2582); a read ack that failed keeps retrying on its own backoff (the last delay repeats) until the server confirms it, and a pushed inbox fetch retries it too.
 
 ### Measured (#1668)
 
@@ -190,7 +191,7 @@ A preview is allowed only when all of these hold:
 - the item is small and self-contained (a chat message, not a file listing);
 - the sender sends it only to the users the server lists as readers of the collection, never to the presence room as a whole;
 - the receiver checks the sender against the collection's ACL it already holds;
-- the server confirms it: the next sync replaces the preview with the stored item, or removes it;
+- the server confirms it: the preview only ever creates a new row, marked unconfirmed internally (never shown differently); a server write or a pull that lists the id clears the mark, and a completed pull that started after the preview and does not list the id removes the row (one bounded fallback pull per channel, no timer re-list; spec 5.3.1 of the live architecture);
 - losing the preview loses nothing, because the event source delivers the same change.
 
 Today only Meet chat qualifies. A new preview needs a line in this section first.

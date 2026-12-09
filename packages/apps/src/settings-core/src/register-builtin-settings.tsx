@@ -30,6 +30,7 @@ import { docsPageSetupLabels } from "@/lib/docs-page-setup-labels";
 import {
   SettingsContactsPane,
   SettingsNotesPane,
+  SettingsNotesTypographyPane,
   SettingsTasksPane,
 } from "@/settings-core/src/settings-default-collection-pane";
 import { SettingsTasksNewTaskPane } from "@/settings-core/src/settings-tasks-new-task-pane";
@@ -244,6 +245,11 @@ export function registerBuiltinSettings(): void {
     id: "notes-default-collection",
     panelIds: ["notes"],
     render: () => <SettingsNotesPane />,
+  });
+  registerSlice({
+    id: "notes-typography",
+    panelIds: ["notes"],
+    render: () => <SettingsNotesTypographyPane />,
   });
   registerSlice({
     id: "docs-page-setup",

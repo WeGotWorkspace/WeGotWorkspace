@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useMeetMediaDevices } from "@/meet-core/src/use-meet-media-devices";
 
@@ -45,5 +45,35 @@ describe("useMeetMediaDevices", () => {
     });
     expect(result.current.audioOutputs.map((entry) => entry.deviceId)).toEqual(["spk-teams"]);
     expect(result.current.videoInputs.map((entry) => entry.deviceId)).toEqual(["cam-1"]);
+  });
+
+  it("ignores an older device list that resolves after a newer one", async () => {
+    const reads: Array<(devices: MediaDeviceInfo[]) => void> = [];
+    vi.stubGlobal("navigator", {
+      mediaDevices: {
+        enumerateDevices: vi.fn(
+          () => new Promise<MediaDeviceInfo[]>((resolve) => reads.push(resolve)),
+        ),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const { result } = renderHook(() => useMeetMediaDevices());
+    act(() => {
+      void result.current.refreshDeviceList();
+    });
+
+    await act(async () => {
+      reads[1]?.([device("audioinput", "mic-new", "New")]);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      reads[0]?.([device("audioinput", "mic-old", "Old")]);
+      await Promise.resolve();
+    });
+
+    expect(reads).toHaveLength(2);
+    expect(result.current.audioInputs.map((entry) => entry.deviceId)).toEqual(["mic-new"]);
   });
 });
