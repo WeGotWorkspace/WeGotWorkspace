@@ -89,14 +89,14 @@ export const DirectMessage: Story = {
   play: async ({ args, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const status = await body.findByRole("status");
-    await expect(status).toHaveTextContent("Marcel sent you a direct message");
+    await expect(status).toHaveTextContent("Marcel messaged you");
     await expect(status).toHaveTextContent("Can you join the STAK call at 15:00?");
     await expect(status).toHaveTextContent("Meet");
     // Never takes focus: the page keeps its focus when the toast appears.
     await expect(status.contains(canvasElement.ownerDocument.activeElement)).toBe(false);
 
     // Keyboard: the toast is one button that opens the row.
-    const open = within(status).getByRole("button", { name: /Marcel sent you a direct message/ });
+    const open = within(status).getByRole("button", { name: /Marcel messaged you/ });
     open.focus();
     await userEvent.keyboard("{Enter}");
     await expect(args.onOpen).toHaveBeenCalledWith(DIRECT_MESSAGE);
