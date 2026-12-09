@@ -238,6 +238,11 @@ export class MeetFramesRelayRungs {
     return [...ids];
   }
 
+  /** Where the main rung stands on the source's link, for the e2e. */
+  mainEntry(): { inIdx: number | null; announce: FramesStreamAnnounce | null } | null {
+    return this.rungs.get(FRAMES_RUNG_MAIN) ?? null;
+  }
+
   stats(): MeetFramesRelayStats {
     const main = this.rungs.get(FRAMES_RUNG_MAIN);
     return {

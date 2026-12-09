@@ -241,6 +241,38 @@ describe("MeetRelayTree sender", () => {
     expect(fake.framesTo("v3", "relay-via").at(-1)).toMatchObject({ relay: expect.any(String) });
   });
 
+  it("sends relay-via again every 2 s until the child confirms it (#2729)", async () => {
+    const fake = await senderWithFive();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(1);
+    fake.advance(1000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(1);
+    fake.advance(1000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toEqual([
+      { t: "relay-via", relay: "v1", v: 1 },
+      { t: "relay-via", relay: "v1", v: 1 },
+    ]);
+    await fake.frame("v3", { t: "relay-ok", relay: "v1" });
+    fake.advance(5000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(2);
+  });
+
+  it("sends the plan and relay-via again when a channel opens (#2729)", async () => {
+    const fake = await senderWithFive();
+    await fake.frame("v4", { t: "relay-ok", relay: "v2" });
+    fake.tree.channelOpened("v1");
+    fake.tree.channelOpened("v3");
+    fake.tree.channelOpened("v4");
+    await fake.tick();
+    expect(fake.framesTo("v1", "relay-plan")).toHaveLength(2);
+    expect(fake.framesTo("v2", "relay-plan")).toHaveLength(1);
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(2);
+    // A child that confirmed its relay keeps it: nothing to send again.
+    expect(fake.framesTo("v4", "relay-via")).toHaveLength(1);
+  });
+
   it("ignores relay-ok from a viewer that is not a planned child", async () => {
     const fake = await senderWithFive();
     await fake.frame("v1", { t: "relay-ok", relay: "v2" });
@@ -441,6 +473,23 @@ describe("MeetRelayTree sender", () => {
 });
 
 describe("MeetRelayTree relay", () => {
+  it("serves a planned child once its link here is up (#2729)", async () => {
+    const fake = setup(["s"]);
+    await fake.frame("s", {
+      t: "relay-plan",
+      kids: { c1: SHOWN },
+      up: MEET_RELAY_TUNING.upliftBps,
+    });
+    expect(fake.tree.forward.servedKids()).toEqual([]);
+    fake.links.set("c1", fakeLink("c1"));
+    await fake.tick();
+    expect(fake.tree.forward.servedKids()).toEqual(["c1"]);
+    const source = fake.links.get("s")?.camera.receiver.track;
+    await vi.waitFor(() => expect(fake.links.get("c1")?.slot.sender.track).toBe(source));
+    // The source never sent the plan again.
+    expect(fake.sent.filter((entry) => entry.frame.t === "relay-plan")).toEqual([]);
+  });
+
   it("forwards the sender's camera per child with that child's encoding", async () => {
     const fake = setup(["s", "c1", "c2"]);
     const big: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: false };
@@ -584,6 +633,53 @@ describe("MeetRelayTree child", () => {
     expect(stream.getTracks()).not.toContain(direct);
     expect(fake.rebind).toHaveBeenCalledWith(stream);
     expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
+  });
+
+  it("keeps the relayed track in the stream when the direct one comes back (#2729)", async () => {
+    const { fake, slot, receiver } = await childOf();
+    const stream = fake.links.get("s")?.stream as MediaStream;
+    const direct = fake.links.get("s")?.camera.receiver.track as MediaStreamTrack;
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    // A later ontrack puts the paused direct track back.
+    stream.addTrack(direct);
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 6);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    expect(fake.rebind).toHaveBeenCalledWith(stream);
+    // Nothing changed: no rebind.
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 9);
+    await fake.childTick();
+    expect(fake.rebind).not.toHaveBeenCalled();
+    // A swap back still restores the direct track.
+    await fake.frame("s", { t: "relay-via", relay: null });
+    expect(stream.getVideoTracks()).toEqual([direct]);
+  });
+
+  it("says relay-ok again when the same relay-via comes again (#2729)", async () => {
+    const { fake, receiver } = await childOf();
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-ok")).toHaveLength(0);
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-ok")).toHaveLength(1);
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-ok")).toEqual([
+      { t: "relay-ok", relay: "r", v: 1 },
+      { t: "relay-ok", relay: "r", v: 1 },
+    ]);
+  });
+
+  it("takes a relay-via that came before the relay's link, once it comes again (#2729)", async () => {
+    const fake = setup(["s"]);
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.tree.state().served).toEqual({});
+    fake.links.set("r", fakeLink("r"));
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.tree.state().served).toEqual({ s: { relay: "r", swapped: false } });
   });
 
   it("falls back after 1 s without a relayed frame and stays direct for 30 s", async () => {

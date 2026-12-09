@@ -124,7 +124,11 @@ export class MeetRelayChild {
     }
     if (relay === sender || relay === this.host.myId()) return;
     if (!this.host.peerIds().includes(relay)) return;
-    if (state?.relay === relay && !state.ending) return;
+    if (state?.relay === relay && !state.ending) {
+      // The sender sends `relay-via` again until it hears `relay-ok` (#2729): say it again.
+      if (state.swapped) this.host.send(sender, meetRelayFrame({ t: "relay-ok", relay }));
+      return;
+    }
     if (state) this.end(sender, state);
     this.states.set(sender, {
       relay,
@@ -229,7 +233,24 @@ export class MeetRelayChild {
       // video, never a frozen picture.
       if (this.frames?.slow?.(sender) === "small") state.slow.reset(now);
       else this.fallBack(sender, state, "stall");
-    }
+    } else if (read?.track) this.keepSwapped(sender, state, read.track);
+  }
+
+  /**
+   * After the swap the tile must keep showing `relayed` (#2729). A later
+   * `ontrack` adds the sender's direct track back to its stream, and the
+   * direct link is paused: the tile would freeze while frames still decode.
+   * A new decoder output track replaces the old one the same way.
+   */
+  private keepSwapped(sender: string, state: ChildState, relayed: MediaStreamTrack): void {
+    const stream = this.host.remoteStream(sender);
+    if (!stream) return;
+    const video = stream.getVideoTracks();
+    if (video.length === 1 && video[0] === relayed) return;
+    for (const track of video) if (track !== relayed) stream.removeTrack(track);
+    if (!video.includes(relayed)) stream.addTrack(relayed);
+    state.relayedTrack = relayed;
+    this.host.rebind(stream);
   }
 
   /** The stall timeout and slow watch of a frames stream of this kind. */

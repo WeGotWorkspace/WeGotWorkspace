@@ -411,17 +411,35 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   /** For the e2e and tests. */
-  relaying(): MeetFramesRelayStats {
-    return (
-      this.relay?.stats() ?? {
+  relaying(): MeetFramesRelayStats & {
+    /** The source announced the main stream this tab forwards. */
+    announced: boolean;
+    /** Remotes with open frame channels. */
+    open: string[];
+    /** The source's index of the main stream this tab forwards. */
+    inIdx: number | null;
+    /** What the source announced on its link. */
+    sourceStreams: { idx: number; sender: string; kind: string; rung?: number }[];
+  } {
+    const main = this.relay?.mainEntry() ?? null;
+    return {
+      ...(this.relay?.stats() ?? {
         source: null,
         kids: [],
         links: [],
         keyAsks: null,
         rungs: {},
         askedUp: null,
-      }
-    );
+      }),
+      announced: Boolean(main?.announce && main.inIdx !== null),
+      open: [...this.links.keys()],
+      inIdx: main?.inIdx ?? null,
+      sourceStreams: this.relay
+        ? (this.links.get(this.relay.source)?.inStreams() ?? []).map(
+            ({ idx, sender, kind, rung }) => ({ idx, sender, kind, rung }),
+          )
+        : [],
+    };
   }
 
   /** For the e2e and the debug stats: what this tab decodes, and its lip sync. */
