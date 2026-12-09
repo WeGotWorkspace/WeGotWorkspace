@@ -15,6 +15,7 @@ import { useSheetData } from "./use-sheet-data";
 import { useRowGeometry } from "./use-row-geometry";
 import { type YcsvClip } from "./clipboard";
 import { readSorted, type SortedBy } from "./grid-ops";
+import type { LastDown } from "./checkbox-pointer";
 import {
   clampSelection,
   mergeAnchor,
@@ -318,7 +319,7 @@ export function useGridCorePart2(g: GridCorePart1) {
   /** A double-tap opened the editor: swallow the browser's compat mouse events (they would select a word in it). */
   const suppressCompat = useRef(false);
   /** What the last pointerdown hit. With pointer capture, dblclick targets the scroller. */
-  const lastDown = useRef<{ kind: "handle" } | { kind: "resize"; col: number } | null>(null);
+  const lastDown = useRef<LastDown>(null);
   // ---- geometry ---------------------------------------------------------------
   const widths = useMemo(
     () => columns.map((col) => columnPixels(col, liveWidths, zoom)),

@@ -13,18 +13,28 @@ import {
   type CellWrite,
 } from "./grid-ops";
 import { planPaste } from "./paste";
-import { inRange, isWholeCols, mergeAnchor, isWholeRows, lastRange, type Range } from "./selection";
-import { mergeAt } from "../model/merges";
-import type { CellMeta } from "../model/cell-meta";
+import {
+  inRange,
+  isWholeCols,
+  mergeAnchor,
+  isWholeRows,
+  lastRange,
+  type Cell,
+  type Range,
+} from "./selection";
+import { wholeMergeAsCell } from "../model/merges";
+import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
 import { readSnap } from "./snapshot";
+import { isCheckCell, isCheckRaw } from "./checkbox-pointer";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
-  const { act, blockedWrite, book, doc, say, selRef, setSel, sheet, sheetId } = g;
+  const { act, blockedWrite, book, cellMeta, columns, doc, say, selRef, setSel, sheet, sheetId } =
+    g;
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -107,7 +117,46 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
     },
     [doc, say, selRef],
   );
-  return { applyFill, clearRanges, fillCopy, fillDownToNeighbour };
+  /**
+   * Space or a click on a checkbox (#2658): flips the cell to the opposite of `at`'s state.
+   * Inside a larger selection every yes/no cell follows, so a column is ticked in one go.
+   * Formula cells compute their value and stay as they are.
+   */
+  const toggleChecks = useCallback(
+    (at: Cell) => {
+      if (blockedWrite()) return;
+      const snap = readSnap(book, sheetId);
+      const sel = selRef.current;
+      const inside = sel.ranges.some(
+        (g) => at.r >= g.r1 && at.r <= g.r2 && at.c >= g.c1 && at.c <= g.c2,
+      );
+      const ranges = inside ? sel.ranges : [{ r1: at.r, c1: at.c, r2: at.r, c2: at.c }];
+      const atRaw = snap.raw(at.r, at.c);
+      // Text the grid draws as text (not a checkbox) is left alone; formulas compute their own.
+      if (!isCheckCell(columns, cellMeta, snap.rowIds[at.r], at.c) || !isCheckRaw(atRaw)) return;
+      const next = atRaw === "true" ? "false" : "true";
+      const writes: CellWrite[] = [];
+      for (const g of ranges)
+        for (let r = g.r1; r <= g.r2; r += 1)
+          for (let c = g.c1; c <= g.c2; c += 1) {
+            if (!isCheckCell(columns, cellMeta, snap.rowIds[r], c)) continue;
+            const raw = snap.raw(r, c);
+            if (!isCheckRaw(raw) || raw === next) continue;
+            writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: next });
+          }
+      if (!writes.length) return;
+      writeCells(sheet, writes);
+      say(
+        writes.length > 1
+          ? `${writes.length} cells ${next === "true" ? "checked" : "unchecked"}`
+          : next === "true"
+            ? "Checked"
+            : "Unchecked",
+      );
+    },
+    [blockedWrite, book, cellMeta, columns, say, selRef, sheet, sheetId],
+  );
+  return { applyFill, clearRanges, fillCopy, fillDownToNeighbour, toggleChecks };
 }
 
 type GridEditsPart1 = ReturnType<typeof useGridEditsPart1>;
@@ -118,6 +167,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     blockedWrite,
     book,
     bounds,
+    cellMeta,
     clipRef,
     columns,
     doc,
@@ -140,18 +190,9 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         flash("Copy works on one range at a time.");
         return null;
       }
-      const selected = lastRange(s);
       // A range that is exactly one merge is one cell: a 1x1 clip, so a paste does not
       // overwrite the cells beside the target with the merge's empty ones.
-      const whole = mergeAt(bounds.merges, selected.r1, selected.c1);
-      const range =
-        whole &&
-        whole.r1 === selected.r1 &&
-        whole.c1 === selected.c1 &&
-        whole.r2 === selected.r2 &&
-        whole.c2 === selected.c2
-          ? { r1: whole.r1, c1: whole.c1, r2: whole.r1, c2: whole.c1 }
-          : selected;
+      const range = wholeMergeAsCell(lastRange(s), bounds.merges);
       const snap = readSnap(book, sheetId);
       const cells: string[][] = [];
       const vals: string[][] = [];
@@ -234,6 +275,11 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           rowIds: snap.rowIds,
           rowIndex: snap.rowIndex,
           docId: doc.guid,
+          isCheckCell: (r: number, c: number, landed?: { override: CellMeta | null }) => {
+            if (!landed) return isCheckCell(columns, cellMeta, snap.rowIds[r], c);
+            const col = columns[c];
+            return !!col && cellColumn(col, landed.override ?? undefined).type === "boolean";
+          },
           toId: snap.toId,
           refAt: (r: number, c: number, absRow: boolean, absCol: boolean) => {
             const ref = snap.colRefs[c];
@@ -295,7 +341,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         else act(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
       }
     },
-    [doc, columns, clipRef, selRef, setAnts, setSel],
+    [doc, cellMeta, columns, clipRef, selRef, setAnts, setSel],
   );
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLInputElement>) => {
@@ -379,6 +425,7 @@ export function useGridEditsTail(g: GridCore & GridEditing & GridEditsPart1 & Gr
     copyFromMenu,
     fillCopy: g.fillCopy,
     fillDownToNeighbour: g.fillDownToNeighbour,
+    toggleChecks: g.toggleChecks,
     onCopyOrCut: g.onCopyOrCut,
     onPaste: g.onPaste,
     pasteFromMenu,

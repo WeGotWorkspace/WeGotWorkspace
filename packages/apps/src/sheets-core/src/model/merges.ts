@@ -428,3 +428,14 @@ export function byRowAnchors(
       out += `${m.r1}:${rowIdAt(m.r1) ?? ""};`;
   return out;
 }
+
+/** A range that is exactly one merge, as its top-left cell; any other range as it is. */
+export function wholeMergeAsCell<R extends { r1: number; c1: number; r2: number; c2: number }>(
+  range: R,
+  merges: readonly MergeRange[] | undefined,
+): R | { r1: number; c1: number; r2: number; c2: number } {
+  const m = mergeAt(merges, range.r1, range.c1);
+  const whole =
+    m && m.r1 === range.r1 && m.c1 === range.c1 && m.r2 === range.r2 && m.c2 === range.c2;
+  return whole ? { r1: m.r1, c1: m.c1, r2: m.r1, c2: m.c1 } : range;
+}

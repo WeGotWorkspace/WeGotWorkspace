@@ -216,8 +216,18 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = anchor && c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, src);
-    const shownText = isActive && editing ? "" : text;
-    const name = cellName(shownText, err ? (value as string) : null);
+    // A yes/no column draws a checkbox; the stored value stays true / false (§5). An empty cell
+    // is unchecked; a text that is not yes/no stays text so nothing is hidden.
+    const isCheck =
+      src.type === "boolean" &&
+      (value === true || value === false || value === undefined || value === "");
+    const checked = value === true;
+    const shownText = (isActive && editing) || isCheck ? "" : text;
+    const name = isCheck
+      ? checked
+        ? "Checked"
+        : "Unchecked"
+      : cellName(shownText, err ? (value as string) : null);
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
@@ -235,7 +245,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       ...rowCtx,
       currentRow: srcId ?? row.rowId,
     });
-    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
+    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${isCheck ? " has-check" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
     const style = {
       left,
       width: cellW,
@@ -259,6 +269,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         aria-colspan={colspan > 1 ? colspan : undefined}
         aria-rowspan={rowspan > 1 ? rowspan : undefined}
         aria-selected={selected}
+        aria-checked={isCheck ? checked : undefined}
         aria-label={h || err ? (link && !err ? `${name}, link` : name) : undefined}
         data-href={link?.href}
         data-merge-anchor={merge && !anchor ? `${gridId}-cell-${merge.r1}-${merge.c1}` : undefined}
@@ -306,6 +317,22 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         ) : (
           shownText
         )}
+        {isCheck ? (
+          <span className={`sx-check${checked ? " is-checked" : ""}`} aria-hidden="true">
+            {checked ? (
+              <svg viewBox="0 0 16 16" width="12" height="12" focusable="false">
+                <path
+                  d="M3.5 8.5l3 3 6-6.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : null}
+          </span>
+        ) : null}
       </div>
     );
   };

@@ -211,6 +211,46 @@ test.describe("Sheets merged cells", () => {
     }
   });
 
+  test("a merge over a yes/no column is one checkbox that toggles the top-left value", async ({
+    page,
+  }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-merge-check-${Date.now()}.ycsv`;
+    const file = [
+      "---",
+      "sheets:",
+      "  - ref: blad",
+      "    header: true",
+      "    columns:",
+      "      - ref: taak",
+      "      - ref: klaar",
+      "        type: boolean",
+      "    merges:",
+      "      - klaar1:klaar2",
+      "---",
+      "taak,klaar",
+      "Huur,false",
+      "Boter,",
+      "Kaas,true",
+      "",
+    ].join("\n");
+    await putSheet(OWNER, apiPath, file);
+    try {
+      await openSheet(page, apiPath);
+      const merged = cellAt(page, 1, 2);
+      await expect(merged).toHaveAttribute("aria-rowspan", "2");
+      await expect(merged.locator(".sx-check")).toHaveCount(1);
+      await expect(merged.locator(".sx-check")).not.toHaveClass(/is-checked/);
+      // A real mouse click on the box (the merge is taller than its row, so no locator click).
+      const box = (await merged.locator(".sx-check").boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(merged.locator(".sx-check")).toHaveClass(/is-checked/);
+      await expectFileHas(OWNER, apiPath, ["Huur,true"]);
+      await page.screenshot({ path: "test-results/merge-15-checkbox.png" });
+    } finally {
+      await removeSheet(OWNER, apiPath);
+    }
+  });
+
   test("merge from the format bar over empty cells, type into it, reload, split from the menu", async ({
     page,
   }) => {
