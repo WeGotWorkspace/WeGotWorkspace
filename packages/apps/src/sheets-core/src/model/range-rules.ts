@@ -113,6 +113,28 @@ export function addressOf(
   return a === `${quote(ref2)}@${row2}` ? a : `${a}:${quote(ref2)}@${row2}`;
 }
 
+/** The address with its corners in order (top-left first), so a moved row never reads `b2:b1`. */
+function inOrder(
+  at: string,
+  cols: readonly ColInfo[],
+  rowIds: readonly string[],
+  rowIndex: ReadonlyMap<string, number>,
+): string {
+  const rect = resolveAt(
+    at,
+    cols.map((col) => col.ref),
+    rowIndex,
+  );
+  if (!rect || rect.r2 === Number.POSITIVE_INFINITY) return at;
+  return (
+    addressOf(
+      cols.map((col) => col.ref),
+      rowIds,
+      rect,
+    ) ?? at
+  );
+}
+
 /** File form of a rule list: addresses as the spec writes them; rules whose rows are gone drop. */
 export function rulesToFile(
   rules: unknown,
@@ -134,7 +156,8 @@ export function rulesToFile(
       )
     )
       continue;
-    const at = toFileForm(`=${rule.at}`, cols, rowIds, rowIndex).slice(1);
+    const ordered = inOrder(rule.at, cols, rowIds, index);
+    const at = toFileForm(`=${ordered}`, cols, rowIds, rowIndex).slice(1);
     if (at.includes("#REF!")) continue;
     out.push({ ...rule, at });
   }
@@ -207,7 +230,8 @@ export function addressText(
   rowIds: string[],
   rowIndex?: ReadonlyMap<string, number>,
 ): string {
-  return toFileForm(`=${at}`, cols, rowIds, rowIndex).slice(1);
+  const index = rowIndex ?? new Map(rowIds.map((id, i) => [id, i] as const));
+  return toFileForm(`=${inOrder(at, cols, rowIds, index)}`, cols, rowIds, rowIndex).slice(1);
 }
 
 /**

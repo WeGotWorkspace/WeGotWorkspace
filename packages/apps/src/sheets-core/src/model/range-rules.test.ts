@@ -44,7 +44,11 @@ describe("range validation rules", () => {
     // The third row moves to the top: the rule keeps its two rows.
     moveRowIds(sheet, [rowIds[2] as string], rowIds[0] as string);
     const text = docToText(doc);
+    // Row 3 moved above row 1: the corners swap in the doc, the file still reads top to bottom.
     expect(text).toContain("at: status2:status3");
+    moveRowIds(sheet, [rowIds[0] as string], rowIds[2] as string);
+    expect(docToText(doc)).toMatch(/at: status\d:status\d/);
+    expect(docToText(doc)).not.toMatch(/at: status3:status/);
   });
 
   it("follows a renamed column", () => {
