@@ -1,4 +1,3 @@
-import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import { FramesLinkSetup, type FramesChannels } from "@/lib/rtc/frames/frames-channels";
 import { framesPongText, framesWallNow } from "@/lib/rtc/frames/frames-clock";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
@@ -21,11 +20,8 @@ import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
 import {
   FRAMES_RUNG_MAIN,
   FRAMES_RUNG_SMALL,
-  FramesRungRouter,
   FramesRungWish,
-  FramesSmallRungSwitch,
   framesRungsOfWant,
-  framesWantOfRungs,
   type FramesSlowStep,
 } from "@/lib/rtc/frames/frames-rung";
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
@@ -35,9 +31,17 @@ import type {
   MeetFramesCodecSender,
   MeetFramesCodecs,
   MeetFramesEncodeStream,
+  MeetFramesHost,
+  MeetFramesReceiving,
+  MeetFramesSending,
   MeetFramesVideoIn,
 } from "@/meet-core/src/meet-frames-adapters";
-import { MeetFramesLipSync, type MeetLipSyncReport } from "@/meet-core/src/meet-frames-lip-sync";
+import { MeetFramesOwnRungs } from "@/meet-core/src/meet-frames-own-rungs";
+import {
+  MeetFramesRelayRungs,
+  type MeetFramesRelayStats,
+} from "@/meet-core/src/meet-frames-relay-rungs";
+import { MeetFramesLipSync } from "@/meet-core/src/meet-frames-lip-sync";
 import { rungForView } from "@/meet-core/src/meet-video-hints";
 import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
 
@@ -78,45 +82,11 @@ import type { MeetRelayFramesSource } from "@/meet-core/src/meet-relay-child";
  * - Development builds wrap outgoing frame channels in the recovery e2e's
  *   fault hooks (`__wgwFramesFaults`).
  *
- * Rungs (#2638, spec "Small rung"): each camera rung is its own stream, with
- * its own fan-out and link key at the sender and at the relay.
- *
- * - A `FramesRungRouter` at the sender and at the relay gives each link the
- *   rungs its far side asked for (`{t: "rung"}`), make before break. A relay
- *   asks up for every rung one of its children wants.
- * - The sender's router drives `FramesSmallRungSwitch`, which opens the small
- *   encoder while some link wants it. When the encoder stops the small rung
- *   on its own, links on it go back to main; a relay whose source stops
- *   sending the small rung does the same for its children.
- * - A child keeps a `FramesRungWish` per sender: the small rung for a tile
- *   180 px tall or less (`setView`), in low-data mode, or after a slow link
- *   (`slow`). One decoder and one track serve both rungs; the tile shows the
- *   old rung until the new one's keyframe decodes.
+ * Rungs (#2638, spec "Small rung"): each camera rung is its own stream.
+ * `MeetFramesOwnRungs` (sender) and `MeetFramesRelayRungs` (relay) give each
+ * link the rungs its far side asked for. A child keeps a `FramesRungWish` per
+ * sender (view hint, low data, slow link); one decoder serves both rungs.
  */
-
-export type MeetFramesHost = {
-  now: () => number;
-  myId: () => string | null;
-  pc: (remoteId: string) => RTCPeerConnection | null;
-  /** A text frame on the `meet` channel to one remote. */
-  sendMeet: (remoteId: string, text: string) => void;
-  /** The camera track the encoder reads, or null while there is none. */
-  camera: () => MediaStreamTrack | null;
-  /** Child role: the relay `sender` named for this tab, or null. */
-  trustedRelay: (sender: string) => string | null;
-  /** Frame channels of a link opened or closed: the sender plans again. */
-  linksChanged: () => void;
-  /** Lip sync: the sender's audio receiver on the direct connection. */
-  audioReceiver?: (sender: string) => FramesAudioReceiver | null;
-  /** Lip sync: audio delay the stats leave out, ms. */
-  audioExtraMs?: () => number;
-  /** The wall clock capture times are on; `framesWallNow` by default. */
-  wallNow?: () => number;
-  /** Fault hooks for the recovery e2e; the development build's own by default. */
-  faults?: FramesFaultHooks | null;
-  /** Low-data mode: every sender on the small rung (#2638). */
-  lowData?: () => boolean;
-};
 
 /** How long frames go on after the tree ended (spec "Switching between carriers"). */
 export const MEET_FRAMES_TAIL_MS = 2000;
@@ -126,20 +96,6 @@ const SLOW_TICK_MS = 1000;
 
 /** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): a cap not seen yet counts so. */
 const ALWAYS_DECODED: readonly FramesCodecId[] = [0];
-
-/** Stream keys on a link: this tab's own camera, and the stream it forwards, per rung. */
-const ownKey = (rung: FramesRung): string => (rung === FRAMES_RUNG_MAIN ? "cam" : `cam:${rung}`);
-const forwardKey = (sender: string, rung: FramesRung): string =>
-  rung === FRAMES_RUNG_MAIN ? `fwd:${sender}` : `fwd:${sender}:${rung}`;
-
-const CAMERA_RUNGS: readonly FramesRung[] = [FRAMES_RUNG_MAIN, FRAMES_RUNG_SMALL];
-
-/**
- * A relay whose source sent a rung before and then nothing for this long takes
- * it as stopped (the sender's small encoder closed): children on it go back
- * to main.
- */
-const RUNG_GONE_MS = 1500;
 
 type SetupEntry = { pc: RTCPeerConnection; setup: FramesLinkSetup };
 
@@ -153,39 +109,12 @@ type SenderState = {
   tailUntil: number | null;
   encoder: MeetFramesEncodeStream | null;
   track: MediaStreamTrack | null;
-  /** One fan-out per rung. */
-  fans: Map<FramesRung, FramesFanOut>;
-  /** Each rung's announce, from its latest frame. */
-  announces: Map<FramesRung, FramesStreamAnnounce>;
-  /** Which rungs each target gets. */
-  router: FramesRungRouter;
-  /** Opens the small rung while some target wants it. */
-  smallSwitch: FramesSmallRungSwitch;
+  /** Each camera rung's stream to the targets (#2638). */
+  rungs: MeetFramesOwnRungs;
   /** Encoding failed: the tree uses the RTP carrier for this sender. */
   failed: boolean;
   /** The small rung is wanted (#2638): the encoder runs it and the cost gate counts it. */
   small: boolean;
-};
-
-/** One rung of the relay's source. */
-type RelayRung = {
-  /** The rung's stream index on the source's link, once announced. */
-  inIdx: number | null;
-  announce: FramesStreamAnnounce | null;
-  fan: FramesFanOut;
-  /** When its latest frame came; null before the first. */
-  lastFrameAt: number | null;
-};
-
-type RelayState = {
-  source: string;
-  kids: Set<string>;
-  tailUntil: number | null;
-  rungs: Map<FramesRung, RelayRung>;
-  /** Which rungs each child gets. */
-  router: FramesRungRouter;
-  /** The rung want last sent up to the source; null after its link (re)opened. */
-  askedUp: FramesRungWant | null;
 };
 
 type InState = {
@@ -198,13 +127,15 @@ type InState = {
   wish: FramesRungWish;
 };
 
+export type { MeetFramesHost } from "@/meet-core/src/meet-frames-adapters";
+
 export class MeetFramesCarrier implements MeetRelayFramesSource {
   private codecs: MeetFramesCodecs | null = null;
   private readonly meetOpen = new Set<string>();
   private readonly setups = new Map<string, SetupEntry>();
   private readonly links = new Map<string, FramesLink>();
   private readonly sender: SenderState;
-  private relay: RelayState | null = null;
+  private relay: MeetFramesRelayRungs | null = null;
   private readonly ins = new Map<string, InState>();
   /** `frames-cap.dec` of each remote that said ok. */
   private readonly decs = new Map<string, readonly FramesCodecId[]>();
@@ -232,9 +163,6 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       audioReceiver: (sender) => host.audioReceiver?.(sender) ?? null,
       extraMs: () => host.audioExtraMs?.() ?? 0,
     });
-    const fans = new Map<FramesRung, FramesFanOut>(
-      CAMERA_RUNGS.map((rung) => [rung, this.newFan(() => this.sender.encoder?.requestKey(rung))]),
-    );
     this.sender = {
       targets: new Set(),
       receivers: [],
@@ -242,19 +170,14 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       tailUntil: null,
       encoder: null,
       track: null,
-      fans,
-      announces: new Map(),
-      router: new FramesRungRouter({
-        add: (id, rung) => this.openOwn(id, rung),
-        remove: (id, rung) => {
-          fans.get(rung)?.remove(id);
-          this.links.get(id)?.closeOut(ownKey(rung));
-        },
-        waitingForKey: (id, rung) => fans.get(rung)?.get(id)?.waitingForKey ?? true,
-        onWanted: (rungs) =>
-          this.sender.smallSwitch.setWanted(rungs.has(FRAMES_RUNG_SMALL), host.now()),
+      rungs: new MeetFramesOwnRungs({
+        now: host.now,
+        link: (id) => this.links.get(id),
+        openOut: (id, key, announce, fan) => this.openOut(id, key, announce, fan),
+        newFan: (askUpstream) => this.newFan(askUpstream),
+        requestKey: (rung) => this.sender.encoder?.requestKey(rung),
+        setSmall: (on) => this.setSmall(on),
       }),
-      smallSwitch: new FramesSmallRungSwitch({ setSmall: (on) => this.setSmall(on) }),
       failed: false,
       small: false,
     };
@@ -346,13 +269,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     for (const link of this.links.values()) link.tick();
     for (const entry of this.ins.values()) entry.videoIn.tick();
     const sender = this.sender;
-    for (const fan of sender.fans.values()) fan.tick();
-    for (const rung of this.relay?.rungs.values() ?? []) rung.fan.tick();
+    const slow = now - this.slowTickAt >= SLOW_TICK_MS;
+    sender.rungs.tick(now, slow);
+    this.relay?.tick();
     this.lipSync.ping();
-    if (now - this.slowTickAt >= SLOW_TICK_MS) {
+    if (slow) {
       this.slowTickAt = now;
       sender.codec?.tick();
-      sender.smallSwitch.tick(now);
       this.rungTick(now);
       void this.lipSync.poll((id) => this.ins.get(id)?.videoIn ?? null);
     }
@@ -416,8 +339,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       onRung: (sender, want) => this.rungWanted(remoteId, sender, want),
     });
     this.links.set(remoteId, link);
-    if (this.relay?.source === remoteId) this.relay.askedUp = null;
-    this.syncRelay();
+    this.relay?.linkOpened(remoteId);
     // A child asks again on a new link: the relay's router starts it on main.
     for (const [sender, entry] of this.ins) {
       if (entry.relay === remoteId && entry.wish.want !== "main")
@@ -432,14 +354,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     link.close();
     this.links.delete(remoteId);
     this.faults?.drop(remoteId);
-    for (const fan of this.sender.fans.values()) fan.remove(remoteId);
-    for (const rung of this.relay?.rungs.values() ?? []) {
-      rung.fan.remove(remoteId);
-      if (this.relay?.source === remoteId) {
-        rung.inIdx = null;
-        rung.fan.reset();
-      }
-    }
+    this.sender.rungs.linkClosed(remoteId);
+    this.relay?.linkClosed(remoteId);
     // A child's stream through this relay stalls; its own fallback swaps back.
     this.host.linksChanged();
   }
@@ -471,7 +387,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     for (const id of sender.targets) if (!next.has(id)) this.dropTarget(id);
     const me = this.host.myId();
     for (const id of next) {
-      if (!sender.targets.has(id)) sender.router.addLink(id, this.storedRungs(id, me));
+      if (!sender.targets.has(id)) sender.rungs.addTarget(id, this.storedRungs(id, me));
     }
     sender.targets = next;
     sender.receivers = [...new Set(receivers)];
@@ -480,31 +396,18 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   /** For the e2e and tests. */
-  sending(): {
-    targets: string[];
-    encoding: boolean;
-    links: string[];
-    choice: ReturnType<MeetFramesCodecSender["current"]> | null;
-    /** `frames-cap.dec` of each receiver the codec choice hears. */
-    receivers: Record<string, readonly FramesCodecId[] | null>;
-    keyAsks: FramesFanOut["upstreamStats"];
-    /** The rungs each target gets (#2638). */
-    rungs: Record<string, FramesRung[]>;
-    /** The small rung's encoder is open. */
-    small: boolean;
-  } {
-    const main = this.sender.fans.get(FRAMES_RUNG_MAIN) as FramesFanOut;
+  sending(): MeetFramesSending {
     return {
       targets: [...this.sender.targets],
       encoding: this.sender.encoder !== null,
-      links: unionIds(this.sender.fans.values()),
+      links: this.sender.rungs.links(),
       choice: this.sender.codec?.current() ?? null,
       receivers: Object.fromEntries(
         this.sender.receivers.map((id) => [id, this.decs.get(id) ?? null]),
       ),
-      keyAsks: { ...main.upstreamStats },
+      keyAsks: this.sender.rungs.keyAsks,
       rungs: Object.fromEntries(
-        [...this.sender.targets].map((id) => [id, this.sender.router.sending(id)]),
+        [...this.sender.targets].map((id) => [id, this.sender.rungs.sending(id)]),
       ),
       small: this.sender.small,
     };
@@ -520,7 +423,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   }
 
   private dropTarget(id: string): void {
-    this.sender.router.removeLink(id);
+    this.sender.rungs.removeTarget(id);
   }
 
   private ensureEncoder(): void {
@@ -564,16 +467,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     sender.encoder?.setSmall(on);
     sender.codec?.setSmall(on);
     if (on) return;
-    sender.announces.delete(FRAMES_RUNG_SMALL);
-    sender.fans.get(FRAMES_RUNG_SMALL)?.reset();
+    sender.rungs.smallClosed();
   }
 
   /** The encoder closed the small rung on its own: every target on it goes back to main. */
   private smallStopped(): void {
-    const sender = this.sender;
-    sender.smallSwitch.stopped();
+    this.sender.rungs.smallStopped();
     this.setSmall(false);
-    sender.router.lost(FRAMES_RUNG_SMALL);
   }
 
   private restartEncoder(): void {
@@ -602,17 +502,13 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     const encoder = sender.encoder;
     sender.encoder = null;
     sender.track = null;
-    for (const [rung, fan] of sender.fans) {
-      for (const id of fan.ids()) this.links.get(id)?.closeOut(ownKey(rung));
-      fan.clear();
-    }
-    sender.announces.clear();
+    sender.rungs.closeStreams();
     encoder?.stop();
   }
 
   private stopSender(): void {
     this.closeOwnStream();
-    for (const id of this.sender.targets) this.sender.router.removeLink(id);
+    for (const id of this.sender.targets) this.sender.rungs.removeTarget(id);
     this.sender.targets = new Set();
     this.sender.tailUntil = null;
   }
@@ -630,22 +526,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       h: frame.height,
     };
     sender.codec?.onFrame(frame);
-    const fan = sender.fans.get(frame.rung);
-    if (!fan) return;
-    sender.announces.set(frame.rung, announce);
-    for (const id of sender.targets) {
-      if (sender.router.sending(id).includes(frame.rung)) this.openOwn(id, frame.rung);
-    }
-    fan.push(frame);
-    // A switch of rung ends on a link once the new rung's keyframe went out there.
-    sender.router.settle();
-  }
-
-  /** `id` gets this tab's `rung`, once that rung has an announce. */
-  private openOwn(id: string, rung: FramesRung): void {
-    const announce = this.sender.announces.get(rung);
-    const fan = this.sender.fans.get(rung);
-    if (announce && fan) this.openOut(id, ownKey(rung), announce, fan);
+    sender.rungs.push(frame, announce, sender.targets);
   }
 
   /** A `{t: "rung"}` from `linkId` for `sender`: this tab's camera, or the relay's source. */
@@ -658,11 +539,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     wants.set(sender, want);
     const rungs = framesRungsOfWant(want);
     if (sender === this.host.myId()) {
-      this.sender.router.setWant(linkId, rungs);
+      this.sender.rungs.setWant(linkId, rungs);
       return;
     }
-    const relay = this.relay;
-    if (relay?.source === sender && relay.kids.has(linkId)) relay.router.setWant(linkId, rungs);
+    if (this.relay?.source === sender) this.relay.setWant(linkId, rungs);
   }
 
   /** What `linkId` asked for of `sender` before the router knew it; main otherwise. */
@@ -711,116 +591,41 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     }
     if (this.relay && this.relay.source !== source) this.endRelay();
     if (!this.relay) {
-      const relay: RelayState = {
-        source,
-        kids: new Set(),
-        tailUntil: null,
-        rungs: new Map(),
-        router: new FramesRungRouter({
-          add: (kid, rung) => this.openForward(relay, kid, rung),
-          remove: (kid, rung) => {
-            relay.rungs.get(rung)?.fan.remove(kid);
-            this.links.get(kid)?.closeOut(forwardKey(relay.source, rung));
-          },
-          waitingForKey: (kid, rung) => relay.rungs.get(rung)?.fan.get(kid)?.waitingForKey ?? true,
-          onWanted: () => this.askUp(relay),
-        }),
-        askedUp: null,
-      };
+      const relay = new MeetFramesRelayRungs(source, {
+        link: (id) => this.links.get(id),
+        openOut: (kid, key, announce, fan) => this.openOut(kid, key, announce, fan),
+        newFan: (askUpstream) => this.newFan(askUpstream),
+      });
       this.relay = relay;
       for (const stream of this.links.get(source)?.inStreams() ?? []) {
-        if (stream.sender === source && stream.kind === "camera")
-          this.sourceAnnounced(relay, stream);
+        if (stream.sender === source && stream.kind === "camera") relay.announced(stream);
       }
     }
-    const relay = this.relay;
-    relay.tailUntil = null;
-    const next = new Set(kids);
-    for (const kid of relay.kids) if (!next.has(kid)) this.dropKid(kid);
-    const added = [...next].filter((kid) => !relay.kids.has(kid));
-    relay.kids = next;
-    for (const kid of added) relay.router.addLink(kid, this.storedRungs(kid, source));
-    this.syncRelay();
-  }
-
-  /** The relay's rung `rung` of its source, made on first use. */
-  private relayRung(relay: RelayState, rung: FramesRung): RelayRung {
-    let entry = relay.rungs.get(rung);
-    if (!entry) {
-      const made: RelayRung = {
-        inIdx: null,
-        announce: null,
-        lastFrameAt: null,
-        fan: this.newFan(() => {
-          if (made.inIdx !== null) this.links.get(relay.source)?.askKey(made.inIdx);
-        }),
-      };
-      relay.rungs.set(rung, made);
-      entry = made;
-    }
-    return entry;
-  }
-
-  /** `kid` gets the source's `rung`, once the source announced it. */
-  private openForward(relay: RelayState, kid: string, rung: FramesRung): void {
-    const entry = relay.rungs.get(rung);
-    if (!entry?.announce || entry.inIdx === null) return;
-    this.openOut(kid, forwardKey(relay.source, rung), entry.announce, entry.fan);
-  }
-
-  /** Ask the source for every rung a child wants (main when none asked). */
-  private askUp(relay: RelayState): void {
-    const want = framesWantOfRungs(relay.router.wanted()) ?? "main";
-    if (want === relay.askedUp) return;
-    const link = this.links.get(relay.source);
-    if (!link) return;
-    link.sendRung(relay.source, want);
-    relay.askedUp = want;
+    this.relay.tailUntil = null;
+    this.relay.setKids(kids, (kid) => this.storedRungs(kid, source));
   }
 
   /** Children frames go to now; the health report's `enc`. */
   forwardingCount(): number {
-    return unionIds([...(this.relay?.rungs.values() ?? [])].map((entry) => entry.fan)).length;
+    return this.relay?.links().length ?? 0;
   }
 
   /** For the e2e and tests. */
-  relaying(): {
-    source: string | null;
-    kids: string[];
-    links: string[];
-    keyAsks: FramesFanOut["upstreamStats"] | null;
-    /** The rungs each child gets (#2638). */
-    rungs: Record<string, FramesRung[]>;
-    /** The rung want last sent up to the source. */
-    askedUp: FramesRungWant | null;
-  } {
-    const relay = this.relay;
-    const main = relay?.rungs.get(FRAMES_RUNG_MAIN);
-    return {
-      source: relay?.source ?? null,
-      kids: [...(relay?.kids ?? [])],
-      links: unionIds([...(relay?.rungs.values() ?? [])].map((entry) => entry.fan)),
-      keyAsks: main ? { ...main.fan.upstreamStats } : null,
-      rungs: Object.fromEntries(
-        [...(relay?.kids ?? [])].map((kid) => [kid, relay!.router.sending(kid)]),
-      ),
-      askedUp: relay?.askedUp ?? null,
-    };
+  relaying(): MeetFramesRelayStats {
+    return (
+      this.relay?.stats() ?? {
+        source: null,
+        kids: [],
+        links: [],
+        keyAsks: null,
+        rungs: {},
+        askedUp: null,
+      }
+    );
   }
 
   /** For the e2e and the debug stats: what this tab decodes, and its lip sync. */
-  receiving(): Record<
-    string,
-    {
-      relay: string;
-      shown: number;
-      codec: number | null;
-      lip: MeetLipSyncReport | null;
-      /** The rung this tab asks for, and the rung the tile shows (#2638). */
-      want: FramesRungWant;
-      rung: FramesRung | null;
-    }
-  > {
+  receiving(): Record<string, MeetFramesReceiving> {
     return Object.fromEntries(
       [...this.ins].map(([sender, entry]) => [
         sender,
@@ -836,28 +641,10 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     );
   }
 
-  private dropKid(kid: string): void {
-    this.relay?.router.removeLink(kid);
-  }
-
-  /** Open the forwarded rungs to every child with open channels, once the source announced them. */
-  private syncRelay(): void {
-    const relay = this.relay;
-    if (!relay) return;
-    for (const kid of relay.kids) {
-      for (const rung of relay.router.sending(kid)) this.openForward(relay, kid, rung);
-    }
-    this.askUp(relay);
-  }
-
   private endRelay(): void {
     const relay = this.relay;
-    if (!relay) return;
     this.relay = null;
-    for (const [rung, entry] of relay.rungs) {
-      for (const kid of relay.kids) this.links.get(kid)?.closeOut(forwardKey(relay.source, rung));
-      entry.fan.clear();
-    }
+    relay?.end();
   }
 
   // Inbound ----------------------------------------------------------------------
@@ -904,15 +691,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
       if (lowDataChanged) entry.wish.setLowData(lowData);
       entry.wish.tick(now);
     }
-    const relay = this.relay;
-    if (!relay) return;
-    for (const [rung, entry] of relay.rungs) {
-      if (rung === FRAMES_RUNG_MAIN || entry.lastFrameAt === null) continue;
-      if (now - entry.lastFrameAt < RUNG_GONE_MS) continue;
-      // The source stopped this rung (its small encoder closed): children go back to main.
-      entry.lastFrameAt = null;
-      relay.router.lost(rung);
-    }
+    this.relay?.checkGone(now);
   }
 
   private streamAnnounced(linkId: string, stream: FramesInStream): void {
@@ -928,36 +707,15 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     }
     const relay = this.relay;
     if (relay && linkId === relay.source && stream.sender === relay.source) {
-      if (stream.kind === "camera") this.sourceAnnounced(relay, stream);
+      if (stream.kind === "camera") relay.announced(stream);
       return;
     }
-    if (relay && linkId === relay.source) {
-      // The source's index now names something else: forward nothing until it announces again.
-      for (const entry of relay.rungs.values()) {
-        if (entry.inIdx !== stream.idx) continue;
-        entry.inIdx = null;
-        entry.fan.reset();
-      }
-    }
+    // The source's index now names something else: forward nothing until it announces again.
+    if (relay && linkId === relay.source) relay.indexReused(stream.idx);
     if (stream.kind !== "camera") return;
     // Trust: only the relay the sender named, over the sender's own link.
     if (this.host.trustedRelay(stream.sender) !== linkId) return;
     this.childStream(linkId, stream);
-  }
-
-  private sourceAnnounced(relay: RelayState, stream: FramesInStream): void {
-    const entry = this.relayRung(relay, stream.rung);
-    // Another index from the source is another stream: the retained keyframe no longer fits.
-    if (entry.inIdx !== stream.idx) entry.fan.reset();
-    entry.inIdx = stream.idx;
-    entry.announce = announceOf(stream);
-    // An index that moved from one rung to the other no longer names the old rung.
-    for (const [rung, other] of relay.rungs) {
-      if (rung === stream.rung || other.inIdx !== stream.idx) continue;
-      other.inIdx = null;
-      other.fan.reset();
-    }
-    this.syncRelay();
   }
 
   private childStream(linkId: string, stream: FramesInStream): void {
@@ -1004,16 +762,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   private frameIn(linkId: string, idx: number, frame: FramesAssembled): void {
     const relay = this.relay;
-    if (relay && linkId === relay.source) {
-      for (const entry of relay.rungs.values()) {
-        if (entry.inIdx !== idx) continue;
-        entry.lastFrameAt = this.host.now();
-        entry.fan.push(frame);
-        // A child's switch of rung ends once the new rung's keyframe went out to it.
-        relay.router.settle();
-        return;
-      }
-    }
+    if (relay && linkId === relay.source && relay.frame(idx, frame, this.host.now())) return;
     for (const entry of this.ins.values()) {
       if (entry.relay !== linkId) continue;
       for (const rung of entry.videoIn.rungs()) {
@@ -1040,16 +789,4 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
     this.lipSync.untrack(sender);
     entry.videoIn.close();
   }
-}
-
-/** Every link some fan-out sends to, once each. */
-function unionIds(fans: Iterable<FramesFanOut>): string[] {
-  const ids = new Set<string>();
-  for (const fan of fans) for (const id of fan.ids()) ids.add(id);
-  return [...ids];
-}
-
-function announceOf(stream: FramesInStream): FramesStreamAnnounce {
-  const { idx: _idx, ...announce } = stream;
-  return announce;
 }

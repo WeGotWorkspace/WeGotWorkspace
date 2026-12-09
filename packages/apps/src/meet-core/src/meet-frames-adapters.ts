@@ -1,10 +1,15 @@
+import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
+import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
+import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
-import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
+import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
+import type { MeetLipSyncReport } from "@/meet-core/src/meet-frames-lip-sync";
 
 /**
  * What the frames carrier (`meet-relay-frames-carrier.ts`) needs from the
@@ -82,4 +87,55 @@ export type MeetFramesCodecs = {
       }) => MeetFramesVideoIn)
     | null;
   close(): void;
+};
+
+/** What the frames carrier needs from the call (`MeetRtcSession` builds it). */
+export type MeetFramesHost = {
+  now: () => number;
+  myId: () => string | null;
+  pc: (remoteId: string) => RTCPeerConnection | null;
+  /** A text frame on the `meet` channel to one remote. */
+  sendMeet: (remoteId: string, text: string) => void;
+  /** The camera track the encoder reads, or null while there is none. */
+  camera: () => MediaStreamTrack | null;
+  /** Child role: the relay `sender` named for this tab, or null. */
+  trustedRelay: (sender: string) => string | null;
+  /** Frame channels of a link opened or closed: the sender plans again. */
+  linksChanged: () => void;
+  /** Lip sync: the sender's audio receiver on the direct connection. */
+  audioReceiver?: (sender: string) => FramesAudioReceiver | null;
+  /** Lip sync: audio delay the stats leave out, ms. */
+  audioExtraMs?: () => number;
+  /** The wall clock capture times are on; `framesWallNow` by default. */
+  wallNow?: () => number;
+  /** Fault hooks for the recovery e2e; the development build's own by default. */
+  faults?: FramesFaultHooks | null;
+  /** Low-data mode: every sender on the small rung (#2638). */
+  lowData?: () => boolean;
+};
+
+/** The carrier's sender role, for the e2e and tests. */
+export type MeetFramesSending = {
+  targets: string[];
+  encoding: boolean;
+  links: string[];
+  choice: ReturnType<MeetFramesCodecSender["current"]> | null;
+  /** `frames-cap.dec` of each receiver the codec choice hears. */
+  receivers: Record<string, readonly FramesCodecId[] | null>;
+  keyAsks: FramesFanOut["upstreamStats"];
+  /** The rungs each target gets (#2638). */
+  rungs: Record<string, FramesRung[]>;
+  /** The small rung's encoder is open. */
+  small: boolean;
+};
+
+/** What the carrier decodes from one sender, for the e2e and the debug stats. */
+export type MeetFramesReceiving = {
+  relay: string;
+  shown: number;
+  codec: number | null;
+  lip: MeetLipSyncReport | null;
+  /** The rung this tab asks for, and the rung the tile shows (#2638). */
+  want: FramesRungWant;
+  rung: FramesRung | null;
 };
