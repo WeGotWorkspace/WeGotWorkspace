@@ -10,6 +10,7 @@ import {
 import { isCellError } from "../formula/eval";
 import { cellColumn } from "../model/cell-meta";
 import { validationProblem } from "../model/validate";
+import { byRowAnchors } from "../model/merges";
 import {
   hereText,
   REF_COLORS,
@@ -22,7 +23,7 @@ import { isWholeCols, isWholeRows, lastRange } from "./selection";
 import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
-import { cellTypeAt, makeStyleContext } from "./style-formula";
+import { useStyleCtx } from "./use-style-ctx";
 import { focusHeader, hiddenRowMarks, showRowsLabel, useHiddenMenu } from "./grid-hidden";
 import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
@@ -352,6 +353,7 @@ export function useGridLayoutPart5(
     dockTop,
     edit,
     fileFormAt,
+    frozen,
     frozenCols,
     gridId,
     hRange,
@@ -359,6 +361,7 @@ export function useGridLayoutPart5(
     hiddenRows,
     inputBox,
     lefts,
+    merges,
     onCellInput,
     onCellKeyDown,
     onCopyOrCut,
@@ -446,15 +449,8 @@ export function useGridLayoutPart5(
     const mirror = barMirrorRef.current;
     if (input && mirror) mirror.scrollLeft = input.scrollLeft;
   };
-  // Conditional formatting reads other cells: one context per data change, not per row.
-  const styleCtx = useMemo(
-    () =>
-      makeStyleContext(values, columns, rows, defs, {
-        ruleAt,
-        typeAt: cellTypeAt(columns, rows, cellMeta),
-      }),
-    [values, columns, rows, defs, ruleAt, cellMeta],
-  );
+  const styleCtx = useStyleCtx(g);
+  const rowIdAt = (i: number) => rows[i]?.rowId;
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
     if (!row) return null;
@@ -464,8 +460,8 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
-    // Hidden rows keep their place in the list at zero height; the row below a hidden run
-    // (or the last visible row above one that reaches the end) carries the marker.
+    const anchors = byRowAnchors(merges, r, frozen, frozenCols, rowIdAt, (i) => hiddenRows.has(i));
+    // Hidden rows stay in the list at zero height; the row next to a hidden run carries its marker.
     const isHidden = hiddenRows.has(r);
     // A row can carry two markers: the run right above it, and a run below it to the end.
     const runs = isHidden
@@ -484,6 +480,7 @@ export function useGridLayoutPart5(
         r={r}
         top={top}
         rowH={geo.height(r)}
+        geo={geo}
         hiddenMark={hiddenMark}
         showHidden={showHidden}
         rowHeadW={rowHeadW}
@@ -496,17 +493,20 @@ export function useGridLayoutPart5(
         visCols={visCols}
         visKey={visKey}
         cover={cover}
-        activeC={r === active.r ? active.c : -1}
-        editing={!!edit && r === active.r}
-        activeDescribedBy={r === active.r && activeDetails ? `${gridId}-desc` : undefined}
-        host={cellFocus && r === active.r ? hostProps : null}
+        activeC={r === g.activeRow ? active.c : -1}
+        editing={!!edit && r === g.activeRow}
+        activeDescribedBy={r === g.activeRow && activeDetails ? `${gridId}-desc` : undefined}
+        host={cellFocus && r === g.activeRow ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
         cellMeta={cellMeta}
         cellStyles={cellStyles}
+        frozen={frozen}
         frozenCols={frozenCols}
         defs={defs}
         ruleAt={ruleAt}
+        merges={merges}
+        anchors={anchors}
         styleCtx={styleCtx}
       />
     );

@@ -87,6 +87,7 @@ import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
+import { useSheetsMerge } from "@/sheets-core/src/use-sheets-merge";
 import { useSheetsCsvGuard } from "@/sheets-core/src/use-sheets-csv-guard";
 import { SheetsSourcePane } from "@/sheets-core/src/sheets-source-pane";
 import { SourceSwitch } from "@/ui/source-switch";
@@ -282,6 +283,11 @@ export function SheetsWorkspace({
     cellKey(activeId, selection.active.r, selection.active.c),
   );
   const activeCellThreadInfo = commentCells.threads.find((item) => item.id === activeCellThread);
+  const threadItems = (activeCellThreadInfo ? [activeCellThreadInfo] : []).map((t) => ({
+    id: "show-comments",
+    label: labels.showComments(t.messages.length),
+    onSelect: () => setOpenThreadId(t.id),
+  }));
 
   const selectSheet = useCallback((sheetId: string, sel?: Selection, focus?: boolean) => {
     setPage("sheet");
@@ -303,6 +309,7 @@ export function SheetsWorkspace({
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
+  const merge = useSheetsMerge(doc, view!, selection, readOnly, labels, editorRef);
   // Counts for the Definitions page ("38 cells"): only while it is open, again on each edit.
   const defsUsage = useMemo(
     () => (page === "names" ? defUsage(doc) : undefined),
@@ -626,6 +633,7 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
+                      merge={merge}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -666,17 +674,7 @@ export function SheetsWorkspace({
                       focusModel={focusModel}
                       touchVariant={touchVariant}
                       autoFocus={autoFocus || (active.id === activeId && active.focus === true)}
-                      cellMenuExtras={
-                        activeCellThreadInfo
-                          ? [
-                              {
-                                id: "show-comments",
-                                label: labels.showComments(activeCellThreadInfo.messages.length),
-                                onSelect: () => setOpenThreadId(activeCellThreadInfo.id),
-                              },
-                            ]
-                          : undefined
-                      }
+                      cellMenuExtras={[...merge.menuItems, ...threadItems]}
                     />
                     {comments ? (
                       <>

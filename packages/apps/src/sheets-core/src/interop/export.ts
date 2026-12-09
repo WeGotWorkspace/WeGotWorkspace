@@ -5,6 +5,7 @@ import type { Value } from "../formula/eval";
 import { isCellError } from "../formula/eval";
 import { errorText } from "../grid/format-value";
 import { serializeCsv, type CsvDelimiter } from "../ycsv/csv";
+import { readMergeIds, resolveMerges } from "../model/merges";
 import { CELL_META, type CellMetaMap } from "../model/cell-meta";
 import { readFreeze, readRowHeights } from "../model/ops";
 import { readWrapStyles } from "../model/cell-wrap-file";
@@ -268,6 +269,11 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
           };
       });
     });
+    // Merged cells (§3.8): the top-left value stays, the rest is empty by rule.
+    const mergeRows = new Map(sheet.rowIds.map((id, i) => [id, i]));
+    const mergeCols = new Map(sheet.columns.map((col, i) => [col.colId, i]));
+    for (const m of resolveMerges(readMergeIds(sheet.meta), mergeRows, mergeCols))
+      ws.mergeCells(m.r1 + 1 + headerRows, m.c1 + 1, m.r2 + 1 + headerRows, m.c2 + 1);
     // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.
     sheet.columns.forEach((col, c) => {
       const skipped = addConditionalFormats(ws, col, c, headerRows + 1, sheet.info.rows);

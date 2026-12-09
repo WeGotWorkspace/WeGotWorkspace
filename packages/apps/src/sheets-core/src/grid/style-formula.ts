@@ -110,15 +110,19 @@ export function conditionalLook(
   return next;
 }
 
-/** The type each cell is checked against: its own (spec §3.7) or its column's. */
-export function cellTypeAt(
+/** What `VALID`/`INVALID` check a cell against: its rule, and its own type (spec §3.7) or its column's. */
+export function checksOf(
+  ruleAt: (r: number, c: number) => ColumnValidation | undefined,
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
   cellMeta: CellMetaMap,
 ) {
-  return (r: number, c: number): ColumnType | undefined => {
-    const col = columns[c];
-    return col ? cellColumn(col, cellMeta[`${rows[r]?.rowId}:${col.colId}`]).type : undefined;
+  return {
+    ruleAt,
+    typeAt: (r: number, c: number): ColumnType | undefined => {
+      const col = columns[c];
+      return col ? cellColumn(col, cellMeta[`${rows[r]?.rowId}:${col.colId}`]).type : undefined;
+    },
   };
 }
 

@@ -10,6 +10,7 @@ import { wrapFromFile, wrapToFile, readWrapStyles, writeWrapStyles } from "./cel
 import { columnLetters } from "./column-letters";
 import { MAX_ROW_HEIGHT, readRowHeights, type RowHeightMap, writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
+import { MERGES, mergesFromFile, mergesToFile, readMergeIds } from "./merges";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { rulesToDoc, rulesToFile, VALIDATE_KEY } from "./range-rules";
@@ -44,6 +45,7 @@ const SHEET_KEYS = new Set([
   "columns",
   "cells",
   "validate",
+  "merges",
   "notes",
   "charts",
   "freeze",
@@ -225,13 +227,16 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       sheetsMap.set(ref.sheetId, map);
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
-        if (key === "row_heights" || key === "cells") continue;
+        if (key === "row_heights" || key === "cells" || key === "merges") continue;
         if (key === VALIDATE_KEY) p.meta.set(key, rulesToDoc(value, ref.cols, ref.rowIds));
         else if (key !== HIDDEN_ROWS) p.meta.set(key, value);
         else
           for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
             p.meta.set(HIDDEN_ROW_PREFIX + id, true);
       }
+      // Merges are kept by id in the doc (merges.ts); the file's addresses are read here.
+      const merges = mergesFromFile(sheet.meta.merges, scope);
+      if (merges.length) p.meta.set(MERGES, merges);
       // Single-cell wrap goes to the editor's by-row-id styles; type, format and original-formula
       // overrides move to ids (§3.7), so they follow sorts. The other overrides stay as written.
       const cellsIn = wrapFromFile(sheet.meta.cells, ref);
@@ -398,6 +403,8 @@ export function sheetToFile(
     }
     meta[key] = value;
   });
+  const merges = mergesToFile(readMergeIds(p.meta), scope);
+  if (merges.length) meta.merges = merges;
   const numbers = hiddenRowsToNumbers(hiddenIds, scope.self.rowIndex ?? new Map());
   if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
   const held = p.meta.get(CELL_META) as CellMetaMap | undefined;

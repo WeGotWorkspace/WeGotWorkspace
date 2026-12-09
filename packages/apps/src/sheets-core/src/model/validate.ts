@@ -92,6 +92,10 @@ function ruleProblem(
   return null;
 }
 
+/** The list a cell shows a dropdown for: none when its rule hides the arrow. */
+export const dropdownList = (rule: ColumnValidation | undefined) =>
+  rule?.list_arrow === false ? undefined : rule?.list;
+
 /** The values a `list` allows: an array, or a def by name (a mapping's keys, a list's items). */
 export function listValues(
   list: ColumnValidation["list"],

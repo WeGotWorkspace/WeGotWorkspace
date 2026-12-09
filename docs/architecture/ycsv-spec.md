@@ -502,8 +502,33 @@ cells:
 
 ### 3.8 Merges, notes, freeze and sizes
 
-- **`merges`:** a list of ranges (`- product0:totaal0`). The top-left cell
-  holds the value; the other cells must be empty.
+- **`merges`:** a list of ranges (`- prijs1:aantal3`), each two or more cells,
+  none overlapping another. A merge is part of the document, shared by everyone
+  who opens it. A reader that finds an entry it cannot place (a range that
+  overlaps an earlier one, a column that does not exist, a row past the end)
+  ignores it and keeps the cells as they are.
+  - **Data rows only.** The column names row (row 0) is never merged; a range
+    that includes it is ignored.
+  - **The top-left cell holds the value; the other cells are empty.** An editor
+    that merges cells asks first when other cells hold a value, and clears them
+    only after a yes: nothing is lost silently. A value in a covered cell
+    (written by a hand-edited file) is kept in the file and hidden by readers,
+    and is not shown.
+  - **Writes stay out of covered cells.** Typing, paste, fill and clear in a
+    selection reach a merge through its top-left cell only. A selection never
+    cuts a merge in half: it grows to hold the whole merge. Arrow keys leave a
+    merge from its far edge.
+  - **Formulas** may point at any cell of a merge. A covered cell is empty; the
+    value is in the top-left cell.
+  - **Rows and columns.** Inserting inside a merge makes it larger; deleting
+    rows or columns shrinks it (a merge left with one cell is dropped);
+    moving rows or columns so that a merge no longer covers the same block
+    splits it.
+  - **Sort.** Rows that lie inside a merge are not moved by a sort, they stay at
+    their position and the other rows are sorted around them. The editor says so.
+  - **Spreadsheet files.** An import keeps a merge in the data rows and splits
+    one that touches the column names row (the value stays in its first cell);
+    an export writes the merges.
 - **`notes`:** a mapping of addresses to plain text
   (`prijs1: Prijs per stuk`). The file holds no note author and no thread.
   - _Reader._ A reader that has comments shows each note as the **first

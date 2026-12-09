@@ -1,7 +1,8 @@
 // Geometry, headers and cells: the first parts of useGridLayout.
 import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
-import { listValues } from "../model/validate";
+import { firstShownRow, mergeAt } from "../model/merges";
+import { dropdownList, listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
 import { isWholeCols, isWholeRows, lastRange, rangeOf, type Range } from "./selection";
@@ -35,6 +36,7 @@ export function useGridLayoutPart1(
     frozenW,
     geo,
     menu,
+    merges,
     overscan,
     readOnly,
     readScroll,
@@ -73,10 +75,29 @@ export function useGridLayoutPart1(
   for (let c = firstCol; c <= lastCol; c += 1) visCols.push(c);
   for (const extra of [active.c, edit?.c])
     if (extra !== undefined && extra < colCount && !visCols.includes(extra)) visCols.push(extra);
+  // A merge is drawn by the top-left cell of its piece in each pane (a merge across the freeze
+  // line has a piece in the scrolling part): keep that column and row rendered while any of
+  // the merge shows.
+  for (const m of merges) {
+    const left = Math.max(m.c1, frozenCols);
+    if (left < firstCol && m.c2 >= firstCol && !visCols.includes(left)) visCols.push(left);
+  }
   visCols.sort((a, b) => a - b);
   const bodyRowIdx: number[] = [];
   for (let r = first; r <= last; r += 1) bodyRowIdx.push(r);
-  for (const extra of [active.r, edit?.r])
+  for (const m of merges) {
+    const shown = firstShownRow(m, (i) => geo.height(i) === 0);
+    const top = Math.max(shown, frozen);
+    if (shown >= 0 && top < first && m.r2 >= first && !bodyRowIdx.includes(top))
+      bodyRowIdx.push(top);
+  }
+  // A merge whose top row is hidden is drawn (and focused) on its first visible row.
+  const drawnRow = (row: number, col: number) => {
+    const m = mergeAt(merges, row, col);
+    return m && geo.height(m.r1) === 0 ? firstShownRow(m, (i) => geo.height(i) === 0) : row;
+  };
+  const activeRow = drawnRow(active.r, active.c);
+  for (const extra of [activeRow, edit ? drawnRow(edit.r, edit.c) : undefined])
     if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))
       bodyRowIdx.push(extra);
   bodyRowIdx.sort((a, b) => a - b);
@@ -130,6 +151,7 @@ export function useGridLayoutPart1(
   }
   return {
     active,
+    activeRow,
     bodyH,
     bodyRowIdx,
     bodyRows,
@@ -179,6 +201,7 @@ export function useGridLayoutPart2(
     geo,
     highlights,
     lefts,
+    merges,
     peers,
     readOnly,
     rowHeadW,
@@ -272,7 +295,7 @@ export function useGridLayoutPart2(
           </div>,
         );
     });
-    const a = box(rangeOf(active, active));
+    const a = box(mergeAt(merges, active.r, active.c) ?? rangeOf(active, active));
     if (a)
       items.push(
         <div key="active" className="sx-o sx-o-active" data-testid="active-outline" style={a} />,
@@ -283,8 +306,7 @@ export function useGridLayoutPart2(
       !edit &&
       !readOnly &&
       a.width >= 48 &&
-      ruleAt(active.r, active.c)?.list_arrow !== false &&
-      listValues(ruleAt(active.r, active.c)?.list, defs)
+      listValues(dropdownList(ruleAt(active.r, active.c)), defs)
     )
       items.push(
         <button
@@ -396,6 +418,7 @@ export function useGridLayoutPart3(
     hWholeRows,
     handle,
     lefts,
+    merges,
     overlayFor,
     rowCount,
     rowHeadW,
@@ -537,12 +560,15 @@ export function useGridLayoutPart3(
   const edC = edit ? edit.c : active.c;
   const cellX = colLeftInView(edC);
   const cellY = rowTopInView(edR);
-  const cellW = widths[edC] ?? DEFAULT_W;
+  // A merged cell is edited across the whole merge.
+  const editMerge = mergeAt(merges, edR, edC);
+  let cellW = widths[edC] ?? DEFAULT_W;
+  if (editMerge) for (let k = editMerge.c1 + 1; k <= editMerge.c2; k += 1) cellW += widths[k] ?? 0;
   const editorW = edit
     ? Math.min(Math.max(cellW, textWidth(edit.draft) + 24), Math.max(cellW, scroll.w - cellX - 4))
     : cellW;
   const navX = Math.max(rowHeadW, Math.min(cellX, scroll.w - cellW));
-  const cellH = geo.height(edR);
+  const cellH = editMerge ? geo.top(editMerge.r2 + 1) - geo.top(editMerge.r1) : geo.height(edR);
   const navY = Math.max(HEAD, Math.min(cellY, scroll.h - cellH));
   const inputBox = edit
     ? { left: cellX, top: cellY, width: editorW, height: cellH }

@@ -5,6 +5,7 @@ import { textToDoc } from "../model/file";
 import { SheetView } from "../model/view";
 import { sheetIds } from "../model/workbook";
 import type { YcsvClip } from "./clipboard";
+import { mergeCells } from "../model/merges";
 import { pasteCellMeta } from "./paste-meta";
 
 const TEXT = `---
@@ -64,5 +65,23 @@ describe("pasteCellMeta", () => {
     const meta = readCellMeta(sheet);
     expect(meta[`${rows[0]}:${b}`]).toEqual({ type: "currency" });
     expect(meta[`${rows[1]}:${b}`]).toBeUndefined();
+  });
+
+  it("a covered cell of a merge takes no overrides, the top-left one does", () => {
+    const { sheet, snap, rows } = open();
+    const a = snap.colIds[0]!;
+    const b = snap.colIds[1]!;
+    mergeCells(sheet, { r1: 0, c1: 0, r2: 0, c2: 1 });
+    pasteCellMeta(
+      sheet,
+      clip([[{ type: "currency" }]]),
+      snap,
+      { r: 0, c: 0 },
+      { h: 1, w: 2 },
+      null,
+    );
+    const meta = readCellMeta(sheet);
+    expect(meta[`${rows[0]}:${a}`]).toEqual({ type: "currency" });
+    expect(meta[`${rows[0]}:${b}`]).toBeUndefined();
   });
 });

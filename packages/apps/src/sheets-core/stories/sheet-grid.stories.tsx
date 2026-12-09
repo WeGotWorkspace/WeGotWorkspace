@@ -427,6 +427,23 @@ export const ContextMenuInsertRow: Story = {
   },
 };
 
+/** Merged cells (#2661): `merges` in the file draws one cell across its range; the others are not drawn. */
+export const MergedCells: Story = {
+  args: {
+    seed: UX_SEED.replace(
+      "defs:\n",
+      "merges:\n  - product1:aantal2\n  - notitie1:notitie3\ndefs:\n",
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const merged = cellAt(canvasElement, 0, 0)!;
+    await waitFor(() => expect(merged).toHaveAttribute("aria-colspan", "2"));
+    expect(merged).toHaveAttribute("aria-rowspan", "2");
+    expect(cellAt(canvasElement, 1, 0)).toBeNull();
+    expect(cellAt(canvasElement, 0, 1)).toBeNull();
+  },
+};
+
 /** View-only: the checkboxes show their state, a click or Space changes nothing. */
 export const CheckboxReadOnly: Story = {
   args: { seed: CHECK_SEED, readOnly: true },

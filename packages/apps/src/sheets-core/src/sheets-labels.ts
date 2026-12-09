@@ -201,6 +201,14 @@ export const sheetsLabels = {
   italic: "Italic",
   underline: "Underline",
   border: "Border",
+  mergeCells: "Merge cells",
+  unmergeCells: "Unmerge cells",
+  mergeTitle: "Merge these cells?",
+  mergeDescription: (n: number) =>
+    `Only the top-left value is kept. ${
+      n === 1 ? "1 other cell has a value" : `${n} other cells have values`
+    } that will be cleared.`,
+  mergeConfirm: "Merge cells",
   wrapText: "Wrap text",
   fillColor: "Fill colour",
   textColor: "Text colour",

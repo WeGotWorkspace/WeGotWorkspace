@@ -352,6 +352,7 @@ export function useGridCoreTail(
     blockedWrite: g.blockedWrite,
     book: g.book,
     bounds: g.bounds,
+    merges: g.merges,
     callout: g.callout,
     caretSync: g.caretSync,
     cellFocus,

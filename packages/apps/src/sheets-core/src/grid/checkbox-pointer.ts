@@ -32,18 +32,26 @@ export const isCheckCell = (
   return !!col && cellColumn(col, cellMeta[`${rowId}:${col.colId}`]).type === "boolean";
 };
 
-const boxOf = (target: EventTarget | null) =>
-  (target as HTMLElement | null)?.closest?.(".sx-check");
+type At = { target: EventTarget | null; clientX?: number; clientY?: number };
+
+/**
+ * The checkbox under a press. A merged cell is taller than its row, so the row below it can
+ * be the event target: fall back to what lies at the pointer.
+ */
+const boxOf = (e: At) => {
+  const hit = (e.target as HTMLElement | null)?.closest?.(".sx-check");
+  if (hit || e.clientX === undefined || e.clientY === undefined) return hit;
+  const doc = (e.target as HTMLElement | null)?.ownerDocument;
+  return doc?.elementsFromPoint?.(e.clientX, e.clientY).find((x) => x.matches(".sx-check"));
+};
 
 /** Pointerdown on a checkbox with a mouse or pen (the click goes to the scroller, which holds capture). */
 export function checkDown(
-  e: { target: EventTarget | null; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
+  e: At & { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
   hit: Hit,
 ): CheckDown | null {
   const plain = !e.shiftKey && !e.metaKey && !e.ctrlKey;
-  return boxOf(e.target) && hit.zone === "cell" && plain
-    ? { kind: "check", r: hit.r, c: hit.c }
-    : null;
+  return boxOf(e) && hit.zone === "cell" && plain ? { kind: "check", r: hit.r, c: hit.c } : null;
 }
 
 /** Pointerup of a mouse or pen press that began on a checkbox: tick it when released on the same cell. */
@@ -60,8 +68,8 @@ export function checkUp(
 }
 
 /** A finger tap on a checkbox selects the cell and ticks it, without the double-tap edit. */
-export function checkTap(g: Ctl, e: { target: EventTarget | null }, cell: Cell): boolean {
-  if (!boxOf(e.target)) return false;
+export function checkTap(g: Ctl, e: At, cell: Cell): boolean {
+  if (!boxOf(e)) return false;
   g.setSel(single(cell));
   g.selRef.current = single(cell);
   g.toggleChecks(cell);

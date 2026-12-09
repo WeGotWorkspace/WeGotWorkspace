@@ -155,6 +155,7 @@ export const liveTierSpecs = [
   "sheets-hide",
   "sheets-imported-notes",
   "sheets-list-other",
+  "sheets-merge",
   "sheets-offline",
   "sheets-offline-open",
   "sheets-range-validation",

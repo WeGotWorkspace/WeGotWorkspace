@@ -147,6 +147,70 @@ describe("export", () => {
     expect(book.sheets[0]?.validations.get("C2")?.type).toBe("list");
   });
 
+  test("XLSX keeps merged cells in the data rows and splits one over the names row", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      ["---", "ycsv_version: 1", "merges:", "  - a1:b2", "---", "a,b,c", "x,,1", ",,2", ""].join(
+        "\n",
+      ),
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(source.sheets[0]?.merges).toEqual(["A2:B3"]);
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toContain("merges:\n  - a1:b2\n");
+    const over = convertBook(
+      { ...source, sheets: [{ ...(source.sheets[0] as object), merges: ["A1:B2"] } as never] },
+      "x.xlsx",
+    );
+    expect(over.text).not.toContain("merges");
+    expect(over.report.items.map((i) => i.what).join("\n")).toMatch(/column names row were split/);
+  });
+
+  test("a merge reaching past the last filled cell is kept", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b,c", "x,1,2", "y,3,4", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    // Values only in column A (the merge's other cells are empty in a source), merge A2:C2.
+    sheet.grid = [[{ value: "a" }], [{ value: "x" }], [{ value: "y" }]];
+    sheet.merges = ["A2:C2"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toMatch(/merges:\n {2}- a1:C1\n/);
+    expect(back.report.items.map((i) => i.what).join("\n")).not.toMatch(/were split/);
+  });
+
+  test("padding a merge past the used columns keeps the header row", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b,c", "x,1,2", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    sheet.grid = [
+      [{ value: "Name" }, { value: "Amount" }],
+      [{ value: "Alice" }, { value: "10" }],
+    ];
+    sheet.merges = ["A2:C2"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).toContain("header: true");
+    expect(back.text).toMatch(/merges:\n {2}- Name1:C1\n/);
+  });
+
+  test("a whole-row merge does not grow the sheet", async () => {
+    const doc = new Y.Doc();
+    textToDoc(["---", "ycsv_version: 1", "---", "a,b", "x,1", ""].join("\n"), doc);
+    const { bytes } = await docToXlsx(doc);
+    const source = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const sheet = source.sheets[0] as never as { grid: unknown[][]; merges: string[] };
+    sheet.grid = Array.from({ length: 20 }, (_, r) => [{ value: `a${r}` }, { value: `b${r}` }]);
+    sheet.merges = ["A3:XFD3"];
+    const back = convertBook(source, "x.xlsx");
+    expect(back.text).not.toContain("merges");
+    expect(back.report.items.map((i) => i.what).join("\n")).toMatch(/outside the used area/);
+  });
+
   test("XLSX: a cell that holds only the last value of a formula gets the original back", async () => {
     const doc = new Y.Doc();
     textToDoc(
@@ -336,13 +400,14 @@ describe("spike 11 fixtures", () => {
     // Spike 11 measured 29 of 37 engine values equal to LibreOffice's; the rest are engine gaps.
     expect(mismatches(report).length).toBeLessThanOrEqual(12);
     const whats = report.items.map((i) => i.what).join("\n");
-    expect(whats).toMatch(/Merged cells/);
+    expect(text).toMatch(/merges:/);
     expect(whats).toMatch(/2 notes will show as comments/);
     // The note text goes into `notes`, keyed by address (YCSV §3.8), for the app to convert.
     expect(text).toMatch(/\n {4}notes:\n {6}\S[^\n]*: \S/);
     expect(whats).toMatch(/hidden sheet/);
     // Empty rows keep their number (§7.2): the Q1 sheet's second row is empty.
-    expect(text).toContain("---\nOverzicht Q1 2026,\n\nKengetal,Waarde\n");
+    // The title merge A1:D1 reaches past the last filled column: the sheet grows to keep it.
+    expect(text).toContain("---\nOverzicht Q1 2026,,,\n\nKengetal,Waarde,,\n");
     const doc = new Y.Doc();
     textToDoc(text, doc);
     expect(docToYcsv(doc)).toBe(text);
