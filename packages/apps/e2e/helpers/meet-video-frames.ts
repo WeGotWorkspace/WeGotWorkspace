@@ -85,7 +85,7 @@ export async function startFreezeWatch(page: Page, name: string): Promise<void> 
     let lastTrack = "";
     watch.timer = window.setInterval(() => {
       const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
-        (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+        (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
       );
       const video = tile?.querySelector<HTMLVideoElement>(
         ".meet-peer-tile__media:not(.sr-only) video",

@@ -90,8 +90,8 @@ export async function startLatencyProbe(page: Page, name: string): Promise<void>
       const probe = { samples, stop: false };
       (window as unknown as { __latency: typeof probe }).__latency = probe;
       const tileVideo = () => {
-        const tile = [...document.querySelectorAll(".meet-peer-tile")].find((node) =>
-          node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who),
+        const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
+          (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
         );
         return tile?.querySelector<HTMLVideoElement>(".meet-peer-tile__media:not(.sr-only) video");
       };
