@@ -10,7 +10,7 @@ import { wrapFromFile, wrapToFile, readWrapStyles, writeWrapStyles } from "./cel
 import { columnLetters } from "./column-letters";
 import { MAX_ROW_HEIGHT, readRowHeights, type RowHeightMap, writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
-import { MERGES, mergesFromFile, mergesToFile, readMergeIds } from "./merges";
+import { mergesFromFile, mergesToFile, readMergeIds, writeMergeIds } from "./merges";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { rulesToDoc, rulesToFile, VALIDATE_KEY } from "./range-rules";
@@ -236,7 +236,7 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       }
       // Merges are kept by id in the doc (merges.ts); the file's addresses are read here.
       const merges = mergesFromFile(sheet.meta.merges, scope);
-      if (merges.length) p.meta.set(MERGES, merges);
+      writeMergeIds(p.meta, merges);
       // Single-cell wrap goes to the editor's by-row-id styles; type, format and original-formula
       // overrides move to ids (§3.7), so they follow sorts. The other overrides stay as written.
       const cellsIn = wrapFromFile(sheet.meta.cells, ref);

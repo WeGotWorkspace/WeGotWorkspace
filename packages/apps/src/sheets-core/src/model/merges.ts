@@ -24,14 +24,41 @@ export type MergeIds = { r1: string; c1: string; r2: string; c2: string };
 /** A merge by position in the current row and column order. */
 export type MergeRange = { r1: number; c1: number; r2: number; c2: number };
 
+/** One merge per meta key (`_merge:<top-left row id>:<top-left column id>`), like row heights. */
+export const MERGE_PREFIX = "_merge:";
+const mergeKey = (m: MergeIds) => `${MERGE_PREFIX}${m.r1}:${m.c1}`;
+const isMergeIds = (v: unknown): v is MergeIds =>
+  !!v &&
+  typeof v === "object" &&
+  ["r1", "c1", "r2", "c2"].every((k) => typeof (v as Record<string, unknown>)[k] === "string");
+
+/**
+ * The merges of a sheet by id, sorted by key (the same on every peer). Two people who merge
+ * different ranges at once each write their own key, so both survive. Docs from before this
+ * kept one array under {@link MERGES}; it is still read (entries with the same key as a
+ * per-merge key lose to it) and goes away on the next write ({@link writeMergeIds}).
+ */
 export function readMergeIds(meta: Y.Map<unknown>): MergeIds[] {
-  const raw = meta.get(MERGES);
-  return Array.isArray(raw) ? (raw as MergeIds[]) : [];
+  const byKey = new Map<string, MergeIds>();
+  const legacy = meta.get(MERGES);
+  if (Array.isArray(legacy)) for (const m of legacy) if (isMergeIds(m)) byKey.set(mergeKey(m), m);
+  meta.forEach((value, key) => {
+    if (key.startsWith(MERGE_PREFIX) && isMergeIds(value)) byKey.set(key, value);
+  });
+  return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, m]) => m);
 }
 
-function writeMergeIds(meta: Y.Map<unknown>, merges: MergeIds[]): void {
-  if (merges.length) meta.set(MERGES, merges);
-  else meta.delete(MERGES);
+const sameMerge = (a: unknown, b: MergeIds) =>
+  isMergeIds(a) && a.r1 === b.r1 && a.c1 === b.c1 && a.r2 === b.r2 && a.c2 === b.c2;
+
+/** Make the sheet hold exactly `merges`: only keys that differ are touched (so peers' others stay). */
+export function writeMergeIds(meta: Y.Map<unknown>, merges: readonly MergeIds[]): void {
+  const want = new Map(merges.map((m) => [mergeKey(m), m]));
+  for (const key of [...meta.keys()])
+    if (key.startsWith(MERGE_PREFIX) && !want.has(key)) meta.delete(key);
+  for (const [key, m] of want)
+    if (!sameMerge(meta.get(key), m)) meta.set(key, { r1: m.r1, c1: m.c1, r2: m.r2, c2: m.c2 });
+  if (meta.has(MERGES)) meta.delete(MERGES);
 }
 
 /** Positions of every merge that still has both of its corners; normalised and at least 2 cells. */
@@ -40,7 +67,7 @@ export function resolveMerges(
   rowIndex: ReadonlyMap<string, number>,
   colIndex: ReadonlyMap<string, number>,
 ): MergeRange[] {
-  const out: MergeRange[] = [];
+  const all: MergeRange[] = [];
   for (const m of merges) {
     const ra = rowIndex.get(m.r1);
     const rb = rowIndex.get(m.r2);
@@ -53,9 +80,18 @@ export function resolveMerges(
       c1: Math.min(ca, cb),
       c2: Math.max(ca, cb),
     };
-    if (range.r1 !== range.r2 || range.c1 !== range.c2) out.push(range);
+    if (range.r1 !== range.r2 || range.c1 !== range.c2) all.push(range);
   }
-  return out;
+  const byPosition = (a: MergeRange, b: MergeRange) => a.r1 - b.r1 || a.c1 - b.c1;
+  if (all.length < 2) return all;
+  // Concurrent edits (a merge and a row move) can leave two merges overlapping. Every peer
+  // keeps the same valid set: the one that starts first (top, then left), then the larger,
+  // wins; a merge that overlaps a kept one is not drawn, not exported and not saved.
+  const area = (m: MergeRange) => (m.r2 - m.r1 + 1) * (m.c2 - m.c1 + 1);
+  const ranked = [...all].sort((a, b) => byPosition(a, b) || area(b) - area(a));
+  const kept: MergeRange[] = [];
+  for (const m of ranked) if (!kept.some((k) => intersects(k, m))) kept.push(m);
+  return kept.sort(byPosition);
 }
 
 export const intersects = (a: MergeRange, b: MergeRange): boolean =>
@@ -153,8 +189,10 @@ export function mergesToFile(merges: readonly MergeIds[], scope: RefScope): stri
   const out: { text: string; r: number; c: number }[] = [];
   const rowIndex = new Map(scope.self.rowIds.map((id, i) => [id, i]));
   const colIndex = new Map(scope.self.cols.map((col, i) => [col.colId, i]));
+  const valid = new Set(resolveMerges(merges, rowIndex, colIndex).map((r) => JSON.stringify(r)));
   for (const m of merges) {
     const [range] = resolveMerges([m], rowIndex, colIndex);
+    if (!range || !valid.has(JSON.stringify(range))) continue;
     const a = refOf.get(m.c1);
     const b = refOf.get(m.c2);
     if (!range || !a || !b) continue;
@@ -200,6 +238,25 @@ export function mergesNow(sheet: SheetRef): MergeRange[] {
   const p = parts(sheet);
   const o = orders(p);
   return resolveMerges(readMergeIds(p.meta), o.rowIndex, o.colIndex);
+}
+
+/**
+ * Where rows may be inserted "before row `r`" without landing inside a merge (an insert inside
+ * a merge grows it, and the new rows' cells would be covered): the top row of the merge
+ * instead, so the rows go above it. A row that is no merge's inside (or its top row) stays.
+ */
+export function insertRowOutsideMerges(sheet: SheetRef, r: number): number {
+  const merges = mergesNow(sheet);
+  let at = r;
+  for (let again = true; again;) {
+    again = false;
+    for (const m of merges)
+      if (at > m.r1 && at <= m.r2) {
+        at = m.r1;
+        again = true;
+      }
+  }
+  return at;
 }
 
 /** Cells in `range` other than the top-left one that hold something: what a merge would clear. */

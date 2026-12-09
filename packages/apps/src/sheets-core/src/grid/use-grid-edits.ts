@@ -22,7 +22,7 @@ import {
   type Cell,
   type Range,
 } from "./selection";
-import { wholeMergeAsCell } from "../model/merges";
+import { insertRowOutsideMerges, wholeMergeAsCell } from "../model/merges";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
@@ -276,7 +276,10 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     (incoming: Incoming | null, valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
       if (blockedWrite()) return;
       if (!incoming) return;
-      const target = lastRange(selRef.current);
+      const picked = lastRange(selRef.current);
+      // Rows inserted inside a merge would be covered by it (their values dropped): they go above it.
+      const target =
+        insert === "rows" ? { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) } : picked;
       const commaDecimal = (columns[target.c1]?.locale ?? navigator.language).startsWith("nl");
       let pasted: Range | null = null;
       let headerLike = false;
