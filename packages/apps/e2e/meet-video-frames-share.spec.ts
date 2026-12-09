@@ -1,13 +1,27 @@
 import { loadavg } from "node:os";
-import { expect, test, type Browser, type BrowserContext, type Page } from "./helpers/live-test";
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  resetApiBudgetAfterSetup,
+} from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
-import { deleteTeam, relayTreeInit, tilePlays, treeState } from "./helpers/meet-relay-tree";
+import {
+  cameraOff,
+  closeCallChat,
+  deleteTeam,
+  pinTile,
+  relayTreeInit,
+  tilePlays,
+  treeState,
+} from "./helpers/meet-relay-tree";
 import {
   childOnFrames,
   idOf,
   SPEAKER,
   threeInACall,
-  viewSpeaker,
   VIEWPORT,
   vp9DecodeInit,
 } from "./helpers/meet-frames-call";
@@ -239,6 +253,7 @@ for (const carrier of ["vp8", "vp9", "direct"] as const) {
     const group = `e2e-share10-${Date.now().toString(36)}`;
     groups.push(group);
     const channelId = await teamChannel(group, users);
+    resetApiBudgetAfterSetup();
     const browsers: Browser[] = [];
     const tabs: CallTab[] = [];
     try {
@@ -259,7 +274,32 @@ for (const carrier of ["vp8", "vp9", "direct"] as const) {
       const speaker = tabs[1] as CallTab;
       const viewers = tabs.filter((tab) => tab !== speaker);
       await startCall(tabs);
-      for (const tab of viewers) await viewSpeaker(tab);
+      // Ten tiles: close the chat and pin the speaker first, so its tile is in view.
+      for (const tab of tabs) await closeCallChat(tab.page);
+      for (const tab of viewers) {
+        await cameraOff(tab.page);
+        await tab.page
+          .getByRole("button", { name: `Pin ${SPEAKER}` })
+          .first()
+          .waitFor({ state: "attached", timeout: 90_000 })
+          .catch(async (error: unknown) => {
+            note(`${tab.user}: tiles at failure`, await tileNames(tab.page));
+            await test.info().attach(`${tab.user}.png`, {
+              body: await tab.page.screenshot(),
+              contentType: "image/png",
+            });
+            throw error;
+          });
+        await pinTile(tab.page, SPEAKER);
+      }
+      for (const tab of viewers) {
+        await expect
+          .poll(() => tilePlays(tab.page, SPEAKER, "any"), {
+            timeout: 90_000,
+            message: `${tab.user} plays the speaker`,
+          })
+          .toBe(true);
+      }
       await cameraOffSpeaker(speaker);
       const ids = new Map<string, CallTab>();
       for (const tab of tabs) ids.set(await idOf(tab), tab);
@@ -362,4 +402,12 @@ for (const carrier of ["vp8", "vp9", "direct"] as const) {
 async function cameraOffSpeaker(speaker: CallTab): Promise<void> {
   const off = speaker.page.getByRole("button", { name: "Disable video" });
   if (await off.count()) await off.click();
+}
+
+/** The names on the call's tiles, for a failure report. */
+async function tileNames(page: Page): Promise<string[]> {
+  return page
+    .locator(".meet-peer-tile__name")
+    .allTextContents()
+    .catch(() => []);
 }
