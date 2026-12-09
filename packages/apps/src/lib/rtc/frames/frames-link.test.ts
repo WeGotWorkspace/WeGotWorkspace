@@ -127,6 +127,20 @@ describe("FramesLink", () => {
     ]);
   });
 
+  it("lists announced streams latest announce last, also after a re-announce (#2728)", () => {
+    const fake = pair();
+    const hooks = { askKey: () => {} };
+    fake.sender.openOut("x", { sender: "p1", ...CAMERA }, hooks);
+    fake.sender.openOut("y", { sender: "p2", ...CAMERA }, hooks);
+    expect(fake.receiver.inStreams().map((stream) => stream.idx)).toEqual([0, 1]);
+    // Index 0 announced again (a codec change, or the far side's hello).
+    fake.sender.reannounce("x", { sender: "p1", ...CAMERA, codec: 1 });
+    expect(fake.receiver.inStreams().map((stream) => [stream.idx, stream.codec])).toEqual([
+      [1, 0],
+      [0, 1],
+    ]);
+  });
+
   it("takes at most maxStreamsPerLink announced streams", () => {
     const fake = pair();
     const hooks = { askKey: () => {} };

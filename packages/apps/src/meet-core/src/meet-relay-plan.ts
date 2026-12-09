@@ -19,8 +19,15 @@ export const MEET_RELAY_TUNING = {
   upliftBps: 1_500_000,
   /** A child falls back after this long without a decoded relayed frame. */
   stallMs: 1000,
-  /** A child falls back when no relayed frame decoded this long after `relay-via`. */
+  /**
+   * A child falls back when no relayed frame decoded this long after `relay-via`.
+   * The clock runs only once the link to the relay is up, and starts again
+   * when the relay's frames stream shows up (#2728): at call start both can
+   * take seconds, and the child shows direct video meanwhile.
+   */
   startTimeoutMs: 5000,
+  /** A child falls back when no relayed frame decoded this long after `relay-via`, whatever restarted. */
+  startMaxMs: 15_000,
   /** A child that fell back, and a relay that was dropped, stay out this long. */
   holdMs: 30_000,
   /** A relay reports its health this often. */

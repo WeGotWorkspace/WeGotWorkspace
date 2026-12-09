@@ -122,7 +122,12 @@ export class FramesLink {
     this.sendControl({ t: "hello" });
   }
 
-  /** Streams the other side announced on this link. */
+  /**
+   * Streams the other side announced on this link, oldest announce first. A
+   * stream the other side stopped is not taken back on the wire, so an index
+   * may still name a stream that no longer runs; the latest announce of a
+   * sender's rung is the one that does (#2728).
+   */
   inStream(idx: number): FramesInStream | null {
     return this.inbound.get(idx) ?? null;
   }
@@ -278,6 +283,8 @@ export class FramesLink {
     if (!known || known.sender !== stream.sender || known.kind !== stream.kind) {
       this.reassembler.announce(stream.idx);
     }
+    // Latest announce last: `inStreams()` keeps announce order (#2728).
+    this.inbound.delete(stream.idx);
     this.inbound.set(stream.idx, stream);
     this.options.onStream(stream);
   }

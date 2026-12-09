@@ -723,6 +723,57 @@ describe("MeetRelayTree child", () => {
     ]);
   });
 
+  it("counts the start from when the relay link comes up, not from relay-via (#2728)", async () => {
+    const fake = setup(["s", "r"]);
+    const relayPc = (fake.links.get("r") as Link).pc;
+    relayPc.connectionState = "connecting";
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    fake.advance(4000);
+    await fake.childTick();
+    relayPc.connectionState = "connected";
+    await fake.childTick();
+    fake.advance(MEET_RELAY_TUNING.startTimeoutMs);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+    fake.advance(1);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
+  });
+
+  it("falls back 15 s after relay-via however late the relay link came up (#2728)", async () => {
+    const fake = setup(["s", "r"]);
+    const relayPc = (fake.links.get("r") as Link).pc;
+    relayPc.connectionState = "connecting";
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    fake.advance(MEET_RELAY_TUNING.startMaxMs - 2000);
+    await fake.childTick();
+    relayPc.connectionState = "connected";
+    await fake.childTick();
+    fake.advance(2000);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+    fake.advance(1);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
+  });
+
+  it("tells a held sender the reason of the fallback that holds it, not a new start (#2728)", async () => {
+    const { fake, receiver } = await childOf();
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    fake.advance(MEET_RELAY_TUNING.stallMs + 1);
+    await fake.childTick();
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+    ]);
+  });
+
   it("falls back at once when the relay leaves the call", async () => {
     const { fake, receiver } = await childOf();
     fake.frames.set(receiver, 3);
@@ -1008,9 +1059,10 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       // Held direct for 30 s: a new via is ignored, and the sender hears so.
       await fake.frame("s", { t: "relay-via", relay: "r" });
       expect(fake.tree.child.relayOf("s")).toBeNull();
+      // The reason is the fallback's own (#2728).
       expect(fake.framesTo("s", "relay-direct").at(-1)).toEqual({
         t: "relay-direct",
-        why: "start",
+        why: "stall",
         sender: "s",
         v: 1,
       });
@@ -1134,6 +1186,23 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(fake.framesTo("s", "relay-direct")).toEqual([
         { t: "relay-direct", why: "start", sender: "s", v: 1 },
       ]);
+    });
+
+    it("gives the first keyframe the whole start timeout once the relay's stream shows up (#2728)", async () => {
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      // The relay announces its stream 4 s after relay-via (call start, a busy machine).
+      fake.advance(4000);
+      await fake.childTick();
+      fake.fc.show("s", "r", 0);
+      await fake.childTick();
+      fake.advance(MEET_RELAY_TUNING.startTimeoutMs);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      fake.fc.show("s", "r", 1);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
     });
 
     it("keeps frames after the tree ends until direct video decodes again", async () => {
