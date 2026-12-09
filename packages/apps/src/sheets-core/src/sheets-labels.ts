@@ -25,6 +25,10 @@ export const sheetsLabels = {
   editSheetMenu: "Edit…",
   moveSheetUp: "Move up",
   moveSheetDown: "Move down",
+  hideSheet: "Hide",
+  showSheet: "Show",
+  hiddenSheetsSection: "Hidden sheets",
+  hideSheetLastHint: "A spreadsheet keeps at least one visible sheet.",
   deleteSheet: "Delete",
   deleteSheetTitle: (name: string) => `Delete “${name}”?`,
   deleteSheetDescription:

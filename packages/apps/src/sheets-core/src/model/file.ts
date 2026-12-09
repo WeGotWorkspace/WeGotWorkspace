@@ -13,7 +13,17 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import { readColumn } from "./view";
-import { bookOf, LOCAL, newSheetMap, partsOf, sheetIds, sheetOrderOf, sheetsOf } from "./workbook";
+import {
+  bookOf,
+  HIDDEN_ROW_PREFIX,
+  HIDDEN_ROWS,
+  LOCAL,
+  newSheetMap,
+  partsOf,
+  sheetIds,
+  sheetOrderOf,
+  sheetsOf,
+} from "./workbook";
 
 /**
  * YCSV text ↔ workbook doc (integration slice). Multi-sheet per spec §3.1/§11: one
@@ -37,6 +47,7 @@ const SHEET_KEYS = new Set([
   "freeze",
   "row_heights",
   "frozen_rows",
+  "hidden_rows",
   "sorted",
 ]);
 
@@ -52,6 +63,28 @@ const PREFERRED_KEYS = [
   "sheets",
 ];
 const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "notes", "charts"];
+
+/**
+ * `hidden_rows` (spec §3.8): the file lists data row numbers (1 is the first row below the
+ * header, as in §7.1); the doc keeps row ids so the state follows the rows.
+ */
+export function hiddenRowsToIds(value: unknown, rowIds: readonly string[]): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = value.flatMap((n) => {
+    const id = typeof n === "number" && Number.isInteger(n) ? rowIds[n - 1] : undefined;
+    return id === undefined ? [] : [id];
+  });
+  return ids.length > 0 ? ids : undefined;
+}
+
+function hiddenRowsToNumbers(value: unknown, rowIndex: ReadonlyMap<string, number>): number[] {
+  if (!Array.isArray(value)) return [];
+  const numbers = value.flatMap((id) => {
+    const index = typeof id === "string" ? rowIndex.get(id) : undefined;
+    return index === undefined ? [] : [index + 1];
+  });
+  return numbers.sort((a, b) => a - b);
+}
 
 export type ParsedSheet = {
   ref: string;
@@ -181,7 +214,10 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
         if (key === "row_heights" || key === "cells") continue;
-        p.meta.set(key, value);
+        if (key !== HIDDEN_ROWS) p.meta.set(key, value);
+        else
+          for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
+            p.meta.set(HIDDEN_ROW_PREFIX + id, true);
       }
       // Single-cell wrap goes to the editor's by-row-id styles; type, format and original-formula
       // overrides move to ids (§3.7), so they follow sorts. The other overrides stay as written.
@@ -278,6 +314,10 @@ function columnDef(map: Y.Map<unknown> | undefined): ColumnDef {
   // A width set in the grid lives on the column map; it wins over the file's (spike 6).
   const width = map?.get("width");
   if (typeof width === "number") def.width = width;
+  // Same for `hidden`: a grid toggle wins over the file's value; false is the default, not written.
+  const hidden = map?.get("hidden");
+  if (hidden === true) def.hidden = true;
+  else if (hidden === false) delete def.hidden;
   return def;
 }
 
@@ -330,11 +370,18 @@ export function sheetToFile(
     });
   });
   const meta: Record<string, unknown> = {};
+  const hiddenIds: string[] = [];
   p.meta.forEach((value, key) => {
     // `_` keys are editor-only state (cell style overrides by row id) and stay out of the file.
     if (key.startsWith("_") || key === "row_heights" || key === "cells") return;
+    if (key.startsWith(HIDDEN_ROW_PREFIX)) {
+      if (value === true) hiddenIds.push(key.slice(HIDDEN_ROW_PREFIX.length));
+      return;
+    }
     meta[key] = value;
   });
+  const numbers = hiddenRowsToNumbers(hiddenIds, scope.self.rowIndex ?? new Map());
+  if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
   const held = p.meta.get(CELL_META) as CellMetaMap | undefined;
   const wrapped = wrapToFile(p.meta.get("cells"), readWrapStyles(p.meta), scope.self);
   const cells =

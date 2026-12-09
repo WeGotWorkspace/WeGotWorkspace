@@ -4,6 +4,7 @@ import { CELL_META, cellMetaFromFile } from "./cell-meta";
 import {
   CSV_DIALECT_KEY,
   csvDialectOf,
+  hiddenRowsToIds,
   parseBook,
   rowHeightsFromFile,
   type ParsedBook,
@@ -15,6 +16,7 @@ import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
 import {
   bookOf,
+  HIDDEN_ROW_PREFIX,
   LOCAL,
   newSheetMap,
   partsOf,
@@ -185,9 +187,15 @@ export function writeParsedBook(
     const p = partsOf(map);
 
     // Meta: file keys follow the source; `_` keys are editor state and stay.
+    const metaWant: Record<string, unknown> = { ...sheet.meta };
+    if ("hidden_rows" in metaWant) {
+      for (const id of hiddenRowsToIds(metaWant.hidden_rows, ref.rowIds) ?? [])
+        metaWant[HIDDEN_ROW_PREFIX + id] = true;
+      delete metaWant.hidden_rows;
+    }
     for (const key of Array.from(p.meta.keys()))
-      if (!key.startsWith("_") && !(key in sheet.meta)) p.meta.delete(key);
-    for (const [key, value] of Object.entries(sheet.meta))
+      if (!key.startsWith("_") && !(key in metaWant)) p.meta.delete(key);
+    for (const [key, value] of Object.entries(metaWant))
       if (key !== "row_heights" && key !== "cells") setIfChanged(p.meta, key, value);
     // Type, format and original-formula overrides live by id, so they are read back from the
     // text here (and `cells` keeps what is left), as when the file was opened.
@@ -206,7 +214,7 @@ export function writeParsedBook(
       if (!keepCols.has(colId)) p.colData.delete(colId);
     sheet.file.columns.forEach((column, c) => {
       const colId = colIds[c] as string;
-      const { ref: colRef, name, type, width, ...rest } = column;
+      const { ref: colRef, name, type, width, hidden, ...rest } = column;
       let colMap = p.colData.get(colId);
       if (!colMap) {
         colMap = new Y.Map<unknown>();
@@ -218,6 +226,7 @@ export function writeParsedBook(
       setIfChanged(colMap, "rest", Object.keys(rest).length > 0 ? rest : undefined);
       // The width in the file is the grid width (it is written from there).
       setIfChanged(colMap, "width", typeof width === "number" ? width : undefined);
+      setIfChanged(colMap, "hidden", hidden === true ? true : undefined);
     });
     writeOrder(p.colOrder, p.colData as Y.Map<unknown>, colIds);
 

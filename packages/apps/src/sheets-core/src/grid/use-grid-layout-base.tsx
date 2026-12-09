@@ -449,6 +449,15 @@ export function useGridLayoutPart3(
   }, [sorted, columns, valueAt, frozen, rowCount, sheet]);
   const colHead = (c: number, left: number) => {
     const col = columns[c]!;
+    // A marker on the edge of a visible column that has hidden ones next to it (a run to the
+    // end of the sheet marks the last visible column).
+    const hiddenLeft = c > 0 && !!columns[c - 1]?.hidden;
+    let hiddenRight = false;
+    if (columns[c + 1]?.hidden) {
+      let end = c + 1;
+      while (columns[end]?.hidden) end += 1;
+      hiddenRight = end >= columns.length;
+    }
     const sort = sortState?.c === c ? sortState : null;
     // The suite list's arrow (Drive, Docs): up for A to Z, down for Z to A.
     const SortIcon = sort?.desc ? ArrowDown : ArrowUp;
@@ -465,8 +474,14 @@ export function useGridLayoutPart3(
         aria-label={headerLabel(col)}
         aria-sort={sort?.inOrder ? (sort.desc ? "descending" : "ascending") : undefined}
         data-testid={`colhead-${c}`}
-        className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}`}
-        style={{ left, width: widths[c], height: HEADER_H - 1 }}
+        tabIndex={-1}
+        className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}${hiddenLeft ? " has-hidden-left" : ""}${hiddenRight ? " has-hidden-right" : ""}`}
+        style={{
+          left,
+          width: widths[c],
+          height: HEADER_H - 1,
+          display: col.hidden ? "none" : undefined,
+        }}
       >
         {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
         {col.name ? <span>{col.name}</span> : <span className="sx-colhead-ref">{col.ref}</span>}
@@ -483,16 +498,17 @@ export function useGridLayoutPart3(
       </div>
     );
   };
-  const resizer = (c: number, left: number) => (
-    <div
-      key={`rs${columns[c]!.colId}`}
-      aria-hidden="true"
-      className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
-      data-col={c}
-      data-testid={`resize-${c}`}
-      style={{ left }}
-    />
-  );
+  const resizer = (c: number, left: number) =>
+    columns[c]!.hidden ? null : (
+      <div
+        key={`rs${columns[c]!.colId}`}
+        aria-hidden="true"
+        className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
+        data-col={c}
+        data-testid={`resize-${c}`}
+        style={{ left }}
+      />
+    );
   /** The frozen strip's overlay: sticky at the left like the strip itself. */
   const frozenOverlay = (
     r0: number,

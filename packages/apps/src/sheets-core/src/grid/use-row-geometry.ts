@@ -80,18 +80,20 @@ type Input = {
   widths: number[];
   zoom: number;
   rowH: number;
+  /** Rows (by index) that take no height (#2657). */
+  hiddenRows: ReadonlySet<number>;
 };
 
 /**
  * Row positions for the grid. All rows keep the default height until something wraps or a
- * row edge was dragged; then every row gets a height: the dragged one, or the tallest wrapped
+ * row edge was dragged; then every row gets a height (hidden rows get none): the dragged one, or the tallest wrapped
  * cell in it, never less than the default. `setLiveRowHeights` previews a drag (by row id).
  */
 export function useRowGeometry(input: Input): {
   geo: RowGeometry;
   setLiveRowHeights: (live: RowHeightMap) => void;
 } {
-  const { view, columns, cellStyles, values, widths, zoom, rowH } = input;
+  const { view, columns, cellStyles, values, widths, zoom, rowH, hiddenRows } = input;
   const { meta, rowIds } = view;
   const stored = useRowHeightMap(meta);
   const [live, setLiveRowHeights] = useState<RowHeightMap>({});
@@ -113,19 +115,27 @@ export function useRowGeometry(input: Input): {
   const manual = useMemo(() => ({ ...stored, ...live }), [stored, live]);
   const geo = useMemo(() => {
     const wrapCols: number[] = [];
+    // A hidden column has no width and nothing to wrap: it never makes a row taller.
+    const hiddenColIds = new Set(columns.flatMap((col) => (col.hidden ? [col.colId] : [])));
     columns.forEach((col, c) => {
-      if (col.style?.wrap) wrapCols.push(c);
+      if (col.style?.wrap && !col.hidden) wrapCols.push(c);
     });
     const cellWrap = new Set<string>();
-    for (const [key, style] of Object.entries(cellStyles)) if (style.wrap) cellWrap.add(key);
+    for (const [key, style] of Object.entries(cellStyles))
+      if (style.wrap && !hiddenColIds.has(key.slice(key.indexOf(":") + 1))) cellWrap.add(key);
     const hasManual = Object.keys(manual).length > 0;
     const anyWrap = wrapCols.length > 0 || cellWrap.size > 0;
-    if (!anyWrap && !hasManual) return uniformGeometry(rowIds.length, rowH);
+    if (!anyWrap && !hasManual && hiddenRows.size === 0)
+      return uniformGeometry(rowIds.length, rowH);
     const metrics = cellMetrics();
     const inset = cellTextInset(metrics);
     const heights = new Array<number>(rowIds.length);
     for (let r = 0; r < rowIds.length; r += 1) {
       const rowId = rowIds[r] as string;
+      if (hiddenRows.has(r)) {
+        heights[r] = 0;
+        continue;
+      }
       const fixed = manual[rowId];
       if (fixed !== undefined) {
         heights[r] = Math.round(fixed * zoom);
@@ -137,7 +147,7 @@ export function useRowGeometry(input: Input): {
           const col = columns[c] as SheetColumn;
           const own = cellStyles[`${rowId}:${col.colId}`] as CellStyle | undefined;
           const wrap = own?.wrap ?? col.style?.wrap;
-          if (!wrap) continue;
+          if (!wrap || col.hidden) continue;
           const value = values.get(`${col.ref}@${rowId}`);
           if (value === undefined || value === "") continue;
           const text = showValue(value, col);
@@ -154,6 +164,6 @@ export function useRowGeometry(input: Input): {
     return variableGeometry(heights);
     // fontEpoch only forces a re-measure once web fonts load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual, fontEpoch]);
+  }, [rowIds, columns, cellStyles, values, widths, zoom, rowH, manual, fontEpoch, hiddenRows]);
   return { geo, setLiveRowHeights };
 }
