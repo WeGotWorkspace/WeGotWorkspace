@@ -75,7 +75,11 @@ export type FramesLinkOptions = {
   onKeyAsk?: (key: string) => void;
   /** The other side wants these camera rungs of `sender` on this link (#2638). */
   onRung?: (sender: string, want: FramesRungWant) => void;
+  /** Lip sync clock messages (#2636): a ping to answer, or a pong to a ping of ours. */
+  onClock?: (message: FramesClockMessage) => void;
 };
+
+export type FramesClockMessage = Extract<FramesControl, { t: "ping" } | { t: "pong" }>;
 
 export type FramesOutHooks = {
   askKey: (reason: FramesKeyAskReason) => void;
@@ -115,13 +119,19 @@ export class FramesLink {
     channels.key.addEventListener("message", this.onPiece);
     channels.delta.addEventListener("message", this.onPiece);
     channels.control.addEventListener("message", this.onControl);
+    this.sendControl({ t: "hello" });
   }
 
-  /** Streams the other side announced on this link. */
   inStream(idx: number): FramesInStream | null {
     return this.inbound.get(idx) ?? null;
   }
 
+  /**
+   * Streams the other side announced on this link, oldest announce first. A
+   * stream the other side stopped is not taken back on the wire, so an index
+   * may still name a stream that no longer runs; the latest announce of a
+   * sender's rung is the one that does (#2728).
+   */
   inStreams(): FramesInStream[] {
     return [...this.inbound.values()];
   }
@@ -248,8 +258,15 @@ export class FramesLink {
       case "rung":
         this.options.onRung?.(message.sender, message.want);
         return;
-      default:
-        // Clock sync (#2636) is not wired yet.
+      case "hello":
+        // The far side reads from now on: what it missed goes out again.
+        for (const out of this.outbound.values()) {
+          this.sendControl({ t: "stream", idx: out.idx, ...out.announce });
+        }
+        return;
+      case "ping":
+      case "pong":
+        this.options.onClock?.(message);
         return;
     }
   }
@@ -266,6 +283,8 @@ export class FramesLink {
     if (!known || known.sender !== stream.sender || known.kind !== stream.kind) {
       this.reassembler.announce(stream.idx);
     }
+    // Latest announce last: `inStreams()` keeps announce order (#2728).
+    this.inbound.delete(stream.idx);
     this.inbound.set(stream.idx, stream);
     this.options.onStream(stream);
   }

@@ -22,10 +22,11 @@ export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve
 
 // --- API ----------------------------------------------------------------------------------------
 
-type Login = { accessToken: string; refreshCookie: string | null; at: number };
+export type Login = { accessToken: string; refreshCookie: string | null; at: number };
 const logins = new Map<string, Login>();
 
-async function login(user: string): Promise<Login> {
+/** A fresh sign-in: an access token and the refresh cookie's value (for a browser of its own). */
+export async function login(user: string): Promise<Login> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const res = await fetch(`${API}/api/v1/auth/token`, {
       method: "POST",
@@ -106,6 +107,7 @@ export async function openUser(
     baseURL?: string;
     viewport?: { width: number; height: number };
     deviceScaleFactor?: number;
+    timezoneId?: string;
   } = {},
 ): Promise<BrowserContext> {
   const { accessToken, refreshCookie } = await login(user);
@@ -115,6 +117,7 @@ export async function openUser(
     storageState: { cookies: [], origins: [] },
     viewport: options.viewport ?? { width: 1400, height: 900 },
     deviceScaleFactor: options.deviceScaleFactor,
+    timezoneId: options.timezoneId,
   });
   if (refreshCookie) {
     const app = new URL(baseURL);

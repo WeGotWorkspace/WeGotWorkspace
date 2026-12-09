@@ -99,6 +99,7 @@ final class FrontRoutingTest extends TestCase
     public static function shellSpaPathProvider(): array
     {
         return [
+            'activity' => ['/activity'],
             'admin' => ['/admin'],
             'calendar' => ['/calendar'],
             'calendar rsvp' => ['/calendar/rsvp/demo-token'],
@@ -109,6 +110,7 @@ final class FrontRoutingTest extends TestCase
             'logout' => ['/logout'],
             'meet' => ['/meet'],
             'notes' => ['/notes'],
+            'overview' => ['/overview'],
             'settings' => ['/settings'],
             'settings nested' => ['/settings/assistants'],
             'share' => ['/share/a4ce06285e2e44adb3c55ef3beddf65e'],
@@ -116,6 +118,7 @@ final class FrontRoutingTest extends TestCase
             'sheets' => ['/sheets'],
             'tasks' => ['/tasks'],
             'tasks nested' => ['/tasks/lists/inbox'],
+            'today' => ['/today'],
         ];
     }
 

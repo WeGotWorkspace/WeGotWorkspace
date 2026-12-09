@@ -74,6 +74,13 @@ export class FramesClock {
     return framesControlText({ t: "ping", a: now });
   }
 
+  /** The ping made at `now` could not be sent: forget it, so the next call tries again. */
+  unsent(now: number): void {
+    const index = this.outstanding.indexOf(now);
+    if (index >= 0) this.outstanding.splice(index, 1);
+    if (this.lastPing === now) this.lastPing = Number.NEGATIVE_INFINITY;
+  }
+
   /** A pong from the sender. False when it answers no ping of ours or is out of bounds. */
   pong(a: number, b: number, now: number): boolean {
     const index = this.outstanding.indexOf(a);

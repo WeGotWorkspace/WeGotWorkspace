@@ -23,6 +23,8 @@ final class ChatMessagePostedNotify
      *     channelName: string,
      *     channelUri: string,
      *     snippet: string,
+     *     attachmentCount: int,
+     *     fileCount: int,
      *     isDm: bool,
      *     navigate: string,
      *     tag: string
@@ -53,6 +55,8 @@ final class ChatMessagePostedNotify
             'channelName' => trim($channelName),
             'channelUri' => $channelUri,
             'snippet' => $preview,
+            'attachmentCount' => max(0, $attachmentCount),
+            'fileCount' => max(0, $fileCount),
             'isDm' => $isDm,
             'navigate' => self::navigate($channelUri, $kind, $authorUsername),
             'tag' => 'chat.message:'.$messageUid,

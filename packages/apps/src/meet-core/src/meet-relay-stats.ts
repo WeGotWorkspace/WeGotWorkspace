@@ -8,6 +8,12 @@ import { MEET_RELAY_TUNING } from "@/meet-core/src/meet-relay-plan";
 export type MeetRelayStats = {
   /** `availableOutgoingBitrate` of the selected candidate pair, or null when missing. */
   outgoingBitrate: (pc: RTCPeerConnection) => Promise<number | null>;
+  /**
+   * Bytes sent so far on `pc` (outbound RTP plus data channels), or null.
+   * The budget's fallback where the browser has no `availableOutgoingBitrate`
+   * (Firefox): what this tab already sends is a lower bound on its uplink.
+   */
+  bytesSent: (pc: RTCPeerConnection) => Promise<number | null>;
   pairRelayed: (pc: RTCPeerConnection) => Promise<boolean>;
   framesDecoded: (receiver: RTCRtpReceiver) => Promise<number>;
   frameHeight: (receiver: RTCRtpReceiver) => Promise<number | null>;
@@ -43,6 +49,18 @@ export const browserRelayStats: MeetRelayStats = {
     const value = (await selectedPair(pc))?.availableOutgoingBitrate;
     return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
   },
+  bytesSent: async (pc) => {
+    let total = 0;
+    let found = false;
+    (await pc.getStats()).forEach((entry) => {
+      const stat = entry as Stat;
+      if (stat.type !== "outbound-rtp" && stat.type !== "data-channel") return;
+      if (typeof stat.bytesSent !== "number") return;
+      total += stat.bytesSent;
+      found = true;
+    });
+    return found ? total : null;
+  },
   pairRelayed: (pc) => selectedPairIsRelay(pc),
   framesDecoded: async (receiver) => {
     const value = firstOf(await receiver.getStats(), "inbound-rtp")?.framesDecoded;
@@ -68,6 +86,25 @@ export const browserRelayStats: MeetRelayStats = {
 export const MEET_RELAY_DEV_OVERRIDE_KEY = "wgw.dev.meetRelayTree";
 
 export const MEET_RELAY_DEV_BUDGET_BPS = 10_000_000;
+
+/**
+ * Development builds only, for a small e2e (one speaker, one relay, one
+ * child): the tree kicks in above this many viewers instead of
+ * `MEET_RELAY_TUNING.kickInViewers`. Unset in every other build.
+ */
+export const MEET_RELAY_DEV_KICK_IN_KEY = "wgw.dev.meetRelayKickIn";
+
+export function meetRelayDevKickIn(): number | null {
+  if (!import.meta.env.DEV) return null;
+  try {
+    const value = Number(globalThis.localStorage?.getItem(MEET_RELAY_DEV_KICK_IN_KEY) ?? "");
+    return Number.isInteger(value) && value >= 0 && value < MEET_RELAY_TUNING.kickInViewers
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export function meetRelayDevOverride(): boolean {
   if (!import.meta.env.DEV) return false;

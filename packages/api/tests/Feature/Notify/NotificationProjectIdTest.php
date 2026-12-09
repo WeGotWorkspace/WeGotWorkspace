@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\Project;
 use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Jmap\JmapCapabilities;
+use App\Services\Notify\NotificationProjects;
 use App\Services\Projects\DefaultProjectProvisioner;
 use App\Services\Versions\WriteKind;
 use App\Storage\WgwStorage;
@@ -53,10 +54,24 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
 
         $row = Notification::query()->where('principal', 'dave')->where('action', 'mentioned')->firstOrFail();
         $this->assertSame($project['id'], $row->project_id);
+        $this->assertSame('t1', $row->group_slug);
         $this->assertArrayNotHasKey('projectId', $row->data ?? []);
+        $this->assertArrayNotHasKey('groupSlug', $row->data ?? []);
+        $this->assertSame('group', $row->data['channelScope']);
+        $this->assertSame('channel', $row->data['channelKind']);
 
         $listed = $this->asUser('dave')->getJson('/api/v1/notifications')->assertOk()->json('list');
         $this->assertSame($project['id'], $listed[0]['projectId']);
+        $this->assertSame('t1', $listed[0]['groupSlug']);
+    }
+
+    public function test_a_team_item_in_no_project_carries_the_team_only(): void
+    {
+        $scope = app(NotificationProjects::class);
+
+        $this->assertSame('t1', $scope->scopeForPath('groups/t1/loose.md')['groupSlug']);
+        $this->assertSame(NotificationProjects::NO_SCOPE, $scope->scopeForPath('users/bob/own.md'));
+        $this->assertSame(NotificationProjects::NO_SCOPE, $scope->scopeForChannelUri(null));
     }
 
     public function test_a_direct_message_mention_stores_null(): void
@@ -129,6 +144,12 @@ final class NotificationProjectIdTest extends WgwDatabaseTestCase
                 'shareWith' => ['dave' => ['access' => 'view']],
             ])->assertOk();
         }
+
+        $teamByFile = Notification::query()->where('principal', 'dave')->where('action', 'shared')->get()
+            ->mapWithKeys(fn (Notification $row): array => [(string) ($row->data['fileName'] ?? '') => $row->group_slug]);
+        $this->assertSame('t1', $teamByFile['plan.md']);
+        $this->assertSame('t1', $teamByFile['loose.md']);
+        $this->assertNull($teamByFile['own.md']);
 
         $byFile = Notification::query()->where('principal', 'dave')->where('action', 'shared')->get()
             ->mapWithKeys(fn (Notification $row): array => [(string) ($row->data['fileName'] ?? '') => $row->project_id]);

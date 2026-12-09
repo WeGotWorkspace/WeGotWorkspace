@@ -65,6 +65,7 @@ import { bookOf } from "@/sheets-core/src/model/workbook";
 import { setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import { defUsage, plainDefs } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
+import { useSheetsHistory } from "@/sheets-core/src/use-sheets-history";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
@@ -199,6 +200,10 @@ export function SheetsWorkspace({
   filterKey,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
+  const toast = useAppToast();
+  const history = useSheetsHistory(doc, undo, () =>
+    toast.show("Can't undo: someone else moved or deleted that row or column since"),
+  );
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
   const { allIds, ids, mountIds, navItems, hiddenNavItems } = splitSheets(book);
@@ -357,7 +362,6 @@ export function SheetsWorkspace({
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
-  const toast = useAppToast();
   const showAction = (message: string) => {
     const step = undo.undoStack[undo.undoStack.length - 1];
     toast.show(message, {
@@ -641,6 +645,7 @@ export function SheetsWorkspace({
                       readOnly={readOnly}
                       merge={merge}
                       filter={<SheetsFilterButtons filterKey={filterKey} sheetId={activeId} />}
+                      history={history}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -673,6 +678,10 @@ export function SheetsWorkspace({
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
                       goToRef={goToRef}
+                      nameBoxSheets={{
+                        sheets: navItems,
+                        onGoToSheet: (sheetId) => selectSheet(sheetId, undefined, true),
+                      }}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}

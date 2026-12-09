@@ -167,6 +167,7 @@ final class NotificationInboxService
             'navigate' => (string) $row->navigate,
             'tag' => $row->tag !== null ? (string) $row->tag : null,
             'projectId' => $row->project_id !== null ? (string) $row->project_id : null,
+            'groupSlug' => $row->group_slug !== null ? (string) $row->group_slug : null,
             'readAt' => $row->read_at?->toIso8601String(),
             'createdAt' => $row->created_at->toIso8601String(),
         ];

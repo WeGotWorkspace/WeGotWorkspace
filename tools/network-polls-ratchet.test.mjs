@@ -118,6 +118,10 @@ const ALLOWED = {
       "push-down",
       "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
     ],
+  "wegotworkspace/src/dashboard/dashboard.tsx::setInterval": [
+    "local-ui",
+    "no network: re-renders the dashboard once a minute so ended meetings drop off",
+  ],
   "meet-core/src/use-meet-room-state.ts::setInterval": [
     "local-ui",
     "local call clock: ticks the elapsed-seconds display once a second, no network",
@@ -306,6 +310,10 @@ const ALLOWED = {
     "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
     5,
   ],
+  "lib/rtc/frames/frames-encode-host.ts::setInterval": [
+    "no-network",
+    "a share's idle repeat in the codec worker: re-encodes the last screen frame, no request",
+  ],
   "lib/rtc/frames/frames-decode-worker-core.ts::loop(pump)": [
     "no-network",
     "paces decoded video frames in the worker, no request",
@@ -317,6 +325,10 @@ const ALLOWED = {
   "meet-core/src/meet-relay-tree.ts::FRAMES_TICK_MS": [
     "no-network",
     "video frame tick over data channels, no request",
+  ],
+  "meet-core/src/meet-relay-frames-carrier.ts::SLOW_TICK_MS": [
+    "no-network",
+    "once-a-second step inside the frames tick (codec choice, lip sync stats), no request",
   ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",

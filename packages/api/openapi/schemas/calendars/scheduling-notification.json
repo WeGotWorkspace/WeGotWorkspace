@@ -45,6 +45,10 @@
         "type": "boolean",
         "description": "True when the VEVENT has RRULE or RECURRENCE-ID."
       },
+      "allDay": {
+        "type": "boolean",
+        "description": "True when DTSTART is a date without a time; start and end are then UTC midnight instants of that date."
+      },
       "participationStatus": {
         "type": "string",
         "enum": ["needs-action", "accepted", "tentative", "declined", "delegated"]

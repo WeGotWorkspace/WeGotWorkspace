@@ -155,6 +155,7 @@ Piece header, 32 bytes, big-endian:
 - `{t: "key", idx}`: ask for a keyframe;
 - `{t: "ping", a}` and `{t: "pong", a, b}`: clock sync;
 - `{t: "rung", sender, want: "main" | "small" | "both"}`: which camera rung(s) of `sender` the far side wants on this link. A receiver asks for one; a relay asks for every rung one of its children gets, so `"both"` when they differ.
+- `{t: "hello"}`: sent once when a link starts (#2729). The channels are negotiated, so one side's channels open before the other side made its own, and what it sent in that gap is lost. On `hello` a side announces all its streams again. The side that starts later always reaches a side that already reads, so one `hello` each is enough.
 
 **Receiver limits.** Every check below runs on the header **before anything is allocated**. The frame length is a `u32` a peer chose, so a reassembler must never size a buffer from it unchecked. A piece is dropped when:
 
@@ -211,7 +212,7 @@ The `ref` of each frame follows the `L1T3` pattern (T0 refers to the previous T0
 The relay tree of #2562 stays the planner and the trust model. In frames mode:
 
 - **Planning.** `planRelayTree` picks relays and children with the same K, R, F, eligibility, stickiness and holds. The budget check counts the frame stream's current bitrate per link (relays and direct frame viewers) instead of `upliftBps` per relay. No relay slot is added.
-- **Forwarding.** A relay passes each piece of the planned sender's stream to the per-link senders of the children in its `relay-plan`, byte for byte, after rewriting only the stream index (byte 4) to that link's index. It also decodes the stream for its own tile.
+- **Forwarding.** A relay passes each piece of the planned sender's stream to the per-link senders of the children in its `relay-plan`, byte for byte, after rewriting only the stream index (byte 4) to that link's index. It also decodes the stream for its own tile. *Interim (#2635 PR, lead's decision):* until that decode ships, a relay keeps the sender's direct WebRTC video for its own tile, so it downloads the speaker twice, and the planner charges that link (`relaysKeepDirect`).
 - **Pacing per child.** Each child link has its own per-link sender, so a slow child thins only its own link.
 - **Keyframe requests.** A relay that gets `{t: "key"}` from a child passes one request upstream at most every 500 ms.
 - **One sender only.** As in #2562: after a non-empty `relay-plan` from S, the relay sends `relay-cap {ok: false}` to everyone else.
@@ -296,8 +297,11 @@ What browsers announce (`mediaCapabilities`, `webrtc`): Chrome and Safari on a M
 - **Who wants it.** A receiver wants the small rung when its view hint for the sender is 180 px tall or less. It also wants it when its link has not carried the main rung's T0 for 3 s: one stream only thins to a quarter of its frame rate, so a slower link needs a smaller stream.
 - **Per link.** Each link carries one camera rung per sender per receiver. A relay gets every rung one of its children wants and forwards each child only its own. Each rung is its own stream: own seq space, own index on every link, own fan-out at the sender and at each relay.
 - **Switching.** A rung switch happens at a keyframe of the new rung; the child shows the old rung until the new one decodes. The hop keeps sending the old rung on that link until the new rung's keyframe went out there, and keeps asking the hop above for it until then.
+- **One decoder per sender.** The child keeps one receiver per rung stream, but one decoder and one track for the tile. The shown rung goes to the decoder until a keyframe of the wanted rung arrives; that keyframe configures the decoder for its size, and from then on the old rung is dropped. The tile never swaps tracks.
+- **The view hint picks the rung.** The child reads the hint it sends the sender (`rungForView(view).height`). A relay asks the hop above for `"main"`, `"small"` or `"both"`, the union of what its children get.
 - **Back to main.** A receiver moved to the small rung by a slow link tries the main rung again after 30 s; slow again right after a try doubles the hold, up to 240 s. Slow while already on the small rung falls back to direct video.
 - **On and off.** The sender opens the small rung's encoder as soon as a link wants it, and closes it 5 s after the last one stopped wanting it.
+- **The small rung stops on its own** (it failed, or this browser cannot encode it): the sender's links on it go back to main. A relay whose source sent the small rung before and then nothing for 1.5 s does the same for its children. A child whose shown rung sent nothing for 500 ms takes a keyframe of the other rung, so the tile does not freeze.
 - **Cost.** The gate counts both encodes: each sample is the main rung's encode time plus the small rung's for the same camera frame.
 
 ## Screen share

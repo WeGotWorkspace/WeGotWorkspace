@@ -7,6 +7,8 @@ import {
   readErrorDiagnostics,
   type ErrorDiagnosticEntry,
 } from "@/lib/diagnostics/error-diagnostics-store";
+import { readCurrentTierHealth } from "@/lib/api/wgw/jmap-push";
+import type { TierHealth } from "@/lib/live/tier-health";
 import { formatErrorDiagnosticsText } from "@/lib/diagnostics/error-diagnostics-text";
 import { SettingsPaneCard } from "@/settings-core/src/settings-pane-card";
 import { copyShareText } from "@/share-ui/share-path-utils";
@@ -16,7 +18,7 @@ import "./settings-diagnostics-pane.css";
 
 export const settingsDiagnosticsLabels = {
   panel: "Diagnostics",
-  panelDescription: `When something goes wrong in this browser, the last ${ERROR_DIAGNOSTICS_LIMIT} errors are kept on this device. Nothing is sent anywhere. Copy them into your bug report. Signing out clears them.`,
+  panelDescription: `When something goes wrong in this browser, the last ${ERROR_DIAGNOSTICS_LIMIT} errors are kept on this device. Nothing is sent anywhere. Copy them into your bug report, together with how live updates are doing. Signing out clears them.`,
   row: "Recent errors",
   copy: "Copy diagnostics",
   copied: "Diagnostics copied",
@@ -32,16 +34,28 @@ type Props = {
   load?: () => Promise<ErrorDiagnosticEntry[]>;
   copyText?: (text: string) => Promise<boolean>;
   now?: () => Date;
+  /** The live-update tier health of this tab (#2590); null leaves the block out. */
+  readTierHealth?: (now: number) => TierHealth | null;
 };
 
 const currentTime = () => new Date();
 
-function diagnosticsText(rows: readonly ErrorDiagnosticEntry[], copiedAt: Date): string {
-  return formatErrorDiagnosticsText(rows, {
-    build: wgwBuildVersion(),
-    userAgent: navigator.userAgent,
-    copiedAt,
-  });
+function diagnosticsText(
+  rows: readonly ErrorDiagnosticEntry[],
+  copiedAt: Date,
+  tierHealth: TierHealth | null,
+  unreadable: boolean,
+): string {
+  return formatErrorDiagnosticsText(
+    rows,
+    {
+      build: wgwBuildVersion(),
+      userAgent: navigator.userAgent,
+      copiedAt,
+    },
+    tierHealth,
+    unreadable,
+  );
 }
 
 function summary(entries: ErrorDiagnosticEntry[] | null, unreadable: boolean): string {
@@ -61,6 +75,7 @@ export function SettingsDiagnosticsPane({
   load = readErrorDiagnostics,
   copyText = copyShareText,
   now = currentTime,
+  readTierHealth = readCurrentTierHealth,
 }: Props) {
   const { showSuccess } = useAppToast();
   // Read once, when the pane opens.
@@ -90,8 +105,9 @@ export function SettingsDiagnosticsPane({
   }, []);
 
   const handleCopy = async () => {
-    if (!entries?.length) return;
-    const next = diagnosticsText(entries, now());
+    if (!entries) return;
+    const copiedAt = now();
+    const next = diagnosticsText(entries, copiedAt, readTierHealth(copiedAt.getTime()), unreadable);
     setCopiedText(next);
     if (await copyText(next)) {
       setCopyBlocked(false);
@@ -105,7 +121,11 @@ export function SettingsDiagnosticsPane({
 
   const hasEntries = Boolean(entries?.length);
   /** Exactly what Copy puts on the clipboard: what was copied last, else the text as of opening. */
-  const text = copiedText ?? (entries ? diagnosticsText(entries, openedAt) : "");
+  const text =
+    copiedText ??
+    (entries
+      ? diagnosticsText(entries, openedAt, readTierHealth(openedAt.getTime()), unreadable)
+      : "");
 
   return (
     <SettingsPaneCard>
@@ -115,7 +135,7 @@ export function SettingsDiagnosticsPane({
           label={settingsDiagnosticsLabels.row}
           description={summary(entries, unreadable)}
           below={
-            hasEntries ? (
+            hasEntries || copyBlocked ? (
               <div className="settings-diagnostics-pane__preview">
                 {copyBlocked ? (
                   <p role="alert" className="settings-diagnostics-pane__blocked">
@@ -139,7 +159,7 @@ export function SettingsDiagnosticsPane({
             type="button"
             variant="outline"
             label={settingsDiagnosticsLabels.copy}
-            disabled={!hasEntries}
+            disabled={entries === null}
             onClick={() => {
               void handleCopy();
             }}

@@ -5,6 +5,7 @@ import {
   type EventSourceContext,
   type PushMessage,
 } from "./jmap-push-hub";
+import { resetTierCounters, summarizeTierEvent } from "./tier-counters";
 import { FakeCrossTabBus } from "./mock/fake-cross-tab-bus";
 import { FakeWebLocks } from "./mock/fake-web-locks";
 import type { PushSink, PushTransport, StateChange } from "./push-transport";
@@ -149,6 +150,29 @@ describe("JmapPushHub", () => {
     leaveA();
     await settle();
     expect([a.hub.leading, c.hub.leading]).toEqual([false, true]);
+  });
+
+  it("counts the stream turning unhealthy from the transport, not from a handover", async () => {
+    resetTierCounters();
+    const b = browser();
+    const a = b.tab("a", { visible: false });
+    cleanup.push(a.hub.subscribe(["Note"], vi.fn()));
+    await settle();
+    b.live()[0]!.ctx.onStatus(true);
+    const down = () => summarizeTierEvent("streamDown", 60_000).total;
+    expect(down()).toBe(0);
+
+    // Another tab turns visible: the hidden leader hands over, the new leader
+    // publishes `connected: false` before its transport answers.
+    const c = b.tab("c", { visible: true });
+    cleanup.push(c.hub.subscribe(["Note"], vi.fn()));
+    await settle();
+    expect(b.locks.holder("wgw-jmap-push/leader")).toBe("c");
+    expect(down()).toBe(0);
+
+    b.live()[0]!.ctx.onStatus(true);
+    b.live()[0]!.ctx.onStatus(false);
+    expect(down()).toBe(1);
   });
 
   it("opens no stream while nothing subscribes", async () => {

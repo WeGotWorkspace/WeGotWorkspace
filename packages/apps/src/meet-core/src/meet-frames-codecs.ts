@@ -1,5 +1,6 @@
 import { framesMainCaptureSupport, pickFramesCapturePath } from "@/lib/rtc/frames/frames-capture";
 import { probeFramesDecodable, probeFramesEncodable } from "@/lib/rtc/frames/frames-codec-probe";
+import { createFramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
 import {
   createFramesCodecWorker,
   FramesDecodeClient,
@@ -9,17 +10,13 @@ import { FramesEncodeClient } from "@/lib/rtc/frames/frames-encode-client";
 import { detectFramesRenderEnv, pickFramesRenderPath } from "@/lib/rtc/frames/frames-render";
 import { FramesVideoIn } from "@/lib/rtc/frames/frames-video-in";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
-import type { MeetFramesCodecs } from "@/meet-core/src/meet-relay-frames-carrier";
+import type { MeetFramesCodecs } from "@/meet-core/src/meet-frames-adapters";
 
 /** A probe of the codec worker that never answers counts as "no". */
 const PROBE_TIMEOUT_MS = 3000;
 
-/**
- * Until the codec choice (#2637) is wired, every sender sends VP8: every
- * receiver decodes it (`FRAMES_CODEC_TUNING.alwaysDecoded`), so a relay's
- * whole subtree can always show what it copies.
- */
-const SEND_CODEC: FramesCodecId = 0;
+/** Every receiver decodes VP8 (`FRAMES_CODEC_TUNING.alwaysDecoded`): the fallback of a probe. */
+const ALWAYS_DECODED: FramesCodecId = 0;
 
 function withTimeout<T>(promise: Promise<T>, fallback: T): Promise<T> {
   return new Promise((resolve) => {
@@ -58,31 +55,50 @@ export async function createBrowserFramesCodecs(): Promise<MeetFramesCodecs | nu
   const [workerGenerator, workerProcessor, dec, encodable] = await Promise.all([
     withTimeout(decodeClient.probe(), false),
     withTimeout(encodeClient.probeWorkerCapture(), false),
-    decodes ? withTimeout(probeFramesDecodable(), [SEND_CODEC]) : Promise.resolve([]),
+    decodes ? withTimeout(probeFramesDecodable(), [ALWAYS_DECODED]) : Promise.resolve([]),
     encodes ? withTimeout(probeFramesEncodable(), []) : Promise.resolve([]),
   ]);
   const renderPath = decodes ? pickFramesRenderPath(detectFramesRenderEnv(workerGenerator)) : null;
   const capturePath = pickFramesCapturePath(framesMainCaptureSupport(workerProcessor));
-  const canSend = encodes && capturePath !== null && encodable.includes(SEND_CODEC);
+  // The codec choice (#2637) picks among what this browser encodes, for whoever receives.
+  const canSend = encodes && capturePath !== null && encodable.length > 0;
   return {
     cap: { ok: renderPath !== null, dec },
     openEncoder:
       canSend && capturePath
-        ? ({ onFrame, onStop }) => {
-            const stream = encodeClient.open({ codec: SEND_CODEC, onFrame, onStop });
+        ? (step, { onFrame, onStop, onSmallStop }, share) => {
+            const stream = encodeClient.open({
+              codec: step.codec,
+              maxWidth: step.width,
+              maxHeight: step.height,
+              ...(share && {
+                rung: share.rung,
+                bitrate: share.bitrate,
+                framerate: share.framerate,
+                contentHint: share.contentHint,
+                repeatIdleMs: share.repeatIdleMs,
+              }),
+              onFrame,
+              onStop,
+              onSmallStop,
+            });
             return {
               attach: (track) => stream.attach(track, capturePath),
-              requestKey: () => stream.requestKey(),
+              requestKey: (rung) => stream.requestKey(rung),
+              setStep: (next) => stream.setStep(next),
+              setSmall: (on) => stream.setSmall(on),
               stop: () => stream.stop(),
             };
           }
         : null,
+    openSender: (hooks, tuning) => createFramesCodecSender({ encodable, ...hooks, tuning }),
     openVideoIn: renderPath
-      ? ({ idx, sendControl, onFailed }) =>
+      ? ({ idx, rung, sendControl, onFailed }) =>
           new FramesVideoIn({
             client: decodeClient,
             path: renderPath,
             idx,
+            rung,
             sendControl,
             now: () => Date.now(),
             onFailed: () => onFailed(),

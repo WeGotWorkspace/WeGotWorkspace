@@ -9321,6 +9321,10 @@
                         "type": "boolean",
                         "description": "True when the VEVENT has RRULE or RECURRENCE-ID."
                     },
+                    "allDay": {
+                        "type": "boolean",
+                        "description": "True when DTSTART is a date without a time; start and end are then UTC midnight instants of that date."
+                    },
                     "participationStatus": {
                         "type": "string",
                         "enum": [
@@ -11180,6 +11184,13 @@
                             "null"
                         ],
                         "description": "Id of the Project the notification's subject belongs to; null for a subject in no Project (a direct message, a personal item) and for rows from before Projects."
+                    },
+                    "groupSlug": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Slug of the Team the notification's subject belongs to; null for a subject in no Team (a direct message, a personal item) and for rows from before Teams were recorded."
                     },
                     "readAt": {
                         "type": [

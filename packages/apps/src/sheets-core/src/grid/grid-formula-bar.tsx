@@ -1,5 +1,8 @@
 // The formula bar above the SheetGrid: name box, fx and the formula with its references coloured.
+import { useCallback } from "react";
 import { NameBox } from "./a11y-parts";
+import type { NameBoxSheets } from "./grid-shared";
+import { suggestTargets, type NameBoxOption } from "./name-box-suggest";
 import { FORMULA_KEYS } from "./touch";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
@@ -19,8 +22,44 @@ export type GridAll = GridCore &
   GridViewport &
   GridLayout;
 
+/** The name box with its suggestions; a component of its own so its hooks stay out of the render function. */
+function GridNameBox({ g, sheets }: { g: GridAll; sheets?: NameBoxSheets }) {
+  const { colRef, columns, focusGrid, goTo, nameBox, nameBoxRef, rowCount, sheetId } = g;
+  const suggest = useCallback(
+    (query: string) =>
+      suggestTargets(query, {
+        columns: columns.map((col, c) => ({
+          ref: col.ref,
+          label: colRef(c),
+          name: col.name,
+        })),
+        rowCount,
+        sheets: sheets?.sheets ?? [],
+        currentSheetId: sheetId,
+      }),
+    [colRef, columns, rowCount, sheetId, sheets?.sheets],
+  );
+  const onPick = useCallback(
+    (option: NameBoxOption) => {
+      if (option.kind === "sheet" && option.sheetId) sheets?.onGoToSheet(option.sheetId);
+      else if (option.target) goTo(option.target);
+    },
+    [goTo, sheets],
+  );
+  return (
+    <NameBox
+      inputRef={nameBoxRef}
+      value={nameBox}
+      onGo={goTo}
+      onLeave={focusGrid}
+      suggest={suggest}
+      onPick={onPick}
+    />
+  );
+}
+
 /** Rendered inside SheetGrid (a plain function, not a component: no remount, refs stay). */
-export function renderFormulaBar(g: GridAll) {
+export function renderFormulaBar(g: GridAll, nameBoxSheets?: NameBoxSheets) {
   const {
     acId,
     acIndex,
@@ -39,13 +78,9 @@ export function renderFormulaBar(g: GridAll) {
     dockTop,
     docked,
     editRef,
-    focusGrid,
-    goTo,
     inputRef,
     insertSymbol,
     mirrorSpans,
-    nameBox,
-    nameBoxRef,
     onInputChange,
     onInputKeyDown,
     optionLabel,
@@ -131,7 +166,7 @@ export function renderFormulaBar(g: GridAll) {
           </div>
         ) : null}
         <div className="sx-bar">
-          <NameBox inputRef={nameBoxRef} value={nameBox} onGo={goTo} onLeave={focusGrid} />
+          <GridNameBox g={g} sheets={nameBoxSheets} />
           <span className="sx-fx" aria-hidden="true">
             fx
           </span>

@@ -131,7 +131,7 @@ final class TaskThreadSubject implements ThreadSubjectType
 
         return [
             'label' => $title,
-            'projectId' => app(NotificationProjects::class)->forCollection((int) $subject->scope),
+            ...app(NotificationProjects::class)->scopeForCollection((int) $subject->scope),
         ];
     }
 

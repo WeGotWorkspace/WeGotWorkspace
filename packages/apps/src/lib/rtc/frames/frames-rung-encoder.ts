@@ -41,6 +41,24 @@ export type FramesRungEncoderOptions = {
   maxWidth?: number;
   maxHeight?: number;
   bitrate?: number;
+  /** The main encoder's rung: 0 for a camera, 2 for a share (#2639). */
+  rung?: 0 | 2;
+  framerate?: number;
+  contentHint?: string;
+  /**
+   * Send the last frame again after this long without a new one (a share,
+   * #2639: a still screen gives no frames). Off when absent.
+   */
+  repeatIdleMs?: number;
+  /**
+   * Encode at most this many frames a second (a share, #2639: a screen capture
+   * gives up to 30). Frames that come early are dropped; with `repeatIdleMs`
+   * the latest dropped one is sent once it is due, so a screen that just went
+   * still shows its last state. Off when absent.
+   */
+  maxFramerate?: number;
+  /** A copy of `frame` with another timestamp; `new VideoFrame(frame, {timestamp})` by default. */
+  retime?: (frame: FramesClonableFrame, timestamp: number) => FramesClonableFrame;
   deps?: Partial<FramesEncoderDeps>;
 };
 
@@ -55,16 +73,31 @@ export class FramesRungEncoder {
   private small: FramesEncoder | null = null;
   /** The codec the main rung runs or switches to; the small rung follows it. */
   private codec: FramesCodecId;
+  /** Idle repeat: a copy of the last frame, and when it came (monotonic ms). */
+  private last: FramesClonableFrame | null = null;
+  private lastAt = 0;
+  private lastTimestamp = 0;
+  repeats = 0;
+  /** Frame cap: µs between encoded frames, when the next one is due, and a newer frame waits. */
+  private readonly intervalUs: number;
+  private nextDue = Number.NEGATIVE_INFINITY;
+  private pending = false;
+  /** Frames the cap dropped. */
+  capped = 0;
 
   constructor(options: FramesRungEncoderOptions) {
     this.options = options;
     this.codec = options.codec ?? 0;
+    const cap = options.maxFramerate;
+    this.intervalUs = cap && cap > 0 ? 1_000_000 / cap : 0;
     this.main = new FramesEncoder({
       codec: this.codec,
-      rung: 0,
+      rung: options.rung ?? 0,
       maxWidth: options.maxWidth,
       maxHeight: options.maxHeight,
       bitrate: options.bitrate,
+      framerate: options.framerate,
+      contentHint: options.contentHint,
       deps: options.deps,
       onFrame: (frame) => options.onFrame(frame),
       onError: (error) => {
@@ -89,6 +122,78 @@ export class FramesRungEncoder {
 
   /** Encode one camera frame on every open rung. Takes ownership of `frame`. */
   encode(frame: FramesClonableFrame, capture: number): void {
+    if (this.options.repeatIdleMs) this.keep(frame);
+    if (this.intervalUs > 0) {
+      if (frame.timestamp < this.nextDue) {
+        this.capped += 1;
+        this.pending = this.last !== null;
+        frame.close();
+        return;
+      }
+      this.due(frame.timestamp);
+    }
+    this.encodeNow(frame, capture);
+  }
+
+  /** The frame cap sent a frame at `timestamp`: the next one is due an interval later. */
+  private due(timestamp: number): void {
+    const gap = timestamp - this.nextDue;
+    // Keep the average rate over a steady capture; start over after a pause.
+    this.nextDue =
+      gap > this.intervalUs ? timestamp + this.intervalUs : this.nextDue + this.intervalUs;
+    this.pending = false;
+  }
+
+  /**
+   * Idle repeat (#2639): when no frame came for `repeatIdleMs`, encode the
+   * last one again with a later timestamp. `now` is monotonic ms, `capture`
+   * the wall clock the capture times are on.
+   */
+  repeatIfIdle(now: number, capture: number): void {
+    const idle = this.options.repeatIdleMs;
+    const last = this.last;
+    if (this.pending && last && this.main.state === "ready") {
+      // The cap dropped the latest frame and nothing newer came: send it now it is due.
+      if ((now - this.lastAt) * 1000 < this.intervalUs) return;
+      let copy: FramesClonableFrame | null = null;
+      try {
+        copy = last.clone() as FramesClonableFrame;
+      } catch {
+        this.pending = false;
+        return;
+      }
+      this.due(last.timestamp);
+      this.encodeNow(copy, capture);
+      return;
+    }
+    if (!idle || !last || this.main.state !== "ready" || now - this.lastAt < idle) return;
+    const timestamp = this.lastTimestamp + Math.max(1, Math.round((now - this.lastAt) * 1000));
+    let copy: FramesClonableFrame | null = null;
+    try {
+      copy = (this.options.retime ?? retimeVideoFrame)(last, timestamp);
+    } catch {
+      return;
+    }
+    this.lastAt = now;
+    this.lastTimestamp = timestamp;
+    this.repeats += 1;
+    this.encodeNow(copy, capture);
+  }
+
+  private keep(frame: FramesClonableFrame): void {
+    let copy: FramesClonableFrame | null = null;
+    try {
+      copy = frame.clone() as FramesClonableFrame;
+    } catch {
+      return;
+    }
+    this.last?.close();
+    this.last = copy;
+    this.lastAt = (this.options.deps?.now ?? (() => performance.now()))();
+    this.lastTimestamp = frame.timestamp;
+  }
+
+  private encodeNow(frame: FramesClonableFrame, capture: number): void {
     const small = this.small;
     if (small && small.state === "ready" && this.main.state === "ready") {
       let copy: FramesFrameLike | null = null;
@@ -164,6 +269,8 @@ export class FramesRungEncoder {
   close(): void {
     this.closeSmall();
     this.main.close();
+    this.last?.close();
+    this.last = null;
   }
 
   private closeSmall(): void {
@@ -177,4 +284,11 @@ export class FramesRungEncoder {
     this.closeSmall();
     this.options.onSmallStop?.(message);
   }
+}
+
+/** The default idle-repeat copy: the same picture with a later timestamp. */
+function retimeVideoFrame(frame: FramesClonableFrame, timestamp: number): FramesClonableFrame {
+  return new VideoFrame(frame as unknown as VideoFrame, {
+    timestamp,
+  }) as unknown as FramesClonableFrame;
 }

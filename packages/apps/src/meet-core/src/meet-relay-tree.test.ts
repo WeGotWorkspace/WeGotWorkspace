@@ -89,6 +89,7 @@ function setup(
   const state = { camera: true, sharing: false };
   const stats: MeetRelayStats = {
     outgoingBitrate: async () => null,
+    bytesSent: async () => null,
     pairRelayed: async (pc) => relayedPairs.has(pc),
     framesDecoded: async (receiver) => frames.get(receiver) ?? 0,
     frameHeight: async () => 720,
@@ -240,6 +241,38 @@ describe("MeetRelayTree sender", () => {
     expect(fake.framesTo("v3", "relay-via").at(-1)).toMatchObject({ relay: expect.any(String) });
   });
 
+  it("sends relay-via again every 2 s until the child confirms it (#2729)", async () => {
+    const fake = await senderWithFive();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(1);
+    fake.advance(1000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(1);
+    fake.advance(1000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toEqual([
+      { t: "relay-via", relay: "v1", v: 1 },
+      { t: "relay-via", relay: "v1", v: 1 },
+    ]);
+    await fake.frame("v3", { t: "relay-ok", relay: "v1" });
+    fake.advance(5000);
+    await fake.tick();
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(2);
+  });
+
+  it("sends the plan and relay-via again when a channel opens (#2729)", async () => {
+    const fake = await senderWithFive();
+    await fake.frame("v4", { t: "relay-ok", relay: "v2" });
+    fake.tree.channelOpened("v1");
+    fake.tree.channelOpened("v3");
+    fake.tree.channelOpened("v4");
+    await fake.tick();
+    expect(fake.framesTo("v1", "relay-plan")).toHaveLength(2);
+    expect(fake.framesTo("v2", "relay-plan")).toHaveLength(1);
+    expect(fake.framesTo("v3", "relay-via")).toHaveLength(2);
+    // A child that confirmed its relay keeps it: nothing to send again.
+    expect(fake.framesTo("v4", "relay-via")).toHaveLength(1);
+  });
+
   it("ignores relay-ok from a viewer that is not a planned child", async () => {
     const fake = await senderWithFive();
     await fake.frame("v1", { t: "relay-ok", relay: "v2" });
@@ -350,6 +383,83 @@ describe("MeetRelayTree sender", () => {
     expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
   });
 
+  it("falls back to the rate this tab sends when the browser has no estimate", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    let bytes = 0;
+    // Like Firefox: no availableOutgoingBitrate; 2 Mbps out on each of five links.
+    fake.host.stats.bytesSent = async () => bytes;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += 250_000;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+  });
+
+  it("keeps the tree when the send rate falls because the tree paused direct video", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    let bytes = 0;
+    let step = 250_000;
+    fake.host.stats.bytesSent = async () => bytes;
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += step;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+    // The tree now carries the load: every link sends far less than before.
+    step = 50_000;
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs * 2; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += step;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+  });
+
+  it("keeps the tree through ticks with no new bytes or failing stats", async () => {
+    const ids = ["v1", "v2", "v3", "v4", "v5"];
+    const fake = setup(ids, { fixedBudgetBps: () => null });
+    let bytes = 0;
+    let failing = false;
+    fake.host.stats.bytesSent = async () => {
+      if (failing) throw new Error("stats gone");
+      return bytes;
+    };
+    for (const id of ids) {
+      fake.hints.set(id, { pc: fake.links.get(id)?.pc as RTCPeerConnection, view: SHOWN });
+      await fake.frame(id, { t: "relay-cap", ok: true });
+    }
+    for (let at = 0; at <= MEET_RELAY_TUNING.budgetWindowMs + 1_000; at += 1_000) {
+      await fake.tick();
+      fake.advance(1_000);
+      bytes += 250_000;
+    }
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+    // Past the window with the counters standing still, then with stats failing.
+    fake.advance(MEET_RELAY_TUNING.budgetWindowMs + 1_000);
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+    failing = true;
+    fake.advance(1_000);
+    await fake.tick();
+    expect(Object.keys(fake.tree.state().relays)).toEqual(["v1", "v2"]);
+  });
+
   it("plans nothing without a budget median", async () => {
     const ids = ["v1", "v2", "v3", "v4", "v5"];
     const fake = setup(ids, { fixedBudgetBps: () => null });
@@ -363,6 +473,23 @@ describe("MeetRelayTree sender", () => {
 });
 
 describe("MeetRelayTree relay", () => {
+  it("serves a planned child once its link here is up (#2729)", async () => {
+    const fake = setup(["s"]);
+    await fake.frame("s", {
+      t: "relay-plan",
+      kids: { c1: SHOWN },
+      up: MEET_RELAY_TUNING.upliftBps,
+    });
+    expect(fake.tree.forward.servedKids()).toEqual([]);
+    fake.links.set("c1", fakeLink("c1"));
+    await fake.tick();
+    expect(fake.tree.forward.servedKids()).toEqual(["c1"]);
+    const source = fake.links.get("s")?.camera.receiver.track;
+    await vi.waitFor(() => expect(fake.links.get("c1")?.slot.sender.track).toBe(source));
+    // The source never sent the plan again.
+    expect(fake.sent.filter((entry) => entry.frame.t === "relay-plan")).toEqual([]);
+  });
+
   it("forwards the sender's camera per child with that child's encoding", async () => {
     const fake = setup(["s", "c1", "c2"]);
     const big: MeetDcView = { on: true, w: 1280, h: 720, dpr: 1, feat: false };
@@ -508,6 +635,53 @@ describe("MeetRelayTree child", () => {
     expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
   });
 
+  it("keeps the relayed track in the stream when the direct one comes back (#2729)", async () => {
+    const { fake, slot, receiver } = await childOf();
+    const stream = fake.links.get("s")?.stream as MediaStream;
+    const direct = fake.links.get("s")?.camera.receiver.track as MediaStreamTrack;
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    // A later ontrack puts the paused direct track back.
+    stream.addTrack(direct);
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 6);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    expect(fake.rebind).toHaveBeenCalledWith(stream);
+    // Nothing changed: no rebind.
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 9);
+    await fake.childTick();
+    expect(fake.rebind).not.toHaveBeenCalled();
+    // A swap back still restores the direct track.
+    await fake.frame("s", { t: "relay-via", relay: null });
+    expect(stream.getVideoTracks()).toEqual([direct]);
+  });
+
+  it("says relay-ok again when the same relay-via comes again (#2729)", async () => {
+    const { fake, receiver } = await childOf();
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-ok")).toHaveLength(0);
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-ok")).toHaveLength(1);
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-ok")).toEqual([
+      { t: "relay-ok", relay: "r", v: 1 },
+      { t: "relay-ok", relay: "r", v: 1 },
+    ]);
+  });
+
+  it("takes a relay-via that came before the relay's link, once it comes again (#2729)", async () => {
+    const fake = setup(["s"]);
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.tree.state().served).toEqual({});
+    fake.links.set("r", fakeLink("r"));
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.tree.state().served).toEqual({ s: { relay: "r", swapped: false } });
+  });
+
   it("falls back after 1 s without a relayed frame and stays direct for 30 s", async () => {
     const { fake, receiver } = await childOf();
     fake.frames.set(receiver, 3);
@@ -546,6 +720,57 @@ describe("MeetRelayTree child", () => {
     await fake.childTick();
     expect(fake.framesTo("s", "relay-direct")).toEqual([
       { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
+  });
+
+  it("counts the start from when the relay link comes up, not from relay-via (#2728)", async () => {
+    const fake = setup(["s", "r"]);
+    const relayPc = (fake.links.get("r") as Link).pc;
+    relayPc.connectionState = "connecting";
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    fake.advance(4000);
+    await fake.childTick();
+    relayPc.connectionState = "connected";
+    await fake.childTick();
+    fake.advance(MEET_RELAY_TUNING.startTimeoutMs);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+    fake.advance(1);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
+  });
+
+  it("falls back 15 s after relay-via however late the relay link came up (#2728)", async () => {
+    const fake = setup(["s", "r"]);
+    const relayPc = (fake.links.get("r") as Link).pc;
+    relayPc.connectionState = "connecting";
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    fake.advance(MEET_RELAY_TUNING.startMaxMs - 2000);
+    await fake.childTick();
+    relayPc.connectionState = "connected";
+    await fake.childTick();
+    fake.advance(2000);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+    fake.advance(1);
+    await fake.childTick();
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "start", sender: "s", v: 1 },
+    ]);
+  });
+
+  it("tells a held sender the reason of the fallback that holds it, not a new start (#2728)", async () => {
+    const { fake, receiver } = await childOf();
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    fake.advance(MEET_RELAY_TUNING.stallMs + 1);
+    await fake.childTick();
+    await fake.frame("s", { t: "relay-via", relay: "r" });
+    expect(fake.framesTo("s", "relay-direct")).toEqual([
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      { t: "relay-direct", why: "stall", sender: "s", v: 1 },
     ]);
   });
 
@@ -592,13 +817,21 @@ describe("MeetRelayTree child", () => {
 });
 
 /** A frames carrier stand-in: the tree's side of #2634, without channels or codecs. */
-function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
+function fakeCarrier(
+  opts: { canSend?: boolean; links?: string[]; slow?: Array<"small" | "direct"> } = {},
+) {
   const shown = new Map<
     string,
-    { relay: string; frames: number; track: MediaStreamTrack | null }
+    { relay: string; frames: number; track: MediaStreamTrack | null; kind: "camera" | "share" }
   >();
+  const own: { kind: "camera" | "share"; bps: number } = {
+    kind: "camera",
+    bps: FRAMES_TUNING.mainBitrate,
+  };
   const carrier = {
     canSend: vi.fn(() => opts.canSend ?? true),
+    sendingKind: vi.fn(() => own.kind),
+    sendBitrate: vi.fn(() => own.bps),
     linkOpen: vi.fn((id: string) => (opts.links ?? []).includes(id)),
     channelOpened: vi.fn(),
     handleCap: vi.fn(),
@@ -611,20 +844,39 @@ function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
     forwardingCount: vi.fn(() => 2),
     sending: vi.fn(() => ({ targets: [], encoding: false, links: [] })),
     relaying: vi.fn(() => ({ source: null, kids: [], links: [] })),
+    receiving: vi.fn(() => ({})),
     progress: vi.fn((sender: string, relay: string) => {
       const entry = shown.get(sender);
-      return entry && entry.relay === relay ? { frames: entry.frames, track: entry.track } : null;
+      return entry && entry.relay === relay
+        ? { frames: entry.frames, track: entry.track, kind: entry.kind }
+        : null;
     }),
     release: vi.fn((sender: string) => {
       shown.delete(sender);
     }),
+    // The small rung first (#2638), as the test says; absent: direct video.
+    ...(opts.slow ? { slow: vi.fn(() => opts.slow?.shift() ?? "direct") } : {}),
   };
   return {
     carrier: carrier as unknown as MeetFramesCarrier,
     mock: carrier,
+    /** This tab's own stream: a live share and its bitrate (#2639). */
+    own,
     /** The relay announced a trusted stream for `sender`; `frames` shown so far. */
-    show: (sender: string, relay: string, frames: number) => {
-      shown.set(sender, { relay, frames, track: fakeTrack(`${sender}-frames`) });
+    show: (
+      sender: string,
+      relay: string,
+      frames: number,
+      kind: "camera" | "share" = "camera",
+      track?: MediaStreamTrack,
+    ) => {
+      const known = shown.get(sender);
+      shown.set(sender, {
+        relay,
+        frames,
+        kind,
+        track: track ?? known?.track ?? fakeTrack(`${sender}-frames`),
+      });
     },
   };
 }
@@ -655,7 +907,11 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       },
     ]);
     expect([...fake.tree.sendTree().uplift.keys()]).toEqual([]);
-    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith(["v1", "v2"]);
+    // The codec choice hears the relays and their children.
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith(
+      ["v1", "v2"],
+      ["v1", "v2", "v3", "v5", "v4"],
+    );
   });
 
   it("keeps remotes without open frame channels out of a frames tree", async () => {
@@ -670,14 +926,48 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       { t: "relay-plan", kids: { v3: SHOWN, v5: SHOWN }, up: MEET_RELAY_TUNING.upliftBps, v: 1 },
     ]);
     expect([...fake.tree.sendTree().uplift.keys()]).toEqual(["v1", "v2"]);
-    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([]);
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([], []);
   });
 
   it("ends frames to the relays when the camera goes off", async () => {
     const fake = await framesSender();
     fake.state.camera = false;
     await fake.tick();
-    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([]);
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([], []);
+  });
+
+  it("plans a live share as its own frames tree, at the share's bitrate (#2639)", async () => {
+    const fake = await framesSender();
+    fake.fc.own.kind = "share";
+    fake.fc.own.bps = 900_000;
+    fake.state.sharing = true;
+    fake.state.camera = false;
+    await fake.tick();
+    expect(fake.tree.state().relays).toEqual({ v1: ["v3", "v5"], v2: ["v4"] });
+    expect(fake.framesTo("v1", "relay-plan").at(-1)).toEqual({
+      t: "relay-plan",
+      kids: { v3: SHOWN, v5: SHOWN },
+      up: 900_000,
+      c: "frames",
+      v: 1,
+    });
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith(
+      ["v1", "v2"],
+      ["v1", "v2", "v3", "v5", "v4"],
+    );
+    // The share ends: the camera is off, so the tree ends with it.
+    fake.fc.own.kind = "camera";
+    fake.state.sharing = false;
+    await fake.tick();
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([], []);
+  });
+
+  it("plans no tree for a share that cannot go as frames: it stays direct", async () => {
+    const fake = await framesSender({ canSend: false });
+    fake.state.sharing = true;
+    await fake.tick();
+    expect(fake.tree.state().relays).toEqual({});
+    expect([...fake.tree.sendTree().uplift.keys()]).toEqual([]);
   });
 
   it("relays a frames plan with the carrier and leaves the relay slots empty", async () => {
@@ -724,8 +1014,8 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
   });
 
   describe("child", () => {
-    function framesChild() {
-      const frames = fakeCarrier({ links: ["s", "r"] });
+    function framesChild(slow?: Array<"small" | "direct">) {
+      const frames = fakeCarrier({ links: ["s", "r"], slow });
       const fake = setup(["s", "r"], {}, frames.carrier);
       return { ...fake, fc: frames };
     }
@@ -746,12 +1036,15 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(fake.tree.state().served).toEqual({ s: { relay: "r", swapped: true } });
     });
 
-    it("falls back to direct video after 1 s without a new frame", async () => {
+    it("falls back to direct video after the drawn 0.9–1.2 s without a new frame", async () => {
+      // The lowest draw: 0.9 × 1 s.
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
       const fake = framesChild();
       await fake.frame("s", { t: "relay-via", relay: "r" });
       fake.fc.show("s", "r", 3);
       await fake.childTick();
-      fake.advance(MEET_RELAY_TUNING.stallMs);
+      random.mockRestore();
+      fake.advance(FRAMES_TUNING.stallCameraMs * FRAMES_TUNING.stallJitter[0]);
       await fake.childTick();
       expect(fake.framesTo("s", "relay-direct")).toEqual([]);
       fake.advance(1);
@@ -763,9 +1056,124 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(fake.fc.mock.release).toHaveBeenCalledWith("s");
       const stream = fake.links.get("s")?.stream as MediaStream;
       expect(stream.getVideoTracks().map((track) => track.id)).toEqual(["s-camera"]);
-      // Held direct for 30 s: a new via is ignored.
+      // Held direct for 30 s: a new via is ignored, and the sender hears so.
       await fake.frame("s", { t: "relay-via", relay: "r" });
       expect(fake.tree.child.relayOf("s")).toBeNull();
+      // The reason is the fallback's own (#2728).
+      expect(fake.framesTo("s", "relay-direct").at(-1)).toEqual({
+        t: "relay-direct",
+        why: "stall",
+        sender: "s",
+        v: 1,
+      });
+      expect(fake.framesTo("r", "relay-direct")).toHaveLength(2);
+    });
+
+    it("falls back to direct video when frames stay under a quarter of the rate for 3 s", async () => {
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown);
+      await fake.childTick();
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // One frame per 200 ms tick is 5 fps, under the 7.5 fps line; never a 1 s stall.
+      for (let n = 0; n < 25 && fake.framesTo("s", "relay-direct").length === 0; n += 1) {
+        fake.advance(200);
+        shown += 1;
+        fake.fc.show("s", "r", shown);
+        await fake.childTick();
+      }
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
+      // The first window, then 3 s under the line.
+      expect(shown).toBeGreaterThanOrEqual(
+        1 + (FRAMES_TUNING.slowWindowMs + FRAMES_TUNING.slowAfterMs) / 200,
+      );
+    });
+
+    it("moves a slow link to the small rung first, then to direct video (#2638)", async () => {
+      const fake = framesChild(["small", "direct"]);
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown);
+      await fake.childTick();
+      const spell = 1 + (FRAMES_TUNING.slowWindowMs + FRAMES_TUNING.slowAfterMs) / 200;
+      // 5 fps for one slow spell: the carrier moves to the small rung, frames stay.
+      for (let n = 0; n < spell; n += 1) {
+        fake.advance(200);
+        shown += 1;
+        fake.fc.show("s", "r", shown);
+        await fake.childTick();
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(1);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // Still slow on the small rung: the slow watch starts over, then direct video.
+      for (let n = 0; n < spell + 2 && fake.framesTo("s", "relay-direct").length === 0; n += 1) {
+        fake.advance(200);
+        shown += 1;
+        fake.fc.show("s", "r", shown);
+        await fake.childTick();
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(2);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
+    });
+
+    it("waits the drawn 2.7–3.6 s for a still share, and never counts it slow (#2639)", async () => {
+      // The lowest draw: 0.9 × 3 s.
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown, "share");
+      await fake.childTick();
+      random.mockRestore();
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // 2 fps for 6 s: a slow link thins a share's frame rate by design.
+      for (let n = 0; n < 12; n += 1) {
+        fake.advance(500);
+        shown += 1;
+        fake.fc.show("s", "r", shown, "share");
+        await fake.childTick();
+      }
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      // A still screen: no frame for 2.7 s is not yet a stall.
+      fake.advance(FRAMES_TUNING.stallShareMs * FRAMES_TUNING.stallJitter[0]);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      fake.advance(1);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
+    });
+
+    it("keeps the relay when the camera turns into a share on a new decoder (#2639)", async () => {
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      fake.fc.show("s", "r", 40);
+      await fake.childTick();
+      random.mockRestore();
+      // The presenter shares: the relay's stream starts over, counted from 0 on a new track.
+      fake.advance(800);
+      const shareTrack = fakeTrack("s-share-frames");
+      fake.fc.show("s", "r", 0, "share", shareTrack);
+      await fake.childTick();
+      // 1.5 s after the last camera frame: past a camera's stall, within a share's.
+      fake.advance(700);
+      fake.fc.show("s", "r", 1, "share", shareTrack);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      const stream = fake.links.get("s")?.stream as MediaStream;
+      expect(stream.getVideoTracks().map((track) => track.id)).toEqual(["s-share-frames"]);
+      fake.advance(2000);
+      fake.fc.show("s", "r", 2, "share", shareTrack);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
     });
 
     it("falls back when frames never start within the start timeout", async () => {
@@ -778,6 +1186,23 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(fake.framesTo("s", "relay-direct")).toEqual([
         { t: "relay-direct", why: "start", sender: "s", v: 1 },
       ]);
+    });
+
+    it("gives the first keyframe the whole start timeout once the relay's stream shows up (#2728)", async () => {
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      // The relay announces its stream 4 s after relay-via (call start, a busy machine).
+      fake.advance(4000);
+      await fake.childTick();
+      fake.fc.show("s", "r", 0);
+      await fake.childTick();
+      fake.advance(MEET_RELAY_TUNING.startTimeoutMs);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      fake.fc.show("s", "r", 1);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
     });
 
     it("keeps frames after the tree ends until direct video decodes again", async () => {

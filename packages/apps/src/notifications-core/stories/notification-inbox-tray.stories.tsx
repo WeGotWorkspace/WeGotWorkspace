@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
 import { NotificationInboxTray } from "@/notifications-core/src/notification-inbox-tray";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 
@@ -123,7 +124,7 @@ export const Unread: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Notifications (5 unread)" }));
     const body = within(canvasElement.ownerDocument.body);
-    await expect(body.getByRole("heading", { name: "Notifications" })).toBeInTheDocument();
+    await expect(body.getByRole("heading", { name: "Notifications (5)" })).toBeInTheDocument();
     await expect(body.getByRole("button", { name: "Mute notification sound" })).toBeInTheDocument();
     await expect(body.getByRole("button", { name: "Mark all as read" })).toBeInTheDocument();
     // App shows as the icon badge (or the icon itself for reminders), not a text label.
@@ -136,14 +137,14 @@ export const Unread: Story = {
       body.getByText((_, el) =>
         Boolean(
           el?.classList.contains("notification-item__title") &&
-          (el.textContent ?? "")
-            .replace(/\s+/g, " ")
-            .includes("Marcel sent a message in #administrators"),
+          (el.textContent ?? "").replace(/\s+/g, " ").includes("Marcel in #administrators"),
         ),
       ),
     ).toBeInTheDocument();
-    const marcelActor = body.getByText((content, el) =>
-      Boolean(el?.classList.contains("notification-item__actor") && content === "Marcel"),
+    const marcelActor = body.getByText((_, el) =>
+      Boolean(
+        el?.classList.contains("notification-item__actor") && el.textContent?.trim() === "Marcel",
+      ),
     );
     await expect(marcelActor.tagName).toBe("STRONG");
     await expect(
@@ -156,23 +157,24 @@ export const Unread: Story = {
         ),
       ),
     ).toBeInTheDocument();
-    await expect(body.getByText("Zaterdag Open")).toBeInTheDocument();
-    await expect(
-      body.getAllByText("Sat 19 Sep · 09:00 – 12:00 · Dorpsstraat").length,
-    ).toBeGreaterThanOrEqual(1);
-    await expect(body.getAllByText("Sat 19 Sep · 09:00 – 12:00").length).toBeGreaterThanOrEqual(1);
+    await expect(body.getAllByText("Zaterdag Open").length).toBeGreaterThanOrEqual(1);
+    // Times read in the viewer's own zone, so the expected text comes from the formatter.
+    const invite = formatNotificationCopy(UNREAD_ITEMS[1]).body ?? "";
+    const reminder = formatNotificationCopy(UNREAD_ITEMS[2]).body ?? "";
+    await expect(body.getAllByText(invite).length).toBeGreaterThanOrEqual(1);
+    await expect(body.getAllByText(reminder).length).toBeGreaterThanOrEqual(1);
     await expect(
       body.getByText((_, el) =>
         Boolean(
           el?.classList.contains("notification-item__title") &&
           (el.textContent ?? "")
             .replace(/\s+/g, " ")
-            .includes("Matthijs shared Agenda Anne & Co.md with you"),
+            .includes("Matthijs shared Agenda Anne & Co.md"),
         ),
       ),
     ).toBeInTheDocument();
     await expect(body.getByText("Invoice STAK Q3")).toBeInTheDocument();
-    await expect(body.queryByText("Andrea sent you a direct message")).not.toBeInTheDocument();
+    await expect(body.queryByText("Andrea messaged you")).not.toBeInTheDocument();
     await userEvent.click(body.getByRole("button", { name: "Mute notification sound" }));
     await expect(args.onToggleSoundMute).toHaveBeenCalled();
     await userEvent.click(body.getByRole("button", { name: "Mark all as read" }));
