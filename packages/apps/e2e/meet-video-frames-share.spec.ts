@@ -1,12 +1,23 @@
-import { expect, test } from "./helpers/live-test";
-import { deleteTeam, tilePlays, treeState } from "./helpers/meet-relay-tree";
+import { loadavg } from "node:os";
+import { expect, test, type Browser, type BrowserContext } from "./helpers/live-test";
+import { OWNER } from "./helpers/live-matrix";
+import { deleteTeam, relayTreeInit, tilePlays, treeState } from "./helpers/meet-relay-tree";
 import {
   childOnFrames,
   idOf,
   SPEAKER,
   threeInACall,
+  viewSpeaker,
+  VIEWPORT,
   vp9DecodeInit,
 } from "./helpers/meet-frames-call";
+import {
+  hintUsers,
+  openCallTab,
+  startCall,
+  teamChannel,
+  type CallTab,
+} from "./helpers/meet-video-stats";
 import {
   fakeScreen,
   mainThread,
@@ -36,14 +47,18 @@ import type { Page } from "@playwright/test";
  *
  * Numbers go to the test's annotations; the asserts are loose enough for a
  * busy machine.
+ *
+ * With `WGW_MEET_MEASURE=1`: ten people, one browser each, for the PR's
+ * numbers (`direct` is today's share path, frames off).
  */
+
+const MEASURE = process.env.WGW_MEET_MEASURE === "1";
+const FAKE_MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"];
 
 test.use({
   storageState: { cookies: [], origins: [] },
   actionTimeout: 15_000,
-  launchOptions: {
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
-  },
+  launchOptions: { args: FAKE_MEDIA },
 });
 test.describe.configure({ mode: "serial" });
 
@@ -72,6 +87,7 @@ for (const codec of ["vp8", "vp9"] as const) {
   test(`a shared screen goes speaker → relay → child as ${codec} frames, reads back, and a still screen stays on frames`, async ({
     browser,
   }) => {
+    test.skip(MEASURE, "measuring: only the ten-person calls run");
     test.setTimeout(420_000);
     const call = await threeInACall(browser, groups, vp9DecodeInit(codec === "vp9"));
     const { tabs, speaker, speakerId, relay, child } = call;
@@ -180,4 +196,171 @@ for (const codec of ["vp8", "vp9"] as const) {
       for (const tab of tabs) await tab.context.close().catch(() => {});
     }
   });
+}
+
+/** Before the page opens: the join result says `videoFrames: false` (today's share path). */
+function framesOffInit() {
+  return async (context: BrowserContext): Promise<void> => {
+    await context.route(/\/participants(\?|$)/, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch();
+      const body = (await response.json().catch(() => null)) as {
+        rtc?: { limits?: Record<string, unknown> };
+      } | null;
+      if (!body?.rtc?.limits) return route.fulfill({ response });
+      body.rtc.limits.videoFrames = false;
+      await route.fulfill({ response, json: body });
+    });
+  };
+}
+
+/** CPU time of every process of this browser (renderer, GPU, the codec worker), ms. */
+async function browserCpuMs(browser: Browser): Promise<number> {
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const info = (await session.send("SystemInfo.getProcessInfo")) as {
+      processInfo: Array<{ cpuTime: number }>;
+    };
+    return info.processInfo.reduce((sum, entry) => sum + entry.cpuTime * 1000, 0);
+  } finally {
+    await session.detach().catch(() => {});
+  }
+}
+
+const median = (values: number[]): number | null => {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  return sorted.length ? (sorted[sorted.length >> 1] as number) : null;
+};
+
+for (const carrier of ["vp8", "vp9", "direct"] as const) {
+  test(`measure: ten in a call, a shared screen over ${carrier}`, async ({ browser }) => {
+    test.skip(!MEASURE, "manual measurement: set WGW_MEET_MEASURE=1");
+    test.setTimeout(900_000);
+    const users = [OWNER, ...(await hintUsers(9))];
+    const group = `e2e-share10-${Date.now().toString(36)}`;
+    groups.push(group);
+    const channelId = await teamChannel(group, users);
+    const browsers: Browser[] = [];
+    const tabs: CallTab[] = [];
+    try {
+      for (const user of users) {
+        const own = await browser.browserType().launch({ args: FAKE_MEDIA });
+        browsers.push(own);
+        tabs.push(
+          await openCallTab(own, user, channelId, {
+            viewport: VIEWPORT,
+            beforeOpen: async (context) => {
+              await relayTreeInit(true)(context);
+              await vp9DecodeInit(carrier === "vp9")(context);
+              if (carrier === "direct") await framesOffInit()(context);
+            },
+          }),
+        );
+      }
+      const speaker = tabs[1] as CallTab;
+      const viewers = tabs.filter((tab) => tab !== speaker);
+      await startCall(tabs);
+      for (const tab of viewers) await viewSpeaker(tab);
+      await cameraOffSpeaker(speaker);
+      const ids = new Map<string, CallTab>();
+      for (const tab of tabs) ids.set(await idOf(tab), tab);
+      const speakerId = await idOf(speaker);
+
+      await fakeScreen(speaker.page);
+      await speaker.page.getByRole("button", { name: "Share screen" }).click();
+      await expect(speaker.page.getByRole("button", { name: "Stop sharing" })).toBeVisible();
+      if (carrier === "direct") {
+        await speaker.page.waitForTimeout(20_000);
+      } else {
+        // Wait for the share tree: at least two children on its frames.
+        await expect
+          .poll(
+            async () => {
+              let swapped = 0;
+              for (const tab of viewers) {
+                if ((await treeState(tab.page))?.served[speakerId]?.swapped) swapped += 1;
+              }
+              return swapped;
+            },
+            { timeout: 180_000, intervals: [1_000], message: "children on share frames" },
+          )
+          .toBeGreaterThanOrEqual(2)
+          .catch(() => note(`${carrier}: no share tree within 180 s`, true));
+        await speaker.page.waitForTimeout(5_000);
+      }
+      const plan = (await treeState(speaker.page))?.relays ?? {};
+      const roleOf = async (tab: CallTab): Promise<"relay" | "child" | "direct"> => {
+        const id = [...ids].find(([, value]) => value === tab)?.[0] as string;
+        if (id in plan) return "relay";
+        return (await treeState(tab.page))?.served[speakerId]?.swapped ? "child" : "direct";
+      };
+      const roles = await Promise.all(viewers.map(roleOf));
+
+      for (const tab of viewers) await startShareProbe(tab.page, SPEAKER);
+      await speaker.page.waitForTimeout(2_000);
+      const from = await Promise.all(viewers.map((tab) => pageNow(tab.page)));
+      const cpuFrom = await Promise.all(browsers.map(browserCpuMs));
+      const at = Date.now();
+      await speaker.page.waitForTimeout(20_000);
+      const cpuTo = await Promise.all(browsers.map(browserCpuMs));
+      const seconds = (Date.now() - at) / 1000;
+      const reports = await Promise.all(
+        viewers.map((tab, index) => shareReport(tab.page, from[index] as number)),
+      );
+      const cpu = browsers.map((_, index) =>
+        Math.round(((cpuTo[index] as number) - (cpuFrom[index] as number)) / seconds),
+      );
+      const byRole = (role: string) => {
+        const picked = reports.filter((_, index) => roles[index] === role);
+        const picks = viewers
+          .map((tab, index) => [tab, index] as const)
+          .filter(([, index]) => roles[index] === role)
+          .map(([tab]) => cpu[tabs.indexOf(tab)] as number);
+        return {
+          count: picked.length,
+          fpsMedian: median(picked.map((report) => report.fps)),
+          delayP50Median: median(picked.map((report) => report.delayP50Ms ?? NaN)),
+          delayP90Max: Math.max(0, ...picked.map((report) => report.delayP90Ms ?? 0)),
+          freezes: picked.reduce((sum, report) => sum + report.freezes, 0),
+          longestMs: Math.max(0, ...picked.map((report) => report.longestMs)),
+          cpuMsPerSMedian: median(picks),
+        };
+      };
+      const sent = await sending(speaker.page);
+      note(`${carrier}: machine load (1 min)`, loadavg()[0]);
+      note(`${carrier}: plan`, plan);
+      note(`${carrier}: share encoder`, { choice: sent?.choice, encodeP90Ms: sent?.encodeP90Ms });
+      note(`${carrier}: presenter CPU ms/s`, cpu[1]);
+      for (const role of ["relay", "child", "direct"]) {
+        note(`${carrier}: ${role} viewers (20 s scrolling)`, byRole(role));
+      }
+      note(
+        `${carrier}: per viewer`,
+        reports.map((report, index) => ({ role: roles[index], ...report })),
+      );
+
+      await screenMode(speaker.page, "still");
+      await speaker.page.waitForTimeout(3_000);
+      const reader =
+        viewers[roles.indexOf(carrier === "direct" ? "direct" : "child")] ?? viewers[0];
+      const read = await readableText(
+        (reader as CallTab).page,
+        speaker.page,
+        SPEAKER,
+        test.info().outputPath(`share10-${carrier}.png`),
+      );
+      note(`${carrier}: readable`, read);
+      // A measurement: record where the share ended up rather than fail the other calls.
+      note(`${carrier}: children at the end`, roles.filter((role) => role === "child").length);
+    } finally {
+      for (const tab of tabs) await tab.context.close().catch(() => {});
+      for (const own of browsers) await own.close().catch(() => {});
+    }
+  });
+}
+
+/** The speaker shares with the camera off, as most presenters in a big call. */
+async function cameraOffSpeaker(speaker: CallTab): Promise<void> {
+  const off = speaker.page.getByRole("button", { name: "Disable video" });
+  if (await off.count()) await off.click();
 }
