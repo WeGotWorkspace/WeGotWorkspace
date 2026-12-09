@@ -130,15 +130,15 @@ including flow style (`style: { bold: true }`). Writers write block style
 
 All fields are optional.
 
-| Field          | Type    | Description                                                                 |
-| -------------- | ------- | --------------------------------------------------------------------------- |
+| Field          | Type    | Description                                                                  |
+| -------------- | ------- | ---------------------------------------------------------------------------- |
 | `ycsv_version` | integer | Spec version, `1`. A file without it is read as version 1. Writers write it. |
-| `name`         | string  | Human-readable sheet name.                                                  |
-| `description`  | string  | Free-text description.                                                      |
-| `created`      | date    | ISO 8601 date.                                                              |
-| `author`       | string  | Author name.                                                                |
-| `defs`         | mapping | Named values referenceable in formulas and validation. See §3.4.            |
-| `sheets`       | array   | Sheets of a multi-sheet file. See §3.2.                                     |
+| `name`         | string  | Human-readable sheet name.                                                   |
+| `description`  | string  | Free-text description.                                                       |
+| `created`      | date    | ISO 8601 date.                                                               |
+| `author`       | string  | Author name.                                                                 |
+| `defs`         | mapping | Named values referenceable in formulas and validation. See §3.4.             |
+| `sheets`       | array   | Sheets of a multi-sheet file. See §3.2.                                      |
 
 A single-sheet file may also carry every sheet field of §3.2 (except `ref`,
 `hidden` and `tab_color`) at the top level: `header`, `columns`, `cells`,
@@ -226,16 +226,16 @@ name means one thing in the whole file. A sheet has no `defs` of its own.
 row is a complete sheet without it; `columns` adds a ref, a type, formats,
 styles and validation. How definitions attach to CSV columns is in §4.3.
 
-| Field          | Type    | Description                                                                                         |
-| -------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `ref`          | string  | Identifier used in formulas (§8.2). Defaults to the header text (§4.4), else the column letter.     |
-| `name`         | string  | Without a header: the display name. With a header: the expected header text, used for matching.     |
-| `type`         | string  | See §5. Defaults to `string`.                                                                       |
-| `style`        | mapping | Column-level styling. See §3.3.1.                                                                   |
-| `validate`     | mapping | Input validation rules. See §3.3.2.                                                                 |
-| `width`        | number  | Column width in CSS pixels.                                                                         |
-| `hidden`       | boolean | Hidden column.                                                                                      |
-| `excel_format` | string  | Original Excel or ODF number format code. Renderers ignore it; exporters write it back.             |
+| Field          | Type    | Description                                                                                     |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `ref`          | string  | Identifier used in formulas (§8.2). Defaults to the header text (§4.4), else the column letter. |
+| `name`         | string  | Without a header: the display name. With a header: the expected header text, used for matching. |
+| `type`         | string  | See §5. Defaults to `string`.                                                                   |
+| `style`        | mapping | Column-level styling. See §3.3.1.                                                               |
+| `validate`     | mapping | Input validation rules. See §3.3.2.                                                             |
+| `width`        | number  | Column width in CSS pixels.                                                                     |
+| `hidden`       | boolean | Hidden column.                                                                                  |
+| `excel_format` | string  | Original Excel or ODF number format code. Renderers ignore it; exporters write it back.         |
 
 Additional Intl formatting fields may be present depending on `type` (§6).
 
@@ -249,8 +249,8 @@ a bare ref is the whole column, as in §8.2. In a styling formula, `IF` takes
 an implicit left-hand operand — the value of the current cell. `AND`, `OR`,
 and `NOT` are supported, and `IF` may be nested.
 
-| Style field | Type                          | Description                                   |
-| ----------- | ----------------------------- | --------------------------------------------- |
+| Style field | Type                          | Description                                    |
+| ----------- | ----------------------------- | ---------------------------------------------- |
 | `fill`      | string                        | Background colour. Hex or conditional formula. |
 | `color`     | string                        | Text colour. Hex or conditional formula.       |
 | `bold`      | boolean or conditional string | Bold text. Accepts `IF(...)` formula.          |
@@ -324,12 +324,12 @@ conditional value, and a renderer that does not know `strikethrough` or
 `validate` on a column defines input rules for that column. All fields are
 optional and may be combined.
 
-| Field      | Type            | Description                                                                                          |
-| ---------- | --------------- | ---------------------------------------------------------------------------------------------------- |
-| `required` | boolean         | Cell must not be empty.                                                                              |
-| `range`    | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                   |
+| Field      | Type            | Description                                                                                                        |
+| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `required` | boolean         | Cell must not be empty.                                                                                            |
+| `range`    | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                                 |
 | `list`     | string or array | A mapping def name (§3.4), a range formula (`=categorieën!id1:id3`), or an array of values. Renders as a dropdown. |
-| `pattern`  | string          | ECMAScript regex the value must match.                                                               |
+| `pattern`  | string          | ECMAScript regex the value must match.                                                                             |
 
 ```yaml
 columns:
@@ -442,14 +442,14 @@ The keys of `cells` and `notes`, the entries of `merges`, and `at` in sheet
 `validate` rules are **addresses**. An address uses exactly the formula ref
 grammar of §8.2 and §8.3, with the same row numbers (§7.1):
 
-| Address              | Means                                                     |
-| -------------------- | --------------------------------------------------------- |
-| `prijs3`             | the cell in column `prijs`, data row 3                    |
-| `product0:totaal0`   | the header cells from `product` to `totaal` (header = row 0) |
-| `prijs1:aantal5`     | a rectangle                                               |
-| `totaal`             | the whole `totaal` column (data rows)                     |
-| `"'Prijs incl. BTW'3"` | a quoted ref (§8.2); the whole YAML key is double-quoted |
-| `B4`                 | column B, row 4 — only when column B has no ref (§4.2)    |
+| Address                | Means                                                        |
+| ---------------------- | ------------------------------------------------------------ |
+| `prijs3`               | the cell in column `prijs`, data row 3                       |
+| `product0:totaal0`     | the header cells from `product` to `totaal` (header = row 0) |
+| `prijs1:aantal5`       | a rectangle                                                  |
+| `totaal`               | the whole `totaal` column (data rows)                        |
+| `"'Prijs incl. BTW'3"` | a quoted ref (§8.2); the whole YAML key is double-quoted     |
+| `B4`                   | column B, row 4 — only when column B has no ref (§4.2)       |
 
 - `$` markers are allowed and ignored.
 - A bare ref without a row (`totaalwaarde`) is the whole column, as in a
@@ -471,12 +471,12 @@ grammar of §8.2 and §8.3, with the same row numbers (§7.1):
 `cells` is a mapping of addresses (§3.6) to overrides. Cell overrides take
 precedence over column definitions; later keys win over earlier ones.
 
-| Field            | Description                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| `style`          | Style fields of §3.3.1.                                                              |
-| `type`           | A type of §5 for this cell, with the format options of §6. Report sheets mix types in one column. |
-| `excel_format`   | Original number format code, as on a column.                                         |
-| `source_formula` | The original formula of a cell whose function is not supported (§8.1). The cell holds the last value. |
+| Field            | Description                                                                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `style`          | Style fields of §3.3.1.                                                                                                                                                                                                           |
+| `type`           | A type of §5 for this cell, with the format options of §6. Report sheets mix types in one column. Set by import (and by hand in source); the editor has no screen to set it, and keeps it when it sorts, moves, copies and saves. |
+| `excel_format`   | Original number format code, as on a column.                                                                                                                                                                                      |
+| `source_formula` | The original formula of a cell whose function is not supported (§8.1). The cell holds the last value.                                                                                                                             |
 
 ```yaml
 cells:
@@ -584,12 +584,12 @@ cells:
 
 The header row stays in the CSV body. `columns` is an optional enrichment.
 
-| Situation                         | Column identity                                                 |
-| --------------------------------- | --------------------------------------------------------------- |
-| Header row, no `columns`          | refs from the header text (§4.4), no types                      |
-| Header row and `columns`          | definitions attach by ref or name, then by position (§4.3)      |
-| No header row, `columns`          | by position; refs from `columns`, letters where missing         |
-| No header row, no `columns`       | by position, letters (`A`, `B`, `C`…)                           |
+| Situation                   | Column identity                                            |
+| --------------------------- | ---------------------------------------------------------- |
+| Header row, no `columns`    | refs from the header text (§4.4), no types                 |
+| Header row and `columns`    | definitions attach by ref or name, then by position (§4.3) |
+| No header row, `columns`    | by position; refs from `columns`, letters where missing    |
+| No header row, no `columns` | by position, letters (`A`, `B`, `C`…)                      |
 
 ### 4.1 Header row
 
@@ -609,21 +609,22 @@ and on each entry of `sheets`.
 **Detection rules.** Apply them in order; the first rule that decides wins.
 "Row 1" is the first line of the CSV body.
 
-| Rule | When | Result |
-| ---- | ---- | ------ |
-| D1 | Row 1 is missing or fully empty | no header |
-| D2 | `columns` is defined: every non-empty value in row 1 matches a column `ref` or `name` (trimmed, case-insensitive) | header; otherwise no header |
-| D3 | Fewer than two non-empty rows | no header |
-| D4 | A value in row 1 is empty, a number (§7), an ISO date or time, `true`/`false`, a formula (`=`) or a literal (`'`) | no header |
-| D5 | Two values in row 1 are equal (trimmed, case-insensitive) | no header |
-| D6 | Some column has a number, date, boolean or formula below row 1 | header |
-| D7 | All text: header unless a row-1 value occurs again in its own column below | header / no header |
+| Rule | When                                                                                                              | Result                      |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| D1   | Row 1 is missing or fully empty                                                                                   | no header                   |
+| D2   | `columns` is defined: every non-empty value in row 1 matches a column `ref` or `name` (trimmed, case-insensitive) | header; otherwise no header |
+| D3   | Fewer than two non-empty rows                                                                                     | no header                   |
+| D4   | A value in row 1 is empty, a number (§7), an ISO date or time, `true`/`false`, a formula (`=`) or a literal (`'`) | no header                   |
+| D5   | Two values in row 1 are equal (trimmed, case-insensitive)                                                         | no header                   |
+| D6   | Some column has a number, date, boolean or formula below row 1                                                    | header                      |
+| D7   | All text: header unless a row-1 value occurs again in its own column below                                        | header / no header          |
 
 D7 is the weakest guess. A list of names with a header ("Naam,Plaats")
 gives a header; a list whose first row repeats further down does not.
 
 **Toggling.** Users can switch "first row is header" on and off. That
 changes how the file numbers its rows:
+
 - **On:** the former data row 1 becomes the header and every other row moves
   up by one.
 - **Off:** the header becomes data row 1 and the other rows move down by one.
@@ -682,20 +683,20 @@ frontmatter. The ref follows from the header text alone, by a fixed rule that
 every reader applies the same way:
 
 - **H1 — The ref is the header text,** in Unicode NFC, trimmed, with every
-  run of whitespace replaced by one space. `  BTW   tarief ` gives
+  run of whitespace replaced by one space. ` BTW   tarief` gives
   `BTW tarief`.
 - **H2 — Bare or quoted in formulas.** The ref is written bare when it is an
   identifier (`[\p{L}_][\p{L}\p{N}_]*`) that does not end in a digit, and
   quoted otherwise, with `'` doubled inside:
 
-  | Header | Formula, row 3 | Why |
-  | ------ | -------------- | --- |
-  | `prijs` | `prijs3` | identifier |
-  | `categorieën`, `Größe`, `数量` | `categorieën3` … | Unicode letters are identifier letters |
-  | `Prijs incl. BTW` | `'Prijs incl. BTW'3` | space and dot |
-  | `kw1` | `'kw1'3` | ends in a digit: `kw13` would read as `kw` row 13 |
-  | `Q1` | `'Q1'3` | ends in a digit (and looks like A1) |
-  | `Jan's uren` | `'Jan''s uren'3` | apostrophe doubled |
+  | Header                         | Formula, row 3       | Why                                               |
+  | ------------------------------ | -------------------- | ------------------------------------------------- |
+  | `prijs`                        | `prijs3`             | identifier                                        |
+  | `categorieën`, `Größe`, `数量` | `categorieën3` …     | Unicode letters are identifier letters            |
+  | `Prijs incl. BTW`              | `'Prijs incl. BTW'3` | space and dot                                     |
+  | `kw1`                          | `'kw1'3`             | ends in a digit: `kw13` would read as `kw` row 13 |
+  | `Q1`                           | `'Q1'3`              | ends in a digit (and looks like A1)               |
+  | `Jan's uren`                   | `'Jan''s uren'3`     | apostrophe doubled                                |
 
 - **H3 — Case-insensitive.** Refs compare case-insensitively (Unicode lower
   case): `prijs3` finds the header `Prijs`. Writers keep the header's own
@@ -722,6 +723,7 @@ editor, the column id), never by position, so every client renames the same
 column. H5 only applies to files written by other tools or by hand.
 
 **Renaming a header.**
+
 - **In a hand-edited file it breaks formulas.** The ref is the text, so after
   renaming `prijs` to `stukprijs` in the source, `=prijs3` gives `#REF!` with
   a warning. A reader cannot tell a rename from a removed column plus a new
@@ -740,16 +742,16 @@ column. H5 only applies to files written by other tools or by hand.
 
 ## 5. Column types
 
-| Type       | Stored as             | Description                                 |
-| ---------- | --------------------- | ------------------------------------------- |
-| `string`   | plain text            | Default.                                    |
-| `number`   | number (§7)           |                                             |
-| `currency` | number (§7)           | Rendered as monetary value.                 |
-| `percent`  | fraction              | `0.21` is 21%. `%` is display only (§6.3).   |
-| `date`     | `YYYY-MM-DD`          | ISO 8601 date.                              |
-| `time`     | `HH:MM:SS`            | ISO 8601 time.                              |
-| `datetime` | `YYYY-MM-DDTHH:MM:SS` | ISO 8601 combined, floating local time.     |
-| `boolean`  | `true` / `false`      |                                             |
+| Type       | Stored as             | Description                                |
+| ---------- | --------------------- | ------------------------------------------ |
+| `string`   | plain text            | Default.                                   |
+| `number`   | number (§7)           |                                            |
+| `currency` | number (§7)           | Rendered as monetary value.                |
+| `percent`  | fraction              | `0.21` is 21%. `%` is display only (§6.3). |
+| `date`     | `YYYY-MM-DD`          | ISO 8601 date.                             |
+| `time`     | `HH:MM:SS`            | ISO 8601 time.                             |
+| `datetime` | `YYYY-MM-DDTHH:MM:SS` | ISO 8601 combined, floating local time.    |
+| `boolean`  | `true` / `false`      |                                            |
 
 Renderers use `type` for parsing and display. A cell value that cannot be
 parsed as the declared type is treated as a string and flagged as an error.
@@ -871,10 +873,10 @@ sections. It is numbered like any other row:
 
 ### 7.3 Negative numbers
 
-| Format              | Example  | Notes                                            |
-| ------------------- | -------- | ------------------------------------------------ |
-| Prefixed minus      | `-9.99`  | Standard. Writers use this form.                 |
-| Accounting notation | `(9.99)` | Accepted on read. Renderers may display either.  |
+| Format              | Example  | Notes                                           |
+| ------------------- | -------- | ----------------------------------------------- |
+| Prefixed minus      | `-9.99`  | Standard. Writers use this form.                |
+| Accounting notation | `(9.99)` | Accepted on read. Renderers may display either. |
 
 The `currency` renderer may display negative values in accounting notation
 depending on the user's locale.
@@ -923,22 +925,23 @@ bare ref is the whole column (§8.2).
 
 v1 supports these functions:
 
-| Group | Functions |
-|---|---|
-| Math | SUM, SUMIF, SUMIFS, SUMPRODUCT, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, ABS, PRODUCT, POWER, SQRT, CEILING, FLOOR |
-| Statistics | AVERAGE, AVERAGEIF, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, MIN, MAX, MEDIAN, MAXIFS, MINIFS |
-| Logic | IF, IFS, AND, OR, NOT, IFERROR, IFNA, SWITCH |
-| Lookup | VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, XMATCH, CHOOSE, ROW, COLUMN, ROWS, COLUMNS |
-| Text | CONCAT, CONCATENATE, TEXTJOIN, LEFT, RIGHT, MID, LEN, UPPER, LOWER, PROPER, TRIM, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, REPT, EXACT |
-| Date | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, EDATE, EOMONTH, DATEDIF, NETWORKDAYS, WORKDAY, DAYS, TIME, HOUR, DATEVALUE, TODAY, NOW |
-| Info | ISBLANK, ISNUMBER, ISTEXT, ISERROR, ISNA, NA |
-| Finance | PMT |
-| Other | HYPERLINK |
+| Group      | Functions                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Math       | SUM, SUMIF, SUMIFS, SUMPRODUCT, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, ABS, PRODUCT, POWER, SQRT, CEILING, FLOOR                               |
+| Statistics | AVERAGE, AVERAGEIF, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, MIN, MAX, MEDIAN, MAXIFS, MINIFS                                           |
+| Logic      | IF, IFS, AND, OR, NOT, IFERROR, IFNA, SWITCH                                                                                                 |
+| Lookup     | VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, XMATCH, CHOOSE, ROW, COLUMN, ROWS, COLUMNS                                                          |
+| Text       | CONCAT, CONCATENATE, TEXTJOIN, LEFT, RIGHT, MID, LEN, UPPER, LOWER, PROPER, TRIM, SUBSTITUTE, FIND, SEARCH, TEXT, VALUE, REPT, EXACT         |
+| Date       | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, EDATE, EOMONTH, DATEDIF, NETWORKDAYS, WORKDAY, DAYS, TIME, HOUR, DATEVALUE, TODAY, NOW |
+| Info       | ISBLANK, ISNUMBER, ISTEXT, ISERROR, ISNA, NA                                                                                                 |
+| Finance    | PMT                                                                                                                                          |
+| Other      | HYPERLINK                                                                                                                                    |
 
 Each function behaves as in Excel. Implementations may support more and
 document it. Function names are English in the file and in every locale.
 
 **Import rules.**
+
 - `_xlfn.` and `_xlws.` prefixes are removed on read and added back on write.
 - A function outside the list keeps the cell's last value as a plain value,
   and the original formula is stored in `cells.<address>.source_formula`
@@ -950,12 +953,12 @@ document it. Function names are English in the file and in every locale.
 
 A reference names a column by its ref, and says which rows:
 
-| Form | Means | Example |
-|---|---|---|
-| `@prijs` | this row's prijs: the cell in the formula's own row | `=@prijs*@aantal` |
-| `prijs` | the whole column: every data row (§8.3) | `=SUM(prijs)` |
-| `prijs3` | one cell: prijs in row 3 (§7.1) | `=prijs3*2` |
-| `prijs1:prijs10` | a range (§8.3) | `=SUM(prijs1:prijs10)` |
+| Form             | Means                                               | Example                |
+| ---------------- | --------------------------------------------------- | ---------------------- |
+| `@prijs`         | this row's prijs: the cell in the formula's own row | `=@prijs*@aantal`      |
+| `prijs`          | the whole column: every data row (§8.3)             | `=SUM(prijs)`          |
+| `prijs3`         | one cell: prijs in row 3 (§7.1)                     | `=prijs3*2`            |
+| `prijs1:prijs10` | a range (§8.3)                                      | `=SUM(prijs1:prijs10)` |
 
 ```
 =@aantal*@prijs
@@ -1035,14 +1038,14 @@ A reference names a column by its ref, and says which rows:
 
 ### 8.6 Operators
 
-| Operator | Meaning |
-| -------- | ------- |
-| `+` `-` `*` `/` | arithmetic |
-| `^` | power |
-| `%` | postfix percent: `50%` is `0.5`. Modulo is only `MOD()`. |
-| `&` | text concatenation |
-| `=` `<>` `<` `>` `<=` `>=` | comparison |
-| `-` (unary) | negation |
+| Operator                   | Meaning                                                  |
+| -------------------------- | -------------------------------------------------------- |
+| `+` `-` `*` `/`            | arithmetic                                               |
+| `^`                        | power                                                    |
+| `%`                        | postfix percent: `50%` is `0.5`. Modulo is only `MOD()`. |
+| `&`                        | text concatenation                                       |
+| `=` `<>` `<` `>` `<=` `>=` | comparison                                               |
+| `-` (unary)                | negation                                                 |
 
 Precedence follows Excel, tightest first: postfix `%` and unary minus
 (`-50%` = -0.5, `-2^2` = 4), then `^`, which is left-associative
@@ -1054,12 +1057,12 @@ Formulas are evaluated in dependency order. These cases are errors in the
 one cell, never in the whole file, so one broken formula does not make the
 rest of a workbook unreadable:
 
-| Case | Cell value |
-| ---- | ---------- |
-| Unknown column ref or sheet ref | `#REF!` |
-| Circular reference, including a whole column summed inside itself (`=SUM(prijs)` in a `prijs` cell) | `#CIRC!` (Excel and Sheets show their own circular error) |
-| A whole column (`prijs`) or a range where one value is expected (`=prijs`, `=prijs*2`, `=IF(prijs>1,…)`) | `#VALUE!`; no spill. This row is `@prijs` |
-| Errors in arguments | propagate; `IFERROR`, `IFNA`, `ISERROR` and `ISNA` catch them |
+| Case                                                                                                     | Cell value                                                    |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Unknown column ref or sheet ref                                                                          | `#REF!`                                                       |
+| Circular reference, including a whole column summed inside itself (`=SUM(prijs)` in a `prijs` cell)      | `#CIRC!` (Excel and Sheets show their own circular error)     |
+| A whole column (`prijs`) or a range where one value is expected (`=prijs`, `=prijs*2`, `=IF(prijs>1,…)`) | `#VALUE!`; no spill. This row is `@prijs`                     |
+| Errors in arguments                                                                                      | propagate; `IFERROR`, `IFNA`, `ISERROR` and `ISNA` catch them |
 
 A **blank cell** (an empty cell, or a cell of an empty row) is `0` in
 arithmetic and `""` in text, as in Excel. `SUM`, `AVERAGE`, `COUNT`,
@@ -1682,20 +1685,20 @@ for each chart in charts:
 
 ### A.10 Error handling summary
 
-| Error                                   | Behaviour                                      |
-| --------------------------------------- | ---------------------------------------------- |
-| Missing `ycsv_version`                  | Read as version 1                              |
-| Unknown `ycsv_version`                  | Warn, attempt parse                            |
-| Invalid YAML                            | Error naming the line                          |
-| Unknown frontmatter field               | Ignore (§14)                                   |
-| Address that names no cell              | Error naming the key; entry skipped            |
-| Empty or duplicate header text          | Warning; letter fallback (§4.4)                |
-| `columns` and header disagree           | Warning (§4.3)                                 |
-| Type parse failure                      | Store as string, emit warning                  |
-| Unknown column or sheet ref in a formula | `#REF!` in that cell                          |
-| Circular reference                      | `#CIRC!` in each cell of the cycle             |
-| Formula evaluation error                | Cell returns error value; `IFERROR` can handle |
-| Validation failure                      | Renderer-defined; not a parse error            |
+| Error                                    | Behaviour                                      |
+| ---------------------------------------- | ---------------------------------------------- |
+| Missing `ycsv_version`                   | Read as version 1                              |
+| Unknown `ycsv_version`                   | Warn, attempt parse                            |
+| Invalid YAML                             | Error naming the line                          |
+| Unknown frontmatter field                | Ignore (§14)                                   |
+| Address that names no cell               | Error naming the key; entry skipped            |
+| Empty or duplicate header text           | Warning; letter fallback (§4.4)                |
+| `columns` and header disagree            | Warning (§4.3)                                 |
+| Type parse failure                       | Store as string, emit warning                  |
+| Unknown column or sheet ref in a formula | `#REF!` in that cell                           |
+| Circular reference                       | `#CIRC!` in each cell of the cycle             |
+| Formula evaluation error                 | Cell returns error value; `IFERROR` can handle |
+| Validation failure                       | Renderer-defined; not a parse error            |
 
 ---
 

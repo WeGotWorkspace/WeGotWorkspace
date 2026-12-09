@@ -1,5 +1,6 @@
 import { YAMLError } from "yaml";
 import * as Y from "yjs";
+import { CELL_META, cellMetaFromFile } from "./cell-meta";
 import {
   CSV_DIALECT_KEY,
   csvDialectOf,
@@ -190,8 +191,12 @@ export function writeParsedBook(
     for (const [key, value] of Object.entries(sheet.meta))
       if (key !== "row_heights" && key !== "cells" && key !== "merges")
         setIfChanged(p.meta, key, value);
+    // Type, format and original-formula overrides live by id, so they are read back from the
+    // text here (and `cells` keeps what is left), as when the file was opened.
     const cellsIn = wrapFromFile(sheet.meta.cells, ref);
-    setIfChanged(p.meta, "cells", cellsIn.rest ?? undefined);
+    const held = cellMetaFromFile(cellsIn.rest, ref);
+    setIfChanged(p.meta, "cells", Object.keys(held.rest).length ? held.rest : undefined);
+    setIfChanged(p.meta, CELL_META, Object.keys(held.meta).length ? held.meta : undefined);
     writeWrapStyles(p.meta, cellsIn.wrap);
     // Row heights live by row id in `_rowHeight:<id>` meta keys; the file's row numbers are converted here.
     writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});

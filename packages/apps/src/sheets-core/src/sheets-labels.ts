@@ -237,6 +237,12 @@ export const sheetsLabels = {
   rowsTag: (count: number) => `${count.toLocaleString()} rows`,
   columnsTag: (count: number) => `${count} columns`,
   sizeMenu: (current: string) => `${current}, choose what to count`,
+  // A formula Sheets cannot run: the cell keeps its last value
+  lostFormulaTag: "Formula not supported",
+  lostFormulaHeading: "Original formula (click to copy)",
+  lostFormulaNote: "Sheets cannot run it, so the cell keeps its last value.",
+  lostFormula: (formula: string) =>
+    `Sheets cannot run this formula, so the cell keeps its last value. Original: ${formula}`,
   aggregateName: {
     sum: "Sum",
     average: "Average",

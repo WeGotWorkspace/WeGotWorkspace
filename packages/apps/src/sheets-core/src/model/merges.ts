@@ -389,3 +389,23 @@ export function coveredCells(sheet: SheetRef): Set<string> {
         if (r !== m.r1 || c !== m.c1) out.add(`${o.rows[r]}:${o.cols[c]}`);
   return out;
 }
+
+/** A multi-row merge that touches a frozen row or column is drawn row by row, one piece per pane. */
+export function drawnByRow(m: MergeRange, frozen: number, frozenCols: number): boolean {
+  return m.r2 > m.r1 && (m.r1 < frozen || m.c1 < frozenCols);
+}
+
+/** "r1:rowId;" for each merge drawn row by row that continues on row `r` (see `drawnByRow`). */
+export function byRowAnchors(
+  merges: readonly MergeRange[],
+  r: number,
+  frozen: number,
+  frozenCols: number,
+  rowIdAt: (r: number) => string | undefined,
+): string {
+  let out = "";
+  for (const m of merges)
+    if (r > m.r1 && r <= m.r2 && drawnByRow(m, frozen, frozenCols))
+      out += `${m.r1}:${rowIdAt(m.r1) ?? ""};`;
+  return out;
+}

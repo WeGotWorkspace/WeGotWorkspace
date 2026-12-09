@@ -67,6 +67,8 @@ export type SheetsCollabWorkspaceProps = {
   canComment?: boolean;
   /** View or comment rights: no writes to the spreadsheet (the server refuses them too). */
   readOnly?: boolean;
+  /** The file's API path, for its pending import report. */
+  importReportPath?: string | null;
 };
 
 /**
@@ -89,6 +91,7 @@ export function SheetsCollabWorkspace({
   comments: commentsEnabled = true,
   canComment = true,
   readOnly = false,
+  importReportPath = null,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({
@@ -261,6 +264,7 @@ export function SheetsCollabWorkspace({
         onShare={onShare}
         comments={commentsEnabled ? comments : undefined}
         readOnly={readOnly}
+        importReportPath={importReportPath}
         // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
         autoFocus
         defaultSettingsOpen={false}

@@ -9,8 +9,10 @@ import {
 } from "react";
 import { isCellError } from "../formula/eval";
 import type { CellStyle } from "../model/view";
+import { cellColumn, type CellMetaMap } from "../model/cell-meta";
+import { sheetsLabels } from "../sheets-labels";
 import { type CellStyleMap } from "../model/ops";
-import type { MergeRange } from "../model/merges";
+import { drawnByRow, type MergeRange } from "../model/merges";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
@@ -76,6 +78,8 @@ export type GridRowProps = {
   cellStyles: CellStyleMap;
   /** Rows frozen at the top (a merge across the freeze line is drawn in a piece per pane). */
   frozen: number;
+  /** Cell type, format and original-formula overrides keyed `rowId:colId`. */
+  cellMeta: CellMetaMap;
   /** Columns frozen at the left: drawn in a sticky strip that stays while the row scrolls. */
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
@@ -127,6 +131,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     host,
     head,
     headHandle,
+    cellMeta,
     cellStyles,
     frozen,
     frozenCols,
@@ -164,7 +169,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const merge = rowMerges.find((m) => c >= m.c1 && c <= m.c2);
     // A multi-row merge that touches a frozen row or column is drawn as one row-tall cell on every
     // row of each pane (opaque sticky rows would cover a tall cell); otherwise one cell as tall as the merge.
-    const byRow = !!merge && merge.r2 > merge.r1 && (merge.r1 < frozen || merge.c1 < frozenCols);
+    const byRow = !!merge && drawnByRow(merge, frozen, frozenCols);
     const pr1 = merge && !byRow ? merge.r1 : r;
     const pr2 = merge && !byRow ? merge.r2 : r;
     const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
@@ -172,8 +177,13 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     if (merge && (r !== pr1 || c !== pc1)) return null;
     // Only the merge's top-left cell is the editor host; the other pieces repeat what it shows.
     const anchor = !merge || (r === merge.r1 && c === merge.c1);
-    const src = columns[merge ? merge.c1 : c]!;
+    const base = columns[merge ? merge.c1 : c]!;
     const srcId = !merge || r === merge.r1 ? row.rowId : anchorIds.get(merge.r1);
+    const key = `${srcId}:${base.colId}`;
+    // A cell's own type and format replace the column's (spec §3.7).
+    const own = cellMeta[key];
+    const src = cellColumn(base, own);
+    const lost = typeof own?.source_formula === "string" ? own.source_formula : null;
     const col = columns[c]!;
     let cellW = widths[c] ?? 0;
     if (merge) for (let k = pc1 + 1; k <= pc2; k += 1) cellW += widths[k] ?? 0;
@@ -199,12 +209,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       srcId === undefined
         ? null
         : cellLink(values.raw(`${src.ref}@${srcId}`));
-    const own = cellStyles[`${srcId}:${src.colId}`] as CellStyle | undefined;
-    const look = conditionalLook(src, own ? { ...src.style, ...own } : src.style, {
+    const ownStyle = cellStyles[key] as CellStyle | undefined;
+    const look = conditionalLook(src, ownStyle ? { ...src.style, ...ownStyle } : src.style, {
       ...rowCtx,
       currentRow: srcId ?? row.rowId,
     });
-    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
+    const cls = `sx-cell${typeof value === "number" ? " is-num" : ""}${err ? " is-error" : ""}${link ? " is-link" : ""}${invalid ? " is-invalid" : ""}${lost ? " is-lost-formula" : ""}${isActive ? " is-active" : ""}${h ? " is-host" : ""}${h?.composing ? " is-composing" : ""}${look?.bold ? " is-bold" : ""}${look?.italic ? " is-italic" : ""}${look?.underline ? " is-underline" : ""}${look?.strikethrough ? " is-strike" : ""}${look?.wrap ? " is-wrap" : ""}${look?.border ? " is-border" : ""}${merge ? " is-merged" : ""}${look?.align ? ` is-align-${look.align}` : ""}`;
     const style = {
       left,
       width: cellW,
@@ -231,7 +241,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         data-href={link?.href}
         data-merge-anchor={merge && !anchor ? `${gridId}-cell-${merge.r1}-${merge.c1}` : undefined}
         aria-describedby={isActive ? activeDescribedBy : undefined}
-        title={err ? ERROR_HELP[value as string] : (invalid ?? undefined)}
+        title={
+          err
+            ? ERROR_HELP[value as string]
+            : (invalid ?? (lost ? sheetsLabels.lostFormula(lost) : undefined))
+        }
+        data-source-formula={lost ? "" : undefined}
         aria-invalid={invalid ? true : undefined}
         className={anchor ? cls : `${cls} is-merged-cont`}
         style={style}

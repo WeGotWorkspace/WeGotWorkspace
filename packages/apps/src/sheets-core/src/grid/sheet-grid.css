@@ -471,6 +471,11 @@
   background-image: linear-gradient(225deg, var(--color-error) 0 6px, transparent 6px);
 }
 
+/* A cell that holds only the last value of a formula Sheets cannot run (spec §3.7 source_formula). */
+.sx-cell.is-lost-formula {
+  background-image: linear-gradient(135deg, var(--color-warning) 0 6px, transparent 6px);
+}
+
 .sx-cell.is-error {
   color: var(--sx-error);
   text-align: center;

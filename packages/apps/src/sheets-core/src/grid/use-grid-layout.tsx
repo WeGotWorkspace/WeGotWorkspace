@@ -9,6 +9,7 @@ import {
 } from "react";
 import { isCellError } from "../formula/eval";
 import { validationProblem } from "../model/validate";
+import { byRowAnchors } from "../model/merges";
 import {
   hereText,
   REF_COLORS,
@@ -230,6 +231,7 @@ export function useGridLayoutPart5(
     barMirrorRef,
     barRef,
     cellFocus,
+    cellMeta,
     cellStyles,
     coarse,
     colCount,
@@ -363,16 +365,7 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
-    let anchors = "";
-    for (const m of merges)
-      if (
-        r >= m.r1 &&
-        r <= m.r2 &&
-        m.r2 > m.r1 &&
-        (m.r1 < frozen || m.c1 < frozenCols) &&
-        r !== m.r1
-      )
-        anchors += `${m.r1}:${rows[m.r1]?.rowId ?? ""};`;
+    const anchors = byRowAnchors(merges, r, frozen, frozenCols, (i) => rows[i]?.rowId);
     return (
       <GridRow
         key={row.rowId}
@@ -397,6 +390,7 @@ export function useGridLayoutPart5(
         host={cellFocus && r === active.r ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
+        cellMeta={cellMeta}
         cellStyles={cellStyles}
         frozen={frozen}
         frozenCols={frozenCols}

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
+import { dropSourceFormulas } from "./cell-meta-ops";
 import { columnLetters } from "./column-letters";
 import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
@@ -51,6 +52,7 @@ export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
     const p = parts(sheet);
     // A cell inside a merge, other than its top-left one, stays empty (merges.ts).
     const covered = readMergeIds(p.meta).length ? coveredCells(sheet) : null;
+    const changed: string[] = [];
     for (const w of writes) {
       if (covered?.has(`${w.rowId}:${w.colId}`)) continue;
       const cells = p.rowData.get(w.rowId);
@@ -59,7 +61,10 @@ export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
       if (before === w.value) continue;
       if (w.value === "") cells.delete(w.colId);
       else cells.set(w.colId, w.value);
+      changed.push(`${w.rowId}:${w.colId}`);
     }
+    // A value of the person's own replaces the last value of an imported formula.
+    dropSourceFormulas(p.meta, changed);
   }, LOCAL);
 }
 

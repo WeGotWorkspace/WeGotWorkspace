@@ -211,6 +211,31 @@ describe("export", () => {
     expect(back.report.items.map((i) => i.what).join("\n")).toMatch(/outside the used area/);
   });
 
+  test("XLSX: a cell that holds only the last value of a formula gets the original back", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      [
+        "---",
+        "ycsv_version: 1",
+        "columns:",
+        "  - ref: tekst",
+        "cells:",
+        "  tekst1:",
+        "    source_formula: =GOOGLETRANSLATE(A1)",
+        "---",
+        "tekst",
+        "Hallo",
+        "",
+      ].join("\n"),
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    const cell = book.sheets[0]?.grid[1]?.[0];
+    expect(cell?.formula).toBe("GOOGLETRANSLATE(A1)");
+    expect(cell?.value).toBe("Hallo");
+  });
+
   test("XLSX round trip keeps every formula", async () => {
     const doc = new Y.Doc();
     textToDoc(TEXT, doc);

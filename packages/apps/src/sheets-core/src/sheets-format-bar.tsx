@@ -1,3 +1,4 @@
+import type { SheetsMerge } from "@/sheets-core/src/use-sheets-merge";
 import {
   BetweenHorizontalStart,
   Bold,
@@ -52,7 +53,7 @@ export type SheetsFormatBarProps = {
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
   /** Merge or split the selected cells; the bar shows the button when given. */
-  merge?: { merged: boolean; enabled: boolean; toggle: () => void };
+  merge?: SheetsMerge;
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
   readOnly?: boolean;
 };
@@ -421,15 +422,18 @@ export function SheetsFormatBar({
         onChange={commands.setAlign}
       />
       {merge ? (
-        <FormatBarIconButton
-          size={SIZE}
-          toggle
-          label={merge.merged ? labels.unmergeCells : labels.mergeCells}
-          icon={<TableCellsMerge aria-hidden />}
-          active={merge.merged}
-          disabled={!merge.enabled}
-          onClick={merge.toggle}
-        />
+        <>
+          <FormatBarIconButton
+            size={SIZE}
+            toggle
+            label={merge.merged ? labels.unmergeCells : labels.mergeCells}
+            icon={<TableCellsMerge aria-hidden />}
+            active={merge.merged}
+            disabled={!merge.enabled}
+            onClick={merge.toggle}
+          />
+          {merge.dialog}
+        </>
       ) : null}
       <FormatBarSeparator />
       <DropdownMenu
