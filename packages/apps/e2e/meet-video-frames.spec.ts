@@ -71,7 +71,33 @@ test.use({
 test.describe.configure({ mode: "serial" });
 
 const groups: string[] = [];
+// A failed test records every tab's page errors and its tree and frames state (#2729).
+const watchedTabs: CallTab[] = [];
+const pageErrors: string[] = [];
+function watchTab(tab: CallTab): CallTab {
+  watchedTabs.push(tab);
+  tab.page.on("pageerror", (error) =>
+    pageErrors.push(`${tab.user} pageerror: ${String(error.stack ?? error).slice(0, 600)}`),
+  );
+  tab.page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning")
+      pageErrors.push(`${tab.user} ${message.type()}: ${message.text().slice(0, 400)}`);
+  });
+  return tab;
+}
+/** Every watched tab's page errors and its tree and frames state, while the tabs are still open. */
+async function dumpTabs(): Promise<void> {
+  note("page errors", pageErrors.slice(0, 60));
+  for (const tab of watchedTabs) {
+    note(`state ${tab.user}`, {
+      tree: await treeState(tab.page).catch(() => null),
+      frames: await framesState(tab.page).catch(() => null),
+    });
+  }
+}
 test.afterEach(async () => {
+  watchedTabs.splice(0);
+  pageErrors.splice(0);
   for (const group of groups.splice(0)) await deleteTeam(group);
 });
 
@@ -82,13 +108,15 @@ function note(type: string, value: unknown): void {
 type Browser = Parameters<typeof openCallTab>[0];
 
 async function joinTab(browser: Browser, user: string, channelId: string): Promise<CallTab> {
-  return openCallTab(browser, user, channelId, {
-    viewport: VIEWPORT,
-    beforeOpen: async (context) => {
-      await relayTreeInit(true)(context);
-      await smallTreeInit(1)(context);
-    },
-  });
+  return watchTab(
+    await openCallTab(browser, user, channelId, {
+      viewport: VIEWPORT,
+      beforeOpen: async (context) => {
+        await relayTreeInit(true)(context);
+        await smallTreeInit(1)(context);
+      },
+    }),
+  );
 }
 
 async function viewSpeaker(tab: CallTab): Promise<void> {
@@ -294,6 +322,9 @@ test("frames go speaker → relay → child, the child falls back when the relay
     expect(lateIn?.shown ?? 0).toBeGreaterThan(0);
     // The late joiner plays the speaker either way.
     expect(await tilePlays(late.page, SPEAKER, "any")).toBe(true);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }
@@ -311,10 +342,12 @@ async function sixInACall(browser: Browser) {
   const tabs: CallTab[] = [];
   for (const user of users) {
     tabs.push(
-      await openCallTab(browser, user, channelId, {
-        viewport: VIEWPORT,
-        beforeOpen: relayTreeInit(true),
-      }),
+      watchTab(
+        await openCallTab(browser, user, channelId, {
+          viewport: VIEWPORT,
+          beforeOpen: relayTreeInit(true),
+        }),
+      ),
     );
   }
   const speaker = tabs[1] as CallTab;
@@ -496,6 +529,9 @@ test("six in a call: frames through a relay to two children, recovering from los
     await expect
       .poll(() => tilePlays(otherChild.page, SPEAKER, "any"), { timeout: 10_000 })
       .toBe(true);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }
@@ -629,6 +665,9 @@ test("the small rung: a small tile and a slow link get it, and go back to main (
     expect(backOnMain.freezes).toBe(0);
     expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
     expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
   } finally {
     for (const tab of tabs) await tab.context.close().catch(() => {});
   }
