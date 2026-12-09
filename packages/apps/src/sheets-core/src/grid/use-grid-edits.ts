@@ -14,7 +14,7 @@ import {
 } from "./grid-ops";
 import { planPaste } from "./paste";
 import { inRange, isWholeCols, isWholeRows, lastRange, type Cell, type Range } from "./selection";
-import type { CellMeta } from "../model/cell-meta";
+import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
 import { shiftFormula } from "./shift";
@@ -306,7 +306,11 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           rowIds: snap.rowIds,
           rowIndex: snap.rowIndex,
           docId: doc.guid,
-          isCheckCell: (r: number, c: number) => isCheckCell(columns, cellMeta, snap.rowIds[r], c),
+          isCheckCell: (r: number, c: number, landed?: { override: CellMeta | null }) => {
+            if (!landed) return isCheckCell(columns, cellMeta, snap.rowIds[r], c);
+            const col = columns[c];
+            return !!col && cellColumn(col, landed.override ?? undefined).type === "boolean";
+          },
           toId: snap.toId,
           refAt: (r: number, c: number, absRow: boolean, absCol: boolean) => {
             const ref = snap.colRefs[c];

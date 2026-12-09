@@ -1,10 +1,14 @@
 import { r1c1ToIdForm, tileSize, type Incoming } from "./clipboard";
+import type { CellMeta } from "../model/cell-meta";
 import { shiftFormula, type ShiftCtx } from "./shift";
 
 export type PasteCtx = ShiftCtx & {
   docId: string;
-  /** A yes/no column: pasted yes / no / 1 / 0 become true / false there. */
-  isCheckCell?: (r: number, c: number) => boolean;
+  /**
+   * A yes/no cell: pasted yes / no / 1 / 0 become true / false there. With `landed`, the paste
+   * replaces the cell's override by `landed.override`, so judge the type it will have then.
+   */
+  isCheckCell?: (r: number, c: number, landed?: { override: CellMeta | null }) => boolean;
   /** File form → id form for formulas typed as text (`=SUM(A1:A3)`). */
   toId: (fileForm: string) => string;
   /** Id-form ref for a position, null when off the sheet. */
@@ -114,9 +118,11 @@ export function planPaste(
     incoming.clip.doc === ctx.docId &&
     !opts.valuesOnly &&
     !incoming.clip.cut;
-  // Text from outside, or values only, lands on the target cell's own type. An in-app paste that
-  // carries formats brings the source cell's type along, so its values copy as they are.
-  const readsLoosely = incoming.kind !== "ycsv" || opts.valuesOnly;
+  // Text from outside, or values only, lands on the target cell's current type. An in-app paste
+  // that carries formats replaces the override (pasteCellMeta, same tiling), so it lands on that.
+  const carriesFormat = incoming.kind === "ycsv" && !opts.valuesOnly;
+  const meta = incoming.kind === "ycsv" ? incoming.clip.meta : undefined;
+  const metaRows = meta?.length ?? 0;
   const origin = incoming.kind === "ycsv" ? incoming.clip.origin : at;
   const out: string[][] = [];
   for (let i = 0; i < size.rows; i += 1) {
@@ -125,8 +131,16 @@ export function planPaste(
       const si = i % h;
       const sj = j % w;
       let v = block[si]?.[sj] ?? "";
-      if (readsLoosely && ctx.isCheckCell?.(at.r + i, at.c + j) && !v.startsWith("="))
-        v = looseBoolean(v);
+      if (!v.startsWith("=")) {
+        const landed = carriesFormat
+          ? {
+              override: metaRows
+                ? (meta?.[i % metaRows]?.[j % (meta?.[0]?.length || 1)] ?? null)
+                : null,
+            }
+          : undefined;
+        if (ctx.isCheckCell?.(at.r + i, at.c + j, landed)) v = looseBoolean(v);
+      }
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
         row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));
