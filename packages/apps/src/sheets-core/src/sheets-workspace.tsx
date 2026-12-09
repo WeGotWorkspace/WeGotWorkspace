@@ -418,8 +418,8 @@ export function SheetsWorkspace({
     values,
     activeId,
     title: fileTitle ?? title,
+    filterKey,
   });
-
   // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();

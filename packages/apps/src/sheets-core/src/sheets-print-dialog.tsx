@@ -32,6 +32,8 @@ export type SheetsPrintDialogProps = {
   rowCount: number;
   /** The sheet has hidden columns or rows: only then the switch is offered. */
   hasHidden: boolean;
+  /** The sheet has a filter on (#2654): only then the switch for it is offered. */
+  hasFilter?: boolean;
   /** Build the print frame ahead: on open and on every change of the options. */
   onPrepare: (options: PrintOptions) => void;
   /** Dropped unused (cancel, close). */
@@ -47,6 +49,7 @@ export function SheetsPrintDialog({
   onOpenChange,
   rowCount,
   hasHidden,
+  hasFilter = false,
   onPrepare,
   onDiscard,
   onPrint,
@@ -106,6 +109,14 @@ export function SheetsPrintDialog({
               description={labels.printSkipHiddenDescription}
               checked={options.skipHidden}
               onChange={(skipHidden) => setOptions((o) => ({ ...o, skipHidden }))}
+            />
+          ) : null}
+          {hasFilter ? (
+            <SettingsSwitchRow
+              label={labels.printApplyFilter}
+              description={labels.printApplyFilterDescription}
+              checked={options.applyFilter}
+              onChange={(applyFilter) => setOptions((o) => ({ ...o, applyFilter }))}
             />
           ) : null}
           <DialogFooter>
