@@ -9,6 +9,7 @@ import {
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
+import { firstShownRow, mergeAt } from "../model/merges";
 import type { SheetColumn } from "../model/view";
 import { useCellMeta } from "./use-cell-meta";
 import { useSheetData } from "./use-sheet-data";
@@ -510,9 +511,17 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
         if (x - frozenW < el.scrollLeft) el.scrollLeft = x - frozenW;
         else if (x + w > el.scrollLeft + viewW) el.scrollLeft = x + w - viewW;
       }
-      if (cell.r >= frozen) {
-        const y = geo.top(cell.r) - frozenH;
-        const h = geo.height(cell.r);
+      // A merge whose top row is hidden is drawn from its first shown row: reveal that one.
+      const m = geo.height(cell.r) === 0 ? mergeAt(g.bounds.merges, cell.r, cell.c) : undefined;
+      const row = m
+        ? Math.max(
+            cell.r,
+            firstShownRow(m, (i) => geo.height(i) === 0),
+          )
+        : cell.r;
+      if (row >= frozen) {
+        const y = geo.top(row) - frozenH;
+        const h = geo.height(row);
         const viewH = el.clientHeight - HEAD - frozenH;
         if (y < el.scrollTop) el.scrollTop = y;
         else if (y + h > el.scrollTop + viewH) el.scrollTop = y + h - viewH;
@@ -520,7 +529,19 @@ export function useGridCorePart3(g: GridCorePart1 & GridCorePart2) {
       // Render the new window in the same pass as the selection, not a frame later on the scroll event.
       readScroll.current();
     },
-    [HEAD, frozen, frozenCols, frozenH, frozenW, geo, lefts, widths, rowHeadW, scrollerRef],
+    [
+      HEAD,
+      frozen,
+      frozenCols,
+      frozenH,
+      frozenW,
+      g.bounds.merges,
+      geo,
+      lefts,
+      widths,
+      rowHeadW,
+      scrollerRef,
+    ],
   );
   /**
    * Scroll position as React state. While nothing is positioned in viewport

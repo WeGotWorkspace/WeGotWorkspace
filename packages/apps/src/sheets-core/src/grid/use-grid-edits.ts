@@ -22,8 +22,7 @@ import {
   type Cell,
   type Range,
 } from "./selection";
-import { cellHidden } from "./selection-visible";
-import { mergeAt, wholeMergeAsCell } from "../model/merges";
+import { firstShownRow, mergeAt, wholeMergeAsCell } from "../model/merges";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
@@ -52,10 +51,14 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
   // Rows the person's filter hides are left alone by clear, fill and checkbox toggle (#2654).
   // A merge whose top row is filtered away is shown from its first shown row: its top-left cell
   // is still edited as long as some row of the merge is shown.
-  const filteredAway = (r: number, c = -1) =>
-    c < 0
-      ? filteredRef.current.has(r)
-      : cellHidden({ r, c }, { ...bounds, hiddenRows: filteredRef.current, hiddenCols: undefined });
+  // "Shown" means outside every hidden row, Hide rows too: a merge that is not drawn stays alone.
+  const filteredAway = (r: number, c = -1) => {
+    if (!filteredRef.current.has(r)) return false;
+    if (c < 0) return true;
+    const m = mergeAt(bounds.merges, r, c);
+    if (!m || m.r1 !== r || m.c1 !== c) return true;
+    return firstShownRow(m, (i) => !!bounds.hiddenRows?.has(i)) < 0;
+  };
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {

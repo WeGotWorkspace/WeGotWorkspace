@@ -26,6 +26,14 @@ function shownRow(m: MergeRange, bounds: Bounds): number {
   return firstShownRow(m, (i) => !!bounds.hiddenRows?.has(i));
 }
 
+/** The row a cell is drawn on: a merge whose top row is hidden is drawn from its first shown row. */
+export function drawnRow(cell: Cell, bounds: Bounds): number {
+  if (!bounds.hiddenRows?.has(cell.r)) return cell.r;
+  const m = mergeAt(bounds.merges, cell.r, cell.c);
+  const shown = m ? shownRow(m, bounds) : -1;
+  return shown >= 0 ? shown : cell.r;
+}
+
 /** The first cell past `cell` in `dir` that is on screen, or null when none is left. */
 export function nextShown(cell: Cell, dir: Dir, bounds: Bounds): Cell | null {
   const d = STEP[dir];
@@ -63,12 +71,12 @@ export function homeEndTarget(
 ): Cell {
   const home = key === "Home";
   const c = nearestShownCol(home ? 0 : bounds.cols - 1, home ? 1 : -1, bounds);
-  if (!mod) return { r: active.r, c };
+  if (!mod) return { r: drawnRow(active, bounds), c };
   return { r: nearestShownRow(home ? 0 : bounds.rows - 1, home ? 1 : -1, bounds), c };
 }
 
 /** PageUp / PageDown by `pageRows` rows, landing on the nearest shown row. */
 export function pageTarget(active: Cell, delta: number, bounds: Bounds): Cell {
-  const r = Math.max(0, Math.min(bounds.rows - 1, active.r + delta));
+  const r = Math.max(0, Math.min(bounds.rows - 1, drawnRow(active, bounds) + delta));
   return { r: nearestShownRow(r, delta < 0 ? -1 : 1, bounds), c: active.c };
 }

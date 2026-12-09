@@ -16,7 +16,7 @@ export type Selection = {
 };
 
 import { expandToMerges, firstShownRow, mergeAt, type MergeRange } from "../model/merges";
-import { cellHidden, nextShown } from "./selection-visible";
+import { cellHidden, drawnRow, nextShown } from "./selection-visible";
 
 /** `merges`: merged ranges (YCSV §3.8). Arrows jump over one, and a selection holds it whole. */
 export type Bounds = {
@@ -155,7 +155,18 @@ export function dataEdge(
 ): Cell {
   // Hidden rows and columns are not on the way: the jump passes over them.
   const next = (cell: Cell) => nextShown(cell, dir, bounds);
-  const first = next(from);
+  // A merge drawn from a later row (its top row is hidden): leave from the edge cell it is drawn
+  // on, as `step` does, but read the value from its top-left cell.
+  const m = mergeAt(bounds.merges, from.r, from.c);
+  const drawn = m ? drawnRow(from, bounds) : from.r;
+  const start =
+    m && drawn !== from.r
+      ? {
+          r: dir === "up" ? m.r1 : dir === "down" ? m.r2 : drawn,
+          c: dir === "left" ? m.c1 : dir === "right" ? m.c2 : from.c,
+        }
+      : from;
+  const first = next(start);
   if (!first) return from;
   const fromFilled = !isEmpty(from.r, from.c);
   const nextFilled = !isEmpty(first.r, first.c);

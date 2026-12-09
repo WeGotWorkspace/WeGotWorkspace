@@ -87,6 +87,19 @@ describe("a merge whose top row is hidden", () => {
     expect(step({ r: 2, c: 1 }, "down", b)).toEqual({ r: 5, c: 1 });
     expect(step({ r: 2, c: 1 }, "up", b)).toEqual({ r: 1, c: 1 });
   });
+  it("Ctrl+arrow, Home/End and paging start from its first shown row", () => {
+    const empty = () => true;
+    expect(dataEdge({ r: 2, c: 1 }, "right", b, empty)).toEqual({ r: 4, c: 3 });
+    expect(dataEdge({ r: 2, c: 1 }, "left", b, empty)).toEqual({ r: 4, c: 0 });
+    expect(dataEdge({ r: 2, c: 1 }, "down", b, empty)).toEqual({ r: 9, c: 1 });
+    expect(homeEndTarget("Home", false, { r: 2, c: 1 }, b)).toEqual({ r: 4, c: 0 });
+    expect(homeEndTarget("End", false, { r: 2, c: 1 }, b)).toEqual({ r: 4, c: 3 });
+    expect(pageTarget({ r: 2, c: 1 }, 5, b)).toEqual({ r: 9, c: 1 });
+  });
+  it("a jump from above stops on a filled anchor", () => {
+    const isEmpty = (r: number, c: number) => !(r === 2 && c === 1);
+    expect(dataEdge({ r: 0, c: 1 }, "down", b, isEmpty)).toEqual({ r: 2, c: 1 });
+  });
   it("arrow keys reach it from above and below", () => {
     expect(move(single({ r: 1, c: 1 }), "down", b).active.r).toBe(4);
     expect(move(single({ r: 5, c: 1 }), "up", b).active.r).toBe(4);
