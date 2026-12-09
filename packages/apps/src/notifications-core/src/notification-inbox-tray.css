@@ -159,7 +159,7 @@ img.notification-inbox-tray__scope-icon {
 
 /* The row is one open button; an unread row adds "Mark as read" over the time. */
 .notification-inbox-tray__open {
-  @apply flex min-w-0 flex-1 items-start gap-3.5 py-4 text-left outline-none;
+  @apply flex min-w-0 flex-1 cursor-pointer items-start gap-3.5 py-4 text-left outline-none;
   padding-left: var(--notification-inbox-inset);
   padding-right: var(--notification-inbox-aside);
 }
@@ -172,6 +172,15 @@ img.notification-inbox-tray__scope-icon {
 .notification-inbox-tray__aside {
   @apply absolute right-4 top-4 flex flex-col items-end gap-0.5;
   pointer-events: none;
+}
+
+/* A grouped row's "+ N more" tag shares the end column: the text stops short of it too. */
+.notification-inbox-tray__row[data-grouped="true"] .notification-inbox-tray__open {
+  padding-right: calc(var(--notification-inbox-aside) + 4.25rem);
+}
+
+.notification-inbox-tray__meta {
+  @apply flex items-center gap-1.5;
 }
 
 /*
@@ -226,4 +235,16 @@ img.notification-inbox-tray__scope-icon {
   @apply m-0 pb-2 pr-4 text-xs;
   padding-left: var(--notification-inbox-inset);
   color: var(--notification-inbox-muted);
+}
+
+/* A row the host gives an action line (an RSVP, reactions) wraps it under the text. */
+.notification-inbox-tray__row:has(.notification-inbox-tray__actions) {
+  @apply flex-wrap;
+}
+
+.notification-inbox-tray__actions {
+  @apply flex basis-full items-center gap-2;
+  padding-inline-start: calc(var(--notification-inbox-inset, 0px) + 3.625rem);
+  padding-inline-end: var(--notification-inbox-inset, 0px);
+  padding-block-end: 1rem;
 }

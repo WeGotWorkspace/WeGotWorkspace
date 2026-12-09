@@ -1,0 +1,28 @@
+@import "../../styles.css" reference;
+
+/* The action line under a notification's text. */
+.notification-quick {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.notification-quick__answer {
+  @apply inline-flex items-center gap-1 text-sm;
+}
+
+.notification-quick__answer[data-answer="accepted"] {
+  color: var(--color-success, oklch(0.72 0.17 150));
+}
+
+.notification-quick__answer:not([data-answer="accepted"]) {
+  color: color-mix(in oklch, var(--workspace-foreground) 70%, transparent);
+}
+
+.notification-quick__change {
+  @apply bg-transparent p-0 text-sm underline underline-offset-2;
+  color: color-mix(in oklch, var(--workspace-foreground) 55%, transparent);
+}
+
+/* The read check sits at the end of the line, after Reply. */
+.notification-quick__read {
+  @apply ml-auto;
+}

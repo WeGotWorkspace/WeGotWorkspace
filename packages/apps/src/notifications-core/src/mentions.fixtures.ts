@@ -64,7 +64,7 @@ export const MENTION_FIXTURE_ITEMS: readonly NotificationInboxItem[] = [
     domain: "docs",
     action: "thread_activity",
     data: { actor: "Alice", fileName: "plan.md" },
-    title: "Alice left a comment on plan.md",
+    title: "Alice commented on plan.md",
     body: null,
     navigate: "/docs?id=fn-0123456789abcdef0123456789abcdef",
     tag: null,

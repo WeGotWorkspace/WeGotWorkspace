@@ -8,7 +8,7 @@ import { SidebarSegmentedNewMenu } from "@/sidebar-segmented-new-menu/src/sideba
 import { ViewHeader } from "@/view-header/src/view-header";
 import { PersonAvatar } from "@/user-avatar/src/person-avatar";
 import type { ChatAuthorPresence } from "@/lib/models/chat-types";
-import { MeetChannelKindIcon } from "@/meet-core/src/meet-channel-kind-icon";
+import { MeetChannelKindIcon } from "@/projects-ui/src/meet-channel-kind-icon";
 import { meetLabels } from "@/meet-core/src/meet-labels";
 import { meetChannelLockedByProject } from "@/meet-core/src/meet-channel-partition";
 import type { MeetChannel } from "@/lib/models/meet-types";

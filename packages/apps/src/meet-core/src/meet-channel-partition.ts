@@ -1,6 +1,7 @@
 import { partitionOwnedAndShared } from "@/collection-sidebar/src/collection-sidebar-partition";
 import { isPersonalScope, PERSONAL_PROJECT_ID } from "@/lib/projects/project-filter";
 import { collectionsInProject, isProjectCollection } from "@/lib/projects/project-match";
+import { isTeamChat } from "@/projects-ui/src/meet-channel-icon";
 import type { MeetChannel } from "@/lib/models/meet-types";
 
 export type MeetChannelSections = {
@@ -57,11 +58,6 @@ export function partitionMeetChannels(
       ? []
       : items.filter(isProjectCollection).sort((a, b) => a.name.localeCompare(b.name)),
   };
-}
-
-/** A chat a Team owns (Team channel or the Team's named channel), not a Project channel or meeting. */
-export function isTeamChat(channel: MeetChannel): boolean {
-  return channel.kind === "channel" && channel.scope === "group" && !isProjectCollection(channel);
 }
 
 /**

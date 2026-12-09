@@ -20,9 +20,9 @@ describe("formatNotificationCopy", () => {
       },
     });
     expect(channel).toEqual({
-      title: "Alice sent a message in #general",
+      title: "Alice in #general",
       titleActor: "Alice",
-      titleRest: " sent a message in #general",
+      titleRest: " in #general",
       body: "hello team",
     });
 
@@ -40,9 +40,9 @@ describe("formatNotificationCopy", () => {
       },
     });
     expect(dm).toEqual({
-      title: "Alice sent you a direct message",
+      title: "Alice messaged you",
       titleActor: "Alice",
-      titleRest: " sent you a direct message",
+      titleRest: " messaged you",
       body: "halo",
     });
   });
@@ -60,9 +60,9 @@ describe("formatNotificationCopy", () => {
       },
     });
     expect(copy).toEqual({
-      title: "bob shared notes.md with you",
+      title: "bob shared notes.md",
       titleActor: "bob",
-      titleRest: " shared notes.md with you",
+      titleRest: " shared notes.md",
       body: "/users/bob/notes.md",
     });
   });
@@ -104,9 +104,9 @@ describe("formatNotificationCopy", () => {
       },
     });
     expect(comment).toEqual({
-      title: "Alice left a comment on plan.md",
+      title: "Alice commented on plan.md",
       titleActor: "Alice",
-      titleRest: " left a comment on plan.md",
+      titleRest: " commented on plan.md",
       body: "please clarify",
     });
 
@@ -152,9 +152,9 @@ describe("formatNotificationCopy", () => {
         data: { actor: "Bob", calendarName: "Work", access: "write" },
       }),
     ).toEqual({
-      title: "Bob shared Work with you",
+      title: "Bob shared Work",
       titleActor: "Bob",
-      titleRest: " shared Work with you",
+      titleRest: " shared Work",
       body: "calendar access: write",
     });
 
@@ -245,6 +245,38 @@ describe("formatNotificationCopy", () => {
     expect(task.body).toBe("Due Sat 12 Sep · 12:10");
   });
 
+  it("shows an invite's length after its start, the day alone for an all-day event", () => {
+    const body = (start: string, end: string | null) =>
+      formatNotificationCopy({
+        domain: "calendar",
+        action: "invite",
+        body: null,
+        title: "legacy",
+        data: { actor: "Nathalie", summary: "Sync", start, end },
+      }).body;
+    expect(body("2026-12-08T21:37:00Z", "2026-12-08T21:52:00Z")).toBe("Tue 8 Dec · 21:37 · 15 min");
+    expect(body("2026-12-08T09:00:00Z", "2026-12-08T10:30:00Z")).toBe(
+      "Tue 8 Dec · 09:00 · 1 h 30 min",
+    );
+    expect(body("2026-12-08", null)).toBe("Tue 8 Dec");
+  });
+
+  it("names a video call as the place when an invite has a link but no location", () => {
+    const copy = formatNotificationCopy({
+      domain: "calendar",
+      action: "invite",
+      body: null,
+      title: "legacy",
+      data: {
+        actor: "Nathalie",
+        summary: "Sync",
+        start: "2026-12-08T09:00:00Z",
+        url: "https://meet.example/x",
+      },
+    });
+    expect(copy.body).toBe("Tue 8 Dec · 09:00 · Video call");
+  });
+
   it("formats calendar.invite with when and location", () => {
     const copy = formatNotificationCopy({
       domain: "calendar",
@@ -263,7 +295,7 @@ describe("formatNotificationCopy", () => {
       title: "Nathalie invited you to Zaterdag Open",
       titleActor: "Nathalie",
       titleRest: " invited you to Zaterdag Open",
-      body: "Sat 19 Sep · 09:00 – 12:00 · Dorpsstraat",
+      body: "Sat 19 Sep · 09:00 · 3 h · Dorpsstraat",
     });
   });
 

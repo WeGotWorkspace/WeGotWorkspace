@@ -140,7 +140,7 @@ test("a new DM shows one toast, in the tab focused last", async ({ browser }) =>
     const toast = toastFor(tabA, first);
     await expect(toast).toBeVisible({ timeout: TOAST_BOUND_MS });
     await expect(toast).toHaveAttribute("role", "status");
-    await expect(toast).toContainText("Admin sent you a direct message");
+    await expect(toast).toContainText("Admin messaged you");
     await expect(toast).toContainText("Meet");
     // It never takes focus.
     expect(await toast.evaluate((element) => element.contains(document.activeElement))).toBe(false);
