@@ -68,6 +68,8 @@ export class FramesVideoIn {
   private readonly slot: number;
   private workerTrack: MediaStreamTrack | null = null;
   private closed = false;
+  /** Made once, for stats after every stream ended. */
+  private closedStandIn: FramesReceiver | null = null;
   private lastSync: FramesSyncReport | null = null;
   /** One receiver per rung stream, while its stream is announced. */
   private readonly receivers = new Map<FramesRung, FramesReceiver>();
@@ -109,7 +111,11 @@ export class FramesVideoIn {
   get receiver(): FramesReceiver {
     const active = this.gate.active;
     const shown = active === null ? undefined : this.receivers.get(active);
-    return shown ?? this.receivers.values().next().value ?? this.closedReceiver();
+    return (
+      shown ??
+      this.receivers.values().next().value ??
+      (this.closedStandIn ??= this.closedReceiver())
+    );
   }
 
   /** The index of `rung`'s stream on the link, or null while it has none. */

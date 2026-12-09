@@ -8,8 +8,7 @@ import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
-import type { MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
-import type { MeetLipSyncReport } from "@/meet-core/src/meet-frames-lip-sync";
+import type { MeetLipSyncReport, MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
 
 /**
  * What the frames carrier (`meet-relay-frames-carrier.ts`) needs from the

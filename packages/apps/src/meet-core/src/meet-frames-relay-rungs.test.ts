@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from "vitest";
+import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesInStream, FramesLink } from "@/lib/rtc/frames/frames-link";
+import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
+import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
+import { MeetFramesRelayRungs } from "@/meet-core/src/meet-frames-relay-rungs";
+
+/** A fan-out that only remembers who it sends to; every child has its keyframe. */
+function fakeFan(): FramesFanOut {
+  const ids = new Set<string>();
+  return {
+    push: () => {},
+    remove: (id: string) => ids.delete(id),
+    reset: () => {},
+    clear: () => ids.clear(),
+    tick: () => {},
+    ids: () => [...ids],
+    get: (id: string) => (ids.has(id) ? { waitingForKey: false } : undefined),
+    upstreamStats: { asks: 0, sent: 0, absorbed: 0, retries: 0 },
+    add: (id: string) => ids.add(id),
+  } as unknown as FramesFanOut;
+}
+
+function stream(rung: FramesRung, idx: number): FramesInStream {
+  return {
+    idx,
+    sender: "a",
+    kind: "camera",
+    rung,
+    codec: 0,
+    w: 320 * (2 - rung),
+    h: 180 * (2 - rung),
+  };
+}
+
+const FRAME = {} as FramesAssembled;
+
+/** Relay of source a to child c; c asked for the small rung and gets it. */
+function relayOnSmall() {
+  const link = { sendRung: vi.fn(), askKey: vi.fn(), closeOut: vi.fn() };
+  const relay = new MeetFramesRelayRungs("a", {
+    link: () => link as unknown as FramesLink,
+    openOut: (_kid, _key, _announce, fan) => (fan as unknown as { add(id: string): void }).add("c"),
+    newFan: fakeFan,
+  });
+  relay.announced(stream(0, 0));
+  relay.setKids(["c"], () => [1]);
+  relay.announced(stream(1, 1));
+  relay.frame(0, FRAME, 0);
+  relay.frame(1, FRAME, 0);
+  return { relay, link };
+}
+
+describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
+  it("moves children back to main when main keeps coming and small does not", () => {
+    const { relay } = relayOnSmall();
+    expect(relay.stats().rungs.c).toEqual([1]);
+    relay.frame(0, FRAME, 1800);
+    relay.checkGone(2000);
+    expect(relay.stats().rungs.c).toEqual([0]);
+  });
+
+  it("keeps children on small when the source's link closes and opens again", () => {
+    const { relay } = relayOnSmall();
+    relay.linkClosed("a");
+    relay.linkOpened("a");
+    // Main comes back first; small follows later.
+    relay.announced(stream(0, 0));
+    relay.frame(0, FRAME, 1800);
+    relay.checkGone(2000);
+    expect(relay.stats().rungs.c).toContain(1);
+  });
+
+  it("keeps children on small when both rungs pause", () => {
+    const { relay } = relayOnSmall();
+    relay.checkGone(2000);
+    expect(relay.stats().rungs.c).toEqual([1]);
+    relay.frame(0, FRAME, 2100);
+    relay.frame(1, FRAME, 2100);
+    relay.checkGone(2500);
+    expect(relay.stats().rungs.c).toEqual([1]);
+  });
+
+  it("keeps a child on small when it asks again before the source's next small frame", () => {
+    const { relay, link } = relayOnSmall();
+    relay.setWant("c", [0]);
+    expect(link.sendRung).toHaveBeenLastCalledWith("a", "main");
+    relay.frame(0, FRAME, 1600);
+    relay.setWant("c", [1]);
+    expect(link.sendRung).toHaveBeenLastCalledWith("a", "small");
+    relay.checkGone(1700);
+    expect(relay.stats().rungs.c).toContain(1);
+  });
+});
