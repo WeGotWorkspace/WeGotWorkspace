@@ -16394,6 +16394,8 @@ export interface components {
             url?: string | null;
             /** @description True when the VEVENT has RRULE or RECURRENCE-ID. */
             recurring?: boolean;
+            /** @description True when DTSTART is a date without a time; start and end are then UTC midnight instants of that date. */
+            allDay?: boolean;
             /** @enum {string} */
             participationStatus: "needs-action" | "accepted" | "tentative" | "declined" | "delegated";
             /** @description Attendee calendar event id when a local VEVENT copy exists. */
@@ -16888,6 +16890,8 @@ export interface components {
             tag?: string | null;
             /** @description Id of the Project the notification's subject belongs to; null for a subject in no Project (a direct message, a personal item) and for rows from before Projects. */
             projectId?: string | null;
+            /** @description Slug of the Team the notification's subject belongs to; null for a subject in no Team (a direct message, a personal item) and for rows from before Teams were recorded. */
+            groupSlug?: string | null;
             /** Format: date-time */
             readAt?: string | null;
             /** Format: date-time */

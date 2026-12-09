@@ -9,3 +9,5 @@ export type {
   FormatBarAlignLabels,
   FormatBarAlignMenuProps,
 } from "./format-bar-align-menu";
+export { FormatBarHistory } from "./format-bar-history";
+export type { FormatBarHistoryProps } from "./format-bar-history";

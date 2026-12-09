@@ -6,6 +6,7 @@ namespace App\Services\Meet;
 
 use App\Events\EventDispatch;
 use App\Exceptions\RealtimeApiException;
+use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\MeetReservation;
 use App\Services\Admin\AdminConstants;
@@ -221,9 +222,10 @@ final class MeetReservationService
                     $channel?->channelUri,
                     $channel !== null ? ($channel->isDm ? 'dm' : 'channel') : null,
                 ),
-                'projectId' => $channel !== null && ! $channel->isDm
-                    ? app(NotificationProjects::class)->forChannelUri($channel->channelUri)
-                    : null,
+                ...($channel !== null && ! $channel->isDm
+                    ? app(NotificationProjects::class)->scopeForChannelUri($channel->channelUri)
+                    : NotificationProjects::NO_SCOPE),
+                'roomName' => $this->roomName($room, $channel),
             ],
         );
     }
@@ -333,6 +335,18 @@ final class MeetReservationService
         }
 
         return array_values($out);
+    }
+
+    /** The channel's name, which is what people call the room; null for a room in no channel. */
+    private function roomName(string $room, ?MeetChannelRoom $channel): ?string
+    {
+        if ($channel === null || $channel->isDm) {
+            return null;
+        }
+        $name = CalendarInstance::query()->where('calendarid', $channel->calendarId)->value('displayname');
+        $name = is_string($name) ? trim($name) : '';
+
+        return $name !== '' && $name !== $room ? $name : null;
     }
 
     private function usernameFromActorPrincipal(string $createdBy): string

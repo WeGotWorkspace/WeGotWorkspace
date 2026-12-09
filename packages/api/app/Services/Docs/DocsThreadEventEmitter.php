@@ -11,6 +11,7 @@ use App\Services\Jmap\FileNodes\FileNodeIndexService;
 use App\Services\Notify\DocsThreadActivityNotify;
 use App\Services\Notify\NotificationProjects;
 use App\Services\Notify\ThreadMentionedNotify;
+use App\Services\Threads\ThreadNotifier;
 
 /**
  * Fires docs.thread_activity and docs|sheets.mentioned into the suite notify pipeline from the thread save-path.
@@ -18,7 +19,7 @@ use App\Services\Notify\ThreadMentionedNotify;
 final class DocsThreadEventEmitter
 {
     /** Most people one comment can notify by name, so a long @-list is not spam. */
-    public const MAX_MENTION_RECIPIENTS = 20;
+    public const MAX_MENTION_RECIPIENTS = ThreadNotifier::MAX_RECIPIENTS;
 
     public function __construct(
         private readonly EventDispatch $events,
@@ -46,14 +47,17 @@ final class DocsThreadEventEmitter
     ): void {
         // Only people who may read the file are told anything about it: a title or
         // snippet for an unreadable file would leak (#2591).
-        $mentioned = $this->readableMentions($path, $actor, $newMentions);
+        $readableMentions = $this->readableMentions($path, $actor, $newMentions);
+        $mentioned = array_slice($readableMentions, 0, self::MAX_MENTION_RECIPIENTS);
+        // Readers past the cap still follow the thread: they get the general row.
+        $overflow = array_slice($readableMentions, self::MAX_MENTION_RECIPIENTS);
         $this->mentioned($kind, $path, $threadId, $actor, $mentioned, $snippet);
         $followers = $this->readable($path, $mentionUsernames);
 
         $owners = DocsThreadActivityNotify::pathAclOwnerUsernames($path);
         // A mentioned person gets the mention row instead of the general one.
         $recipients = array_values(array_diff(
-            DocsThreadActivityNotify::unionRecipients($owners, $participantUsernames, $followers),
+            DocsThreadActivityNotify::unionRecipients($owners, $participantUsernames, [...$followers, ...$overflow]),
             $mentioned,
         ));
         if ($recipients === []) {
@@ -77,7 +81,7 @@ final class DocsThreadEventEmitter
                     $snippet,
                     $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id,
                 ),
-                'projectId' => app(NotificationProjects::class)->forPath($path),
+                ...app(NotificationProjects::class)->scopeForPath($path),
             ],
         );
     }
@@ -93,7 +97,7 @@ final class DocsThreadEventEmitter
         $domain = $this->formats->docTypeForPath($path) === 'spreadsheet' ? 'sheets' : 'docs';
         $nodeId = $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id;
         $dedupe = ThreadMentionedNotify::dedupeKey($domain, $threadId);
-        $preview = $snippet !== null ? mb_substr(trim($snippet), 0, DocsThreadActivityNotify::PREVIEW_MAX) : '';
+        $preview = $snippet !== null ? mb_substr(trim($snippet), 0, ThreadNotifier::SNIPPET_MAX) : '';
         $navigate = DocsThreadActivityNotify::navigate($path, $nodeId);
 
         $this->events->fireMutation($actor, $domain, ThreadMentionedNotify::ACTION, $path, [
@@ -107,22 +111,20 @@ final class DocsThreadEventEmitter
             'tag' => $dedupe,
             'dedupe_key' => $dedupe,
             'supersede' => true,
-            'projectId' => app(NotificationProjects::class)->forPath($path),
+            ...app(NotificationProjects::class)->scopeForPath($path),
         ]);
     }
 
     /**
      * @param  list<string>  $usernames
-     * @return list<string> lowercased, not the actor, who may view $path, at most MAX_MENTION_RECIPIENTS
+     * @return list<string> lowercased, not the actor, who may view $path
      */
     private function readableMentions(string $path, string $actor, array $usernames): array
     {
-        $usernames = array_values(array_filter(
+        return array_values(array_filter(
             $this->readable($path, $usernames),
             static fn (string $name): bool => strcasecmp($name, $actor) !== 0,
         ));
-
-        return array_slice($usernames, 0, self::MAX_MENTION_RECIPIENTS);
     }
 
     /**

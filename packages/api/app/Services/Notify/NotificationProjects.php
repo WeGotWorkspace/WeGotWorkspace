@@ -9,6 +9,7 @@ use App\Models\CalendarObject;
 use App\Models\JmapFileNode;
 use App\Models\Project;
 use App\Models\ProjectResource;
+use App\Services\Admin\AdminConstants;
 use App\Services\Projects\ProjectKind;
 use App\Services\Projects\ProjectRegistry;
 
@@ -23,6 +24,9 @@ use App\Services\Projects\ProjectRegistry;
  */
 final class NotificationProjects
 {
+    /** A subject in no Team and no Project (a DM, an item of a personal calendar). */
+    public const NO_SCOPE = ['projectId' => null, 'groupSlug' => null];
+
     /** @var array<string, string>|null storage key of a Project's Drive folder => project id */
     private ?array $folders = null;
 
@@ -83,6 +87,88 @@ final class NotificationProjects
         $default = Project::query()->where('default_for_group', $match[1])->value('id');
 
         return is_string($default) ? $default : null;
+    }
+
+    /**
+     * The Project and Team of a collection, for a notification: `projectId` and `groupSlug` (the
+     * Team's slug). A Team collection in no Project has a Team only; a personal one has neither.
+     *
+     * @return array{projectId: ?string, groupSlug: ?string}
+     */
+    public function scopeForCollection(int $calendarId): array
+    {
+        $projectId = $this->forCollection($calendarId);
+
+        return ['projectId' => $projectId, 'groupSlug' => $this->teamOf($projectId, $calendarId)];
+    }
+
+    /** @return array{projectId: ?string, groupSlug: ?string} */
+    public function scopeForChannelUri(?string $channelUri): array
+    {
+        if ($channelUri === null || trim($channelUri) === '') {
+            return self::NO_SCOPE;
+        }
+        $best = self::NO_SCOPE;
+        foreach (CalendarInstance::query()->where('uri', $channelUri)->pluck('calendarid') as $calendarId) {
+            $scope = $this->scopeForCollection((int) $calendarId);
+            if ($scope['projectId'] !== null) {
+                return $scope;
+            }
+            $best = $scope['groupSlug'] !== null ? $scope : $best;
+        }
+
+        return $best;
+    }
+
+    /** @return array{projectId: ?string, groupSlug: ?string} */
+    public function scopeForObjectUid(string $uid): array
+    {
+        $uid = trim($uid);
+        if ($uid === '') {
+            return self::NO_SCOPE;
+        }
+        $best = self::NO_SCOPE;
+        foreach (CalendarObject::query()->where('uid', $uid)->pluck('calendarid') as $calendarId) {
+            $scope = $this->scopeForCollection((int) $calendarId);
+            if ($scope['projectId'] !== null) {
+                return $scope;
+            }
+            $best = $scope['groupSlug'] !== null ? $scope : $best;
+        }
+
+        return $best;
+    }
+
+    /** @return array{projectId: ?string, groupSlug: ?string} */
+    public function scopeForPath(string $path): array
+    {
+        $path = trim($path, '/');
+        if (preg_match('#^groups/([^/]+)(?:/|$)#', $path, $match) !== 1) {
+            return self::NO_SCOPE;
+        }
+
+        return ['projectId' => $this->forPath($path), 'groupSlug' => $match[1]];
+    }
+
+    /** The Team that owns a collection: its Project's Team, else the group that owns it. */
+    private function teamOf(?string $projectId, int $calendarId): ?string
+    {
+        if ($projectId !== null) {
+            $slug = Project::query()->where('id', $projectId)->value('group_slug');
+            if (is_string($slug) && $slug !== '') {
+                return $slug;
+            }
+        }
+        $owner = CalendarInstance::query()
+            ->where('calendarid', $calendarId)
+            ->where('principaluri', 'like', AdminConstants::GROUP_PREFIX.'%')
+            ->value('principaluri');
+        if (! is_string($owner)) {
+            return null;
+        }
+        $slug = substr($owner, strlen(AdminConstants::GROUP_PREFIX));
+
+        return $slug !== '' ? $slug : null;
     }
 
     /** @return array<string, string> */

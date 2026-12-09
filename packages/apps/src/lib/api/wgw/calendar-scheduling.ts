@@ -10,6 +10,8 @@ export type CalendarSchedulingNotification = {
   organizerEmail: string | null;
   organizerName?: string | null;
   start?: string | null;
+  /** DTSTART has no time: `start` is the UTC midnight of that date. */
+  allDay?: boolean;
   end?: string | null;
   location?: string | null;
   /** First conference href from CONFERENCE / URL / X-GOOGLE / Microsoft X-prop. */

@@ -15,15 +15,14 @@ import {
   Minus,
   Printer,
   Quote,
-  Redo2,
   Strikethrough,
   Underline as UnderlineIcon,
-  Undo2,
   Unlink,
 } from "lucide-react";
 import { printTextEditorSheet } from "@/text-editor-core/src/text-editor-print";
 import { Button, IconButton } from "@/button/src/button";
 import { FormatBarIconButton } from "@/format-bar/src/format-bar";
+import { FormatBarHistory } from "@/format-bar/src/format-bar-history";
 import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import { docsFontLabels } from "@/lib/docs-fonts";
@@ -178,19 +177,13 @@ export function TextEditorFormatBar({
       <div className="text-editor-format-bar__controls">
         {showHistory ? (
           <>
-            <FormatBarIconButton
+            <FormatBarHistory
               size={size}
-              label="Undo"
-              disabled={formattingDisabled || !state.canUndo}
-              onClick={() => chain().undo().run()}
-              icon={<Undo2 />}
-            />
-            <FormatBarIconButton
-              size={size}
-              label="Redo"
-              disabled={formattingDisabled || !state.canRedo}
-              onClick={() => chain().redo().run()}
-              icon={<Redo2 />}
+              disabled={formattingDisabled}
+              canUndo={state.canUndo}
+              canRedo={state.canRedo}
+              onUndo={() => chain().undo().run()}
+              onRedo={() => chain().redo().run()}
             />
           </>
         ) : null}

@@ -23,6 +23,22 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const CALENDAR_SEARCH_QUERY_PARAM = "q";
 
+/**
+ * `/calendar?invite=<uid>` opens the invitations sidebar with that invitation in view (what a
+ * notification click on an invite opens). Read once when Calendar loads; the route then drops it.
+ */
+export const CALENDAR_INVITE_PARAM = "invite";
+
+export function calendarInviteUidFromSearch(search: string): string | null {
+  const uid = new URLSearchParams(search).get(CALENDAR_INVITE_PARAM)?.trim();
+  return uid ? uid : null;
+}
+
+/** The invitation a notification link (`?invite=<uid>`) points at, if this page was opened by one. */
+export function linkedInviteUid(): string | null {
+  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
+}
+
 /** Calendar-only floor. Mail/Notes/Drive/Docs/Contacts stay 1-character. */
 export const CALENDAR_SEARCH_MIN_QUERY_LENGTH = 3;
 

@@ -15,6 +15,7 @@ import { FramesEncoder, type FramesEncodedFrame } from "@/lib/rtc/frames/frames-
 import { FramesDecoder } from "@/lib/rtc/frames/frames-decoder";
 import { FramesReassembler } from "@/lib/rtc/frames/frames-reassembler";
 import { FramesReceiver, type FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import { framesShareCodecTuning, framesShareRung } from "@/lib/rtc/frames/frames-share";
 import { FRAMES_CODEC_TUNING, FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import { FRAMES_CODECS, type FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 import { FakeFrameLedger, fakeDecoderDeps } from "@/lib/rtc/frames/test-utils/frames-fakes";
@@ -191,6 +192,48 @@ describe("FramesCodecSender: fallback", () => {
     expect(sender.startStep()).toBeNull();
   });
 
+  it("gates a share's frames (rung 2) on the share's own frame interval (#2639)", () => {
+    const clock = { now: 0 };
+    const rung = framesShareRung({
+      width: 1920,
+      height: 1080,
+      ceilingHeight: null,
+      lowData: false,
+    });
+    const choice = new FramesCodecChoice({
+      engine: framesEngine(CHROME),
+      encodable: BOTH,
+      memory: memory(),
+      now: () => clock.now,
+      tuning: framesShareCodecTuning(rung),
+    });
+    const reopens: Array<FramesSendStep | null> = [];
+    const switches: FramesSendStep[] = [];
+    const sender = new FramesCodecSender({
+      choice,
+      switchTo: async (step) => {
+        switches.push(step);
+        return true;
+      },
+      reopen: (step) => reopens.push(step),
+    });
+    const share = (codec: FramesCodecId, ms: number, first: Partial<FramesEncodedFrame> = {}) => {
+      for (let index = 0; index < 32; index++) {
+        clock.now += 125;
+        sender.onFrame(encoded(codec, ms, { rung: 2, ...(index === 0 ? first : {}) }));
+      }
+    };
+    // 40 ms a frame would fail a 30 fps camera; at 8 fps it fits.
+    share(VP9, 40);
+    expect(switches).toEqual([]);
+    expect(sender.costP90Ms()).toBe(40);
+    share(VP9, 60);
+    expect(switches).toEqual([{ codec: VP8, width: rung.maxWidth, height: rung.maxHeight }]);
+    // The switch keyframe of the share counts from then on, as for a camera.
+    share(VP8, 60, { key: true, configChange: true });
+    expect(reopens).toEqual([null]);
+  });
+
   it("opens a fresh encoder when a switch fails", async () => {
     const { sender, reopens } = setup({ switchOk: false });
     sender.setReceivers([[VP8]]);
@@ -357,6 +400,12 @@ describe("FramesRungCost (#2638)", () => {
     const cost = new FramesRungCost();
     expect(cost.add(0, 1, 5)).toEqual([5]);
     expect(cost.add(1, 1, 3)).toEqual([]);
+  });
+
+  it("counts a share's rung 2 as a main rung, and ignores unknown rungs (#2639)", () => {
+    const cost = new FramesRungCost();
+    expect(cost.add(2, 1, 30)).toEqual([30]);
+    expect(cost.add(7, 1, 30)).toEqual([]);
   });
 
   it("sums both rungs of one camera frame, in either order", () => {

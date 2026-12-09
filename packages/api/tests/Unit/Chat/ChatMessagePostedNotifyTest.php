@@ -36,6 +36,25 @@ final class ChatMessagePostedNotifyTest extends TestCase
         $this->assertSame('hello team', $copy['body']);
     }
 
+    public function test_a_message_with_photos_carries_the_real_counts(): void
+    {
+        $data = ChatMessagePostedNotify::eventData(
+            ChatCollectionUris::channelUri('01h455vb4pa9nnrjpznsav8hva'),
+            ChatChannelMeta::KIND_CHANNEL,
+            'General',
+            'alice',
+            'Alice',
+            '',
+            '01JMSG',
+            3,
+            1,
+        );
+
+        $this->assertSame(3, $data['attachmentCount']);
+        $this->assertSame(1, $data['fileCount']);
+        $this->assertSame('sent 3 photos and a file', $data['snippet']);
+    }
+
     public function test_dm_title_is_author_and_navigate_is_peer_path(): void
     {
         $uri = ChatCollectionUris::dmUri('alice', 'bob');

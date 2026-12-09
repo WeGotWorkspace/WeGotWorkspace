@@ -67,7 +67,7 @@ final class TaskAssignedNotify
                     $changes->taskId,
                     $recipients,
                 ),
-                'projectId' => app(NotificationProjects::class)->forCollection((int) $list->calendarid),
+                ...app(NotificationProjects::class)->scopeForCollection((int) $list->calendarid),
             ],
         );
     }

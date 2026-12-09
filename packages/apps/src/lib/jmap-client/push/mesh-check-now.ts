@@ -1,4 +1,5 @@
 import type { PushSink, PushTransport } from "./push-transport";
+import { recordTierEvent } from "./tier-counters";
 
 /**
  * What the presence mesh offers push (#1662, #1943): a throttled, targeted
@@ -89,6 +90,9 @@ export function subscribeMeshLinked(listener: () => void): () => void {
  */
 export class MeshCheckNowTransport implements PushTransport {
   start(sink: PushSink): () => void {
-    return subscribeMeshCheckNow(() => sink.wake("check-now"));
+    return subscribeMeshCheckNow(() => {
+      recordTierEvent("meshWake");
+      sink.wake("check-now");
+    });
   }
 }

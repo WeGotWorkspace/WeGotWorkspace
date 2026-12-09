@@ -107,6 +107,11 @@ export type FramesEncoderOptions = {
   maxHeight?: number;
   bitrate?: number;
   framerate?: number;
+  /**
+   * `VideoEncoderConfig.contentHint` (a share asks for "detail", #2639). A
+   * browser that refuses a config with it gets the same config without it.
+   */
+  contentHint?: string;
   deps?: Partial<FramesEncoderDeps>;
 };
 
@@ -425,7 +430,11 @@ export class FramesEncoder {
       latencyMode: "realtime",
     };
     const layered = { ...base, scalabilityMode: FRAMES_TUNING.scalabilityMode };
-    for (const candidate of [layered, base]) {
+    const hint = this.options.contentHint;
+    const candidates = hint
+      ? [{ ...layered, contentHint: hint }, { ...base, contentHint: hint }, layered, base]
+      : [layered, base];
+    for (const candidate of candidates) {
       if (await this.supported(candidate)) return candidate;
     }
     return null;
@@ -519,10 +528,6 @@ export class FramesEncoder {
         last.codec !== codec ||
         last.width !== config.width ||
         last.height !== config.height;
-      this.lastKey = { codec, width: config.width, height: config.height };
-      // Cleared only once the step's keyframe came out as one: when rate control
-      // turns it into a delta, the retried keyframe still marks the switch.
-      if (entry?.switched) this.stepSwitched = false;
       this.keyAskIndex = -1;
       this.counts.keys += 1;
     } else if (this.keyAskIndex >= 0 && entry && entry.index >= this.keyAskIndex) {
@@ -538,6 +543,15 @@ export class FramesEncoder {
       this.counts.oversize += 1;
       this.forceKey = true;
       return;
+    }
+    if (key) {
+      // Only a keyframe that goes out counts: after an oversize one, the next
+      // keyframe still carries the config change, so receivers and the
+      // encode-cost gate see the switch.
+      this.lastKey = { codec, width: config.width, height: config.height };
+      // Cleared only once the step's keyframe came out as one: when rate control
+      // turns it into a delta, the retried keyframe still marks the switch.
+      if (entry?.switched) this.stepSwitched = false;
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);

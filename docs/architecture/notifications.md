@@ -8,6 +8,7 @@ Detail lives in two companion docs:
 
 - [jmap-push.md](jmap-push.md): per-user state, the JMAP event source, the push hub and its transports.
 - [suite-notify.md](suite-notify.md): the server pipeline for active news (inbox rows, local-ack, Web Push).
+- [mentions-data.md](mentions-data.md): mentions as inbox rows (`docs|sheets|tasks|chat.mentioned`) and the `useMentions` hook.
 
 ---
 

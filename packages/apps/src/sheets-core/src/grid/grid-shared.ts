@@ -12,6 +12,11 @@ import { type Cell, type Range, type Selection } from "./selection";
 import { type TouchVariant } from "./touch";
 
 export type User = { id: string; name: string; color: string };
+/** The other sheets of the workbook, for the name box's "jump to sheet". */
+export type NameBoxSheets = {
+  sheets: { id: string; name: string }[];
+  onGoToSheet: (sheetId: string) => void;
+};
 export type Props = {
   /** Integration slice: one sheet of a workbook. */
   book: Workbook;
@@ -24,6 +29,8 @@ export type Props = {
   onStepElsewhere?: (sheetId: string, sel: Selection | undefined) => void;
   /** Filled with a function that selects a cell and scrolls it into view, while mounted. */
   goToRef?: MutableRefObject<((cell: Cell) => void) | null>;
+  /** The sheets the name box can jump to (omitted: it suggests cells and columns only). */
+  nameBoxSheets?: NameBoxSheets;
   /** Selection to start with (after a tab switch by undo). */
   initialSel?: Selection;
   height?: number | string;
