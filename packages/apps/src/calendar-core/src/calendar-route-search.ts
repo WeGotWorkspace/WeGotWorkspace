@@ -34,9 +34,30 @@ export function calendarInviteUidFromSearch(search: string): string | null {
   return uid ? uid : null;
 }
 
+/**
+ * The link the page was opened with. Calendar's first route (`/calendar`) is replaced by
+ * `/calendar/<view>/<date>`, a different route component, so the address no longer holds the
+ * link when the workspace mounts: it is kept here for a short while instead (not forgotten once
+ * followed: that redirect remounts Calendar, and the new mount follows it again).
+ */
+const LINK_TTL_MS = 30_000;
+let captured: { invite: string; at: number } | null = null;
+
+/** Remember the link in the address bar; call before the route redirect rewrites it. */
+export function captureCalendarLink(): void {
+  if (typeof window === "undefined") return;
+  const invite = calendarInviteUidFromSearch(window.location.search);
+  if (invite) captured = { invite, at: Date.now() };
+}
+
+// The routes import this module when the app starts, before any redirect rewrites the address.
+captureCalendarLink();
+
 /** The invitation a notification link (`?invite=<uid>`) points at, if this page was opened by one. */
 export function linkedInviteUid(): string | null {
-  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
+  if (typeof window === "undefined") return null;
+  const fresh = captured && Date.now() - captured.at <= LINK_TTL_MS ? captured.invite : null;
+  return calendarInviteUidFromSearch(window.location.search) ?? fresh;
 }
 
 /** Calendar-only floor. Mail/Notes/Drive/Docs/Contacts stay 1-character. */
