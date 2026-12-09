@@ -9,7 +9,7 @@ import {
 } from "react";
 import { isCellError } from "../formula/eval";
 import { validationProblem } from "../model/validate";
-import { byRowAnchors, firstShownRow, mergeAt } from "../model/merges";
+import { byRowAnchors } from "../model/merges";
 import {
   hereText,
   REF_COLORS,
@@ -444,6 +444,7 @@ export function useGridLayoutPart5(
     () => makeStyleContext(values, columns, rows, defs),
     [values, columns, rows, defs],
   );
+  const rowIdAt = (i: number) => rows[i]?.rowId;
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
     if (!row) return null;
@@ -453,22 +454,8 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
-    const anchors = byRowAnchors(
-      merges,
-      r,
-      frozen,
-      frozenCols,
-      (i) => rows[i]?.rowId,
-      (i) => hiddenRows.has(i),
-    );
-    // The active merge is drawn (and focused) on its first visible row when its top row is hidden.
-    const activeMerge = mergeAt(merges, active.r, active.c);
-    const activeRow =
-      activeMerge && hiddenRows.has(activeMerge.r1)
-        ? firstShownRow(activeMerge, (i) => hiddenRows.has(i))
-        : active.r;
-    // Hidden rows keep their place in the list at zero height; the row below a hidden run
-    // (or the last visible row above one that reaches the end) carries the marker.
+    const anchors = byRowAnchors(merges, r, frozen, frozenCols, rowIdAt, (i) => hiddenRows.has(i));
+    // Hidden rows stay in the list at zero height; the row next to a hidden run carries its marker.
     const isHidden = hiddenRows.has(r);
     // A row can carry two markers: the run right above it, and a run below it to the end.
     const runs = isHidden
@@ -500,10 +487,10 @@ export function useGridLayoutPart5(
         visCols={visCols}
         visKey={visKey}
         cover={cover}
-        activeC={r === activeRow ? active.c : -1}
-        editing={!!edit && r === activeRow}
-        activeDescribedBy={r === activeRow && activeDetails ? `${gridId}-desc` : undefined}
-        host={cellFocus && r === activeRow ? hostProps : null}
+        activeC={r === g.activeRow ? active.c : -1}
+        editing={!!edit && r === g.activeRow}
+        activeDescribedBy={r === g.activeRow && activeDetails ? `${gridId}-desc` : undefined}
+        host={cellFocus && r === g.activeRow ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
         cellMeta={cellMeta}

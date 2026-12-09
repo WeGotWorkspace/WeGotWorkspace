@@ -91,16 +91,15 @@ export function useGridLayoutPart1(
     if (shown >= 0 && top < first && m.r2 >= first && !bodyRowIdx.includes(top))
       bodyRowIdx.push(top);
   }
-  for (const [row, col] of [
-    [active.r, active.c],
-    [edit?.r, edit?.c],
-  ] as const) {
-    if (row === undefined) continue;
-    // A merge whose top row is hidden is drawn (and focused) on its first visible row.
-    const m = col === undefined ? undefined : mergeAt(merges, row, col);
-    const extra = m && geo.height(m.r1) === 0 ? firstShownRow(m, (i) => geo.height(i) === 0) : row;
-    if (extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra)) bodyRowIdx.push(extra);
-  }
+  // A merge whose top row is hidden is drawn (and focused) on its first visible row.
+  const drawnRow = (row: number, col: number) => {
+    const m = mergeAt(merges, row, col);
+    return m && geo.height(m.r1) === 0 ? firstShownRow(m, (i) => geo.height(i) === 0) : row;
+  };
+  const activeRow = drawnRow(active.r, active.c);
+  for (const extra of [activeRow, edit ? drawnRow(edit.r, edit.c) : undefined])
+    if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))
+      bodyRowIdx.push(extra);
   bodyRowIdx.sort((a, b) => a - b);
   const visKey = visCols.join(",");
   // Variant B range handles (finger only). Whole rows/columns get them on the headers.
@@ -152,6 +151,7 @@ export function useGridLayoutPart1(
   }
   return {
     active,
+    activeRow,
     bodyH,
     bodyRowIdx,
     bodyRows,
