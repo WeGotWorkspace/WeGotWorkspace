@@ -331,6 +331,16 @@ export const sheetsLabels = {
   ruleMoveUp: "Move up",
   ruleMoveDown: "Move down",
   ruleOn: (column: string) => `in ${column}`,
+  // Filter (#2654): the person's own view, not part of the file
+  filterOn: "Filter rows",
+  filterColumn: (name: string) => `Filter ${name}`,
+  filterSearch: "Search values",
+  filterSelectAll: "Select all",
+  filterSelectNone: "Select none",
+  filterBlanks: "(Blanks)",
+  filterNoMatch: "No values match",
+  filterClearAll: "Clear all filters",
+  filterPasteBlocked: "Paste would overwrite rows hidden by the filter. Clear the filter first.",
   // Collab
   joining: "Opening spreadsheet…",
   tooLargeToOpen: "This spreadsheet is too large to open here.",

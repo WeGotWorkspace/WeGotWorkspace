@@ -12,7 +12,7 @@ import {
   writeCells,
   type CellWrite,
 } from "./grid-ops";
-import { planPaste } from "./paste";
+import { pasteBlocked, planPaste, rowSpan } from "./paste";
 import {
   inRange,
   isWholeCols,
@@ -33,8 +33,22 @@ import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
-  const { act, blockedWrite, book, cellMeta, columns, doc, say, selRef, setSel, sheet, sheetId } =
-    g;
+  const {
+    act,
+    blockedWrite,
+    book,
+    cellMeta,
+    columns,
+    doc,
+    filteredRef,
+    say,
+    selRef,
+    setSel,
+    sheet,
+    sheetId,
+  } = g;
+  // Rows the person's filter hides are left alone by clear, fill and checkbox toggle (#2654).
+  const filteredAway = (r: number) => filteredRef.current.has(r);
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -43,6 +57,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const writes: CellWrite[] = [];
       for (const range of ranges) {
         for (let r = range.r1; r <= range.r2; r += 1) {
+          if (filteredAway(r)) continue;
           for (let c = range.c1; c <= range.c2; c += 1) {
             if (snap.raw(r, c) !== "")
               writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: "" });
@@ -67,7 +82,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const put = (r: number, c: number, value: string) => {
         const rowId = snap.rowIds[r];
         const colId = snap.colIds[c];
-        if (rowId && colId) writes.push({ rowId, colId, value });
+        if (rowId && colId && !filteredAway(r)) writes.push({ rowId, colId, value });
       };
       for (const w of planFill(src, target, increment, g.bounds.merges, snap.raw, ctx))
         put(w.r, w.c, w.value);
@@ -103,11 +118,13 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const ctx = { colRefs: snap.colRefs, rowIds: snap.rowIds, rowIndex: snap.rowIndex };
       const plan = planFillCopy(range, axis, g.bounds.merges, snap.raw, ctx);
       if (!plan) return;
-      const writes: CellWrite[] = plan.map((w) => ({
-        rowId: snap.rowIds[w.r] ?? "",
-        colId: snap.colIds[w.c] ?? "",
-        value: w.value,
-      }));
+      const writes: CellWrite[] = plan
+        .filter((w) => !filteredRef.current.has(w.r))
+        .map((w) => ({
+          rowId: snap.rowIds[w.r] ?? "",
+          colId: snap.colIds[w.c] ?? "",
+          value: w.value,
+        }));
       writeCells(sheet, writes);
       (writes.length ? act : say)(
         writes.length
@@ -137,13 +154,15 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const next = atRaw === "true" ? "false" : "true";
       const writes: CellWrite[] = [];
       for (const g of ranges)
-        for (let r = g.r1; r <= g.r2; r += 1)
+        for (let r = g.r1; r <= g.r2; r += 1) {
+          if (filteredAway(r)) continue;
           for (let c = g.c1; c <= g.c2; c += 1) {
             if (!isCheckCell(columns, cellMeta, snap.rowIds[r], c)) continue;
             const raw = snap.raw(r, c);
             if (!isCheckRaw(raw) || raw === next) continue;
             writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: next });
           }
+        }
       if (!writes.length) return;
       writeCells(sheet, writes);
       say(
@@ -172,6 +191,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     columns,
     doc,
     editRef,
+    filteredRef,
     flash,
     say,
     selRef,
@@ -199,7 +219,9 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       const display: string[][] = [];
       const held = readCellMeta(sheet);
       const meta: (CellMeta | null)[][] = [];
+      const srcRows: number[] = [];
       for (let r = range.r1; r <= range.r2; r += 1) {
+        if (filteredRef.current.has(r)) continue;
         const rm: (CellMeta | null)[] = [];
         const rc: string[] = [];
         const rv: string[] = [];
@@ -213,6 +235,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           const col = columns[a.c];
           rd.push(v === undefined || !col ? "" : showValue(v, col));
         }
+        srcRows.push(r);
         meta.push(rm);
         cells.push(rc);
         vals.push(rv);
@@ -224,6 +247,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         ...(meta.some((row) => row.some(Boolean)) ? { meta } : null),
         values: vals,
         origin: { r: range.r1, c: range.c1 },
+        ...(srcRows.some((r, i) => r !== range.r1 + i) ? { rows: srcRows } : null),
         doc: doc.guid,
         wholeRows: isWholeRows(range, bounds),
         wholeCols: isWholeCols(range, bounds),
@@ -231,7 +255,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
       };
       return { clip, display };
     },
-    [doc, sheet, valueAt, columns, bounds, flash, selRef],
+    [doc, sheet, valueAt, columns, bounds, flash, selRef, filteredRef],
   );
   const onCopyOrCut = useCallback(
     (event: ClipboardEvent<HTMLInputElement>, cut: boolean) => {
@@ -293,7 +317,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
             ? { ...target, r2: target.r1, c2: target.c1 }
             : target;
         const plan = planPaste(incoming, effectiveTarget, ctx, { valuesOnly, commaDecimal });
-        if (!plan) return;
+        if (!plan || (!insert && pasteBlocked(plan, filteredRef.current, flash))) return;
         const h = plan.block.length;
         const w = plan.block[0]?.length ?? 0;
         // Grow the sheet when the block runs past the edge.
@@ -306,7 +330,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         const dest = { r1: plan.at.r, c1: plan.at.c, r2: plan.at.r + h - 1, c2: plan.at.c + w - 1 };
         if (plan.clearSource) {
           const src = plan.clearSource;
-          for (let r = src.r1; r <= src.r2; r += 1)
+          for (const r of plan.clearRows ?? rowSpan(src.r1, src.r2))
             for (let c = src.c1; c <= src.c2; c += 1)
               if (!inRange(dest, r, c))
                 writes.push({

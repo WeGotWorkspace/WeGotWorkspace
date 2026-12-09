@@ -17,6 +17,7 @@ function deps(over: Partial<MenuDeps> = {}): MenuDeps {
     rowCount: 10,
     frozen: 0,
     hiddenRows: new Set<number>(),
+    manualHiddenRows: new Set<number>(),
     rowsRef: { current: [] },
     columnsRef: { current: [] },
     fileFormAt: () => "",

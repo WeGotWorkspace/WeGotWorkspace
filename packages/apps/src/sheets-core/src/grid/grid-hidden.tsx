@@ -222,7 +222,7 @@ export function focusHeader(selector: string): void {
  * reached the row ("Show all" did nothing), and its keys moved the selection. Stop them here.
  */
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
-const keepFromGrid = {
+export const keepFromGrid = {
   onPointerDown: stop,
   onMouseDown: stop,
   onClick: stop,

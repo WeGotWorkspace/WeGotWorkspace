@@ -76,6 +76,11 @@ export type Props = {
   onOpenColumnSettings?: (col: number) => void;
   /** A paste from outside into an empty sheet whose first row looks like column names (#2491). */
   onPasteHeader?: () => void;
+  /**
+   * Which document this is (its room) for the person's own view state, the filter (#2654).
+   * Without it the filter lasts for this tab only.
+   */
+  filterKey?: string;
 };
 
 /** What the footer sums up about the selection: filled cells, and the numbers among them. */

@@ -149,6 +149,7 @@ export const liveTierSpecs = [
   "sheets-checkbox",
   "sheets-collab",
   "sheets-conditional-format",
+  "sheets-filter",
   "sheets-grid-ops",
   "sheets-guest-csv",
   "sheets-header-row",

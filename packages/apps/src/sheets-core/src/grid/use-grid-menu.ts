@@ -35,6 +35,7 @@ export function useGridMenuPart1(g: GridCore & GridEditing & GridEdits) {
     colCount,
     columns,
     doc,
+    filteredRef,
     rawAt,
     rowCount,
     rows,
@@ -137,7 +138,8 @@ export function useGridMenuPart1(g: GridCore & GridEditing & GridEdits) {
     if (blockedWrite()) return;
     const idx = new Set<number>();
     for (const range of selRef.current.ranges)
-      for (let r = range.r1; r <= range.r2; r += 1) idx.add(r);
+      for (let r = range.r1; r <= range.r2; r += 1) if (!filteredRef.current.has(r)) idx.add(r);
+    if (idx.size === 0) return;
     deleteRows(sheet, [...idx]);
     setSel(single({ r: Math.min(...idx), c: selRef.current.active.c }));
     act(`Deleted ${idx.size === 1 ? "1 row" : `${idx.size} rows`}`);

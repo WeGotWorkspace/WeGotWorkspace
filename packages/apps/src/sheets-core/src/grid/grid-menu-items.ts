@@ -52,6 +52,7 @@ export type MenuDeps = Pick<
   | "frozen"
   | "gridOwnsFocus"
   | "hiddenRows"
+  | "manualHiddenRows"
   | "insertColsAt"
   | "insertRowsAt"
   | "moveSelected"
@@ -89,6 +90,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
     frozen,
     gridOwnsFocus,
     hiddenRows,
+    manualHiddenRows,
     insertColsAt,
     insertRowsAt,
     moveSelected,
@@ -261,7 +263,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
       new Set(
         picked
           .flatMap((r) => [...next(r - 1), r, r + 1])
-          .filter((r) => hiddenRows.has(r))
+          .filter((r) => manualHiddenRows.has(r))
           .flatMap((r) => rowsRef.current[r]?.rowId ?? []),
       ),
     );

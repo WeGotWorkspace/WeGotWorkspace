@@ -5,6 +5,7 @@ import { firstShownRow, mergeAt } from "../model/merges";
 import { listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
+import { ColumnFilterButton } from "./grid-filter";
 import { isWholeCols, isWholeRows, lastRange, rangeOf, type Range } from "./selection";
 import { headerLabel, readableOn } from "./a11y";
 import { DEFAULT_W, isMac, textWidth } from "./grid-shared";
@@ -409,6 +410,10 @@ export function useGridLayoutPart3(
     columns,
     edit,
     fileFormAt,
+    filter,
+    filterKeep,
+    filterText,
+    setFilter,
     frozen,
     frozenCols,
     frozenW,
@@ -518,6 +523,11 @@ export function useGridLayoutPart3(
           >
             <title>{sortTitle}</title>
           </SortIcon>
+        ) : null}
+        {filter ? (
+          <ColumnFilterButton
+            {...{ c, columns, rowCount, filter, setFilter, textAt: filterText, keep: filterKeep }}
+          />
         ) : null}
       </div>
     );

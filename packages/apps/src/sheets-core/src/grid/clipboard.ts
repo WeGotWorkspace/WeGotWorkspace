@@ -22,6 +22,8 @@ export type YcsvClip = {
   values: string[][];
   /** Where the block came from, for shifting formulas. */
   origin: { r: number; c: number };
+  /** Source row of each clip row, when filtered rows were left out and the rows are not contiguous. */
+  rows?: number[];
   /** Source document, so a paste into another document does not reuse row ids. */
   doc: string;
   /** Copied whole rows / whole columns (row or column header selection). */

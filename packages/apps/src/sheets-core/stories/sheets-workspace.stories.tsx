@@ -319,3 +319,27 @@ export const ColumnSettingsFromHeaderMenu: Story = {
     );
   },
 };
+
+/** #2654: the filter button shows a funnel per column; a column's list switches its values off and on. */
+export const Filter: Story = {
+  args: { rowCount: 40, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Filter rows" }));
+    const funnel = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('[data-testid="filter-0"]');
+      if (!el) throw new Error("no funnel yet");
+      return el;
+    });
+    await userEvent.click(funnel);
+    await userEvent.click(await page.findByRole("menuitem", { name: "Select none" }));
+    // Every value is off: the column shows it is filtered, and no data row has height.
+    await waitFor(() => expect(funnel).toHaveClass("is-active"));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Select all" }));
+    await waitFor(() => expect(funnel).not.toHaveClass("is-active"));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Filter rows" }));
+    await waitFor(() => expect(canvasElement.querySelector('[data-testid="filter-0"]')).toBeNull());
+  },
+};

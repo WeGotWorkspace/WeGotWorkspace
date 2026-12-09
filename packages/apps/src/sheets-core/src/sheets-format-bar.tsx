@@ -50,6 +50,8 @@ export type SheetsFormatBarProps = {
   state: SheetsFormatState;
   commands: SheetsCommands;
   labels?: SheetsLabels;
+  /** The filter buttons (#2654), before the comment button. Own view state, so any rights. */
+  filter?: ReactNode;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
   /** Merge or split the selected cells; the bar shows the button when given. */
@@ -68,6 +70,7 @@ export function SheetsFormatBar({
   state,
   commands,
   labels = sheetsLabels,
+  filter,
   comment,
   merge,
   readOnly = false,
@@ -275,8 +278,9 @@ export function SheetsFormatBar({
   ];
 
   if (readOnly) {
-    return comment ? (
+    return comment || filter ? (
       <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
+        {filter}
         {comment}
       </FormatBar>
     ) : null;
@@ -464,9 +468,10 @@ export function SheetsFormatBar({
         items={deleteItems}
         align="end"
       />
-      {comment ? (
+      {filter || comment ? (
         <>
           <FormatBarSeparator />
+          {filter}
           {comment}
         </>
       ) : null}
