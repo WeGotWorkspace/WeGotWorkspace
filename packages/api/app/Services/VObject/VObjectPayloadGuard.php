@@ -17,8 +17,11 @@ use Sabre\VObject\Reader;
  */
 final class VObjectPayloadGuard
 {
-    /** 512 KiB — aligned with docs collaboration markdown cap order-of-magnitude. */
-    public const MAX_VCARD_BYTES = 524_288;
+    /**
+     * Byte cap for an ordinary card: 2 MiB, so a contact photo of a few MB
+     * as base64 fits. Group cards use {@see MAX_GROUP_VCARD_BYTES}.
+     */
+    public const MAX_VCARD_BYTES = 2_097_152;
 
     public const MAX_ICS_BYTES = 524_288;
 
@@ -33,6 +36,41 @@ final class VObjectPayloadGuard
 
     public const MAX_VCARD_PROPERTIES = 512;
 
+    /**
+     * Byte cap for a group card. A real Apple export keeps every contact as a
+     * member line of one group card (17,478 members, 1.29 MB), so a group may
+     * be larger than a person; 4 MiB holds about 60,000 member lines. The
+     * member lines do not count toward {@see MAX_VCARD_PROPERTIES}. Every other
+     * card keeps the two caps above. This is the only place the group limits live.
+     */
+    public const MAX_GROUP_VCARD_BYTES = 4_194_304;
+
+    /**
+     * Ceiling on member lines of a group card, checked before the parse so a 4 MiB
+     * card of tiny member lines stays inside memory_limit (with their parameters
+     * bounded by {@see MAX_VCARD_PARAMETER_TOKENS}). Real exports hold about 60,000.
+     */
+    public const MAX_GROUP_MEMBER_LINES = 100_000;
+
+    /**
+     * Ceiling on the parameter tokens Sabre's property regex matches, summed over a
+     * whole card. Sabre builds a match array per token and an object per parameter,
+     * so the byte cap alone lets a 2 MiB line of `;a=b` exhaust memory_limit.
+     * Member lines without parameters add 0.
+     */
+    public const MAX_VCARD_PARAMETER_TOKENS = 8_192;
+
+    /**
+     * Ceiling on `,`, `;` and `\` in property values, summed over a whole card.
+     * Sabre's MimeDir::unescapeValue preg_splits a text or URI value into one array
+     * element per segment, so a 2 MiB value of `a,` would hold millions of elements.
+     * Parameters are bounded by {@see MAX_VCARD_PARAMETER_TOKENS}; this bounds values.
+     */
+    public const MAX_VCARD_VALUE_DELIMITERS = 100_000;
+
+    /** Member lines of a group card, left out of the property count. */
+    private const GROUP_MEMBER_PROPERTIES = ['X-ADDRESSBOOKSERVER-MEMBER', 'MEMBER'];
+
     /** Stable error code for component/property complexity caps (HTTP 400). */
     public const ERROR_PAYLOAD_TOO_COMPLEX = 'payload_too_complex';
 
@@ -41,7 +79,10 @@ final class VObjectPayloadGuard
 
     public function readVCard(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): VCard
     {
-        $this->assertVCardSize($vcard, $domain, $logLevel);
+        $isGroup = self::isGroupVCard($vcard);
+        $this->assertVCardSize($vcard, $domain, $logLevel, $isGroup);
+        $this->assertVCardLineCounts($vcard, $isGroup, $domain, $logLevel);
+        $this->assertVCardParameterTokens($vcard, $domain, $logLevel);
 
         try {
             $document = Reader::read($vcard, self::hasSoftWrappedQuotedPrintable($vcard) ? Reader::OPTION_FORGIVING : 0);
@@ -54,7 +95,7 @@ final class VObjectPayloadGuard
         }
         self::decodeQuotedPrintableCharsets($document);
 
-        $this->assertVCardPropertyCount($document, $domain, $logLevel);
+        $this->assertVCardPropertyCount($document, $isGroup, $domain, $logLevel);
 
         return $document;
     }
@@ -145,18 +186,25 @@ final class VObjectPayloadGuard
         return $document;
     }
 
-    public function assertVCardSize(string $vcard, string $domain = 'contacts', string $logLevel = 'warning'): void
+    /** A group card: Apple's `X-ADDRESSBOOKSERVER-KIND:group` or RFC 6350 `KIND:group`. */
+    private static function isGroupVCard(string $vcard): bool
+    {
+        return preg_match('/^(?:X-ADDRESSBOOKSERVER-)?KIND(?:;[^:\r\n]*)?:[ \t]*group[ \t]*\r?$/mi', $vcard) === 1;
+    }
+
+    public function assertVCardSize(string $vcard, string $domain = 'contacts', string $logLevel = 'warning', ?bool $isGroup = null): void
     {
         $bytes = strlen($vcard);
-        if ($bytes <= self::MAX_VCARD_BYTES) {
+        $limit = ($isGroup ?? self::isGroupVCard($vcard)) ? self::MAX_GROUP_VCARD_BYTES : self::MAX_VCARD_BYTES;
+        if ($bytes <= $limit) {
             return;
         }
 
-        $this->logRejectedPayload($domain, 'vcard', $bytes, self::MAX_VCARD_BYTES, $logLevel);
+        $this->logRejectedPayload($domain, 'vcard', $bytes, $limit, $logLevel);
 
         throw new ApiHttpException(
             413,
-            'vCard payload exceeds the maximum allowed size of '.self::MAX_VCARD_BYTES.' bytes.',
+            'vCard payload exceeds the maximum allowed size of '.$limit.' bytes.',
             self::ERROR_PAYLOAD_TOO_LARGE,
         );
     }
@@ -196,9 +244,129 @@ final class VObjectPayloadGuard
             || $code === self::ERROR_PAYLOAD_TOO_COMPLEX;
     }
 
-    private function assertVCardPropertyCount(VCard $document, string $domain, string $logLevel): void
+    /**
+     * Cheap line scan before Reader::read, which holds every property in memory:
+     * the byte cap alone allows hundreds of thousands of one-byte properties.
+     */
+    private function assertVCardLineCounts(string $vcard, bool $isGroup, string $domain, string $logLevel): void
     {
-        $count = iterator_count($document->children());
+        $logical = (int) preg_match_all('/^[^ \t\r\n]/m', $vcard);
+        $frame = (int) preg_match_all('/^(?:BEGIN|END):/mi', $vcard);
+        $members = $isGroup ? (int) preg_match_all('/^(?:X-ADDRESSBOOKSERVER-MEMBER|MEMBER)[;:]/mi', $vcard) : 0;
+
+        if ($members > self::MAX_GROUP_MEMBER_LINES) {
+            $this->logRejectedPayload($domain, 'vcard_members', $members, self::MAX_GROUP_MEMBER_LINES, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed member count of '.self::MAX_GROUP_MEMBER_LINES.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
+        }
+
+        $properties = $logical - $frame - $members;
+        if ($properties > self::MAX_VCARD_PROPERTIES) {
+            $this->logRejectedPayload($domain, 'vcard_properties', $properties, self::MAX_VCARD_PROPERTIES, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed property count of '.self::MAX_VCARD_PROPERTIES.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
+        }
+    }
+
+    /**
+     * Counts what Sabre's property regex matches, on lines split and unfolded as
+     * `MimeDir::readLine` does; see {@see MAX_VCARD_PARAMETER_TOKENS}. Without a
+     * matches argument, preg_match_all counts without building the arrays.
+     */
+    private function assertVCardParameterTokens(string $vcard, string $domain, string $logLevel): void
+    {
+        // Same regex as MimeDir::readProperty (forgiving mode only widens the skipped name token, so the count is the same).
+        $regex = '/
+            ^(?P<name> [A-Z0-9\-\.]+ ) (?=[;:]) (*SKIP)(*FAIL)
+            |
+            (?<=:)(?P<propValue> .+)$ (*SKIP)(*FAIL)
+            |
+            ;(?P<paramName> [A-Z0-9\-]+) (?=[=;:])
+            |
+            (=|,)(?P<paramValue>
+                (?: [^";:,]*) |
+                \"(?: [^"]+)\"
+            ) (?=[;:,])
+            /xi';
+
+        $tokens = 0;
+        // Sabre splits a value on these after its own reading rules (first colon, quoted-printable
+        // continuations, `=3B` decoding), so count them over the whole card rather than a value span.
+        $encodedSemicolons = preg_match_all('/=3B/i', $vcard);
+        $delimiters = substr_count($vcard, ',') + substr_count($vcard, ';') + substr_count($vcard, '\\')
+            + ($encodedSemicolons === false ? 0 : $encodedSemicolons);
+        $failed = $encodedSemicolons === false;
+        $countLine = function (string $line) use ($regex, &$tokens, &$failed): void {
+            $n = preg_match_all($regex, $line);
+            if ($n === false) {
+                $failed = true;
+
+                return;
+            }
+            // The name and value alternatives consume text but fail, so only parameter tokens count.
+            $tokens += $n;
+        };
+
+        $current = null;
+        foreach (explode("\n", $vcard) as $raw) {
+            $line = rtrim($raw, "\r\n");
+            if ($line !== '' && $current !== null && ($line[0] === ' ' || $line[0] === "\t")) {
+                $current .= substr($line, 1);
+
+                continue;
+            }
+            if ($current !== null) {
+                $countLine($current);
+            }
+            $current = $line === '' ? null : $line;
+            if ($failed || $tokens > self::MAX_VCARD_PARAMETER_TOKENS || $delimiters > self::MAX_VCARD_VALUE_DELIMITERS) {
+                break;
+            }
+        }
+        if ($current !== null && ! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS && $delimiters <= self::MAX_VCARD_VALUE_DELIMITERS) {
+            $countLine($current);
+        }
+
+        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS && $delimiters <= self::MAX_VCARD_VALUE_DELIMITERS) {
+            return;
+        }
+
+        if (! $failed && $tokens <= self::MAX_VCARD_PARAMETER_TOKENS) {
+            $this->logRejectedPayload($domain, 'vcard_value_delimiters', $delimiters, self::MAX_VCARD_VALUE_DELIMITERS, $logLevel);
+
+            throw new ApiHttpException(
+                400,
+                'vCard exceeds the maximum allowed value delimiter count of '.self::MAX_VCARD_VALUE_DELIMITERS.'.',
+                self::ERROR_PAYLOAD_TOO_COMPLEX,
+            );
+        }
+
+        $this->logRejectedPayload($domain, 'vcard_parameter_tokens', $tokens, self::MAX_VCARD_PARAMETER_TOKENS, $logLevel);
+
+        throw new ApiHttpException(
+            400,
+            'vCard exceeds the maximum allowed parameter count of '.self::MAX_VCARD_PARAMETER_TOKENS.'.',
+            self::ERROR_PAYLOAD_TOO_COMPLEX,
+        );
+    }
+
+    private function assertVCardPropertyCount(VCard $document, bool $isGroup, string $domain, string $logLevel): void
+    {
+        $count = 0;
+        foreach ($document->children() as $property) {
+            if ($isGroup && in_array(strtoupper((string) $property->name), self::GROUP_MEMBER_PROPERTIES, true)) {
+                continue;
+            }
+            $count++;
+        }
         if ($count <= self::MAX_VCARD_PROPERTIES) {
             return;
         }
