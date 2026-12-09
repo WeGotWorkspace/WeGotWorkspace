@@ -8,6 +8,7 @@ use App\Services\Notify\CalendarInviteNotify;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\TestCase;
+use Sabre\VObject\Reader;
 
 final class CalendarInviteNotifyTest extends TestCase
 {
@@ -43,7 +44,7 @@ final class CalendarInviteNotifyTest extends TestCase
         $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:u\r\n"
             ."DTSTAMP:20261201T000000Z\r\nDTSTART;VALUE=DATE:20261208\r\nDTEND;VALUE=DATE:20261209\r\n"
             ."SUMMARY:Holiday\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        $vevent = \Sabre\VObject\Reader::read($ics)->VEVENT;
+        $vevent = Reader::read($ics)->VEVENT;
         $this->assertFalse($vevent->DTSTART->hasTime());
         $start = DateTimeImmutable::createFromInterface($vevent->DTSTART->getDateTime());
         $end = DateTimeImmutable::createFromInterface($vevent->DTEND->getDateTime());
