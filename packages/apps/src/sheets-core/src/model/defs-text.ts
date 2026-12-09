@@ -82,9 +82,3 @@ export function freeDefName(base: string, taken: readonly string[]): string {
   if (!lower.has(base.toLowerCase())) return base;
   for (let n = 2; ; n += 1) if (!lower.has(`${base}_${n}`.toLowerCase())) return `${base}_${n}`;
 }
-
-/** A def value as a plain record (anything else is no defs). */
-export const plainDefs = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
