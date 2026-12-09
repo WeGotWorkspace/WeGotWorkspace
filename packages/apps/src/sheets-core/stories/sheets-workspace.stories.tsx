@@ -343,3 +343,27 @@ export const Filter: Story = {
     await waitFor(() => expect(canvasElement.querySelector('[data-testid="filter-0"]')).toBeNull());
   },
 };
+
+/** #2653: Find and replace from the ⋮ menu; the bar counts matches, Enter steps, Replace all changes them. */
+export const FindAndReplace: Story = {
+  args: { rowCount: 40, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
+    const bar = await canvas.findByTestId("sheets-find");
+    const field = within(bar).getByRole("textbox", { name: "Find" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "boter");
+    await waitFor(() => expect(within(bar).getByText(/matches?$/)).toBeVisible());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(within(bar).getByText(/^1 of \d+$/)).toBeVisible());
+    await userEvent.click(within(bar).getByRole("button", { name: "Show replace" }));
+    await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "ghee");
+    await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(within(bar).getByText(/^No matches$/)).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByTestId("sheets-find")).toBeNull());
+  },
+};

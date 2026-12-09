@@ -97,6 +97,7 @@ import {
   useSheetsCommentCells,
 } from "@/sheets-core/src/comments/use-sheets-comment-cells";
 import type { SheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
+import { useSheetsFindHost } from "@/sheets-core/src/find/use-sheets-find-host";
 import "@/sheets-core/src/sheets-workspace.css";
 
 type User = { id: string; name: string; color: string };
@@ -366,6 +367,22 @@ export function SheetsWorkspace({
       },
     });
   };
+  const findHost = useSheetsFindHost({
+    enabled: page === "sheet" && !viewSource && Boolean(view),
+    book,
+    values,
+    version,
+    activeId,
+    sheetIds: ids,
+    selection,
+    filterKey,
+    readOnly,
+    labels,
+    editorRef,
+    goToRef,
+    selectSheet,
+    showAction,
+  });
   // ⌘Z / ⌘⇧Z outside the grid and text fields (the settings panel, a closed menu, the body):
   // the grid answers its own keys, so this takes only what it left alone. Rule changes and
   // the other panel edits are steps of the same undo stack.
@@ -419,6 +436,7 @@ export function SheetsWorkspace({
     onDownloadXlsx: downloadXlsx,
     onDownloadCsv: () => setCsvOpen(true),
     onShortcuts: openShortcuts,
+    onFind: findHost.openFind,
     print: { doc, book, values, activeId, title: fileTitle ?? title, filterKey },
   });
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -642,6 +660,7 @@ export function SheetsWorkspace({
                   </div>
                   <div className="sheets-workspace__paper">
                     {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}
+                    {findHost.bar}
                     <SheetGrid
                       key={activeId}
                       book={book}

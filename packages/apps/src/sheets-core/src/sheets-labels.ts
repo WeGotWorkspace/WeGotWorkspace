@@ -356,6 +356,32 @@ export const sheetsLabels = {
   filterNoMatch: "No values match",
   filterClearAll: "Clear all filters",
   filterPasteBlocked: "Paste would overwrite rows hidden by the filter. Clear the filter first.",
+  // Find and replace (#2653)
+  findOpen: "Find and replace",
+  findRegion: "Find and replace in this spreadsheet",
+  findField: "Find",
+  findPlaceholder: "Find in spreadsheet",
+  replaceField: "Replace with",
+  replacePlaceholder: "Replace with",
+  findPrevious: "Previous match",
+  findNext: "Next match",
+  findClose: "Close find",
+  findShowReplace: "Show replace",
+  findHideReplace: "Hide replace",
+  findMatchCase: "Match case",
+  findWholeCell: "Whole cell",
+  findFormulas: "Also in formulas",
+  findAllSheets: "All sheets",
+  replaceOne: "Replace",
+  replaceAll: "Replace all",
+  findNoMatches: "No matches",
+  findCount: (position: number, total: number) =>
+    position > 0 ? `${position} of ${total}` : `${total} ${total === 1 ? "match" : "matches"}`,
+  findHidden: (count: number) =>
+    `${count} more in hidden or filtered ${count === 1 ? "row or column" : "rows or columns"}`,
+  findReplaced: (count: number) => `Replaced ${count} ${count === 1 ? "cell" : "cells"}.`,
+  findSkipped: (count: number) =>
+    `${count} ${count === 1 ? "cell" : "cells"} found by what ${count === 1 ? "it shows" : "they show"} left as is.`,
   // Collab
   joining: "Opening spreadsheet…",
   tooLargeToOpen: "This spreadsheet is too large to open here.",
