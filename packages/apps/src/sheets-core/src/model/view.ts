@@ -56,6 +56,8 @@ export type SheetColumn = {
   styleFormulas?: StyleFormulas;
   validate?: ColumnValidation;
   width?: number;
+  /** Spec §3.3 `hidden`: drawn at zero width; still counts in formulas and downloads. */
+  hidden?: boolean;
 };
 
 const INTL_STYLES = new Set(["full", "long", "medium", "short"]);
@@ -99,6 +101,7 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
   const name = map?.get("name");
   const type = map?.get("type");
   const width = map?.get("width");
+  const hidden = map?.get("hidden");
   return {
     colId,
     ref: String(map?.get("ref") ?? ""),
@@ -120,6 +123,7 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
       record.validate && typeof record.validate === "object"
         ? (record.validate as ColumnValidation)
         : undefined,
+    hidden: typeof hidden === "boolean" ? hidden : record.hidden === true,
     width:
       typeof width === "number"
         ? width
@@ -211,6 +215,10 @@ export class SheetView {
 
   get ref(): string {
     return String(this.parts.map.get("ref") ?? "");
+  }
+  /** Sheet `hidden` (spec §3.2): left out of the sheet list; data and formulas still work. */
+  get hidden(): boolean {
+    return this.parts.meta.get("hidden") === true;
   }
   get name(): string {
     const name = this.parts.map.get("name");

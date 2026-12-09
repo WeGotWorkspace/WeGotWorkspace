@@ -52,4 +52,11 @@ describe("selection over merged cells", () => {
     });
     expect(cycleWithin({ ...col, active: { r: 0, c: 0 } }, "up", v).active).toEqual({ r: 4, c: 2 });
   });
+
+  it("leaves a merge and then skips the hidden rows past it", () => {
+    const hidden: Bounds = { ...bounds, hiddenRows: new Set([3]) };
+    expect(step({ r: 1, c: 1 }, "down", hidden)).toEqual({ r: 4, c: 1 });
+    // Walking up from below the hidden row lands on the merge's top-left cell.
+    expect(step({ r: 4, c: 1 }, "up", hidden)).toEqual({ r: 2, c: 1 });
+  });
 });

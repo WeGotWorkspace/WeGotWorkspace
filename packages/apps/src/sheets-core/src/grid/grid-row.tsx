@@ -16,6 +16,7 @@ import { drawnByRow, type MergeRange } from "../model/merges";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
+import { ShowHiddenChip, type HiddenMenu } from "./grid-hidden";
 import { cellName } from "./a11y";
 import { conditionalLook, type StyleCtx } from "./style-formula";
 import { cellLink } from "./links";
@@ -50,9 +51,23 @@ export type GridRowProps = {
   row: SheetRow;
   r: number;
   top: number;
+  /** 0 for a hidden row. */
   rowH: number;
   /** Row geometry: a merge across rows is as tall as the rows it covers. */
   geo: RowGeometry;
+  /** Bit 1: rows are hidden right above this one; bit 2: right below it, to the end of the sheet. */
+  hiddenMark?: number;
+  /** The chip that shows the hidden rows again (not for view or comment rights). */
+  showHidden?: {
+    label: string;
+    count: number;
+    edge?: "start" | "end";
+    readOnly: boolean;
+    menuOpen: boolean;
+    onMenuOpenChange: (open: boolean) => void;
+    menu: HiddenMenu;
+    onShow: (ids?: string[]) => void;
+  }[];
   rowHeadW: number;
   totalW: number;
   columns: SheetCol[];
@@ -116,6 +131,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     top,
     rowH,
     geo,
+    hiddenMark = 0,
+    showHidden,
     rowHeadW,
     totalW,
     columns,
@@ -218,6 +235,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const style = {
       left,
       width: cellW,
+      display: cellW === 0 ? "none" : undefined,
       ...(cellH
         ? { height: cellH, ...(look?.wrap ? null : { lineHeight: `${cellH - 1}px` }) }
         : null),
@@ -292,10 +310,12 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       role="row"
       aria-rowindex={r + 2}
       className="sx-row"
+      aria-hidden={rowH === 0 ? true : undefined}
       style={{
         top,
         height: rowH,
         width: totalW + rowHeadW,
+        overflow: rowH === 0 ? "hidden" : undefined,
         // Cells and the row editor take their height from this.
         ["--sx-row-h" as string]: `${rowH}px`,
       }}
@@ -303,7 +323,9 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
       <div
         role="rowheader"
         aria-colindex={1}
-        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}`}
+        data-row-id={row.rowId}
+        tabIndex={-1}
+        className={`sx-rowhead${head === "whole" ? " is-whole" : head === "sel" ? " is-sel" : ""}${hiddenMark & 1 ? " has-hidden-above" : ""}${hiddenMark & 2 ? " has-hidden-below" : ""}`}
         style={{
           position: "sticky",
           left: 0,
@@ -315,6 +337,21 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
         }}
       >
         {r + 1}
+        {showHidden?.map((chip) => (
+          <ShowHiddenChip
+            key={chip.edge === "end" ? "end" : "above"}
+            axis="row"
+            count={chip.count}
+            edge={chip.edge}
+            label={chip.label}
+            testId="show-hidden-rows"
+            readOnly={chip.readOnly}
+            menuOpen={chip.menuOpen}
+            onMenuOpenChange={chip.onMenuOpenChange}
+            menu={chip.menu}
+            onShow={chip.onShow}
+          />
+        ))}
         <div
           aria-hidden="true"
           className="sx-rowresize"

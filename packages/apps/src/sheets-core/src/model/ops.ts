@@ -5,6 +5,7 @@ import { columnLetters } from "./column-letters";
 import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
+import { RANGE, rewriteRangesForSort } from "./sort-ranges";
 import {
   coveredCells,
   keepMergesAcross,
@@ -16,9 +17,11 @@ import {
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
+  HIDDEN_ROW_PREFIX,
   LOCAL,
   newSheetMap,
   partsOf,
+  sheetHidden,
   sheetIds,
   sheetOrderOf,
   sheetsOf,
@@ -291,6 +294,57 @@ export function setColumnWidth(sheet: SheetRef, colId: string, width: number): v
   }, LOCAL);
 }
 
+/** Hide or show columns (YCSV column `hidden`). The data and formulas are untouched. */
+export function setColumnsHidden(sheet: SheetRef, colIds: string[], hidden: boolean): void {
+  sheet.doc.transact(() => {
+    const p = parts(sheet);
+    for (const colId of colIds) p.colData.get(colId)?.set("hidden", hidden);
+  }, LOCAL);
+}
+
+/**
+ * Hidden rows live in the sheet meta as one `hidden_row:<row id>` key per row (so they follow the row through
+ * inserts, sorts and moves); the file holds data row numbers (`hidden_rows`, see file.ts).
+ */
+export function readHiddenRows(sheet: SheetRef): string[] {
+  const ids: string[] = [];
+  parts(sheet).meta.forEach((value, key) => {
+    if (value === true && key.startsWith(HIDDEN_ROW_PREFIX))
+      ids.push(key.slice(HIDDEN_ROW_PREFIX.length));
+  });
+  return ids;
+}
+
+export function setRowsHidden(sheet: SheetRef, rowIds: string[], hidden: boolean): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    for (const id of rowIds) {
+      if (hidden) meta.set(HIDDEN_ROW_PREFIX + id, true);
+      else meta.delete(HIDDEN_ROW_PREFIX + id);
+    }
+  }, LOCAL);
+}
+
+/** Hide a sheet (YCSV sheet `hidden`). The last visible sheet stays: returns false then. */
+export function setSheetHidden(doc: Y.Doc, sheetId: string, hidden: boolean): boolean {
+  let done = false;
+  doc.transact(() => {
+    const map = sheetsOf(doc).get(sheetId);
+    if (!map) return;
+    const meta = partsOf(map).meta;
+    if (hidden) {
+      const others = sheetIds(doc).filter(
+        (id) => id !== sheetId && sheetsOf(doc).get(id) && !sheetHidden(doc, id),
+      );
+      if (others.length === 0) return;
+      meta.set("hidden", true);
+    } else meta.delete("hidden");
+    done = true;
+  }, LOCAL);
+  return done;
+}
+
 /**
  * Frozen rows and columns in app terms: `rows` counts data rows under the header (the
  * header always stays in view), `columns` counts columns from the left.
@@ -359,55 +413,6 @@ export function compareCellValues(a: string, b: string): number {
   // Text as people read it: "item 2" before "item 10", case only breaks ties.
   const c = a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   return c !== 0 ? c : a < b ? -1 : 1;
-}
-
-const REF = String.raw`(?:'(?:[^']|'')*'|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*)`;
-const SHEET = String.raw`[A-Za-z0-9_]+`;
-const ID = String.raw`[A-Za-z0-9_]+`;
-const RANGE = new RegExp(
-  `(?:(${SHEET})!)?(\\$?${REF})@(\\$?)(${ID}):(?:(${SHEET})!)?(\\$?${REF})@(\\$?)(${ID})`,
-  "g",
-);
-
-/**
- * Sort moves values, not the frame (spike 9): a range whose endpoints were at positions
- * i..j covers i..j again. Integration slice: ranges that point into the sorted sheet from
- * another sheet (`s_x!a@r1:s_x!a@r9`) are rewritten too; ranges of the sorted sheet that
- * point elsewhere are left alone.
- */
-export function rewriteRangesForSort(
-  value: string,
-  ownSheet: string,
-  sortedSheet: string,
-  oldIndex: ReadonlyMap<string, number>,
-  newOrder: readonly string[],
-): string {
-  if (!value.startsWith("=") || !value.includes(":")) return value;
-  return value.replace(
-    RANGE,
-    (
-      whole,
-      s1: string | undefined,
-      r1: string,
-      d1: string,
-      a: string,
-      s2: string | undefined,
-      r2: string,
-      d2: string,
-      b: string,
-    ) => {
-      const sheetA = s1 ?? ownSheet;
-      const sheetB = s2 ?? sheetA;
-      if (sheetA !== sortedSheet || sheetB !== sortedSheet) return whole;
-      const i = oldIndex.get(a);
-      const j = oldIndex.get(b);
-      if (i === undefined || j === undefined) return whole;
-      const na = newOrder[i];
-      const nb = newOrder[j];
-      if (na === undefined || nb === undefined) return whole;
-      return `${s1 ? `${s1}!` : ""}${r1}@${d1}${na}:${s2 ? `${s2}!` : ""}${r2}@${d2}${nb}`;
-    },
-  );
 }
 
 const SUMMARY_CALL =

@@ -158,6 +158,32 @@ test.describe("Sheets merged cells", () => {
     }
   });
 
+  test("a merge across a hidden row is as tall as the rows that show", async ({ page }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-merge-hidden-${Date.now()}.ycsv`;
+    await putSheet(
+      OWNER,
+      apiPath,
+      FILE(["naam1:prijs3"]).replace("    merges:", "    hidden_rows:\n      - 2\n    merges:"),
+    );
+    try {
+      await openSheet(page, apiPath);
+      const merged = cellAt(page, 1, 1);
+      await expect(merged).toHaveAttribute("aria-rowspan", "3");
+      const one = (await cellAt(page, 1, 3).boundingBox())!;
+      const box = (await merged.boundingBox())!;
+      // Rows 1 and 3 show; row 2 has no height.
+      expect(Math.abs(box.height - 2 * one.height)).toBeLessThan(3);
+      await page.mouse.click(box.x + box.width - 30, box.y + box.height - 12);
+      await expect(page.getByTestId("namebox")).toHaveValue("naam1:prijs3");
+      // Arrow down leaves the merge and lands on row 4, past the hidden row.
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByTestId("namebox")).toHaveValue("naam4");
+      await page.screenshot({ path: "test-results/merge-13-hidden-row.png" });
+    } finally {
+      await removeSheet(OWNER, apiPath);
+    }
+  });
+
   test("merge from the format bar over empty cells, type into it, reload, split from the menu", async ({
     page,
   }) => {

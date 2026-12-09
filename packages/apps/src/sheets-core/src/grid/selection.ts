@@ -18,7 +18,14 @@ export type Selection = {
 import { expandToMerges, mergeAt, type MergeRange } from "../model/merges";
 
 /** `merges`: merged ranges (YCSV §3.8). Arrows jump over one, and a selection holds it whole. */
-export type Bounds = { rows: number; cols: number; merges?: readonly MergeRange[] };
+export type Bounds = {
+  rows: number;
+  cols: number;
+  merges?: readonly MergeRange[];
+  /** Hidden rows and columns: an arrow step passes over them. */
+  hiddenRows?: ReadonlySet<number>;
+  hiddenCols?: ReadonlySet<number>;
+};
 
 export function clampCell(cell: Cell, bounds: Bounds): Cell {
   return {
@@ -92,7 +99,16 @@ export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
         c: d.c < 0 ? m.c1 : d.c > 0 ? m.c2 : cell.c,
       }
     : cell;
-  return clampCell({ r: from.r + d.r, c: from.c + d.c }, bounds);
+  let next = { r: from.r + d.r, c: from.c + d.c };
+  const hidden = (x: Cell) => !!(bounds.hiddenRows?.has(x.r) || bounds.hiddenCols?.has(x.c));
+  while (hidden(next)) {
+    const after = { r: next.r + d.r, c: next.c + d.c };
+    // Only hidden cells lie ahead: stay.
+    if (after.r < 0 || after.c < 0 || after.r >= bounds.rows || after.c >= bounds.cols)
+      return clampCell(cell, bounds);
+    next = after;
+  }
+  return clampCell(next, bounds);
 }
 
 /** The top-left cell of the merge a cell is in; the cell itself otherwise. */

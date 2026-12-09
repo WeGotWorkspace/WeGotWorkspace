@@ -20,6 +20,13 @@ export const SHEETS = "sheets";
 export const SHEET_ORDER = "sheetOrder";
 export const BOOK = "book";
 export const LOCAL = "local";
+/** Sheet meta key of the hidden rows in the file (row numbers). */
+export const HIDDEN_ROWS = "hidden_rows";
+/**
+ * In the doc each hidden row is its own sheet meta key, `hidden_row:<row id>` = true, so two
+ * people hiding different rows at once both keep their change (one array would be last-write-wins).
+ */
+export const HIDDEN_ROW_PREFIX = "hidden_row:";
 
 export type SheetParts = {
   map: Y.Map<unknown>;
@@ -76,6 +83,12 @@ export function sheetName(doc: Y.Doc, sheetId: string): string {
   const map = sheetsOf(doc).get(sheetId);
   const name = map?.get("name");
   return typeof name === "string" ? name : String(map?.get("ref") ?? "");
+}
+
+/** Sheet `hidden` (YCSV §3.2): kept in the sheet meta. */
+export function sheetHidden(doc: Y.Doc, sheetId: string): boolean {
+  const meta = sheetsOf(doc).get(sheetId)?.get("meta") as Y.Map<unknown> | undefined;
+  return meta?.get("hidden") === true;
 }
 
 export function sheetIdByRef(doc: Y.Doc, ref: string): string | null {
