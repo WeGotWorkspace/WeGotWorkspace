@@ -53,8 +53,8 @@ import {
  * The second test is the six-person call of #2634 and #2635, at the tree's own
  * kick-in: a relay with two children on frames, 0 freezes in a steady call,
  * then 10% loss on the relay, one child at 250 kbps (it may move to the small
- * rung, #2727; the other keeps its frame rate) and a relay that stops for 2 s (its children fall back, and come back
- * under a relay only after the 30 s hold).
+ * rung, #2727; the other keeps its frame rate) and a relay that stops for 2 s
+ * (its children fall back, and come back under a relay only after the 30 s hold).
  *
  * The third test is the small rung (#2638): a small tile on the child moves
  * the speaker's camera to its small rung on that link only, and back; a slow
@@ -674,6 +674,8 @@ test("a slow child that is not frozen: the small rung within 10 s, at 20 fps or 
     note("sluggish link: asked for the small rung after (ms)", movedMs);
     note("sluggish link: picture on main until then", beforeMove);
     expect(movedMs).toBeLessThanOrEqual(10_000);
+    // Above the T0 line (6 fps): the sluggish rule moved it, not the old slow rule.
+    expect(beforeMove.fps, "main stayed above T0 until the move").toBeGreaterThanOrEqual(6);
     await expect
       .poll(() => childRung(child, speakerId), { timeout: 5_000, intervals: [250] })
       .toEqual({ want: "small", rung: 1 });

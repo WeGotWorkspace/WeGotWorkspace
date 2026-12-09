@@ -421,6 +421,8 @@ async function measureCall(
       if (phase === "loss") {
         await faults(speaker.tab.page, { loss: 0 });
       }
+      // The slowed child's page clock while its link is still limited: the end of `fpsAfterStep`.
+      const slowEndAt = slowChildPerson ? await pageNow(slowChildPerson.tab.page) : null;
       if (phase === "slow" && target) {
         const relay = byId.get(Object.keys(plan?.relays ?? {})[0] as string);
         if (relay) await faults(relay.tab.page, { rate: null, peer: target });
@@ -489,7 +491,11 @@ async function measureCall(
         const report = reportOf(slowChildPerson);
         const served = (await treeState(slowChildPerson.tab.page))?.served[speakerId];
         const afterStep = stepped
-          ? await freezeReport(slowChildPerson.tab.page, stepped.pageAt + 1_000)
+          ? await freezeReport(
+              slowChildPerson.tab.page,
+              stepped.pageAt + 1_000,
+              slowEndAt ?? undefined,
+            )
           : null;
         slowChild = {
           fps: round(report?.fps ?? 0),
