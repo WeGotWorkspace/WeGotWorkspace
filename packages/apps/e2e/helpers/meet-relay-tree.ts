@@ -109,7 +109,7 @@ export type TileSource = {
 export async function tileSource(page: Page, name: string): Promise<TileSource> {
   return page.evaluate((who) => {
     const tile = [...document.querySelectorAll(".meet-peer-tile")].find(
-      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.includes(who) ?? false,
+      (node) => node.querySelector(".meet-peer-tile__name")?.textContent?.trim() === who,
     );
     const video = tile?.querySelector<HTMLVideoElement>(
       ".meet-peer-tile__media:not(.sr-only) video",
@@ -151,9 +151,9 @@ export async function tilePlays(
  * can land on a neighbour's pin. Hover, then click that exact button.
  */
 export async function pinTile(page: Page, name: string): Promise<void> {
-  const unpin = page.getByRole("button", { name: `Unpin ${name}` }).first();
+  const unpin = page.getByRole("button", { name: `Unpin ${name}`, exact: true }).first();
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const pin = page.getByRole("button", { name: `Pin ${name}` }).first();
+    const pin = page.getByRole("button", { name: `Pin ${name}`, exact: true }).first();
     const tile = pin.locator("xpath=ancestor::div[contains(@class,'meet-peer-tile')][1]");
     await tile.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await tile.hover({ force: true });
