@@ -3,7 +3,12 @@ import type { FramesSendChoice, FramesSendStep } from "@/lib/rtc/frames/frames-c
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
-import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
+import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
+import {
+  FRAMES_SHARE_TUNING,
+  FRAMES_TUNING,
+  type FramesCodecTuning,
+} from "@/lib/rtc/frames/frames-tuning";
 import {
   connectFakePcs,
   FakeFramesPc,
@@ -19,7 +24,11 @@ import type {
   MeetFramesCodecSender,
   MeetFramesVideoIn,
 } from "@/meet-core/src/meet-frames-adapters";
-import { MEET_FRAMES_TAIL_MS, MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
+import {
+  MEET_FRAMES_TAIL_MS,
+  MeetFramesCarrier,
+  type MeetFramesShareSource,
+} from "@/meet-core/src/meet-relay-frames-carrier";
 
 type FakeVideoIn = MeetFramesVideoIn & {
   idx: number;
@@ -32,7 +41,10 @@ type FakeVideoIn = MeetFramesVideoIn & {
 
 type FakeEncoder = {
   step: FramesSendStep;
+  /** The share's own encoder setup (#2639); undefined for the camera. */
+  share: FramesShareRung | undefined;
   onFrame: (frame: FramesEncodedFrame) => void;
+  onStop: (reason: "stopped" | "ended" | "error") => void;
   onSmallStop: () => void;
   setStep: Mock<(step: FramesSendStep) => Promise<boolean>>;
   setSmall: Mock<(on: boolean) => void>;
@@ -50,7 +62,11 @@ type Node = {
   videoIns: FakeVideoIn[];
   dec: FramesCodecId[];
   sender: FakeSender;
+  /** The share's codec choice (#2639), with the tuning it was opened with. */
+  shareSender: FakeSender | null;
+  shareTuning: FramesCodecTuning | null;
   camera: MediaStreamTrack | null;
+  share: MeetFramesShareSource | null;
   linksChanged: Mock<() => void>;
 };
 
@@ -132,10 +148,12 @@ function call(
   const faults: Record<string, FramesFaultHooks> = options.faults ?? {};
   const fakeCodecs = (node: Node): MeetFramesCodecs => ({
     cap: { ok: true, dec: node.dec },
-    openEncoder: (step, { onFrame, onSmallStop }) => {
+    openEncoder: (step, { onFrame, onStop, onSmallStop }, share) => {
       const encoder: FakeEncoder = {
         step,
+        share,
         onFrame,
+        onStop,
         onSmallStop,
         setStep: vi.fn<(next: FramesSendStep) => Promise<boolean>>(async () => true),
         setSmall: vi.fn<(on: boolean) => void>(),
@@ -146,9 +164,13 @@ function call(
       node.encoders.push(encoder);
       return encoder;
     },
-    openSender: (hooks) => {
-      node.sender = fakeSender(hooks);
-      return node.sender;
+    openSender: (hooks, tuning) => {
+      const sender = fakeSender(hooks);
+      if (tuning) {
+        node.shareSender = sender;
+        node.shareTuning = tuning;
+      } else node.sender = sender;
+      return sender;
     },
     openVideoIn: ({ idx, sendControl }) => {
       const videoIn: FakeVideoIn = {
@@ -185,6 +207,9 @@ function call(
       videoIns: [],
       dec: options.dec?.[id] ?? [0],
       camera: { kind: "video", id: `${id}-camera` } as MediaStreamTrack,
+      share: null,
+      shareSender: null,
+      shareTuning: null,
       linksChanged: vi.fn<() => void>(),
     } as unknown as Node;
     node.carrier = new MeetFramesCarrier({
@@ -199,6 +224,7 @@ function call(
           target.carrier.handleCap(id, cap, pc as unknown as RTCPeerConnection);
       },
       camera: () => node.camera,
+      share: () => node.share,
       trustedRelay: (sender) => node.trusted.get(sender) ?? null,
       linksChanged: node.linksChanged,
       wallNow: () => now + (clockSkew[id] ?? 0),
@@ -593,5 +619,178 @@ describe("MeetFramesCarrier codec choice, recovery and lip sync", () => {
     expect(seqsOf(fake.sentOn("a", "b", "vkey"))).toEqual([1]);
     expect(sentHeaders(fake.sentOn("a", "b", "vdelta"))).toEqual([]);
     expect(hooks.link("b").dropped).toBeGreaterThan(0);
+  });
+});
+
+/** A 1080p screen as `getDisplayMedia` gives it. */
+function screen(id: string, width = 1920, height = 1080): MediaStreamTrack {
+  return { kind: "video", id, getSettings: () => ({ width, height }) } as MediaStreamTrack;
+}
+
+/** One encoded frame of a share: rung 2 at the share's size. */
+function shareFrame(seq: number, options: Parameters<typeof encoded>[1] = {}): FramesEncodedFrame {
+  return { ...encoded(seq, options), rung: 2, width: 1280, height: 720 };
+}
+
+describe("MeetFramesCarrier screen share (#2639)", () => {
+  it("encodes a live share instead of the camera, with the share's own rung and codec choice", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    expect(a.carrier.sendingKind()).toBe("camera");
+    a.share = { track: screen("a-screen"), ceilingHeight: 720, lowData: false };
+    fake.tickAll();
+    expect(a.carrier.sendingKind()).toBe("share");
+    expect(a.encoders[0]?.stop).toHaveBeenCalled();
+    const encoder = a.encoders[1] as FakeEncoder;
+    expect(encoder.attach).toHaveBeenCalledWith(a.share.track);
+    expect(encoder.share).toEqual({
+      rung: 2,
+      maxWidth: FRAMES_SHARE_TUNING.maxLongEdge,
+      maxHeight: 720,
+      framerate: FRAMES_SHARE_TUNING.framerate,
+      bitrate: FRAMES_SHARE_TUNING.bitrate,
+      contentHint: "detail",
+      repeatIdleMs: FRAMES_SHARE_TUNING.repeatIdleMs,
+    });
+    // Its own codec choice: one size, the share's frame interval; it hears the receivers.
+    expect(a.shareTuning?.mainSize).toEqual({
+      width: FRAMES_SHARE_TUNING.maxLongEdge,
+      height: 720,
+    });
+    expect(a.shareTuning?.framerate).toBe(FRAMES_SHARE_TUNING.framerate);
+    expect(a.shareSender?.receivers).toEqual([[0], [0]]);
+    expect(a.carrier.sendBitrate()).toBe(FRAMES_SHARE_TUNING.bitrate);
+    expect(a.carrier.sending().kind).toBe("share");
+    fake.emit("a", shareFrame(1, { key: true }));
+    expect(a.shareSender?.frames).toBe(1);
+    expect(a.sender.frames).toBe(0);
+    expect(sentControl(fake.sentOn("a", "b", "vctl"))).toContainEqual(
+      expect.objectContaining({ t: "stream", sender: "a", kind: "share", rung: 2 }),
+    );
+    expect(sentHeaders(fake.sentOn("a", "b", "vkey")).map((head) => head.seq)).toContain(1);
+  });
+
+  it("starts the stream over at the relay and the child when the camera turns into a share", () => {
+    const fake = tree();
+    fake.emit("a", encoded(1, { key: true }));
+    fake.emit("a", encoded(2, { layer: 2, ref: 1 }));
+    const child = fake.get("c");
+    expect(child.videoIns).toHaveLength(1);
+    fake.get("a").share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    // The new encoder's seqs start over.
+    fake.emit("a", shareFrame(1, { key: true }));
+    fake.emit("a", shareFrame(2, { layer: 2, ref: 1 }));
+    // The relay closed the child's stream and opened it again, announced as a share.
+    expect(sentControl(fake.sentOn("b", "c", "vctl"))).toContainEqual(
+      expect.objectContaining({ t: "stream", sender: "a", kind: "share", rung: 2 }),
+    );
+    const videoIn = child.videoIns.at(-1) as FakeVideoIn;
+    expect(videoIn.infos.at(-1)).toEqual(
+      expect.objectContaining({ sender: "a", kind: "share", w: 1280, h: 720 }),
+    );
+    // The share's keyframe reached the child first on the restarted link.
+    const shareFrames = videoIn.frames.slice(-2).map((frame) => [frame.seq, frame.key]);
+    expect(shareFrames).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(child.carrier.progress("a", "b")?.kind).toBe("share");
+  });
+
+  it("goes back to the camera and its codec choice when the share ends", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    a.share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    const shareSender = a.shareSender as FakeSender;
+    const close = vi.spyOn(shareSender, "close");
+    a.share = null;
+    fake.tickAll();
+    expect(close).toHaveBeenCalled();
+    expect(a.carrier.sendingKind()).toBe("camera");
+    expect(a.encoders.at(-1)?.share).toBeUndefined();
+    expect(a.encoders.at(-1)?.attach).toHaveBeenCalledWith(a.camera);
+    expect(a.carrier.sendBitrate()).toBe(FRAMES_TUNING.mainBitrate);
+  });
+
+  it("restarts the share's encoder when its rung changes (low-data mode)", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    const track = screen("a-screen");
+    a.share = { track, ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    fake.tickAll();
+    expect(a.encoders).toHaveLength(2);
+    a.share = { track, ceilingHeight: 180, lowData: true };
+    fake.tickAll();
+    expect(a.encoders).toHaveLength(3);
+    expect(a.encoders[2]?.share).toEqual(
+      expect.objectContaining({
+        maxHeight: 180,
+        framerate: FRAMES_SHARE_TUNING.lowDataFramerate,
+        bitrate: FRAMES_SHARE_TUNING.lowDataBitrate,
+      }),
+    );
+  });
+
+  it("keeps the small rung off while sharing, and back on for the camera", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    a.carrier.setSmall(true);
+    a.share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    expect(a.encoders[1]?.setSmall).not.toHaveBeenCalled();
+    a.carrier.setSmall(true);
+    expect(a.encoders[1]?.setSmall).not.toHaveBeenCalled();
+    a.share = null;
+    fake.tickAll();
+    expect(a.encoders[2]?.setSmall).toHaveBeenCalledWith(true);
+  });
+
+  it("a share whose encoder fails stays on direct video; the next share tries again", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    a.share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    expect(a.carrier.canSend()).toBe(true);
+    a.encoders[1]?.onStop("error");
+    expect(a.carrier.canSend()).toBe(false);
+    expect(a.carrier.sending().encoding).toBe(false);
+    fake.tickAll();
+    expect(a.encoders).toHaveLength(2);
+    // The camera is not touched by a failed share.
+    a.share = null;
+    fake.tickAll();
+    expect(a.carrier.canSend()).toBe(true);
+    a.share = { track: screen("a-screen-2"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    expect(a.carrier.canSend()).toBe(true);
+    expect(a.encoders.at(-1)?.share).toBeDefined();
+  });
+
+  it("a share the codec choice leaves for RTP is not planned as frames", () => {
+    const fake = tree();
+    const a = fake.get("a");
+    a.share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    (a.shareSender as FakeSender).choice = { carrier: "rtp" };
+    expect(a.carrier.canSend()).toBe(false);
+    // The camera's choice is untouched: after the share, the camera goes as frames again.
+    a.share = null;
+    fake.tickAll();
+    expect(a.carrier.canSend()).toBe(true);
+  });
+
+  it("a camera codec switch never touches the share's encoder", async () => {
+    const fake = tree();
+    const a = fake.get("a");
+    a.share = { track: screen("a-screen"), ceilingHeight: null, lowData: false };
+    fake.tickAll();
+    const switched = await a.sender.hooks.switchTo({ codec: 1, width: 960, height: 540 });
+    expect(switched).toBe(false);
+    expect(a.encoders[1]?.setStep).not.toHaveBeenCalled();
+    a.sender.hooks.reopen(null);
+    expect(a.encoders[1]?.stop).not.toHaveBeenCalled();
   });
 });

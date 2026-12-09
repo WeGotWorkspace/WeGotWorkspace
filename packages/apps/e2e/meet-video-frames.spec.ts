@@ -9,20 +9,27 @@ import {
   type CallTab,
 } from "./helpers/meet-video-stats";
 import {
-  cameraOff,
   deleteTeam,
-  pinTile,
   relayFramesSent,
   relayTreeInit,
   tilePlays,
   treeState,
 } from "./helpers/meet-relay-tree";
 import {
+  childOnFrames,
+  idOf,
+  joinTab,
+  SPEAKER,
+  threeInACall,
+  viewSpeaker,
+  VIEWPORT,
+  type Browser,
+} from "./helpers/meet-frames-call";
+import {
   faults,
   framesState,
   freezeReport,
   pageNow,
-  smallTreeInit,
   startFreezeWatch,
   type FramesState,
 } from "./helpers/meet-video-frames";
@@ -50,9 +57,6 @@ import {
  * busy machine.
  */
 
-const SPEAKER = "Hint 1";
-const VIEWPORT = { width: 1280, height: 800 };
-
 test.use({
   storageState: { cookies: [], origins: [] },
   actionTimeout: 15_000,
@@ -72,98 +76,13 @@ function note(type: string, value: unknown): void {
   test.info().annotations.push({ type, description: JSON.stringify(value) });
 }
 
-type Browser = Parameters<typeof openCallTab>[0];
-
-async function joinTab(browser: Browser, user: string, channelId: string): Promise<CallTab> {
-  return openCallTab(browser, user, channelId, {
-    viewport: VIEWPORT,
-    beforeOpen: async (context) => {
-      await relayTreeInit(true)(context);
-      await smallTreeInit(1)(context);
-    },
-  });
-}
-
-async function viewSpeaker(tab: CallTab): Promise<void> {
-  await cameraOff(tab.page);
-  await expect
-    .poll(() => tilePlays(tab.page, SPEAKER, "any"), {
-      timeout: 90_000,
-      message: `${tab.user} plays the speaker`,
-    })
-    .toBe(true);
-  await pinTile(tab.page, SPEAKER);
-}
-
-async function idOf(tab: CallTab): Promise<string> {
-  await expect.poll(async () => (await treeState(tab.page))?.me ?? null).not.toBeNull();
-  return (await treeState(tab.page))?.me as string;
-}
-
-/** Three in a call; returns once the speaker planned one relay with one child in frames mode. */
-async function threeInACall(browser: Browser) {
-  const users = [OWNER, ...(await hintUsers(3))];
-  const group = `e2e-frames-${Date.now().toString(36)}`;
-  groups.push(group);
-  const channelId = await teamChannel(group, users);
-  const owner = await joinTab(browser, OWNER, channelId);
-  const speaker = await joinTab(browser, users[1] as string, channelId);
-  const viewer = await joinTab(browser, users[2] as string, channelId);
-  const tabs = [owner, speaker, viewer];
-  await startCall(tabs);
-  for (const tab of [owner, viewer]) await viewSpeaker(tab);
-  const ids = new Map<string, CallTab>();
-  for (const tab of tabs) ids.set(await idOf(tab), tab);
-  const speakerId = await idOf(speaker);
-  await expect
-    .poll(
-      async () => {
-        const state = await treeState(speaker.page);
-        return state?.frames?.planFrames ? Object.values(state.relays).flat().length : 0;
-      },
-      { timeout: 90_000, message: "the speaker plans a frames relay with a child" },
-    )
-    .toBe(1);
-  const plan = (await treeState(speaker.page))!;
-  const [relayId, [childId]] = Object.entries(plan.relays)[0] as [string, string[]];
-  return {
-    tabs,
-    ids,
-    channelId,
-    users,
-    speaker,
-    speakerId,
-    relay: ids.get(relayId)!,
-    child: ids.get(childId as string)!,
-  };
-}
-
-/** The child decodes the speaker's frames through `relay` and shows new ones. */
-async function childOnFrames(child: CallTab, speakerId: string, relayId: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const state = await treeState(child.page);
-        return state?.served[speakerId]?.swapped === true && state.served[speakerId]?.relay;
-      },
-      { timeout: 45_000, message: `${child.user} swapped to the relay's frames` },
-    )
-    .toBe(relayId);
-  await expect
-    .poll(() => tilePlays(child.page, SPEAKER, "relayed"), {
-      timeout: 15_000,
-      message: `${child.user} plays frames`,
-    })
-    .toBe(true);
-}
-
 test("frames go speaker → relay → child, the child falls back when the relay goes, a late joiner gets a picture", async ({
   browser,
 }) => {
   test.setTimeout(420_000);
   let tabs: CallTab[] = [];
   try {
-    const call = await threeInACall(browser);
+    const call = await threeInACall(browser, groups);
     tabs = call.tabs;
     const { speaker, speakerId, relay, child } = call;
     const relayId = await idOf(relay);

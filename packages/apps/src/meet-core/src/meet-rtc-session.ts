@@ -32,7 +32,10 @@ import {
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { createBrowserFramesCodecs } from "@/meet-core/src/meet-frames-codecs";
 import { audioReceiverOf, browserAudioExtraMs } from "@/meet-core/src/meet-frames-lip-sync";
-import { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
+import {
+  MeetFramesCarrier,
+  type MeetFramesShareSource,
+} from "@/meet-core/src/meet-relay-frames-carrier";
 import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
 import {
   browserMayRelay,
@@ -46,7 +49,9 @@ import {
   type MeetViewRegistry,
   type MeetViewTransport,
 } from "@/meet-core/src/meet-view-registry";
+import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import {
+  effectiveShareProfile,
   screenCaptureHeight,
   videoLimitsFromJoin,
   DEFAULT_VIDEO_LIMITS,
@@ -504,6 +509,7 @@ export class MeetRtcSession {
       pc: (id) => this.getPeerConnection(id),
       sendMeet: (id, text) => this.mesh?.sendJsonTo(id, JSON.parse(text)),
       camera: () => this.cameraTrack(),
+      share: () => this.frameShare(),
       trustedRelay: (sender) => this.tree?.child.relayOf(sender) ?? null,
       linksChanged: () => this.tree?.replanSoon(),
       audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
@@ -516,6 +522,22 @@ export class MeetRtcSession {
       () => {},
     );
     return carrier;
+  }
+
+  /**
+   * The live share as the frames encoder reads it (#2639): the published
+   * share track, with today's share ceiling (every cap but the peer count).
+   */
+  private frameShare(): MeetFramesShareSource | null {
+    const track = this.screenTrack();
+    if (!track || track.readyState !== "live") return null;
+    const lowData = this.encoding.lowData;
+    const profile = effectiveShareProfile({
+      limits: this.limits ?? DEFAULT_VIDEO_LIMITS,
+      relayed: false,
+      lowData,
+    });
+    return { track, ceilingHeight: VIDEO_PROFILE_SPECS[profile].height, lowData };
   }
 
   /** The camera as the encoder reads it: the local video track that is not the share. */
