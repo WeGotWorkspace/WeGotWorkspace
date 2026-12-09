@@ -24,11 +24,15 @@ import {
   syncCommentMarkVisibility,
 } from "./docs-comments-mark-visibility";
 
+/** Every editor a test makes; afterEach destroys the ones it left alive (#2739). */
+const editors: Editor[] = [];
+
 function createEditor(content = "<p>Hello world</p>") {
   const editor = new Editor({
     extensions: [StarterKit.configure({ undoRedo: false }), CommentMark],
     content,
   });
+  editors.push(editor);
 
   const sheet = document.createElement("div");
   sheet.className = "text-editor-sheet text-editor-sheet--fill";
@@ -58,6 +62,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    if (!editor.isDestroyed) editor.destroy();
+  }
   document.body.innerHTML = "";
   document.getElementById(DOCS_COMMENT_VIEW_TIMELINE_STYLE_ID)?.remove();
   vi.unstubAllGlobals();
