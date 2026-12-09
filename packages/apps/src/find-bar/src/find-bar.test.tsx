@@ -46,7 +46,7 @@ describe("FindBar", () => {
     show(<FindBar {...props()} />);
     expect(screen.getByRole("region", { name: "Search words" })).toBeTruthy();
     expect(screen.getByText("2 / 5")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Choices · 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choices (1)" })).toBeTruthy();
   });
 
   it("calls the consumer's callbacks", () => {

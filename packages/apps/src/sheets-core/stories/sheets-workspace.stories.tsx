@@ -391,7 +391,7 @@ export const FindWithRegex: Story = {
     await userEvent.click(await page.findByText("Regular expression"));
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
-      expect(within(bar).getByRole("button", { name: "Options · 1" })).toBeVisible(),
+      expect(within(bar).getByRole("button", { name: "Options (1)" })).toBeVisible(),
     );
     const field = within(bar).getByRole("textbox", { name: "Find" });
     await userEvent.type(field, "(");

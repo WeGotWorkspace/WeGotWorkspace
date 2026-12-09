@@ -132,7 +132,10 @@ export function FindBar({
             onClick={replace.onToggle}
           />
         ) : null}
-        <div className="find-bar__field" title={find.tip || undefined}>
+        <div
+          className={cn("find-bar__field", find.count && "find-bar__field--counted")}
+          title={find.tip || undefined}
+        >
           <Input
             ref={findRef}
             size="sm"
@@ -205,7 +208,7 @@ export function FindBar({
               <Button
                 label={
                   options.activeCount > 0
-                    ? `${options.label} · ${options.activeCount}`
+                    ? `${options.label} (${options.activeCount})`
                     : options.label
                 }
                 trailingIcon={<ChevronDown />}

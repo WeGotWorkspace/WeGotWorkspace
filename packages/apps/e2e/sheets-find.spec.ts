@@ -282,6 +282,34 @@ test("find and replace in the real app", async ({ page, browser }) => {
       await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     }
 
+    // The empty field: the placeholder is whole (no count taking its room) and readable in both themes.
+    await field.fill("");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      await page.waitForTimeout(500);
+      const ratio = await field.evaluate((el) => {
+        const toRgb = (css: string) => {
+          const c = document.createElement("canvas").getContext("2d")!;
+          c.fillStyle = css;
+          c.fillRect(0, 0, 1, 1);
+          return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const lum = ([r, g, b]: number[]) =>
+          [r, g, b]
+            .map((v) => v / 255)
+            .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+        const fg = toRgb(getComputedStyle(el, "::placeholder").color);
+        const bg = toRgb(getComputedStyle(el).backgroundColor);
+        const [hi, lo] = [Math.max(lum(fg), lum(bg)), Math.min(lum(fg), lum(bg))];
+        return (hi + 0.05) / (lo + 0.05);
+      });
+      console.log(`placeholder contrast ${theme}: ${ratio.toFixed(2)}`);
+      expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await shot(page, `6-empty-${theme}`);
+    }
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+
     // Escape closes the bar and gives the keyboard back to the grid.
     await field.press("Escape");
     await expect(bar).toHaveCount(0);

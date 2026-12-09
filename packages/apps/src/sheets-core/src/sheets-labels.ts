@@ -362,7 +362,7 @@ export const sheetsLabels = {
   findOpen: "Find and replace",
   findRegion: "Find and replace in this spreadsheet",
   findField: "Find",
-  findPlaceholder: "Find in spreadsheet",
+  findPlaceholder: "Find",
   replaceField: "Replace with",
   replacePlaceholder: "Replace with",
   findPrevious: "Previous match",

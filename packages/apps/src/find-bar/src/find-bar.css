@@ -25,7 +25,12 @@
   color: var(--workspace-muted-foreground, inherit);
 }
 
+/* The room for the count is kept only while there is one; a long placeholder ends in "…". */
 .find-bar__field input {
+  text-overflow: ellipsis;
+}
+
+.find-bar__field--counted input {
   padding-inline-end: 6.5rem;
 }
 
