@@ -5,8 +5,10 @@
   cursor: pointer;
 }
 
+/* `.button:disabled` sets pointer-events: none, which would hand the cursor to whatever is underneath. */
 .button.icon-button:disabled {
   cursor: default;
+  pointer-events: auto;
 }
 
 .icon-button--size-xs {
