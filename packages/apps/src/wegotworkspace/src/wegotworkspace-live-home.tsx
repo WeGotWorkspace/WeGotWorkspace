@@ -22,5 +22,11 @@ export function WeGotWorkspaceLiveHome() {
     };
   }, []);
 
-  return <Dashboard userDisplayName={homeState.userDisplayName} onLogout={onLogout} />;
+  return (
+    <Dashboard
+      userDisplayName={homeState.userDisplayName}
+      userEmail={homeState.userEmail}
+      onLogout={onLogout}
+    />
+  );
 }

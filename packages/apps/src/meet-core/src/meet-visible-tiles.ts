@@ -38,8 +38,60 @@ export function meetDeviceClassForWidth(widthPx: number): MeetDeviceClass {
   return "desktop";
 }
 
+/**
+ * Real-device tuning (#2466): `localStorage[MEET_VISIBLE_TILES_OVERRIDE_KEY]`
+ * set to a whole number from 1 to 24 replaces the limit of every device class.
+ * Read on every render and re-checked on a short tick, so a change applies in
+ * a running call within a moment, without a reload (dispatching
+ * `MEET_VISIBLE_TILES_OVERRIDE_EVENT` applies it at once). Only development
+ * builds and builds made with `VITE_WGW_MEET_TUNING=1` read it; a release build
+ * ignores it.
+ */
+export const MEET_VISIBLE_TILES_OVERRIDE_KEY = "wgw.dev.meetVisibleTiles";
+
+const OVERRIDE_MAX = 24;
+
+export function meetTuningAllowed(
+  env: { DEV?: boolean; VITE_WGW_MEET_TUNING?: string } = import.meta.env,
+): boolean {
+  return Boolean(env.DEV) || env.VITE_WGW_MEET_TUNING === "1";
+}
+
+/** The override in force, or null (none, not allowed in this build, or not a valid number). */
+export function meetVisibleTilesOverride(
+  storage?: Pick<Storage, "getItem">,
+  allowed: boolean = meetTuningAllowed(),
+): number | null {
+  if (!allowed) return null;
+  let raw: string | null = null;
+  try {
+    // Read the global inside the try: blocked storage throws on the property read.
+    raw = (storage ?? globalThis.localStorage)?.getItem(MEET_VISIBLE_TILES_OVERRIDE_KEY) ?? null;
+  } catch {
+    return null;
+  }
+  if (raw === null || !/^\d+$/.test(raw.trim())) return null;
+  const value = Number(raw.trim());
+  return value >= 1 && value <= OVERRIDE_MAX ? value : null;
+}
+
+/** Fired on `window` when the override changes in this tab, so a running call re-checks. */
+export const MEET_VISIBLE_TILES_OVERRIDE_EVENT = "wgw:meet-visible-tiles-override";
+
+/** Set (whole number 1–24) or clear (null, or any other value) the override in this browser and tell a running call. */
+export function setMeetVisibleTilesOverride(value: number | null): void {
+  try {
+    const valid = value !== null && Number.isInteger(value) && value >= 1 && value <= OVERRIDE_MAX;
+    if (!valid) globalThis.localStorage?.removeItem(MEET_VISIBLE_TILES_OVERRIDE_KEY);
+    else globalThis.localStorage?.setItem(MEET_VISIBLE_TILES_OVERRIDE_KEY, String(value));
+  } catch {
+    // Storage blocked: nothing to override.
+  }
+  globalThis.dispatchEvent?.(new Event(MEET_VISIBLE_TILES_OVERRIDE_EVENT));
+}
+
 export function meetVisibleTileLimit(deviceClass: MeetDeviceClass): number {
-  return MEET_VISIBLE_TILES_TUNING.limits[deviceClass];
+  return meetVisibleTilesOverride() ?? MEET_VISIBLE_TILES_TUNING.limits[deviceClass];
 }
 
 /**

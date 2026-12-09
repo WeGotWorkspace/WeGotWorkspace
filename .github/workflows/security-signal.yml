@@ -1,0 +1,49 @@
+name: Security signal
+
+# A new advisory can turn the Security workflow red on main with no code
+# change. The merge queue stays green, so nobody looks. This reports a failed
+# push or nightly run on one issue. Logic and issue text:
+# tools/github/security-signal.mjs.
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  workflow_run:
+    workflows: [Security]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+concurrency:
+  group: security-signal
+  cancel-in-progress: false
+
+jobs:
+  report:
+    # Only main: a failed pull request run belongs to its author.
+    if: >-
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Report on the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: node tools/github/security-signal.mjs "$RUN_ID" "$CONCLUSION"

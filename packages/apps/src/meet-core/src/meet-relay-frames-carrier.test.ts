@@ -499,6 +499,38 @@ describe("MeetFramesCarrier child trust", () => {
     expect(fake.get("c").videoIns[0]?.infos[0]).toMatchObject({ sender: "a", codec: 0 });
   });
 
+  it("takes the latest announce of a rung when an older index still names a stopped stream (#2728)", () => {
+    const fake = call(["a", "b", "c"]);
+    fake.get("a").carrier.setTargets(["b"]);
+    fake.get("b").carrier.setRelay("a", ["c"]);
+    fake.emit("a", encoded(1, { key: true }));
+    const vctl = fake.sentOn("b", "c", "vctl");
+    const announce = (idx: number) =>
+      vctl?.send(
+        JSON.stringify({
+          t: "stream",
+          idx,
+          sender: "a",
+          kind: "camera",
+          rung: 0,
+          codec: 0,
+          w: 960,
+          h: 540,
+        }),
+      );
+    // Index 1 names a's main rung from before; the relay stopped it without a word.
+    announce(1);
+    // The live stream on index 0 is announced again (the child's hello, a codec change).
+    announce(0);
+    fake.get("c").trusted.set("a", "b");
+    fake.get("c").carrier.viaChanged("a");
+    const videoIns = fake.get("c").videoIns.filter((videoIn) => !videoIn.closed);
+    expect(videoIns).toHaveLength(1);
+    expect(videoIns[0]?.idxOf(0)).toBe(0);
+    fake.emit("a", encoded(2, { key: true }));
+    expect(fake.get("c").carrier.progress("a", "b")?.frames).toBe(1);
+  });
+
   it("stops feeding a decoder when its index is announced for another sender", () => {
     const fake = tree();
     fake.emit("a", encoded(1, { key: true }));

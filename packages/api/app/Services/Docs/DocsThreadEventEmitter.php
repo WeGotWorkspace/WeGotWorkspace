@@ -81,7 +81,7 @@ final class DocsThreadEventEmitter
                     $snippet,
                     $this->fileNodes->liveByKey(ltrim($path, '/'))?->node_id,
                 ),
-                'projectId' => app(NotificationProjects::class)->forPath($path),
+                ...app(NotificationProjects::class)->scopeForPath($path),
             ],
         );
     }
@@ -111,7 +111,7 @@ final class DocsThreadEventEmitter
             'tag' => $dedupe,
             'dedupe_key' => $dedupe,
             'supersede' => true,
-            'projectId' => app(NotificationProjects::class)->forPath($path),
+            ...app(NotificationProjects::class)->scopeForPath($path),
         ]);
     }
 

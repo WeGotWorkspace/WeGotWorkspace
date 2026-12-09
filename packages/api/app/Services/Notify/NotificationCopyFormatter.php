@@ -90,6 +90,7 @@ final class NotificationCopyFormatter
             $facts['tag'],
             $facts['trigger'],
             $facts['projectId'],
+            $facts['groupSlug'],
         );
 
         return $facts === [] ? null : $facts;
@@ -116,5 +117,24 @@ final class NotificationCopyFormatter
     public static function dateAtom(?DateTimeImmutable $dt): ?string
     {
         return $dt?->format(DateTimeInterface::ATOM);
+    }
+
+    /**
+     * The stored fact for an event date: an all-day event (DTSTART;VALUE=DATE) is a calendar date,
+     * not an instant, so it is stored as `Y-m-d` and clients show that day in every time zone.
+     */
+    public static function dateFact(?DateTimeImmutable $dt, bool $allDay): ?string
+    {
+        if ($allDay && $dt !== null) {
+            return $dt->format('Y-m-d');
+        }
+
+        return self::dateAtom($dt);
+    }
+
+    /** True for a stored date-only fact (`Y-m-d`), i.e. an all-day event. */
+    public static function isDateOnly(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value)) === 1;
     }
 }

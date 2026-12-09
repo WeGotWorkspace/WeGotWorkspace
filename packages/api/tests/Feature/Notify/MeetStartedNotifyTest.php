@@ -66,6 +66,9 @@ final class MeetStartedNotifyTest extends WgwDatabaseTestCase
         $this->assertSame('Alice started a meeting', $bob->title);
         $this->assertSame(MeetStartedNotify::dedupeKey($channelId), (string) $bob->tag);
         $this->assertStringStartsWith('/meet/', (string) $bob->navigate);
+        // The notice carries the room's name, not the room id.
+        $this->assertSame('Standup', $bob->data['roomName']);
+        $this->assertSame('Standup', $bob->body);
 
         $this->asUser('bob')->postJson('/api/v1/rooms/'.$channelId.'/participants', [
             'peerId' => 'bob-peer2',
@@ -134,7 +137,8 @@ final class MeetStartedNotifyTest extends WgwDatabaseTestCase
         $carol = Notification::query()->where('principal', 'carol')->where('action', 'started')->first();
         $this->assertNotNull($carol);
         $this->assertSame('Bob started a meeting', $carol->title);
-        $this->assertSame(self::ROOM, $carol->body);
+        // A room in no channel has no name: the body stays empty rather than showing the room id.
+        $this->assertNull($carol->body);
         $this->assertSame('/meet/meetings/'.self::ROOM, $carol->navigate);
     }
 

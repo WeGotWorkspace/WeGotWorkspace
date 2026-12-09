@@ -61,6 +61,7 @@ final class ThreadNotifier
             'dedupe_key' => $dedupe,
             'supersede' => true,
             'projectId' => $facts['projectId'],
+            'groupSlug' => $facts['groupSlug'],
         ]);
     }
 }

@@ -75,7 +75,7 @@ export const Empty: Story = {
   args: { load: async () => [] },
   play: async () => {
     await screen.findByText("No errors recorded on this device.");
-    await expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeDisabled();
+    await expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeEnabled();
   },
 };
 

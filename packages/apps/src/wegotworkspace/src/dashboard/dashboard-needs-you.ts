@@ -11,7 +11,7 @@ import {
   ACTIVITY_FILTERS,
   matchesActivityFilter,
 } from "@/wegotworkspace/src/dashboard/dashboard-activity";
-import { notificationInProjectScope } from "@/notifications-core/src/notification-scope";
+import { notificationInDashboardScope } from "@/notifications-core/src/notification-scope";
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
 
 type Open = (item: NotificationInboxItem) => void;
@@ -33,7 +33,7 @@ export function inviteRowsOf(
     .filter((n) => {
       // An invitation whose inbox row is out of the Project scope is out too; no row, no filter.
       const row = inboxItems.find((i) => i.tag === `calendar.invite:${n.uid}`);
-      return row === undefined || notificationInProjectScope(row, projectIds);
+      return row === undefined || notificationInDashboardScope(row, projectIds);
     })
     .map((n) => {
       const inbox = inboxItems.find((row) => row.tag === `calendar.invite:${n.uid}`);
@@ -45,7 +45,8 @@ export function inviteRowsOf(
         data: {
           actor: n.organizerName || n.organizerEmail || "Someone",
           summary: n.title || "an event",
-          start: n.start ?? null,
+          // An all-day start is a date, not the UTC midnight instant the API sends.
+          start: n.allDay && n.start ? n.start.slice(0, 10) : (n.start ?? null),
           end: n.end ?? null,
           location: n.location ?? null,
           url: n.url ?? null,

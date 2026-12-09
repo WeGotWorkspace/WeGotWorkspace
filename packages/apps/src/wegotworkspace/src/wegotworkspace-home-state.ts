@@ -8,6 +8,7 @@ export type WeGotWorkspaceHomeState = {
   showContacts: boolean;
   showTasks: boolean;
   userDisplayName: string;
+  userEmail?: string;
   showUserMenu: boolean;
 };
 
@@ -49,6 +50,7 @@ export async function fetchWeGotWorkspaceHomeState(): Promise<WeGotWorkspaceHome
       showContacts: state.apps?.contacts !== false,
       showTasks: state.apps?.tasks !== false,
       userDisplayName,
+      userEmail: state.user.email?.trim() || undefined,
       showUserMenu,
     };
   } catch {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
 import { NotificationInboxTray } from "@/notifications-core/src/notification-inbox-tray";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 
@@ -157,10 +158,11 @@ export const Unread: Story = {
       ),
     ).toBeInTheDocument();
     await expect(body.getAllByText("Zaterdag Open").length).toBeGreaterThanOrEqual(1);
-    await expect(
-      body.getAllByText("Sat 19 Sep · 09:00 · 3 h · Dorpsstraat").length,
-    ).toBeGreaterThanOrEqual(1);
-    await expect(body.getAllByText("Sat 19 Sep · 09:00 – 12:00").length).toBeGreaterThanOrEqual(1);
+    // Times read in the viewer's own zone, so the expected text comes from the formatter.
+    const invite = formatNotificationCopy(UNREAD_ITEMS[1]).body ?? "";
+    const reminder = formatNotificationCopy(UNREAD_ITEMS[2]).body ?? "";
+    await expect(body.getAllByText(invite).length).toBeGreaterThanOrEqual(1);
+    await expect(body.getAllByText(reminder).length).toBeGreaterThanOrEqual(1);
     await expect(
       body.getByText((_, el) =>
         Boolean(
