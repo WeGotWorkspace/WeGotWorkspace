@@ -10,6 +10,9 @@ import {
 } from "@/lib/print/print-frame";
 import { isCellError, type Value } from "./formula/eval";
 import { DEFAULT_W, showValue } from "./grid/grid-shared";
+import { conditionalLook, type StyleCtx } from "./grid/style-formula";
+import { cellColumn, type CellMetaMap } from "./model/cell-meta";
+import type { MergeRange } from "./model/merges";
 import type { CellStyle, SheetColumn } from "./model/view";
 
 export type PrintPageSize = "a4" | "a3" | "letter" | "legal";
@@ -58,6 +61,12 @@ export type PrintSheet = {
    * (§3.3); rows hide by id.
    */
   hiddenRows?: ReadonlySet<string>;
+  /** A cell's own type and format (spec §3.7), keyed `rowId:colId`. */
+  cellMeta?: CellMetaMap;
+  /** Merged ranges by position in `rowIds` and `columns` (hidden ones included). */
+  merges?: readonly MergeRange[];
+  /** For conditional colours and flags (a column's `IF(...)` rules). */
+  styleCtx?: StyleCtx;
 };
 
 export const isHiddenColumn = (col: SheetColumn): boolean => col.hidden === true;
@@ -73,6 +82,8 @@ function cellClasses(look: CellStyle | undefined, value: Value | undefined): str
   if (look?.bold) out.push("b");
   if (look?.italic) out.push("i");
   if (look?.underline) out.push("u");
+  if (look?.strikethrough) out.push("s");
+  if (look?.wrap) out.push("w");
   if (look?.border) out.push("bd");
   if (look?.align) out.push(`a-${look.align}`);
   return out.join(" ");
@@ -102,33 +113,76 @@ export function fitScale(columns: SheetColumn[], options: PrintOptions): number 
 
 /** The whole print document. Pure: tested without a browser. */
 export function buildPrintHtml(sheet: PrintSheet, options: PrintOptions): string {
-  const columns = options.skipHidden
-    ? sheet.columns.filter((col) => !isHiddenColumn(col))
-    : sheet.columns;
-  const hidden = options.skipHidden ? sheet.hiddenRows : undefined;
-  const rowIds = hidden ? sheet.rowIds.filter((id) => !hidden.has(id)) : sheet.rowIds;
-  const frozen = Math.min(
-    sheet.frozenRows,
-    sheet.rowIds.slice(0, sheet.frozenRows).filter((id) => !hidden?.has(id)).length,
-  );
+  const hiddenRows = options.skipHidden ? sheet.hiddenRows : undefined;
+  // Positions (in the sheet's own order) that print; merges and cell types read by position.
+  const colAt = sheet.columns
+    .map((col, c) => (options.skipHidden && isHiddenColumn(col) ? -1 : c))
+    .filter((c) => c >= 0);
+  const columns = colAt.map((c) => sheet.columns[c]!);
+  const rowAt = sheet.rowIds.map((id, r) => (hiddenRows?.has(id) ? -1 : r)).filter((r) => r >= 0);
+  const frozen = Math.min(sheet.frozenRows, rowAt.filter((r) => r < sheet.frozenRows).length);
   const scale = fitScale(columns, options);
   const widthPx = Math.round(printColumnsWidth(columns));
+  const merges = sheet.merges ?? [];
 
-  const cell = (rowId: string, col: SheetColumn) => {
-    const value = sheet.value(col, rowId);
-    const own = sheet.cellStyles[`${rowId}:${col.colId}`] as CellStyle | undefined;
-    const look = own ? { ...col.style, ...own } : col.style;
-    const text = value === undefined || value === "" ? "" : showValue(value, col);
-    const cls = cellClasses(look, value);
-    return `<td${cls ? ` class="${cls}"` : ""}${cellStyleAttr(look)}>${escapeHtml(text)}</td>`;
+  /** One cell of the table; `span` is set on the first printed cell of a merge. */
+  const cell = (r: number, c: number, span?: { rows: number; cols: number }) => {
+    const rowId = sheet.rowIds[r]!;
+    const own = sheet.cellMeta?.[`${rowId}:${sheet.columns[c]!.colId}`];
+    const base = sheet.columns[c]!;
+    const col = cellColumn(base, own);
+    const value = sheet.value(base, rowId);
+    const ownStyle = sheet.cellStyles[`${rowId}:${base.colId}`] as CellStyle | undefined;
+    const staticLook = ownStyle ? { ...col.style, ...ownStyle } : col.style;
+    const look = sheet.styleCtx
+      ? conditionalLook(col, staticLook, { ...sheet.styleCtx, currentRow: rowId })
+      : staticLook;
+    const isCheck =
+      col.type === "boolean" &&
+      (value === true || value === false || value === undefined || value === "");
+    const text = isCheck
+      ? value === true
+        ? "\u2611"
+        : "\u2610"
+      : value === undefined || value === ""
+        ? ""
+        : showValue(value, col);
+    const cls = [cellClasses(look, value), isCheck ? "chk" : ""].filter(Boolean).join(" ");
+    const spans = span
+      ? `${span.rows > 1 ? ` rowspan="${span.rows}"` : ""}${span.cols > 1 ? ` colspan="${span.cols}"` : ""}`
+      : "";
+    return `<td${cls ? ` class="${cls}"` : ""}${spans}${cellStyleAttr(look)}>${escapeHtml(text)}</td>`;
   };
-  const row = (rowId: string) => `<tr>${columns.map((col) => cell(rowId, col)).join("")}</tr>`;
+
+  /** The rows of one section (header or body), merges cut at its edge. */
+  const section = (rows: number[]) => {
+    const inSection = new Set(rows);
+    return rows
+      .map((r) => {
+        const tds: string[] = [];
+        for (const c of colAt) {
+          const m = merges.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
+          if (!m) {
+            tds.push(cell(r, c));
+            continue;
+          }
+          const mr = rows.filter((x) => x >= m.r1 && x <= m.r2 && inSection.has(x));
+          const mc = colAt.filter((x) => x >= m.c1 && x <= m.c2);
+          if (r !== mr[0] || c !== mc[0]) continue;
+          // The merge's value and look come from its top-left cell, hidden or not.
+          const top = cell(m.r1, m.c1, { rows: mr.length, cols: mc.length });
+          tds.push(top);
+        }
+        return `<tr>${tds.join("")}</tr>`;
+      })
+      .join("");
+  };
 
   const colgroup = columns.map((col) => `<col style="width:${col.width ?? DEFAULT_W}px">`).join("");
   const names = columns.map((col) => `<th>${escapeHtml(col.name ?? col.ref)}</th>`).join("");
   // `thead` repeats on every page; the frozen data rows ride along as part of it.
-  const head = `<thead><tr>${names}</tr>${rowIds.slice(0, frozen).map(row).join("")}</thead>`;
-  const body = `<tbody>${rowIds.slice(frozen).map(row).join("")}</tbody>`;
+  const head = `<thead><tr>${names}</tr>${section(rowAt.slice(0, frozen))}</thead>`;
+  const body = `<tbody>${section(rowAt.slice(frozen))}</tbody>`;
 
   const size = `${options.pageSize === "letter" ? "letter" : options.pageSize} ${options.orientation}`;
   const title = sheet.title.trim();
@@ -145,7 +199,7 @@ th, td { border: 1px solid #d4d4d8; padding: 2px 6px; height: 22px; overflow: hi
 th { background: #f4f4f5; font-weight: 600; border-color: #a1a1aa; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.err { text-align: center; color: #b91c1c; }
-td.b { font-weight: 600; } td.i { font-style: italic; } td.u { text-decoration: underline; }
+td.b { font-weight: 600; } td.s { text-decoration: line-through; } td.w { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; } td.chk { text-align: center; } td.i { font-style: italic; } td.u { text-decoration: underline; }
 td.bd { outline: 1px solid currentColor; outline-offset: -1px; }
 td.a-left { text-align: left; } td.a-center { text-align: center; } td.a-right { text-align: right; }
 </style></head><body><table>${colgroup}${head}${body}</table></body></html>`;

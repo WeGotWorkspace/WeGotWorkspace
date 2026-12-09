@@ -98,6 +98,38 @@ describe("buildPrintHtml", () => {
   });
 });
 
+describe("merges, wrap, strike and checkboxes", () => {
+  const three = [col("a"), col("b"), col("c")];
+  it("prints a merge as one spanning cell, cut to the printed rows and columns", () => {
+    const merged = { r1: 0, c1: 0, r2: 1, c2: 1 };
+    const html = buildPrintHtml(sheet({ columns: three, merges: [merged] }), defaultPrintOptions);
+    expect(html).toContain('rowspan="2" colspan="2"');
+    // The other cells of the merge are not printed: row 1 has only column c left.
+    expect(html.match(/<tr>/g)).toHaveLength(4);
+    const hiddenTop = buildPrintHtml(
+      sheet({ columns: three, merges: [merged], hiddenRows: new Set(["r1"]) }),
+      defaultPrintOptions,
+    );
+    expect(hiddenTop).toContain('colspan="2"');
+    expect(hiddenTop).not.toContain("rowspan");
+    expect(hiddenTop).toContain("x&#60;r1&#62;"); // the value of the merge's own top-left cell
+  });
+  it("prints wrap, strikethrough and a yes/no column as a box", () => {
+    const html = buildPrintHtml(
+      sheet({
+        columns: [
+          col("a", { style: { wrap: true, strikethrough: true } }),
+          col("b", { type: "boolean" }),
+        ],
+        value: (c) => (c.ref === "b" ? true : "long text"),
+      }),
+      defaultPrintOptions,
+    );
+    expect(html).toContain('class="s w"');
+    expect(html).toContain("\u2611");
+  });
+});
+
 describe("fitScale", () => {
   const wide = Array.from({ length: 20 }, (_, i) => col(`c${i}`));
   it("shrinks a wide sheet and never enlarges a narrow one", () => {

@@ -157,6 +157,7 @@ export const liveTierSpecs = [
   "sheets-merge",
   "sheets-offline",
   "sheets-offline-open",
+  "sheets-print",
   "sheets-slow-read-keeps-content",
   "sheets-too-large",
   "sheets-touch",
