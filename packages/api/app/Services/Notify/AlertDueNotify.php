@@ -51,8 +51,8 @@ final class AlertDueNotify
         $start = NotificationCopyFormatter::parseDate($data['start'] ?? null);
         $end = NotificationCopyFormatter::parseDate($data['end'] ?? null);
         $body = $start instanceof DateTimeImmutable
-            ? ($domain === 'calendar' && NotificationCopyFormatter::isDateOnly($data['start'] ?? null)
-                ? $start->format('D j M')
+            ? (NotificationCopyFormatter::isDateOnly($data['start'] ?? null)
+                ? ($domain === 'tasks' ? 'Due '.$start->format('D j M') : $start->format('D j M'))
                 : self::whenLabel($domain, $start, $end))
             : null;
 

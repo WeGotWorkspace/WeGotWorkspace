@@ -153,8 +153,10 @@ function formatAlertDue(
   return {
     title,
     body: start
-      ? domain === "calendar" && isAllDayFact(data.start)
-        ? formatDay(start, "UTC")
+      ? isAllDayFact(data.start)
+        ? domain === "tasks"
+          ? `Due ${formatDay(start, "UTC")}`
+          : formatDay(start, "UTC")
         : whenLabel(domain, start, end, timeZone)
       : null,
   };

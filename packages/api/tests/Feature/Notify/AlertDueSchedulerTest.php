@@ -63,6 +63,19 @@ final class AlertDueSchedulerTest extends WgwDatabaseTestCase
         $this->assertSame('Due Sat 12 Sep · 12:10', $row->body);
     }
 
+    public function test_date_only_task_alarm_stores_a_date_and_words_it_without_a_clock(): void
+    {
+        $now = new DateTimeImmutable('2026-12-07T23:55:00Z', new DateTimeZone('UTC'));
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:alarm-task-date\r\nSUMMARY:File taxes\r\nDUE;VALUE=DATE:20261208\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        $this->seedTaskViaPdo('bob', 'alarm-task-date.ics', $ics);
+
+        app(AlertDueScheduler::class)->scan($now);
+        $row = Notification::query()->where('principal', 'bob')->where('domain', 'tasks')->where('action', 'alert_due')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('2026-12-08', $row->data['start'] ?? null);
+        $this->assertSame('Due Tue 8 Dec', $row->body);
+    }
+
     public function test_daily_series_starting_in_2010_fires_a_reminder(): void
     {
         $now = new DateTimeImmutable('2026-10-12T12:00:00Z', new DateTimeZone('UTC'));

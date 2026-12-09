@@ -386,6 +386,9 @@ describe("notification times in the viewer's time zone", () => {
       expect(body(action, domain, "America/Los_Angeles")).toBe("Tue 8 Dec");
       expect(body(action, domain, "Pacific/Auckland")).toBe("Tue 8 Dec");
     }
+    for (const timeZone of ["America/Los_Angeles", "Pacific/Auckland"]) {
+      expect(body("alert_due", "tasks", timeZone)).toBe("Due Tue 8 Dec");
+    }
   });
 
   it("does not treat a span across years as one day", () => {

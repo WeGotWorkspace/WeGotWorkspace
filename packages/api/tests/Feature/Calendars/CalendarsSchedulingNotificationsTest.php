@@ -679,6 +679,24 @@ final class CalendarsSchedulingNotificationsTest extends WgwDatabaseTestCase
             ->assertJsonPath('list.0.eventId', $eventId);
     }
 
+    public function test_all_day_invite_is_flagged_and_keeps_utc_midnight_instants(): void
+    {
+        $this->insertSchedulingObject(
+            'principals/carol',
+            'all-day.ics',
+            str_replace(
+                ['DTSTART:20261208', 'DTEND:20261209'],
+                ['DTSTART;VALUE=DATE:20261208', 'DTEND;VALUE=DATE:20261209'],
+                $this->inviteIcs('all-day', '20261208', '20261209'),
+            ),
+        );
+
+        $this->asUser('carol')->getJson('/api/v1/calendars/scheduling/notifications')
+            ->assertOk()
+            ->assertJsonPath('list.0.allDay', true)
+            ->assertJsonPath('list.0.start', '2026-12-08T00:00:00Z');
+    }
+
     public function test_recurring_invite_with_future_instances_is_listed(): void
     {
         $this->insertSchedulingObject(

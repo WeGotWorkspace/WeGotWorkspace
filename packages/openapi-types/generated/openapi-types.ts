@@ -16394,6 +16394,8 @@ export interface components {
             url?: string | null;
             /** @description True when the VEVENT has RRULE or RECURRENCE-ID. */
             recurring?: boolean;
+            /** @description True when DTSTART is a date without a time; start and end are then UTC midnight instants of that date. */
+            allDay?: boolean;
             /** @enum {string} */
             participationStatus: "needs-action" | "accepted" | "tentative" | "declined" | "delegated";
             /** @description Attendee calendar event id when a local VEVENT copy exists. */
