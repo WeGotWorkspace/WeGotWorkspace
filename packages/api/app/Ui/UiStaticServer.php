@@ -91,19 +91,8 @@ final class UiStaticServer
     }
 
     /**
-     * Top-level SPA prefixes served by the shell (and install) dist — keep in sync with
-     * `packages/apps/.../wegotworkspace-routes.tsx`. Architecture test
-     * SpaShellRouteAllowlistTest fails when a router top-level path is missing here.
-     *
-     * The suite home's views (`/overview`, `/today`, `/activity`) come from DASHBOARD_VIEWS;
-     * SpaShellRouteAllowlistTest checks them separately.
-     *
-     * When adding a new top-level app route (e.g. `/share`, `/tasks`): update this list,
-     * FrontRoutingTest, and the apps router together.
-     *
-     * `/mail` is intentionally absent. The client is unshipped in v0.9: the router
-     * redirects `/mail` home, and UiStaticFront answers GET `/mail` with 302 before
-     * SabreDAV. Do not put it back on this list until the client ships.
+     * Top-level SPA prefixes served by the shell dist and the install dist: the shell list
+     * (`shell-routes.json`) plus `/install`.
      *
      * @return list<string>
      */
@@ -141,29 +130,31 @@ final class UiStaticServer
     /**
      * Shell module prefixes (excludes /install, which has its own dist + matcher).
      *
+     * The list is `shell-routes.json` next to this class. A Vitest test
+     * (`wegotworkspace-shell-routes.test.tsx`) builds the real apps router and fails when
+     * the router has a top-level path the file lacks, or the file has one the router does
+     * not. Add a new app route there, not here.
+     *
+     * `/mail` is intentionally absent. The client is unshipped in v0.9: the router
+     * redirects `/mail` home, and UiStaticFront answers GET `/mail` with 302 before
+     * SabreDAV. Do not put it back on this list until the client ships.
+     *
      * @return list<string>
      */
     public static function shellRoutePrefixes(): array
     {
-        return [
-            '/',
-            '/activity',
-            '/admin',
-            '/calendar',
-            '/contacts',
-            '/docs',
-            '/drive',
-            '/login',
-            '/logout',
-            '/meet',
-            '/notes',
-            '/overview',
-            '/settings',
-            '/share',
-            '/sheets',
-            '/tasks',
-            '/today',
-        ];
+        static $prefixes = null;
+        if ($prefixes !== null) {
+            return $prefixes;
+        }
+
+        $file = __DIR__.'/shell-routes.json';
+        $decoded = json_decode((string) file_get_contents($file), true, 4, JSON_THROW_ON_ERROR);
+        if (! is_array($decoded) || $decoded === [] || array_filter($decoded, static fn ($p): bool => ! is_string($p) || ! str_starts_with($p, '/')) !== []) {
+            throw new \RuntimeException($file.' must be a non-empty JSON list of paths that start with "/".');
+        }
+
+        return $prefixes = array_values($decoded);
     }
 
     private function pathMatchesRoutePrefix(string $path, string $full, string $prefix): bool
