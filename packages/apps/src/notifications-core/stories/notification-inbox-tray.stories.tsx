@@ -157,10 +157,34 @@ export const Unread: Story = {
       ),
     ).toBeInTheDocument();
     await expect(body.getAllByText("Zaterdag Open").length).toBeGreaterThanOrEqual(1);
+    // Times read in the viewer's own zone, so the expected text follows the machine's zone.
+    const at = (iso: string) => {
+      const d = new Date(iso);
+      const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-US", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        })
+          .formatToParts(d)
+          .map((p) => [p.type, p.value]),
+      );
+      return {
+        day: `${parts.weekday} ${parts.day} ${parts.month}`,
+        clock: `${parts.hour}:${parts.minute}`,
+      };
+    };
+    const from = at("2026-09-19T09:00:00Z");
+    const to = at("2026-09-19T12:00:00Z");
     await expect(
-      body.getAllByText("Sat 19 Sep · 09:00 · 3 h · Dorpsstraat").length,
+      body.getAllByText(`${from.day} · ${from.clock} · 3 h · Dorpsstraat`).length,
     ).toBeGreaterThanOrEqual(1);
-    await expect(body.getAllByText("Sat 19 Sep · 09:00 – 12:00").length).toBeGreaterThanOrEqual(1);
+    await expect(
+      body.getAllByText(`${from.day} · ${from.clock} – ${to.clock}`).length,
+    ).toBeGreaterThanOrEqual(1);
     await expect(
       body.getByText((_, el) =>
         Boolean(

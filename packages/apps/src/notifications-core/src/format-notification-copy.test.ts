@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatNotificationCopy,
+  formatNotificationCopy as formatInZone,
   whenLabel,
 } from "@/notifications-core/src/format-notification-copy";
+
+/** The wording tests pin UTC so they read the same on every machine. */
+const formatNotificationCopy = (item: Parameters<typeof formatInZone>[0]) =>
+  formatInZone(item, "UTC");
 
 describe("formatNotificationCopy", () => {
   it("formats chat.message_posted channel and dm", () => {
@@ -316,6 +320,78 @@ describe("whenLabel", () => {
   it("matches PHP day-range shape", () => {
     const start = new Date("2026-09-12T12:15:00Z");
     const end = new Date("2026-09-12T13:15:00Z");
-    expect(whenLabel("calendar", start, end)).toBe("Sat 12 Sep · 12:15 – 13:15");
+    expect(whenLabel("calendar", start, end, "UTC")).toBe("Sat 12 Sep · 12:15 – 13:15");
+  });
+});
+
+describe("notification times in the viewer's time zone", () => {
+  const invite = (start: string, end: string, timeZone: string) =>
+    formatInZone(
+      {
+        domain: "calendar",
+        action: "invite",
+        title: "legacy",
+        body: null,
+        data: { actor: "Nathalie", summary: "Sync", start, end },
+      },
+      timeZone,
+    ).body;
+
+  it("moves an invite into a zone with daylight saving, in winter and summer", () => {
+    expect(invite("2026-12-12T22:12:00Z", "2026-12-12T22:42:00Z", "Europe/Amsterdam")).toBe(
+      "Sat 12 Dec · 23:12 · 30 min",
+    );
+    expect(invite("2026-07-12T09:00:00Z", "2026-07-12T10:00:00Z", "Europe/Amsterdam")).toBe(
+      "Sun 12 Jul · 11:00 · 1 h",
+    );
+  });
+
+  it("does not shift in a zone without daylight saving", () => {
+    expect(invite("2026-07-12T09:00:00Z", "2026-07-12T10:00:00Z", "Asia/Tokyo")).toBe(
+      "Sun 12 Jul · 18:00 · 1 h",
+    );
+    expect(invite("2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z", "Asia/Tokyo")).toBe(
+      "Sat 12 Dec · 18:00 · 1 h",
+    );
+  });
+
+  it("shows the whole range when the event crosses midnight in the viewer's zone", () => {
+    expect(invite("2026-12-12T22:30:00Z", "2026-12-12T23:30:00Z", "Europe/Amsterdam")).toBe(
+      "Sat 12 Dec · 23:30 – Sun 13 Dec · 00:30",
+    );
+    // Same instants are one evening for a viewer in UTC.
+    expect(invite("2026-12-12T22:30:00Z", "2026-12-12T23:30:00Z", "UTC")).toBe(
+      "Sat 12 Dec · 22:30 · 1 h",
+    );
+  });
+
+  it("leaves an all-day event on its own date in every zone", () => {
+    const body = (timeZone: string) =>
+      formatInZone(
+        {
+          domain: "calendar",
+          action: "invite",
+          title: "legacy",
+          body: null,
+          data: { actor: "N", summary: "Holiday", start: "2026-12-08" },
+        },
+        timeZone,
+      ).body;
+    expect(body("America/Los_Angeles")).toBe("Tue 8 Dec");
+    expect(body("Pacific/Auckland")).toBe("Tue 8 Dec");
+  });
+
+  it("formats in the runtime's own zone when none is given", () => {
+    const local = formatInZone({
+      domain: "tasks",
+      action: "alert_due",
+      title: "legacy",
+      body: null,
+      data: { summary: "Pay", start: "2026-09-12T12:10:00Z" },
+    }).body;
+    const d = new Date("2026-09-12T12:10:00Z");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    expect(local).toMatch(new RegExp(`· ${hh}:${mm}$`));
   });
 });
