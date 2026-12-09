@@ -126,6 +126,38 @@ test.describe("Sheets merged cells", () => {
     }
   });
 
+  test("a wrapped merge keeps wrapping its text over the merged width", async ({ page }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-merge-wrap-${Date.now()}.ycsv`;
+    const long = "Een lange notitie die niet op een regel past en dus over meerdere regels loopt";
+    await putSheet(
+      OWNER,
+      apiPath,
+      FILE(["naam1:prijs1"])
+        .replace("      - ref: naam\n", "      - ref: naam\n        style:\n          wrap: true\n")
+        .replace("Kaas,4.5,1", `"${long}",,1`),
+    );
+    try {
+      await openSheet(page, apiPath);
+      const merged = cellAt(page, 1, 1);
+      await expect(merged).toHaveAttribute("aria-colspan", "2");
+      await expect(merged).toHaveClass(/is-wrap/);
+      const css = await merged.evaluate((el) => {
+        const st = getComputedStyle(el);
+        return {
+          white: st.whiteSpace,
+          line: st.lineHeight,
+          over: el.scrollHeight - el.clientHeight,
+        };
+      });
+      expect(css.white).toBe("pre-wrap");
+      expect(css.line).toBe("20px");
+      expect(css.over).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: "test-results/merge-12-wrap.png" });
+    } finally {
+      await removeSheet(OWNER, apiPath);
+    }
+  });
+
   test("merge from the format bar over empty cells, type into it, reload, split from the menu", async ({
     page,
   }) => {
