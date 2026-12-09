@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Activity, LayoutGrid, Sun } from "lucide-react";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
-import { Button } from "@/button/src/button";
 import { FileTypeFilter } from "@/file-type-filter/src/file-type-filter";
 import type { MenuItemProps } from "@/menu-item/src/menu-item";
 import { NotificationInboxRow } from "@/notifications-core/src/notification-inbox-tray";
@@ -10,11 +9,6 @@ import { SidebarSection } from "@/sidebar-section/src/sidebar-section";
 import { CollectionColorDot } from "@/ui/collection-color-dot";
 import { Tag } from "@/tag/src/tag";
 import { groupChatNotifications } from "@/notifications-core/src/group-chat-notifications";
-import type { NotificationInboxItem } from "@/lib/models/notifications-types";
-import {
-  NotificationQuickActions,
-  type QuickRespond,
-} from "@/notifications-core/src/notification-quick-actions";
 import { ViewHeader } from "@/view-header/src/view-header";
 import {
   WorkspaceAppLayout,
@@ -72,11 +66,6 @@ function DashboardRowItem({ row }: { row: DashboardRow }): ReactElement {
     if (row.onOpen) row.onOpen();
     else router.history.push(row.href);
   };
-  const join = () => {
-    if (!row.joinHref) return;
-    if (row.joinHref.startsWith("/")) router.history.push(row.joinHref);
-    else window.open(row.joinHref, "_blank", "noopener,noreferrer");
-  };
   return (
     <li className="dashboard__row" data-unread={row.unread ? "" : undefined}>
       <a
@@ -102,21 +91,7 @@ function DashboardRowItem({ row }: { row: DashboardRow }): ReactElement {
           <span className="dashboard__row-source-name">{row.source.label}</span>
         </span>
       ) : null}
-      {QUICK_ACTIONS && row.actions ? (
-        <span className="dashboard__row-actions">
-          {row.actions.map((action) => (
-            <Button
-              key={action.label}
-              variant={action.primary ? "primary" : "stroke"}
-              size="sm"
-              label={action.label}
-              onClick={action.onClick}
-            />
-          ))}
-        </span>
-      ) : QUICK_ACTIONS && row.joinHref ? (
-        <Button variant="stroke" size="sm" label="Join" onClick={join} />
-      ) : row.tag ? (
+      {row.tag ? (
         <Tag label={row.tag} tone="pending" />
       ) : row.meta ? (
         <span className="dashboard__row-meta">{row.meta}</span>
@@ -163,32 +138,10 @@ function DashboardSection({
   );
 }
 
-/** An Activity row's quick answer; the check marks it read, Reply opens it. */
-function ActivityQuick({
-  item,
-  quickFor,
-  markRead,
-  openItem,
-}: {
-  item: NotificationInboxItem;
-  quickFor: (item: NotificationInboxItem) => QuickRespond | undefined;
-  markRead: (item: NotificationInboxItem) => void;
-  openItem: (item: NotificationInboxItem) => void;
-}): ReactElement | null {
-  const quick = quickFor(item);
-  if (!quick) return null;
-  return (
-    <NotificationQuickActions
-      quick={quick}
-      read={item.readAt != null}
-      onMarkRead={() => markRead(item)}
-      onReply={() => openItem(item)}
-    />
-  );
-}
-
 export type DashboardProps = {
   userDisplayName: string;
+  /** The viewer's own address: declined events of theirs are hidden by it. */
+  userEmail?: string;
   onLogout?: () => void;
 };
 
@@ -196,16 +149,9 @@ export type DashboardProps = {
  * The suite home in the sidebar pattern of the other apps: Overview, Activity and
  * Today, "Filter activity" with counts, the Project filter at the foot.
  */
-/**
- * Quick actions (Join on a meeting, RSVP, Reply and the read check) are switched off in every
- * view for now: a row is just a link that opens its item. The code stays; flip this to bring
- * them back.
- */
-const QUICK_ACTIONS = false;
-
-export function Dashboard({ userDisplayName, onLogout }: DashboardProps): ReactElement {
+export function Dashboard({ userDisplayName, userEmail, onLogout }: DashboardProps): ReactElement {
   const now = useMinuteClock();
-  const data = useDashboardData(now);
+  const data = useDashboardData(now, userEmail);
   // The view and the activity filter live in the URL, like the other apps' views and filters.
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -354,16 +300,6 @@ export function Dashboard({ userDisplayName, onLogout }: DashboardProps): ReactE
                       onOpenItem={() => data.openGroup(group)}
                       onMarkRead={() => data.markGroupRead(group)}
                       showUnreadDot={false}
-                      actions={
-                        QUICK_ACTIONS ? (
-                          <ActivityQuick
-                            item={group.item}
-                            quickFor={data.quickFor}
-                            markRead={data.markRead}
-                            openItem={data.openItem}
-                          />
-                        ) : undefined
-                      }
                     />
                   ))}
                 </ul>
