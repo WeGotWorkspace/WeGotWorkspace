@@ -201,6 +201,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     blockedWrite,
     book,
     bounds,
+    cellMeta,
     clipRef,
     columns,
     doc,
@@ -305,7 +306,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           rowIds: snap.rowIds,
           rowIndex: snap.rowIndex,
           docId: doc.guid,
-          isCheckCol: (c: number) => columns[c]?.type === "boolean",
+          isCheckCell: (r: number, c: number) => isCheckCell(columns, cellMeta, snap.rowIds[r], c),
           toId: snap.toId,
           refAt: (r: number, c: number, absRow: boolean, absCol: boolean) => {
             const ref = snap.colRefs[c];
@@ -367,7 +368,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
         else act(`Pasted ${p.r2 - p.r1 + 1} by ${p.c2 - p.c1 + 1}`);
       }
     },
-    [doc, columns, clipRef, selRef, setAnts, setSel],
+    [doc, cellMeta, columns, clipRef, selRef, setAnts, setSel],
   );
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLInputElement>) => {

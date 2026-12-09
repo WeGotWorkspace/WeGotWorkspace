@@ -4,7 +4,7 @@ import { shiftFormula, type ShiftCtx } from "./shift";
 export type PasteCtx = ShiftCtx & {
   docId: string;
   /** A yes/no column: pasted yes / no / 1 / 0 become true / false there. */
-  isCheckCol?: (c: number) => boolean;
+  isCheckCell?: (r: number, c: number) => boolean;
   /** File form → id form for formulas typed as text (`=SUM(A1:A3)`). */
   toId: (fileForm: string) => string;
   /** Id-form ref for a position, null when off the sheet. */
@@ -122,7 +122,7 @@ export function planPaste(
       const si = i % h;
       const sj = j % w;
       let v = block[si]?.[sj] ?? "";
-      if (ctx.isCheckCol?.(at.c + j) && !v.startsWith("=")) v = looseBoolean(v);
+      if (ctx.isCheckCell?.(at.r + i, at.c + j) && !v.startsWith("=")) v = looseBoolean(v);
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
         row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));

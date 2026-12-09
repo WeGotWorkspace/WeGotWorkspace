@@ -21,7 +21,7 @@ describe("yes / no paste (#2658)", () => {
       rowIds: ["r1", "r2"],
       rowIndex: new Map(),
       docId: "d",
-      isCheckCol: (c: number) => c === 1,
+      isCheckCell: (_r: number, c: number) => c === 1,
       toId: (t: string) => t,
       refAt: () => null,
     } as unknown as Parameters<typeof planPaste>[2];
@@ -41,5 +41,24 @@ describe("yes / no paste (#2658)", () => {
       ["1", "true"],
       ["0", "false"],
     ]);
+  });
+
+  it("follows a single cell's own type, not the whole column", () => {
+    const ctx = {
+      colRefs: ["a"],
+      rowIds: ["r1", "r2"],
+      rowIndex: new Map(),
+      docId: "d",
+      isCheckCell: (r: number, c: number) => r === 1 && c === 0,
+      toId: (t: string) => t,
+      refAt: () => null,
+    } as unknown as Parameters<typeof planPaste>[2];
+    const plan = planPaste(
+      { kind: "text", rows: [[{ text: "yes" }], [{ text: "yes" }]] },
+      { r1: 0, c1: 0, r2: 0, c2: 0 },
+      ctx,
+      { valuesOnly: false, commaDecimal: false },
+    );
+    expect(plan?.block).toEqual([["yes"], ["true"]]);
   });
 });
