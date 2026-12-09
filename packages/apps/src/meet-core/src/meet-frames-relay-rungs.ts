@@ -69,6 +69,8 @@ export class MeetFramesRelayRungs {
   private readonly router: FramesRungRouter;
   /** Children only on small that get main too, since small went quiet and main keeps coming. */
   private readonly extraMain = new Set<string>();
+  /** When main's current run of frames began, without a pause over `rungIdleMs`. */
+  private mainSince: number | null = null;
   /** The rung want last sent up to the source; null after its link (re)opened. */
   private askedUp: FramesRungWant | null = null;
 
@@ -129,8 +131,15 @@ export class MeetFramesRelayRungs {
   frame(idx: number, frame: FramesAssembled, now: number): boolean {
     for (const entry of this.rungs.values()) {
       if (entry.inIdx !== idx) continue;
+      const main = this.rungs.get(FRAMES_RUNG_MAIN) === entry;
+      // Main came back after a pause (a reconnect, an encoder restart): small may follow a moment later.
+      if (
+        main &&
+        (entry.lastFrameAt === null || now - entry.lastFrameAt > FRAMES_TUNING.rungIdleMs)
+      )
+        this.mainSince = now;
       entry.lastFrameAt = now;
-      if (this.rungs.get(FRAMES_RUNG_MAIN) === entry) this.forwardMainToSmallKids(now);
+      if (main) this.forwardMainToSmallKids(now);
       else this.dropExtras();
       entry.fan.push(frame);
       // A child's switch of rung ends once the new rung's keyframe went out to it.
@@ -146,6 +155,7 @@ export class MeetFramesRelayRungs {
   }
 
   linkClosed(id: string): void {
+    this.extraMain.delete(id);
     for (const entry of this.rungs.values()) {
       entry.fan.remove(id);
       if (id === this.source) this.forget(entry);
@@ -161,6 +171,8 @@ export class MeetFramesRelayRungs {
     // Small counts as stopped only while main keeps arriving: a quiet source or link says nothing.
     const main = this.rungs.get(FRAMES_RUNG_MAIN)?.lastFrameAt;
     if (main === null || main === undefined || now - main >= RUNG_GONE_MS) return;
+    // Main only just came back: small may still be on its way.
+    if (this.mainSince === null || now - this.mainSince < FRAMES_TUNING.rungIdleMs) return;
     for (const [rung, entry] of this.rungs) {
       if (rung === FRAMES_RUNG_MAIN || entry.lastFrameAt === null) continue;
       if (now - entry.lastFrameAt < RUNG_GONE_MS) continue;

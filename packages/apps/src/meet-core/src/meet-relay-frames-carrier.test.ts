@@ -733,13 +733,15 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
     expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(3);
     // The relay hears no small rung any more while main goes on: its children go back to main.
-    fake.advance(1400);
-    fake.emit("a", encoded(4, { key: true }));
+    for (let seq = 4; seq <= 7; seq += 1) {
+      fake.advance(350);
+      fake.emit("a", encoded(seq, { layer: 2, ref: 3 }));
+    }
+    fake.emit("a", encoded(8, { key: true }));
     fake.tickAll();
     expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
-    fake.emit("a", encoded(5, { layer: 2, ref: 4 }));
-    // The relay's retained main keyframe, then the delta.
-    expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([4, 5]);
+    fake.emit("a", encoded(9, { layer: 2, ref: 8 }));
+    expect(c.videoIns[0]?.frames.slice(-2).map((frame) => frame.seq)).toEqual([8, 9]);
     expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
   });
 

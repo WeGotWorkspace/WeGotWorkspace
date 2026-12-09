@@ -59,6 +59,9 @@ function defaultRenderer(path: "generator-main" | "canvas"): FramesRenderer {
   return path === "generator-main" ? createMainGeneratorRenderer() : createCanvasRenderer();
 }
 
+/** Frames held after a keyframe of another rung (about 2 s of video); more drops the hold. */
+const PENDING_FRAMES_MAX = 60;
+
 export class FramesVideoIn {
   /** Resolves once the track exists: at once on the page paths, after the worker answers on Safari. */
   readonly track: Promise<MediaStreamTrack>;
@@ -243,6 +246,7 @@ export class FramesVideoIn {
     if (this.pending?.rung === rung) {
       if (frame.key) this.pending.frames = [];
       this.pending.frames.push(frame);
+      if (this.pending.frames.length > PENDING_FRAMES_MAX) this.pending = null;
       return;
     }
     const admit = this.gate.admit(rung, frame.key, this.options.now());

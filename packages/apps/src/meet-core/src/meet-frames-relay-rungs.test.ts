@@ -55,9 +55,17 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
   it("moves children back to main when main keeps coming and small does not", () => {
     const { relay } = relayOnSmall();
     expect(relay.stats().rungs.c).toEqual([1]);
-    relay.frame(0, FRAME, 1800);
+    for (let at = 300; at <= 1800; at += 300) relay.frame(0, FRAME, at);
     relay.checkGone(2000);
     expect(relay.stats().rungs.c).toEqual([0]);
+  });
+
+  it("keeps children on small when main only just came back after a pause", () => {
+    const { relay } = relayOnSmall();
+    // An encoder restart: both rungs pause; main's first frame comes a moment before small's.
+    relay.frame(0, FRAME, 1800);
+    relay.checkGone(1900);
+    expect(relay.stats().rungs.c).toEqual([1]);
   });
 
   it("keeps children on small when the source's link closes and opens again", () => {
