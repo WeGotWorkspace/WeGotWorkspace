@@ -1,5 +1,14 @@
 @import "../../styles.css" reference;
 
+/* The one cursor rule for every icon button: a pointer, and the default cursor when disabled. */
+.icon-button {
+  cursor: pointer;
+}
+
+.button.icon-button:disabled {
+  cursor: default;
+}
+
 .icon-button--size-xs {
   @apply shrink-0;
   width: calc(var(--control-height-xs, 1.75rem) + var(--icon-button-height-step, 0px));
