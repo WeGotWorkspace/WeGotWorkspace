@@ -196,6 +196,10 @@ function call(
         get progress() {
           return videoIn.frames.length;
         },
+        // No thinning in these tests: each frame stands for one of the sender's.
+        get sent() {
+          return videoIn.frames.length;
+        },
         announce: (info, rung = 0, at) => {
           if (at !== undefined) videoIn.idxs.set(rung, at);
           if (videoIn.idxs.has(rung)) videoIn.infos.push(info);
@@ -475,6 +479,7 @@ describe("MeetFramesCarrier child trust", () => {
     const c = fake.get("c");
     expect(c.videoIns).toHaveLength(1);
     expect(c.carrier.progress("a", "b")?.frames).toBe(1);
+    expect(c.carrier.progress("a", "b")?.sent).toBe(1);
     expect(c.carrier.progress("a", "d")).toBeNull();
   });
 

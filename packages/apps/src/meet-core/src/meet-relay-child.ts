@@ -12,7 +12,16 @@ export type MeetRelayFramesSource = {
   progress(
     sender: string,
     relay: string,
-  ): { frames: number; track: MediaStreamTrack | null; kind?: "camera" | "share" } | null;
+  ): {
+    frames: number;
+    /**
+     * The sender's frames the decoded ones stand for (their seq steps, #2727);
+     * grows faster than `frames` while the relay thins the stream for this link.
+     */
+    sent?: number;
+    track: MediaStreamTrack | null;
+    kind?: "camera" | "share";
+  } | null;
   /** The child no longer takes `sender` through a relay: stop decoding it. */
   release(sender: string): void;
   /**
@@ -26,6 +35,8 @@ export type MeetRelayFramesSource = {
 type RelayedRead = {
   carrier: "rtp" | "frames";
   frames: number;
+  /** Frames only: the sender's frames those stand for. */
+  sent?: number;
   track: MediaStreamTrack | null;
   /** Frames only: camera or share (#2639). */
   kind?: "camera" | "share";
@@ -45,6 +56,8 @@ type ChildState = {
   /** Frames decoded on the relay slot when `relay-via` came; -1 until first read. */
   baseline: number;
   lastFrames: number;
+  /** Frames only: `sent` at the last read, for the slow watch. */
+  lastSent: number;
   lastProgressAt: number;
   /**
    * No progress for this long is a stall: 1 s on RTP, 0.9–1.2 s drawn per
@@ -136,6 +149,7 @@ export class MeetRelayChild {
       carrier: null,
       baseline: -1,
       lastFrames: -1,
+      lastSent: 0,
       lastProgressAt: now,
       stallMs: MEET_RELAY_TUNING.stallMs,
       slow: null,
@@ -182,11 +196,13 @@ export class MeetRelayChild {
     if (this.states.get(sender) !== state) return;
     const now = this.host.clock.now();
     const frames = read?.frames ?? 0;
+    const sent = read?.sent ?? frames;
     if (read?.carrier === "frames" && state.carrier !== "frames" && !state.swapped) {
       // A frames stream is new for this via: everything it shows counts.
       state.carrier = "frames";
       state.baseline = 0;
       state.lastFrames = frames;
+      state.lastSent = sent;
       this.watchKind(state, read.kind ?? "camera");
       if (frames > 0) state.lastProgressAt = now;
     } else if (
@@ -198,20 +214,27 @@ export class MeetRelayChild {
       // Camera to share or back (#2639): a new stream with its own timeout, timed from now.
       this.watchKind(state, read.kind);
       state.lastFrames = frames;
+      state.lastSent = sent;
       state.lastProgressAt = now;
     } else if (state.baseline < 0) {
       state.carrier = read?.carrier ?? null;
       state.baseline = frames;
       state.lastFrames = frames;
+      state.lastSent = sent;
     } else if (state.carrier === "frames" && frames < state.lastFrames) {
       // The decoder started over (a new stream from the relay): count from here.
       state.lastFrames = frames;
+      state.lastSent = sent;
     } else if (frames > state.lastFrames) {
-      // One sample per frame shown since the last tick, for the slow watch.
-      for (let n = Math.min(frames - state.lastFrames, SLOW_SAMPLES_MAX); n > 0; n -= 1) {
-        state.slow?.shown(now);
+      // One sample per frame shown since the last tick, for the slow watch, each
+      // with its share of the sender's frames over that time (#2727).
+      const shown = frames - state.lastFrames;
+      const each = read?.sent === undefined ? 1 : Math.max(0, sent - state.lastSent) / shown;
+      for (let n = Math.min(shown, SLOW_SAMPLES_MAX); n > 0; n -= 1) {
+        state.slow?.shown(now, each);
       }
       state.lastFrames = frames;
+      state.lastSent = sent;
       state.lastProgressAt = now;
     }
     if (!state.swapped) {

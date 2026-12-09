@@ -52,13 +52,18 @@ import {
  *
  * The second test is the six-person call of #2634 and #2635, at the tree's own
  * kick-in: a relay with two children on frames, 0 freezes in a steady call,
- * then 10% loss on the relay, one child at 250 kbps (the other keeps its frame
- * rate) and a relay that stops for 2 s (its children fall back, and come back
+ * then 10% loss on the relay, one child at 250 kbps (it may move to the small
+ * rung, #2727; the other keeps its frame rate) and a relay that stops for 2 s (its children fall back, and come back
  * under a relay only after the 30 s hold).
  *
  * The third test is the small rung (#2638): a small tile on the child moves
  * the speaker's camera to its small rung on that link only, and back; a slow
  * link to the child moves to the small rung, and back to main after the hold.
+ *
+ * The fourth is a child that is slow but not frozen (#2727): at 250 kbps the
+ * relay thins the main rung to 10–16 fps, above T0. The child moves to the
+ * small rung within 10 s, shows at least 20 fps there, stays for the 30 s
+ * hold, and goes back to main once the link is fast again.
  *
  * Numbers go to the test's annotations; the asserts are loose enough for a
  * busy machine.
@@ -66,6 +71,8 @@ import {
 
 /** A link too slow for the main rung's T0 (under 6 fps), fast enough for the small rung. */
 const SLOW_LINK_KBPS = 110;
+/** A link that thins the main rung to 10–16 fps (#2640's slowed child), fine for the small rung. */
+const SLUGGISH_LINK_KBPS = 250;
 
 test.use({
   storageState: { cookies: [], origins: [] },
@@ -613,6 +620,103 @@ test("the small rung: a small tile and a slow link get it, and go back to main (
     const backOnMain = await freezeReport(child.page, from);
     note("back on main (6 s)", backOnMain);
     expect(backOnMain.freezes).toBe(0);
+    expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
+    expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
+  } catch (error) {
+    await dumpTabs();
+    throw error;
+  } finally {
+    for (const tab of tabs) await tab.context.close().catch(() => {});
+  }
+});
+
+test("a slow child that is not frozen: the small rung within 10 s, at 20 fps or more, back after the hold (#2727)", async ({
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  let tabs: CallTab[] = [];
+  try {
+    const call = await threeInACall(browser, groups, undefined, watchTab);
+    tabs = call.tabs;
+    const { speaker, speakerId, relay, child } = call;
+    const relayId = await idOf(relay);
+    const childId = await idOf(child);
+    await childOnFrames(child, speakerId, relayId);
+    expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
+    await expect
+      .poll(async () => (await framesState(speaker.page))?.sending.small, { timeout: 15_000 })
+      .toBe(false);
+
+    // 1. 250 kbps to the child: main thins to 10–16 fps, above T0. The child
+    // asks for the small rung within 10 s and keeps its relay.
+    await child.page.waitForTimeout(2_000);
+    await startFreezeWatch(child.page, SPEAKER);
+    let from = await pageNow(child.page);
+    const slowAt = Date.now();
+    await faults(relay.page, { rate: SLUGGISH_LINK_KBPS, peer: childId });
+    await expect
+      .poll(async () => (await childRung(child, speakerId))?.want, {
+        timeout: 20_000,
+        intervals: [250],
+        message: "a sluggish link moves the child to the small rung",
+      })
+      .toBe("small")
+      .catch(async (error: unknown) => {
+        note("sluggish link at failure", {
+          served: (await treeState(child.page))?.served[speakerId] ?? null,
+          picture: await freezeReport(child.page, from),
+          child: await framesState(child.page),
+        });
+        throw error;
+      });
+    const movedMs = Date.now() - slowAt;
+    const beforeMove = await freezeReport(child.page, from);
+    note("sluggish link: asked for the small rung after (ms)", movedMs);
+    note("sluggish link: picture on main until then", beforeMove);
+    expect(movedMs).toBeLessThanOrEqual(10_000);
+    await expect
+      .poll(() => childRung(child, speakerId), { timeout: 5_000, intervals: [250] })
+      .toEqual({ want: "small", rung: 1 });
+
+    // 2. On the small rung: 20 fps or more, no freeze, still on frames.
+    await child.page.waitForTimeout(2_000);
+    from = await pageNow(child.page);
+    await child.page.waitForTimeout(8_000);
+    const onSmall = await freezeReport(child.page, from);
+    note("sluggish link: on the small rung (8 s)", onSmall);
+    expect(onSmall.fps).toBeGreaterThanOrEqual(20);
+    expect(onSmall.freezes).toBe(0);
+    expect((await treeState(child.page))?.served[speakerId]?.relay, "still on frames").toBe(
+      relayId,
+    );
+
+    // 3. No flapping: the link is fast again, but the child stays down for the 30 s hold.
+    await faults(relay.page, { rate: null, peer: childId });
+    const fastAt = Date.now();
+    while (Date.now() - slowAt < movedMs + 27_000) {
+      expect(await childRung(child, speakerId), "stays on the small rung for the hold").toEqual({
+        want: "small",
+        rung: 1,
+      });
+      await child.page.waitForTimeout(1_000);
+    }
+
+    // 4. After the hold the child tries main again, and keeps it.
+    await expect
+      .poll(() => childRung(child, speakerId), {
+        timeout: 30_000,
+        intervals: [500],
+        message: "back to main after the hold",
+      })
+      .toEqual({ want: "main", rung: 0 });
+    note("sluggish link: back on main after (ms since the move)", Date.now() - slowAt - movedMs);
+    note("sluggish link: back on main after (ms since fast again)", Date.now() - fastAt);
+    from = await pageNow(child.page);
+    await child.page.waitForTimeout(8_000);
+    const backOnMain = await freezeReport(child.page, from);
+    note("back on main (8 s)", backOnMain);
+    expect(backOnMain.freezes).toBe(0);
+    expect(backOnMain.fps).toBeGreaterThanOrEqual(24);
     expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
     expect((await treeState(child.page))?.served[speakerId]?.relay).toBe(relayId);
   } catch (error) {

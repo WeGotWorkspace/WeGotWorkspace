@@ -263,8 +263,18 @@ type PhaseRow = {
   speakerTimeline: Array<{ s: number; choice: string; keyAsks: number; keysSent: number }>;
   /** The child or relay a fault was put on. */
   target: string | null;
-  /** The slowed child: fps and whether it was still on its relay after. */
-  slowChild: { fps: number; longestMs: number; stillRelayed: boolean } | null;
+  /**
+   * The slowed child: fps and whether it was still on its relay after; when it
+   * stepped down (small rung or direct video, #2727) and its fps from then on.
+   */
+  slowChild: {
+    fps: number;
+    longestMs: number;
+    stillRelayed: boolean;
+    step: "small" | "direct" | null;
+    steppedMs: number | null;
+    fpsAfterStep: number | null;
+  } | null;
   /** Children of the paused relay: longest gap, and how many were back on direct video. */
   pausedChildren: { longestMs: number[]; direct: number } | null;
 };
@@ -350,6 +360,8 @@ async function measureCall(
       const childIds = Object.values(plan?.relays ?? {}).flat();
       let target: string | null = null;
       let slowChildPerson: Person | null = null;
+      /** When the slowed child stepped down, and its page clock then. */
+      let stepped: { step: "small" | "direct"; ms: number; pageAt: number } | null = null;
       let pausedKids: Person[] = [];
 
       const loadBefore = os.loadavg()[0] ?? 0;
@@ -397,6 +409,13 @@ async function measureCall(
           keyAsks: state?.sending.keyAsks.asks ?? 0,
           keysSent: state?.sending.keyAsks.sent ?? 0,
         });
+        if (slowChildPerson && !stepped) {
+          const page = slowChildPerson.tab.page;
+          const served = (await treeState(page))?.served[speakerId];
+          const want = (await framesState(page))?.receiving[speakerId]?.want;
+          const step = !served ? "direct" : want === "small" ? "small" : null;
+          if (step) stepped = { step, ms: Date.now() - startedAt, pageAt: await pageNow(page) };
+        }
         await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(1_000, until - Date.now())));
       }
       if (phase === "loss") {
@@ -469,10 +488,16 @@ async function measureCall(
       if (slowChildPerson) {
         const report = reportOf(slowChildPerson);
         const served = (await treeState(slowChildPerson.tab.page))?.served[speakerId];
+        const afterStep = stepped
+          ? await freezeReport(slowChildPerson.tab.page, stepped.pageAt + 1_000)
+          : null;
         slowChild = {
           fps: round(report?.fps ?? 0),
           longestMs: report?.longestMs ?? 0,
           stillRelayed: !!served,
+          step: stepped?.step ?? null,
+          steppedMs: stepped?.ms ?? null,
+          fpsAfterStep: afterStep ? round(afterStep.fps) : null,
         };
       }
       let pausedChildren: PhaseRow["pausedChildren"] = null;
@@ -574,12 +599,17 @@ function tables(rows: PhaseRow[]): string {
   ].join("\n");
   const faultRows = rows.filter((r) => r.slowChild || r.pausedChildren);
   const faultTable = [
-    "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | paused relay's children longest gap ms | back on direct |",
-    "|---|---|---|---|---|---|",
-    ...faultRows.map(
-      (r) =>
-        `| ${r.people} | ${r.carrier} | ${r.phase} | ${r.slowChild ? `${r.slowChild.fps} / ${r.slowChild.longestMs} / ${r.slowChild.stillRelayed ? "yes" : "no"}` : "–"} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`,
-    ),
+    "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | slowed child stepped to / after s / fps after | paused relay's children longest gap ms | back on direct |",
+    "|---|---|---|---|---|---|---|",
+    ...faultRows.map((r) => {
+      const slow = r.slowChild;
+      const step = slow?.step
+        ? `${slow.step} / ${round((slow.steppedMs ?? 0) / 1000)} / ${slow.fpsAfterStep ?? "–"}`
+        : slow
+          ? "none"
+          : "–";
+      return `| ${r.people} | ${r.carrier} | ${r.phase} | ${slow ? `${slow.fps} / ${slow.longestMs} / ${slow.stillRelayed ? "yes" : "no"}` : "–"} | ${step} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`;
+    }),
   ].join("\n");
   return `${main}\n\n${delay}\n\n${faultTable}\n`;
 }
