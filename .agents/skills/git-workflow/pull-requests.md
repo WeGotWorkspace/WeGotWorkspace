@@ -84,7 +84,7 @@ A merge that skips the queue, such as a merge from a private fork, skips these c
 
 `main` can go red with no code change: a new advisory is published for a dependency and the Security workflow (Trivy lockfile scan) starts to fail on the next push or nightly run. The merge queue stays green, so the failure is easy to miss (unzipper, 2026-12-07 to 2026-12-09).
 
-- [`security-signal.yml`](../../../.github/workflows/security-signal.yml) opens or comments on the issue titled `main fails the Security workflow` after a failed push or nightly Security run on `main`, and comments once when a run passes again. It never closes the issue.
+- [`security-signal.yml`](../../../.github/workflows/security-signal.yml) opens or comments on the issue titled `main fails the Security workflow` after a failed push or nightly Security run on `main`, and comments once when a run passes again. It assigns the issue to the code owner, so GitHub always notifies them. It never closes the issue.
 - [`main-quality-guard.yml`](../../../.github/workflows/main-quality-guard.yml) does the same for the repo-wide ratchets, on its own issue.
 - `pnpm release:publish` refuses to release from a commit whose workflows are not all green or finished (`tools/github/main-green.mjs`). Skipped runs pass.
 - **Owner:** whoever is cutting the next release, or the first person or session that sees the issue. It is not left for someone else. Open the fix as a pull request the same day.

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { hasSummary } from "./issue-summary.mjs";
 import {
   FAIL_MARKER,
+  ISSUE_ASSIGNEE,
   ISSUE_TITLE,
   PASS_MARKER,
   decideAction,
@@ -56,4 +57,9 @@ test("the workflow reacts to Security on main only, with the least permissions",
   assert.match(workflow, /head_branch == 'main'/);
   assert.match(workflow, /issues: write/);
   assert.doesNotMatch(workflow, /contents: write/);
+});
+
+test("the issue is assigned to a code owner, so GitHub always notifies them", () => {
+  const owners = readFileSync(path.join(repoRoot, ".github/CODEOWNERS"), "utf8");
+  assert.ok(owners.includes(`@${ISSUE_ASSIGNEE}`));
 });

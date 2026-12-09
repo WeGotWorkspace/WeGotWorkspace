@@ -21,6 +21,8 @@ import { issueNumberFromUrl } from "./main-quality-guard.mjs";
 
 export const ISSUE_TITLE = "main fails the Security workflow";
 export const ISSUE_LABELS = ["type:bug", "area:platform"];
+// Assigned, not only watched: GitHub always notifies an assignee, also on the phone.
+export const ISSUE_ASSIGNEE = "woutervroege";
 export const FAIL_MARKER = "<!-- security-signal:fail -->";
 export const PASS_MARKER = "<!-- security-signal:pass -->";
 
@@ -150,7 +152,7 @@ function main(argv) {
   }
   if (action === "create") {
     const labels = ISSUE_LABELS.flatMap((label) => ["--label", label]);
-    const number = issueNumberFromUrl(gh(["issue", "create", "--title", ISSUE_TITLE, ...labels, "--body-file", "-"], body));
+    const number = issueNumberFromUrl(gh(["issue", "create", "--title", ISSUE_TITLE, ...labels, "--assignee", ISSUE_ASSIGNEE, "--body-file", "-"], body));
     console.log(`Opened #${number}`);
     try {
       gh(["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/${number}`, "-f", "type=Bug", "--silent"]);
