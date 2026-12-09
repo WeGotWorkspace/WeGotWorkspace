@@ -443,3 +443,31 @@ describe("spike 11 fixtures", () => {
     });
   });
 });
+
+describe("range validation in Excel", () => {
+  test("a rule over part of a column survives an export and an import", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---\ncolumns:\n  - ref: status\nvalidate:\n  - at: status2:status3\n    list: [open, done]\n---\nstatus\nopen\ndone\nopen\ndone\n`,
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect([...(book.sheets[0]?.validations.keys() ?? [])].sort()).toEqual(["A3", "A4"]);
+    const text = convertBook(book, "x").text;
+    expect(text).toContain("at: status2:status3");
+    expect(text).toContain("- open");
+  });
+
+  test("a list that only warns keeps its alert style", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---\ncolumns:\n  - ref: status\n    validate:\n      list: [open, done]\n      list_warn: true\n---\nstatus\nopen\n`,
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(book.sheets[0]?.validations.get("A2")).toMatchObject({ errorStyle: "warning" });
+    expect(convertBook(book, "x").text).toContain("list_warn: true");
+  });
+});

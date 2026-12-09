@@ -13,6 +13,7 @@ import { newColId, newRowId, newSheetId } from "./ids";
 import { MERGES, mergesFromFile, mergesToFile, readMergeIds } from "./merges";
 import { resolveOrder as resolveIds } from "./order";
 import { bookToFileForm, bookToIdForm, type RefScope, type RefSheet } from "./refs";
+import { rulesToDoc, rulesToFile, VALIDATE_KEY } from "./range-rules";
 import { readColumn } from "./view";
 import {
   bookOf,
@@ -43,6 +44,7 @@ const SHEET_KEYS = new Set([
   "header",
   "columns",
   "cells",
+  "validate",
   "merges",
   "notes",
   "charts",
@@ -64,7 +66,17 @@ const PREFERRED_KEYS = [
   "defs",
   "sheets",
 ];
-const SHEET_PREFERRED = ["ref", "name", "header", "columns", "defs", "cells", "notes", "charts"];
+const SHEET_PREFERRED = [
+  "ref",
+  "name",
+  "header",
+  "columns",
+  "defs",
+  "cells",
+  "notes",
+  "validate",
+  "charts",
+];
 
 /**
  * `hidden_rows` (spec §3.8): the file lists data row numbers (1 is the first row below the
@@ -216,7 +228,8 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
       const p = partsOf(map);
       for (const [key, value] of Object.entries(sheet.meta)) {
         if (key === "row_heights" || key === "cells" || key === "merges") continue;
-        if (key !== HIDDEN_ROWS) p.meta.set(key, value);
+        if (key === VALIDATE_KEY) p.meta.set(key, rulesToDoc(value, ref.cols, ref.rowIds));
+        else if (key !== HIDDEN_ROWS) p.meta.set(key, value);
         else
           for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
             p.meta.set(HIDDEN_ROW_PREFIX + id, true);
@@ -381,6 +394,11 @@ export function sheetToFile(
     if (key.startsWith("_") || key === "row_heights" || key === "cells") return;
     if (key.startsWith(HIDDEN_ROW_PREFIX)) {
       if (value === true) hiddenIds.push(key.slice(HIDDEN_ROW_PREFIX.length));
+      return;
+    }
+    if (key === VALIDATE_KEY) {
+      const rules = rulesToFile(value, scope.self.cols, scope.self.rowIds, scope.self.rowIndex);
+      if (rules) meta[key] = rules;
       return;
     }
     meta[key] = value;

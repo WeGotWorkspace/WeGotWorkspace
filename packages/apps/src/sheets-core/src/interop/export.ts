@@ -15,6 +15,7 @@ import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
 import { addConditionalFormats, styleWithChainBases } from "./export-cond-format";
+import { writeValidations } from "./export-validation";
 import { canonicalNumber } from "./numbers";
 
 /**
@@ -282,36 +283,8 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
           what: `${sheet.name} ${colLetters(c)}: ${skipped} conditional formatting rule(s) with a custom formula are not in the Excel file`,
         });
     });
-    // Column validation (§3.3.2) over the data rows: lists and number ranges.
-    sheet.columns.forEach((col, c) => {
-      const v = col.validate;
-      if (!v || sheet.info.rows === 0) return;
-      let rule: ExcelJS.DataValidation | null = null;
-      if (Array.isArray(v.list))
-        rule = {
-          type: "list",
-          allowBlank: !v.required,
-          formulae: [`"${v.list.map(String).join(",")}"`],
-        };
-      else if (v.range && (v.range.min !== undefined || v.range.max !== undefined))
-        rule = {
-          type: v.range.integer ? "whole" : "decimal",
-          operator:
-            v.range.min !== undefined && v.range.max !== undefined
-              ? "between"
-              : v.range.min !== undefined
-                ? "greaterThanOrEqual"
-                : "lessThanOrEqual",
-          allowBlank: !v.required,
-          formulae:
-            v.range.min !== undefined && v.range.max !== undefined
-              ? [v.range.min, v.range.max]
-              : [v.range.min ?? v.range.max],
-        };
-      if (!rule) return;
-      for (let r = 0; r < sheet.info.rows; r += 1)
-        ws.getCell(r + 1 + headerRows, c + 1).dataValidation = rule;
-    });
+    // Column validation (§3.3.2) and rules for cell ranges (§3.6).
+    writeValidations(ws, sheet, headerRows);
   }
   const buffer = await wb.xlsx.writeBuffer();
   return { bytes: new Uint8Array(buffer as ArrayBuffer), issues };

@@ -154,21 +154,21 @@ writes frontmatter, it includes `ycsv_version` and, per sheet, `header`.
 When a file contains multiple sheets, they are defined in a `sheets` array.
 The order of the array is the order of the sheets and of the CSV bodies.
 
-| Field       | Type    | Description                                                                                        |
-| ----------- | ------- | -------------------------------------------------------------------------------------------------- |
-| `ref`       | string  | Sheet identifier, used in cross-sheet references. Defaults to `sheet1`, `sheet2`, etc.             |
-| `name`      | string  | Display name. Defaults to `ref`.                                                                   |
-| `header`    | boolean | Whether the first CSV row is a header (row 0). See §4.1.                                           |
-| `hidden`    | boolean | Hidden sheet (Excel "hidden" and "very hidden" both map here).                                     |
-| `tab_color` | string  | Colour of the sheet tab: `#rrggbb` (or `#rgb`). Default none. See below.                           |
-| `columns`   | array   | Column definitions. See §3.3.                                                                      |
-| `cells`     | mapping | Cell overrides. See §3.7.                                                                          |
-| `merges`    | array   | Merged ranges. See §3.8.                                                                           |
-| `notes`     | mapping | Cell notes. See §3.8.                                                                              |
-| `validate`  | array   | Validation rules for cell ranges. See §3.3.2.                                                      |
-| `freeze`    | mapping | Frozen rows and columns. See §3.8.                                                                 |
-| `sorted`    | mapping | The column the rows were last sorted by. See §3.8.                                                 |
-| `charts`    | array   | Chart definitions. See §12.                                                                        |
+| Field       | Type    | Description                                                                            |
+| ----------- | ------- | -------------------------------------------------------------------------------------- |
+| `ref`       | string  | Sheet identifier, used in cross-sheet references. Defaults to `sheet1`, `sheet2`, etc. |
+| `name`      | string  | Display name. Defaults to `ref`.                                                       |
+| `header`    | boolean | Whether the first CSV row is a header (row 0). See §4.1.                               |
+| `hidden`    | boolean | Hidden sheet (Excel "hidden" and "very hidden" both map here).                         |
+| `tab_color` | string  | Colour of the sheet tab: `#rrggbb` (or `#rgb`). Default none. See below.               |
+| `columns`   | array   | Column definitions. See §3.3.                                                          |
+| `cells`     | mapping | Cell overrides. See §3.7.                                                              |
+| `merges`    | array   | Merged ranges. See §3.8.                                                               |
+| `notes`     | mapping | Cell notes. See §3.8.                                                                  |
+| `validate`  | array   | Validation rules for cell ranges. See §3.3.2.                                          |
+| `freeze`    | mapping | Frozen rows and columns. See §3.8.                                                     |
+| `sorted`    | mapping | The column the rows were last sorted by. See §3.8.                                     |
+| `charts`    | array   | Chart definitions. See §12.                                                            |
 
 **Tab colour.** `tab_color` is a hex colour, `#rrggbb` or `#rgb` (case is
 not significant; writers write lower-case `#rrggbb`). Absent means the sheet
@@ -178,10 +178,10 @@ colour only decorates the sheet in a tab strip or sheet list; it must not be
 the only way to tell sheets apart (the `name` does that), and a reader that
 draws it on a themed surface may darken or lighten it to keep it legible.
 
-| Format       | Read                                                                                                                                                          | Written                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Excel (XLSX) | The sheet's `tabColor` as an `rgb` value (`FFRRGGBB` → `#rrggbb`, alpha dropped). A theme or indexed colour has no fixed RGB here and is not kept.            | `tabColor` with `argb` `FF` + `RRGGBB`.                 |
-| ODS          | The `tab-color` of the table's style (`#rrggbb`), when the reader exposes it. Not read yet: SheetJS gives no tab colour.                                      | Not written (there is no ODS writer in Sheets yet).     |
+| Format       | Read                                                                                                                                               | Written                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Excel (XLSX) | The sheet's `tabColor` as an `rgb` value (`FFRRGGBB` → `#rrggbb`, alpha dropped). A theme or indexed colour has no fixed RGB here and is not kept. | `tabColor` with `argb` `FF` + `RRGGBB`.             |
+| ODS          | The `tab-color` of the table's style (`#rrggbb`), when the reader exposes it. Not read yet: SheetJS gives no tab colour.                           | Not written (there is no ODS writer in Sheets yet). |
 
 CSV and Numbers carry no tab colour.
 
@@ -251,17 +251,17 @@ a bare ref is the whole column, as in §8.2. In a styling formula, `IF` takes
 an implicit left-hand operand — the value of the current cell. `AND`, `OR`,
 and `NOT` are supported, and `IF` may be nested.
 
-| Style field | Type                          | Description                                    |
-| ----------- | ----------------------------- | ---------------------------------------------- |
-| `fill`      | string                        | Background colour. Hex or conditional formula. |
-| `color`     | string                        | Text colour. Hex or conditional formula.       |
-| `bold`      | boolean or conditional string | Bold text. Accepts `IF(...)` formula.          |
-| `italic`    | boolean or conditional string | Italic text. Accepts `IF(...)` formula.        |
-| `underline` | boolean or conditional string | Underlined text. Accepts `IF(...)` formula.    |
-| `strikethrough` | boolean or conditional string | Struck-through text. Accepts `IF(...)` formula. |
-| `align`     | string                        | `left`, `center` or `right`.                   |
-| `wrap`      | boolean                       | Wrap text onto more lines; the row grows to fit (§3.8). |
-| `border`    | boolean                       | Apply border. Renderer controls thickness.     |
+| Style field     | Type                          | Description                                             |
+| --------------- | ----------------------------- | ------------------------------------------------------- |
+| `fill`          | string                        | Background colour. Hex or conditional formula.          |
+| `color`         | string                        | Text colour. Hex or conditional formula.                |
+| `bold`          | boolean or conditional string | Bold text. Accepts `IF(...)` formula.                   |
+| `italic`        | boolean or conditional string | Italic text. Accepts `IF(...)` formula.                 |
+| `underline`     | boolean or conditional string | Underlined text. Accepts `IF(...)` formula.             |
+| `strikethrough` | boolean or conditional string | Struck-through text. Accepts `IF(...)` formula.         |
+| `align`         | string                        | `left`, `center` or `right`.                            |
+| `wrap`          | boolean                       | Wrap text onto more lines; the row grows to fit (§3.8). |
+| `border`        | boolean                       | Apply border. Renderer controls thickness.              |
 
 ```yaml
 columns:
@@ -326,12 +326,14 @@ conditional value, and a renderer that does not know `strikethrough` or
 `validate` on a column defines input rules for that column. All fields are
 optional and may be combined.
 
-| Field      | Type            | Description                                                                                                        |
-| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `required` | boolean         | Cell must not be empty.                                                                                            |
-| `range`    | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                                 |
-| `list`     | string or array | A mapping def name (§3.4), a range formula (`=categorieën!id1:id3`), or an array of values. Renders as a dropdown. |
-| `pattern`  | string          | ECMAScript regex the value must match.                                                                             |
+| Field        | Type            | Description                                                                                                                                                   |
+| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required`   | boolean         | Cell must not be empty.                                                                                                                                       |
+| `range`      | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                                                                            |
+| `list`       | string or array | A mapping def name (§3.4), a range formula (`=categorieën!id1:id3`), or an array of values. Renders as a dropdown.                                            |
+| `pattern`    | string          | ECMAScript regex the value must match.                                                                                                                        |
+| `list_warn`  | boolean         | With `list`: a value not on the list is still marked (and `INVALID()` is true) but the message is worded as a warning. Default `false`. Neither blocks input. |
+| `list_arrow` | boolean         | With `list`: `false` hides the dropdown arrow; typing completion and Alt+Down still work. Default `true`.                                                     |
 
 ```yaml
 columns:
@@ -529,7 +531,7 @@ cells:
     an export writes the merges.
 - **`notes`:** a mapping of addresses to plain text
   (`prijs1: Prijs per stuk`). The file holds no note author and no thread.
-  - *Reader.* A reader that has comments shows each note as the **first
+  - _Reader._ A reader that has comments shows each note as the **first
     comment** on its cell, with the note text as the message, so people can
     reply, resolve and react like on any comment. The author is not the
     person who opened the file: the message says it is an imported note
@@ -537,19 +539,19 @@ cells:
     reader without comments shows the note as a plain note on the cell. An
     address that names no cell (§3.6) is an error that names the key; the
     entry stays in the file and is not applied.
-  - *Converted once.* The comment is created first; then, in one step, it is
+  - _Converted once._ The comment is created first; then, in one step, it is
     pinned to the cell and the note leaves `notes`. A second open finds nothing
     left to convert, so it never makes a second comment, and a conversion that
     failed leaves the note in the file for the next open. Only people who can
     comment convert; a read-only viewer leaves the file alone.
-  - *Writer on save.* A converted note is **removed from `notes`**: the comment
+  - _Writer on save._ A converted note is **removed from `notes`**: the comment
     is now the only copy, and it follows its cell when rows or columns move
     (a `notes` address would not). Notes that were not converted yet (nobody
     with comment rights opened the file, or the address was invalid) are
     written back untouched, addresses rewritten like all addresses (§3.6). A
     tool that does not read comments round-trips `notes` as any unknown
     value.
-  - *Excel and ODS.* Import turns every cell note into a `notes` entry with
+  - _Excel and ODS._ Import turns every cell note into a `notes` entry with
     the note text, so it follows the rules above; the import report counts the
     notes. A note on a header cell is reported as not kept. Excel export does
     not write comments yet (they live next to the file, not in it); after the

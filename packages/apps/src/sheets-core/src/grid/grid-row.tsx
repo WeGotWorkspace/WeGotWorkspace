@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { isCellError } from "../formula/eval";
-import type { CellStyle } from "../model/view";
+import type { CellStyle, ColumnValidation } from "../model/view";
 import { cellColumn, type CellMetaMap } from "../model/cell-meta";
 import { sheetsLabels } from "../sheets-labels";
 import { type CellStyleMap } from "../model/ops";
@@ -99,6 +99,7 @@ export type GridRowProps = {
   frozenCols: number;
   /** Definitions, for validation lists that name a def. */
   defs: Record<string, unknown>;
+  ruleAt: (r: number, c: number) => ColumnValidation | undefined;
   /**
    * Merged ranges (YCSV §3.8): the top-left cell is drawn across the range, the rest is not
    * drawn. A merge across the frozen rows or columns is drawn in one piece per pane, so the
@@ -153,6 +154,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     frozen,
     frozenCols,
     defs,
+    ruleAt,
     merges,
     anchors,
     styleCtx,
@@ -212,7 +214,15 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const value = srcId === undefined ? undefined : values.get(`${src.ref}@${srcId}`);
     const err = isCellError(value);
     // Spec §3.3.2: a value that breaks the column's rules is marked, not blocked.
-    const invalid = err ? null : validationProblem(value, src.validate, defs);
+    // The rule of the cell whose value is shown: a merge shows its top-left cell.
+    const invalid = err
+      ? null
+      : validationProblem(
+          value,
+          ruleAt(merge ? merge.r1 : r, merge ? merge.c1 : c),
+          defs,
+          src.type,
+        );
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = anchor && c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, src);

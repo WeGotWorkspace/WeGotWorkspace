@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { firstShownRow, mergeAt } from "../model/merges";
-import { listValues } from "../model/validate";
+import { dropdownList, listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
 import { ColumnFilterButton } from "./grid-filter";
@@ -192,8 +192,8 @@ export function useGridLayoutPart2(
     ants,
     coarse,
     colCount,
-    columns,
     defs,
+    ruleAt,
     drop,
     edit,
     fillMode,
@@ -307,7 +307,7 @@ export function useGridLayoutPart2(
       !edit &&
       !readOnly &&
       a.width >= 48 &&
-      listValues(columns[active.c]?.validate?.list, defs)
+      listValues(dropdownList(ruleAt(active.r, active.c)), defs)
     )
       items.push(
         <button

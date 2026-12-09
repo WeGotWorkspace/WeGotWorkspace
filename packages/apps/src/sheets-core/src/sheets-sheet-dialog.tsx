@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button } from "@/button/src/button";
+import { X } from "lucide-react";
+import { Button, IconButton } from "@/button/src/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { SheetsDeleteSheetDialog } from "@/sheets-core/src/sheets-delete-sheet-dialog";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
@@ -13,7 +14,7 @@ import {
 } from "@/ui/autosave-status";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
 import { CALENDAR_COLOR_SWATCHES } from "@/lib/calendar/calendar-colors";
-import { SettingsSwitchRow, SettingsTextRow } from "./sheets-settings-fields";
+import { SettingsGroup, SettingsSwitchRow, SettingsTextRow } from "./sheets-settings-fields";
 
 export type SheetSettings = {
   id: string;
@@ -24,6 +25,8 @@ export type SheetSettings = {
   /** Tab colour as `#rrggbb` (YCSV §3.2 `tab_color`); undefined = none. */
   tabColor?: string;
 };
+/** A validation rule over a range of cells (spec §3.3.2), as shown in the list. */
+export type SheetRuleItem = { at: string; range: string; summary: string };
 export type SheetSettingsPatch = {
   name?: string;
   ref?: string;
@@ -36,6 +39,9 @@ export type SheetsSheetDialogProps = {
   sheet: SheetSettings | undefined;
   /** Delete is offered only while the workbook has more than one sheet. */
   canDelete: boolean;
+  /** The sheet's validation rules for ranges of cells, later ones win. */
+  rules?: readonly SheetRuleItem[];
+  onRemoveRule?: (sheetId: string, at: string) => void;
   onChange: (sheetId: string, patch: SheetSettingsPatch) => void;
   onDelete: (sheetId: string) => void;
   onClose: () => void;
@@ -52,6 +58,8 @@ export type SheetsSheetDialogProps = {
 export function SheetsSheetDialog({
   sheet,
   canDelete,
+  rules = [],
+  onRemoveRule,
   onChange,
   onDelete,
   onClose,
@@ -67,6 +75,8 @@ export function SheetsSheetDialog({
             <SheetForm
               sheet={sheet}
               canDelete={canDelete}
+              rules={rules}
+              onRemoveRule={onRemoveRule}
               saveStatus={saveStatus}
               onChange={onChange}
               onClose={onClose}
@@ -94,12 +104,17 @@ export function SheetsSheetDialog({
 function SheetForm({
   sheet,
   canDelete,
+  rules = [],
+  onRemoveRule,
   saveStatus,
   onChange,
   onClose,
   onAskDelete,
   labels,
-}: Pick<SheetsSheetDialogProps, "sheet" | "canDelete" | "saveStatus" | "onChange" | "onClose"> & {
+}: Pick<
+  SheetsSheetDialogProps,
+  "sheet" | "canDelete" | "rules" | "onRemoveRule" | "saveStatus" | "onChange" | "onClose"
+> & {
   onAskDelete: () => void;
   labels: SheetsLabels;
 }) {
@@ -150,6 +165,26 @@ function SheetForm({
             checked={sheet.header}
             onChange={(header) => change(sheet.id, { header })}
           />
+          {rules.length ? (
+            <SettingsGroup label={labels.validationRulesSection}>
+              <p className="sheets-settings-hint">{labels.validationRulesDescription}</p>
+              <ul className="sheets-rule-list" data-testid="validation-rules">
+                {rules.map((rule) => (
+                  <li key={rule.at} className="sheets-rule-list__item">
+                    <span className="sheets-rule-list__text">
+                      <code>{rule.range}</code> {rule.summary}
+                    </span>
+                    <IconButton
+                      variant="ghost"
+                      label={labels.validationRuleRemove(rule.range)}
+                      onClick={() => onRemoveRule?.(sheet.id, rule.at)}
+                      icon={<X aria-hidden />}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </SettingsGroup>
+          ) : null}
           <DialogFooter
             start={
               canDelete ? (

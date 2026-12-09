@@ -406,3 +406,24 @@ describe("percent columns", () => {
     expect(describePreset(presetToTyped(preset, "percent"), say)).toBe("Greater than 50");
   });
 });
+
+describe("VALID / INVALID share the cell marker's check", () => {
+  const columns = [{ ref: "x", colId: "c1" }] as never;
+  const rows = [{ rowId: "r1" }, { rowId: "r2" }];
+  const values = { get: () => "", raw: () => "" } as never;
+  it("sees a range rule and a type mismatch", () => {
+    const ctx = makeStyleContext(
+      values,
+      columns,
+      rows,
+      {},
+      {
+        ruleAt: (r) => (r === 1 ? { range: { max: 5 } } : undefined),
+        typeAt: () => "number",
+      },
+    );
+    expect(ctx.valid?.("x", 9, "r1")).toBe(true);
+    expect(ctx.valid?.("x", 9, "r2")).toBe(false);
+    expect(ctx.valid?.("x", "abc", "r1")).toBe(false);
+  });
+});

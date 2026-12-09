@@ -34,6 +34,10 @@ export type ColumnValidation = {
   range?: { min?: number; max?: number; integer?: boolean };
   list?: string | string[];
   pattern?: string;
+  /** With `list`: a value off the list is only warned about (YCSV §3.3.2 `list_warn`). */
+  list_warn?: boolean;
+  /** With `list`: `false` hides the dropdown arrow on the active cell (`list_arrow`). */
+  list_arrow?: boolean;
 };
 
 export type SheetColumn = {

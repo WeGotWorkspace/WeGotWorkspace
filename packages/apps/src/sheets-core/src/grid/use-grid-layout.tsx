@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import { isCellError } from "../formula/eval";
+import { cellColumn } from "../model/cell-meta";
 import { validationProblem } from "../model/validate";
 import { byRowAnchors } from "../model/merges";
 import {
@@ -22,7 +23,7 @@ import { isWholeCols, isWholeRows, lastRange } from "./selection";
 import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
-import { makeStyleContext } from "./style-formula";
+import { useStyleCtx } from "./use-style-ctx";
 import { focusHeader, hiddenRowMarks, showRowsLabel, useHiddenMenu } from "./grid-hidden";
 import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
@@ -61,9 +62,12 @@ export function useGridLayoutPart4(
     activeRaw,
     activeValue,
     bounds,
+    cellMeta,
     coarse,
     columns,
     defs,
+    ruleAt,
+    rows,
     docked,
     edit,
     gridId,
@@ -81,6 +85,11 @@ export function useGridLayoutPart4(
     valueAt,
     vv,
   } = g;
+  // The cell's own type (spec §3.7) decides over the column's.
+  const activeCol = columns[active.c];
+  const activeType = activeCol
+    ? cellColumn(activeCol, cellMeta[`${rows[active.r]?.rowId}:${activeCol.colId}`]).type
+    : undefined;
   const activeDetails = edit
     ? ""
     : cellDetails({
@@ -88,7 +97,7 @@ export function useGridLayoutPart4(
         errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
         invalid: isCellError(activeValue)
           ? null
-          : validationProblem(activeValue, columns[active.c]?.validate, defs),
+          : validationProblem(activeValue, ruleAt(active.r, active.c), defs, activeType),
         peers: peers
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
@@ -363,6 +372,7 @@ export function useGridLayoutPart5(
     columns,
     composing,
     defs,
+    ruleAt,
     dockTop,
     edit,
     fileFormAt,
@@ -463,11 +473,7 @@ export function useGridLayoutPart5(
     const mirror = barMirrorRef.current;
     if (input && mirror) mirror.scrollLeft = input.scrollLeft;
   };
-  // Conditional formatting reads other cells: one context per data change, not per row.
-  const styleCtx = useMemo(
-    () => makeStyleContext(values, columns, rows, defs),
-    [values, columns, rows, defs],
-  );
+  const styleCtx = useStyleCtx(g);
   const rowIdAt = (i: number) => rows[i]?.rowId;
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
@@ -519,6 +525,7 @@ export function useGridLayoutPart5(
         frozen={frozen}
         frozenCols={frozenCols}
         defs={defs}
+        ruleAt={ruleAt}
         merges={merges}
         anchors={anchors}
         styleCtx={styleCtx}

@@ -64,6 +64,7 @@ export type MenuDeps = Pick<
   | "sel"
   | "selRef"
   | "setFillFor"
+  | "setValidationDialog"
   | "setWidthDialog"
   | "sheet"
   | "sortBy"
@@ -102,6 +103,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
     sel,
     selRef,
     setFillFor,
+    setValidationDialog,
     setWidthDialog,
     sheet,
     sortBy,
@@ -453,6 +455,11 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: n
       label: "Fit column width to content",
       onSelect: () => autoFit(Array.from({ length: colsN }, (_, i) => range.c1 + i)),
     });
+  items.push({
+    id: "data-validation",
+    label: "Data validation…",
+    onSelect: () => setValidationDialog({ ...range }),
+  });
   if (kind !== "col") {
     items.push(
       frozen === range.r2 + 1

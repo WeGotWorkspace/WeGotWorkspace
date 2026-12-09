@@ -62,13 +62,14 @@ import {
   renameColumn,
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
-import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
+import { setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import { defUsage, plainDefs } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
+import { sheetSettingsOf } from "@/sheets-core/src/sheets-sheet-settings";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
@@ -756,17 +757,9 @@ export function SheetsWorkspace({
         labels={labels}
       />
       <SheetsSheetDialog
-        sheet={
-          editingSheetId && editingView
-            ? {
-                id: editingSheetId,
-                name: editingView.name,
-                ref: editingView.ref,
-                header: columnNamesShown({ doc, id: editingSheetId }),
-                tabColor: editingView.tabColor,
-              }
-            : undefined
-        }
+        {...(editingSheetId && editingView
+          ? sheetSettingsOf(doc, editingSheetId, editingView)
+          : { sheet: undefined })}
         canDelete={ids.length > 1}
         onChange={changeSheet}
         onDelete={deleteSheetWithUndo}

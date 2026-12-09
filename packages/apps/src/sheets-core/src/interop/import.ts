@@ -33,10 +33,10 @@ import { collector, type Collector } from "./import-report";
 import { canonicalNumber } from "./numbers";
 import { excelHeights, excelValue, wrapColumnsOf, rowHeightsOf } from "./import-layout";
 import { sheetsImportLabels } from "./sheets-import-labels";
+import { importValidations } from "./import-validations";
 import * as notesOf from "./source-notes";
 import {
   a1ToFileForm,
-  colIndex,
   colLetters,
   openFormulaToA1,
   type ImportContext,
@@ -90,7 +90,10 @@ export type SourceSheet = {
   /** Row height in pixels by position (A1 row 1 first); only rows with a set height. */
   heights?: (number | undefined)[];
   /** A1 address → rule. */
-  validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
+  validations: Map<
+    string,
+    { type: string; formulae?: unknown[]; operator?: string; errorStyle?: string }
+  >;
   conditional?: SourceConditional[];
 };
 
@@ -619,41 +622,16 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
       if (Object.keys(style).length) def.style = style;
       return def;
     });
-    // Validation rules: one rule over cells of a single column becomes the column's rule.
-    const perColumn = new Map<number, { type: string; formulae?: unknown[]; operator?: string }>();
-    let validationLost = false;
-    for (const [address, rule] of source.validations) {
-      const m = /^([A-Z]+)(\d+)$/.exec(address);
-      if (!m) continue;
-      const c = colIndex(m[1] as string);
-      if (Number(m[2]) <= offset || c >= p.width) continue;
-      const known = perColumn.get(c);
-      if (known && JSON.stringify(known) !== JSON.stringify(rule)) validationLost = true;
-      perColumn.set(c, rule);
-    }
-    for (const [c, rule] of perColumn) {
-      const def = columns[c] as ColumnDef;
-      const first = String(rule.formulae?.[0] ?? "");
-      if (rule.type === "list" && /^".*"$/.test(first)) {
-        def.validate = {
-          list: first
-            .slice(1, -1)
-            .split(",")
-            .map((v) => v.trim()),
-        };
-      } else if (
-        (rule.type === "whole" || rule.type === "decimal") &&
-        rule.operator === "between"
-      ) {
-        def.validate = {
-          range: {
-            min: Number(rule.formulae?.[0]),
-            max: Number(rule.formulae?.[1]),
-            ...(rule.type === "whole" ? { integer: true } : {}),
-          },
-        };
-      } else validationLost = true;
-    }
+    // Validation rules (the reader lists one per cell): see `importValidations`.
+    const { rangeRules, lost: validationLost } = importValidations({
+      validations: source.validations,
+      columns,
+      refs: info.refs,
+      quoted: info.quoted,
+      offset,
+      rows: p.data.length,
+      width: p.width,
+    });
     if (validationLost) report.add("lost", `Some validation rules were not kept (${source.name})`);
     importConditionalFormats(
       source.conditional,
@@ -686,6 +664,7 @@ export function convertBook(book: SourceBook, sourceName: string): ImportResult 
     const rowHeights = rowHeightsOf(source, offset, p.data.length);
     if (rowHeights) meta.row_heights = rowHeights;
     if (Object.keys(cellsMeta).length) meta.cells = cellsMeta;
+    if (rangeRules.length) meta.validate = rangeRules;
     if (keptMerges.length) meta.merges = keptMerges;
     if (Object.keys(notes).length) meta.notes = notes;
     return {
