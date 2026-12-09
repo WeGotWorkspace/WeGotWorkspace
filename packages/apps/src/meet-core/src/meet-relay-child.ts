@@ -51,6 +51,14 @@ export const MEET_RELAY_FRAMES_TAIL_MS = 2000;
 type ChildState = {
   relay: string;
   viaAt: number;
+  /**
+   * The start timeout counts from here, once the link to the relay is up:
+   * `relay-via`, or when that link came up after it, and once more when the
+   * relay's frames stream shows up (#2728). `startMaxMs` from `viaAt` caps it.
+   */
+  startAt: number;
+  /** The link to the relay was connected at `relay-via` or since. */
+  linkSeen: boolean;
   /** Which carrier the counts below come from; null until first read. */
   carrier: "rtp" | "frames" | null;
   /** Frames decoded on the relay slot when `relay-via` came; -1 until first read. */
@@ -87,12 +95,15 @@ type ChildState = {
  * Child role (#2562): show a sender's camera from the relay that sender
  * named. The tile keeps showing the sender; only the track inside the
  * sender's stream changes, after relayed frames decode. Falls back to direct
- * video on a 1 s stall, a relay link that is down, or no start within 5 s,
- * and then ignores relay roles for that sender for 30 s.
+ * video on a 1 s stall, a relay link that is down, or no start within 5 s
+ * (counted from when the relay link is up, and again from when its frames
+ * stream shows up; at most 15 s after `relay-via`), and then ignores relay
+ * roles for that sender for 30 s.
  */
 export class MeetRelayChild {
   private readonly states = new Map<string, ChildState>();
-  private readonly holdUntil = new Map<string, number>();
+  /** Senders held direct after a fallback: until when, and why it fell back. */
+  private readonly holdUntil = new Map<string, { until: number; why: MeetRelayDirectWhy }>();
   private ticking = false;
 
   constructor(
@@ -128,11 +139,12 @@ export class MeetRelayChild {
       return;
     }
     const now = this.host.clock.now();
-    if ((this.holdUntil.get(sender) ?? Number.NEGATIVE_INFINITY) > now) {
+    const hold = this.holdUntil.get(sender);
+    if (hold && hold.until > now) {
       // Held direct after a fallback the sender may not have heard of (its relay
       // left first): say so, or the sender counts this tab as served and never
-      // sends this via again.
-      if (relay !== sender && relay !== this.host.myId()) this.refuse(sender, relay);
+      // sends this via again. The reason is the fallback's own, not a new start (#2728).
+      if (relay !== sender && relay !== this.host.myId()) this.refuse(sender, relay, hold.why);
       return;
     }
     if (relay === sender || relay === this.host.myId()) return;
@@ -146,6 +158,8 @@ export class MeetRelayChild {
     this.states.set(sender, {
       relay,
       viaAt: now,
+      startAt: now,
+      linkSeen: linkConnected(this.host.pc(relay)),
       carrier: null,
       baseline: -1,
       lastFrames: -1,
@@ -197,8 +211,15 @@ export class MeetRelayChild {
     const now = this.host.clock.now();
     const frames = read?.frames ?? 0;
     const sent = read?.sent ?? frames;
+    if (connected && !state.linkSeen) {
+      // The link to the relay came up after `relay-via` (call start): the start counts from now.
+      state.linkSeen = true;
+      state.startAt = now;
+    }
     if (read?.carrier === "frames" && state.carrier !== "frames" && !state.swapped) {
-      // A frames stream is new for this via: everything it shows counts.
+      // A frames stream is new for this via: everything it shows counts, and
+      // its first keyframe gets the whole start timeout from now (#2728).
+      state.startAt = now;
       state.carrier = "frames";
       state.baseline = 0;
       state.lastFrames = frames;
@@ -241,7 +262,10 @@ export class MeetRelayChild {
       if (!pc) this.fallBack(sender, state, "link");
       else if (read?.track && connected && frames > state.baseline) {
         this.swapIn(sender, state, read.track);
-      } else if (now - state.viaAt > MEET_RELAY_TUNING.startTimeoutMs) {
+      } else if (
+        (state.linkSeen && now - state.startAt > MEET_RELAY_TUNING.startTimeoutMs) ||
+        now - state.viaAt > MEET_RELAY_TUNING.startMaxMs
+      ) {
         this.fallBack(sender, state, "start");
       }
       return;
@@ -387,12 +411,12 @@ export class MeetRelayChild {
 
   private fallBack(sender: string, state: ChildState, why: MeetRelayDirectWhy): void {
     this.end(sender, state);
-    this.holdUntil.set(sender, this.host.clock.now() + MEET_RELAY_TUNING.holdMs);
+    this.holdUntil.set(sender, { until: this.host.clock.now() + MEET_RELAY_TUNING.holdMs, why });
     this.refuse(sender, state.relay, why);
   }
 
   /** `relay-direct` to the sender and the relay: this tab stays on direct video. */
-  private refuse(sender: string, relay: string, why: MeetRelayDirectWhy = "start"): void {
+  private refuse(sender: string, relay: string, why: MeetRelayDirectWhy): void {
     const frame = meetRelayFrame({ t: "relay-direct", why, sender });
     this.host.send(sender, frame);
     this.host.send(relay, frame);

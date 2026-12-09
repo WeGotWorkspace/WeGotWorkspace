@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
+  MEET_VISIBLE_TILES_OVERRIDE_EVENT,
+  MEET_VISIBLE_TILES_OVERRIDE_KEY,
   MEET_VISIBLE_TILES_TUNING,
   meetDeviceClassForWidth,
   meetEveryoneFits,
+  meetTuningAllowed,
   meetVisibleTileLimit,
+  meetVisibleTilesOverride,
   nextMeetSpeechTurn,
   selectMeetVisibleTiles,
   type MeetDeviceClass,
@@ -58,11 +62,40 @@ export function useMeetVisibleTiles(options: {
   const [tick, setTick] = useState(0);
 
   const overflow = !meetEveryoneFits(remoteIds.length, limit);
+  // Where tuning is allowed the tick also runs while everyone fits, and only
+  // re-renders when the override changed (a key set by hand fires no event).
+  const override = meetVisibleTilesOverride();
+  const tuning = meetTuningAllowed();
   useEffect(() => {
-    if (!overflow) return;
-    const id = window.setInterval(() => setTick((n) => n + 1), MEET_VISIBLE_TILES_TUNING.tickMs);
+    if (!overflow && !tuning) return;
+    const id = window.setInterval(() => {
+      if (overflow || meetVisibleTilesOverride() !== override) setTick((n) => n + 1);
+    }, MEET_VISIBLE_TILES_TUNING.tickMs);
     return () => window.clearInterval(id);
-  }, [overflow]);
+  }, [overflow, tuning, override]);
+
+  // A real-device tuning override (#2466) applies at once, also while nobody speaks.
+  useEffect(() => {
+    const changed = () => setTick((n) => n + 1);
+    window.addEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+    return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+  }, []);
+
+  // Another tab changed the override: the `storage` event says so. A key set
+  // by hand in this tab is caught by the tick above within `tickMs`.
+  useEffect(() => {
+    if (!meetTuningAllowed()) return;
+    let seen = meetVisibleTilesOverride();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== MEET_VISIBLE_TILES_OVERRIDE_KEY) return;
+      const now = meetVisibleTilesOverride();
+      if (now === seen) return;
+      seen = now;
+      setTick((n) => n + 1);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const remoteKey = remoteIds.join("|");
   const mandatoryKey = mandatory.join("|");

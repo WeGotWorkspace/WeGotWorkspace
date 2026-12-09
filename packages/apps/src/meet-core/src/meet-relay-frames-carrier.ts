@@ -469,16 +469,20 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
 
   /**
    * Child role: `sender` named a relay (or none) for this tab. A stream that
-   * relay announced before the `relay-via` came is taken now.
+   * relay announced before the `relay-via` came is taken now: per rung slot
+   * the latest announce, since an older index of the same rung may name a
+   * stream the relay stopped (#2728).
    */
   viaChanged(sender: string): void {
     const relay = this.host.trustedRelay(sender);
     const entry = this.ins.get(sender);
     if (entry && entry.relay !== relay) this.release(sender);
     if (relay === null || this.ins.has(sender)) return;
+    const latest = new Map<FramesRung, FramesInStream>();
     for (const stream of this.links.get(relay)?.inStreams() ?? []) {
-      if (stream.sender === sender) this.childStream(relay, stream);
+      if (stream.sender === sender) latest.set(slotOf(stream.rung), stream);
     }
+    for (const stream of latest.values()) this.childStream(relay, stream);
   }
 
   /**

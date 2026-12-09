@@ -107,6 +107,7 @@ export async function openUser(
     baseURL?: string;
     viewport?: { width: number; height: number };
     deviceScaleFactor?: number;
+    timezoneId?: string;
   } = {},
 ): Promise<BrowserContext> {
   const { accessToken, refreshCookie } = await login(user);
@@ -116,6 +117,7 @@ export async function openUser(
     storageState: { cookies: [], origins: [] },
     viewport: options.viewport ?? { width: 1400, height: 900 },
     deviceScaleFactor: options.deviceScaleFactor,
+    timezoneId: options.timezoneId,
   });
   if (refreshCookie) {
     const app = new URL(baseURL);

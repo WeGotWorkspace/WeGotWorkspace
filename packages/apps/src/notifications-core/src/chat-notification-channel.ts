@@ -29,7 +29,7 @@ export function chatNotificationChannel(item: NotificationInboxItem): MeetChanne
     id: uri,
     name: str(data.channelName),
     kind: str(data.channelKind) === "meeting" ? "meeting" : "channel",
-    scope: uri.startsWith("chat-grp") ? "group" : "personal",
+    scope: str(data.channelScope) === "group" || item.groupSlug ? "group" : "personal",
     projectId: item.projectId ?? null,
   };
 }

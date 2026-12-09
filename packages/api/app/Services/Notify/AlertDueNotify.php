@@ -27,11 +27,12 @@ final class AlertDueNotify
         ?DateTimeImmutable $end,
         string $navigate,
         string $tag,
+        bool $allDay = false,
     ): array {
         return [
             'summary' => trim($summary),
-            'start' => NotificationCopyFormatter::dateAtom($start) ?? $start->format(DATE_ATOM),
-            'end' => NotificationCopyFormatter::dateAtom($end),
+            'start' => NotificationCopyFormatter::dateFact($start, $allDay) ?? $start->format(DATE_ATOM),
+            'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'navigate' => $navigate,
             'tag' => $tag,
         ];
@@ -50,7 +51,9 @@ final class AlertDueNotify
         $start = NotificationCopyFormatter::parseDate($data['start'] ?? null);
         $end = NotificationCopyFormatter::parseDate($data['end'] ?? null);
         $body = $start instanceof DateTimeImmutable
-            ? self::whenLabel($domain, $start, $end)
+            ? (NotificationCopyFormatter::isDateOnly($data['start'] ?? null)
+                ? ($domain === 'tasks' ? 'Due '.$start->format('D j M') : $start->format('D j M'))
+                : self::whenLabel($domain, $start, $end))
             : null;
 
         return [

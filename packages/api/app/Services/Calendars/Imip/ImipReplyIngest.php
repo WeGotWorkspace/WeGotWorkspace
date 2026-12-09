@@ -393,6 +393,7 @@ final class ImipReplyIngest
                     $this->date($shown, 'DTSTART'),
                     $this->date($shown, 'DTEND'),
                     $sender->email,
+                    $shown !== null && isset($shown->DTSTART) && ! $shown->DTSTART->hasTime(),
                 ),
             ],
         );

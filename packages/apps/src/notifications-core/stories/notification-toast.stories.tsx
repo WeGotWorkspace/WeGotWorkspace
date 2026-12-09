@@ -27,7 +27,7 @@ const MEETING_STARTED: NotificationInboxItem = {
   action: "started",
   title: "Meeting started",
   body: null,
-  data: { actor: "Nathalie", room: "Weekly planning" },
+  data: { actor: "Nathalie", room: "chat-weekly", roomName: "Weekly planning" },
   navigate: "/meet/meetings/weekly-planning",
   tag: "meet.started:weekly-planning",
   readAt: null,

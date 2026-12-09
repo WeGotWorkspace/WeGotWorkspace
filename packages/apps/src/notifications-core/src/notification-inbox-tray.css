@@ -236,15 +236,3 @@ img.notification-inbox-tray__scope-icon {
   padding-left: var(--notification-inbox-inset);
   color: var(--notification-inbox-muted);
 }
-
-/* A row the host gives an action line (an RSVP, reactions) wraps it under the text. */
-.notification-inbox-tray__row:has(.notification-inbox-tray__actions) {
-  @apply flex-wrap;
-}
-
-.notification-inbox-tray__actions {
-  @apply flex basis-full items-center gap-2;
-  padding-inline-start: calc(var(--notification-inbox-inset, 0px) + 3.625rem);
-  padding-inline-end: var(--notification-inbox-inset, 0px);
-  padding-block-end: 1rem;
-}

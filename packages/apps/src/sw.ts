@@ -8,6 +8,7 @@ import {
   pickNotificationClient,
   WGW_NOTIFICATION_NAVIGATE_MESSAGE,
 } from "./lib/notifications/notification-click-navigate";
+import { formatNotificationCopy } from "./notifications-core/src/format-notification-copy";
 import { parseNotificationPushPayload } from "./notifications-core/src/parse-notification-push-payload";
 import {
   pushDeliveryPlan,
@@ -115,8 +116,13 @@ self.addEventListener("push", (event) => {
         client.postMessage({ type: WGW_NOTIFICATION_PUSHED_MESSAGE, item: parsed.item });
       }
       if (!plan.showNotification) return;
-      await self.registration.showNotification(parsed.title, {
-        body: parsed.body,
+      // Worded on the device from the facts, so times read in its time zone like the bell row;
+      // a payload without facts keeps the server's title and body.
+      const copy = parsed.item
+        ? formatNotificationCopy(parsed.item)
+        : { title: parsed.title, body: parsed.body };
+      await self.registration.showNotification(copy.title, {
+        body: copy.body ?? "",
         tag: parsed.tag,
         data: { navigate: parsed.navigate, scope: parsed.scope },
         // Worker NotificationOptions include `renotify`; DOM lib in the app tsconfig does not.

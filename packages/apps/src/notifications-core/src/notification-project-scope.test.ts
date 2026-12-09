@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createIdListStore } from "./id-list-store";
-import { notificationInProjectScope } from "./notification-scope";
+import { notificationInDashboardScope, notificationInProjectScope } from "./notification-scope";
+import { PERSONAL_PROJECT_ID } from "@/lib/projects/project-filter";
 import { pickRowsToToast, TOAST_DECIDED_STORAGE_KEY } from "./notification-toast-decision";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 
@@ -73,5 +74,23 @@ describe("pickRowsToToast with the Project filter", () => {
   it("toasts every row for All Projects", async () => {
     const picked = await pickRowsToToast([row("a", "p1"), row("b", "p2")], deps(null));
     expect(picked.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("notificationInDashboardScope", () => {
+  const scoped = (projectId: string | null, groupSlug: string | null) => ({ projectId, groupSlug });
+
+  it("keeps a row of a kept Project, and of a kept Team with no Project", () => {
+    expect(notificationInDashboardScope(scoped("p1", "t1"), ["p1"])).toBe(true);
+    expect(notificationInDashboardScope(scoped("p2", "t1"), ["p1"])).toBe(false);
+    expect(notificationInDashboardScope(scoped(null, "t1"), ["p1", "team:t1"])).toBe(true);
+    expect(notificationInDashboardScope(scoped(null, "t2"), ["p1", "team:t1"])).toBe(false);
+  });
+
+  it("keeps a row with no Team and no Project in the personal scope only", () => {
+    expect(notificationInDashboardScope(scoped(null, null), [PERSONAL_PROJECT_ID])).toBe(true);
+    expect(notificationInDashboardScope(scoped(null, null), ["p1"])).toBe(false);
+    expect(notificationInDashboardScope(scoped(null, null), ["p1", "team:t1"])).toBe(false);
+    expect(notificationInDashboardScope(scoped(null, null), null)).toBe(true);
   });
 });
