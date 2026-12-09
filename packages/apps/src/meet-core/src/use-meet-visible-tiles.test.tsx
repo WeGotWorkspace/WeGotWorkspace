@@ -2,10 +2,11 @@
  * @vitest-environment jsdom
  */
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMeetVisibleTiles } from "@/meet-core/src/use-meet-visible-tiles";
 import {
   MEET_VISIBLE_TILES_OVERRIDE_KEY,
+  MEET_VISIBLE_TILES_TUNING,
   setMeetVisibleTilesOverride,
 } from "@/meet-core/src/meet-visible-tiles";
 
@@ -44,5 +45,20 @@ describe("useMeetVisibleTiles tuning override", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: MEET_VISIBLE_TILES_OVERRIDE_KEY }));
     });
     expect(result.current).toEqual(["a", "b"]);
+  });
+
+  it("picks up a key set by hand in this tab on the next tick", () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = render();
+      expect(result.current).toEqual(remoteIds);
+      localStorage.setItem(MEET_VISIBLE_TILES_OVERRIDE_KEY, "2");
+      act(() => {
+        vi.advanceTimersByTime(MEET_VISIBLE_TILES_TUNING.tickMs);
+      });
+      expect(result.current).toEqual(["a", "b"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

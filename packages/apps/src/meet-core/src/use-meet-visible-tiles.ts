@@ -62,11 +62,17 @@ export function useMeetVisibleTiles(options: {
   const [tick, setTick] = useState(0);
 
   const overflow = !meetEveryoneFits(remoteIds.length, limit);
+  // Where tuning is allowed the tick also runs while everyone fits, and only
+  // re-renders when the override changed (a key set by hand fires no event).
+  const override = meetVisibleTilesOverride();
+  const tuning = meetTuningAllowed();
   useEffect(() => {
-    if (!overflow) return;
-    const id = window.setInterval(() => setTick((n) => n + 1), MEET_VISIBLE_TILES_TUNING.tickMs);
+    if (!overflow && !tuning) return;
+    const id = window.setInterval(() => {
+      if (overflow || meetVisibleTilesOverride() !== override) setTick((n) => n + 1);
+    }, MEET_VISIBLE_TILES_TUNING.tickMs);
     return () => window.clearInterval(id);
-  }, [overflow]);
+  }, [overflow, tuning, override]);
 
   // A real-device tuning override (#2466) applies at once, also while nobody speaks.
   useEffect(() => {
@@ -76,7 +82,7 @@ export function useMeetVisibleTiles(options: {
   }, []);
 
   // Another tab changed the override: the `storage` event says so. A key set
-  // by hand in this tab applies on the next setter call, rejoin or reload.
+  // by hand in this tab is caught by the tick above within `tickMs`.
   useEffect(() => {
     if (!meetTuningAllowed()) return;
     let seen = meetVisibleTilesOverride();
