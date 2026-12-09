@@ -44,6 +44,7 @@ export default defineConfig({
         "**/*.spec.*",
         "**/*.d.ts",
         "src/jsdom-setup.ts",
+        "src/editor-view-leak-guard.ts",
       ],
     },
     projects: [
@@ -59,7 +60,10 @@ export default defineConfig({
           include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
           execArgv: nodeWebStorageExecArgv,
           // lib/offline reads and seeds collab documents through the editor (#2116).
-          setupFiles: [path.resolve(__dirname, "src/provide-collab-content-codec.ts")],
+          setupFiles: [
+            path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
+            path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+          ],
         },
       },
       {
@@ -78,6 +82,7 @@ export default defineConfig({
           setupFiles: [
             path.resolve(__dirname, "src/jsdom-setup.ts"),
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
+            path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
           ],
         },
       },

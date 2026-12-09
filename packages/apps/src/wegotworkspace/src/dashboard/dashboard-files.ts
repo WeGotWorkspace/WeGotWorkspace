@@ -41,9 +41,12 @@ export function fileSourceOf(
   teams: readonly { slug: string; displayName: string }[],
 ): DashboardSource | undefined {
   const clean = trimPath(path);
+  // The deepest Project folder wins: the longest matching prefix, not the longest name.
   const project = projects
     .filter((p) => inProjectFolder(p, clean))
-    .sort((a, b) => b.name.length - a.name.length)[0];
+    .sort(
+      (a, b) => (docsProjectPathPrefix(b)?.length ?? 0) - (docsProjectPathPrefix(a)?.length ?? 0),
+    )[0];
   if (project) return { label: project.name, color: project.color ?? null };
   const parts = clean.split("/");
   const slug = parts[0] === "groups" ? parts[1] : parts[0] === "users" ? undefined : parts[0];
