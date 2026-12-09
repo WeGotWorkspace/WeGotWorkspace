@@ -59,6 +59,8 @@ export const sheetsLabels = {
     `This sheet has ${rows} rows and will print on many pages. To keep it short, hide rows first or save only what you need.`,
   printSkipHidden: "Skip hidden columns and rows",
   printSkipHiddenDescription: "Off prints them too.",
+  printApplyFilter: "Apply filter",
+  printApplyFilterDescription: "Prints only the rows the filter shows. Off prints every row.",
   printConfirm: "Print",
   printCancel: "Cancel",
   exportingXlsx: "Preparing the Excel file…",

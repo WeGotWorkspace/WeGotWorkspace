@@ -2,7 +2,15 @@
 import { useState } from "react";
 import type * as Y from "yjs";
 import { literal } from "@/sheets-core/src/engine/engine";
-import { readCellStyles, readFreeze, readHiddenRows } from "@/sheets-core/src/model/ops";
+import { filteredRows, isFiltering } from "@/sheets-core/src/filter/filter";
+import { readSheetFilter } from "@/sheets-core/src/filter/filter-store";
+import { showValue } from "@/sheets-core/src/grid/grid-shared";
+import {
+  readCellStyles,
+  readFreeze,
+  readHiddenRows,
+  trailingSummaryRows,
+} from "@/sheets-core/src/model/ops";
 import { makeStyleContext } from "@/sheets-core/src/grid/style-formula";
 import { readCellMeta } from "@/sheets-core/src/model/cell-meta-ops";
 import { bookOf, partsOf, sheetsOf } from "@/sheets-core/src/model/workbook";
@@ -23,12 +31,14 @@ export function useSheetsPrint({
   values,
   activeId,
   title,
+  filterKey,
 }: {
   doc: Y.Doc;
   book: Book["book"];
   values: Book["values"];
   activeId: string;
   title: string;
+  filterKey?: string;
 }) {
   const [printOpen, setPrintOpen] = useState(false);
   const html = (options: PrintOptions) => {
@@ -55,6 +65,23 @@ export function useSheetsPrint({
       },
     };
     const defs = bookOf(doc).get("defs");
+    // The grid's own rule: what the cell shows is what the filter looks at; frozen rows and a
+    // total row at the end are never filtered out.
+    const filter = readSheetFilter(filterKey ?? "", activeId);
+    const tail = view.rowIds.length - trailingSummaryRows({ doc, id: activeId }, freeze.rows);
+    const filtered = isFiltering(filter)
+      ? filteredRows(
+          view.rowIds.length,
+          view.columns.map((col) => col.colId),
+          filter,
+          (r, c) => {
+            const col = view.columns[c]!;
+            const v = valueOf(col, view.rowIds[r]!);
+            return v === undefined || v === "" ? "" : showValue(v, col);
+          },
+          (r) => r < freeze.rows || r >= tail,
+        )
+      : null;
     return buildPrintHtml(
       {
         title,
@@ -72,6 +99,7 @@ export function useSheetsPrint({
         ),
         cellStyles: readCellStyles({ doc, id: activeId }),
         hiddenRows: new Set(readHiddenRows({ doc, id: activeId })),
+        filteredRows: filtered ? new Set([...filtered].map((r) => view.rowIds[r]!)) : undefined,
       },
       options,
     );
@@ -105,6 +133,7 @@ export function useSheetsPrint({
     onOpenChange: setPrintOpen,
     rowCount: book.view(activeId)?.rowIds.length ?? 0,
     hasHidden,
+    hasFilter: printOpen && isFiltering(readSheetFilter(filterKey ?? "", activeId)),
     onPrepare: prepare,
     onDiscard: discard,
     onPrint: print,

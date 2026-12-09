@@ -1,7 +1,6 @@
 import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
 import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { guardedUndo } from "@/sheets-core/src/collab/undo";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
@@ -79,9 +78,8 @@ import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheet
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { SheetsFilterButtons } from "@/sheets-core/src/grid/grid-filter";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
-import { sheetsHeaderMenus } from "@/sheets-core/src/sheets-header-menus";
+import { useSheetsHeaderMenus } from "@/sheets-core/src/sheets-header-menus";
 import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
-import { useSheetsPrint } from "@/sheets-core/src/use-sheets-print";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
 import { useSheetsMerge } from "@/sheets-core/src/use-sheets-merge";
@@ -170,7 +168,6 @@ const text = (value: unknown): string | undefined =>
  * column ops, touch, screen reader) in the main column under the Docs format pill, and the
  * YCSV frontmatter in the right panel (where Docs has review).
  */
-/** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
 export function SheetsWorkspace({
   doc,
   initialSheetId,
@@ -412,26 +409,16 @@ export function SheetsWorkspace({
     toast,
   });
 
-  const { dialogProps: printDialog, openPrint } = useSheetsPrint({
-    doc,
-    book,
-    values,
-    activeId,
-    title: fileTitle ?? title,
-  });
-
-  // Less used header actions sit behind ⋮.
-  // Phones: Share and the comments toggle join them, as Docs does.
-  const isMobile = useIsMobile();
-  const { shareItems, moreItems } = sheetsHeaderMenus({
+  // Less used header actions sit behind ⋮; Print sits in Share. Phones: Share and the comments
+  // toggle join ⋮, as Docs does.
+  const { shareItems, moreItems, isMobile, printDialog } = useSheetsHeaderMenus({
     labels,
-    isMobile,
     sheetPage: page === "sheet",
     onShare,
-    onPrint: openPrint,
     onDownloadXlsx: downloadXlsx,
     onDownloadCsv: () => setCsvOpen(true),
     onShortcuts: openShortcuts,
+    print: { doc, book, values, activeId, title: fileTitle ?? title, filterKey },
   });
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;

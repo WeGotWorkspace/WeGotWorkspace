@@ -66,6 +66,25 @@ describe("buildPrintHtml", () => {
     expect(html.slice(html.indexOf("<tbody>"))).toContain("r3");
   });
 
+  it("leaves out the rows the filter hides, unless applying the filter is off", () => {
+    const filtered = sheet({ filteredRows: new Set(["r2"]) });
+    expect(buildPrintHtml(filtered, defaultPrintOptions)).not.toContain("r2");
+    expect(buildPrintHtml(filtered, { ...defaultPrintOptions, applyFilter: false })).toContain(
+      "r2",
+    );
+  });
+
+  it("keeps hidden and filtered rows apart: each has its own switch", () => {
+    const both = sheet({ hiddenRows: new Set(["r1"]), filteredRows: new Set(["r2"]) });
+    const html = (o: Partial<typeof defaultPrintOptions>) =>
+      buildPrintHtml(both, { ...defaultPrintOptions, ...o });
+    expect(html({})).not.toMatch(/r1|r2/);
+    expect(html({ skipHidden: false })).toContain("r1");
+    expect(html({ skipHidden: false })).not.toContain("r2");
+    expect(html({ applyFilter: false })).toContain("r2");
+    expect(html({ applyFilter: false })).not.toContain("r1");
+  });
+
   it("fits the width of the printed columns only", () => {
     const wide = Array.from({ length: 20 }, (_, i) => col(`c${i}`, i < 18 ? { hidden: true } : {}));
     const html = buildPrintHtml(sheet({ columns: wide }), defaultPrintOptions);

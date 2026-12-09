@@ -25,6 +25,8 @@ export type PrintOptions = {
   fitToWidth: boolean;
   /** Leave hidden columns and rows out (#2657); off prints them like any other. */
   skipHidden: boolean;
+  /** Leave out the rows the person's filter hides (#2654); off prints every row. */
+  applyFilter: boolean;
 };
 
 export const defaultPrintOptions: PrintOptions = {
@@ -32,6 +34,7 @@ export const defaultPrintOptions: PrintOptions = {
   orientation: "portrait",
   fitToWidth: true,
   skipHidden: true,
+  applyFilter: true,
 };
 
 /** Above this many rows the dialog warns first: a long sheet prints as many pages. */
@@ -61,6 +64,8 @@ export type PrintSheet = {
    * (§3.3); rows hide by id.
    */
   hiddenRows?: ReadonlySet<string>;
+  /** Rows the person's filter hides, by id (#2654). */
+  filteredRows?: ReadonlySet<string>;
   /** A cell's own type and format (spec §3.7), keyed `rowId:colId`. */
   cellMeta?: CellMetaMap;
   /** Merged ranges by position in `rowIds` and `columns` (hidden ones included). */
@@ -114,7 +119,11 @@ export function fitScale(columns: SheetColumn[], options: PrintOptions): number 
 
 /** The whole print document. Pure: tested without a browser. */
 export function buildPrintHtml(sheet: PrintSheet, options: PrintOptions): string {
-  const hiddenRows = options.skipHidden ? sheet.hiddenRows : undefined;
+  const skipped = [
+    ...(options.skipHidden ? (sheet.hiddenRows ?? []) : []),
+    ...(options.applyFilter ? (sheet.filteredRows ?? []) : []),
+  ];
+  const hiddenRows = skipped.length > 0 ? new Set(skipped) : undefined;
   // Positions (in the sheet's own order) that print; merges and cell types read by position.
   const colAt = sheet.columns
     .map((col, c) => (options.skipHidden && isHiddenColumn(col) ? -1 : c))
@@ -222,7 +231,8 @@ const sameKey = (a: PrintKey, b: PrintKey) =>
   a.options.pageSize === b.options.pageSize &&
   a.options.orientation === b.options.orientation &&
   a.options.fitToWidth === b.options.fitToWidth &&
-  a.options.skipHidden === b.options.skipHidden;
+  a.options.skipHidden === b.options.skipHidden &&
+  a.options.applyFilter === b.options.applyFilter;
 
 /** One slot for Sheets: the frame is built when the dialog opens, printed in the tap. */
 export const printSlot = createPrintSlot<PrintKey>(sameKey);
