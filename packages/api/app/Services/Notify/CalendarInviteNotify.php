@@ -19,6 +19,12 @@ final class CalendarInviteNotify
 
     public const NAVIGATE = '/calendar';
 
+    /** Opens Calendar with the invitations panel on this invitation. */
+    public static function navigate(string $uid): string
+    {
+        return self::NAVIGATE.'?invite='.rawurlencode(trim($uid));
+    }
+
     /**
      * @return array{
      *     actor: string,
@@ -49,7 +55,7 @@ final class CalendarInviteNotify
             'start' => NotificationCopyFormatter::dateFact($start, $allDay),
             'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'location' => $place !== '' ? $place : null,
-            'navigate' => self::NAVIGATE,
+            'navigate' => self::navigate($uid),
             'tag' => self::tag($uid),
             'dedupe_key' => self::dedupeKey($uid),
             'supersede' => true,

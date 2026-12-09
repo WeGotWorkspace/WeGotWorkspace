@@ -6,7 +6,6 @@ namespace Tests\Feature\Notify;
 
 use App\Models\Notification;
 use App\Services\Jmap\JmapCapabilities;
-use App\Services\Notify\CalendarInviteNotify;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\CalendarsTestFixtures;
 use Tests\Support\WgwDatabaseTestCase;
@@ -31,8 +30,11 @@ final class CalendarInviteNotifyTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('principal', 'carol')->where('action', 'invite')->first();
         $this->assertNotNull($row);
         $this->assertSame('Bob invited you to Standup', $row->title);
-        $this->assertSame(CalendarInviteNotify::NAVIGATE, $row->navigate);
         $this->assertStringStartsWith('calendar.invite:', (string) $row->tag);
+        $uid = substr((string) $row->tag, strlen('calendar.invite:'));
+        $this->assertNotSame('', $uid);
+        // A tap opens Calendar with the invitations panel on this invitation.
+        $this->assertSame('/calendar?invite='.rawurlencode($uid), $row->navigate);
         $this->assertStringContainsString('calendar.invite:', (string) $row->dedupe_key);
         $this->assertStringContainsString('10:00', (string) $row->body);
         $this->assertStringContainsString('15 Jan', (string) $row->body);
