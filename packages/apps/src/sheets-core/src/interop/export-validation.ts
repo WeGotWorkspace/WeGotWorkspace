@@ -60,7 +60,7 @@ export function writeValidations(
   for (const { rule: yrule, r1, r2, c1, c2 } of rules) {
     const rule = excelValidation(yrule);
     if (!rule) continue;
-    for (let r = r1; r <= Math.min(r2, sheet.info.rows - 1); r += 1)
+    for (let r = Math.max(r1, 0); r <= Math.min(r2, sheet.info.rows - 1); r += 1)
       for (let c = c1; c <= c2; c += 1) ws.getCell(r + 1 + headerRows, c + 1).dataValidation = rule;
   }
 }

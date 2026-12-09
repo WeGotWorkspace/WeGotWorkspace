@@ -23,7 +23,10 @@ export function typeProblem(value: unknown, type: ColumnType | undefined): strin
   if (typeof value === "number") return null;
   if (typeof value !== "string") return `Use ${what}.`;
   const text = value.trim();
-  if (type === "time" && TIME.test(text)) return null;
+  if (type === "time" && TIME.test(text)) {
+    const [h, m, s] = text.split(":").map(Number) as [number, number, number | undefined];
+    return h < 24 && m < 60 && (s ?? 0) < 60 ? null : `Use ${what}.`;
+  }
   return Number.isNaN(new Date(text).getTime()) ? `Use ${what}.` : null;
 }
 

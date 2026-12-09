@@ -5,7 +5,7 @@ import { columnLetters } from "./column-letters";
 import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
-import { renameInRules, shrinkRulesForRows } from "./range-rules";
+import { renameInRules, shrinkRulesForColumns, shrinkRulesForRows } from "./range-rules";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
@@ -152,11 +152,12 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
   sheet.doc.transact(() => {
     const p = parts(sheet);
     const order = colsNow(p);
-    const gone: { colId: string; ref: string }[] = [];
-    for (const i of new Set(indexes)) {
+    const refOf = (id: string) => String(p.colData.get(id)?.get("ref") ?? "");
+    const gone = [...new Set(indexes)].flatMap((i) => {
       const colId = order[i];
-      if (colId) gone.push({ colId, ref: String(p.colData.get(colId)?.get("ref") ?? "") });
-    }
+      return colId ? [{ colId, ref: refOf(colId) }] : [];
+    });
+    shrinkRulesForColumns(p.meta, order.map(refOf), new Set(gone.map((g) => g.ref)));
     deleteAllOccurrences(p.colOrder, new Set(gone.map((g) => g.colId)));
     for (const g of gone) p.colData.delete(g.colId);
     const sorted = readSorted(p.meta);

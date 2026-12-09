@@ -326,14 +326,14 @@ conditional value, and a renderer that does not know `strikethrough` or
 `validate` on a column defines input rules for that column. All fields are
 optional and may be combined.
 
-| Field        | Type            | Description                                                                                                           |
-| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `required`   | boolean         | Cell must not be empty.                                                                                               |
-| `range`      | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                                    |
-| `list`       | string or array | A mapping def name (§3.4), a range formula (`=categorieën!id1:id3`), or an array of values. Renders as a dropdown.    |
-| `pattern`    | string          | ECMAScript regex the value must match.                                                                                |
-| `list_warn`  | boolean         | With `list`: a value not on the list is warned about, not flagged as an error. Default `false`. Neither blocks input. |
-| `list_arrow` | boolean         | With `list`: `false` hides the dropdown arrow; typing completion and Alt+Down still work. Default `true`.             |
+| Field        | Type            | Description                                                                                                                                                   |
+| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required`   | boolean         | Cell must not be empty.                                                                                                                                       |
+| `range`      | mapping         | Numeric bounds: optional `min`, `max`, and `integer: true` for whole numbers only.                                                                            |
+| `list`       | string or array | A mapping def name (§3.4), a range formula (`=categorieën!id1:id3`), or an array of values. Renders as a dropdown.                                            |
+| `pattern`    | string          | ECMAScript regex the value must match.                                                                                                                        |
+| `list_warn`  | boolean         | With `list`: a value not on the list is still marked (and `INVALID()` is true) but the message is worded as a warning. Default `false`. Neither blocks input. |
+| `list_arrow` | boolean         | With `list`: `false` hides the dropdown arrow; typing completion and Alt+Down still work. Default `true`.                                                     |
 
 ```yaml
 columns:

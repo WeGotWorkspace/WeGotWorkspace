@@ -405,4 +405,35 @@ describe("percent columns", () => {
     const say = { greater: (n: number) => `Greater than ${n}` } as never;
     expect(describePreset(presetToTyped(preset, "percent"), say)).toBe("Greater than 50");
   });
+
+  it("INVALID follows the rule and the type the cell corner uses", () => {
+    const file = sheet(
+      "      bold: INVALID(@score)",
+      ["score,name", "5,a", "-1,b", "x,c"],
+      "\n    type: number",
+    );
+    const doc = new Y.Doc();
+    textToDoc(file, doc);
+    const book = new Workbook(doc);
+    const engine = new WorkbookEngine(doc);
+    const id = book.sheetIds()[0] as string;
+    const view = book.view(id) as NonNullable<ReturnType<Workbook["view"]>>;
+    const col = view.columns[0] as (typeof view.columns)[number];
+    const values = {
+      get: (k: string) =>
+        engine.value(id, k.slice(0, k.lastIndexOf("@")), k.slice(k.lastIndexOf("@") + 1)),
+      raw: () => "",
+    };
+    const rows = view.rowIds.map((rowId) => ({ rowId }));
+    // Row 2 breaks only a range rule; row 3 only the column type (no rule at all).
+    const ctx = makeStyleContext(values, view.columns, rows, book.defs(id), (r) => ({
+      rule: r === 1 ? { range: { min: 0 } } : undefined,
+      type: "number",
+    }));
+    const at = (i: number) =>
+      conditionalLook(col, col.style, { ...ctx, currentRow: (rows[i] as { rowId: string }).rowId });
+    expect(at(0)?.bold).toBeFalsy();
+    expect(at(1)?.bold).toBe(true);
+    expect(at(2)?.bold).toBe(true);
+  });
 });

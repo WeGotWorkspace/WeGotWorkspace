@@ -1,6 +1,6 @@
 import { LOCAL, sheetsOf, partsOf } from "./workbook";
 import type { SheetRef } from "./ops";
-import { cleanRule, readRangeRules, VALIDATE_KEY, type RangeRule } from "./range-rules";
+import { cleanRule, readRangeRules, writeRangeRules, type RangeRule } from "./range-rules";
 import type { ColumnValidation } from "./view";
 
 function meta(sheet: SheetRef) {
@@ -22,8 +22,7 @@ export function setRangeRule(sheet: SheetRef, at: string, rule: ColumnValidation
     } else if (at_ >= 0) next[at_] = { at, ...clean };
     // A new rule goes last: where rules overlap the later one wins (spec §3.7 order).
     else next.push({ at, ...clean });
-    if (next.length) m.set(VALIDATE_KEY, next);
-    else m.delete(VALIDATE_KEY);
+    writeRangeRules(m, next);
   }, LOCAL);
 }
 

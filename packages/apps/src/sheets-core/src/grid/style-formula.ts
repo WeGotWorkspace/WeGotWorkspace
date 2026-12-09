@@ -2,7 +2,9 @@
 import type { Node } from "../formula/ast";
 import { evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval";
 import { parseFormula } from "../formula/parser";
-import type { CellStyle, SheetColumn } from "../model/view";
+import type { CellStyle, ColumnValidation, SheetColumn } from "../model/view";
+import type { ColumnType } from "../ycsv/types";
+import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { lookup } from "../engine/engine";
 import { validationProblem } from "../model/validate";
 import type { SheetRow, ValueLookup } from "./use-sheet-data";
@@ -29,7 +31,7 @@ function nodeOf(source: string): Node | null {
 /** What the renderer adds to `EvalCtx` for style formulas: the column rules `VALID`/`INVALID` use. */
 export type StyleCtx = EvalCtx & {
   /** Does the value meet the `validate` rules of the column `ref`? */
-  valid?: (ref: string, value: Value) => boolean;
+  valid?: (ref: string, value: Value, row: string) => boolean;
 };
 
 /**
@@ -43,7 +45,7 @@ function withValidity(node: Node, ctx: StyleCtx): Node {
       if ((node.fn === "VALID" || node.fn === "INVALID") && node.args.length === 1) {
         const arg = node.args[0];
         if (arg?.k === "this" && !arg.sheet && ctx.valid) {
-          const ok = ctx.valid(arg.col, ctx.cell(arg.col, ctx.currentRow));
+          const ok = ctx.valid(arg.col, ctx.cell(arg.col, ctx.currentRow), ctx.currentRow);
           return { k: "call", fn: ok === (node.fn === "VALID") ? "TRUE" : "FALSE", args: [] };
         }
         return { k: "str", v: "#VALUE" };
@@ -108,6 +110,20 @@ export function conditionalLook(
   return next;
 }
 
+/** What `VALID`/`INVALID` check a cell against: its rule (a range rule or the column's) and its own type. */
+export function cellChecker(
+  columns: readonly SheetColumn[],
+  rows: readonly SheetRow[],
+  cellMeta: Record<string, CellMeta | undefined>,
+  ruleAt: (r: number, c: number) => ColumnValidation | undefined,
+) {
+  return (r: number, c: number) => {
+    const base = columns[c];
+    const own = base ? cellMeta[`${rows[r]?.rowId}:${base.colId}`] : undefined;
+    return { rule: ruleAt(r, c), type: base ? cellColumn(base, own).type : undefined };
+  };
+}
+
 /**
  * The evaluation context the rows of one grid render share. Columns read through a cache
  * (one pass per column per change) because a whole-column rule such as duplicates asks for
@@ -118,6 +134,8 @@ export function makeStyleContext(
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
   defs: Record<string, unknown>,
+  /** The rule and type a cell is checked against (a range rule, a cell's own type); else the column's. */
+  checkAt?: (r: number, c: number) => { rule?: ColumnValidation; type?: ColumnType },
 ): StyleCtx {
   const rowOrder = rows.map((row) => row.rowId);
   const rowIndex = new Map(rowOrder.map((id, i) => [id, i]));
@@ -133,7 +151,15 @@ export function makeStyleContext(
   };
   const byRef = new Map(columns.map((col) => [col.ref, col]));
   return {
-    valid: (ref, value) => validationProblem(value, byRef.get(ref)?.validate, defs) === null,
+    // The same check the cell's corner uses (spec §3.3.1): the row being styled picks the rule.
+    valid: (ref, value, row) => {
+      const r = rowIndex.get(row);
+      const c = columns.findIndex((col) => col.ref === ref);
+      const check = r !== undefined && c >= 0 ? checkAt?.(r, c) : undefined;
+      return check
+        ? validationProblem(value, check.rule, defs, check.type) === null
+        : validationProblem(value, byRef.get(ref)?.validate, defs, byRef.get(ref)?.type) === null;
+    },
     cell: (col, row) => {
       const index = rowIndex.get(row);
       if (index === undefined || !refs.has(col)) return "#REF";
