@@ -170,7 +170,6 @@ const text = (value: unknown): string | undefined =>
  * column ops, touch, screen reader) in the main column under the Docs format pill, and the
  * YCSV frontmatter in the right panel (where Docs has review).
  */
-/** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
 export function SheetsWorkspace({
   doc,
   initialSheetId,
