@@ -240,13 +240,13 @@ function hiddenRunChips(a: {
   runs: HiddenRun[];
   rows: GridCore["rows"];
   /** Rows a person hid; the ones the filter hides come back with the filter, not with a chip. */
-  manualHiddenRows: Set<number>;
+  manual: Set<number>;
   hiddenMenu: ReturnType<typeof useHiddenMenu>;
   readOnly: boolean;
   sheet: GridCore["sheet"];
   act: (text: string) => void;
 }) {
-  const { runs, rows, manualHiddenRows, hiddenMenu, readOnly, sheet, act } = a;
+  const { runs, rows, manual, hiddenMenu, readOnly, sheet, act } = a;
   return runs.map(({ first: runFirst, ids: runIds, idxs, end }) => {
     const own = runIds.map((id, i) => ({
       id,
@@ -262,7 +262,7 @@ function hiddenRunChips(a: {
       const all: typeof own = [];
       let first = "";
       rows.forEach((row, i) => {
-        if (!manualHiddenRows.has(i)) return;
+        if (!manual.has(i)) return;
         if (!first && opened.has(row.rowId)) first = row.rowId;
         if (want.has(row.rowId)) all.push({ id: row.rowId, label: `Row ${i + 1}`, r: i });
       });
@@ -372,7 +372,7 @@ export function useGridLayoutPart5(
     hRange,
     hWholeRows,
     hiddenRows,
-    manualHiddenRows,
+    manualHiddenRows: manual,
     inputBox,
     lefts,
     merges,
@@ -484,18 +484,10 @@ export function useGridLayoutPart5(
     // A row can carry two markers: the run right above it, and a run below it to the end.
     const runs = isHidden
       ? []
-      : manualRuns(hiddenRowMarks(hiddenRows, r, rows.length), manualHiddenRows, rows);
+      : manualRuns(hiddenRowMarks(hiddenRows, r, rows.length), manual, rows);
     let hiddenMark = 0;
     for (const run of runs) hiddenMark |= run.end ? 2 : 1;
-    const showHidden = hiddenRunChips({
-      runs,
-      rows,
-      manualHiddenRows,
-      hiddenMenu,
-      readOnly,
-      sheet,
-      act,
-    });
+    const showHidden = hiddenRunChips({ runs, rows, manual, hiddenMenu, readOnly, sheet, act });
     return (
       <GridRow
         key={row.rowId}

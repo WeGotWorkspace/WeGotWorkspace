@@ -21,7 +21,6 @@ import {
   MessageSquarePlus,
   Pencil,
   SquareArrowOutUpRight,
-  ListX,
 } from "lucide-react";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
@@ -68,7 +67,7 @@ import {
 } from "@/sheets-core/src/model/ops";
 import { bookOf } from "@/sheets-core/src/model/workbook";
 import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
-import { defUsage } from "@/sheets-core/src/model/def-usage";
+import { defUsage, plainDefs } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
@@ -82,9 +81,7 @@ import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
 import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
-import { FilterIcon } from "@/sheets-core/src/grid/grid-filter";
-import { isFiltering } from "@/sheets-core/src/filter/filter";
-import { useSheetFilter } from "@/sheets-core/src/filter/filter-store";
+import { SheetsFilterButtons } from "@/sheets-core/src/grid/grid-filter";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
 import { useSheetsCommands } from "@/sheets-core/src/use-sheets-commands";
@@ -161,7 +158,7 @@ export type SheetsWorkspaceProps = {
   readOnly?: boolean;
   /** The file's API path: its pending import report is shown once, with links to its cells. */
   importReportPath?: string | null;
-  /** The document (its room), so a person's filter of each sheet survives a refresh (#2654). */
+  /** The document (its room): a person's filter of each sheet survives a refresh (#2654). */
   filterKey?: string;
 };
 
@@ -175,11 +172,6 @@ const text = (value: unknown): string | undefined =>
  * YCSV frontmatter in the right panel (where Docs has review).
  */
 /** md+ (as Docs): the format pill floats over the grid's top band, which is this tall. */
-const plainDefs = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
 export function SheetsWorkspace({
   doc,
   initialSheetId,
@@ -217,7 +209,6 @@ export function SheetsWorkspace({
   }));
   const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
-  const [filter, setFilter] = useSheetFilter(filterKey, activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState<SelectionStatus>({
     count: 0,
@@ -644,26 +635,7 @@ export function SheetsWorkspace({
                       labels={labels}
                       readOnly={readOnly}
                       merge={merge}
-                      filter={
-                        <>
-                          <FormatBarIconButton
-                            size="lg"
-                            label={labels.filterOn}
-                            icon={<FilterIcon filtered={isFiltering(filter)} />}
-                            active={!!filter}
-                            toggle
-                            onClick={() => setFilter(filter ? null : { excluded: {} })}
-                          />
-                          {isFiltering(filter) ? (
-                            <FormatBarIconButton
-                              size="lg"
-                              label={labels.filterClearAll}
-                              icon={<ListX aria-hidden />}
-                              onClick={() => setFilter({ excluded: {} })}
-                            />
-                          ) : null}
-                        </>
-                      }
+                      filter={<SheetsFilterButtons filterKey={filterKey} sheetId={activeId} />}
                       comment={
                         comments ? (
                           <FormatBarIconButton

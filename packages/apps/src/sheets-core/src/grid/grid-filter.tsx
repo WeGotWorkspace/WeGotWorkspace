@@ -1,6 +1,6 @@
 // #2654: a column's filter: the funnel in its header and the menu with the value list. The menu
 // is the suite's checkable dropdown (as the Tasks and Drive filters) with a search field on top.
-import { ListFilter } from "lucide-react";
+import { ListFilter, ListX } from "lucide-react";
 import { forwardRef, useMemo, useState, type ButtonHTMLAttributes } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
@@ -12,6 +12,9 @@ import {
   withExcluded,
   type SheetFilter,
 } from "../filter/filter";
+import { FormatBarIconButton } from "@/format-bar/src/format-bar";
+import { isFiltering } from "../filter/filter";
+import { useSheetFilter } from "../filter/filter-store";
 import { sheetsLabels as labels } from "../sheets-labels";
 import { keepFromGrid } from "./grid-hidden";
 
@@ -150,5 +153,36 @@ export function ColumnFilterButton(props: ColumnFilterProps) {
         }
       />
     </span>
+  );
+}
+
+/** The format bar's filter toggle, and "Clear all filters" while any column is filtered. */
+export function SheetsFilterButtons({
+  filterKey,
+  sheetId,
+}: {
+  filterKey?: string;
+  sheetId: string;
+}) {
+  const [filter, setFilter] = useSheetFilter(filterKey, sheetId);
+  return (
+    <>
+      <FormatBarIconButton
+        size="lg"
+        label={labels.filterOn}
+        icon={<FilterIcon filtered={isFiltering(filter)} />}
+        active={!!filter}
+        toggle
+        onClick={() => setFilter(filter ? null : { excluded: {} })}
+      />
+      {isFiltering(filter) ? (
+        <FormatBarIconButton
+          size="lg"
+          label={labels.filterClearAll}
+          icon={<ListX aria-hidden />}
+          onClick={() => setFilter({ excluded: {} })}
+        />
+      ) : null}
+    </>
   );
 }

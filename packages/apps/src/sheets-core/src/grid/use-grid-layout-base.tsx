@@ -526,9 +526,7 @@ export function useGridLayoutPart3(
         ) : null}
         {filter ? (
           <ColumnFilterButton
-            {...{ c, columns, rowCount, filter, setFilter }}
-            textAt={filterText}
-            keep={filterKeep}
+            {...{ c, columns, rowCount, filter, setFilter, textAt: filterText, keep: filterKeep }}
           />
         ) : null}
       </div>
