@@ -367,3 +367,25 @@ export const FindAndReplace: Story = {
     await waitFor(() => expect(canvas.queryByTestId("sheets-find")).toBeNull());
   },
 };
+
+/** #2653: the Regular expression option: a broken pattern is named calmly, groups work in Replace. */
+export const FindWithRegex: Story = {
+  args: { rowCount: 40, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
+    const bar = await canvas.findByTestId("sheets-find");
+    await userEvent.click(within(bar).getByLabelText("Regular expression"));
+    const field = within(bar).getByRole("textbox", { name: "Find" });
+    await userEvent.type(field, "(");
+    await waitFor(() => expect(within(bar).getByText("Not a valid pattern")).toBeVisible());
+    await userEvent.clear(field);
+    await userEvent.type(field, "^(bo)(ter)$");
+    await userEvent.click(within(bar).getByRole("button", { name: "Show replace" }));
+    await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "$2$1");
+    await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(within(bar).getByText("No matches")).toBeVisible());
+  },
+};

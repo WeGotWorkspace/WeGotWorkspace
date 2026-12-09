@@ -9,6 +9,8 @@ import { findSheetOf } from "./find-book";
 import { replaceMatches } from "./find-replace";
 import type { ValueSource } from "../engine/host";
 
+const found = (...args: Parameters<typeof findInSheets>) => findInSheets(...args).matches;
+
 const FILE = `---
 ycsv_version: 1
 sheets:
@@ -48,7 +50,7 @@ const search = (book: Workbook, ids: string[], query: string, patch = {}) => {
   const sheets = (options.allSheets ? ids : ids.slice(0, 1)).map((id) =>
     findSheetOf(book, noValues, id, undefined, options.formulas)!,
   );
-  return { options, matches: findInSheets(sheets, query, options) };
+  return { options, matches: found(sheets, query, options) };
 };
 
 describe("replace (#2653)", () => {
@@ -95,7 +97,7 @@ describe("replace (#2653)", () => {
     const view = book.view(ids[0] as string)!;
     const shown = { ...noValues, formulaValue: () => "Zout" } as unknown as ValueSource;
     const sheet = findSheetOf(book, shown, ids[0] as string, undefined, false)!;
-    const matches = findInSheets([sheet], "zout", DEFAULT_FIND_OPTIONS);
+    const matches = found([sheet], "zout", DEFAULT_FIND_OPTIONS);
     expect(matches.map((m) => m.replaceable)).toEqual([false, false]);
     const before = view.raw(0, 2);
     expect(replaceMatches(book, matches, "zout", "x", DEFAULT_FIND_OPTIONS)).toEqual({
@@ -111,5 +113,15 @@ describe("replace (#2653)", () => {
     const hidden = matches.map((m, i) => (i === 0 ? { ...m, hidden: true } : m));
     expect(replaceMatches(book, hidden, "brood", "x", options).replaced).toBe(1);
     expect(book.view(ids[0] as string)!.raw(0, 0)).toBe("Brood");
+  });
+
+  it("regex: groups in the replacement, formulas only when asked", () => {
+    const { book, ids } = setup();
+    const view = book.view(ids[0] as string)!;
+    const { options, matches } = search(book, ids, "^(\\w)(\\w+)$", { regex: true });
+    replaceMatches(book, matches, "^(\\w)(\\w+)$", "$2$1", options);
+    expect(view.raw(0, 0)).toBe("roodB");
+    expect(search(book, ids, "n1", { regex: true }).matches).toHaveLength(0);
+    expect(search(book, ids, "n\\d", { regex: true, formulas: true }).matches.length).toBe(2);
   });
 });

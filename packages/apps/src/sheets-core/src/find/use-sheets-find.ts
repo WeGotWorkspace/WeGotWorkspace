@@ -13,6 +13,7 @@ import {
   matchFrom,
   visibleMatches,
   type FindMatch,
+  type FindResult,
   type FindOptions,
   type FindSheet,
 } from "./find";
@@ -51,8 +52,8 @@ export function useSheetsFind(input: SheetsFindInput) {
   const valuesVersion = useSyncExternalStore(values.subscribe, values.getVersion);
   const filter = readSheetFilter(filterKey ?? "", activeId);
 
-  const all = useMemo<FindMatch[]>(() => {
-    if (!open || query === "") return [];
+  const result = useMemo<FindResult>(() => {
+    if (!open || query === "") return { matches: [], problem: null };
     const ids = options.allSheets ? sheetIds : [activeId];
     const sheets = ids
       .map((id) => findSheetOf(book, values, id, filterKey, options.formulas))
@@ -73,6 +74,7 @@ export function useSheetsFind(input: SheetsFindInput) {
     valuesVersion,
     filter,
   ]);
+  const all = result.matches;
   const visible = useMemo(() => visibleMatches(all), [all]);
   const order = options.allSheets ? sheetIds : [activeId];
   const at = { sheetId: activeId, ...selected };
@@ -127,6 +129,8 @@ export function useSheetsFind(input: SheetsFindInput) {
     options,
     change,
     matches: visible,
+    /** Why there is nothing to show: a pattern that is not valid, too complex, or too slow. */
+    problem: result.problem,
     /** Matches in hidden rows or columns, or filtered out: not stepped to, not replaced. */
     hiddenCount: all.length - visible.length,
     current,

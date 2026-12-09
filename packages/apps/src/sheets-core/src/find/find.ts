@@ -8,6 +8,8 @@ export type FindOptions = {
   formulas: boolean;
   /** Every sheet, not only this one. */
   allSheets: boolean;
+  /** The search text is a regular expression (JavaScript's); the replacement may use `$1`, `$&`. */
+  regex: boolean;
 };
 
 export const DEFAULT_FIND_OPTIONS: FindOptions = {
@@ -15,6 +17,7 @@ export const DEFAULT_FIND_OPTIONS: FindOptions = {
   wholeCell: false,
   formulas: false,
   allSheets: false,
+  regex: false,
 };
 
 /** One cell that matches. Replace can only change a cell whose stored text matches. */
@@ -30,15 +33,109 @@ export type FindMatch = {
   replaceable: boolean;
 };
 
+export type FindProblem =
+  /** The pattern is not a regular expression. */
+  | "invalid"
+  /** Too long or built to run for ages (nested repeats): refused before it can freeze the page. */
+  | "risky"
+  /** The search ran out of its time budget: the matches found so far are shown. */
+  | "stopped";
+
+export type Matcher = {
+  test: (text: string) => boolean;
+  replace: (text: string, replacement: string) => string;
+};
+
+/** Longest pattern, longest cell text a pattern runs on, and the time one search may take. */
+export const REGEX_MAX_PATTERN = 200;
+export const REGEX_MAX_TEXT = 5000;
+export const REGEX_BUDGET_MS = 1000;
+/** `(a+)+`, `(a*)*`: a repeat inside a repeat, the shape that backtracks without end. */
+const NESTED_REPEAT = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
+
 const fold = (text: string, options: FindOptions) =>
   options.matchCase ? text : text.toLowerCase();
+
+function plainMatcher(query: string, options: FindOptions): Matcher {
+  const needle = fold(query, options);
+  return {
+    test: (text) =>
+      options.wholeCell ? fold(text, options) === needle : fold(text, options).includes(needle),
+    replace: (text, replacement) => {
+      const hay = fold(text, options);
+      if (options.wholeCell) return hay === needle ? replacement : text;
+      let out = "";
+      let from = 0;
+      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, from)) {
+        out += text.slice(from, at) + replacement;
+        from = at + needle.length;
+      }
+      return out + text.slice(from);
+    },
+  };
+}
+
+/** `$1`, `$<name>`, `$&`, `` $` ``, `$'` and `$$` in a replacement, as `String.replace` reads them. */
+function expand(replacement: string, args: unknown[]): string {
+  const at = args.findIndex((arg, i) => i > 0 && typeof arg === "number");
+  const groups = args.slice(1, at) as (string | undefined)[];
+  const whole = args[0] as string;
+  const text = args[at + 1] as string;
+  const last = args[args.length - 1];
+  const named = typeof last === "object" && last !== null ? (last as Record<string, string>) : {};
+  const offset = args[at] as number;
+  return replacement.replace(/\$(\$|&|`|'|\d{1,2}|<[^>]*>)/g, (token, key: string) => {
+    if (key === "$") return "$";
+    if (key === "&") return whole;
+    if (key === "`") return text.slice(0, offset);
+    if (key === "'") return text.slice(offset + whole.length);
+    if (key.startsWith("<")) return named[key.slice(1, -1)] ?? "";
+    const n = Number(key);
+    return n >= 1 && n <= groups.length ? (groups[n - 1] ?? "") : token;
+  });
+}
+
+function regexMatcher(re: RegExp): Matcher {
+  // A match with nothing in it (`^`, `.*` at the end) is not a match: it would be found in every
+  // cell, and Replace all would put text everywhere. `matchAll` and `replace` step past it.
+  return {
+    test: (text) => {
+      if (text.length > REGEX_MAX_TEXT) return false;
+      for (const m of text.matchAll(re)) if (m[0] !== "") return true;
+      return false;
+    },
+    replace: (text, replacement) =>
+      text.length > REGEX_MAX_TEXT
+        ? text
+        : text.replace(re, (...args: unknown[]) =>
+            args[0] === "" ? "" : expand(replacement, args),
+          ),
+  };
+}
+
+/** The text rules for a search, or why there are none. */
+export function compileQuery(
+  query: string,
+  options: FindOptions,
+): { matcher: Matcher } | { problem: FindProblem } {
+  if (!options.regex) return { matcher: plainMatcher(query, options) };
+  if (query.length > REGEX_MAX_PATTERN || NESTED_REPEAT.test(query)) return { problem: "risky" };
+  const flags = options.matchCase ? "g" : "gi";
+  try {
+    new RegExp(query, flags); // alone first: the anchors below must not mend a broken pattern
+    return {
+      matcher: regexMatcher(new RegExp(options.wholeCell ? `^(?:${query})$` : query, flags)),
+    };
+  } catch {
+    return { problem: "invalid" };
+  }
+}
 
 /** Does `text` match `query`? An empty query matches nothing. */
 export function textMatches(text: string, query: string, options: FindOptions): boolean {
   if (query === "") return false;
-  const a = fold(text, options);
-  const b = fold(query, options);
-  return options.wholeCell ? a === b : a.includes(b);
+  const compiled = compileQuery(query, options);
+  return "matcher" in compiled && compiled.matcher.test(text);
 }
 
 /** `text` with every match of `query` replaced (the whole text in whole-cell mode). */
@@ -48,17 +145,8 @@ export function replaceText(
   replacement: string,
   options: FindOptions,
 ): string {
-  if (!textMatches(text, query, options)) return text;
-  if (options.wholeCell) return replacement;
-  const a = fold(text, options);
-  const b = fold(query, options);
-  let out = "";
-  let from = 0;
-  for (let at = a.indexOf(b); at >= 0; at = a.indexOf(b, from)) {
-    out += text.slice(from, at) + replacement;
-    from = at + b.length;
-  }
-  return out + text.slice(from);
+  const compiled = query === "" ? null : compileQuery(query, options);
+  return compiled && "matcher" in compiled ? compiled.matcher.replace(text, replacement) : text;
 }
 
 /** The cells of one sheet, as the search needs them. */
@@ -80,21 +168,30 @@ export type FindSheet = {
  * text is searched; the stored text too when it is a formula and `formulas` is on, or when it
  * differs from what the cell shows (a formatted number, a date).
  */
+export type FindResult = { matches: FindMatch[]; problem: FindProblem | null };
+
 export function findInSheets(
   sheets: readonly FindSheet[],
   query: string,
   options: FindOptions,
-): FindMatch[] {
-  if (query === "") return [];
+): FindResult {
+  if (query === "") return { matches: [], problem: null };
+  const compiled = compileQuery(query, options);
+  if ("problem" in compiled) return { matches: [], problem: compiled.problem };
+  const { matcher } = compiled;
+  const started = performance.now();
   const out: FindMatch[] = [];
   for (const sheet of sheets) {
     for (let r = 0; r < sheet.rowIds.length; r += 1) {
+      // One pattern on a long sheet must not hold the page: stop and say so.
+      if (options.regex && performance.now() - started > REGEX_BUDGET_MS)
+        return { matches: out, problem: "stopped" };
       for (let c = 0; c < sheet.colIds.length; c += 1) {
         const stored = sheet.stored(r, c);
         if (stored === "" || sheet.isCovered(r, c)) continue;
         const isFormula = stored.startsWith("=");
-        const storedHit = (!isFormula || options.formulas) && textMatches(stored, query, options);
-        if (!storedHit && !textMatches(sheet.shown(r, c), query, options)) continue;
+        const storedHit = (!isFormula || options.formulas) && matcher.test(stored);
+        if (!storedHit && !matcher.test(sheet.shown(r, c))) continue;
         out.push({
           sheetId: sheet.sheetId,
           r,
@@ -107,7 +204,7 @@ export function findInSheets(
       }
     }
   }
-  return out;
+  return { matches: out, problem: null };
 }
 
 /** The matches Next and Replace work on: the ones the person can see. */

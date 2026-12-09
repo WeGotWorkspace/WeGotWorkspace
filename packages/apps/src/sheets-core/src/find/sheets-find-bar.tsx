@@ -37,15 +37,19 @@ export function SheetsFindBar({
   if (!find.open) return null;
 
   const { query, matches, hiddenCount } = find;
+  const problem = { invalid: labels.findInvalid, risky: labels.findRisky, stopped: "" };
   const status =
     query === ""
       ? ""
-      : matches.length === 0
-        ? labels.findNoMatches
-        : labels.findCount(find.position, matches.length);
+      : find.problem && find.problem !== "stopped"
+        ? problem[find.problem]
+        : matches.length === 0
+          ? labels.findNoMatches
+          : labels.findCount(find.position, matches.length);
   const options: [OptionKey, string][] = [
     ["matchCase", labels.findMatchCase],
     ["wholeCell", labels.findWholeCell],
+    ["regex", labels.findRegex],
     ["formulas", labels.findFormulas],
     ["allSheets", labels.findAllSheets],
   ];
@@ -83,6 +87,7 @@ export function SheetsFindBar({
           size="sm"
           className="sheets-find__field"
           aria-label={labels.findField}
+          aria-invalid={find.problem === "invalid" || find.problem === "risky"}
           placeholder={labels.findPlaceholder}
           value={query}
           onChange={(event) => find.setQuery(event.target.value)}
@@ -157,9 +162,13 @@ export function SheetsFindBar({
           </label>
         ))}
       </div>
-      {hiddenCount > 0 || find.note ? (
+      {hiddenCount > 0 || find.note || find.problem === "stopped" ? (
         <p className="sheets-find__note" role="status">
-          {[find.note, hiddenCount > 0 ? `${labels.findHidden(hiddenCount)}.` : ""]
+          {[
+            find.note,
+            find.problem === "stopped" ? labels.findStopped : "",
+            hiddenCount > 0 ? `${labels.findHidden(hiddenCount)}.` : "",
+          ]
             .filter(Boolean)
             .join(" ")}
         </p>

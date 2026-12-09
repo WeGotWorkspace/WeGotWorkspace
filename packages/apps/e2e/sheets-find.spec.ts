@@ -129,6 +129,25 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect.poll(() => shown(cellAt(page, 2, 1))).toBe("appelmoes");
     await expect.poll(() => shown(cellAt(page, 5, 1))).toBe("Appel groen");
 
+    // Regular expression: a calm message for a broken or runaway pattern, groups in the replacement.
+    await bar.getByLabel("Regular expression").click();
+    await field.fill("(");
+    await expect(bar.getByRole("status").first()).toHaveText("Not a valid pattern");
+    await field.fill("(a+)+$");
+    await expect(bar.getByRole("status").first()).toHaveText("Pattern too complex");
+    await field.fill("^(\\w)pp");
+    await expect(bar.getByRole("status").first()).toHaveText(counts(3));
+    await replacement.fill("$1PP");
+    await bar.getByRole("button", { name: "Replace all" }).click();
+    await expect.poll(() => shown(cellAt(page, 1, 1))).toBe("APPel");
+    expect(await shown(cellAt(page, 2, 1))).toBe("aPPelmoes");
+    await shot(page, "3b-regex");
+    await cellAt(page, 1, 1).click();
+    await page.keyboard.press("ControlOrMeta+Z");
+    await expect.poll(() => shown(cellAt(page, 1, 1))).toBe("Appel");
+    await page.keyboard.press("ControlOrMeta+F");
+    await bar.getByLabel("Regular expression").click();
+
     // A hidden row keeps its text: the bar says so and Replace all leaves it.
     await page.getByRole("rowheader", { name: "5", exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Hide row" }).click();

@@ -10,6 +10,8 @@ import {
   type FindSheet,
 } from "./find";
 
+const found = (...args: Parameters<typeof findInSheets>) => findInSheets(...args).matches;
+
 const opts = DEFAULT_FIND_OPTIONS;
 
 function sheet(sheetId: string, cells: string[][], shown?: string[][], hidden = new Set<string>()) {
@@ -54,19 +56,19 @@ describe("finding in sheets (#2653)", () => {
   ];
 
   it("finds the shown text of a formatted cell; only the stored text can be replaced", () => {
-    const hits = findInSheets([sheet("a", cells, shown)], "€1", opts);
+    const hits = found([sheet("a", cells, shown)], "€1", opts);
     expect(hits.map((h) => [h.r, h.c, h.replaceable])).toEqual([[0, 1, false]]);
-    const stored = findInSheets([sheet("a", cells, shown)], "1.5", opts);
+    const stored = found([sheet("a", cells, shown)], "1.5", opts);
     expect(stored.map((h) => [h.r, h.c, h.replaceable])).toEqual([[0, 1, true]]);
   });
 
   it("finds a formula by its result, and by its text only when asked", () => {
     const s = sheet("a", cells, shown);
-    expect(findInSheets([s], "brood", opts).map((h) => [h.r, h.c, h.replaceable])).toEqual([
+    expect(found([s], "brood", opts).map((h) => [h.r, h.c, h.replaceable])).toEqual([
       [0, 0, true],
       [1, 2, false],
     ]);
-    const withFormulas = findInSheets([s], "brood", { ...opts, formulas: true });
+    const withFormulas = found([s], "brood", { ...opts, formulas: true });
     expect(withFormulas.map((h) => [h.r, h.c, h.replaceable])).toEqual([
       [0, 0, true],
       [1, 2, true],
@@ -74,14 +76,14 @@ describe("finding in sheets (#2653)", () => {
   });
 
   it("marks hidden cells and keeps them out of the visible ones", () => {
-    const hits = findInSheets([sheet("a", cells, shown, new Set(["0:*"]))], "o", opts);
+    const hits = found([sheet("a", cells, shown, new Set(["0:*"]))], "o", opts);
     expect(hits.some((h) => h.hidden)).toBe(true);
     expect(visibleMatches(hits).every((h) => !h.hidden)).toBe(true);
   });
 
   it("steps in reading order across sheets and wraps round", () => {
     const sheets = [sheet("a", [["x", "x"]]), sheet("b", [["x"]])];
-    const hits = findInSheets(sheets, "x", opts);
+    const hits = found(sheets, "x", opts);
     const order = ["a", "b"];
     expect(hits).toHaveLength(3);
     const from = { sheetId: "a", r: 0, c: 0 };
@@ -91,5 +93,67 @@ describe("finding in sheets (#2653)", () => {
     expect(matchFrom(hits, { sheetId: "b", r: 0, c: 0 }, order, true)).toBe(hits[0]);
     expect(matchBefore(hits, from, order)).toBe(hits[2]);
     expect(matchBefore(hits, { sheetId: "b", r: 0, c: 0 }, order)?.c).toBe(1);
+  });
+});
+
+describe("regular expressions (#2653)", () => {
+  const re = { ...opts, regex: true };
+
+  it("matches a pattern, with case and whole cell as flags and anchors", () => {
+    expect(textMatches("Appel 12", "\\d+", re)).toBe(true);
+    expect(textMatches("Appel", "^app", re)).toBe(true);
+    expect(textMatches("Appel", "^app", { ...re, matchCase: true })).toBe(false);
+    expect(textMatches("Appel 12", "\\d+", { ...re, wholeCell: true })).toBe(false);
+    expect(textMatches("12", "\\d+", { ...re, wholeCell: true })).toBe(true);
+    // The whole-cell anchors do not mend a broken pattern.
+    expect(textMatches("ab", "a)(b", { ...re, wholeCell: true })).toBe(false);
+  });
+
+  it("replaces with groups, $& and named groups; $$ is a dollar", () => {
+    expect(replaceText("Jan Jansen", "(\\w+) (\\w+)", "$2, $1", re)).toBe("Jansen, Jan");
+    expect(replaceText("a1b22", "\\d+", "<$&>", re)).toBe("a<1>b<22>");
+    expect(replaceText("2027-03", "(?<y>\\d+)-(?<m>\\d+)", "$<m>/$<y>", re)).toBe("03/2027");
+    expect(replaceText("5", "\\d", "$$$&", re)).toBe("$5");
+    expect(replaceText("a", "a", "$1", re)).toBe("$1");
+    expect(replaceText("A1", "a", "x", re)).toBe("x1");
+    expect(replaceText("A1", "a", "x", { ...re, matchCase: true })).toBe("A1");
+  });
+
+  it("an empty match is no match: ^ and .* neither find nor loop", () => {
+    expect(textMatches("abc", "^", re)).toBe(false);
+    expect(textMatches("abc", "x*", re)).toBe(false);
+    expect(replaceText("abc", "x*", "-", re)).toBe("abc");
+    expect(replaceText("abc", ".*", "-", re)).toBe("-");
+    expect(replaceText("a b", "\\s*", "_", re)).toBe("a_b");
+  });
+
+  it("names a pattern that is not valid, and one that could run for ever", () => {
+    const hits = (q: string) => findInSheets([sheet("a", [["aaaa"]])], q, re);
+    expect(hits("(").problem).toBe("invalid");
+    expect(hits("[a-").problem).toBe("invalid");
+    expect(hits("(a+)+$").problem).toBe("risky");
+    expect(hits("a".repeat(201)).problem).toBe("risky");
+    expect(hits("a+").problem).toBeNull();
+    expect(hits("(").matches).toEqual([]);
+  });
+
+  it("runs on a text of limited length only", () => {
+    expect(textMatches("a".repeat(5001), "a", re)).toBe(false);
+  });
+
+  it("stops after its time budget and keeps what it found", () => {
+    const rows = Array.from({ length: 200 }, () => ["abc"]);
+    const slow = sheet("a", rows);
+    let calls = 0;
+    const realNow = performance.now.bind(performance);
+    performance.now = () => realNow() + calls++ * 400;
+    try {
+      const result = findInSheets([slow], "b", re);
+      expect(result.problem).toBe("stopped");
+      expect(result.matches.length).toBeGreaterThan(0);
+      expect(result.matches.length).toBeLessThan(200);
+    } finally {
+      performance.now = realNow;
+    }
   });
 });

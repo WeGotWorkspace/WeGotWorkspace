@@ -5,7 +5,7 @@ import { LOCAL } from "../model/workbook";
 import { writeCells, type CellWrite } from "../model/ops";
 import { readSnap } from "../grid/snapshot";
 import type { Workbook } from "../model/view";
-import { replaceText, type FindMatch, type FindOptions } from "./find";
+import { compileQuery, type FindMatch, type FindOptions } from "./find";
 
 export type ReplaceResult = {
   /** Cells changed. */
@@ -22,6 +22,8 @@ export function replaceMatches(
   replacement: string,
   options: FindOptions,
 ): ReplaceResult {
+  const compiled = compileQuery(query, options);
+  if (!("matcher" in compiled)) return { replaced: 0, skipped: 0 };
   const bySheet = new Map<string, CellWrite[]>();
   let skipped = 0;
   for (const match of matches) {
@@ -32,7 +34,7 @@ export function replaceMatches(
     }
     const snap = readSnap(book, match.sheetId);
     const stored = snap.raw(match.r, match.c);
-    const next = snap.toId(replaceText(snap.toFile(stored), query, replacement, options));
+    const next = snap.toId(compiled.matcher.replace(snap.toFile(stored), replacement));
     if (next === stored) continue;
     const writes = bySheet.get(match.sheetId) ?? [];
     writes.push({ rowId: match.rowId, colId: match.colId, value: next });
