@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
   BellOff,
@@ -305,7 +305,6 @@ export function NotificationInboxRow({
   item,
   onOpenItem,
   onMarkRead,
-  actions,
   showUnreadDot = true,
   moreCount = 0,
 }: {
@@ -313,8 +312,6 @@ export function NotificationInboxRow({
   onOpenItem: (item: NotificationInboxItem) => void;
   /** Marks this one row read without opening it. */
   onMarkRead?: (item: NotificationInboxItem) => void;
-  /** Controls under the text (an RSVP, a reaction): the host decides what a row can be answered with. */
-  actions?: ReactNode;
   /** The bell marks unread with a dot; a page that dims read rows can do without it. */
   showUnreadDot?: boolean;
   /** Messages grouped under this row (a channel's run of chat): shown as a "+ N more" tag. */
@@ -369,7 +366,6 @@ export function NotificationInboxRow({
           />
         ) : null}
       </span>
-      {actions ? <div className="notification-inbox-tray__actions">{actions}</div> : null}
     </li>
   );
 }

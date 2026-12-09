@@ -5,6 +5,9 @@ import { useJmapStateChange } from "@/lib/api/wgw/use-jmap-state-change";
 /** The backup poll interval while push is down: the same pace the apps' own syncs use. */
 export const PUSH_REFRESHED_BACKUP_MS = 60_000;
 
+/** What a load is told: `backup` is true for a backup-poll tick (it takes its turn in the traffic budget). */
+export type PushRefreshedLoad = { backup: boolean };
+
 export type PushRefreshed<T> = {
   /** `undefined` until the first load answered; a failed reload keeps the last answer. */
   data: T | undefined;
@@ -22,7 +25,7 @@ export type PushRefreshed<T> = {
  * Pushes that arrive during a load collapse into one reload after it.
  */
 export function usePushRefreshed<T>(
-  load: () => Promise<T>,
+  load: (ctx: PushRefreshedLoad) => Promise<T>,
   pushTypes: readonly string[],
   options: { enabled?: boolean; backupMs?: number } = {},
 ): PushRefreshed<T> {
@@ -34,6 +37,7 @@ export function usePushRefreshed<T>(
     loadRef.current = load;
   }, [load]);
   const running = useRef(false);
+  const backupTick = useRef(false);
   const again = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -51,7 +55,9 @@ export function usePushRefreshed<T>(
       do {
         again.current = false;
         try {
-          const next = await loadRef.current();
+          const backup = backupTick.current;
+          backupTick.current = false;
+          const next = await loadRef.current({ backup });
           if (alive.current) setData(next);
         } catch {
           // Keep the last answer; the server sends the type again.
@@ -84,7 +90,10 @@ export function usePushRefreshed<T>(
 
   useJmapStateChange(enabled ? pushTypes : [], () => reload());
 
-  const tick = useCallback(() => void reload(), [reload]);
+  const tick = useCallback(() => {
+    backupTick.current = true;
+    void reload();
+  }, [reload]);
   usePushBackupPoll(useIntervalPollTarget(enabled ? tick : null), backupMs);
 
   return { data, loading, reload };
