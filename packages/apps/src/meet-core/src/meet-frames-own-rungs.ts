@@ -76,23 +76,32 @@ export class MeetFramesOwnRungs {
     return this.router.sending(id);
   }
 
-  /** One encoded frame of either rung, to every target that gets its rung. */
+  /**
+   * One encoded frame, to every target that gets its rung. A share (rung 2,
+   * #2639) has no small rung: it goes to every target on the main stream.
+   */
   push(frame: FramesEncodedFrame, announce: FramesStreamAnnounce, targets: Iterable<string>): void {
-    const fan = this.fans.get(frame.rung);
+    const share = frame.rung !== FRAMES_RUNG_MAIN && frame.rung !== FRAMES_RUNG_SMALL;
+    const rung = share ? FRAMES_RUNG_MAIN : frame.rung;
+    const fan = this.fans.get(rung);
     if (!fan) return;
-    this.announces.set(frame.rung, announce);
+    this.announces.set(rung, announce);
     for (const id of targets) {
-      if (this.router.sending(id).includes(frame.rung)) this.open(id, frame.rung);
+      if (share || this.router.sending(id).includes(rung)) this.open(id, rung);
     }
     fan.push(frame);
     // A switch of rung ends on a link once the new rung's keyframe went out there.
     this.router.settle();
   }
 
-  /** Key ask timers, and about once per second (`slow`) the small rung's linger. */
-  tick(now: number, slow: boolean): void {
+  /** Key ask timers. */
+  tick(): void {
     for (const fan of this.fans.values()) fan.tick();
-    if (slow) this.smallSwitch.tick(now);
+  }
+
+  /** About once per second: the small rung's linger. */
+  slowTick(now: number): void {
+    this.smallSwitch.tick(now);
   }
 
   linkClosed(id: string): void {

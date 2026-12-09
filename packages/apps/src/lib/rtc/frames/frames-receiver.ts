@@ -45,6 +45,11 @@ export type FramesDecodeInput = {
 /** The `vctl` announce of this stream, as far as the receiver needs it. */
 export type FramesStreamInfo = {
   sender: string;
+  /**
+   * Camera or share. A switch (#2639) is a new encoder with its own seqs, so
+   * the stream starts over as for another sender. Absent counts as camera.
+   */
+  kind?: "camera" | "share";
   codec: FramesCodecId;
   w: number;
   h: number;
@@ -135,7 +140,10 @@ export class FramesReceiver {
    * change itself arrives as a keyframe with the config-change flag.
    */
   announce(info: FramesStreamInfo, now: number): void {
-    const fresh = !this.info || this.info.sender !== info.sender;
+    const fresh =
+      !this.info ||
+      this.info.sender !== info.sender ||
+      (this.info.kind ?? "camera") !== (info.kind ?? "camera");
     this.info = { ...info };
     if (!fresh) return;
     this.reset();

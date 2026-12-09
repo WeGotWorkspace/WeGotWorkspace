@@ -25,6 +25,10 @@ import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
  * A rung the source sent before and then nothing for `RUNG_GONE_MS` counts as
  * stopped (the sender's small encoder closed on its own): children on it go
  * back to main.
+ *
+ * A share (#2639, rung 2) has no small rung: it takes the main slot. A switch
+ * between camera and share is a new encoder, so every child's main stream
+ * starts over; children only on small get main too while the share lasts.
  */
 
 /** Stream key on a child's link for the source's `rung`. */
@@ -108,16 +112,21 @@ export class MeetFramesRelayRungs {
     if (this.kids.has(kid)) this.router.setWant(kid, rungs);
   }
 
-  /** The source announced one of its camera rungs. */
-  announced(stream: FramesInStream): void {
-    const entry = this.rung(stream.rung);
-    // Another index from the source is another stream: the retained keyframe no longer fits.
-    if (entry.inIdx !== stream.idx) entry.fan.reset();
+  /** The source announced one of its streams: a camera rung, or its share in the main slot. */
+  announced(stream: FramesInStream, now: number): void {
+    const slot = slotOf(stream.rung);
+    const entry = this.rung(slot);
+    if (entry.announce && entry.announce.kind !== stream.kind) {
+      this.kindChanged(entry, now);
+    } else if (entry.inIdx !== stream.idx) {
+      // Another index from the source is another stream: the retained keyframe no longer fits.
+      entry.fan.reset();
+    }
     entry.inIdx = stream.idx;
     entry.announce = announceOf(stream);
     // An index that moved from one rung to the other no longer names the old rung.
     for (const [rung, other] of this.rungs) {
-      if (rung !== stream.rung && other.inIdx === stream.idx) this.forget(other);
+      if (rung !== slot && other.inIdx === stream.idx) this.forget(other);
     }
     this.sync();
   }
@@ -171,6 +180,8 @@ export class MeetFramesRelayRungs {
     // Small counts as stopped only while main keeps arriving: a quiet source or link says nothing.
     const main = this.rungs.get(FRAMES_RUNG_MAIN)?.lastFrameAt;
     if (main === null || main === undefined || now - main >= RUNG_GONE_MS) return;
+    // A share has no small rung: its children only on small get main meanwhile.
+    if (this.rungs.get(FRAMES_RUNG_MAIN)?.announce?.kind === "share") return;
     // Main only just came back: small may still be on its way.
     if (this.mainSince === null || now - this.mainSince < FRAMES_TUNING.rungIdleMs) return;
     for (const [rung, entry] of this.rungs) {
@@ -264,6 +275,24 @@ export class MeetFramesRelayRungs {
     return entry;
   }
 
+  /**
+   * Camera to share or back (#2639): a new encoder, its seqs start over. Every
+   * child's main stream starts over too, from the new stream's first keyframe.
+   * Small's silence during the share says nothing: it gets a fresh
+   * `RUNG_GONE_MS` from now.
+   */
+  private kindChanged(entry: RelayRung, now: number): void {
+    const main = this.rungs.get(FRAMES_RUNG_MAIN) === entry;
+    const key = forwardKey(this.source, main ? FRAMES_RUNG_MAIN : FRAMES_RUNG_SMALL);
+    for (const kid of entry.fan.ids()) this.deps.link(kid)?.closeOut(key);
+    entry.fan.clear();
+    if (!main) return;
+    this.extraMain.clear();
+    this.mainSince = now;
+    const small = this.rungs.get(FRAMES_RUNG_SMALL);
+    if (small?.lastFrameAt != null) small.lastFrameAt = now;
+  }
+
   private forget(entry: RelayRung): void {
     entry.inIdx = null;
     entry.lastFrameAt = null;
@@ -290,6 +319,11 @@ export class MeetFramesRelayRungs {
       for (const [rung, entry] of this.rungs)
         if (rung !== FRAMES_RUNG_MAIN) entry.lastFrameAt = null;
   }
+}
+
+/** The slot a source's stream takes: small, or main for main and a share. */
+function slotOf(rung: FramesRung): FramesRung {
+  return rung === FRAMES_RUNG_SMALL ? FRAMES_RUNG_SMALL : FRAMES_RUNG_MAIN;
 }
 
 export function announceOf(stream: FramesInStream): FramesStreamAnnounce {

@@ -310,6 +310,10 @@ const ALLOWED = {
     "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
     5,
   ],
+  "lib/rtc/frames/frames-encode-host.ts::setInterval": [
+    "no-network",
+    "a share's idle repeat in the codec worker: re-encodes the last screen frame, no request",
+  ],
   "lib/rtc/frames/frames-decode-worker-core.ts::loop(pump)": [
     "no-network",
     "paces decoded video frames in the worker, no request",

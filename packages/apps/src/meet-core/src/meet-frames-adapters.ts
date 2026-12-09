@@ -5,10 +5,13 @@ import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
+import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
+import type { FramesCodecTuning } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncReport, MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
+import type { MeetFramesKind, MeetFramesShareSource } from "@/meet-core/src/meet-frames-own-sender";
 
 /**
  * What the frames carrier (`meet-relay-frames-carrier.ts`) needs from the
@@ -32,7 +35,8 @@ export type MeetFramesEncodeStream = {
 export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
->;
+> &
+  Partial<Pick<FramesCodecSender, "costP90Ms">>;
 
 /**
  * One sender's camera from frames to track (`FramesVideoIn` fits): one
@@ -69,13 +73,19 @@ export type MeetFramesCodecs = {
           onStop: (reason: "stopped" | "ended" | "error") => void;
           onSmallStop: () => void;
         },
+        /** A share's own rung, size, frame rate, bitrate and hint (#2639); the camera's when absent. */
+        share?: FramesShareRung,
       ) => MeetFramesEncodeStream)
     | null;
   /** The codec choice for this tab's stream; the carrier makes one per call. */
-  openSender: (hooks: {
-    switchTo: (step: FramesSendStep) => Promise<boolean>;
-    reopen: (step: FramesSendStep | null) => void;
-  }) => MeetFramesCodecSender;
+  openSender: (
+    hooks: {
+      switchTo: (step: FramesSendStep) => Promise<boolean>;
+      reopen: (step: FramesSendStep | null) => void;
+    },
+    /** A share's sizes and frame rate (#2639); the camera's when absent. */
+    tuning?: FramesCodecTuning,
+  ) => MeetFramesCodecSender;
   /** A decoder and renderer for one stream, or null where this browser cannot show frames. */
   openVideoIn:
     | ((options: {
@@ -97,6 +107,8 @@ export type MeetFramesHost = {
   sendMeet: (remoteId: string, text: string) => void;
   /** The camera track the encoder reads, or null while there is none. */
   camera: () => MediaStreamTrack | null;
+  /** The live share, which the encoder reads instead of the camera (#2639); null while none. */
+  share?: () => MeetFramesShareSource | null;
   /** Child role: the relay `sender` named for this tab, or null. */
   trustedRelay: (sender: string) => string | null;
   /** Frame channels of a link opened or closed: the sender plans again. */
@@ -115,6 +127,9 @@ export type MeetFramesHost = {
 
 /** The carrier's sender role, for the e2e and tests. */
 export type MeetFramesSending = {
+  kind: MeetFramesKind;
+  /** The cost gate's last p90 encode time per frame, ms (debug stats, e2e). */
+  encodeP90Ms: number | null;
   targets: string[];
   encoding: boolean;
   links: string[];
@@ -124,7 +139,7 @@ export type MeetFramesSending = {
   keyAsks: FramesFanOut["upstreamStats"];
   /** The rungs each target gets (#2638). */
   rungs: Record<string, FramesRung[]>;
-  /** The small rung's encoder is open. */
+  /** The small rung is wanted: the camera's encoder runs it. */
   small: boolean;
 };
 

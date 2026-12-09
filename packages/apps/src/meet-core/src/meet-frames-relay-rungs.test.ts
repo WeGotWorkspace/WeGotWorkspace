@@ -43,9 +43,9 @@ function relayOnSmall() {
     openOut: (_kid, _key, _announce, fan) => (fan as unknown as { add(id: string): void }).add("c"),
     newFan: fakeFan,
   });
-  relay.announced(stream(0, 0));
+  relay.announced(stream(0, 0), 0);
   relay.setKids(["c"], () => [1]);
-  relay.announced(stream(1, 1));
+  relay.announced(stream(1, 1), 0);
   relay.frame(0, FRAME, 0);
   relay.frame(1, FRAME, 0);
   return { relay, link };
@@ -73,7 +73,7 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
     relay.linkClosed("a");
     relay.linkOpened("a");
     // Main comes back first; small follows later.
-    relay.announced(stream(0, 0));
+    relay.announced(stream(0, 0), 0);
     relay.frame(0, FRAME, 1800);
     relay.checkGone(2000);
     expect(relay.stats().rungs.c).toContain(1);
@@ -108,9 +108,9 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
       openOut: (kid, key) => opened.push(`${kid}:${key}`),
       newFan: fakeFan,
     });
-    relay.announced(stream(0, 0));
+    relay.announced(stream(0, 0), 0);
     relay.setKids(["c"], () => [1]);
-    relay.announced(stream(1, 1));
+    relay.announced(stream(1, 1), 0);
     relay.frame(0, FRAME, 0);
     relay.frame(1, FRAME, 0);
     expect(opened).toEqual(["c:fwd:a:1"]);
@@ -124,5 +124,63 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
     // A small frame stops the extra forward.
     relay.frame(1, FRAME, 700);
     expect(link.closeOut).toHaveBeenCalledWith("fwd:a");
+  });
+});
+
+/** The source's share (#2639): rung 2, at `idx`. */
+function share(idx: number): FramesInStream {
+  return { ...stream(0, idx), kind: "share", rung: 2 as FramesRung, w: 1280, h: 720 };
+}
+
+describe("MeetFramesRelayRungs: a share with children on small (#2639, #2638)", () => {
+  function relayWithKeys() {
+    const link = { sendRung: vi.fn(), askKey: vi.fn(), closeOut: vi.fn() };
+    const opened: string[] = [];
+    const relay = new MeetFramesRelayRungs("a", {
+      link: () => link as unknown as FramesLink,
+      openOut: (kid, key, announce, fan) => {
+        opened.push(`${kid}:${key}:${announce.kind}`);
+        (fan as unknown as { add(id: string): void }).add(kid);
+      },
+      newFan: fakeFan,
+    });
+    relay.announced(stream(0, 0), 0);
+    relay.setKids(["c", "d"], (kid) => (kid === "c" ? [1] : [0]));
+    relay.announced(stream(1, 1), 0);
+    relay.frame(0, FRAME, 0);
+    relay.frame(1, FRAME, 0);
+    return { relay, link, opened };
+  }
+
+  it("forwards the share to every child, and keeps a small child's want while it lasts", () => {
+    const { relay, link, opened } = relayWithKeys();
+    opened.length = 0;
+    // The presenter shares: a new encoder on the main slot, every main forward starts over.
+    relay.announced(share(0), 100);
+    expect(link.closeOut).toHaveBeenCalledWith("fwd:a");
+    const shares = () => opened.filter((entry) => entry.endsWith(":share"));
+    expect(shares()).toEqual(["d:fwd:a:share"]);
+    for (let at = 200; at <= 4000; at += 200) {
+      relay.frame(0, FRAME, at);
+      relay.checkGone(at);
+    }
+    // c gets the share too, and still wants small: a share has no small rung.
+    expect(shares()).toEqual(["d:fwd:a:share", "c:fwd:a:share"]);
+    expect(relay.stats().rungs).toEqual({ c: [1], d: [0] });
+  });
+
+  it("gives small back once the camera returns, or moves on to main if small stays away", () => {
+    const { relay } = relayWithKeys();
+    relay.announced(share(0), 100);
+    for (let at = 200; at <= 4000; at += 200) relay.frame(0, FRAME, at);
+    relay.announced(stream(0, 0), 4000);
+    // Camera back, small not yet: no gone verdict from the share's long silence.
+    relay.frame(0, FRAME, 4100);
+    relay.checkGone(4600);
+    expect(relay.stats().rungs.c).toEqual([1]);
+    // Small never comes back: gone after its fresh 1.5 s.
+    for (let at = 4700; at <= 6000; at += 200) relay.frame(0, FRAME, at);
+    relay.checkGone(6000);
+    expect(relay.stats().rungs.c).toEqual([0]);
   });
 });

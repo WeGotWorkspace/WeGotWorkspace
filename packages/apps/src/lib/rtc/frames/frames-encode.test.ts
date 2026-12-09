@@ -243,6 +243,26 @@ describe("createFramesEncodeHost", () => {
     expect(clone.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("passes a share's rung, frame rate and hint on, and drops values it does not know (#2639)", async () => {
+    const deps = fakeEncoderDeps();
+    const host = createFramesEncodeHost(() => undefined, deps);
+    host.handle({
+      t: "enc-start",
+      id: 1,
+      rung: 2,
+      framerate: 8,
+      contentHint: "detail",
+      maxWidth: 3840,
+      maxHeight: 720,
+    });
+    host.handle({ t: "enc-start", id: 2, rung: 1, framerate: 1000, contentHint: "<script>" });
+    await flush();
+    expect(deps.encoders[0].configs[0]).toMatchObject({ framerate: 8, contentHint: "detail" });
+    expect(deps.encoders[1].configs[0]).toMatchObject({ framerate: 30 });
+    expect(deps.encoders[1].configs[0].contentHint).toBeUndefined();
+    host.close();
+  });
+
   it("refuses a second stream with the same id and stops all on close", async () => {
     const replies: FramesEncodeReply[] = [];
     const deps = fakeEncoderDeps();

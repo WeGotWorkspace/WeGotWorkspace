@@ -410,6 +410,8 @@ export class MeetRelayTree {
       do {
         this.planAgain = false;
         const framesMode = this.framesMode();
+        // A live share is planned as its own stream, on the frames path only (#2639).
+        const share = framesMode && this.frames?.sendingKind() === "share";
         const viewers = await this.viewers(framesMode);
         const next = planRelayTree({
           now: this.host.clock.now(),
@@ -421,9 +423,10 @@ export class MeetRelayTree {
           relayHoldUntil: this.relayHoldUntil,
           childHoldUntil: this.childHoldUntil,
           previous: this.plan,
-          relayBps: framesMode ? FRAMES_TUNING.mainBitrate : undefined,
+          relayBps: framesMode ? this.frames?.sendBitrate() : undefined,
           relaysKeepDirect: framesMode,
           kickInViewers: this.host.kickInViewers?.() ?? undefined,
+          share,
         });
         this.adopt(next, framesMode);
       } while (this.planAgain);
@@ -448,14 +451,18 @@ export class MeetRelayTree {
       for (const kid of next.relays.get(relay) ?? []) {
         kids[kid] = hints.get(kid)?.view ?? { on: false };
       }
-      const sig = JSON.stringify([this.planFrames, kids]);
+      // In frames mode `up` is the own stream's bitrate: a share has its own (#2639).
+      const up = this.planFrames
+        ? (this.frames?.sendBitrate() ?? FRAMES_TUNING.mainBitrate)
+        : MEET_RELAY_TUNING.upliftBps;
+      const sig = JSON.stringify([this.planFrames, kids, up]);
       if (this.sentPlans.get(relay) === sig) continue;
       this.host.send(
         relay,
         meetRelayFrame(
           this.planFrames
-            ? { t: "relay-plan", kids, up: FRAMES_TUNING.mainBitrate, c: "frames" }
-            : { t: "relay-plan", kids, up: MEET_RELAY_TUNING.upliftBps },
+            ? { t: "relay-plan", kids, up, c: "frames" }
+            : { t: "relay-plan", kids, up },
         ),
       );
       if (next.relays.has(relay)) {
