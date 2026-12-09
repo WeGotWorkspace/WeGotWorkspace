@@ -56,8 +56,8 @@ import {
  */
 
 const SPEAKER = "Hint 1";
-/** A link too slow for the main rung's T0 (under 7.5 fps), fast enough for the small rung. */
-const SLOW_LINK_KBPS = 200;
+/** A link too slow for the main rung's T0 (under 6 fps), fast enough for the small rung. */
+const SLOW_LINK_KBPS = 110;
 const VIEWPORT = { width: 1280, height: 800 };
 
 test.use({
@@ -520,7 +520,10 @@ test("the small rung: a small tile and a slow link get it, and go back to main (
     const childId = await idOf(child);
     await childOnFrames(child, speakerId, relayId);
     expect(await childRung(child, speakerId)).toEqual({ want: "main", rung: 0 });
-    expect((await framesState(speaker.page))?.sending.small).toBe(false);
+    // The tile may have been small before the pin: the small rung closes after its linger.
+    await expect
+      .poll(async () => (await framesState(speaker.page))?.sending.small, { timeout: 15_000 })
+      .toBe(false);
 
     // 1. A small tile: the child's window shrinks until its view hint is 180 px.
     await child.page.setViewportSize({ width: 400, height: 300 });
