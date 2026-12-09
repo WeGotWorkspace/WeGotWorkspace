@@ -121,6 +121,29 @@ describe("FramesFanOut", () => {
     expect(fake.upstream).toHaveBeenCalledTimes(2);
   });
 
+  it("asks again on tick while no keyframe came down, and stops once one did", () => {
+    const fake = setup();
+    fake.add("a", 0);
+    expect(fake.upstream).toHaveBeenCalledTimes(1);
+    fake.advance(FRAMES_TUNING.keyAskIntervalMs);
+    fake.fan.tick();
+    expect(fake.upstream).toHaveBeenCalledTimes(2);
+    expect(fake.upstream).toHaveBeenLastCalledWith("retry");
+    fake.fan.push(frame(1, { key: true }));
+    fake.advance(FRAMES_TUNING.keyAskIntervalMs);
+    fake.fan.tick();
+    expect(fake.upstream).toHaveBeenCalledTimes(2);
+    expect(fake.fan.upstreamStats.retries).toBe(1);
+  });
+
+  it("lets the next ask go up at once after a reset", () => {
+    const fake = setup();
+    fake.add("a", 0);
+    fake.fan.reset();
+    fake.fan.askKey("child");
+    expect(fake.upstream).toHaveBeenCalledTimes(2);
+  });
+
   it("thins only the slow child: T2 then T1 go first, whole frames only", () => {
     const fake = setup();
     const fast = fake.add("fast", 0);

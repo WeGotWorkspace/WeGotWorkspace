@@ -322,6 +322,10 @@ const ALLOWED = {
     "no-network",
     "video frame tick over data channels, no request",
   ],
+  "meet-core/src/meet-relay-frames-carrier.ts::SLOW_TICK_MS": [
+    "no-network",
+    "once-a-second step inside the frames tick (codec choice, lip sync stats), no request",
+  ],
   "meet-core/src/meet-stream-video.tsx::setInterval": [
     "local-ui",
     "no network: video metrics",

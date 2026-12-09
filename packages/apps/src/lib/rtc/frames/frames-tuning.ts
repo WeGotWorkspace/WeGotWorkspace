@@ -243,13 +243,17 @@ export const FRAMES_SYNC_TUNING = {
    * slice's harness its stats said 50 ms while Web Audio heard it after
    * 104 ms, upstream of the sound card (Safari 26 reports an `outputLatency`
    * of 16 ms, so a rule "outputLatency, else the browser value" would drop
-   * this). The others are 0 until #2640 measures them on real devices.
+   * this). Chrome and Firefox come from the #2640 lip sync harness (heard at
+   * the Web Audio tap minus the stats estimate, AC power): Chrome 158 24.7,
+   * 15.5, 18.8 and headless Chromium about 19 (6 runs) give 19; Firefox 161
+   * 14.5, 11.5, 14.0 give 13. Chrome on Android and other browsers are not
+   * measured yet and stay 0.
    */
   audioCorrectionMs: {
     safari: 60,
-    chrome: 0,
+    chrome: 19,
     "chrome-android": 0,
-    firefox: 0,
+    firefox: 13,
     other: 0,
   } as Readonly<Record<FramesSyncBrowser, number>>,
   /** Audio hold: raise `jitterBufferTarget` only when video is this much slower. */

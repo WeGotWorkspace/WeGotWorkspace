@@ -211,7 +211,7 @@ The `ref` of each frame follows the `L1T3` pattern (T0 refers to the previous T0
 The relay tree of #2562 stays the planner and the trust model. In frames mode:
 
 - **Planning.** `planRelayTree` picks relays and children with the same K, R, F, eligibility, stickiness and holds. The budget check counts the frame stream's current bitrate per link (relays and direct frame viewers) instead of `upliftBps` per relay. No relay slot is added.
-- **Forwarding.** A relay passes each piece of the planned sender's stream to the per-link senders of the children in its `relay-plan`, byte for byte, after rewriting only the stream index (byte 4) to that link's index. It also decodes the stream for its own tile.
+- **Forwarding.** A relay passes each piece of the planned sender's stream to the per-link senders of the children in its `relay-plan`, byte for byte, after rewriting only the stream index (byte 4) to that link's index. It also decodes the stream for its own tile. *Interim (#2635 PR, lead's decision):* until that decode ships, a relay keeps the sender's direct WebRTC video for its own tile, so it downloads the speaker twice, and the planner charges that link (`relaysKeepDirect`).
 - **Pacing per child.** Each child link has its own per-link sender, so a slow child thins only its own link.
 - **Keyframe requests.** A relay that gets `{t: "key"}` from a child passes one request upstream at most every 500 ms.
 - **One sender only.** As in #2562: after a non-empty `relay-plan` from S, the relay sends `relay-cap {ok: false}` to everyone else.

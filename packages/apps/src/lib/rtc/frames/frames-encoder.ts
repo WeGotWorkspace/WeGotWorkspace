@@ -519,10 +519,6 @@ export class FramesEncoder {
         last.codec !== codec ||
         last.width !== config.width ||
         last.height !== config.height;
-      this.lastKey = { codec, width: config.width, height: config.height };
-      // Cleared only once the step's keyframe came out as one: when rate control
-      // turns it into a delta, the retried keyframe still marks the switch.
-      if (entry?.switched) this.stepSwitched = false;
       this.keyAskIndex = -1;
       this.counts.keys += 1;
     } else if (this.keyAskIndex >= 0 && entry && entry.index >= this.keyAskIndex) {
@@ -538,6 +534,15 @@ export class FramesEncoder {
       this.counts.oversize += 1;
       this.forceKey = true;
       return;
+    }
+    if (key) {
+      // Only a keyframe that goes out counts: after an oversize one, the next
+      // keyframe still carries the config change, so receivers and the
+      // encode-cost gate see the switch.
+      this.lastKey = { codec, width: config.width, height: config.height };
+      // Cleared only once the step's keyframe came out as one: when rate control
+      // turns it into a delta, the retried keyframe still marks the switch.
+      if (entry?.switched) this.stepSwitched = false;
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
