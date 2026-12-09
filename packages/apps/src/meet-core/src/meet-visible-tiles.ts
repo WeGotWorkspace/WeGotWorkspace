@@ -43,8 +43,9 @@ export function meetDeviceClassForWidth(widthPx: number): MeetDeviceClass {
  * set to a whole number from 1 to 24 replaces the limit of every device class.
  * Read on every render and re-checked on a short tick, so a change applies in
  * a running call within a moment, without a reload (dispatching
- * `MEET_VISIBLE_TILES_OVERRIDE_EVENT` applies it at once). Only development builds and builds made with
- * `VITE_WGW_MEET_TUNING=1` read it; a release build ignores it.
+ * `MEET_VISIBLE_TILES_OVERRIDE_EVENT` applies it at once). Only development
+ * builds and builds made with `VITE_WGW_MEET_TUNING=1` read it; a release build
+ * ignores it.
  */
 export const MEET_VISIBLE_TILES_OVERRIDE_KEY = "wgw.dev.meetVisibleTiles";
 
