@@ -412,12 +412,11 @@ export async function runLipSync(options: LipSyncRunOptions): Promise<LipSyncRun
   const audioDelay: number[] = [];
   const videoDelay: number[] = [];
   const beeps = sender.beeps.filter((at) => at - start >= warmupMs);
-  const heardAudio = beeps.flatMap((beep) => {
-    const onset = probe.onsets.find((at) => at >= beep && at - beep < 400);
-    return onset === undefined ? [] : [onset - beep];
-  });
+  // Every beep that was heard, also those without a matching flash (#2636 correction).
+  const heardAudio: number[] = [];
   for (const beep of beeps) {
     const onset = probe.onsets.find((at) => at >= beep && at - beep < 400);
+    if (onset !== undefined) heardAudio.push(onset - beep);
     const whiteCapture = whiteCaptures.find((at) => at >= beep && at - beep < BEEP_MS);
     if (onset === undefined || whiteCapture === undefined) continue;
     const flash = probe.flashes.find((at) => at >= whiteCapture && at - whiteCapture < 450);

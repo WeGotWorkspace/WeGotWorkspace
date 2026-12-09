@@ -30,9 +30,23 @@ type Script = { fn: string; arg: unknown };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// JSON is valid JS, but `<`, `>`, `/` and the line separators can still end a script
+// or a string literal early: escape them so the argument stays one literal.
+const UNSAFE: Record<string, string> = {
+  "<": "\\u003C",
+  ">": "\\u003E",
+  "/": "\\u002F",
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+};
+
+function literal(value: unknown): string {
+  return JSON.stringify(value ?? null).replace(/[<>/\u2028\u2029]/g, (c) => UNSAFE[c] ?? c);
+}
+
 /** `fn` called with `arg`, as an expression. */
 function call(fn: string, arg: unknown): string {
-  return `(${fn})(${JSON.stringify(arg ?? null)})`;
+  return `(${fn})(${literal(arg)})`;
 }
 
 export interface RealBrowser {
@@ -77,11 +91,11 @@ class FirefoxBidi implements RealBrowser {
         this.console.push(`${entry.level}: ${String(entry.text).slice(0, 400)}`);
         if (this.console.length > 3000) this.console.shift();
       }
-      const id = message.id as number | undefined;
-      if (id !== undefined) {
-        this.waiting.get(id)?.(message);
-        this.waiting.delete(id);
-      }
+      const id = message.id;
+      if (typeof id !== "number") return;
+      const done = this.waiting.get(id);
+      this.waiting.delete(id);
+      if (typeof done === "function") done(message);
     });
   }
 
@@ -360,6 +374,36 @@ export function firefoxPaintedFramesInit(): void {
       droppedVideoFrames: real.droppedVideoFrames,
       corruptedVideoFrames: real.corruptedVideoFrames,
       totalVideoFrames: this.mozPaintedFrames ?? 0,
+    } as VideoPlaybackQuality;
+  };
+}
+
+/**
+ * Safari leaves `totalVideoFrames` at 0 for a `VideoTrackGenerator` track, which is how
+ * it shows frames. For such a video this reports the frames carrier's own count of
+ * frames shown instead (`receiving[sender].shown`, summed), so `tilePlays` and the
+ * freeze watch see progress. The sum is right for these specs: one camera is on.
+ */
+export function safariShownFramesInit(): void {
+  const proto = HTMLVideoElement.prototype;
+  const quality = proto.getVideoPlaybackQuality;
+  proto.getVideoPlaybackQuality = function (this: HTMLVideoElement) {
+    const real = quality.call(this);
+    if (real.totalVideoFrames > 0 || !this.srcObject) return real;
+    const tree = (
+      window as unknown as {
+        __wgwRelayTree?: {
+          state: () => { frames: { receiving: Record<string, { shown: number }> } | null };
+        };
+      }
+    ).__wgwRelayTree;
+    const receiving = tree?.state().frames?.receiving ?? {};
+    const shown = Object.values(receiving).reduce((sum, r) => sum + (r?.shown ?? 0), 0);
+    return {
+      creationTime: real.creationTime,
+      droppedVideoFrames: real.droppedVideoFrames,
+      corruptedVideoFrames: real.corruptedVideoFrames,
+      totalVideoFrames: shown,
     } as VideoPlaybackQuality;
   };
 }

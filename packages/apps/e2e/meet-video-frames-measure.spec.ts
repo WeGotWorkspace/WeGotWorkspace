@@ -2,8 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { expect, resetApiBudgetAfterSetup, test } from "./helpers/live-test";
+import {
+  expect,
+  resetApiBudgetAfterSetup,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "./helpers/live-test";
 import { OWNER } from "./helpers/live-matrix";
 import {
   hintUsers,
@@ -237,6 +243,7 @@ type PhaseRow = {
   speakerOutKbps: number;
   relayOutKbps: number;
   /** Video in per viewer, kbps, per hop (see `delay`). */
+  directInKbps: number;
   relayInKbps: number;
   childInKbps: number;
   /**

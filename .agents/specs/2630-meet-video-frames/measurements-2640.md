@@ -66,8 +66,13 @@ One speaker (camera on), everyone else a viewer with camera off, the speaker pin
 puts 2 relays under the speaker; relays show the speaker's direct RTP and forward frames to
 their children. "rtp" is the re-encode tree from #2562 on the same day, for comparison.
 
-Phases, each after the call settles: `steady` 20 s; `loss` 10% packet loss on the speaker and
-relays for 20 s; `slow` one child's link slowed for 20 s; `pause` one relay paused for 8 s.
+Phases, each after the call settles:
+
+- `steady`: 20 s, no fault.
+- `loss`: 20 s with 10% loss on the speaker's outgoing frame links. The relays forward what
+  arrives, so their children see that loss too.
+- `slow`: 20 s with one relay's link to one child capped at 250 kbps.
+- `pause`: one relay's links cut for 2 s, observed for 8 s.
 
 ### Delay and lip sync per hop (ms)
 
@@ -126,7 +131,7 @@ browsers on this one Mac.
 
 ### Faults
 
-| people | carrier | slowed child: fps / longest gap / still on relay | paused relay's children: longest gaps (ms) / back on direct |
+| people | carrier | slowed child: fps / longest gap / still on relay | cut relay's children: longest gaps (ms) / back on direct |
 |---|---|---|---|
 | 10 | VP8 | 15.7 / 179 / yes | 1320, 1399, 1321 / 3 of 3 |
 | 10 | VP9 | 10.7 / 241 / yes | 1081, 1260, 1200, 1221 / 4 of 4 |
@@ -148,7 +153,7 @@ Key-frame recovery after loss (median time from a key ask to the key shown): 60�
 3. **A slowed child stays on its relay** at 10–16 fps, longest gap under 250 ms. That is not
    a freeze, but it is under 25 fps. It neither stepped down to the small rung (#2638) nor
    left for direct video in the 20 s window.
-4. **A paused relay costs its children one freeze of 1.1–1.4 s.** Every child came back on
+4. **A 2 s relay cut costs its children one freeze of 1.1–1.4 s.** Every child came back on
    direct video.
 5. **Children fell back to direct at join** (`relay-direct` with `why=start`) when the first
    frames took longer than the start timeout:
@@ -254,7 +259,8 @@ Safari was not rerun later because the screen may be locked overnight.
   - VP8 frames came via a Chromium relay; Safari decodes VP9 too.
   - 2544 frames shown, carrier lip sync +1.2 ms.
   - The probe could not count frames: Safari leaves `totalVideoFrames` at 0 for a
-    `VideoTrackGenerator` track. Delay p95 not measured.
+    `VideoTrackGenerator` track. Delay p95 not measured. The spec now reads the carrier's
+    own shown count for such a video (`safariShownFramesInit`); it has not been run since.
 - **Safari as speaker:**
   - The tree forms (Safari reports an outgoing budget).
   - VP8 960×540, encode p90 2 ms.
@@ -275,5 +281,5 @@ How often a sender left its first step during the measured window:
 ## Open
 
 - iPhone and Android rows, and the 7–8 person call with real people.
-- Safari delay: needs a frame counter that works for `VideoTrackGenerator` tracks and a
-  barcode on the Safari camera.
+- Safari as frames child: rerun with the shown-count shim for fps and freezes.
+- Safari delay: needs a barcode on the Safari camera.

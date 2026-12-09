@@ -41,6 +41,7 @@ import {
   pinTileReal,
   syntheticMediaInit,
   firefoxPaintedFramesInit,
+  safariShownFramesInit,
   tapPeerConnectionsInit,
   waitForButton,
   type RealBrowser,
@@ -131,6 +132,7 @@ test(`real ${KIND ?? "browser"} as ${ROLE} in a frames call`, async ({ browser }
     if (kind === "safari") await real.addInitScript(syntheticMediaInit);
     await real.addInitScript(tapPeerConnectionsInit);
     if (kind === "firefox") await real.addInitScript(firefoxPaintedFramesInit);
+    if (kind === "safari") await real.addInitScript(safariShownFramesInit);
     // WGW_MEET_REAL_CHILD=1: report 4 cores, so the real browser announces relay-cap
     // {ok: false} and can only be a child (it receives frames instead of direct RTP).
     if (process.env.WGW_MEET_REAL_CHILD === "1") {
@@ -244,7 +246,7 @@ test(`real ${KIND ?? "browser"} as ${ROLE} in a frames call`, async ({ browser }
           };
           console.log("tile never played", JSON.stringify(dump));
           console.log("real console", JSON.stringify(realBrowser.console.slice(-80)));
-          const speakerDump = await treeState((tabs[1] as CallTab).page).catch(() => null);
+          const speakerDump = await treeState(speakerPage).catch(() => null);
           console.log("speaker tree", JSON.stringify(speakerDump));
           fs.mkdirSync(OUT, { recursive: true });
           if (page !== realPage) {
