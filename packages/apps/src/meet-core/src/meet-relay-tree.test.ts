@@ -635,6 +635,30 @@ describe("MeetRelayTree child", () => {
     expect(fake.framesTo("s", "relay-ok")).toEqual([{ t: "relay-ok", relay: "r", v: 1 }]);
   });
 
+  it("keeps the relayed track in the stream when the direct one comes back (#2729)", async () => {
+    const { fake, slot, receiver } = await childOf();
+    const stream = fake.links.get("s")?.stream as MediaStream;
+    const direct = fake.links.get("s")?.camera.receiver.track as MediaStreamTrack;
+    fake.frames.set(receiver, 3);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    // A later ontrack puts the paused direct track back.
+    stream.addTrack(direct);
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 6);
+    await fake.childTick();
+    expect(stream.getVideoTracks()).toEqual([slot.receiver.track]);
+    expect(fake.rebind).toHaveBeenCalledWith(stream);
+    // Nothing changed: no rebind.
+    fake.rebind.mockClear();
+    fake.frames.set(receiver, 9);
+    await fake.childTick();
+    expect(fake.rebind).not.toHaveBeenCalled();
+    // A swap back still restores the direct track.
+    await fake.frame("s", { t: "relay-via", relay: null });
+    expect(stream.getVideoTracks()).toEqual([direct]);
+  });
+
   it("says relay-ok again when the same relay-via comes again (#2729)", async () => {
     const { fake, receiver } = await childOf();
     await fake.frame("s", { t: "relay-via", relay: "r" });
