@@ -1,7 +1,6 @@
 // #2654: the person's own filter in the real app: funnels, value list, search, reload, another
 // browser, clear and fill over a filtered range, manual hide next to a filter.
-import { expect, test } from "./helpers/live-test";
-import type { Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/live-test";
 import {
   cellAt,
   openSheet,
