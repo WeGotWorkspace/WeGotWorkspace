@@ -238,4 +238,44 @@ b,open
     expect(text).toContain("at: status0:status3");
     expect(text).toContain("at: status2\n");
   });
+
+  it("keeps a one-cell rule on a column whose name has a colon on the same position", async () => {
+    const { sortRows } = await import("./ops");
+    const { SheetView } = await import("./view");
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+ycsv_version: 1
+columns:
+  - ref: "a:b"
+  - ref: naam
+validate:
+  - at: "'a:b'2"
+    list: [x]
+---
+a:b,naam
+x,c
+x,a
+x,d
+x,b
+`,
+      doc,
+    );
+    const id = sheetIds(doc)[0] as string;
+    const view = new SheetView(doc, id);
+    const covered = () => {
+      const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+      const idx = new Map(p.rowOrder.toArray().map((r, i) => [r, i] as const));
+      return resolveRangeRules(readRangeRules(p.meta), ["a:b", "naam"], idx).map((r) => [
+        r.r1,
+        r.r2,
+        r.c1,
+        r.c2,
+      ]);
+    };
+    expect(covered()).toEqual([[1, 1, 0, 0]]);
+    expect(sortRows({ doc, id }, view.colIds[1] as string)).toBe(true);
+    expect(covered()).toEqual([[1, 1, 0, 0]]);
+    expect(docToText(doc)).toContain("'a:b'2");
+  });
 });

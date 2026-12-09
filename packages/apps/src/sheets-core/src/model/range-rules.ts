@@ -383,14 +383,16 @@ export function rewriteRulesForSort(
   const rules = readRangeRules(meta);
   let changed = false;
   const next = rules.map((rule) => {
-    const single = /^(.+)@(\$?)([A-Za-z0-9_]+)$/.exec(rule.at);
-    if (single && !rule.at.includes(":")) {
-      const id = single[3] as string;
+    const parts = splitAt(rule.at);
+    const id = parts.length === 1 ? ENDPOINT.exec(rule.at)?.[3] : undefined;
+    if (id !== undefined) {
       const i = id === HEADER_ROW ? undefined : oldIndex.get(id);
       const moved = i === undefined ? undefined : order[i];
       if (moved === undefined || moved === id) return rule;
       changed = true;
-      return { ...rule, at: `${single[1]}@${single[2]}${moved}` };
+      const cut = rule.at.lastIndexOf("@") + 1;
+      const dollar = rule.at[cut] === "$" ? "$" : "";
+      return { ...rule, at: `${rule.at.slice(0, cut)}${dollar}${moved}` };
     }
     const at = rewriteRangesForSort(`=${rule.at}`, sheetId, sheetId, oldIndex, order).slice(1);
     if (at === rule.at) return rule;
