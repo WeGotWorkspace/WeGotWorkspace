@@ -1,4 +1,12 @@
 import type { Editor } from "@tiptap/core";
+import {
+  copyStyles,
+  createPrintFrame,
+  createPrintSlot,
+  NO_FRAME_DOCUMENT,
+  settleFrame,
+  type BuildPrintFrame,
+} from "@/lib/print/print-frame";
 import { readTextEditorSheetPaddingToken } from "@/text-editor-core/src/text-editor-sheet-margin";
 import { readTextEditorProseFontSizeToken } from "@/text-editor-core/src/text-editor-prose-font";
 
@@ -49,43 +57,6 @@ export function waitForSheetImages(
   });
 }
 
-/** How long print waits for the print frame's stylesheets before printing anyway. */
-const PRINT_STYLES_WAIT_MS = 5_000;
-
-/** How long a printed frame stays, if no later print replaces it first. */
-const PRINT_FRAME_LIFETIME_MS = 10 * 60_000;
-
-let activePrintFrame: HTMLIFrameElement | null = null;
-
-function removePrintFrame(frame: HTMLIFrameElement | null) {
-  frame?.remove();
-  if (activePrintFrame === frame) activePrintFrame = null;
-}
-
-/** Wait for a stylesheet to load, or for the limit: a failed sheet never blocks printing. */
-function stylesheetSettled(link: HTMLLinkElement): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => resolve();
-    link.addEventListener("load", done, { once: true });
-    link.addEventListener("error", done, { once: true });
-    window.setTimeout(done, PRINT_STYLES_WAIT_MS);
-  });
-}
-
-/** The page's own styles, copied into the print frame (same rules, same cascade). */
-function copyStyles(from: Document, into: Document): Promise<void>[] {
-  const pending: Promise<void>[] = [];
-  for (const node of from.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style')) {
-    const copy = into.importNode(node, true) as HTMLElement;
-    if (copy instanceof HTMLLinkElement && node instanceof HTMLLinkElement) {
-      copy.href = node.href;
-      pending.push(stylesheetSettled(copy));
-    }
-    into.head.appendChild(copy);
-  }
-  return pending;
-}
-
 /** A bare copy of `source`: class, data attributes and custom properties (no layout styles). */
 function shallowCopy(source: Element, into: Document): HTMLElement {
   const copy = into.createElement("div");
@@ -104,9 +75,6 @@ function shallowCopy(source: Element, into: Document): HTMLElement {
   return copy;
 }
 
-/** `buildPrintFrame` could not create a frame document; `null` means it was superseded. */
-const NO_FRAME_DOCUMENT = "no-frame-document";
-
 /**
  * Print the editor sheet in its own hidden frame, so the page itself never changes:
  * no switch to light mode, no print-only layout on the live document. The frame holds
@@ -118,30 +86,9 @@ async function buildPrintFrame(
   editorRoot: Element | null,
   options: PrintOptions | undefined,
 ): Promise<HTMLIFrameElement | typeof NO_FRAME_DOCUMENT | null> {
-  removePrintFrame(activePrintFrame);
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  frame.tabIndex = -1;
-  // Not `display:none`, not 0x0 and not off screen: iOS Safari prints a frame at its own
-  // size, and the print CSS sizes every ancestor `width: 100%`, so a 0x0 frame prints a
-  // blank page. A page-wide frame in the viewport, invisible, is laid out and unseen. Keep it shorter
-  // than the printable area (page minus the @page margins, ~912px on Letter): a taller
-  // frame spills onto a second, empty page (tested on iOS: 900px prints one page, 1056px two).
-  frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:816px;height:900px;border:0;opacity:0;pointer-events:none;";
-  activePrintFrame = frame;
-  document.body.appendChild(frame);
-
-  const doc = frame.contentDocument;
-  const win = frame.contentWindow;
-  if (!doc || !win) {
-    removePrintFrame(frame);
-    return NO_FRAME_DOCUMENT;
-  }
-
-  doc.open();
-  doc.write("<!doctype html><html><head><meta charset='utf-8'></head><body></body></html>");
-  doc.close();
+  const made = createPrintFrame();
+  if (made === NO_FRAME_DOCUMENT) return NO_FRAME_DOCUMENT;
+  const { frame, doc, win } = made;
 
   const root = document.documentElement;
   const html = doc.documentElement;
@@ -181,22 +128,8 @@ async function buildPrintFrame(
 
   await Promise.all(styles);
   await waitForSheetImages(sheet, PRINT_IMAGE_WAIT_MS, () => !frame.isConnected);
-  await doc.fonts?.ready;
-  const raf = win.requestAnimationFrame?.bind(win) ?? requestAnimationFrame;
-  await new Promise<void>((resolve) => raf(() => raf(() => resolve())));
+  await settleFrame(doc, win);
   return frame.isConnected ? frame : null;
-}
-
-/** Open the print dialog for a ready frame. Call it inside the tap when you can (iOS). */
-function printFrame(frame: HTMLIFrameElement) {
-  const win = frame.contentWindow;
-  if (!win) return removePrintFrame(frame);
-  // Keep the frame alive after `print()` returns. iOS renders the print preview after
-  // `print()` returns and may fire `afterprint` right away, so removing the frame then
-  // leaves a blank sheet. It goes at the next print or menu open, or after a long wait.
-  window.setTimeout(() => removePrintFrame(frame), PRINT_FRAME_LIFETIME_MS);
-  win.focus();
-  win.print();
 }
 
 export type PrintOptions = {
@@ -206,28 +139,27 @@ export type PrintOptions = {
   pageMargin?: string;
 };
 
-type PreparedPrint = {
-  doc: Editor["state"]["doc"];
-  title: string;
-  pageMargin: string;
-  frame: HTMLIFrameElement | null;
-};
+type PrintKey = { doc: Editor["state"]["doc"]; title: string; pageMargin: string };
 
-let prepared: PreparedPrint | null = null;
+const keyOf = (editor: Editor, options?: PrintOptions): PrintKey => ({
+  doc: editor.state.doc,
+  title: options?.title ?? "",
+  pageMargin: options?.pageMargin ?? "",
+});
 
 /** ProseMirror docs are immutable, so identity is an exact, cheap "unchanged" check. */
-function isCurrentPrint(entry: PreparedPrint, editor: Editor, options?: PrintOptions): boolean {
-  return (
-    entry.doc === editor.state.doc &&
-    entry.title === (options?.title ?? "") &&
-    entry.pageMargin === (options?.pageMargin ?? "")
-  );
-}
+const slot = createPrintSlot<PrintKey>(
+  (a, b) => a.doc === b.doc && a.title === b.title && a.pageMargin === b.pageMargin,
+);
 
-function discardPrepared() {
-  if (prepared?.frame) removePrintFrame(prepared.frame);
-  prepared = null;
-}
+/** Wait for Drive images, then build the frame; `null` once cancelled or unmounted. */
+const builder =
+  (surface: HTMLElement, options: PrintOptions | undefined): BuildPrintFrame =>
+  async (cancelled) => {
+    const stop = () => cancelled() || !surface.isConnected;
+    await waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, stop);
+    return stop() ? null : buildPrintFrame(surface, surface.closest(".text-editor"), options);
+  };
 
 /**
  * Build the print frame ahead of the tap (when the Print menu opens). iOS Safari only
@@ -239,34 +171,12 @@ export function prepareTextEditorPrint(editor: Editor | null, options?: PrintOpt
   if (!editor) return;
   const surface = findPrintSurface(editor);
   if (!surface) return;
-  discardPrepared();
-  const entry: PreparedPrint = {
-    doc: editor.state.doc,
-    title: options?.title ?? "",
-    pageMargin: options?.pageMargin ?? "",
-    frame: null,
-  };
-  prepared = entry;
-  const cancelled = () => prepared !== entry || !surface.isConnected;
-  void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
-    .then(() =>
-      !cancelled() ? buildPrintFrame(surface, surface.closest(".text-editor"), options) : null,
-    )
-    .then((built) => {
-      const frame = built instanceof HTMLIFrameElement ? built : null;
-      if (frame && prepared !== entry) {
-        removePrintFrame(frame);
-        return null;
-      }
-      entry.frame = frame;
-      return frame;
-    })
-    .catch(() => null);
+  slot.prepare(keyOf(editor, options), builder(surface, options));
 }
 
 /** Drop a frame built by {@link prepareTextEditorPrint} that was not used (menu closed). */
 export function cancelPreparedTextEditorPrint() {
-  discardPrepared();
+  slot.discard();
 }
 
 /** A menu's open-change handler: prepare the frame on open, drop it on close unused. */
@@ -289,20 +199,5 @@ export function printTextEditorSheet(editor: Editor | null, options?: PrintOptio
     window.print();
     return;
   }
-  const entry = prepared;
-  if (entry?.frame?.isConnected && isCurrentPrint(entry, editor, options)) {
-    prepared = null;
-    printFrame(entry.frame);
-    return;
-  }
-  discardPrepared();
-  const editorRoot = surface.closest(".text-editor");
-  const cancelled = () => !surface.isConnected;
-  void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
-    .then(() => (cancelled() ? null : buildPrintFrame(surface, editorRoot, options)))
-    .then((frame) => {
-      if (frame === NO_FRAME_DOCUMENT) window.print();
-      else if (frame) printFrame(frame);
-    })
-    .catch(() => removePrintFrame(activePrintFrame));
+  slot.print(keyOf(editor, options), builder(surface, options));
 }
