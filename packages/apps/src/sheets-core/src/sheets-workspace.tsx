@@ -15,9 +15,6 @@ import {
 import {
   ArrowLeft,
   EllipsisVertical,
-  FileDown,
-  FileSpreadsheet,
-  Keyboard,
   MessageSquarePlus,
   Pencil,
   SquareArrowOutUpRight,
@@ -25,7 +22,7 @@ import {
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
 import { csvDialectOf } from "@/sheets-core/src/model/file";
-import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { DropdownMenu } from "@/menu-dropdown/src/dropdown-menu";
 import { SheetsRuleNoticeContext } from "@/sheets-core/src/sheets-rule-notice";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
@@ -70,7 +67,6 @@ import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/hea
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsNewSheetDialog } from "@/sheets-core/src/sheets-new-sheet-dialog";
 import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
@@ -82,7 +78,7 @@ import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
-import { inviteMenuItem, printMenuItem, shareMenuItems } from "@/lib/share-menu/share-menu-items";
+import { sheetsHeaderMenus } from "@/sheets-core/src/sheets-header-menus";
 import { SheetsPrintDialog } from "@/sheets-core/src/sheets-print-dialog";
 import { useSheetsPrint } from "@/sheets-core/src/use-sheets-print";
 import { useSheetsDownloads } from "@/sheets-core/src/use-sheets-downloads";
@@ -417,7 +413,7 @@ export function SheetsWorkspace({
     toast,
   });
 
-  const { hasHidden, printOpen, setPrintOpen, print, prepare, discard } = useSheetsPrint({
+  const { dialogProps: printDialog, openPrint } = useSheetsPrint({
     doc,
     book,
     values,
@@ -428,38 +424,16 @@ export function SheetsWorkspace({
   // Less used header actions sit behind ⋮.
   // Phones: Share and the comments toggle join them, as Docs does.
   const isMobile = useIsMobile();
-  // Share menu, as in Docs: Invite others, then Print (the browser's dialog saves as PDF too).
-  const shareItems = shareMenuItems({
-    invite: onShare ? inviteMenuItem({ label: labels.inviteOthers, onClick: onShare }) : undefined,
-    print: printMenuItem({
-      label: labels.print,
-      disabled: page !== "sheet",
-      onClick: () => setPrintOpen(true),
-    }),
+  const { shareItems, moreItems } = sheetsHeaderMenus({
+    labels,
+    isMobile,
+    sheetPage: page === "sheet",
+    onShare,
+    onPrint: openPrint,
+    onDownloadXlsx: downloadXlsx,
+    onDownloadCsv: () => setCsvOpen(true),
+    onShortcuts: openShortcuts,
   });
-  const moreItems: DropdownMenuEntry[] = [
-    ...(isMobile ? sheetsPhoneMenuItems({ labels, shareItems }) : []),
-    {
-      id: "download-xlsx",
-      label: labels.downloadXlsx,
-      icon: <FileSpreadsheet aria-hidden />,
-      onClick: downloadXlsx,
-    },
-    {
-      id: "download-csv",
-      label: labels.downloadCsv,
-      icon: <FileDown aria-hidden />,
-      disabled: page !== "sheet",
-      onClick: () => setCsvOpen(true),
-    },
-    { type: "separator", id: "download-sep" },
-    {
-      id: "shortcuts",
-      label: labels.shortcutsToggle,
-      icon: <Keyboard aria-hidden />,
-      onClick: openShortcuts,
-    },
-  ];
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).dataset?.testid === "namebox") return;
     // ⌘⌥M / Ctrl+Alt+M: comment on the active cell (as Docs and other spreadsheets).
@@ -766,16 +740,8 @@ export function SheetsWorkspace({
         onDownload={downloadCsv}
         surfaceClassName="sheets-dialog-surface"
       />
-      <SheetsPrintDialog
-        open={printOpen}
-        onOpenChange={setPrintOpen}
-        rowCount={rowCount}
-        hasHidden={hasHidden}
-        onPrepare={prepare}
-        onDiscard={discard}
-        onPrint={print}
-        labels={labels}
-      />
+      <SheetsPrintDialog {...printDialog} labels={labels} />
+
       <RenameFileDialog
         open={renameDraft !== null}
         title={labels.renameSpreadsheetTitle}

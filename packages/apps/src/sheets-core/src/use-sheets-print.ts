@@ -99,5 +99,14 @@ export function useSheetsPrint({
     printOpen &&
     (book.view(activeId)?.columns.some((col) => col.hidden) === true ||
       readHiddenRows({ doc, id: activeId }).length > 0);
-  return { hasHidden, printOpen, setPrintOpen, print, prepare, discard };
+  const dialogProps = {
+    open: printOpen,
+    onOpenChange: setPrintOpen,
+    rowCount: book.view(activeId)?.rowIds.length ?? 0,
+    hasHidden,
+    onPrepare: prepare,
+    onDiscard: discard,
+    onPrint: print,
+  };
+  return { dialogProps, openPrint: () => setPrintOpen(true) };
 }
