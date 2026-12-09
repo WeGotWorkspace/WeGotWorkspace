@@ -12,7 +12,7 @@ import type { CellStyle } from "../model/view";
 import { cellColumn, type CellMetaMap } from "../model/cell-meta";
 import { sheetsLabels } from "../sheets-labels";
 import { type CellStyleMap } from "../model/ops";
-import { drawnByRow, type MergeRange } from "../model/merges";
+import { drawnByRow, firstShownRow, type MergeRange } from "../model/merges";
 import { type SheetRow, type ValueLookup } from "./use-sheet-data";
 import { validationProblem } from "../model/validate";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ui/tooltip";
@@ -187,13 +187,17 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     // A multi-row merge that touches a frozen row or column is drawn as one row-tall cell on every
     // row of each pane (opaque sticky rows would cover a tall cell); otherwise one cell as tall as the merge.
     const byRow = !!merge && drawnByRow(merge, frozen, frozenCols);
-    const pr1 = merge && !byRow ? merge.r1 : r;
+    // The first row with height: a hidden top row would clip the tall cell away.
+    const shown = merge ? firstShownRow(merge, (i) => geo.height(i) === 0) : r;
+    if (merge && shown < 0 && !byRow) return null;
+    const pr1 = merge && !byRow ? shown : r;
     const pr2 = merge && !byRow ? merge.r2 : r;
     const pc1 = merge ? (c < frozenCols ? merge.c1 : Math.max(merge.c1, frozenCols)) : c;
     const pc2 = merge ? (c < frozenCols ? Math.min(merge.c2, frozenCols - 1) : merge.c2) : c;
     if (merge && (r !== pr1 || c !== pc1)) return null;
-    // Only the merge's top-left cell is the editor host; the other pieces repeat what it shows.
-    const anchor = !merge || (r === merge.r1 && c === merge.c1);
+    // Only the merge's top-left cell is the editor host (drawn on its first visible row); the other
+    // pieces repeat what it shows.
+    const anchor = !merge || (r === (byRow ? shown : pr1) && c === merge.c1);
     const base = columns[merge ? merge.c1 : c]!;
     const srcId = !merge || r === merge.r1 ? row.rowId : anchorIds.get(merge.r1);
     const key = `${srcId}:${base.colId}`;
@@ -212,8 +216,8 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     const selected = spans.some(([a, b]) => c >= a && c <= b);
     const isActive = anchor && c === activeC;
     const text = value === undefined || value === "" ? "" : showValue(value, src);
-    const shown = isActive && editing ? "" : text;
-    const name = cellName(shown, err ? (value as string) : null);
+    const shownText = isActive && editing ? "" : text;
+    const name = cellName(shownText, err ? (value as string) : null);
     // Cell focus model: the active cell is the focus target and a plain-text editing host.
     // Its text is drawn by CSS (data-text) so the editable content starts empty.
     const h = isActive && !editing ? host : null;
@@ -249,7 +253,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
     return (
       <div
         key={col.colId}
-        id={anchor ? `${gridId}-cell-${r}-${c}` : undefined}
+        id={anchor ? `${gridId}-cell-${merge?.r1 ?? r}-${merge?.c1 ?? c}` : undefined}
         role="gridcell"
         aria-colindex={c + 2}
         aria-colspan={colspan > 1 ? colspan : undefined}
@@ -275,7 +279,7 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
               suppressContentEditableWarning: true,
               spellCheck: false,
               inputMode: "none" as const,
-              "data-text": shown,
+              "data-text": shownText,
               "data-testid": "focus-cell",
               onKeyDown: h.onKeyDown,
               onInput: h.onInput,
@@ -297,10 +301,10 @@ export const GridRow = memo(function GridRow(props: GridRowProps) {
             draggable={false}
             onClick={(e) => e.preventDefault()}
           >
-            {shown}
+            {shownText}
           </a>
         ) : (
-          shown
+          shownText
         )}
       </div>
     );

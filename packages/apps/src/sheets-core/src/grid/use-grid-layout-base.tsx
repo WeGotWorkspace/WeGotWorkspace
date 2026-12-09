@@ -1,7 +1,7 @@
 // Geometry, headers and cells: the first parts of useGridLayout.
 import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
-import { mergeAt } from "../model/merges";
+import { firstShownRow, mergeAt } from "../model/merges";
 import { listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
@@ -86,8 +86,10 @@ export function useGridLayoutPart1(
   const bodyRowIdx: number[] = [];
   for (let r = first; r <= last; r += 1) bodyRowIdx.push(r);
   for (const m of merges) {
-    const top = Math.max(m.r1, frozen);
-    if (top < first && m.r2 >= first && !bodyRowIdx.includes(top)) bodyRowIdx.push(top);
+    const shown = firstShownRow(m, (i) => geo.height(i) === 0);
+    const top = Math.max(shown, frozen);
+    if (shown >= 0 && top < first && m.r2 >= first && !bodyRowIdx.includes(top))
+      bodyRowIdx.push(top);
   }
   for (const extra of [active.r, edit?.r])
     if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))

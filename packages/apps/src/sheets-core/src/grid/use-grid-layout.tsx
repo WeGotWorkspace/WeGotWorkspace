@@ -9,7 +9,7 @@ import {
 } from "react";
 import { isCellError } from "../formula/eval";
 import { validationProblem } from "../model/validate";
-import { byRowAnchors } from "../model/merges";
+import { byRowAnchors, firstShownRow, mergeAt } from "../model/merges";
 import {
   hereText,
   REF_COLORS,
@@ -453,7 +453,20 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
-    const anchors = byRowAnchors(merges, r, frozen, frozenCols, (i) => rows[i]?.rowId);
+    const anchors = byRowAnchors(
+      merges,
+      r,
+      frozen,
+      frozenCols,
+      (i) => rows[i]?.rowId,
+      (i) => hiddenRows.has(i),
+    );
+    // The active merge is drawn (and focused) on its first visible row when its top row is hidden.
+    const activeMerge = mergeAt(merges, active.r, active.c);
+    const activeRow =
+      activeMerge && hiddenRows.has(activeMerge.r1)
+        ? firstShownRow(activeMerge, (i) => hiddenRows.has(i))
+        : active.r;
     // Hidden rows keep their place in the list at zero height; the row below a hidden run
     // (or the last visible row above one that reaches the end) carries the marker.
     const isHidden = hiddenRows.has(r);
@@ -487,10 +500,10 @@ export function useGridLayoutPart5(
         visCols={visCols}
         visKey={visKey}
         cover={cover}
-        activeC={r === active.r ? active.c : -1}
-        editing={!!edit && r === active.r}
-        activeDescribedBy={r === active.r && activeDetails ? `${gridId}-desc` : undefined}
-        host={cellFocus && r === active.r ? hostProps : null}
+        activeC={r === activeRow ? active.c : -1}
+        editing={!!edit && r === activeRow}
+        activeDescribedBy={r === activeRow && activeDetails ? `${gridId}-desc` : undefined}
+        host={cellFocus && r === activeRow ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
         cellMeta={cellMeta}

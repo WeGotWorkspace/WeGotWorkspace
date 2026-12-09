@@ -403,17 +403,28 @@ export function drawnByRow(m: MergeRange, frozen: number, frozenCols: number): b
   return m.r2 > m.r1 && (m.r1 < frozen || m.c1 < frozenCols);
 }
 
-/** "r1:rowId;" for each merge drawn row by row that continues on row `r` (see `drawnByRow`). */
+/** The first row of a merge that has height (a hidden top row moves the drawn cell down); -1 if all are hidden. */
+export function firstShownRow(m: MergeRange, hidden: (r: number) => boolean): number {
+  for (let r = m.r1; r <= m.r2; r += 1) if (!hidden(r)) return r;
+  return -1;
+}
+
+/**
+ * "r1:rowId;" for each merge that continues on row `r` and shows the top-left value there: one
+ * drawn row by row (see `drawnByRow`), or one whose top row is hidden (drawn from its first
+ * visible row).
+ */
 export function byRowAnchors(
   merges: readonly MergeRange[],
   r: number,
   frozen: number,
   frozenCols: number,
   rowIdAt: (r: number) => string | undefined,
+  hidden: (r: number) => boolean = () => false,
 ): string {
   let out = "";
   for (const m of merges)
-    if (r > m.r1 && r <= m.r2 && drawnByRow(m, frozen, frozenCols))
+    if (r > m.r1 && r <= m.r2 && (drawnByRow(m, frozen, frozenCols) || hidden(m.r1)))
       out += `${m.r1}:${rowIdAt(m.r1) ?? ""};`;
   return out;
 }

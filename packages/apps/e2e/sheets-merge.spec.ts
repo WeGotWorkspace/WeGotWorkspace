@@ -184,6 +184,33 @@ test.describe("Sheets merged cells", () => {
     }
   });
 
+  test("a merge whose top row is hidden is drawn from the first visible row", async ({ page }) => {
+    const apiPath = `${TEAM_ROOT}/e2e-sheets-merge-hidden-top-${Date.now()}.ycsv`;
+    await putSheet(
+      OWNER,
+      apiPath,
+      FILE(["naam1:prijs3"]).replace("    merges:", "    hidden_rows:\n      - 1\n    merges:"),
+    );
+    try {
+      await openSheet(page, apiPath);
+      const merged = cellAt(page, 1, 1);
+      await expectShown(page, 1, 1, "naam1");
+      const one = (await cellAt(page, 1, 3).boundingBox())!;
+      const box = (await merged.boundingBox())!;
+      // Rows 2 and 3 show; row 1 has no height.
+      expect(Math.abs(box.height - 2 * one.height)).toBeLessThan(3);
+      await page.mouse.click(box.x + box.width - 30, box.y + box.height - 12);
+      await expect(page.getByTestId("namebox")).toHaveValue("naam1:prijs3");
+      await page.keyboard.type("hoi");
+      await page.keyboard.press("Enter");
+      await expectShown(page, 1, 1, "hoi");
+      await page.reload();
+      await expectShown(page, 1, 1, "hoi");
+    } finally {
+      await removeSheet(OWNER, apiPath);
+    }
+  });
+
   test("merge from the format bar over empty cells, type into it, reload, split from the menu", async ({
     page,
   }) => {

@@ -3,7 +3,9 @@ import * as Y from "yjs";
 import { readCellMeta } from "./cell-meta-ops";
 import { docToText, sheetCells, textToDoc } from "./file";
 import {
+  byRowAnchors,
   expandToMerges,
+  firstShownRow,
   mergeCells,
   mergeCellsByIds,
   mergeLoss,
@@ -194,5 +196,19 @@ a,b
     const meta = readCellMeta(sheet);
     expect(meta[`${view.rowIds[0]}:${view.colIds[0]}`]).toEqual({ type: "percent" });
     expect(meta[`${view.rowIds[0]}:${view.colIds[1]}`]).toBeUndefined();
+  });
+});
+
+describe("a merge with a hidden top row", () => {
+  const m = { r1: 0, r2: 2, c1: 0, c2: 1 };
+  it("is drawn from its first visible row", () => {
+    expect(firstShownRow(m, (r) => r === 0)).toBe(1);
+    expect(firstShownRow(m, () => false)).toBe(0);
+    expect(firstShownRow(m, () => true)).toBe(-1);
+  });
+  it("reads its value through the top-left row id", () => {
+    const hidden = (r: number) => r === 0;
+    expect(byRowAnchors([m], 1, 0, 0, (i) => `id${i}`, hidden)).toBe("0:id0;");
+    expect(byRowAnchors([m], 1, 0, 0, (i) => `id${i}`)).toBe("");
   });
 });
