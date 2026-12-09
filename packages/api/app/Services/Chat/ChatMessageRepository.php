@@ -11,6 +11,7 @@ use App\Models\CalendarInstance;
 use App\Models\CalendarObject;
 use App\Models\ChatChannelMeta;
 use App\Models\ChatReadMarker;
+use App\Services\Admin\AdminConstants;
 use App\Services\Calendars\CalendarCollectionAccess;
 use App\Services\Chat\Conversion\ChatMessageJournalConverter;
 use App\Services\LinkPreviews\LinkPreviewSnapshot;
@@ -615,7 +616,7 @@ final class ChatMessageRepository
                 (string) $instance->uri,
                 [
                     'recipients' => $postedRecipients,
-                    'projectId' => app(NotificationProjects::class)->forCollection((int) $instance->calendarid),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
                     ...$postedData,
                 ],
             );
@@ -628,7 +629,7 @@ final class ChatMessageRepository
                 (string) $instance->uri,
                 [
                     'recipients' => array_values($mentioned),
-                    'projectId' => app(NotificationProjects::class)->forCollection((int) $instance->calendarid),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
                     ...ChatMentionedNotify::eventData(
                         (string) $instance->uri,
                         (string) $postedData['channelKind'],
@@ -641,6 +642,7 @@ final class ChatMessageRepository
                         $attachmentCount,
                         $fileCount,
                     ),
+                    'channelScope' => $postedData['channelScope'],
                 ],
             );
         }
@@ -663,9 +665,12 @@ final class ChatMessageRepository
      *     channelName: string,
      *     channelUri: string,
      *     snippet: string,
+     *     attachmentCount: int,
+     *     fileCount: int,
      *     isDm: bool,
      *     navigate: string,
-     *     tag: string
+     *     tag: string,
+     *     channelScope: string
      * }
      */
     private function messagePostedNotifyData(
@@ -682,7 +687,9 @@ final class ChatMessageRepository
         $kind = is_string($kind) && $kind !== '' ? $kind : ChatChannelMeta::KIND_CHANNEL;
         $displayNames = ThreadAuthorNames::lookup([$authorUsername]);
 
-        return ChatMessagePostedNotify::eventData(
+        $scope = str_starts_with((string) $instance->principaluri, AdminConstants::GROUP_PREFIX) ? 'group' : 'personal';
+
+        return [...ChatMessagePostedNotify::eventData(
             (string) $instance->uri,
             $kind,
             trim((string) ($instance->displayname ?? '')),
@@ -692,7 +699,7 @@ final class ChatMessageRepository
             $messageUid,
             $attachmentCount,
             $fileCount,
-        );
+        ), 'channelScope' => $scope];
     }
 
     /**

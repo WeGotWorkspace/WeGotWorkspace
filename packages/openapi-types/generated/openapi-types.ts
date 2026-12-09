@@ -16888,6 +16888,8 @@ export interface components {
             tag?: string | null;
             /** @description Id of the Project the notification's subject belongs to; null for a subject in no Project (a direct message, a personal item) and for rows from before Projects. */
             projectId?: string | null;
+            /** @description Slug of the Team the notification's subject belongs to; null for a subject in no Team (a direct message, a personal item) and for rows from before Teams were recorded. */
+            groupSlug?: string | null;
             /** Format: date-time */
             readAt?: string | null;
             /** Format: date-time */

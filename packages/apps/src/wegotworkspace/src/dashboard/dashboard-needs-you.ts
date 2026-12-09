@@ -10,7 +10,7 @@ import {
   ACTIVITY_FILTERS,
   matchesActivityFilter,
 } from "@/wegotworkspace/src/dashboard/dashboard-activity";
-import { notificationInProjectScope } from "@/notifications-core/src/notification-scope";
+import { notificationInDashboardScope } from "@/notifications-core/src/notification-scope";
 import type { DashboardRow } from "@/wegotworkspace/src/dashboard/dashboard-model";
 
 type Open = (item: NotificationInboxItem) => void;
@@ -32,7 +32,7 @@ export function inviteRowsOf(
     .filter((n) => {
       // An invitation whose inbox row is out of the Project scope is out too; no row, no filter.
       const row = inboxItems.find((i) => i.tag === `calendar.invite:${n.uid}`);
-      return row === undefined || notificationInProjectScope(row, projectIds);
+      return row === undefined || notificationInDashboardScope(row, projectIds);
     })
     .map((n) => {
       const inbox = inboxItems.find((row) => row.tag === `calendar.invite:${n.uid}`);

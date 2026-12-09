@@ -210,14 +210,41 @@ describe("formatNotificationCopy", () => {
         action: "started",
         title: "legacy",
         body: null,
-        data: { actor: "Alice", room: "abc-room" },
+        data: { actor: "Alice", room: "abc-room", roomName: "Standup" },
       }),
     ).toEqual({
       title: "Alice started a meeting",
       titleActor: "Alice",
       titleRest: " started a meeting",
-      body: "abc-room",
+      body: "Standup",
     });
+  });
+
+  it("never shows the room id for a meeting started without a room name", () => {
+    expect(
+      formatNotificationCopy({
+        domain: "meet",
+        action: "started",
+        title: "legacy",
+        body: null,
+        data: { actor: "Alice", room: "abc-room" },
+      }).body,
+    ).toBeNull();
+  });
+
+  it("reads the photo count of a chat message with no text", () => {
+    const chat = (data: Record<string, unknown>) =>
+      formatNotificationCopy({
+        domain: "chat",
+        action: "message_posted",
+        title: "legacy",
+        body: null,
+        data: { actor: "Alice", channelKind: "channel", channelName: "general", ...data },
+      }).body;
+    expect(chat({ attachmentCount: 3 })).toBe("sent 3 photos");
+    expect(chat({ attachmentCount: 1 })).toBe("sent a photo");
+    expect(chat({ attachmentCount: 2, fileCount: 1 })).toBe("sent 2 photos and a file");
+    expect(chat({ snippet: "hi", attachmentCount: 3 })).toBe("hi");
   });
 
   it("formats calendar.alert_due and tasks.alert_due when labels", () => {

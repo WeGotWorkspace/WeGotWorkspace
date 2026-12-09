@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string $navigate
  * @property string|null $tag
  * @property string|null $project_id
+ * @property string|null $group_slug
  * @property string $dedupe_key
  * @property Carbon|null $read_at
  * @property Carbon $created_at
@@ -53,6 +54,7 @@ final class Notification extends Model
         'navigate',
         'tag',
         'project_id',
+        'group_slug',
         'dedupe_key',
         'read_at',
         'created_at',

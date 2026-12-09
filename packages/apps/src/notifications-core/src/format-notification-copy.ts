@@ -146,6 +146,21 @@ function formatCalendarInvite(data: NotificationFacts): NotificationCopy {
   );
 }
 
+function count(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/** "sent 3 photos" / "shared a file" from the message's counts, when it has no text. */
+function attachmentSnippet(data: NotificationFacts): string {
+  const photos = count(data.attachmentCount);
+  const files = count(data.fileCount);
+  const photoText = photos === 1 ? "a photo" : photos > 1 ? `${photos} photos` : "";
+  const fileText = files === 1 ? "a file" : files > 1 ? `${files} files` : "";
+  if (photoText && fileText) return `sent ${photoText} and ${fileText}`;
+  if (photoText) return `sent ${photoText}`;
+  return fileText ? `shared ${fileText}` : "";
+}
+
 function formatChatMessagePosted(data: NotificationFacts): NotificationCopy {
   const actor = trimStr(data.actor) || "Someone";
   const isDm =
@@ -153,10 +168,7 @@ function formatChatMessagePosted(data: NotificationFacts): NotificationCopy {
     trimStr(data.channelKind) === "dm" ||
     trimStr(data.channelUri).startsWith("chat-dm-");
   const where = channelTitle(trimStr(data.channelKind), trimStr(data.channelName));
-  let snippet = trimStr(data.snippet);
-  if (!snippet) {
-    snippet = "New message";
-  }
+  const snippet = trimStr(data.snippet) || attachmentSnippet(data) || "New message";
   return withActorTitle(actor, isDm ? " messaged you" : ` in ${where}`, snippet);
 }
 
@@ -167,10 +179,7 @@ function formatChatMentioned(data: NotificationFacts): NotificationCopy {
     trimStr(data.channelKind) === "dm" ||
     trimStr(data.channelUri).startsWith("chat-dm-");
   const where = channelTitle(trimStr(data.channelKind), trimStr(data.channelName));
-  let snippet = trimStr(data.snippet);
-  if (!snippet) {
-    snippet = "mentioned you";
-  }
+  const snippet = trimStr(data.snippet) || attachmentSnippet(data) || "mentioned you";
   return withActorTitle(
     actor,
     isDm ? " mentioned you in a direct message" : ` mentioned you in ${where}`,
@@ -237,8 +246,9 @@ function formatTaskAssigned(data: NotificationFacts): NotificationCopy {
 
 function formatMeetStarted(data: NotificationFacts): NotificationCopy {
   const actor = trimStr(data.actor) || "Someone";
-  const room = trimStr(data.room) || null;
-  return withActorTitle(actor, " started a meeting", room);
+  // The room's name; the room id is not shown.
+  const roomName = trimStr(data.roomName) || null;
+  return withActorTitle(actor, " started a meeting", roomName);
 }
 
 function rsvpStatusLabel(status: string): string {

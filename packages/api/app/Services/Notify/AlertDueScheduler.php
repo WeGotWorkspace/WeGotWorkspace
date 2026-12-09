@@ -77,7 +77,7 @@ final class AlertDueScheduler
             $navigate = $domain === 'tasks' ? '/tasks' : '/calendar';
             $uid = (string) $object->uid;
             $summary = $this->summary($parsed);
-            $projectId = app(NotificationProjects::class)->forCollection((int) $object->calendarid);
+            $scope = app(NotificationProjects::class)->scopeForCollection((int) $object->calendarid);
 
             foreach ($parsed->select('VEVENT') as $vevent) {
                 if (! $vevent instanceof VEvent) {
@@ -90,7 +90,7 @@ final class AlertDueScheduler
                     $uid,
                     $navigate,
                     $summary,
-                    $projectId,
+                    $scope,
                     $windowStart,
                     $windowEnd,
                     $now,
@@ -107,7 +107,7 @@ final class AlertDueScheduler
                     $uid,
                     $navigate,
                     $summary,
-                    $projectId,
+                    $scope,
                     $windowStart,
                     $windowEnd,
                     $now,
@@ -149,6 +149,7 @@ final class AlertDueScheduler
 
     /**
      * @param  list<string>  $owners
+     * @param  array{projectId: ?string, groupSlug: ?string}  $scope
      */
     private function fireAlarmsForComponent(
         VEvent|VTodo $component,
@@ -157,7 +158,7 @@ final class AlertDueScheduler
         string $uid,
         string $navigate,
         string $summary,
-        ?string $projectId,
+        array $scope,
         DateTimeImmutable $windowStart,
         DateTimeImmutable $windowEnd,
         DateTimeImmutable $now,
@@ -207,7 +208,7 @@ final class AlertDueScheduler
                         ...$copy,
                         'dedupe_key' => $dedupe,
                         'trigger' => $parsed,
-                        'projectId' => $projectId,
+                        ...$scope,
                     ],
                     eventId: $dedupe,
                 );

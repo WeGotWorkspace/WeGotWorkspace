@@ -51,7 +51,7 @@ final class DriveShareNotifier
                     (string) $share->id,
                 ),
                 'path' => $path,
-                'projectId' => app(NotificationProjects::class)->forPath($path),
+                ...app(NotificationProjects::class)->scopeForPath($path),
             ],
         );
     }

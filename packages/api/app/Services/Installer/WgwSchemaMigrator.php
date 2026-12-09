@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
 final class WgwSchemaMigrator
 {
     /** Number of baseline migrations in {@see migrationsPath()}. */
-    public const CURRENT_SCHEMA_VERSION = 114;
+    public const CURRENT_SCHEMA_VERSION = 115;
 
     public function migrate(): void
     {
