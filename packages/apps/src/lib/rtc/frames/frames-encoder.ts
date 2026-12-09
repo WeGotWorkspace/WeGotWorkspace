@@ -107,6 +107,11 @@ export type FramesEncoderOptions = {
   maxHeight?: number;
   bitrate?: number;
   framerate?: number;
+  /**
+   * `VideoEncoderConfig.contentHint` (a share asks for "detail", #2639). A
+   * browser that refuses a config with it gets the same config without it.
+   */
+  contentHint?: string;
   deps?: Partial<FramesEncoderDeps>;
 };
 
@@ -425,7 +430,11 @@ export class FramesEncoder {
       latencyMode: "realtime",
     };
     const layered = { ...base, scalabilityMode: FRAMES_TUNING.scalabilityMode };
-    for (const candidate of [layered, base]) {
+    const hint = this.options.contentHint;
+    const candidates = hint
+      ? [{ ...layered, contentHint: hint }, { ...base, contentHint: hint }, layered, base]
+      : [layered, base];
+    for (const candidate of candidates) {
       if (await this.supported(candidate)) return candidate;
     }
     return null;

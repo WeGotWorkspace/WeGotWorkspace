@@ -65,6 +65,37 @@ describe("FramesEncoder configure", () => {
     expect(fake().configs[0].scalabilityMode).toBeUndefined();
   });
 
+  it("asks for a share's hint, rung, rate and size, and drops the hint where refused (#2639)", async () => {
+    for (const accepts of [true, false]) {
+      const deps: FakeEncoderDeps = fakeEncoderDeps((config) => accepts || !config.contentHint);
+      const out: FramesEncodedFrame[] = [];
+      const encoder = new FramesEncoder({
+        rung: 2,
+        maxWidth: 3840,
+        maxHeight: 720,
+        bitrate: 1_200_000,
+        framerate: 8,
+        contentHint: "detail",
+        deps,
+        onFrame: (encoded) => out.push(encoded),
+      });
+      await encoder.configure({ width: 1920, height: 1080 });
+      expect(deps.encoders[0].configs[0]).toEqual({
+        codec: "vp8",
+        width: 1280,
+        height: 720,
+        bitrate: 1_200_000,
+        framerate: 8,
+        latencyMode: "realtime",
+        scalabilityMode: "L1T3",
+        ...(accepts && { contentHint: "detail" }),
+      });
+      encoder.encode(frame(1920, 1080), 1);
+      deps.encoders[0].output();
+      expect(out.map((encoded) => encoded.rung)).toEqual([2]);
+    }
+  });
+
   it("closes and resolves null when the codec is not supported at all", async () => {
     const { ready, encoder, deps } = await setup({ accept: () => false });
     expect(ready).toBeNull();

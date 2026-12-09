@@ -673,10 +673,16 @@ describe("MeetRelayTree child", () => {
 function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
   const shown = new Map<
     string,
-    { relay: string; frames: number; track: MediaStreamTrack | null }
+    { relay: string; frames: number; track: MediaStreamTrack | null; kind: "camera" | "share" }
   >();
+  const own: { kind: "camera" | "share"; bps: number } = {
+    kind: "camera",
+    bps: FRAMES_TUNING.mainBitrate,
+  };
   const carrier = {
     canSend: vi.fn(() => opts.canSend ?? true),
+    sendingKind: vi.fn(() => own.kind),
+    sendBitrate: vi.fn(() => own.bps),
     linkOpen: vi.fn((id: string) => (opts.links ?? []).includes(id)),
     channelOpened: vi.fn(),
     handleCap: vi.fn(),
@@ -692,7 +698,9 @@ function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
     receiving: vi.fn(() => ({})),
     progress: vi.fn((sender: string, relay: string) => {
       const entry = shown.get(sender);
-      return entry && entry.relay === relay ? { frames: entry.frames, track: entry.track } : null;
+      return entry && entry.relay === relay
+        ? { frames: entry.frames, track: entry.track, kind: entry.kind }
+        : null;
     }),
     release: vi.fn((sender: string) => {
       shown.delete(sender);
@@ -701,9 +709,23 @@ function fakeCarrier(opts: { canSend?: boolean; links?: string[] } = {}) {
   return {
     carrier: carrier as unknown as MeetFramesCarrier,
     mock: carrier,
+    /** This tab's own stream: a live share and its bitrate (#2639). */
+    own,
     /** The relay announced a trusted stream for `sender`; `frames` shown so far. */
-    show: (sender: string, relay: string, frames: number) => {
-      shown.set(sender, { relay, frames, track: fakeTrack(`${sender}-frames`) });
+    show: (
+      sender: string,
+      relay: string,
+      frames: number,
+      kind: "camera" | "share" = "camera",
+      track?: MediaStreamTrack,
+    ) => {
+      const known = shown.get(sender);
+      shown.set(sender, {
+        relay,
+        frames,
+        kind,
+        track: track ?? known?.track ?? fakeTrack(`${sender}-frames`),
+      });
     },
   };
 }
@@ -761,6 +783,40 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
     fake.state.camera = false;
     await fake.tick();
     expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([], []);
+  });
+
+  it("plans a live share as its own frames tree, at the share's bitrate (#2639)", async () => {
+    const fake = await framesSender();
+    fake.fc.own.kind = "share";
+    fake.fc.own.bps = 900_000;
+    fake.state.sharing = true;
+    fake.state.camera = false;
+    await fake.tick();
+    expect(fake.tree.state().relays).toEqual({ v1: ["v3", "v5"], v2: ["v4"] });
+    expect(fake.framesTo("v1", "relay-plan").at(-1)).toEqual({
+      t: "relay-plan",
+      kids: { v3: SHOWN, v5: SHOWN },
+      up: 900_000,
+      c: "frames",
+      v: 1,
+    });
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith(
+      ["v1", "v2"],
+      ["v1", "v2", "v3", "v5", "v4"],
+    );
+    // The share ends: the camera is off, so the tree ends with it.
+    fake.fc.own.kind = "camera";
+    fake.state.sharing = false;
+    await fake.tick();
+    expect(fake.fc.mock.setTargets).toHaveBeenLastCalledWith([], []);
+  });
+
+  it("plans no tree for a share that cannot go as frames: it stays direct", async () => {
+    const fake = await framesSender({ canSend: false });
+    fake.state.sharing = true;
+    await fake.tick();
+    expect(fake.tree.state().relays).toEqual({});
+    expect([...fake.tree.sendTree().uplift.keys()]).toEqual([]);
   });
 
   it("relays a frames plan with the carrier and leaves the relay slots empty", async () => {
@@ -882,6 +938,60 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(shown).toBeGreaterThanOrEqual(
         1 + (FRAMES_TUNING.slowWindowMs + FRAMES_TUNING.slowAfterMs) / 200,
       );
+    });
+
+    it("waits the drawn 2.7–3.6 s for a still share, and never counts it slow (#2639)", async () => {
+      // The lowest draw: 0.9 × 3 s.
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown, "share");
+      await fake.childTick();
+      random.mockRestore();
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // 2 fps for 6 s: a slow link thins a share's frame rate by design.
+      for (let n = 0; n < 12; n += 1) {
+        fake.advance(500);
+        shown += 1;
+        fake.fc.show("s", "r", shown, "share");
+        await fake.childTick();
+      }
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      // A still screen: no frame for 2.7 s is not yet a stall.
+      fake.advance(FRAMES_TUNING.stallShareMs * FRAMES_TUNING.stallJitter[0]);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      fake.advance(1);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
+    });
+
+    it("keeps the relay when the camera turns into a share on a new decoder (#2639)", async () => {
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
+      const fake = framesChild();
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      fake.fc.show("s", "r", 40);
+      await fake.childTick();
+      random.mockRestore();
+      // The presenter shares: the relay's stream starts over, counted from 0 on a new track.
+      fake.advance(800);
+      const shareTrack = fakeTrack("s-share-frames");
+      fake.fc.show("s", "r", 0, "share", shareTrack);
+      await fake.childTick();
+      // 1.5 s after the last camera frame: past a camera's stall, within a share's.
+      fake.advance(700);
+      fake.fc.show("s", "r", 1, "share", shareTrack);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      const stream = fake.links.get("s")?.stream as MediaStream;
+      expect(stream.getVideoTracks().map((track) => track.id)).toEqual(["s-share-frames"]);
+      fake.advance(2000);
+      fake.fc.show("s", "r", 2, "share", shareTrack);
+      await fake.childTick();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
     });
 
     it("falls back when frames never start within the start timeout", async () => {
