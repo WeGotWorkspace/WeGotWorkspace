@@ -68,7 +68,8 @@ export function splitKey(key: string): { sheet: string; col: string; row: string
   return { sheet: key.slice(0, bang), col: key.slice(bang + 1, at), row: key.slice(at + 1) };
 }
 
-function lookup(defs: Record<string, unknown>, path: string): Value | undefined {
+/** A def by dotted path (`tarieven.laag`), when it is a scalar. */
+export function lookup(defs: Record<string, unknown>, path: string): Value | undefined {
   let current: unknown = defs;
   for (const part of path.split(".")) {
     if (current === null || typeof current !== "object" || Array.isArray(current)) return undefined;

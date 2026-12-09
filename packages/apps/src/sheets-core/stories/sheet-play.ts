@@ -85,6 +85,16 @@ export async function clickCell(
   );
 }
 
+/** Press and release on one element (a checkbox, say) like a finger or mouse; `init` sets the pointer type. */
+export function pressOn(el: Element, init: PointerEventInit = {}) {
+  const { x, y } = centre(el);
+  pointer(el, "pointerdown", x, y, init);
+  pointer(el, "pointerup", x, y, init);
+  el.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 }),
+  );
+}
+
 /** Press, move in steps, release: drag from one element's centre to a point. */
 export async function drag(
   from: Element,

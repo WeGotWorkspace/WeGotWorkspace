@@ -12,6 +12,12 @@ export type RelayTreeState = {
   acked: Record<string, string>;
   relayingFor: string | null;
   served: Record<string, { relay: string; swapped: boolean }>;
+  /** The frames carrier (#2634), on development and edge builds. */
+  frames: {
+    sending: { targets: string[]; encoding: boolean; links: string[] };
+    relaying: { source: string | null; kids: string[]; links: string[] };
+    planFrames: boolean;
+  } | null;
 };
 
 /** The admin switch "Relay tree for large calls". */
@@ -56,7 +62,7 @@ export function relayTreeInit(override: boolean) {
   };
 }
 
-/** The tree's state on this tab, or null when no tree runs (switch off). */
+/** The tree's state on this tab, or null when no tree runs. */
 export async function treeState(page: Page): Promise<RelayTreeState | null> {
   return page.evaluate(
     () =>
@@ -90,7 +96,11 @@ export async function maxVideoTransceivers(page: Page): Promise<number> {
 }
 
 export type TileSource = {
-  /** `direct`: the first video receiver of a connection; `relayed`: a later one (the relay slot). */
+  /**
+   * `direct`: the first video receiver of a connection; `relayed`: a later one
+   * (the relay slot), or a track that no connection receives: the frames
+   * carrier's decoded track (#2634).
+   */
   source: "direct" | "relayed" | "none";
   frames: number;
 };
@@ -114,6 +124,8 @@ export async function tileSource(page: Page, name: string): Promise<TileSource> 
       if (index === 0) return { source: "direct" as const, frames };
       if (index > 0) return { source: "relayed" as const, frames };
     }
+    // Not received on any connection: rendered from encoded frames.
+    if (track.readyState === "live") return { source: "relayed" as const, frames };
     return { source: "none" as const, frames };
   }, name);
 }

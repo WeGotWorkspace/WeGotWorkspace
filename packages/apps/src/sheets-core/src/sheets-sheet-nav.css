@@ -3,3 +3,10 @@
 .sheets-sheet-nav__rename {
   @apply px-1 py-0.5;
 }
+
+/* Tab colour (YCSV §3.2): the sheet icon takes it, mixed toward the text colour so a pale
+   tint still reads on light and a dark shade on dark. The name tells sheets apart. */
+.sheets-sheet-nav__icon[data-tab-color] {
+  color: color-mix(in srgb, var(--tab-color) 62%, var(--workspace-foreground));
+  fill: color-mix(in srgb, var(--tab-color) 30%, transparent);
+}

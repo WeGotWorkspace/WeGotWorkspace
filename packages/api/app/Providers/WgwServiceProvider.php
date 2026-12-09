@@ -13,6 +13,8 @@ use App\Services\Calendars\Imip\Dkim\SystemDnsTxtResolver;
 use App\Services\Calendars\Imip\ImapSocketTransport;
 use App\Services\Calendars\Imip\ImapTransport;
 use App\Services\Drive\DriveShareOwnerReach;
+use App\Services\Federation\Host\HttpPartnerDiscovery;
+use App\Services\Federation\Host\PartnerDiscovery;
 use App\Services\Installer\DnsInstallerIpv4Resolver;
 use App\Services\Installer\InstallerIpv4Resolver;
 use App\Services\Installer\WgwConfigMigrator;
@@ -40,6 +42,7 @@ use App\Services\Jmap\Push\Sources\NotesPushSource;
 use App\Services\Jmap\Push\Sources\ProjectsPushSource;
 use App\Services\Jmap\Push\Sources\RtcRoomsPushSource;
 use App\Services\Jmap\Push\Sources\TasksPushSource;
+use App\Services\Jmap\Push\Sources\TeamAvailabilityPushSource;
 use App\Services\Jmap\Push\Sources\ThreadEntriesPushSource;
 use App\Services\Projects\ProjectFolderRegistry;
 use App\Services\Projects\ProjectMarkers;
@@ -78,6 +81,7 @@ final class WgwServiceProvider extends ServiceProvider
         RtcRoomsPushSource::class,
         ProjectsPushSource::class,
         MeetCallsPushSource::class,
+        TeamAvailabilityPushSource::class,
     ];
 
     public function register(): void
@@ -88,6 +92,7 @@ final class WgwServiceProvider extends ServiceProvider
         $this->app->singleton(StoragePaths::class);
         $this->app->singleton(WgwStorage::class);
         $this->app->bind(ImapTransport::class, ImapSocketTransport::class);
+        $this->app->bind(PartnerDiscovery::class, HttpPartnerDiscovery::class);
         $this->app->bind(DnsTxtResolver::class, SystemDnsTxtResolver::class);
         $this->app->scoped(JmapRequestContext::class);
         $this->app->scoped(FileNodeContentHasher::class);

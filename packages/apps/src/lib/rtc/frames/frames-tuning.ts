@@ -1,8 +1,64 @@
+import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
+
 /**
  * Every value of the video frames path in one place (#2630, spec
  * `.agents/specs/2630-meet-video-frames/`). Chunk L retunes these on real
  * devices; nothing else in `src/lib/rtc/frames/` hard-codes a limit.
  */
+
+/** Browser engines the codec pick tells apart. Only encode quality needs this. */
+export type FramesEngine = "chromium" | "webkit" | "gecko" | "other";
+
+/**
+ * Codec choice and the encode-cost gate (#2637, spec "Codec choice"). Codec
+ * ids are wire ids from `FRAMES_CODECS` in `frames-wire.ts`: 0 VP8, 1 VP9.
+ */
+export const FRAMES_CODEC_TUNING = {
+  /**
+   * Codec ids, best first. The pick takes the first one every check allows.
+   * The last one is the fallback every receiver decodes. AV1 (id 2) would be
+   * a new first entry plus its own engine list.
+   */
+  order: [1, 0] as readonly FramesCodecId[],
+  /**
+   * Engines whose encoder does well, per codec id; a codec without an entry
+   * is fine on every engine. Firefox 161's VP9 levels off near 41.7 dB on
+   * camera content, under VP8's 44.8 dB at 900 kbps (#2567), so Gecko sends VP8.
+   */
+  encodesWell: { 1: ["chromium", "webkit"] } as Readonly<
+    Partial<Record<FramesCodecId, readonly FramesEngine[]>>
+  >,
+  /** Codec ids that must encode with `L1T3` to be picked. */
+  needsLayers: [1] as readonly FramesCodecId[],
+  /** Codec ids every client decodes; `frames-cap.dec` always lists them. */
+  alwaysDecoded: [0] as readonly FramesCodecId[],
+
+  /** Main rung and its first step down. */
+  mainSize: { width: 960, height: 540 },
+  reducedSize: { width: 640, height: 360 },
+  framerate: 30,
+  /** Bitrate the capability probes ask about, main rung. */
+  probeBitrate: 1_200_000,
+
+  /** Gate: step down when the p90 encode time per frame is above this share of the frame interval… */
+  gateShareOfInterval: 0.4,
+  /** …over a window this long, once a step has run this long. */
+  gateWindowMs: 3000,
+  gatePercentile: 0.9,
+  /** Gate: fewer samples than this in the window decide nothing. */
+  gateMinSamples: 30,
+  /** Gate: at most one step up per this many ms. */
+  stepUpIntervalMs: 60_000,
+  /** A receiver without a codec keeps the sender off it until it has been gone this long. */
+  joinerHoldMs: 30_000,
+
+  /** Remembered cost per codec and size: `localStorage` key, and how long an entry counts. */
+  costStorageKey: "wgw.rtc.frames.encodeCost.v1",
+  costMemoryMs: 24 * 60 * 60 * 1000,
+  /** Remembered cost: write the running p90 at most this often. */
+  costSaveIntervalMs: 10_000,
+} as const;
+
 export const FRAMES_TUNING = {
   /** Wire: a piece is at most this many bytes, header included. Safari loses larger messages. */
   pieceMaxBytes: 16 * 1024,
@@ -15,6 +71,18 @@ export const FRAMES_TUNING = {
   maxIncompletePerStream: 8,
   /** Reassembler: an incomplete frame is dropped after this long. */
   incompleteTtlMs: 1000,
+  /**
+   * Reassembler: bytes held in incomplete frames on one link, all streams
+   * together; the oldest frame goes first. Bounds a peer that announces many
+   * streams and starts a 1 MB frame on each.
+   */
+  maxIncompleteBytesPerLink: 4 * 1024 * 1024,
+  /**
+   * Streams one link may announce. A relay that is also a speaker sends two
+   * camera streams; rungs and a share add a few more. Further announces are
+   * dropped, so a peer cannot make a receiver per index (#2634).
+   */
+  maxStreamsPerLink: 8,
 
   /** `vctl`: a longer control message is dropped before `JSON.parse`. */
   controlMaxBytes: 256,
@@ -40,4 +108,152 @@ export const FRAMES_TUNING = {
   keyAskQueueShare: 0.25,
   /** A link remembers this many recently sent seqs, to tell whether a delta's ref went out. */
   sentSeqMemory: 16,
+
+  /** Encode, main rung: the frame fits inside this size; never scaled up. */
+  mainWidth: 960,
+  mainHeight: 540,
+  /** Encode, main rung: target bitrate. */
+  mainBitrate: 1_200_000,
+  framerate: 30,
+  /** Encode: temporal layers where `isConfigSupported` accepts them. */
+  scalabilityMode: "L1T3",
+  /** Encode: the encoder is configured once this many viewers show the sender (one before K). */
+  warmAtViewers: 4,
+  /** Encode: keyframe requests within this window make one keyframe. */
+  keyCoalesceMs: 300,
+  /** Encode: a camera frame is dropped at the source while the encoder holds more than this. */
+  maxEncodeQueue: 2,
+  /** Encode: the window of the encode-time p50 and p90. */
+  encodeStatsWindowMs: 3000,
+
+  /** Receiver: a missing seq is waited for this long before it counts as lost. */
+  gapWaitMs: 40,
+  /** Receiver: complete frames held for ordering per stream; the oldest goes first. */
+  receiverMaxPending: 32,
+  /** Receiver: bytes of complete frames held for ordering per stream; the oldest goes first. */
+  receiverMaxPendingBytes: 4 * 1024 * 1024,
+  /** Receiver: decoded seqs remembered per stream, to tell whether a delta's ref was decoded. */
+  decodedSeqMemory: 64,
+  /** Decoder: more chunks than this waiting in `VideoDecoder` resets it and asks for a keyframe. */
+  maxDecodeQueue: 16,
+
+  /**
+   * Recovery, one hop (#2635): a keyframe wish from downstream stays open this
+   * long without a fresh ask. While open and no keyframe passed, the hop asks
+   * upstream again, at most once per `keyAskIntervalMs`.
+   */
+  keyWantTtlMs: 2000,
+  /** Recovery: a camera stream with no decoded frame for this long falls back to direct video. */
+  stallCameraMs: 1000,
+  /** Recovery: same for a share, which sends few frames while the screen is still. */
+  stallShareMs: 3000,
+  /**
+   * Recovery: each stall watch scales its timeout by a random factor in this
+   * range (0.9–1.2 s for a camera), so the children of a relay that drops do
+   * not all fall back to the sender at the same moment.
+   */
+  stallJitter: [0.9, 1.2] as readonly [min: number, max: number],
+  /** Slow link: decoded frames are counted over this window… */
+  slowWindowMs: 1000,
+  /**
+   * …and the link is slow while that count is below this share of the frame
+   * rate. A quarter (T0 only) gives 7–8 frames per 1 s window, so the line
+   * sits a little under it.
+   */
+  slowBelowShare: 0.2,
+  /** Slow link: this long below the line moves the child to the small rung or to direct video. */
+  slowAfterMs: 3000,
+
+  /**
+   * Small rung (#2638, spec "Small rung"): a second stream of the camera for
+   * small tiles and slow links, in the room codec with the main rung's
+   * layers. The frame fits inside this size; never scaled up.
+   */
+  smallWidth: 320,
+  smallHeight: 180,
+  /** Small rung: target bitrate. */
+  smallBitrate: 150_000,
+  /** Small rung: a receiver wants it while its view hint for the sender is this tall or less. */
+  smallViewMaxPx: 180,
+  /**
+   * Small rung: the sender keeps encoding it this long after the last
+   * receiver stopped wanting it, so a tile resizing back and forth does not
+   * restart the encoder each time.
+   */
+  smallLingerMs: 5000,
+  /**
+   * Small rung: a receiver moved to it by a slow link tries the main rung
+   * again after this long; each slow spell within the hold right after a try
+   * doubles it, up to the max.
+   */
+  rungSlowHoldMs: 30_000,
+  rungSlowHoldMaxMs: 240_000,
+} as const;
+
+/** Browsers that get their own audio delay correction (#2636). */
+export type FramesSyncBrowser = "safari" | "chrome" | "chrome-android" | "firefox" | "other";
+
+/**
+ * Lip sync (#2636, spec "Lip sync"). A decoded frame is shown at its capture
+ * time on this clock plus a target that covers both the video delay and the
+ * audio delay of the sender's WebRTC audio track.
+ */
+export const FRAMES_SYNC_TUNING = {
+  /** Clock: ping the sender this often over the direct link. */
+  clockPingIntervalMs: 2000,
+  /** Clock: samples older than this are forgotten. */
+  clockWindowMs: 30_000,
+  /** Clock: the median offset of this many lowest round trips is the estimate. */
+  clockBestSamples: 5,
+  /** Clock: a slower round trip is not a sample. */
+  clockMaxRttMs: 2000,
+  /** Clock: pings waiting for a pong; an older one is forgotten. */
+  clockMaxOutstanding: 8,
+
+  /** Target: the video delay is this percentile… */
+  videoPercentile: 0.9,
+  /** …over this window. */
+  videoWindowMs: 3000,
+  /** Target: added to the video percentile, for decode and render jitter. */
+  videoMarginMs: 0,
+  /** Target: moves by at most this many ms per second, so the picture never jumps. */
+  slewMsPerS: 10,
+  /**
+   * Target: for this long after the first frame it follows the wanted value at
+   * once. The call just started, so the first audio delay need not take
+   * seconds to slew in.
+   */
+  settleMs: 2000,
+  /** A frame is never held longer than this after it was decoded. */
+  maxHoldMs: 300,
+  /** Decoded frames held per stream; the oldest is closed first. */
+  maxHeldFrames: 30,
+  /** The codec worker reports target, delays and lip sync this often. */
+  reportIntervalMs: 500,
+  /** Lip sync offset in the report: median of shown frames over this window. */
+  lipSyncWindowMs: 3000,
+
+  /** Audio: one Opus packet is captured before it is sent. */
+  audioPacketMs: 20,
+  /**
+   * Audio delay the browser's stats leave out, per browser, added to the
+   * stats estimate always (`outputLatency` comes on top where it is above 0).
+   * Safari (Mac and iPhone) starts at 60 ms: in the spike (#2567) its stats
+   * said 55 ms while the audio played 119 ms after capture, and in this
+   * slice's harness its stats said 50 ms while Web Audio heard it after
+   * 104 ms, upstream of the sound card (Safari 26 reports an `outputLatency`
+   * of 16 ms, so a rule "outputLatency, else the browser value" would drop
+   * this). The others are 0 until #2640 measures them on real devices.
+   */
+  audioCorrectionMs: {
+    safari: 60,
+    chrome: 0,
+    "chrome-android": 0,
+    firefox: 0,
+    other: 0,
+  } as Readonly<Record<FramesSyncBrowser, number>>,
+  /** Audio hold: raise `jitterBufferTarget` only when video is this much slower. */
+  audioHoldMinMs: 15,
+  /** Audio hold: never ask the audio jitter buffer for more than this. */
+  audioHoldMaxMs: 400,
 } as const;

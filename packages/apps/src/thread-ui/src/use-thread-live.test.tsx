@@ -80,7 +80,7 @@ describe("useThreadLive", () => {
     expect(pull).toHaveBeenCalledTimes(1);
   });
 
-  it("answers false when the real refresh gets no answer, and pulls the entry on the next ring", async () => {
+  it("answers false when the real refresh gets no answer, and pulls the entry again when the gap ends", async () => {
     const hub = fakeHub(true);
     const memory = createThreadMemoryClient(alice, [alice]);
     const subject = { type: "task", id: "t1" };
@@ -111,12 +111,10 @@ describe("useThreadLive", () => {
     expect(await hub.ring()).toEqual([false]);
     expect(result.current.roots).toHaveLength(0);
 
-    vi.useFakeTimers();
-    const ring = hub.ring();
-    await vi.advanceTimersByTimeAsync(THREAD_PULL_GAP_MS);
-    expect(await ring).toEqual([true]);
-    vi.useRealTimers();
-    expect(changes).toHaveBeenCalledTimes(2);
+    // The failed pull stays dirty: the coalescer pulls again when the gap ends.
+    await waitFor(() => expect(changes).toHaveBeenCalledTimes(2), {
+      timeout: THREAD_PULL_GAP_MS * 2,
+    });
     await waitFor(() =>
       expect(result.current.roots.map((root) => root.entry.body)).toEqual(["Late"]),
     );

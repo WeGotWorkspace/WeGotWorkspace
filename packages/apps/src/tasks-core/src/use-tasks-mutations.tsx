@@ -9,6 +9,7 @@ import {
   tasksCompleteToastMessage,
   tasksMoveToastMessage,
 } from "@/tasks-core/src/tasks-toast-messages";
+import { useBoardTaskMove } from "@/tasks-core/src/use-board-task-move";
 import { moveTasksBack, moveTasksToList, statusWrites } from "@/tasks-core/src/tasks-undo-writes";
 import type { TasksShellState } from "@/tasks-core/src/use-tasks-shell";
 import type { TasksExitAnimationState } from "@/tasks-core/src/use-tasks-exit-animation";
@@ -36,7 +37,6 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
   } = shell;
   const { queueMutation } = list;
   const { beginTaskExit, cancelTaskExit } = exitAnimation;
-
   const { confirmDialog, requestConfirm } = useConfirmDialog({
     contentClassName: "tasks-dialog-surface",
   });
@@ -66,7 +66,7 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
     showMutationError,
   });
 
-  const { autosaveTask, setStatusInOrder } = useTaskDetailAutosave({
+  const { autosaveTask, setStatusInOrder, patchTaskInOrder } = useTaskDetailAutosave({
     tasks,
     taskLists,
     setTasks,
@@ -189,6 +189,7 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
         description: L.deleteConfirmBody,
         confirmLabel: L.delete,
         cancelLabel: L.cancel,
+        variant: "destructive",
         onConfirm: () => deleteTasks([taskId]),
       });
     },
@@ -269,7 +270,7 @@ export function useTasksMutations({ shell, list, exitAnimation }: UseTasksMutati
   return {
     createTaskFromForm,
     toggleTaskComplete,
-    setTasksCompleted,
+    moveBoardTask: useBoardTaskMove({ shell, queueMutation, patchTaskInOrder }),
     requestDeleteSelected,
     moveDialog,
     setMoveDialog,

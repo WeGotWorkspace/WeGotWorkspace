@@ -83,6 +83,31 @@ final class IcsJmapTaskConverterTest extends TestCase
         $this->assertSame($tasks[0]['workflowStatus'], $roundTrip[0]['workflowStatus']);
     }
 
+    public function test_sort_order_is_the_apple_sort_order_property_and_survives_a_round_trip(): void
+    {
+        $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/simple-todo.ics"));
+        $withOrder = str_replace('END:VTODO', "X-APPLE-SORT-ORDER:2048\nEND:VTODO", str_replace("\r\n", "\n", $ics));
+        $tasks = $this->reader->tasksFromIcs(str_replace("\n", "\r\n", $withOrder));
+
+        $this->assertSame(2048, $tasks[0]['sortOrder']);
+        // The place has its own field, so it is not also an unmapped property.
+        $this->assertArrayNotHasKey('X-APPLE-SORT-ORDER', $tasks[0]['icsProps'] ?? []);
+
+        $out = $this->converter->icsFromTask([...$tasks[0], 'sortOrder' => 3072]);
+        $this->assertSame(1, substr_count($out, 'X-APPLE-SORT-ORDER:3072'));
+        $this->assertSame(3072, $this->reader->tasksFromIcs($out)[0]['sortOrder']);
+    }
+
+    public function test_no_or_zero_sort_order_writes_no_property_and_junk_reads_as_none(): void
+    {
+        $task = ['@type' => 'Task', 'uid' => 'urn:uuid:no-order', 'title' => 'Plain', 'sortOrder' => 0, 'isDraft' => false];
+        $this->assertStringNotContainsString('X-APPLE-SORT-ORDER', $this->converter->icsFromTask($task));
+
+        $ics = $this->converter->icsFromTask($task);
+        $junk = str_replace('END:VTODO', "X-APPLE-SORT-ORDER:abc\r\nEND:VTODO", $ics);
+        $this->assertSame(0, $this->reader->tasksFromIcs($junk)[0]['sortOrder']);
+    }
+
     public function test_workflow_status_mapping(): void
     {
         $ics = str_replace("\n", "\r\n", (string) file_get_contents("{$this->fixturesDir}/completed-todo.ics"));
@@ -289,5 +314,26 @@ final class IcsJmapTaskConverterTest extends TestCase
 
         $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
         $this->assertStringContainsString('COMPLETED:20260610T120000Z', $roundTripIcs);
+    }
+
+    public function test_unparsed_sort_order_survives_a_round_trip(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:sort-neg\r\nSUMMARY:Odd order\r\nX-APPLE-SORT-ORDER:-3\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $tasks = $this->reader->tasksFromIcs($ics);
+        $this->assertSame(0, $tasks[0]['sortOrder']);
+        $tasks[0]['title'] = 'Renamed';
+
+        $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
+        $this->assertSame(1, substr_count($roundTripIcs, 'X-APPLE-SORT-ORDER:-3'));
+    }
+
+    public function test_parsed_sort_order_is_written_once(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:sort-ok\r\nSUMMARY:Placed\r\nX-APPLE-SORT-ORDER:2048\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+
+        $tasks = $this->reader->tasksFromIcs($ics);
+        $roundTripIcs = $this->converter->icsFromTask($tasks[0]);
+        $this->assertSame(1, substr_count($roundTripIcs, 'X-APPLE-SORT-ORDER'));
     }
 }

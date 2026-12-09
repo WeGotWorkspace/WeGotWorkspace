@@ -22,7 +22,7 @@ An error that leaves the transport layer carries an HTTP status. A bare `Error` 
 
 ## Live updates: the doorbell pattern
 
-A list that follows other people's changes does not poll on a timer. The JMAP push stream rings when its push type changes, and the app then pulls its `/changes` feed once; a backup poll runs only while push is down, and a short fast poll only while a WebRTC peer is connecting. Use the shared pull (`lib/live/use-push-pulled-list.ts`, request helpers in `lib/live/wgw-feed-request.ts`) and declare only the client, the push type and the backup poll. See [Doorbell pattern](../../../docs/architecture/jmap-push.md#doorbell-pattern). A new `*_POLL_MS` constant or `setInterval` needs a reason in `tools/network-polls-ratchet.test.mjs`, or CI fails.
+A list that follows other people's changes does not poll on a timer. The JMAP push stream rings when its push type changes, and the app then pulls its `/changes` feed once; a backup poll runs only while push is down, and a short fast poll only while a WebRTC peer is connecting. Use the shared pull (`lib/live/use-push-pulled-list.ts`, request helpers in `lib/live/wgw-feed-request.ts`) and declare only the client, the push type and the backup poll. See [Doorbell pattern](../../../docs/architecture/jmap-push.md#doorbell-pattern). A new timer (`*_POLL_*` / `*_TICK_*` / `*_INTERVAL_*` / `*_RESYNC_*` constant, `setInterval` or `setTimeout` loop) needs a gate and a reason in `tools/network-polls-ratchet.test.mjs`, or CI fails. For a new live source (push type, declaration, conformance tests, `pnpm run live:new`) follow [live-source](../live-source/SKILL.md).
 
 ## Failures without an HTTP status
 

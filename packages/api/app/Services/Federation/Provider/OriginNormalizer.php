@@ -19,17 +19,8 @@ final class OriginNormalizer
         if ($value === '' || strlen($value) > 255 || preg_match('/[\x00-\x20\x7f-\xff\\\\]/', $value) === 1) {
             return null;
         }
-        $parts = parse_url($value);
-        if (! is_array($parts)) {
-            return null;
-        }
-        foreach (['user', 'pass', 'query', 'fragment'] as $forbidden) {
-            if (isset($parts[$forbidden])) {
-                return null;
-            }
-        }
-        $path = (string) ($parts['path'] ?? '');
-        if ($path !== '' && $path !== '/') {
+        $parts = self::originParts($value);
+        if ($parts === null) {
             return null;
         }
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
@@ -48,6 +39,27 @@ final class OriginNormalizer
         $display = str_contains($host, ':') ? '['.$host.']' : $host;
 
         return $scheme.'://'.$display.($isDefault ? '' : ':'.$port);
+    }
+
+    /**
+     * parse_url() of an origin, or null when it carries user info, a query, a fragment or a path.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function originParts(string $value): ?array
+    {
+        $parts = parse_url($value);
+        if (! is_array($parts)) {
+            return null;
+        }
+        foreach (['user', 'pass', 'query', 'fragment'] as $forbidden) {
+            if (isset($parts[$forbidden])) {
+                return null;
+            }
+        }
+        $path = (string) ($parts['path'] ?? '');
+
+        return $path !== '' && $path !== '/' ? null : $parts;
     }
 
     public static function isLoopbackHost(string $host): bool

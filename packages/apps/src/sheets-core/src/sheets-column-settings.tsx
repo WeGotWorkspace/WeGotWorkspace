@@ -8,6 +8,7 @@ import {
 } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
 import { SheetsValidationFields } from "@/sheets-core/src/sheets-validation-fields";
+import { SheetsColumnRules } from "@/sheets-core/src/sheets-column-rules";
 import {
   CURRENCY_OPTIONS,
   STYLE_OPTIONS,
@@ -157,6 +158,7 @@ export function SheetsColumnSettings({
           labels={labels}
         />
       </SettingsGroup>
+      <SheetsColumnRules column={column} onChange={onChange} labels={labels} />
     </>
   );
 }

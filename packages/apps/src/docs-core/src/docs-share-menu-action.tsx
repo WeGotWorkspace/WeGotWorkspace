@@ -13,6 +13,8 @@ export type DocsShareMenuActionInput = {
   /** Omitted when the shell offers no downloads (for example a snapshot preview). */
   download?: DocsDownloadState;
   onPrint: () => void;
+  /** The menu opened (true) or closed (false): build the print frame ahead of the tap. */
+  onMenuOpenChange?: (open: boolean) => void;
   /** No editor yet, or the source view is open: no downloads or Print. */
   contentUnavailable: boolean;
 };
@@ -26,6 +28,7 @@ export function docsShareMenuHeaderAction({
   invite,
   download,
   onPrint,
+  onMenuOpenChange,
   contentUnavailable,
 }: DocsShareMenuActionInput): DocsHeaderAction {
   const contentDisabled = contentUnavailable || Boolean(download?.busy);
@@ -88,5 +91,6 @@ export function docsShareMenuHeaderAction({
     // Invite others still works in source view; without it the whole menu is unavailable.
     disabled: !invite && contentDisabled,
     items,
+    onMenuOpenChange,
   };
 }

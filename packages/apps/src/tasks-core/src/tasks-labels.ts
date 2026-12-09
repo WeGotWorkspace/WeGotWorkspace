@@ -72,6 +72,18 @@ export type TasksUILabels = {
   refreshList: string;
   emptyDetail: string;
   selectTask: string;
+  /** The List / Board switch above the tasks. */
+  viewSwitchLabel: string;
+  viewList: string;
+  viewBoard: string;
+  /** The board card quick view: open the full task. */
+  boardOpenTask: string;
+  boardExpand: string;
+  boardCloseTask: string;
+  boardMoreActions: string;
+  boardComments: (count: number) => string;
+  /** Dialog footer on phones. */
+  boardDone: string;
   fallbackViewTitle: string;
   statusNeedsAction: string;
   statusInProcess: string;
@@ -148,6 +160,9 @@ export type TasksUILabels = {
   /** Includes that comments stay in the old list (#2173). */
   toastTaskMoved: (count: number, listName: string) => string;
   toastCompleteUndone: string;
+  toastTaskStatusChanged: (statusName: string) => string;
+  toastStatusUndone: string;
+  toastTaskReordered: string;
   toastDeleteUndone: string;
   toastMoveUndone: string;
   toastListUpdated: string;
@@ -307,6 +322,15 @@ export const defaultTasksLabels: TasksUILabels = {
   refreshList: "Refresh",
   emptyDetail: "Select a task or create a new one.",
   selectTask: "Select a task",
+  viewSwitchLabel: "View",
+  viewList: "List",
+  viewBoard: "Board",
+  boardOpenTask: "Open task",
+  boardExpand: "Open in side panel",
+  boardCloseTask: "Close",
+  boardMoreActions: "More actions",
+  boardComments: (count) => (count === 1 ? "1 comment" : `${count} comments`),
+  boardDone: "Done",
   fallbackViewTitle: "Tasks",
   statusNeedsAction: "Not started",
   statusInProcess: "In progress",
@@ -382,6 +406,9 @@ export const defaultTasksLabels: TasksUILabels = {
       ? `Moved to ${listName}. Its comments stay in the old list.`
       : `Moved ${count} tasks to ${listName}. Their comments stay in the old lists.`,
   toastCompleteUndone: "Completion undone.",
+  toastTaskStatusChanged: (statusName) => `Moved to ${statusName}.`,
+  toastStatusUndone: "Status change undone.",
+  toastTaskReordered: "Task moved.",
   toastDeleteUndone: "Deletion undone.",
   toastMoveUndone: "Move undone.",
   toastListUpdated: workspaceLabels.list.listUpdated,
@@ -392,7 +419,7 @@ export const defaultTasksLabels: TasksUILabels = {
   tasksDisabledTitle: "Tasks unavailable",
   tasksDisabledMessage: "Tasks are disabled for this workspace.",
   pendingSync: workspaceLabels.sync.pending,
-  quickAddPlaceholder: "Create a task… (Press Enter)",
+  quickAddPlaceholder: "Create a task…",
   quickAddLabel: "Quick add task",
   searchPlaceholder: "Search tasks...",
   emptyList: "No tasks",

@@ -48,6 +48,16 @@
   font-style: italic;
 }
 
+/* Wrap text: the row grows to fit (use-row-geometry measures with the same line height). */
+.sx-cell.is-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: calc(20px * var(--sx-zoom, 1));
+  padding-top: calc(8px * var(--sx-zoom, 1));
+  padding-bottom: calc(8px * var(--sx-zoom, 1));
+}
+
 .sheet-grid-context-menu__kbd {
   font: inherit;
   color: var(--muted-foreground);
@@ -352,6 +362,28 @@
   );
 }
 
+/* The bottom edge of a row header: drag to set the row height, double-click for automatic. */
+.sx-rowresize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 8px;
+  cursor: row-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.sx-rowresize:hover {
+  background: linear-gradient(
+    to bottom,
+    transparent 3px,
+    var(--sx-brand) 3px,
+    var(--sx-brand) 5px,
+    transparent 5px
+  );
+}
+
 .sx-row {
   position: absolute;
   left: 0;
@@ -405,8 +437,24 @@
   background-color: var(--sx-cell-fill);
   color: var(--sx-cell-color, inherit);
 }
+/* A link (#2663): link colour and underline; opens on a click in the active cell or Ctrl/⌘-click. */
+.sx-cell.is-link,
+.sx-cell.is-link .sx-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.sx-cell .sx-link {
+  cursor: pointer;
+}
 .sx-cell.is-underline {
   text-decoration: underline;
+}
+.sx-cell.is-strike {
+  text-decoration: line-through;
+}
+.sx-cell.is-underline.is-strike {
+  text-decoration: underline line-through;
 }
 /* The border takes the text colour (currentColor), set or not. */
 .sx-cell.is-border {
@@ -421,6 +469,11 @@
 /* A value that breaks its column's validation: a red corner, the reason in the tooltip. */
 .sx-cell.is-invalid {
   background-image: linear-gradient(225deg, var(--color-error) 0 6px, transparent 6px);
+}
+
+/* A cell that holds only the last value of a formula Sheets cannot run (spec §3.7 source_formula). */
+.sx-cell.is-lost-formula {
+  background-image: linear-gradient(135deg, var(--color-warning) 0 6px, transparent 6px);
 }
 
 .sx-cell.is-error {
@@ -1093,7 +1146,8 @@ input.sx-namebox:focus {
   }
 
   /* A finger on a header pans; only a selected column offers a resize grip. */
-  .sx-resize {
+  .sx-resize,
+  .sx-rowresize {
     display: none;
   }
 
@@ -1221,4 +1275,128 @@ input.sx-namebox:focus {
 /* View or comment rights: no Add row. */
 .sx-add-row[hidden] {
   display: none;
+}
+
+/* Yes / no columns: a checkbox centred in the cell (#2658). The ::before widens the touch target. */
+.sx-cell.has-check {
+  cursor: default;
+}
+.sx-check {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid color-mix(in oklch, var(--workspace-foreground) 45%, transparent);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sx-bg);
+  cursor: pointer;
+}
+.sx-check::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.sx-check.is-checked {
+  background: var(--sx-brand);
+  border-color: var(--sx-brand);
+}
+.sx-cell.is-host:focus-visible .sx-check {
+  outline: none;
+}
+
+/* #2657: where rows or columns are hidden the border is double and carries a chip that shows them. */
+.sx-colhead.has-hidden-left {
+  border-left: 3px double var(--sx-line-strong);
+}
+
+.sx-rowhead.has-hidden-above {
+  border-top: 3px double var(--sx-line-strong);
+}
+
+.sx-showchip {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 6px;
+  background: var(--sx-head-bg);
+  color: var(--sx-fg);
+  cursor: pointer;
+}
+.sx-showchip:hover {
+  background: color-mix(in oklab, var(--sx-head-bg) 88%, var(--sx-fg));
+}
+.sx-showchip:focus-visible {
+  outline: 2px solid var(--sx-brand);
+  outline-offset: 1px;
+}
+.sx-showchip[data-count] {
+  --sx-chip-gap: 3px;
+  width: auto;
+  min-width: 30px;
+  padding: 0 4px;
+  gap: var(--sx-chip-gap);
+}
+.sx-showchip[data-count] svg {
+  margin: 0;
+}
+.sx-showchip__n {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.sx-showchip.is-row .sx-showchip__n {
+  display: inline-block;
+  transform: rotate(-90deg);
+}
+.sx-showchip svg {
+  width: 11px;
+  height: 11px;
+  margin: 0 -2px;
+}
+/* A 44px target on touch, without a bigger chip. */
+.sx-showchip::before {
+  content: "";
+  position: absolute;
+  inset: -11px -7px;
+}
+.sx-showchip.is-col {
+  transform: translateX(-50%);
+}
+.sx-showchip.is-col.is-start {
+  transform: translateX(2px);
+}
+.sx-showchip.is-col.is-end {
+  transform: translateX(calc(-100% - 2px));
+}
+.sx-showchip.is-row {
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.sx-showchip.is-row.is-start {
+  top: 2px;
+  transform: translate(-50%, 0) rotate(90deg);
+}
+.sx-showchip.is-row.is-end {
+  top: auto;
+  bottom: 2px;
+  transform: translate(-50%, 0) rotate(90deg);
+}
+.sx-colhead.has-hidden-right {
+  border-right: 3px double var(--sx-line-strong);
+}
+
+.sx-rowhead.has-hidden-below {
+  border-bottom: 3px double var(--sx-line-strong);
 }

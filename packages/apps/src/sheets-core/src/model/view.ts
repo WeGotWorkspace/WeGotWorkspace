@@ -1,22 +1,29 @@
 import type * as Y from "yjs";
 import type { ColumnType } from "../ycsv/types";
 import { resolveOrder } from "./order";
+import { normalizeTabColor } from "./tab-color";
 import { bookOf, partsOf, sheetIds, sheetOrderOf, sheetsOf, type SheetParts } from "./workbook";
 
-/** Spec §3.3.1 style fields the grid draws today (bold, italic, align). */
 /**
  * Spec §3.3.1 style fields the grid draws. `fill` and `color` are static hex here; a
- * conditional `IF(...)` from the file is kept in the doc but not drawn yet.
+ * conditional `IF(...)` is in `StyleFormulas` (conditional formatting, see cond-format.ts).
  */
 export type CellStyle = {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
   align?: "left" | "center" | "right";
+  wrap?: boolean;
   fill?: string;
   color?: string;
   border?: boolean;
 };
+
+/** Spec §3.3.1 conditional styling: the `IF(...)` text of a column's `fill`, `color`, `bold`, `italic`, `underline` or `strikethrough`. */
+export type StyleFormulas = Partial<
+  Record<"fill" | "color" | "bold" | "italic" | "underline" | "strikethrough", string>
+>;
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -42,8 +49,14 @@ export type SheetColumn = {
   dateStyle?: "full" | "long" | "medium" | "short";
   timeStyle?: "full" | "long" | "medium" | "short";
   style?: CellStyle;
+  /** The column's `style` as written, every field (what a write starts from, so none is lost). */
+  rawStyle?: Record<string, unknown>;
+  /** Conditional style formulas of the column, as written in the file. */
+  styleFormulas?: StyleFormulas;
   validate?: ColumnValidation;
   width?: number;
+  /** Spec §3.3 `hidden`: drawn at zero width; still counts in formulas and downloads. */
+  hidden?: boolean;
 };
 
 const INTL_STYLES = new Set(["full", "long", "medium", "short"]);
@@ -61,10 +74,23 @@ function readStyle(v: unknown): CellStyle | undefined {
   if (s.bold === true) out.bold = true;
   if (s.italic === true) out.italic = true;
   if (s.underline === true) out.underline = true;
+  if (s.strikethrough === true) out.strikethrough = true;
   if (align) out.align = align;
+  if (s.wrap === true) out.wrap = true;
   if (typeof s.fill === "string" && HEX.test(s.fill)) out.fill = s.fill;
   if (typeof s.color === "string" && HEX.test(s.color)) out.color = s.color;
   if (s.border === true) out.border = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
+function readStyleFormulas(v: unknown): StyleFormulas | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const s = v as Record<string, unknown>;
+  const out: StyleFormulas = {};
+  for (const key of ["fill", "color", "bold", "italic", "underline", "strikethrough"] as const) {
+    const value = s[key];
+    if (typeof value === "string" && !HEX.test(value) && value.trim() !== "") out[key] = value;
+  }
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -74,6 +100,7 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
   const name = map?.get("name");
   const type = map?.get("type");
   const width = map?.get("width");
+  const hidden = map?.get("hidden");
   return {
     colId,
     ref: String(map?.get("ref") ?? ""),
@@ -86,10 +113,16 @@ export function readColumn(colId: string, map: Y.Map<unknown> | undefined): Shee
     dateStyle: intlStyle(record.dateStyle),
     timeStyle: intlStyle(record.timeStyle),
     style: readStyle(record.style),
+    rawStyle:
+      record.style && typeof record.style === "object"
+        ? (record.style as Record<string, unknown>)
+        : undefined,
+    styleFormulas: readStyleFormulas(record.style),
     validate:
       record.validate && typeof record.validate === "object"
         ? (record.validate as ColumnValidation)
         : undefined,
+    hidden: typeof hidden === "boolean" ? hidden : record.hidden === true,
     width:
       typeof width === "number"
         ? width
@@ -173,9 +206,17 @@ export class SheetView {
   get ref(): string {
     return String(this.parts.map.get("ref") ?? "");
   }
+  /** Sheet `hidden` (spec §3.2): left out of the sheet list; data and formulas still work. */
+  get hidden(): boolean {
+    return this.parts.meta.get("hidden") === true;
+  }
   get name(): string {
     const name = this.parts.map.get("name");
     return typeof name === "string" ? name : this.ref;
+  }
+  /** Tab colour (YCSV §3.2 `tab_color`), `#rrggbb` or undefined. */
+  get tabColor(): string | undefined {
+    return normalizeTabColor(this.parts.meta.get("tab_color"));
   }
   get rowIds(): string[] {
     return this.rowState().ids;
@@ -285,7 +326,6 @@ export class Workbook {
    * The defs formulas in this sheet see: the file-wide ones only (YCSV §3.5). A `defs` key
    * on a sheet is an unknown field, kept in the doc but not used.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   defs(_sheetId: string): Record<string, unknown> {
     const book = bookOf(this.doc).get("defs");
     return book && typeof book === "object" ? { ...(book as Record<string, unknown>) } : {};

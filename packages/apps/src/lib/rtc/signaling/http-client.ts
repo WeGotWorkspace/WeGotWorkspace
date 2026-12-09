@@ -43,6 +43,11 @@ export type HttpSignalingVideoLimits = {
   maxVideoProfileRelay?: string;
   /** Admin switch "Pass video on in large calls" (#2562 relay tree). Older servers omit it. */
   relayTree?: boolean;
+  /**
+   * Video as encoded frames over the data channel (#2630): on for edge and
+   * development builds until the release gate (#2640). Older servers omit it.
+   */
+  videoFrames?: boolean;
 };
 
 export type HttpSignalingJoinResult = {

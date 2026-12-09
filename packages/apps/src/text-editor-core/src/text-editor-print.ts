@@ -52,6 +52,9 @@ export function waitForSheetImages(
 /** How long print waits for the print frame's stylesheets before printing anyway. */
 const PRINT_STYLES_WAIT_MS = 5_000;
 
+/** How long a printed frame stays, if no later print replaces it first. */
+const PRINT_FRAME_LIFETIME_MS = 10 * 60_000;
+
 let activePrintFrame: HTMLIFrameElement | null = null;
 
 function removePrintFrame(frame: HTMLIFrameElement | null) {
@@ -101,24 +104,31 @@ function shallowCopy(source: Element, into: Document): HTMLElement {
   return copy;
 }
 
+/** `buildPrintFrame` could not create a frame document; `null` means it was superseded. */
+const NO_FRAME_DOCUMENT = "no-frame-document";
+
 /**
  * Print the editor sheet in its own hidden frame, so the page itself never changes:
  * no switch to light mode, no print-only layout on the live document. The frame holds
  * a copy of the sheet under copies of its ancestors (so every selector that styles it
  * still matches), the page's stylesheets, and the light theme (paper is white).
  */
-async function printInFrame(
+async function buildPrintFrame(
   surface: HTMLElement,
   editorRoot: Element | null,
   options: PrintOptions | undefined,
-): Promise<void> {
+): Promise<HTMLIFrameElement | typeof NO_FRAME_DOCUMENT | null> {
   removePrintFrame(activePrintFrame);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
-  // Not `display:none`: browsers print a frame that is not rendered as blank.
+  // Not `display:none`, not 0x0 and not off screen: iOS Safari prints a frame at its own
+  // size, and the print CSS sizes every ancestor `width: 100%`, so a 0x0 frame prints a
+  // blank page. A page-wide frame in the viewport, invisible, is laid out and unseen. Keep it shorter
+  // than the printable area (page minus the @page margins, ~912px on Letter): a taller
+  // frame spills onto a second, empty page (tested on iOS: 900px prints one page, 1056px two).
   frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;pointer-events:none;";
+    "position:fixed;right:0;bottom:0;width:816px;height:900px;border:0;opacity:0;pointer-events:none;";
   activePrintFrame = frame;
   document.body.appendChild(frame);
 
@@ -126,8 +136,7 @@ async function printInFrame(
   const win = frame.contentWindow;
   if (!doc || !win) {
     removePrintFrame(frame);
-    window.print();
-    return;
+    return NO_FRAME_DOCUMENT;
   }
 
   doc.open();
@@ -173,17 +182,19 @@ async function printInFrame(
   await Promise.all(styles);
   await waitForSheetImages(sheet, PRINT_IMAGE_WAIT_MS, () => !frame.isConnected);
   await doc.fonts?.ready;
-  if (!frame.isConnected) return;
-
-  // The frame stays until the dialog closes; `afterprint` is not fired everywhere
-  // (iOS), so a long timeout is the backstop.
-  const cleanup = () => removePrintFrame(frame);
-  win.addEventListener("afterprint", cleanup, { once: true });
-  window.setTimeout(cleanup, 120_000);
-
   const raf = win.requestAnimationFrame?.bind(win) ?? requestAnimationFrame;
   await new Promise<void>((resolve) => raf(() => raf(() => resolve())));
-  if (!frame.isConnected) return;
+  return frame.isConnected ? frame : null;
+}
+
+/** Open the print dialog for a ready frame. Call it inside the tap when you can (iOS). */
+function printFrame(frame: HTMLIFrameElement) {
+  const win = frame.contentWindow;
+  if (!win) return removePrintFrame(frame);
+  // Keep the frame alive after `print()` returns. iOS renders the print preview after
+  // `print()` returns and may fire `afterprint` right away, so removing the frame then
+  // leaves a blank sheet. It goes at the next print or menu open, or after a long wait.
+  window.setTimeout(() => removePrintFrame(frame), PRINT_FRAME_LIFETIME_MS);
   win.focus();
   win.print();
 }
@@ -195,10 +206,80 @@ export type PrintOptions = {
   pageMargin?: string;
 };
 
+type PreparedPrint = {
+  doc: Editor["state"]["doc"];
+  title: string;
+  pageMargin: string;
+  frame: HTMLIFrameElement | null;
+};
+
+let prepared: PreparedPrint | null = null;
+
+/** ProseMirror docs are immutable, so identity is an exact, cheap "unchanged" check. */
+function isCurrentPrint(entry: PreparedPrint, editor: Editor, options?: PrintOptions): boolean {
+  return (
+    entry.doc === editor.state.doc &&
+    entry.title === (options?.title ?? "") &&
+    entry.pageMargin === (options?.pageMargin ?? "")
+  );
+}
+
+function discardPrepared() {
+  if (prepared?.frame) removePrintFrame(prepared.frame);
+  prepared = null;
+}
+
 /**
- * Print the editor sheet. Waits for Drive images that are still loading on the live
- * sheet, then prints a copy of it from a hidden frame (see {@link printInFrame}). The
- * print rules live in `text-editor.css` under `@media print`.
+ * Build the print frame ahead of the tap (when the Print menu opens). iOS Safari only
+ * opens the print dialog without its "automatic printing is blocked" prompt when
+ * `print()` runs inside the tap itself; waiting for styles, images and fonts first
+ * loses that. With a frame prepared, {@link printTextEditorSheet} prints synchronously.
+ */
+export function prepareTextEditorPrint(editor: Editor | null, options?: PrintOptions) {
+  if (!editor) return;
+  const surface = findPrintSurface(editor);
+  if (!surface) return;
+  discardPrepared();
+  const entry: PreparedPrint = {
+    doc: editor.state.doc,
+    title: options?.title ?? "",
+    pageMargin: options?.pageMargin ?? "",
+    frame: null,
+  };
+  prepared = entry;
+  const cancelled = () => prepared !== entry || !surface.isConnected;
+  void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
+    .then(() =>
+      !cancelled() ? buildPrintFrame(surface, surface.closest(".text-editor"), options) : null,
+    )
+    .then((built) => {
+      const frame = built instanceof HTMLIFrameElement ? built : null;
+      if (frame && prepared !== entry) {
+        removePrintFrame(frame);
+        return null;
+      }
+      entry.frame = frame;
+      return frame;
+    })
+    .catch(() => null);
+}
+
+/** Drop a frame built by {@link prepareTextEditorPrint} that was not used (menu closed). */
+export function cancelPreparedTextEditorPrint() {
+  discardPrepared();
+}
+
+/** A menu's open-change handler: prepare the frame on open, drop it on close unused. */
+export function printMenuOpenChange(editor: Editor | null, options?: PrintOptions) {
+  return (open: boolean) =>
+    open ? prepareTextEditorPrint(editor, options) : cancelPreparedTextEditorPrint();
+}
+
+/**
+ * Print the editor sheet from a hidden frame (see {@link buildPrintFrame}). With a
+ * current prepared frame it prints synchronously, inside the user's tap; otherwise it
+ * waits for Drive images, builds the frame and prints. The print rules live in
+ * `text-editor.css` under `@media print`.
  */
 export function printTextEditorSheet(editor: Editor | null, options?: PrintOptions) {
   if (!editor) return;
@@ -208,9 +289,20 @@ export function printTextEditorSheet(editor: Editor | null, options?: PrintOptio
     window.print();
     return;
   }
+  const entry = prepared;
+  if (entry?.frame?.isConnected && isCurrentPrint(entry, editor, options)) {
+    prepared = null;
+    printFrame(entry.frame);
+    return;
+  }
+  discardPrepared();
   const editorRoot = surface.closest(".text-editor");
   const cancelled = () => !surface.isConnected;
   void waitForSheetImages(surface, PRINT_IMAGE_WAIT_MS, cancelled)
-    .then(() => (cancelled() ? undefined : printInFrame(surface, editorRoot, options)))
+    .then(() => (cancelled() ? null : buildPrintFrame(surface, editorRoot, options)))
+    .then((frame) => {
+      if (frame === NO_FRAME_DOCUMENT) window.print();
+      else if (frame) printFrame(frame);
+    })
     .catch(() => removePrintFrame(activePrintFrame));
 }

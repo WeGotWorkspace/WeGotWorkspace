@@ -30,6 +30,8 @@ final class NotifyListener implements WorkspaceEventListener
     private const ALLOW_LIST = [
         ['docs', 'shared'],
         ['docs', 'thread_activity'],
+        ['docs', 'mentioned'],
+        ['sheets', 'mentioned'],
         ['calendar', 'alert_due'],
         ['calendar', 'invite'],
         ['calendar', 'rsvp'],
@@ -39,6 +41,7 @@ final class NotifyListener implements WorkspaceEventListener
         ['tasks', 'list_shared'],
         ['tasks', 'status_changed'],
         ['tasks', 'assigned'],
+        ['tasks', 'mentioned'],
         ['chat', 'message_posted'],
         ['chat', 'mentioned'],
         ['meet', 'started'],
@@ -242,6 +245,9 @@ final class NotifyListener implements WorkspaceEventListener
         return match ($event->domain.'.'.$event->action) {
             'docs.shared' => 'A document was shared with you',
             'docs.thread_activity' => 'New activity on a document',
+            'docs.mentioned' => 'You were mentioned in a document',
+            'sheets.mentioned' => 'You were mentioned in a spreadsheet',
+            'tasks.mentioned' => 'You were mentioned on a task',
             'calendar.alert_due' => 'Calendar reminder',
             'calendar.invite' => 'Calendar invitation',
             'calendar.rsvp' => 'Calendar RSVP update',

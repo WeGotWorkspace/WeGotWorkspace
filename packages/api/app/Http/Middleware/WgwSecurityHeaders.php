@@ -28,7 +28,10 @@ final class WgwSecurityHeaders
         $response->headers->remove('X-Powered-By');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        // A route may set a stricter policy of its own (the OIDC callback URL carries a code).
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         $mcp = McpPaths::matches($request);
         if (! $mcp) {
             $response->headers->set('Cross-Origin-Resource-Policy', SecurityHeaderPolicy::RESOURCE_POLICY);

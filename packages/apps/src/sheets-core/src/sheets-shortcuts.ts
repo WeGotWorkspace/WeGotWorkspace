@@ -46,6 +46,8 @@ export function sheetsShortcutGroups(mac = isMac()): ShortcutGroup[] {
       rows: [
         { label: "Edit the cell", keys: ["Enter", "F2"] },
         { label: "Replace the cell", keys: ["Start typing"] },
+        { label: "Insert a link", keys: [`${mod}K`] },
+        { label: "Open the link of the cell", keys: [`${mod}Enter`] },
         { label: "Show the allowed values", keys: [`${alt}↓`] },
         { label: "Save and move down / up", keys: ["Enter", `${shift}Enter`] },
         { label: "Save and move right / left", keys: ["Tab", `${shift}Tab`] },
@@ -86,6 +88,7 @@ export function sheetsShortcutGroups(mac = isMac()): ShortcutGroup[] {
       title: "Format",
       rows: [
         { label: "Bold / italic", keys: [`${mod}B`, `${mod}I`] },
+        { label: "Strikethrough", keys: [`${mod}${shift}X`] },
         {
           label: "Align left / centre / right",
           keys: [`${mod}${shift}L`, `${mod}${shift}E`, `${mod}${shift}R`],
@@ -126,6 +129,8 @@ export function matchFormatShortcut(
     return undefined;
   }
   switch (event.code) {
+    case "KeyX":
+      return () => commands.toggleStyle("strikethrough");
     case "KeyL":
       return () => commands.align("left");
     case "KeyE":

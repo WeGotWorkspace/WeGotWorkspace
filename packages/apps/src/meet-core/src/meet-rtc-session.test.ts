@@ -183,7 +183,7 @@ describe("MeetRtcSession view hints", () => {
     await session.leave();
   });
 
-  it("drops frames-cap before chat and the relay tree while frames are not wired", async () => {
+  it("routes a valid frames-cap to the relay tree, never to chat or the relay frames", async () => {
     const ada = videoPc();
     meshStub.current = () => ({
       join: vi.fn(async () => ({ peerId: "me", peers: [], sessionKey: null, limits: {} })),
@@ -196,11 +196,12 @@ describe("MeetRtcSession view hints", () => {
     });
     const onMeetData = vi.fn();
     const handleFrame = vi.fn();
+    const handleFramesCap = vi.fn();
     const session = new MeetRtcSession({
       rtcSettings: RTC_SETTINGS,
       getLocalStream: () => null,
       onMeetData,
-      relayTree: { handleFrame },
+      relayTree: { handleFrame, handleFramesCap },
     });
     await session.join({ room: "room", peerId: "me", name: "Me" });
     const options = meshOptions.at(-1);
@@ -213,6 +214,7 @@ describe("MeetRtcSession view hints", () => {
     options?.onMeetData?.("ada", JSON.stringify({ t: "frames-cap", v: 9 }), ada.pc);
     expect(onMeetData).not.toHaveBeenCalled();
     expect(handleFrame).not.toHaveBeenCalled();
+    expect(handleFramesCap.mock.calls).toEqual([["ada", { ok: true, dec: [0] }, ada.pc]]);
 
     meshStub.current = null;
     await session.leave();

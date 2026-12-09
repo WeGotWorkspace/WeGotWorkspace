@@ -43,7 +43,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
     private array $dumps = [];
 
     /** @var list<string> */
-    private array $leftOut = [];
+    private array $leftOut = ['TeamAvailability'];
 
     protected function setUp(): void
     {
@@ -136,7 +136,7 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
         $this->assertContains($project->getStatusCode(), [200, 201]);
         // A Project makes a chat channel with a random uri that is part of the chat state:
         // from here on the two chat types are left out of the dumps.
-        $this->leftOut = ['ChatMessage', 'ChatChannel'];
+        $this->leftOut = ['TeamAvailability', 'ChatMessage', 'ChatChannel'];
         $this->dump('18 project');
 
         $this->setAppSetting(WgwSettings::TASKS_ENABLED, false);

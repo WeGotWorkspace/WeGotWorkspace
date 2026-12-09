@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createMockWorkbookDoc } from "../mock/mock-workbook";
 import { docToText, textToDoc } from "./file";
-import { setCellStyles, setColumnWidth } from "./ops";
+import { readRowHeights, setCellStyles, setColumnWidth, setRowHeights } from "./ops";
 import { applySourceText } from "./source-apply";
 import { resolveOrder } from "./order";
 import { LOCAL, partsOf, sheetIds, sheetsOf, undoScope } from "./workbook";
@@ -19,6 +19,31 @@ function firstSheet(doc: Y.Doc) {
 }
 
 describe("applySourceText", () => {
+  it("applies row_heights from the source by row id and clears them when removed", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nheader: true\nrow_heights:\n  2: 80\n---\na\nx\ny\nz\n", doc);
+    const sheet = firstSheet(doc);
+    const rows = sheet.rows();
+    expect(readRowHeights(sheet.p.meta)).toEqual({ [rows[1] as string]: 80 });
+    const text = docToText(doc);
+    expect(applySourceText(doc, text.replace(/"?2"?: 80/, "3: 120"))).toEqual({ ok: true });
+    expect(readRowHeights(sheet.p.meta)).toEqual({ [rows[2] as string]: 120 });
+    expect(applySourceText(doc, text.replace(/row_heights:\n\s+"?2"?: 80\n/, ""))).toEqual({
+      ok: true,
+    });
+    expect(readRowHeights(sheet.p.meta)).toEqual({});
+    expect(docToText(doc)).not.toContain("row_heights");
+  });
+
+  it("a reset after a source edit is not resurrected from the file text", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nheader: true\nrow_heights:\n  2: 80\n---\na\nx\ny\nz\n", doc);
+    const sheet = firstSheet(doc);
+    applySourceText(doc, docToText(doc).replace("\ny\n", "\nyy\n"));
+    setRowHeights({ doc, id: sheet.id }, [sheet.rows()[1] as string], undefined);
+    expect(docToText(doc)).not.toContain("row_heights");
+  });
+
   it("is a no-op for the doc's own text (no update is emitted)", () => {
     const doc = createMockWorkbookDoc(40);
     const text = docToText(doc);

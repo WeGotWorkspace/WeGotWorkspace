@@ -11,8 +11,9 @@ use App\Services\Admin\AdminConstants;
 /**
  * Structured facts + copy for docs.thread_activity: comment/suggestion/reply on a doc.
  *
- * TODO(#801 / Goal #549): do not ship `docs.mentioned` inbox rows until mention
- * persistence exists; {@see mentionUsernamesFromBody} only feeds auto-subscribe.
+ * `docs.mentioned` / `sheets.mentioned` (#2591) are written by DocsThreadEventEmitter
+ * from {@see mentionUsernamesFromBody}, only for people who may read the file.
+ * Mentions are still not persisted on the thread (#801 / Goal #549).
  */
 final class DocsThreadActivityNotify
 {

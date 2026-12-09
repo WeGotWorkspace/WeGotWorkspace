@@ -54,7 +54,12 @@ export const ColorSwatchTrigger = React.forwardRef<HTMLButtonElement, ColorSwatc
           </span>
         ) : showSwatch ? (
           <span
-            className="color-swatch-trigger__dot"
+            className={cn(
+              "color-swatch-trigger__dot",
+              // An empty string is "no colour" (a cell fill can be none): the same ring
+              // with a hairline diagonal as the picker's clear swatch.
+              color === "" && "color-swatch-trigger__dot--none",
+            )}
             style={{ backgroundColor: color || "transparent" }}
             aria-hidden
           />

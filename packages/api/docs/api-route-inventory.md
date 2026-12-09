@@ -14,6 +14,7 @@ Artifact-based REST surface. **Authoritative contract:** `openapi/openapi.json` 
 | `GET /api/v1/health` | guest | Liveness. |
 | `GET /api/v1/capabilities` | guest | Feature discovery. |
 | `GET /api/v1/.well-known/jwks.json` | guest | JWT public keys. |
+| `GET /api/v1/oidc/callback` | guest | Redirect URI of the OIDC relying-party layer: one callback for every purpose, found through the HttpOnly flow cookie. |
 
 ## Files (replaces Drive)
 

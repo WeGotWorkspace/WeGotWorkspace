@@ -36,6 +36,7 @@ import type { EngineMode } from "@/sheets-core/src/engine/host";
 import { LOCAL } from "@/sheets-core/src/model/workbook";
 import { sheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
+import { useImportedNotes } from "@/sheets-core/src/comments/use-imported-notes";
 import { useSheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
 import { wgwLiveApiEnabled } from "@/lib/api/wgw/http";
 import { detailFooterLastEditedTag } from "@/workspace-shell/src/detail-footer-last-edited-tag";
@@ -66,6 +67,8 @@ export type SheetsCollabWorkspaceProps = {
   canComment?: boolean;
   /** View or comment rights: no writes to the spreadsheet (the server refuses them too). */
   readOnly?: boolean;
+  /** The file's API path, for its pending import report. */
+  importReportPath?: string | null;
 };
 
 /**
@@ -88,6 +91,7 @@ export function SheetsCollabWorkspace({
   comments: commentsEnabled = true,
   canComment = true,
   readOnly = false,
+  importReportPath = null,
 }: SheetsCollabWorkspaceProps) {
   const shapedUrls = useMemo(
     () => ({
@@ -169,6 +173,12 @@ export function SheetsCollabWorkspace({
     live: wgwLiveApiEnabled(),
     currentUser: commentAuthor,
     canComment,
+  });
+  useImportedNotes({
+    doc,
+    ready: ready && !isYcsvEmpty(doc as Y.Doc),
+    canComment,
+    createThread: comments.createThread,
   });
 
   const awarenessPeers = useDocsCollabAwarenessPresence(awareness);
@@ -254,6 +264,7 @@ export function SheetsCollabWorkspace({
         onShare={onShare}
         comments={commentsEnabled ? comments : undefined}
         readOnly={readOnly}
+        importReportPath={importReportPath}
         // Open and type: the grid has the keyboard at once (not on a phone, see SheetGrid).
         autoFocus
         defaultSettingsOpen={false}
@@ -268,6 +279,9 @@ export function SheetsCollabWorkspace({
           />
         }
         notice={<NoticeBar label={docsLabels.noticeBarLabel} notices={[syncNotice]} />}
+        saveStatus={
+          collab.pendingSync ? (collab.failedSync || !online ? "unsaved" : "saving") : "saved"
+        }
         footerTags={lastEditedTag}
         footerEnd={<DocsCollabStatusIndicator indicator={statusIndicator} />}
       />

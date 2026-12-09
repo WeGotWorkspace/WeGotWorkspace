@@ -65,6 +65,38 @@ final class InstallerSeeder
             throw $e;
         }
 
+        $this->provisionHomes($username, $principalUri, $displayName, $enableCalendars, $enableContacts);
+    }
+
+    /**
+     * The account of a person who signs in from another workspace (Epic #2569): no password that
+     * can verify, no email, `origin` federated. Calendars, contacts and the files folder are
+     * provisioned like any account's.
+     */
+    public function seedFederated(string $username, string $displayName, bool $enableCalendars, bool $enableContacts): void
+    {
+        $principalUri = 'principals/'.$username;
+        DB::connection('wgw')->transaction(function () use ($username, $displayName, $principalUri): void {
+            User::query()->create([
+                'username' => $username,
+                'digesta1' => '',
+                'digest' => '',
+                'is_admin' => false,
+                'origin' => User::ORIGIN_FEDERATED,
+            ]);
+
+            Principal::query()->create([
+                'uri' => $principalUri,
+                'email' => null,
+                'displayname' => $displayName,
+            ]);
+        });
+
+        $this->provisionHomes($username, $principalUri, $displayName, $enableCalendars, $enableContacts);
+    }
+
+    private function provisionHomes(string $username, string $principalUri, string $displayName, bool $enableCalendars, bool $enableContacts): void
+    {
         if ($enableCalendars) {
             Principal::query()->firstOrCreate(
                 ['uri' => $principalUri.'/calendar-proxy-read'],

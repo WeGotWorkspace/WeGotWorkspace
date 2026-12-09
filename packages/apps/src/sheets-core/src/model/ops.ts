@@ -1,14 +1,19 @@
 import * as Y from "yjs";
 import { dropColumnRefs, renameColumnRefs } from "../grid/shift";
+import { dropSourceFormulas } from "./cell-meta-ops";
 import { columnLetters } from "./column-letters";
+import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
+import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
 import { renameInRules, shrinkRulesForRows } from "./range-rules";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
+  HIDDEN_ROW_PREFIX,
   LOCAL,
   newSheetMap,
   partsOf,
+  sheetHidden,
   sheetIds,
   sheetOrderOf,
   sheetsOf,
@@ -40,6 +45,7 @@ export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
   if (writes.length === 0) return;
   sheet.doc.transact(() => {
     const p = parts(sheet);
+    const changed: string[] = [];
     for (const w of writes) {
       const cells = p.rowData.get(w.rowId);
       if (!cells) continue;
@@ -47,7 +53,10 @@ export function writeCells(sheet: SheetRef, writes: CellWrite[]): void {
       if (before === w.value) continue;
       if (w.value === "") cells.delete(w.colId);
       else cells.set(w.colId, w.value);
+      changed.push(`${w.rowId}:${w.colId}`);
     }
+    // A value of the person's own replaces the last value of an imported formula.
+    dropSourceFormulas(p.meta, changed);
   }, LOCAL);
 }
 
@@ -161,6 +170,26 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
         if (next !== value) cells.set(key, next);
       });
     });
+    // Style formulas of the columns left name columns too: a deleted one becomes #REF!.
+    p.colData.forEach((col) => {
+      const rest = col.get("rest");
+      const style =
+        rest && typeof rest === "object" ? (rest as Record<string, unknown>).style : null;
+      if (!style || typeof style !== "object") return;
+      const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+      let changed = false;
+      for (const field of RULE_FIELDS) {
+        const value = next[field];
+        if (typeof value !== "string") continue;
+        let out = `=${value}`;
+        for (const g of gone) out = dropColumnRefs(out, g.ref);
+        if (out.slice(1) !== value) {
+          next[field] = out.slice(1);
+          changed = true;
+        }
+      }
+      if (changed) col.set("rest", { ...(rest as Record<string, unknown>), style: next });
+    });
   }, LOCAL);
 }
 
@@ -199,6 +228,7 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
     renameInRules(p.meta, from, ref);
     sheetsOf(sheet.doc).forEach((map, sheetId) => {
       const rename = { sheetId: sheet.id, from, to: ref, home: sheetId === sheet.id };
+      renameInStyleFormulas(partsOf(map).colData, rename);
       partsOf(map).rowData.forEach((cells) => {
         cells.forEach((value, key) => {
           if (value.charCodeAt(0) !== 61) return;
@@ -208,6 +238,31 @@ export function renameColumn(sheet: SheetRef, colId: string, ref: string): void 
       });
     });
   }, LOCAL);
+}
+
+/** Conditional style formulas (`fill: IF(@score < 0, …)`) name columns too: rewrite them with a rename. */
+function renameInStyleFormulas(
+  colData: Y.Map<Y.Map<unknown>>,
+  rename: { sheetId: string; from: string; to: string; home: boolean },
+): void {
+  colData.forEach((col) => {
+    const rest = col.get("rest");
+    const style = rest && typeof rest === "object" ? (rest as Record<string, unknown>).style : null;
+    if (!style || typeof style !== "object") return;
+    const next: Record<string, unknown> = { ...(style as Record<string, unknown>) };
+    let changed = false;
+    for (const field of RULE_FIELDS) {
+      const value = next[field];
+      if (typeof value !== "string") continue;
+      // The formula engine's rewrite works on `=formula` text.
+      const out = renameColumnRefs(`=${value}`, rename).slice(1);
+      if (out !== value) {
+        next[field] = out;
+        changed = true;
+      }
+    }
+    if (changed) col.set("rest", { ...(rest as Record<string, unknown>), style: next });
+  });
 }
 
 export function moveColumns(sheet: SheetRef, from: number, count: number, to: number): void {
@@ -222,6 +277,57 @@ export function setColumnWidth(sheet: SheetRef, colId: string, width: number): v
   sheet.doc.transact(() => {
     parts(sheet).colData.get(colId)?.set("width", Math.round(width));
   }, LOCAL);
+}
+
+/** Hide or show columns (YCSV column `hidden`). The data and formulas are untouched. */
+export function setColumnsHidden(sheet: SheetRef, colIds: string[], hidden: boolean): void {
+  sheet.doc.transact(() => {
+    const p = parts(sheet);
+    for (const colId of colIds) p.colData.get(colId)?.set("hidden", hidden);
+  }, LOCAL);
+}
+
+/**
+ * Hidden rows live in the sheet meta as one `hidden_row:<row id>` key per row (so they follow the row through
+ * inserts, sorts and moves); the file holds data row numbers (`hidden_rows`, see file.ts).
+ */
+export function readHiddenRows(sheet: SheetRef): string[] {
+  const ids: string[] = [];
+  parts(sheet).meta.forEach((value, key) => {
+    if (value === true && key.startsWith(HIDDEN_ROW_PREFIX))
+      ids.push(key.slice(HIDDEN_ROW_PREFIX.length));
+  });
+  return ids;
+}
+
+export function setRowsHidden(sheet: SheetRef, rowIds: string[], hidden: boolean): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    for (const id of rowIds) {
+      if (hidden) meta.set(HIDDEN_ROW_PREFIX + id, true);
+      else meta.delete(HIDDEN_ROW_PREFIX + id);
+    }
+  }, LOCAL);
+}
+
+/** Hide a sheet (YCSV sheet `hidden`). The last visible sheet stays: returns false then. */
+export function setSheetHidden(doc: Y.Doc, sheetId: string, hidden: boolean): boolean {
+  let done = false;
+  doc.transact(() => {
+    const map = sheetsOf(doc).get(sheetId);
+    if (!map) return;
+    const meta = partsOf(map).meta;
+    if (hidden) {
+      const others = sheetIds(doc).filter(
+        (id) => id !== sheetId && sheetsOf(doc).get(id) && !sheetHidden(doc, id),
+      );
+      if (others.length === 0) return;
+      meta.set("hidden", true);
+    } else meta.delete("hidden");
+    done = true;
+  }, LOCAL);
+  return done;
 }
 
 /**
@@ -551,6 +657,21 @@ function patchColumnMap(col: Y.Map<unknown>, patch: ColumnPatch): void {
   }
 }
 
+/** A conditional formatting rule to add: the condition (a preset) and the look it gives. */
+export type ConditionalRule = { preset: RulePreset; look: RuleLook };
+
+/**
+ * Add a rule to columns (YCSV §3.3.1 conditional style formulas, see cond-format.ts). The
+ * new rule goes first; a formula that is already there stays as written under it.
+ * One undo step.
+ */
+export function addConditionalRule(sheet: SheetRef, colIds: string[], rule: ConditionalRule): void {
+  updateColumns(sheet, colIds, (colId) => {
+    const col = readColumn(colId, parts(sheet).colData.get(colId));
+    return { rest: { style: styleWithRule(col.rawStyle, col.ref, rule) } };
+  });
+}
+
 /** One undo step for any number of columns (the format bar applies to every selected column). */
 export function updateColumns(
   sheet: SheetRef,
@@ -596,6 +717,53 @@ export function setCellStyles(
       else delete next[key];
     }
     meta.set(CELL_STYLES, next);
+  }, LOCAL);
+}
+
+/**
+ * Row heights a person set by dragging a row edge, in CSS pixels at zoom 1, keyed by row id so
+ * they follow the row through inserts, deletes and sorts. The file keeps them as spec §3.8
+ * `row_heights` (data row number → px); file.ts converts both ways. A row without an entry
+ * grows to fit its wrapped text (or keeps the default height).
+ */
+export const ROW_HEIGHT_PREFIX = "_rowHeight:";
+export type RowHeightMap = Record<string, number>;
+export const MIN_ROW_HEIGHT = 16;
+export const MAX_ROW_HEIGHT = 600;
+
+export function readRowHeights(meta: Y.Map<unknown>): RowHeightMap {
+  const out: RowHeightMap = {};
+  // One meta key per row id, so two people resizing different rows both keep theirs and no
+  // container is created lazily (two peers creating it at once would lose one).
+  meta.forEach((px, key) => {
+    if (key.startsWith(ROW_HEIGHT_PREFIX) && typeof px === "number")
+      out[key.slice(ROW_HEIGHT_PREFIX.length)] = px;
+  });
+  return out;
+}
+
+/** Make `meta`'s row heights equal `heights`, touching only the entries that differ. */
+export function writeRowHeights(meta: Y.Map<unknown>, heights: RowHeightMap): void {
+  for (const key of Array.from(meta.keys()))
+    if (key.startsWith(ROW_HEIGHT_PREFIX) && !(key.slice(ROW_HEIGHT_PREFIX.length) in heights))
+      meta.delete(key);
+  for (const [id, px] of Object.entries(heights))
+    if (meta.get(ROW_HEIGHT_PREFIX + id) !== px) meta.set(ROW_HEIGHT_PREFIX + id, px);
+}
+
+/** Set (or, with `undefined`, clear back to automatic) the height of rows. One undo step. */
+export function setRowHeights(sheet: SheetRef, rowIds: string[], height: number | undefined): void {
+  if (rowIds.length === 0) return;
+  sheet.doc.transact(() => {
+    const meta = parts(sheet).meta;
+    for (const id of rowIds) {
+      if (height === undefined) meta.delete(ROW_HEIGHT_PREFIX + id);
+      else
+        meta.set(
+          ROW_HEIGHT_PREFIX + id,
+          Math.round(Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, height))),
+        );
+    }
   }, LOCAL);
 }
 

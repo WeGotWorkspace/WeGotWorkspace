@@ -6,7 +6,9 @@ namespace Tests\Unit\VObject;
 
 use App\Exceptions\ApiHttpException;
 use App\Services\VObject\VObjectPayloadGuard;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Sabre\VObject\Reader;
 
 final class VObjectPayloadGuardTest extends TestCase
 {
@@ -150,5 +152,74 @@ final class VObjectPayloadGuardTest extends TestCase
             $this->assertSame(VObjectPayloadGuard::ERROR_PAYLOAD_TOO_COMPLEX, $e->errorCode());
             $this->assertTrue(VObjectPayloadGuard::isPayloadBoundError($e));
         }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function malformedCardProvider(): array
+    {
+        return [
+            'line without a colon' => ["BEGIN:VCARD\nVERSION:3.0\nFN:Jane\nGARBAGE LINE\nTEL:123\nEND:VCARD"],
+            'line starting with a space after a blank line' => ["BEGIN:VCARD\nVERSION:3.0\nFN:Jane\n\n continued?\nTEL:123\nEND:VCARD"],
+            'two BEGIN:VCARD' => ["BEGIN:VCARD\nVERSION:3.0\nFN:Jane\nBEGIN:VCARD\nFN:Joe\nEND:VCARD\nEND:VCARD"],
+            'underscore in a property name' => ["BEGIN:VCARD\nVERSION:3.0\nFN:Jane\nX_FOO:bar\nEND:VCARD"],
+            'malformed line next to a wrapped quoted-printable value' => ["BEGIN:VCARD\nVERSION:2.1\nFN:Jane\nNOTE;ENCODING=QUOTED-PRINTABLE:a=\nb\nGARBAGE LINE\nEND:VCARD"],
+        ];
+    }
+
+    #[DataProvider('malformedCardProvider')]
+    public function test_a_malformed_card_stays_a_visible_400_never_a_silent_loss(string $vcard): void
+    {
+        try {
+            $this->guard->readVCard($vcard);
+            $this->fail('A malformed card must not be accepted.');
+        } catch (ApiHttpException $e) {
+            $this->assertSame(400, $e->getStatusCode());
+            $this->assertSame('bad_request', $e->errorCode());
+        }
+    }
+
+    public function test_a_stray_equals_sign_in_a_plain_value_is_kept_and_does_not_swallow_the_next_line(): void
+    {
+        $document = $this->guard->readVCard("BEGIN:VCARD\nVERSION:3.0\nFN:Jane\nNOTE:price=\nTEL:123\nEND:VCARD");
+
+        $this->assertSame('price=', (string) $document->NOTE->getValue());
+        $this->assertSame('123', (string) $document->TEL->getValue());
+    }
+
+    public function test_a_truncated_card_reads_exactly_as_before(): void
+    {
+        $document = $this->guard->readVCard("BEGIN:VCARD\nVERSION:3.0\nFN:Jane\nTEL:123");
+
+        $this->assertSame('Jane', (string) $document->FN->getValue());
+        $this->assertSame('123', (string) $document->TEL->getValue());
+    }
+
+    public function test_only_a_wrapped_quoted_printable_value_is_read_forgivingly(): void
+    {
+        $document = $this->guard->readVCard("BEGIN:VCARD\nVERSION:2.1\nFN:Jane\nNOTE;ENCODING=QUOTED-PRINTABLE:a=\nb\nTEL:123\nEND:VCARD");
+
+        $this->assertSame('ab', (string) $document->NOTE->getValue());
+        $this->assertSame('123', (string) $document->TEL->getValue());
+    }
+
+    public function test_read_v_card_equals_a_strict_read_for_every_fixture_card_without_a_wrapped_value(): void
+    {
+        $checked = 0;
+        foreach (glob(dirname(__DIR__, 2).'/fixtures/Contacts/*.vcf') ?: [] as $path) {
+            $text = (string) file_get_contents($path);
+            if (preg_match('/^[^:\r\n]*;ENCODING=QUOTED-PRINTABLE[^:\r\n]*:[^\r\n]*=\r?$/mi', $text) === 1) {
+                continue;
+            }
+            try {
+                $strict = Reader::read($text)->serialize();
+            } catch (\Throwable) {
+                continue; // not a single-card fixture
+            }
+            $this->assertSame($strict, $this->guard->readVCard($text)->serialize(), basename($path));
+            $checked++;
+        }
+        $this->assertGreaterThan(10, $checked, 'the fixtures were compared');
     }
 }

@@ -188,7 +188,7 @@ describe("convertBook", () => {
       grid,
       merges: [],
       widths: [],
-      validations: new Map([
+      validations: new Map<string, { type: string; operator?: string; formulae?: unknown[] }>([
         ["A2", list],
         ["A3", list],
         ["B2", whole],

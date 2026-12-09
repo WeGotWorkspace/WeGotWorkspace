@@ -37,6 +37,10 @@ export function formatNotificationCopy(
       return formatDocsShared(data);
     case "docs.thread_activity":
       return formatDocsThreadActivity(data);
+    case "docs.mentioned":
+    case "sheets.mentioned":
+    case "tasks.mentioned":
+      return formatThreadMentioned(item.domain, data);
     case "calendar.alert_due":
     case "tasks.alert_due":
       return formatAlertDue(item.domain, data);
@@ -90,6 +94,19 @@ function formatDocsThreadActivity(data: NotificationFacts): NotificationCopy {
   const noun = kind === "suggestion" ? "suggestion" : "comment";
   const titleRest = isReply ? ` replied on ${fileName}` : ` left a ${noun} on ${fileName}`;
   return withActorTitle(actor, titleRest, snippet);
+}
+
+/** Match PHP ThreadMentionedNotify::formatCopy (#2591). */
+function formatThreadMentioned(domain: string, data: NotificationFacts): NotificationCopy {
+  const actor = trimStr(data.actor) || "Someone";
+  const label = trimStr(data.summary);
+  const fallback =
+    domain === "sheets" ? "a spreadsheet" : domain === "tasks" ? "a task" : "a document";
+  return withActorTitle(
+    actor,
+    ` mentioned you on ${label || fallback}`,
+    trimStr(data.snippet) || null,
+  );
 }
 
 function formatAlertDue(domain: string, data: NotificationFacts): NotificationCopy {

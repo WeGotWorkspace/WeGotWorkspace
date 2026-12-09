@@ -1,7 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useEffect } from "react";
+import { setColumnsHidden, setRowsHidden } from "@/sheets-core/src/model/ops";
+import { docToText } from "@/sheets-core/src/model/file";
+import {
+  sheetHidden,
+  sheetIds,
+  sheetName,
+  sheetParts,
+  sheetsOf,
+  partsOf,
+} from "@/sheets-core/src/model/workbook";
 import { SheetsWorkspace } from "@/sheets-core/src/sheets-workspace";
-import { cellAt, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
+import { cellAt, centreOf, clickCell, expectCellText, MOD, nameBox } from "./sheet-play";
 import { fileCells, useMockDoc, useWalkingPeer } from "./sheets-story-scope";
 
 declare global {
@@ -15,7 +26,13 @@ function SheetsWorkspaceHarness({
   settingsOpen = true,
   engine = "main",
   colleague = false,
+  hiddenDemo = false,
+  allSheetsHidden = false,
 }: {
+  /** Every sheet carries `hidden` (a file from Excel, or two people hiding the last two). */
+  allSheetsHidden?: boolean;
+  /** Columns hidden at the start, in the middle and at the end, and two runs of hidden rows. */
+  hiddenDemo?: boolean;
   rowCount?: number;
   settingsOpen?: boolean;
   engine?: "main" | "worker";
@@ -25,6 +42,21 @@ function SheetsWorkspaceHarness({
   const doc = useMockDoc(rowCount);
   window.__workspaceDoc = doc;
   const peer = useWalkingPeer(doc, colleague);
+  useEffect(() => {
+    if (!hiddenDemo) return;
+    const id = sheetIds(doc)[0] as string;
+    const parts = sheetParts(doc, id)!;
+    const cols = parts.colOrder.toArray();
+    const rows = parts.rowOrder.toArray();
+    const sheet = { doc, id };
+    setColumnsHidden(sheet, [cols[0], cols[2], cols[3], cols[cols.length - 1]] as string[], true);
+    setRowsHidden(sheet, [rows[3], rows[7], rows[8], ...rows.slice(14, 26)] as string[], true);
+  }, [doc, hiddenDemo]);
+  useEffect(() => {
+    if (!allSheetsHidden) return;
+    for (const id of sheetIds(doc))
+      partsOf(sheetsOf(doc).get(id) as import("yjs").Map<unknown>).meta.set("hidden", true);
+  }, [doc, allSheetsHidden]);
   return (
     <SheetsWorkspace
       doc={doc}
@@ -51,6 +83,60 @@ type Story = StoryObj<typeof SheetsWorkspaceHarness>;
  * keyboard button) lists the keys.
  */
 export const Default: Story = { args: { colleague: true } };
+
+/** Hidden columns (start, middle, end) and rows show a chip on the border that brings them back. */
+export const HiddenChips: Story = {
+  args: { hiddenDemo: true, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const chips = () =>
+      Array.from(canvasElement.querySelectorAll<HTMLElement>(".sx-showchip[aria-haspopup='menu']"));
+    await waitFor(() => expect(chips().length).toBeGreaterThan(1));
+    // A run of several hidden columns opens a menu from the chip itself.
+    const chip = chips()[0] as HTMLElement;
+    await userEvent.click(chip);
+    const menu = within(document.body);
+    await waitFor(() => expect(menu.getByText("Hidden columns")).toBeVisible());
+    await expect(menu.getByRole("menuitem", { name: /Show all/ })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(chip).toHaveFocus());
+    // Choosing a column shows it and the menu stays, so the next one is one click away.
+    await userEvent.click(chip);
+    await userEvent.click(await menu.findByRole("menuitem", { name: "prijs" }));
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[role=columnheader][aria-label*='prijs']")).toBeTruthy(),
+    );
+    await expect(menu.getByText("Hidden columns")).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "prijs" })).toBeNull();
+    // The last one leaves: the menu closes and focus goes to that column's header.
+    await userEvent.click(menu.getByRole("menuitem", { name: "aantal" }));
+    await waitFor(() => expect(menu.queryByText("Hidden columns")).toBeNull());
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-testid="colhead-4"]')).toHaveFocus(),
+    );
+    // A single hidden item has no menu: the chip shows it at once.
+    await expect(
+      canvasElement.querySelectorAll(".sx-showchip:not([aria-haspopup])").length,
+    ).toBeGreaterThan(0);
+  },
+};
+
+/** A file whose sheets are all hidden still opens; Show on one clears its flag. */
+export const AllSheetsHidden: Story = {
+  args: { allSheetsHidden: true, settingsOpen: false, rowCount: 20 },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[role="grid"]')).not.toBeNull());
+    const doc = window.__workspaceDoc as import("yjs").Doc;
+    const [first, second] = sheetIds(doc) as [string, string];
+    const hiddenCount = () => docToText(doc).match(/hidden: true/g)?.length ?? 0;
+    await expect(hiddenCount()).toBe(sheetIds(doc).length);
+    await userEvent.click(
+      within(canvasElement).getByRole("button", { name: sheetName(doc, first) }),
+    );
+    await waitFor(() => expect(sheetHidden(doc, first)).toBe(false));
+    await expect(sheetHidden(doc, second)).toBe(true);
+    await expect(hiddenCount()).toBe(sheetIds(doc).length - 1);
+  },
+};
 
 /** Settings panel closed: the grid takes the full width. */
 export const SettingsClosed: Story = { args: { settingsOpen: false } };
@@ -133,6 +219,24 @@ export const BoldFromFormatBar: Story = {
   },
 };
 
+/** Wrap text from the format bar, on a cell; the grid's undo takes it back. */
+export const WrapFromFormatBar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.click(canvas.getByRole("button", { name: "Wrap text" }));
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).toHaveClass("is-wrap"));
+    await expect(canvas.getByRole("button", { name: "Wrap text" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await clickCell(canvasElement, 2, 0);
+    await userEvent.keyboard(`{${MOD}>}z{/${MOD}}`);
+    await waitFor(() => expect(cellAt(canvasElement, 2, 0)).not.toHaveClass("is-wrap"));
+  },
+};
+
 /** Insert a row from the format bar: the sheet grows by one and the file follows. */
 export const InsertRowFromFormatBar: Story = {
   args: { rowCount: 20 },
@@ -182,5 +286,36 @@ export const ShortcutsDialog: Story = {
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(nameBox(canvasElement).value).toBe("product2"));
+  },
+};
+
+/** "Column settings…" on a column header opens the closed panel for that column and focuses it. */
+export const ColumnSettingsFromHeaderMenu: Story = {
+  args: { settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("grid", { name: "Producten sheet" });
+    // Start in column A; the right-click on header E selects that column and the panel shows it.
+    await clickCell(canvasElement, 0, 0);
+    const head = await canvas.findByTestId("colhead-4");
+    const { x, y } = centreOf(head);
+    head.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Column settings…" }));
+    const panel = await canvas.findByRole("complementary", { name: "Column settings" });
+    await waitFor(() =>
+      expect(within(panel).getByRole("heading", { name: "btw" })).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(panel.contains(canvasElement.ownerDocument.activeElement)).toBe(true),
+    );
   },
 };

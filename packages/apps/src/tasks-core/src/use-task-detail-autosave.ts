@@ -271,5 +271,5 @@ export function useTaskDetailAutosave({
     [enqueue, saveTaskNow],
   );
 
-  return { autosaveTask, setStatusInOrder };
+  return { autosaveTask, setStatusInOrder, patchTaskInOrder };
 }
