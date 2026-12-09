@@ -1,3 +1,5 @@
+import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
+import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
 import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
@@ -36,9 +38,7 @@ import { RenameFileDialog } from "@/dialogs/src/rename-file-dialog";
 import { mockWorkspaceSession } from "@/lib/api/mock/workspace-session-mock";
 import type { WorkspaceSession } from "@/lib/workspace/workspace-session";
 import { cn } from "@/lib/utils";
-import { Tag } from "@/tag/src/tag";
-import { SheetsSizeTag } from "@/sheets-core/src/sheets-size-tag";
-import { SheetsAggregateTag } from "@/sheets-core/src/sheets-aggregate-tag";
+import { SheetsFooterTags } from "@/sheets-core/src/sheets-footer-tags";
 import type { AutosaveStatus } from "@/ui/autosave-status";
 import { TooltipProvider } from "@/ui/tooltip";
 import { ViewHeader } from "@/view-header/src/view-header";
@@ -77,7 +77,8 @@ import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
-import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
+import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
+import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
@@ -153,6 +154,8 @@ export type SheetsWorkspaceProps = {
    * The format bar keeps only the comment button; sheets, settings and source are locked.
    */
   readOnly?: boolean;
+  /** The file's API path: its pending import report is shown once, with links to its cells. */
+  importReportPath?: string | null;
 };
 
 const text = (value: unknown): string | undefined =>
@@ -195,17 +198,12 @@ export function SheetsWorkspace({
   onBackToHome,
   comments,
   readOnly = false,
+  importReportPath = null,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
-  const allIds = book.sheetIds();
-  // Hidden sheets (YCSV `hidden`) are left out of the list and cannot be the open sheet.
-  // When a file has every sheet hidden, the first one is mounted as a view (so the shell
-  // works) but is not listed as a visible tab; all of them stay in the Hidden list to show.
-  const ids = allIds.filter((id) => !book.view(id)?.hidden);
-  const hiddenIds = allIds.filter((id) => book.view(id)?.hidden);
-  const mountIds = ids.length > 0 ? ids : allIds;
+  const { allIds, ids, mountIds, navItems, hiddenNavItems } = splitSheets(book);
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
     id: initialSheetId && mountIds.includes(initialSheetId) ? initialSheetId : (mountIds[0] ?? ""),
   }));
@@ -292,18 +290,18 @@ export function SheetsWorkspace({
     setSelection(sel ?? single({ r: 0, c: 0 }));
     setActive({ id: sheetId, sel, focus });
   }, []);
+  const { goToRef, canGoTo, goTo } = useReportGoTo({
+    book,
+    ids,
+    gridActiveFor: (id) => id === activeId && page === "sheet",
+    selectCell: (id, cell) => selectSheet(id, single(cell), true),
+  });
   // An undo or redo step of another sheet switches to it and keeps the keyboard in the grid.
   const onStepElsewhere = useCallback(
     (sheetId: string, sel: Selection | undefined) => selectSheet(sheetId, sel, true),
     [selectSheet],
   );
 
-  const toNav = (id: string): SheetsNavItem => {
-    const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id, tabColor: sheetView?.tabColor };
-  };
-  const navItems: SheetsNavItem[] = ids.map(toNav);
-  const hiddenNavItems: SheetsNavItem[] = hiddenIds.map(toNav);
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
@@ -659,6 +657,7 @@ export function SheetsWorkspace({
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      goToRef={goToRef}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onOpenColumnSettings={page === "sheet" ? openColumnSettings : undefined}
@@ -715,16 +714,16 @@ export function SheetsWorkspace({
                   />
                 }
                 tags={
-                  <>
-                    <SheetsSizeTag rows={rowCount} columns={view.columns.length} labels={labels} />
-                    <SheetsAggregateTag
-                      status={status}
-                      format={(value) => number.format(value)}
-                      labels={labels}
-                    />
-                    {csvGuard.csv ? <Tag label={labels.csvTag} /> : null}
-                    {footerTags}
-                  </>
+                  <SheetsFooterTags
+                    rows={rowCount}
+                    columns={view.columns.length}
+                    status={status}
+                    format={(value) => number.format(value)}
+                    state={state}
+                    csv={Boolean(csvGuard.csv)}
+                    labels={labels}
+                    extra={footerTags}
+                  />
                 }
                 end={footerEnd}
               />
@@ -789,6 +788,7 @@ export function SheetsWorkspace({
         labels={labels}
       />
       {csvGuard.dialog}
+      <SheetsImportReportFor apiPath={importReportPath} canGoTo={canGoTo} onGoTo={goTo} />
       <SheetsShortcutsDialog
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}

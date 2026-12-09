@@ -5,6 +5,7 @@ import { parseSheet } from "../ycsv/parse";
 import { serialize } from "../ycsv/serialize";
 import { csvBlocks, splitYcsv } from "../ycsv/split";
 import type { ColumnDef, YcsvFile } from "../ycsv/types";
+import { CELL_META, cellMetaFromFile, cellMetaToFile, type CellMetaMap } from "./cell-meta";
 import { wrapFromFile, wrapToFile, readWrapStyles, writeWrapStyles } from "./cell-wrap-file";
 import { columnLetters } from "./column-letters";
 import { MAX_ROW_HEIGHT, readRowHeights, type RowHeightMap, writeRowHeights } from "./ops";
@@ -218,9 +219,12 @@ export function bookToDoc(parsed: ParsedBook, doc: Y.Doc, ids: IdSource = {}): v
           for (const id of hiddenRowsToIds(value, ref.rowIds) ?? [])
             p.meta.set(HIDDEN_ROW_PREFIX + id, true);
       }
-      // Single-cell wrap goes to the editor's by-row-id styles; the other overrides stay as written.
+      // Single-cell wrap goes to the editor's by-row-id styles; type, format and original-formula
+      // overrides move to ids (§3.7), so they follow sorts. The other overrides stay as written.
       const cellsIn = wrapFromFile(sheet.meta.cells, ref);
-      if (cellsIn.rest) p.meta.set("cells", cellsIn.rest);
+      const held = cellMetaFromFile(cellsIn.rest, ref);
+      if (Object.keys(held.meta).length) p.meta.set(CELL_META, held.meta);
+      if (Object.keys(held.rest).length) p.meta.set("cells", held.rest);
       writeWrapStyles(p.meta, cellsIn.wrap);
       const heights = rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds);
       if (heights) writeRowHeights(p.meta, heights);
@@ -378,7 +382,10 @@ export function sheetToFile(
   });
   const numbers = hiddenRowsToNumbers(hiddenIds, scope.self.rowIndex ?? new Map());
   if (numbers.length > 0) meta[HIDDEN_ROWS] = numbers;
-  const cells = wrapToFile(p.meta.get("cells"), readWrapStyles(p.meta), scope.self);
+  const held = p.meta.get(CELL_META) as CellMetaMap | undefined;
+  const wrapped = wrapToFile(p.meta.get("cells"), readWrapStyles(p.meta), scope.self);
+  const cells =
+    held && Object.keys(held).length ? cellMetaToFile(held, wrapped, scope.self) : wrapped;
   if (cells) meta.cells = cells;
   const heights = rowHeightsToFile(readRowHeights(p.meta), scope.self.rowIds);
   if (heights) meta.row_heights = heights;
