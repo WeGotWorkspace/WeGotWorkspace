@@ -64,6 +64,8 @@ export type FramesState = {
     {
       relay: string;
       shown: number;
+      /** The sender's frames the shown ones stand for (#2727). */
+      sent: number;
       codec: number | null;
       lip: LipSync | null;
       /** The rung this tab asks for, and the rung its tile shows (#2638). */

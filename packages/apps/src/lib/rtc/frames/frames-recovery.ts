@@ -20,8 +20,8 @@ import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
  *   timeout is scaled by a random 0.9–1.2 per watch, so the children of a
  *   relay that stops do not all fall back to the sender at the same moment.
  * - `FramesSlowWatch`, next to it: a link that stays under a quarter of the
- *   frame rate (slower than T0) for 3 s, or that shows under 18 fps and
- *   under 3 in 4 of the sender's frames for 4 s (#2727), is reported once,
+ *   frame rate (slower than T0) for 3 s, or that shows under about 20 fps and
+ *   under 3 in 4 of the sender's frames (#2727), is reported once,
  *   and the carrier moves that child to the small rung or to direct video.
  *
  * The per-link half of the rules (ask only once the queue to that child has
@@ -211,8 +211,9 @@ export type FramesSlowWatchOptions = {
  *
  * - slower than T0: fewer decoded frames per 1 s window than a quarter of the
  *   frame rate (with some room), for 3 s;
- * - sluggish (#2727): over a 2 s window fewer than 18 of 30 fps shown, and
- *   fewer than 3 in 4 of the frames the sender made in that time, for 4 s.
+ * - sluggish (#2727): over a 4 s window fewer than 19.5 of 30 fps shown,
+ *   and fewer than 3 in 4 of the frames the sender made in that time, for
+ *   2 s more.
  *   A relay that thins `L1T3` to 15 fps for this child stays above T0, so
  *   the first rule never sees it. The second needs the sender's count (each
  *   `shown` says how many sender frames the shown one stands for), so a

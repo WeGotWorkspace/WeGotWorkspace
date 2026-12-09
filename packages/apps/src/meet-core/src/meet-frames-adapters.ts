@@ -149,6 +149,8 @@ export type MeetFramesSending = {
 export type MeetFramesReceiving = {
   relay: string;
   shown: number;
+  /** The sender's frames the shown ones stand for, from their seq steps (#2727). */
+  sent: number;
   codec: number | null;
   lip: MeetLipSyncReport | null;
   /** The rung this tab asks for, and the rung the tile shows (#2638). */
