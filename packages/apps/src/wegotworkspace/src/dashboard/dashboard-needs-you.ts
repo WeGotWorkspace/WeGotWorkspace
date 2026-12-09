@@ -5,6 +5,7 @@ import {
   formatNotificationRelativeTime,
   notificationInboxAppId,
 } from "@/notifications-core/src/notification-inbox-row-meta";
+import { notificationDestination } from "@/lib/notifications/notification-destination";
 import { isMentionRow, toMention } from "@/notifications-core/src/mentions";
 import {
   ACTIVITY_FILTERS,
@@ -37,7 +38,8 @@ export function inviteRowsOf(
     .map((n) => {
       const inbox = inboxItems.find((row) => row.tag === `calendar.invite:${n.uid}`);
       const item: NotificationInboxItem = {
-        id: inbox?.id ?? `invite:${n.id}`,
+        // No inbox row: the event uid stands in (never a made-up id the server would reject).
+        id: inbox?.id ?? n.uid,
         domain: "calendar",
         action: "invite",
         data: {
@@ -59,7 +61,7 @@ export function inviteRowsOf(
         id: `invite:${n.id}`,
         title: n.title || "Invitation",
         kind: "invites" as const,
-        href: item.navigate,
+        href: notificationDestination(item),
         appId: "calendar" as const,
         unread: true,
         item,

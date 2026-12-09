@@ -12,7 +12,8 @@ import {
 import { CalendarNoticeBar } from "@/calendar-core/src/calendar-notice-bar";
 import { useTeamAvailability } from "@/calendar-core/src/use-team-availability";
 import { useAppToast } from "@/hooks/use-app-toast";
-import { CalendarSchedulingGoneError } from "@/lib/api/wgw/calendar-scheduling";
+import { useCalendarInvitationToasts } from "@/calendar-core/src/use-calendar-invitation-toasts";
+import { useLinkedEventOpen } from "@/calendar-core/src/use-linked-event-open";
 import { TooltipProvider } from "@/ui/tooltip";
 import { WorkspaceAppLayout } from "@/workspace-shell/src/workspace-app-layout";
 import { WorkspaceApp } from "@/workspace-app/src/workspace-app";
@@ -229,19 +230,10 @@ export function CalendarWorkspace({
   } = controller;
   const { showError, showSuccess } = useAppToast();
   const handleInvitationResponded = useCallback(() => void surface?.syncNow(), [surface]);
-  const handleInvitationError = useCallback(
-    (error: unknown) => {
-      showError(
-        error instanceof CalendarSchedulingGoneError
-          ? L.toastInvitationCancelled
-          : L.toastRsvpFailed,
-      );
-    },
-    [L.toastInvitationCancelled, L.toastRsvpFailed, showError],
+  const { handleInvitationError, handleSchedulingConflict } = useCalendarInvitationToasts(
+    L,
+    showError,
   );
-  const handleSchedulingConflict = useCallback(() => {
-    showError(L.toastInvitationCancelled);
-  }, [L.toastInvitationCancelled, showError]);
   const invitations = useCalendarInvitations(operations, {
     username: session.user.username,
     onResponded: handleInvitationResponded,
@@ -542,6 +534,8 @@ export function CalendarWorkspace({
       taskDueOverlay.markers,
     ],
   );
+
+  useLinkedEventOpen(data.events, openEventPreview);
 
   const openInvitationPreview = useCallback(
     (key: string, origin?: CalendarEventSelectionOrigin) => {

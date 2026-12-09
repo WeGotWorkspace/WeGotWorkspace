@@ -34,9 +34,49 @@ export function calendarInviteUidFromSearch(search: string): string | null {
   return uid ? uid : null;
 }
 
+/**
+ * `/calendar?event=<uid>` opens that event (with its guest list) once Calendar has loaded it:
+ * what a notification about a reply to an invitation opens.
+ */
+export const CALENDAR_EVENT_PARAM = "event";
+
+/**
+ * The link the page was opened with. Calendar's first route (`/calendar`) is replaced by
+ * `/calendar/<view>/<date>`, a different route component, so the address no longer holds the
+ * link when the workspace mounts: it is kept here for a short while instead (not forgotten once
+ * followed: that redirect remounts Calendar, and the new mount follows it again).
+ */
+const LINK_TTL_MS = 30_000;
+let captured: { invite: string | null; event: string | null; at: number } | null = null;
+
+/** Remember the link in the address bar; call before the route redirect rewrites it. */
+export function captureCalendarLink(): void {
+  if (typeof window === "undefined") return;
+  const params = new URLSearchParams(window.location.search);
+  const invite = params.get(CALENDAR_INVITE_PARAM)?.trim() || null;
+  const event = params.get(CALENDAR_EVENT_PARAM)?.trim() || null;
+  if (invite || event) captured = { invite, event, at: Date.now() };
+}
+
+// The routes import this module when the app starts, before any redirect rewrites the address.
+captureCalendarLink();
+
+function capturedLink(kind: "invite" | "event"): string | null {
+  if (!captured || Date.now() - captured.at > LINK_TTL_MS) return null;
+  return captured[kind];
+}
+
 /** The invitation a notification link (`?invite=<uid>`) points at, if this page was opened by one. */
 export function linkedInviteUid(): string | null {
-  return typeof window === "undefined" ? null : calendarInviteUidFromSearch(window.location.search);
+  if (typeof window === "undefined") return null;
+  return calendarInviteUidFromSearch(window.location.search) ?? capturedLink("invite");
+}
+
+/** The event a notification link (`?event=<uid>`) points at, if this page was opened by one. */
+export function linkedEventUid(): string | null {
+  if (typeof window === "undefined") return null;
+  const uid = new URLSearchParams(window.location.search).get(CALENDAR_EVENT_PARAM)?.trim();
+  return uid || capturedLink("event");
 }
 
 /** Calendar-only floor. Mail/Notes/Drive/Docs/Contacts stay 1-character. */

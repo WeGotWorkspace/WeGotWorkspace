@@ -1,4 +1,7 @@
-import { notificationDestination } from "@/lib/notifications/notification-destination";
+import {
+  isInviteWithoutInboxRow,
+  notificationDestination,
+} from "@/lib/notifications/notification-destination";
 import {
   useCallback,
   useEffect,
@@ -123,10 +126,13 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   const onOpenItem = useCallback(
     async (item: NotificationInboxItem) => {
       pushedRef.current = dropPushedItems(pushedRef.current, [item.id]);
-      setItems((prev) => prev.filter((row) => row.id !== item.id));
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      // Never rejects: a failed ack is retried, and the row stays out of the tray.
-      await readAck.markRead([item.id]);
+      // A dashboard invitation without an inbox row has nothing to mark read.
+      if (!isInviteWithoutInboxRow(item)) {
+        setItems((prev) => prev.filter((row) => row.id !== item.id));
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        // Never rejects: a failed ack is retried, and the row stays out of the tray.
+        await readAck.markRead([item.id]);
+      }
       goToNotificationNavigate(notificationDestination(item));
     },
     [readAck],

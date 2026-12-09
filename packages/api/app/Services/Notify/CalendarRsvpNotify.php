@@ -19,6 +19,12 @@ final class CalendarRsvpNotify
 
     public const NAVIGATE = '/calendar';
 
+    /** Opens Calendar with the event the reply is about. */
+    public static function navigate(string $uid): string
+    {
+        return self::NAVIGATE.'?event='.rawurlencode(trim($uid));
+    }
+
     /**
      * @return array{
      *     actor: string,
@@ -87,7 +93,7 @@ final class CalendarRsvpNotify
             'participationStatus' => strtolower(trim($participationStatus)),
             'start' => NotificationCopyFormatter::dateAtom($start),
             'end' => NotificationCopyFormatter::dateAtom($end),
-            'navigate' => self::NAVIGATE,
+            'navigate' => self::navigate($uid),
             'tag' => self::tag($uid, $inviteeUsername),
             'dedupe_key' => self::dedupeKey($uid, $inviteeUsername),
             'supersede' => true,
