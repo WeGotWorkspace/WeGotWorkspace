@@ -97,7 +97,7 @@ final class FileNodeQueryMethod implements JmapMethodInterface
         }
 
         $roots = $this->accounts->ensureAccountIndexed($username);
-        $keyset = $this->keysetArguments($args, $filter, $sort, $position);
+        $keyset = $this->keysetArguments($username, $args, $filter, $sort, $position);
         if ($keyset !== null) {
             return $this->keysetPage($username, $roots, $keyset, $limit, ($args['calculateTotal'] ?? false) === true);
         }
@@ -146,7 +146,7 @@ final class FileNodeQueryMethod implements JmapMethodInterface
      * @param  list<mixed>  $sort
      * @return array{idAfter: ?string, asOfSeq: ?int}|null
      */
-    private function keysetArguments(array $args, array $filter, array $sort, int $position): ?array
+    private function keysetArguments(string $username, array $args, array $filter, array $sort, int $position): ?array
     {
         if (! array_key_exists('idAfter', $args) && ! array_key_exists('asOfState', $args)) {
             return null;
@@ -176,7 +176,7 @@ final class FileNodeQueryMethod implements JmapMethodInterface
 
         return [
             'idAfter' => $idAfter,
-            'asOfSeq' => $asOfState === null ? null : $this->syncState->seqOf($asOfState),
+            'asOfSeq' => $asOfState === null ? null : $this->syncState->seqOf($username, $asOfState),
         ];
     }
 

@@ -220,7 +220,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
             ['FileNode/query', ['accountId' => 'carol'], 'c1'],
         ], $this->token('carol'))->assertOk();
         $state = (string) $responses->json('methodResponses.0.1.state');
-        $this->assertMatchesRegularExpression('/^\d+\.[0-9a-f]{32}$/', $state);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\.[0-9a-f]{32}$/', $state);
         $this->assertSame($state, $responses->json('methodResponses.1.1.queryState'));
 
         $this->createDriveFile($this->token('bob'), self::FOLDER, 'notes.md');
@@ -230,7 +230,7 @@ final class TeamHiddenDriveSharesTest extends WgwDatabaseTestCase
         ], $this->token('carol'))->assertOk()->assertJsonPath('methodResponses.0.0', 'FileNode/changes');
         $delta = (array) $response->json('methodResponses.0.1');
         $this->assertCount(1, $delta['created']);
-        $this->assertMatchesRegularExpression('/^\d+\.[0-9a-f]{32}$/', (string) $delta['newState']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\.[0-9a-f]{32}$/', (string) $delta['newState']);
     }
 
     public function test_a_legacy_digit_only_state_answers_cannot_calculate_changes(): void
