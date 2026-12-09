@@ -62,47 +62,53 @@ describe("yes / no paste (#2658)", () => {
     expect(plan?.block).toEqual([["yes"], ["true"]]);
   });
 
-  it("in the app, converts by the type the cell has after the paste", () => {
-    const ctx = {
-      colRefs: ["a"],
-      rowIds: ["r1"],
-      rowIndex: new Map(),
-      docId: "d",
-      // The target cell carries its own text type, which an in-app paste replaces.
-      isCheckCell: () => false,
-      isCheckColumn: () => true,
-      toId: (t: string) => t,
-      refAt: () => null,
-    } as unknown as Parameters<typeof planPaste>[2];
-    const clip = {
-      v: 1,
-      cells: [["yes"]],
-      values: [["yes"]],
-      origin: { r: 0, c: 5 },
-      doc: "d",
-    };
+  describe("inside the app", () => {
+    // The target column is yes/no unless the override that lands says otherwise.
+    const ctx = (columnIsCheck: boolean) =>
+      ({
+        colRefs: ["a"],
+        rowIds: ["r1"],
+        rowIndex: new Map(),
+        docId: "d",
+        isCheckCell: (_r: number, _c: number, landed?: { override: { type?: string } | null }) =>
+          landed
+            ? landed.override?.type
+              ? landed.override.type === "boolean"
+              : columnIsCheck
+            : columnIsCheck,
+        toId: (t: string) => t,
+        refAt: () => null,
+      }) as unknown as Parameters<typeof planPaste>[2];
+    const incoming = (meta?: unknown) =>
+      ({
+        kind: "ycsv",
+        clip: {
+          v: 1,
+          cells: [["yes"]],
+          values: [["yes"]],
+          origin: { r: 0, c: 5 },
+          doc: "d",
+          ...(meta ? { meta } : {}),
+        },
+        grid: [["yes"]],
+      }) as unknown as Parameters<typeof planPaste>[0];
     const target = { r1: 0, c1: 0, r2: 0, c2: 0 };
-    const opts = { valuesOnly: false, commaDecimal: false };
-    const plan = (c: object) =>
-      planPaste(
-        { kind: "ycsv", clip: c, grid: [["yes"]] } as unknown as Parameters<typeof planPaste>[0],
-        target,
-        ctx,
-        opts,
-      )?.block;
-    // No override travels: the column's yes / no type applies, so yes becomes true.
-    expect(plan(clip)).toEqual([["true"]]);
-    // A text override travels: the cell is text, so yes stays.
-    expect(plan({ ...clip, meta: [[{ type: "string" }]] })).toEqual([["yes"]]);
-    // A yes / no override travels: yes becomes true.
-    expect(plan({ ...clip, meta: [[{ type: "boolean" }]] })).toEqual([["true"]]);
-    // Values only keeps the target cell's own type (text here), so yes stays.
-    const values = planPaste(
-      { kind: "ycsv", clip, grid: [["yes"]] } as unknown as Parameters<typeof planPaste>[0],
-      target,
-      ctx,
-      { valuesOnly: true, commaDecimal: false },
-    );
-    expect(values?.block).toEqual([["yes"]]);
+    const plan = (i: Parameters<typeof planPaste>[0], check: boolean, valuesOnly = false) =>
+      planPaste(i, target, ctx(check), { valuesOnly, commaDecimal: false })?.block;
+
+    it("follows the column when the copy carries no type", () => {
+      expect(plan(incoming(), true)).toEqual([["true"]]);
+      expect(plan(incoming(), false)).toEqual([["yes"]]);
+    });
+
+    it("follows the source override that lands", () => {
+      expect(plan(incoming([[{ type: "boolean" }]]), false)).toEqual([["true"]]);
+      expect(plan(incoming([[{ type: "string" }]]), true)).toEqual([["yes"]]);
+    });
+
+    it("values only follows the target cell's current type", () => {
+      expect(plan(incoming([[{ type: "string" }]]), true, true)).toEqual([["true"]]);
+      expect(plan(incoming([[{ type: "boolean" }]]), false, true)).toEqual([["yes"]]);
+    });
   });
 });
