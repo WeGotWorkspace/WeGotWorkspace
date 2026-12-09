@@ -727,8 +727,13 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     const c = fake.get("c");
     a.encoders[0]?.onSmallStop();
     expect(a.carrier.sending()).toMatchObject({ small: false, rungs: { b: [0] } });
+    // Main's keyframe reaches the child once small was quiet 500 ms, before the relay's gone check.
+    fake.advance(600);
+    fake.emit("a", encoded(3, { key: true }));
+    expect(c.videoIns[0]?.pushedRungs.at(-1)).toBe(0);
+    expect(c.videoIns[0]?.frames.at(-1)?.seq).toBe(3);
     // The relay hears no small rung any more while main goes on: its children go back to main.
-    fake.advance(2000);
+    fake.advance(1400);
     fake.emit("a", encoded(4, { key: true }));
     fake.tickAll();
     expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);

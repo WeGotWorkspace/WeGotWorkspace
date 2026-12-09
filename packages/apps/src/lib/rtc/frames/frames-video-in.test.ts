@@ -247,6 +247,46 @@ describe("FramesVideoIn", () => {
     expect(ledger.open).toBe(0);
   });
 
+  it("decodes a keyframe of another rung that came before the shown rung was idle, on tick (#2638)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    let now = 0;
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 5,
+      rung: 1,
+      sendControl: () => {},
+      now: () => now,
+    });
+    const push = async (seq: number, rung: 0 | 1) => {
+      const frame = { ...meta(seq, 0), rung };
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) }, rung);
+      await settle();
+    };
+    videoIn.want(1);
+    videoIn.announce(INFO, 1);
+    await push(0, 1);
+    expect(videoIn.shownRung).toBe(1);
+    // The small encoder stopped; the relay's retained main keyframe comes at once.
+    videoIn.announce(INFO, 0, 4);
+    now = 100;
+    await push(0, 0);
+    expect(videoIn.shownRung).toBe(1);
+    expect(worker.generators[0].taken).toHaveLength(1);
+    now = 400;
+    videoIn.tick();
+    await settle();
+    expect(worker.generators[0].taken).toHaveLength(1);
+    now = 500;
+    videoIn.tick();
+    await settle();
+    expect(videoIn.shownRung).toBe(0);
+    expect(worker.generators[0].taken).toHaveLength(2);
+    videoIn.close();
+  });
+
   it("resets the receiver and asks for a keyframe when the worker reports a decoder error", () => {
     const ledger = new FakeFrameLedger();
     const worker = inMemoryWorker(ledger);

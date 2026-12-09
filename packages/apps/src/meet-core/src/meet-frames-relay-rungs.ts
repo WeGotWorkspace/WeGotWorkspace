@@ -6,8 +6,10 @@ import type {
   FramesStreamAnnounce,
 } from "@/lib/rtc/frames/frames-link";
 import type { FramesAssembled } from "@/lib/rtc/frames/frames-reassembler";
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import {
   FRAMES_RUNG_MAIN,
+  FRAMES_RUNG_SMALL,
   FramesRungRouter,
   framesWantOfRungs,
 } from "@/lib/rtc/frames/frames-rung";
@@ -65,6 +67,8 @@ export class MeetFramesRelayRungs {
   tailUntil: number | null = null;
   private readonly rungs = new Map<FramesRung, RelayRung>();
   private readonly router: FramesRungRouter;
+  /** Children only on small that get main too, since small went quiet and main keeps coming. */
+  private readonly extraMain = new Set<string>();
   /** The rung want last sent up to the source; null after its link (re)opened. */
   private askedUp: FramesRungWant | null = null;
 
@@ -86,7 +90,11 @@ export class MeetFramesRelayRungs {
   /** The planned children; a new one starts on `rungsOf(kid)` (what it asked before), else main. */
   setKids(kids: readonly string[], rungsOf: (kid: string) => FramesRung[]): void {
     const next = new Set(kids);
-    for (const kid of this.kids) if (!next.has(kid)) this.router.removeLink(kid);
+    for (const kid of this.kids) {
+      if (next.has(kid)) continue;
+      this.router.removeLink(kid);
+      this.dropExtra(kid);
+    }
     const added = [...next].filter((kid) => !this.kids.has(kid));
     this.kids = next;
     for (const kid of added) this.router.addLink(kid, rungsOf(kid));
@@ -122,6 +130,8 @@ export class MeetFramesRelayRungs {
     for (const entry of this.rungs.values()) {
       if (entry.inIdx !== idx) continue;
       entry.lastFrameAt = now;
+      if (this.rungs.get(FRAMES_RUNG_MAIN) === entry) this.forwardMainToSmallKids(now);
+      else this.dropExtras();
       entry.fan.push(frame);
       // A child's switch of rung ends once the new rung's keyframe went out to it.
       this.router.settle();
@@ -156,11 +166,42 @@ export class MeetFramesRelayRungs {
       if (now - entry.lastFrameAt < RUNG_GONE_MS) continue;
       entry.lastFrameAt = null;
       this.router.lost(rung);
+      this.extraMain.clear();
     }
+  }
+
+  /**
+   * Main arrives while small has been quiet for `rungIdleMs`: the children that
+   * get only small take main too, so the tile does not stall before `checkGone`
+   * moves them. The router's `sending` is left alone; `settle()` would strip it.
+   */
+  private forwardMainToSmallKids(now: number): void {
+    const small = this.rungs.get(FRAMES_RUNG_SMALL)?.lastFrameAt;
+    if (small === null || small === undefined || now - small < FRAMES_TUNING.rungIdleMs) return;
+    for (const kid of this.kids) {
+      const sending = this.router.sending(kid);
+      if (this.extraMain.has(kid) || sending.includes(FRAMES_RUNG_MAIN)) continue;
+      if (!sending.includes(FRAMES_RUNG_SMALL)) continue;
+      this.extraMain.add(kid);
+      this.openForward(kid, FRAMES_RUNG_MAIN);
+    }
+  }
+
+  /** Small resumed or was given up: stop the extra main forwards the router does not own. */
+  private dropExtras(): void {
+    for (const kid of [...this.extraMain]) this.dropExtra(kid);
+  }
+
+  private dropExtra(kid: string): void {
+    if (!this.extraMain.delete(kid)) return;
+    if (this.router.sending(kid).includes(FRAMES_RUNG_MAIN)) return;
+    this.rungs.get(FRAMES_RUNG_MAIN)?.fan.remove(kid);
+    this.deps.link(kid)?.closeOut(forwardKey(this.source, FRAMES_RUNG_MAIN));
   }
 
   /** Stop forwarding to every child. */
   end(): void {
+    this.extraMain.clear();
     for (const [rung, entry] of this.rungs) {
       for (const kid of this.kids) this.deps.link(kid)?.closeOut(forwardKey(this.source, rung));
       entry.fan.clear();

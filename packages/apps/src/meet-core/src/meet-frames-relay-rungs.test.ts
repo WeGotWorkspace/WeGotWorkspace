@@ -91,4 +91,30 @@ describe("MeetFramesRelayRungs: a small rung that went quiet (#2638)", () => {
     relay.checkGone(1700);
     expect(relay.stats().rungs.c).toContain(1);
   });
+
+  it("forwards main to a child only on small once small was quiet for 500 ms", () => {
+    const link = { sendRung: vi.fn(), askKey: vi.fn(), closeOut: vi.fn() };
+    const opened: string[] = [];
+    const relay = new MeetFramesRelayRungs("a", {
+      link: () => link as unknown as FramesLink,
+      openOut: (kid, key) => opened.push(`${kid}:${key}`),
+      newFan: fakeFan,
+    });
+    relay.announced(stream(0, 0));
+    relay.setKids(["c"], () => [1]);
+    relay.announced(stream(1, 1));
+    relay.frame(0, FRAME, 0);
+    relay.frame(1, FRAME, 0);
+    expect(opened).toEqual(["c:fwd:a:1"]);
+    // Small quiet for 300 ms only: main is not forwarded yet.
+    relay.frame(0, FRAME, 300);
+    expect(opened).toEqual(["c:fwd:a:1"]);
+    // Small quiet for 600 ms and main arrives: c gets main too, its want stays small.
+    relay.frame(0, FRAME, 600);
+    expect(opened).toEqual(["c:fwd:a:1", "c:fwd:a"]);
+    expect(relay.stats().rungs.c).toEqual([1]);
+    // A small frame stops the extra forward.
+    relay.frame(1, FRAME, 700);
+    expect(link.closeOut).toHaveBeenCalledWith("fwd:a");
+  });
 });

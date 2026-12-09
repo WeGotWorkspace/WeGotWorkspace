@@ -76,6 +76,12 @@ export class FramesVideoIn {
   private readonly gate = new FramesRungGate();
   /** Frames handed to the decoder, over every rung. */
   private handed = 0;
+  /**
+   * A keyframe of another rung the gate held back because the shown rung is not
+   * idle yet, and the frames after it. The encoder sends no second keyframe
+   * unprompted, so `tick` hands them over once the shown rung stayed quiet.
+   */
+  private pending: { rung: FramesRung; frames: FramesDecodeInput[] } | null = null;
 
   constructor(options: FramesVideoInOptions) {
     this.options = options;
@@ -165,6 +171,7 @@ export class FramesVideoIn {
     const receiver = this.receivers.get(rung);
     this.receivers.delete(rung);
     receiver?.close();
+    if (this.pending?.rung === rung) this.pending = null;
   }
 
   /**
@@ -194,6 +201,7 @@ export class FramesVideoIn {
   tick(): void {
     const now = this.options.now();
     for (const receiver of this.receivers.values()) receiver.tick(now);
+    this.releasePending(now);
   }
 
   close(): void {
@@ -232,8 +240,34 @@ export class FramesVideoIn {
   }
 
   private decode(rung: FramesRung, frame: FramesDecodeInput): void {
+    if (this.pending?.rung === rung) {
+      if (frame.key) this.pending.frames = [];
+      this.pending.frames.push(frame);
+      return;
+    }
     const admit = this.gate.admit(rung, frame.key, this.options.now());
+    if (admit === "drop") {
+      if (frame.key) this.pending = { rung, frames: [frame] };
+      return;
+    }
+    // The shown rung resumed: a held keyframe of another rung is not needed.
+    if (this.pending && admit === "pass") this.pending = null;
+    this.deliver(rung, frame, admit);
+  }
+
+  /** Hand a held keyframe (and what followed) over once the shown rung has been idle long enough. */
+  private releasePending(now: number): void {
+    const pending = this.pending;
+    if (!pending) return;
+    const admit = this.gate.admit(pending.rung, true, now);
     if (admit === "drop") return;
+    this.pending = null;
+    pending.frames.forEach((frame, i) =>
+      this.deliver(pending.rung, frame, i === 0 ? admit : "pass"),
+    );
+  }
+
+  private deliver(rung: FramesRung, frame: FramesDecodeInput, admit: "pass" | "switch"): void {
     this.handed += 1;
     // A switch of rung configures the decoder for the new rung's size.
     this.options.client.decode(
