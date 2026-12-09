@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useJmapPushConnected, type JmapPushHubLike } from "@/lib/api/wgw/use-jmap-state-change";
 import { defaultJmapPushHub } from "@/lib/api/wgw/jmap-push";
 import { randomSpreadMs } from "@/lib/traffic/jitter";
+import { recordBackupPollRunning, recordTierEvent } from "@/lib/jmap-client/push/tier-counters";
 
 /** What a backup poll drives: a JMAP inbound adapter, or `intervalPollTarget`. */
 export type BackupPollTarget = {
@@ -49,11 +50,17 @@ export function useIntervalPollTarget(tick: (() => void) | null): BackupPollTarg
     return {
       startPolling: (intervalMs) => {
         if (timer !== undefined) clearInterval(timer);
-        timer = setInterval(tick, intervalMs);
+        else recordBackupPollRunning(1);
+        timer = setInterval(() => {
+          recordTierEvent("backupPollTick");
+          tick();
+        }, intervalMs);
       },
       stopPolling: () => {
-        if (timer !== undefined) clearInterval(timer);
+        if (timer === undefined) return;
+        clearInterval(timer);
         timer = undefined;
+        recordBackupPollRunning(-1);
       },
     };
   }, [tick]);

@@ -8,6 +8,7 @@ import {
   type PushedState,
   type StateChangeListener,
 } from "./state-change-subscription";
+import { recordTierEvent } from "./tier-counters";
 import { heldLockSuffixes, holdWebLock, runWhileLeader, type WebLocks } from "./web-locks-leader";
 
 export const PUSH_LOCK_PREFIX = "wgw-jmap-push/";
@@ -330,6 +331,9 @@ export class JmapPushHub {
         return busy !== null && busy.size === 0;
       },
       onStatus: (connected) => {
+        // Counted here, not in `#setConnected`: a handover or a stop also flips
+        // the shared status, and neither is a failed stream.
+        recordTierEvent(connected ? "streamUp" : "streamDown");
         this.#leaderStatus = connected;
         this.#publish({ v: 1, kind: "status", connected });
       },
@@ -362,6 +366,7 @@ export class JmapPushHub {
   #onMessage(message: PushMessage): void {
     switch (message.kind) {
       case "state":
+        recordTierEvent("streamDelivery");
         this.#confirmations.noteLatest(message.hashes);
         this.#offer(message.changed, message.hashes);
         break;
