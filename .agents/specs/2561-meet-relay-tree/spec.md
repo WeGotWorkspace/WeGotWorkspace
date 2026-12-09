@@ -67,7 +67,7 @@ In the spike at 10 people (camera, one pinned speaker):
 A person can be a relay for one sender and a child or direct viewer for another. One person relays for at most one sender at a time. This is enforced by the relay:
 
 - **Once it accepts a non-empty `relay-plan` from sender S,** it sends `relay-cap {ok: false}` to every other peer, and `{ok: true}` only to S (still subject to the other cap rules). It drops a `relay-plan` from anyone else.
-- **When two plans arrive before that cap update,** it keeps the first and drops the rest. The other sender's children fall back through the 5 s start timeout.
+- **When two plans arrive before that cap update,** it keeps the first and drops the rest. The other sender's children fall back through the start timeout.
 - **An empty plan from S** restores `{ok: true}` to every peer it qualifies for. `relay-cap` triggers a re-plan, so other senders pick it up again.
 
 ## Rules (decided, from the spike)
@@ -193,7 +193,7 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
   - the ceiling is today's `effectiveSendProfile` for the relay → child link, with the featured exception;
   - `scaleResolutionDownBy` = received frame height ÷ rung height, at least 1.
 - **A child that left the plan** gets `replaceTrack(null)` on its slot.
-- **A planned child whose link is down, or whose selected pair is TURN,** gets `replaceTrack(null)` and no encode. That child falls back through its 5 s start timeout and sends `relay-direct`.
+- **A planned child whose link is down, or whose selected pair is TURN,** gets `replaceTrack(null)` and no encode. That child falls back through its start timeout and sends `relay-direct`.
 - **One sender only:** the relay applies the cap rules in "Roles and words" (`relay-cap {ok: false}` to everyone but S, plans from others dropped).
 - **On `relay-direct` from a child:** `replaceTrack(null)` on that child's slot **at once**, without waiting for a new plan. This is the fix for the spike's one unstable run: relays kept encoding for children that had already fallen back, and with direct encodes added at the sender, both sides spiralled.
 - **Every 2 s while relaying:** send `relay-health`. It is read from `getStats()` outbound-rtp on the relay slots that are forwarding a track (sender has a track, encoding active); idle slots are skipped. `lim` is the majority `qualityLimitationReason` over those slots for the last 2 s, and `enc` is the number of those slots.
@@ -204,7 +204,9 @@ Every forwarded picture travels on one extra video transceiver per link: the **r
 - **On `relay-via {relay: R}`:** watch the relay slot on the link to R.
   - Once relayed frames decode (`framesDecoded` rises), swap the video track inside the sender's remote stream for the relayed track and send `relay-ok`. The tile keeps showing the sender; only the source of its picture changed.
   - Then re-bind the video elements of that stream so the browser picks up the new track.
-- **Fallback:** when the link to R is not connected, or no relayed frame has decoded for 1 s, or none arrived within 5 s of `relay-via`:
+- **Fallback:** when the link to R drops, or no relayed frame has decoded for 1 s, or none arrived at the start:
+  - The start timeout is 5 s. It runs only once the link to R is connected (at `relay-via`, or later when that link comes up), and starts again once when R's frames stream for this sender first shows up, so the first keyframe gets the whole 5 s. At call start both can take seconds (#2728); the child shows direct video meanwhile.
+  - Whatever restarted it, the child falls back 15 s after `relay-via` (`startMaxMs`).
   - swap the direct track back;
   - send `relay-direct` to the sender and to R;
   - ignore relay roles for this sender for 30 s.
