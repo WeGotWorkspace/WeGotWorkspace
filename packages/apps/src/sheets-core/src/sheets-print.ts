@@ -85,7 +85,8 @@ function cellClasses(look: CellStyle | undefined, value: Value | undefined): str
   if (look?.strikethrough) out.push("s");
   if (look?.wrap) out.push("w");
   if (look?.border) out.push("bd");
-  if (look?.align) out.push(`a-${look.align}`);
+  if (look?.align === "left" || look?.align === "center" || look?.align === "right")
+    out.push(`a-${look.align}`);
   return out.join(" ");
 }
 
@@ -199,7 +200,7 @@ th, td { border: 1px solid #d4d4d8; padding: 2px 6px; height: 22px; overflow: hi
 th { background: #f4f4f5; font-weight: 600; border-color: #a1a1aa; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.err { text-align: center; color: #b91c1c; }
-td.b { font-weight: 600; } td.s { text-decoration: line-through; } td.w { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; } td.chk { text-align: center; } td.i { font-style: italic; } td.u { text-decoration: underline; }
+td.b { font-weight: 600; } td.s { text-decoration: line-through; } td.w { white-space: pre-wrap; overflow-wrap: anywhere; text-overflow: clip; } td.chk { text-align: center; } td.i { font-style: italic; } td.u { text-decoration: underline; } td.u.s { text-decoration: underline line-through; }
 td.bd { outline: 1px solid currentColor; outline-offset: -1px; }
 td.a-left { text-align: left; } td.a-center { text-align: center; } td.a-right { text-align: right; }
 </style></head><body><table>${colgroup}${head}${body}</table></body></html>`;

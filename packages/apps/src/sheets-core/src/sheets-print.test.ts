@@ -77,6 +77,18 @@ describe("buildPrintHtml", () => {
     expect(all).toContain("zoom");
   });
 
+  it("ignores a cell align that is not left, center or right", () => {
+    const html = buildPrintHtml(
+      sheet({
+        columns: [col("a")],
+        cellStyles: { "r1:c-a": { align: 'x"><b>pwn</b>' } as never },
+      }),
+      defaultPrintOptions,
+    );
+    expect(html).not.toContain("<b>pwn");
+    expect(html).not.toContain("a-x");
+  });
+
   it("prints fill, colour, bold and border from column and cell styles", () => {
     const html = buildPrintHtml(
       sheet({
