@@ -54,6 +54,7 @@ final class CalendarRsvpNotify
             self::dateProperty($vevent, 'DTSTART'),
             self::dateProperty($vevent, 'DTEND'),
             $inviteeUsername,
+            $vevent !== null && isset($vevent->DTSTART) && ! $vevent->DTSTART->hasTime(),
         );
     }
 
@@ -79,14 +80,15 @@ final class CalendarRsvpNotify
         ?DateTimeImmutable $start,
         ?DateTimeImmutable $end,
         string $inviteeUsername,
+        bool $allDay = false,
     ): array {
         return [
             'actor' => trim($inviteeLabel),
             'summary' => trim($summary),
             'uid' => trim($uid),
             'participationStatus' => strtolower(trim($participationStatus)),
-            'start' => NotificationCopyFormatter::dateAtom($start),
-            'end' => NotificationCopyFormatter::dateAtom($end),
+            'start' => NotificationCopyFormatter::dateFact($start, $allDay),
+            'end' => NotificationCopyFormatter::dateFact($end, $allDay),
             'navigate' => self::NAVIGATE,
             'tag' => self::tag($uid, $inviteeUsername),
             'dedupe_key' => self::dedupeKey($uid, $inviteeUsername),
@@ -112,7 +114,9 @@ final class CalendarRsvpNotify
         $start = NotificationCopyFormatter::parseDate($data['start'] ?? null);
         $end = NotificationCopyFormatter::parseDate($data['end'] ?? null);
         $when = $start instanceof DateTimeImmutable
-            ? AlertDueNotify::whenLabel('calendar', $start, $end)
+            ? (NotificationCopyFormatter::isDateOnly($data['start'] ?? null)
+                ? $start->format('D j M')
+                : AlertDueNotify::whenLabel('calendar', $start, $end))
             : null;
 
         return [

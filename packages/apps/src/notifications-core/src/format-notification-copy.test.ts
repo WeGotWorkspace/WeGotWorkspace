@@ -366,19 +366,40 @@ describe("notification times in the viewer's time zone", () => {
   });
 
   it("leaves an all-day event on its own date in every zone", () => {
-    const body = (timeZone: string) =>
+    // The shape the server stores for DTSTART;VALUE=DATE: a date, not an instant.
+    const body = (action: string, domain: string, timeZone: string) =>
       formatInZone(
         {
-          domain: "calendar",
-          action: "invite",
+          domain,
+          action,
           title: "legacy",
           body: null,
-          data: { actor: "N", summary: "Holiday", start: "2026-12-08" },
+          data: { actor: "N", summary: "Holiday", start: "2026-12-08", end: "2026-12-09" },
         },
         timeZone,
       ).body;
-    expect(body("America/Los_Angeles")).toBe("Tue 8 Dec");
-    expect(body("Pacific/Auckland")).toBe("Tue 8 Dec");
+    for (const [domain, action] of [
+      ["calendar", "invite"],
+      ["calendar", "rsvp"],
+      ["calendar", "alert_due"],
+    ]) {
+      expect(body(action, domain, "America/Los_Angeles")).toBe("Tue 8 Dec");
+      expect(body(action, domain, "Pacific/Auckland")).toBe("Tue 8 Dec");
+    }
+  });
+
+  it("does not treat a span across years as one day", () => {
+    const body = formatInZone(
+      {
+        domain: "calendar",
+        action: "alert_due",
+        title: "legacy",
+        body: null,
+        data: { summary: "Long", start: "2026-12-12T10:00:00Z", end: "2037-12-12T10:00:00Z" },
+      },
+      "UTC",
+    ).body;
+    expect(body).toBe("Sat 12 Dec · 10:00 – Sat 12 Dec · 10:00");
   });
 
   it("formats in the runtime's own zone when none is given", () => {

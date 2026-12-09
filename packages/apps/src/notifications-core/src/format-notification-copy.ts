@@ -5,7 +5,14 @@ import type {
 } from "@/lib/models/notifications-types";
 
 /** A day and time broken into the viewer's wall-clock parts. */
-type ZonedParts = { weekday: string; day: string; month: string; hour: string; minute: string };
+type ZonedParts = {
+  weekday: string;
+  day: string;
+  month: string;
+  year: string;
+  hour: string;
+  minute: string;
+};
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -18,6 +25,7 @@ function zoneFormatter(timeZone: string | undefined): Intl.DateTimeFormat {
       weekday: "short",
       day: "numeric",
       month: "short",
+      year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
@@ -34,7 +42,8 @@ function zonedParts(d: Date, timeZone: string | undefined): ZonedParts {
     weekday: parts.weekday ?? "",
     day: parts.day ?? "",
     month: parts.month ?? "",
-    hour: parts.hour === "24" ? "00" : (parts.hour ?? "00"),
+    year: parts.year ?? "",
+    hour: parts.hour ?? "00",
     minute: parts.minute ?? "00",
   };
 }
@@ -143,7 +152,11 @@ function formatAlertDue(
   const end = parseDate(data.end);
   return {
     title,
-    body: start ? whenLabel(domain, start, end, timeZone) : null,
+    body: start
+      ? domain === "calendar" && isAllDayFact(data.start)
+        ? formatDay(start, "UTC")
+        : whenLabel(domain, start, end, timeZone)
+      : null,
   };
 }
 
@@ -215,7 +228,11 @@ function formatCalendarRsvp(data: NotificationFacts, timeZone?: string): Notific
   return withActorTitle(
     actor,
     ` ${status} ${summary}`,
-    start ? whenLabel("calendar", start, end, timeZone) : null,
+    start
+      ? isAllDayFact(data.start)
+        ? formatDay(start, "UTC")
+        : whenLabel("calendar", start, end, timeZone)
+      : null,
   );
 }
 
@@ -291,6 +308,14 @@ function withActorTitle(actor: string, titleRest: string, body: string | null): 
 }
 
 /**
+ * An all-day event is stored as a date (`2026-12-08`), not an instant (the server does this for
+ * DTSTART;VALUE=DATE): it is a calendar date, so it never moves with the viewer's zone.
+ */
+function isAllDayFact(raw: unknown): boolean {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim());
+}
+
+/**
  * When an invite happens: "Tue 8 Dec · 21:37 · 15 min" (a day and time, then how long), the day
  * alone for an all-day event (a date without a time), the full range when it crosses midnight.
  */
@@ -300,8 +325,7 @@ function inviteWhenLabel(
   rawStart: string,
   timeZone?: string,
 ): string {
-  // An all-day event is a calendar date, not an instant: it never moves with the viewer's zone.
-  if (rawStart !== "" && !rawStart.includes("T")) return formatDay(start, "UTC");
+  if (isAllDayFact(rawStart)) return formatDay(start, "UTC");
   if (!end || end.getTime() <= start.getTime() || !sameYmd(start, end, timeZone)) {
     return whenLabel("calendar", start, end, timeZone);
   }
@@ -312,7 +336,10 @@ function inviteWhenLabel(
   return `${formatDay(start, timeZone)} · ${formatTime(start, timeZone)} · ${length}`;
 }
 
-/** Match PHP AlertDueNotify::whenLabel (D j M · H:i). */
+/**
+ * The same wording as PHP AlertDueNotify::whenLabel (D j M · H:i), in the viewer's zone. The OS
+ * notification is worded here too (the service worker), so the push and the bell row agree.
+ */
 export function whenLabel(
   domain: string,
   start: Date,
@@ -381,7 +408,10 @@ function formatTime(d: Date, timeZone?: string): string {
 }
 
 function sameYmd(a: Date, b: Date, timeZone?: string): boolean {
-  return formatDay(a, timeZone) === formatDay(b, timeZone);
+  return (
+    formatDay(a, timeZone) === formatDay(b, timeZone) &&
+    zonedParts(a, timeZone).year === zonedParts(b, timeZone).year
+  );
 }
 
 /**

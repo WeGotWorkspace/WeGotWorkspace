@@ -196,6 +196,7 @@ final class AlertDueScheduler
                     $this->endDate($component, $occurrenceStart),
                     $navigate,
                     $dedupe,
+                    $component instanceof VEvent && isset($component->DTSTART) && ! $component->DTSTART->hasTime(),
                 );
                 $this->events->fireMutation(
                     actor: 'system',

@@ -192,6 +192,9 @@ final class VapidPushTest extends WgwDatabaseTestCase
         $this->assertSame('Bob shared notes.md with you', $decoded['title']);
         $this->assertSame('/users/bob/notes.md', $decoded['body']);
         $this->assertSame('Bob shared notes.md with you', $decoded['notification']['title']);
+        // The device renders times in its own zone from the facts, so they travel with the push.
+        $this->assertSame('Bob', $decoded['data']['actor'] ?? null);
+        $this->assertSame('/users/bob/notes.md', $decoded['data']['path'] ?? null);
         Carbon::setTestNow();
     }
 
