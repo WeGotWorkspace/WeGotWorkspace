@@ -23,6 +23,7 @@ import {
   type Range,
 } from "./selection";
 import { insertRowOutsideMerges, wholeMergeAsCell } from "../model/merges";
+import type { SheetRef } from "../model/ops";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
