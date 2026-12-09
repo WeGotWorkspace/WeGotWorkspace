@@ -74,7 +74,6 @@ test("the dashboard filter covers a Project channel message and keeps a DM perso
     await filterTo("personal");
     await expect(rows).toContainText(`dm ${id}`);
     await expect(rows).not.toContainText(`project ${id}`);
-    await page.screenshot({ path: process.env.WGW_E2E_SHOT ?? "/dev/null" });
   } finally {
     await context.close();
     await api(OWNER, "POST", `/projects/${project.id}/archive`);
