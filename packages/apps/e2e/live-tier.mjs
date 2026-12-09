@@ -136,6 +136,7 @@ export const liveTierSpecs = [
   "notifications-inbox-poll",
   "notifications-inbox-push",
   "notifications-read-batch",
+  "notifications-time-zone",
   "notifications-toast",
   "presence-offline-start",
   "presence-second-tab-keeps-mesh",

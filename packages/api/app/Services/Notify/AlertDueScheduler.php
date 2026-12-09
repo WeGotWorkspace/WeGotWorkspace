@@ -197,6 +197,7 @@ final class AlertDueScheduler
                     $this->endDate($component, $occurrenceStart),
                     $navigate,
                     $dedupe,
+                    $this->isDateOnly($component),
                 );
                 $this->events->fireMutation(
                     actor: 'system',
@@ -280,6 +281,13 @@ final class AlertDueScheduler
 
             return $start !== null ? [$start] : [];
         }
+    }
+
+    private function isDateOnly(VEvent|VTodo $component): bool
+    {
+        $prop = $component->DTSTART ?? $component->DUE ?? null;
+
+        return $prop instanceof IcsDateTime && ! $prop->hasTime();
     }
 
     private function startDate(VEvent|VTodo $component): ?DateTimeImmutable

@@ -4,28 +4,58 @@ import type {
   NotificationInboxItem,
 } from "@/lib/models/notifications-types";
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+/** A day and time broken into the viewer's wall-clock parts. */
+type ZonedParts = {
+  weekday: string;
+  day: string;
+  month: string;
+  year: string;
+  hour: string;
+  minute: string;
+};
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function zoneFormatter(timeZone: string | undefined): Intl.DateTimeFormat {
+  const key = timeZone ?? "";
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+function zonedParts(d: Date, timeZone: string | undefined): ZonedParts {
+  const parts: Record<string, string> = {};
+  for (const part of zoneFormatter(timeZone).formatToParts(d)) parts[part.type] = part.value;
+  return {
+    weekday: parts.weekday ?? "",
+    day: parts.day ?? "",
+    month: parts.month ?? "",
+    year: parts.year ?? "",
+    hour: parts.hour ?? "00",
+    minute: parts.minute ?? "00",
+  };
+}
 
 /**
  * Tray / OS toast copy. Storybook fixtures use the same raw `data` shape as live producers.
  * When `data` is missing/empty, stored title/body win (legacy rows).
+ * Times show in `timeZone` (an IANA name); without one, in the viewer's own time zone.
  */
 export function formatNotificationCopy(
   item: Pick<NotificationInboxItem, "domain" | "action" | "data" | "title" | "body">,
+  timeZone?: string,
 ): NotificationCopy {
   const data = item.data;
   if (data == null || Object.keys(data).length === 0) {
@@ -43,11 +73,11 @@ export function formatNotificationCopy(
       return formatThreadMentioned(item.domain, data);
     case "calendar.alert_due":
     case "tasks.alert_due":
-      return formatAlertDue(item.domain, data);
+      return formatAlertDue(item.domain, data, timeZone);
     case "calendar.invite":
-      return formatCalendarInvite(data);
+      return formatCalendarInvite(data, timeZone);
     case "calendar.rsvp":
-      return formatCalendarRsvp(data);
+      return formatCalendarRsvp(data, timeZone);
     case "calendar.shared":
     case "notes.shared":
     case "tasks.list_shared":
@@ -109,7 +139,11 @@ function formatThreadMentioned(domain: string, data: NotificationFacts): Notific
   );
 }
 
-function formatAlertDue(domain: string, data: NotificationFacts): NotificationCopy {
+function formatAlertDue(
+  domain: string,
+  data: NotificationFacts,
+  timeZone?: string,
+): NotificationCopy {
   let title = trimStr(data.summary);
   if (!title) {
     title = domain === "tasks" ? "Task reminder" : "Calendar reminder";
@@ -118,11 +152,17 @@ function formatAlertDue(domain: string, data: NotificationFacts): NotificationCo
   const end = parseDate(data.end);
   return {
     title,
-    body: start ? whenLabel(domain, start, end) : null,
+    body: start
+      ? isAllDayFact(data.start)
+        ? domain === "tasks"
+          ? `Due ${formatDay(start, "UTC")}`
+          : formatDay(start, "UTC")
+        : whenLabel(domain, start, end, timeZone)
+      : null,
   };
 }
 
-function formatCalendarInvite(data: NotificationFacts): NotificationCopy {
+function formatCalendarInvite(data: NotificationFacts, timeZone?: string): NotificationCopy {
   const actor = trimStr(data.actor) || "Someone";
   let summary = trimStr(data.summary);
   if (!summary) {
@@ -134,7 +174,7 @@ function formatCalendarInvite(data: NotificationFacts): NotificationCopy {
   const location = trimStr(data.location) || (trimStr(data.url) ? "Video call" : null);
   const parts: string[] = [];
   if (start) {
-    parts.push(inviteWhenLabel(start, end, trimStr(data.start)));
+    parts.push(inviteWhenLabel(start, end, trimStr(data.start), timeZone));
   }
   if (location) {
     parts.push(location);
@@ -187,7 +227,7 @@ function formatChatMentioned(data: NotificationFacts): NotificationCopy {
   );
 }
 
-function formatCalendarRsvp(data: NotificationFacts): NotificationCopy {
+function formatCalendarRsvp(data: NotificationFacts, timeZone?: string): NotificationCopy {
   const actor = trimStr(data.actor) || "Someone";
   let summary = trimStr(data.summary);
   if (!summary) {
@@ -199,7 +239,11 @@ function formatCalendarRsvp(data: NotificationFacts): NotificationCopy {
   return withActorTitle(
     actor,
     ` ${status} ${summary}`,
-    start ? whenLabel("calendar", start, end) : null,
+    start
+      ? isAllDayFact(data.start)
+        ? formatDay(start, "UTC")
+        : whenLabel("calendar", start, end, timeZone)
+      : null,
   );
 }
 
@@ -276,34 +320,55 @@ function withActorTitle(actor: string, titleRest: string, body: string | null): 
 }
 
 /**
+ * An all-day event is stored as a date (`2026-12-08`), not an instant (the server does this for
+ * DTSTART;VALUE=DATE): it is a calendar date, so it never moves with the viewer's zone.
+ */
+function isAllDayFact(raw: unknown): boolean {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim());
+}
+
+/**
  * When an invite happens: "Tue 8 Dec · 21:37 · 15 min" (a day and time, then how long), the day
  * alone for an all-day event (a date without a time), the full range when it crosses midnight.
  */
-function inviteWhenLabel(start: Date, end: Date | null, rawStart: string): string {
-  if (rawStart !== "" && !rawStart.includes("T")) return formatDay(start);
-  if (!end || end.getTime() <= start.getTime() || !sameYmd(start, end)) {
-    return whenLabel("calendar", start, end);
+function inviteWhenLabel(
+  start: Date,
+  end: Date | null,
+  rawStart: string,
+  timeZone?: string,
+): string {
+  if (isAllDayFact(rawStart)) return formatDay(start, "UTC");
+  if (!end || end.getTime() <= start.getTime() || !sameYmd(start, end, timeZone)) {
+    return whenLabel("calendar", start, end, timeZone);
   }
   const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   const length = hours === 0 ? `${rest} min` : rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
-  return `${formatDay(start)} · ${formatTime(start)} · ${length}`;
+  return `${formatDay(start, timeZone)} · ${formatTime(start, timeZone)} · ${length}`;
 }
 
-/** Match PHP AlertDueNotify::whenLabel (D j M · H:i). */
-export function whenLabel(domain: string, start: Date, end: Date | null): string {
-  const day = formatDay(start);
-  const startTime = formatTime(start);
+/**
+ * The same wording as PHP AlertDueNotify::whenLabel (D j M · H:i), in the viewer's zone. The OS
+ * notification is worded here too (the service worker), so the push and the bell row agree.
+ */
+export function whenLabel(
+  domain: string,
+  start: Date,
+  end: Date | null,
+  timeZone?: string,
+): string {
+  const day = formatDay(start, timeZone);
+  const startTime = formatTime(start, timeZone);
   if (domain === "tasks") {
     return `Due ${day} · ${startTime}`;
   }
   if (end && end.getTime() !== start.getTime()) {
-    const endTime = formatTime(end);
-    if (sameYmd(start, end)) {
+    const endTime = formatTime(end, timeZone);
+    if (sameYmd(start, end, timeZone)) {
       return `${day} · ${startTime} – ${endTime}`;
     }
-    return `${day} · ${startTime} – ${formatDay(end)} · ${endTime}`;
+    return `${day} · ${startTime} – ${formatDay(end, timeZone)} · ${endTime}`;
   }
   return `${day} · ${startTime}`;
 }
@@ -344,22 +409,20 @@ function parseDate(value: unknown): Date | null {
   return new Date(ms);
 }
 
-/** Format in the instant's UTC components to match PHP ATOM Z fixtures. */
-function formatDay(d: Date): string {
-  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+function formatDay(d: Date, timeZone?: string): string {
+  const p = zonedParts(d, timeZone);
+  return `${p.weekday} ${p.day} ${p.month}`;
 }
 
-function formatTime(d: Date): string {
-  const h = String(d.getUTCHours()).padStart(2, "0");
-  const m = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
+function formatTime(d: Date, timeZone?: string): string {
+  const p = zonedParts(d, timeZone);
+  return `${p.hour}:${p.minute}`;
 }
 
-function sameYmd(a: Date, b: Date): boolean {
+function sameYmd(a: Date, b: Date, timeZone?: string): boolean {
   return (
-    a.getUTCFullYear() === b.getUTCFullYear() &&
-    a.getUTCMonth() === b.getUTCMonth() &&
-    a.getUTCDate() === b.getUTCDate()
+    formatDay(a, timeZone) === formatDay(b, timeZone) &&
+    zonedParts(a, timeZone).year === zonedParts(b, timeZone).year
   );
 }
 
