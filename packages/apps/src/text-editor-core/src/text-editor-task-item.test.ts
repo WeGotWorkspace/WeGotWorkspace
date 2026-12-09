@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTextEditorExtensions } from "./text-editor-extensions";
 import { revealTaskItemCheckboxBox } from "./text-editor-task-item";
 
+/** Every editor a test mounts; afterEach destroys them (#2739). */
+const editors: Editor[] = [];
+
 function mountEditor(content = "- [ ] Unchecked item\n- [x] Checked item"): Editor {
   const editor = new Editor({
     extensions: createTextEditorExtensions({ format: "markdown" }),
     content,
   });
+  editors.push(editor);
   document.body.append(editor.view.dom);
   return editor;
 }
@@ -24,6 +28,8 @@ function visualBox(input: HTMLInputElement): HTMLElement | null {
 
 describe("text editor task-item checkbox box", () => {
   afterEach(() => {
+    // A live view keeps a DOMObserver timer that can fire after jsdom is gone.
+    for (const editor of editors.splice(0)) editor.destroy();
     document.body.replaceChildren();
   });
 
