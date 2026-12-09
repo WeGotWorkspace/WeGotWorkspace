@@ -2,7 +2,8 @@
 import type { Node } from "../formula/ast";
 import { evalNode, isCellError, type EvalCtx, type Value } from "../formula/eval";
 import { parseFormula } from "../formula/parser";
-import type { CellStyle, SheetColumn } from "../model/view";
+import type { CellStyle, ColumnValidation, SheetColumn } from "../model/view";
+import type { ColumnType } from "../ycsv/types";
 import { lookup } from "../engine/engine";
 import { validationProblem } from "../model/validate";
 import type { SheetRow, ValueLookup } from "./use-sheet-data";
@@ -29,7 +30,7 @@ function nodeOf(source: string): Node | null {
 /** What the renderer adds to `EvalCtx` for style formulas: the column rules `VALID`/`INVALID` use. */
 export type StyleCtx = EvalCtx & {
   /** Does the value meet the `validate` rules of the column `ref`? */
-  valid?: (ref: string, value: Value) => boolean;
+  valid?: (ref: string, value: Value, row: string) => boolean;
 };
 
 /**
@@ -43,7 +44,7 @@ function withValidity(node: Node, ctx: StyleCtx): Node {
       if ((node.fn === "VALID" || node.fn === "INVALID") && node.args.length === 1) {
         const arg = node.args[0];
         if (arg?.k === "this" && !arg.sheet && ctx.valid) {
-          const ok = ctx.valid(arg.col, ctx.cell(arg.col, ctx.currentRow));
+          const ok = ctx.valid(arg.col, ctx.cell(arg.col, ctx.currentRow), ctx.currentRow);
           return { k: "call", fn: ok === (node.fn === "VALID") ? "TRUE" : "FALSE", args: [] };
         }
         return { k: "str", v: "#VALUE" };
@@ -118,6 +119,11 @@ export function makeStyleContext(
   columns: readonly SheetColumn[],
   rows: readonly SheetRow[],
   defs: Record<string, unknown>,
+  /** The rule and type of one cell by index, as the cell marker resolves them (range rules, own type). */
+  cellCheck?: {
+    ruleAt: (r: number, c: number) => ColumnValidation | undefined;
+    typeAt: (r: number, c: number) => ColumnType | undefined;
+  },
 ): StyleCtx {
   const rowOrder = rows.map((row) => row.rowId);
   const rowIndex = new Map(rowOrder.map((id, i) => [id, i]));
@@ -133,7 +139,15 @@ export function makeStyleContext(
   };
   const byRef = new Map(columns.map((col) => [col.ref, col]));
   return {
-    valid: (ref, value) => validationProblem(value, byRef.get(ref)?.validate, defs) === null,
+    valid: (ref, value, row) => {
+      const r = rowIndex.get(row);
+      const c = columns.findIndex((col) => col.ref === ref);
+      if (!cellCheck || r === undefined || c < 0)
+        return validationProblem(value, byRef.get(ref)?.validate, defs) === null;
+      return (
+        validationProblem(value, cellCheck.ruleAt(r, c), defs, cellCheck.typeAt(r, c)) === null
+      );
+    },
     cell: (col, row) => {
       const index = rowIndex.get(row);
       if (index === undefined || !refs.has(col)) return "#REF";

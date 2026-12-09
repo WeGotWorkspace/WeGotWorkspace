@@ -23,7 +23,14 @@ export function typeProblem(value: unknown, type: ColumnType | undefined): strin
   if (typeof value === "number") return null;
   if (typeof value !== "string") return `Use ${what}.`;
   const text = value.trim();
-  if (type === "time" && TIME.test(text)) return null;
+  // Hour 24 reads as the next day's midnight to Date; a clock time stops at 23:59.
+  if (
+    type === "time" &&
+    TIME.test(text) &&
+    Number(text.split(":")[0]) < 24 &&
+    !Number.isNaN(new Date(`1970-01-01T${text}`).getTime())
+  )
+    return null;
   return Number.isNaN(new Date(text).getTime()) ? `Use ${what}.` : null;
 }
 

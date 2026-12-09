@@ -5,7 +5,7 @@ import { columnLetters } from "./column-letters";
 import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
-import { renameInRules, shrinkRulesForRows } from "./range-rules";
+import { renameInRules, shrinkRulesForColumns, shrinkRulesForRows } from "./range-rules";
 import { deleteAllOccurrences, keeperIndex, moveIn, resolveOrder } from "./order";
 import {
   bookOf,
@@ -157,6 +157,11 @@ export function deleteColumns(sheet: SheetRef, indexes: number[]): void {
       const colId = order[i];
       if (colId) gone.push({ colId, ref: String(p.colData.get(colId)?.get("ref") ?? "") });
     }
+    shrinkRulesForColumns(
+      p.meta,
+      order.map((id) => String(p.colData.get(id)?.get("ref") ?? "")),
+      new Set(gone.map((g) => g.ref)),
+    );
     deleteAllOccurrences(p.colOrder, new Set(gone.map((g) => g.colId)));
     for (const g of gone) p.colData.delete(g.colId);
     const sorted = readSorted(p.meta);

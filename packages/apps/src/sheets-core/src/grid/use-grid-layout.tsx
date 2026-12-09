@@ -448,8 +448,15 @@ export function useGridLayoutPart5(
   };
   // Conditional formatting reads other cells: one context per data change, not per row.
   const styleCtx = useMemo(
-    () => makeStyleContext(values, columns, rows, defs),
-    [values, columns, rows, defs],
+    () =>
+      makeStyleContext(values, columns, rows, defs, {
+        ruleAt,
+        typeAt: (r, c) => {
+          const col = columns[c];
+          return col ? cellColumn(col, cellMeta[`${rows[r]?.rowId}:${col.colId}`]).type : undefined;
+        },
+      }),
+    [values, columns, rows, defs, ruleAt, cellMeta],
   );
   const renderRow = (r: number, top: number) => {
     const row = rows[r];

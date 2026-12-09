@@ -27,13 +27,28 @@ export const VALIDATE_KEY = "validate";
 const bare = /^[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*$/;
 const quote = (ref: string) => (bare.test(ref) ? ref : `'${ref.replaceAll("'", "''")}'`);
 
+/** Marks the `at` of an entry the file wrote that cannot be mapped; `rulesToFile` strips it. */
+const UNMAPPED = "\u0000unmapped:";
+
+const isRule = (rule: unknown): rule is RangeRule =>
+  Boolean(rule) &&
+  typeof rule === "object" &&
+  typeof (rule as RangeRule).at === "string" &&
+  !(rule as RangeRule).at.startsWith(UNMAPPED);
+
+/** The rules that apply. Entries the file wrote that cannot be mapped are not among them. */
 export function readRangeRules(meta: Y.Map<unknown>): RangeRule[] {
   const raw = meta.get(VALIDATE_KEY);
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (rule): rule is RangeRule =>
-      Boolean(rule) && typeof rule === "object" && typeof (rule as RangeRule).at === "string",
-  );
+  return Array.isArray(raw) ? raw.filter(isRule) : [];
+}
+
+/** Store the rules, keeping the unmapped file entries in front, untouched. */
+export function storeRangeRules(meta: Y.Map<unknown>, rules: readonly RangeRule[]): void {
+  const raw = meta.get(VALIDATE_KEY);
+  const kept = Array.isArray(raw) ? raw.filter((rule) => !isRule(rule)) : [];
+  const all = [...kept, ...rules];
+  if (all.length) meta.set(VALIDATE_KEY, all);
+  else meta.delete(VALIDATE_KEY);
 }
 
 const ENDPOINT = /^(\$?)('(?:[^']|'')+'|[^@:']+)(?:@\$?([A-Za-z0-9_]+))?$/;
@@ -69,7 +84,8 @@ export function resolveAt(
     const c = colRefs.findIndex((r) => r.toLowerCase() === ref.toLowerCase());
     if (c < 0) return null;
     if (m[3] === undefined) return { c, r: null as number | null };
-    const r = m[3] === HEADER_ROW ? 0 : rowIndex.get(m[3]);
+    // The header row is above the data: it is index -1, so it never marks a data row.
+    const r = m[3] === HEADER_ROW ? -1 : rowIndex.get(m[3]);
     return r === undefined ? null : { c, r };
   });
   const a = ends[0];
@@ -144,18 +160,21 @@ export function rulesToFile(
 ): RangeRule[] | undefined {
   if (!Array.isArray(rules)) return undefined;
   const out: RangeRule[] = [];
+  const refs = cols.map((col) => col.ref);
+  const index = rowIndex ?? new Map(rowIds.map((id, i) => [id, i] as const));
   for (const rule of rules as RangeRule[]) {
-    if (!rule || typeof rule.at !== "string") continue;
-    // A rule whose column or rows are gone is dropped (spec §3.6: no silent misses).
-    const index = rowIndex ?? new Map(rowIds.map((id, i) => [id, i] as const));
-    if (
-      !resolveAt(
-        rule.at,
-        cols.map((col) => col.ref),
-        index,
-      )
-    )
+    // Entries the reader could not map (no string `at`, unknown column, a row past the data)
+    // were kept as the file wrote them: they are not applied, but they are not ours to delete.
+    if (!isRule(rule)) {
+      out.push(
+        rule && typeof rule === "object" && typeof (rule as RangeRule).at === "string"
+          ? { ...(rule as RangeRule), at: (rule as RangeRule).at.slice(UNMAPPED.length) }
+          : rule,
+      );
       continue;
+    }
+    // A rule that resolved when read and has lost its column or rows is dropped.
+    if (!resolveAt(rule.at, refs, index)) continue;
     const ordered = inOrder(rule.at, cols, rowIds, index);
     const at = toFileForm(`=${ordered}`, cols, rowIds, rowIndex).slice(1);
     if (at.includes("#REF!")) continue;
@@ -167,14 +186,18 @@ export function rulesToFile(
 /** The reverse, on read: a file's addresses become id-form so they follow moves. */
 export function rulesToDoc(rules: unknown, cols: ColInfo[], rowIds: string[]): unknown {
   if (!Array.isArray(rules)) return rules;
-  return rules.map((rule) =>
-    rule && typeof rule === "object" && typeof (rule as RangeRule).at === "string"
-      ? {
-          ...(rule as RangeRule),
-          at: toIdForm(`=${(rule as RangeRule).at}`, cols, rowIds).slice(1),
-        }
-      : rule,
-  );
+  const refs = cols.map((col) => col.ref);
+  const index = new Map(rowIds.map((id, i) => [id, i] as const));
+  return rules.map((rule) => {
+    if (!rule || typeof rule !== "object" || typeof (rule as RangeRule).at !== "string")
+      return rule;
+    const file = (rule as RangeRule).at;
+    const at = toIdForm(`=${file}`, cols, rowIds).slice(1);
+    // Unknown column or row: not applied, and written back as the file had it.
+    if (at.includes("#REF!") || !resolveAt(at, refs, index))
+      return { ...(rule as RangeRule), at: `${UNMAPPED}${file}` };
+    return { ...(rule as RangeRule), at };
+  });
 }
 
 /** A column was renamed: the addresses that name it follow. */
@@ -189,7 +212,54 @@ export function renameInRules(meta: Y.Map<unknown>, from: string, to: string): v
     changed = true;
     return { ...rule, at };
   });
-  if (changed) meta.set(VALIDATE_KEY, next);
+  if (changed) storeRangeRules(meta, next);
+}
+
+/**
+ * Columns are being deleted: a rule whose corner column goes covers the columns of its span
+ * that stay, and goes when none stay. Call inside the delete's transaction, with the column
+ * refs in order as they were before.
+ */
+export function shrinkRulesForColumns(
+  meta: Y.Map<unknown>,
+  refs: readonly string[],
+  gone: ReadonlySet<string>,
+): void {
+  const rules = readRangeRules(meta);
+  const lower = refs.map((ref) => ref.toLowerCase());
+  const goneLower = new Set([...gone].map((ref) => ref.toLowerCase()));
+  let changed = false;
+  const next: RangeRule[] = [];
+  for (const rule of rules) {
+    const ends = splitAt(rule.at).map((part) => ENDPOINT.exec(part));
+    if (ends.length > 2 || ends.some((m) => !m)) {
+      next.push(rule);
+      continue;
+    }
+    const names = ends.map((m) => {
+      const ref = (m?.[2] as string).startsWith("'")
+        ? (m?.[2] as string).slice(1, -1).replaceAll("''", "'")
+        : (m?.[2] as string);
+      return ref.toLowerCase();
+    });
+    const at = names.map((name) => lower.indexOf(name));
+    if (at.some((i) => i < 0) || !names.some((name) => goneLower.has(name))) {
+      next.push(rule);
+      continue;
+    }
+    const alive = refs
+      .slice(Math.min(...at), Math.max(...at) + 1)
+      .filter((ref) => !goneLower.has(ref.toLowerCase()));
+    changed = true;
+    if (!alive.length) continue;
+    const end = (i: number, ref: string) =>
+      `${quote(ref)}${ends[i]?.[3] === undefined ? "" : `@${ends[i]?.[3]}`}`;
+    const left = end(0, alive[0] as string);
+    const right = ends.length > 1 ? end(1, alive[alive.length - 1] as string) : null;
+    next.push({ ...rule, at: right && right !== left ? `${left}:${right}` : left });
+  }
+  if (!changed) return;
+  storeRangeRules(meta, next);
 }
 
 /** Drop empty fields so a stored rule stays minimal. */
@@ -273,8 +343,7 @@ export function shrinkRulesForRows(
     next.push({ ...rule, at: right && right !== left ? `${left}:${right}` : left });
   }
   if (!changed) return;
-  if (next.length) meta.set(VALIDATE_KEY, next);
-  else meta.delete(VALIDATE_KEY);
+  storeRangeRules(meta, next);
 }
 
 /** The sheet's range rules for the sheet settings list: address, range text and a summary. */

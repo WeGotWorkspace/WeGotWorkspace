@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { describe, expect, it } from "vitest";
 import { docToText, textToDoc } from "./file";
-import { moveRowIds, renameColumn, deleteRows } from "./ops";
+import { moveRowIds, renameColumn, deleteRows, deleteColumns } from "./ops";
 import { cleanRule, readRangeRules, resolveRangeRules } from "./range-rules";
 import { removeRangeRule, setRangeRule } from "./range-rules-ops";
 import { sheetIds, sheetsOf, partsOf } from "./workbook";
@@ -93,5 +93,41 @@ describe("range validation rules", () => {
     expect(cleanRule({ required: true, list_warn: true, list_arrow: false })).toEqual({
       required: true,
     });
+  });
+
+  it("writes back entries it cannot apply, unchanged", () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      FILE.replace(
+        "validate:\n",
+        "validate:\n  - at: nosuch1:nosuch2\n    required: true\n  - required: true\n",
+      ),
+      doc,
+    );
+    const text = docToText(doc);
+    expect(text).toContain("at: nosuch1:nosuch2");
+    expect(text).toMatch(/- required: true/);
+  });
+
+  it("keeps a header address off the data rows", () => {
+    const doc = new Y.Doc();
+    textToDoc(FILE.replace("at: status1:status2", "at: status0"), doc);
+    const id = sheetIds(doc)[0] as string;
+    const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+    const refs = ["status", "aantal"];
+    const index = new Map(p.rowOrder.toArray().map((r, i) => [r, i] as const));
+    const [rule] = resolveRangeRules(readRangeRules(p.meta), refs, index);
+    expect(rule && rule.r2 < 0).toBe(true);
+    expect(docToText(doc)).toContain("at: status0");
+  });
+
+  it("covers the columns that stay when a corner column is deleted", () => {
+    const doc = new Y.Doc();
+    textToDoc(FILE.replace("at: status1:status2", "at: status1:aantal2"), doc);
+    const sheet = { doc, id: sheetIds(doc)[0] as string };
+    deleteColumns(sheet, [0]);
+    expect(docToText(doc)).toContain("at: aantal1:aantal2");
+    deleteColumns(sheet, [0]);
+    expect(docToText(doc)).not.toContain("at: aantal1");
   });
 });
