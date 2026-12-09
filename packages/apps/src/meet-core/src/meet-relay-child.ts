@@ -118,7 +118,11 @@ export class MeetRelayChild {
     }
     if (relay === sender || relay === this.host.myId()) return;
     if (!this.host.peerIds().includes(relay)) return;
-    if (state?.relay === relay && !state.ending) return;
+    if (state?.relay === relay && !state.ending) {
+      // The sender sends `relay-via` again until it hears `relay-ok` (#2729): say it again.
+      if (state.swapped) this.host.send(sender, meetRelayFrame({ t: "relay-ok", relay }));
+      return;
+    }
     if (state) this.end(sender, state);
     this.states.set(sender, {
       relay,
