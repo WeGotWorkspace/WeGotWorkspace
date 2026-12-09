@@ -8,101 +8,37 @@ use App\Ui\UiStaticServer;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Contract: every top-level path in the apps shell router must be allowlisted on
- * UiStaticServer, or production falls through to SabreDAV (see /share in #408 / #410).
+ * Contract: every top-level path in the apps shell router must be on the shell allowlist
+ * (`app/Ui/shell-routes.json`), or production falls through to SabreDAV and a hard refresh
+ * answers 404 (see /share in #408 / #410, /overview in #2746).
  *
- * Playwright e2e remains out of scope for done gates; this static parse is the cheap guard.
+ * The router side of the contract is the Vitest test `wegotworkspace-shell-routes.test.tsx`
+ * in packages/apps: it builds the real router and compares it with the same JSON file.
+ * This test guards the server side: the file stays a valid list, and the unshipped `/mail`
+ * stays off it.
  */
 final class SpaShellRouteAllowlistTest extends TestCase
 {
-    /**
-     * Client redirects that must stay off the shell allowlist. Production answers
-     * these with 302 before SabreDAV (see UiStaticFront).
-     *
-     * @var list<string>
-     */
-    private const UNSHIPPED_CLIENT_PREFIXES = ['/mail'];
-
-    public function test_apps_router_top_level_paths_are_allowlisted_on_ui_static_server(): void
+    public function test_shell_routes_file_is_a_list_of_unique_absolute_paths(): void
     {
-        $routesFile = dirname(__DIR__, 4).'/packages/apps/src/wegotworkspace/src/wegotworkspace-routes.tsx';
-        $this->assertFileExists($routesFile, 'Expected shell router at '.$routesFile);
+        $prefixes = UiStaticServer::shellRoutePrefixes();
 
-        $source = (string) file_get_contents($routesFile);
-        preg_match_all('/path:\s*[\'"](\/[^\'"]*)[\'"]/', $source, $matches);
-        $this->assertNotEmpty($matches[1], 'Expected at least one path: "…" in wegotworkspace-routes.tsx');
-
-        $topLevel = [];
-        foreach ($matches[1] as $path) {
-            $topLevel[$this->topLevelPrefix($path)] = true;
+        $this->assertNotEmpty($prefixes);
+        $this->assertSame($prefixes, array_values(array_unique($prefixes)), 'shell-routes.json lists a path twice.');
+        foreach ($prefixes as $prefix) {
+            $this->assertMatchesRegularExpression('#^/[a-z0-9-]*$#', $prefix, 'A shell route is one top-level segment.');
         }
-        ksort($topLevel);
-
-        $allowlist = array_fill_keys(UiStaticServer::spaRoutePrefixes(), true);
-        $unshipped = array_fill_keys(self::UNSHIPPED_CLIENT_PREFIXES, true);
-        $missing = [];
-        foreach (array_keys($topLevel) as $prefix) {
-            if (isset($unshipped[$prefix])) {
-                continue;
-            }
-            if (! isset($allowlist[$prefix])) {
-                $missing[] = $prefix;
-            }
-        }
-
-        foreach (self::UNSHIPPED_CLIENT_PREFIXES as $prefix) {
-            $this->assertArrayHasKey(
-                $prefix,
-                $topLevel,
-                $prefix.' should stay a client redirect route until the app ships again.',
-            );
-            $this->assertArrayNotHasKey(
-                $prefix,
-                $allowlist,
-                $prefix.' is not an app shell prefix. A shell allowlist entry would serve the SPA instead of the 302 home redirect.',
-            );
-        }
-
-        $this->assertSame(
-            [],
-            $missing,
-            "Apps router top-level path(s) missing from UiStaticServer::spaRoutePrefixes().\n".
-            "Add each prefix to packages/api/app/Ui/UiStaticServer.php and cover it in FrontRoutingTest\n".
-            "(precedents: /tasks, /share).\nMissing:\n".implode("\n", $missing)
-        );
     }
 
-    /**
-     * The suite home's views are built from DASHBOARD_VIEWS, not written as
-     * `path: "/overview"` in the router, so the scan above cannot see them. A hard
-     * refresh on a missing one answers 404 from the server.
-     */
-    public function test_dashboard_views_are_allowlisted_on_ui_static_server(): void
+    public function test_unshipped_mail_stays_off_the_allowlist(): void
     {
-        $file = dirname(__DIR__, 4).'/packages/apps/src/lib/dashboard/dashboard-paths.ts';
-        $this->assertFileExists($file);
-
-        preg_match('/DASHBOARD_VIEWS\s*=\s*\[([^\]]+)\]/', (string) file_get_contents($file), $list);
-        $this->assertNotEmpty($list, 'Expected DASHBOARD_VIEWS in dashboard-paths.ts');
-        preg_match_all('/[\'"]([a-z-]+)[\'"]/', $list[1], $views);
-        $this->assertNotEmpty($views[1]);
-
-        $missing = array_values(array_diff(
-            array_map(static fn (string $view): string => '/'.$view, $views[1]),
-            UiStaticServer::spaRoutePrefixes(),
-        ));
-        $this->assertSame([], $missing, "Dashboard view(s) missing from UiStaticServer::spaRoutePrefixes():\n".implode("\n", $missing));
+        // A shell entry would serve the SPA instead of the 302 home redirect from UiStaticFront.
+        $this->assertNotContains('/mail', UiStaticServer::spaRoutePrefixes());
     }
 
-    private function topLevelPrefix(string $path): string
+    public function test_install_is_served_next_to_the_shell_routes(): void
     {
-        if ($path === '/' || $path === '') {
-            return '/';
-        }
-
-        $trimmed = trim($path, '/');
-        $segment = explode('/', $trimmed, 2)[0];
-
-        return '/'.$segment;
+        $this->assertContains('/install', UiStaticServer::spaRoutePrefixes());
+        $this->assertNotContains('/install', UiStaticServer::shellRoutePrefixes());
     }
 }
