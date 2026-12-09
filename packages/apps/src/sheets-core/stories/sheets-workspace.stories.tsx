@@ -354,14 +354,24 @@ export const FindAndReplace: Story = {
     await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
     const bar = await canvas.findByTestId("sheets-find");
     const field = within(bar).getByRole("textbox", { name: "Find" });
-    await waitFor(() => expect(field).toHaveFocus());
+    await waitFor(() =>
+      expect(within(bar).getByRole("textbox", { name: "Replace with" })).toHaveFocus(),
+    );
+    await userEvent.click(field);
     await userEvent.type(field, "boter");
     await waitFor(() => expect(within(bar).getByText(/^(\d+|–) \/ \d+$/)).toBeVisible());
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(within(bar).getByText(/^1 \/ \d+$/)).toBeVisible());
+    // The menu entry opens Replace too; the chevron folds it away again.
+    expect(within(bar).getByRole("button", { name: "Hide replace" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "ghee");
     await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
     await waitFor(() => expect(within(bar).getByText(/^No matches$/)).toBeVisible());
+    // The result is a toast, not text in the card.
+    expect(within(bar).queryByText(/Replaced/)).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.queryByTestId("sheets-find")).toBeNull());
   },

@@ -36,13 +36,14 @@ test.describe.configure({ timeout: 180_000 });
 const mac = process.platform === "darwin";
 const replaceChord = mac ? "Meta+Shift+H" : "Control+H";
 
-/** Cells carrying the match tint (the grid's cell ids named in the injected style). */
-const tinted = (page: Page) =>
+/** The pieces of text marked in the grid, and which one is the current match. */
+const marks = (page: Page) =>
   page.evaluate(() => {
-    const css = [...document.querySelectorAll("style")]
-      .map((s) => s.textContent ?? "")
-      .find((text) => text.includes("oklch(0.88 0.14 95"));
-    return css ? new Set(css.match(/-cell-\d+-\d+"\]/g) ?? []).size : 0;
+    const all = [...document.querySelectorAll(".sheets-find-mark")];
+    return {
+      count: all.length,
+      current: all.filter((m) => m.classList.contains("is-current")).length,
+    };
   });
 
 test("find and replace in the real app", async ({ page, browser }) => {
@@ -72,7 +73,16 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(field).toBeFocused();
     await field.fill("app");
     await expect(bar.getByRole("status").first()).toHaveText(counts(3));
-    expect(await tinted(page)).toBe(3);
+    // Only the matching text is marked, not the whole cell: narrower than the cell it sits in.
+    await expect.poll(() => marks(page)).toEqual({ count: 3, current: 1 });
+    const markWidth = await page
+      .locator(".sheets-find-mark")
+      .first()
+      .evaluate((m) => m.getBoundingClientRect().width);
+    expect(markWidth).toBeGreaterThan(5);
+    expect(markWidth).toBeLessThan((await cellAt(page, 1, 1).boundingBox())!.width / 2);
+    // Replace is folded away until asked for.
+    await expect(page.getByRole("textbox", { name: "Replace with" })).toHaveCount(0);
     await shot(page, "1-find");
     await bar.getByRole("button", { name: /^Options/ }).click();
     await page.waitForTimeout(400);
@@ -119,7 +129,11 @@ test("find and replace in the real app", async ({ page, browser }) => {
     // Replace opens with the chord; Replace one, then undo it.
     await page.keyboard.press(replaceChord);
     const replacement = page.getByRole("textbox", { name: "Replace with" });
-    await expect(replacement).toBeVisible();
+    await expect(replacement).toBeFocused();
+    await expect(bar.getByRole("button", { name: "Hide replace" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     await replacement.fill("peer");
     await cellAt(page, 1, 1).click();
     await page.keyboard.press("ControlOrMeta+F");
@@ -134,6 +148,9 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await page.keyboard.press("ControlOrMeta+F");
     await bar.getByRole("button", { name: "Replace all" }).click();
     await expect.poll(() => shown(cellAt(page, 2, 1))).toBe("peerelmoes");
+    // The result is a toast with Undo; nothing about it stays in the card.
+    await expect(page.getByText("Replaced 3 cells.")).toHaveCount(1);
+    await expect(bar).not.toContainText("Replaced");
     expect(await shown(cellAt(page, 1, 1))).toBe("peerel");
     expect(await shown(cellAt(page, 5, 1))).toBe("peerel groen");
     expect(await shown(cellAt(page, 4, 1))).toBe("Ananas");
@@ -178,9 +195,38 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await page.keyboard.press("ControlOrMeta+F");
     await field.fill("groen");
     await expect(bar.getByRole("status").first()).toHaveText(counts(1));
-    await expect(bar).toContainText("2 more in hidden or filtered rows or columns");
+    await expect(bar.locator(".sheets-find__field").first()).toHaveAttribute(
+      "title",
+      "2 more in hidden or filtered rows or columns.",
+    );
     await shot(page, "4-hidden");
 
+    // The card moves by its heading and stays inside the window.
+    const before = (await bar.boundingBox())!;
+    const handle = bar.getByRole("heading", { name: "Find and replace" });
+    const h = (await handle.boundingBox())!;
+    await page.mouse.move(h.x + 20, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x - 180, h.y + 100, { steps: 6 });
+    await page.mouse.up();
+    const moved = (await bar.boundingBox())!;
+    expect(Math.round(before.x - moved.x)).toBe(200);
+    expect(Math.round(moved.y - before.y)).toBe(Math.round(100 - h.height / 2));
+    await shot(page, "4b-moved");
+    const grab = (await handle.boundingBox())!;
+    await page.mouse.move(grab.x + 20, grab.y + grab.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(3000, 3000, { steps: 4 });
+    await page.mouse.up();
+    const pinned = (await bar.boundingBox())!;
+    const win = page.viewportSize()!;
+    expect(Math.round(pinned.x + pinned.width)).toBe(win.width);
+    expect(Math.round(pinned.y + pinned.height)).toBe(win.height);
+    const grip = (await handle.boundingBox())!;
+    await page.mouse.move(grip.x + 20, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 20, before.y + 100, { steps: 4 });
+    await page.mouse.up();
     // The same bar and its menu in dark, and a column menu to compare with.
     if (SHOTS) {
       await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
@@ -200,7 +246,7 @@ test("find and replace in the real app", async ({ page, browser }) => {
     // Escape closes the bar and gives the keyboard back to the grid.
     await field.press("Escape");
     await expect(bar).toHaveCount(0);
-    expect(await tinted(page)).toBe(0);
+    await expect.poll(() => marks(page)).toEqual({ count: 0, current: 0 });
   } finally {
     await removeSheet(OWNER, apiPath);
   }

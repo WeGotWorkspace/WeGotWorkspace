@@ -380,7 +380,10 @@ export const sheetsLabels = {
   replaceAll: "Replace all",
   replaceAllShort: "All",
   findOptions: "Options",
-  findNextHint: "next",
+  findTitle: "Find and replace",
+  findShowReplace: "Show replace",
+  findHideReplace: "Hide replace",
+  findStoppedShort: "Search stopped",
   findNoMatches: "No matches",
   findCount: (position: number, total: number) => `${position > 0 ? position : "–"} / ${total}`,
   findHidden: (count: number) =>

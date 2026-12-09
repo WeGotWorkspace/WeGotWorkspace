@@ -11,7 +11,7 @@ import {
 import type { Cell, Selection } from "../grid/selection";
 import { single } from "../grid/selection";
 import type { SheetsLabels } from "../sheets-labels";
-import { findMarkerCss } from "./find-highlight";
+import { SheetsFindMarks } from "./sheets-find-marks";
 import { SheetsFindBar, type FindFocus } from "./sheets-find-bar";
 import { useSheetsFind, type SheetsFindInput } from "./use-sheets-find";
 
@@ -67,7 +67,7 @@ export function useSheetsFindHost({
   const { openFind, close } = find;
   const ask = useCallback(
     (withReplace: boolean) => {
-      openFind();
+      openFind(withReplace);
       setFocus((now) => ({ n: now.n + 1, target: withReplace ? "replace" : "find" }));
     },
     [openFind],
@@ -92,9 +92,18 @@ export function useSheetsFindHost({
 
   const bar: ReactNode = enabled ? (
     <>
-      {find.open ? <style>{findMarkerCss(find.matches, find.current, activeId)}</style> : null}
+      {find.open ? (
+        <SheetsFindMarks
+          matches={find.matches}
+          current={find.current}
+          sheetId={activeId}
+          query={find.query}
+          options={find.options}
+          version={input.version}
+        />
+      ) : null}
       <SheetsFindBar find={find} labels={labels} focus={focus} onClose={closeBar} />
     </>
   ) : null;
-  return { bar, openFind: () => ask(false) };
+  return { bar, openFind: () => ask(true) };
 }

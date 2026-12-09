@@ -43,6 +43,8 @@ export type FindProblem =
 
 export type Matcher = {
   test: (text: string) => boolean;
+  /** Where the matches sit in a text: [start, end) pairs, none empty, in order. */
+  ranges: (text: string) => [number, number][];
   replace: (text: string, replacement: string) => string;
 };
 
@@ -59,6 +61,17 @@ const fold = (text: string, options: FindOptions) =>
 function plainMatcher(query: string, options: FindOptions): Matcher {
   const needle = fold(query, options);
   return {
+    ranges: (text) => {
+      if (needle === "") return [];
+      const hay = fold(text, options);
+      // A letter that changes length when folded (İ) makes the positions unreliable.
+      if (hay.length !== text.length) return [];
+      if (options.wholeCell) return hay === needle ? [[0, text.length]] : [];
+      const out: [number, number][] = [];
+      for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length))
+        out.push([at, at + needle.length]);
+      return out;
+    },
     test: (text) =>
       options.wholeCell ? fold(text, options) === needle : fold(text, options).includes(needle),
     replace: (text, replacement) => {
@@ -99,6 +112,12 @@ function regexMatcher(re: RegExp): Matcher {
   // A match with nothing in it (`^`, `.*` at the end) is not a match: it would be found in every
   // cell, and Replace all would put text everywhere. `matchAll` and `replace` step past it.
   return {
+    ranges: (text) =>
+      text.length > REGEX_MAX_TEXT
+        ? []
+        : [...text.matchAll(re)]
+            .filter((m) => m[0] !== "")
+            .map((m) => [m.index, m.index + m[0].length] as [number, number]),
     test: (text) => {
       if (text.length > REGEX_MAX_TEXT) return false;
       for (const m of text.matchAll(re)) if (m[0] !== "") return true;

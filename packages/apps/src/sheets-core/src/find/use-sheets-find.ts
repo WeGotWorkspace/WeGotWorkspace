@@ -47,7 +47,7 @@ export function useSheetsFind(input: SheetsFindInput) {
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [options, setOptions] = useState<FindOptions>(DEFAULT_FIND_OPTIONS);
-  const [note, setNote] = useState("");
+  const [replaceOpen, setReplaceOpen] = useState(false);
   const valuesVersion = useSyncExternalStore(values.subscribe, values.getVersion);
   const filter = readSheetFilter(filterKey ?? "", activeId);
 
@@ -91,12 +91,12 @@ export function useSheetsFind(input: SheetsFindInput) {
   const previous = () => jump(matchBefore(visible, at, order));
 
   const change = (patch: Partial<FindOptions>) => setOptions((now) => ({ ...now, ...patch }));
+  // The result is a toast (with Undo), as for every other key action; nothing stays in the bar.
   const run = (matches: FindMatch[], what: "one" | "all") => {
     const result = replaceMatches(book, matches, query, replacement, options);
     const skipped = result.skipped > 0 ? ` ${input.messages.skipped(result.skipped)}` : "";
-    setNote(`${input.messages.replaced(result.replaced)}${skipped}`);
-    if (what === "all" && result.replaced > 0)
-      input.onAction(input.messages.replaced(result.replaced));
+    if (what === "all" || result.skipped > 0)
+      input.onAction(`${input.messages.replaced(result.replaced)}${skipped}`);
   };
   const replaceOne = () => {
     if (readOnly || !current) return;
@@ -107,19 +107,18 @@ export function useSheetsFind(input: SheetsFindInput) {
     if (!readOnly && visible.length > 0) run(visible, "all");
   };
 
-  const openFind = () => {
+  const openFind = (withReplace = false) => {
     setOpen(true);
-    setNote("");
+    if (withReplace && !readOnly) setReplaceOpen(true);
   };
   return {
     open,
+    replaceOpen: replaceOpen && !readOnly,
+    setReplaceOpen,
     openFind,
     close: () => setOpen(false),
     query,
-    setQuery: (text: string) => {
-      setQuery(text);
-      setNote("");
-    },
+    setQuery,
     replacement,
     setReplacement,
     options,
@@ -131,7 +130,6 @@ export function useSheetsFind(input: SheetsFindInput) {
     hiddenCount: all.length - visible.length,
     current,
     position,
-    note,
     next,
     previous,
     replaceOne,

@@ -1,9 +1,10 @@
 // #2653: the find bar: a compact floating card in the top corner of the sheet, built from the
-// suite's Input, Button and checkable dropdown (the filter menu's). Find on top with the count in
-// the field, Replace under it, Options in a menu. Replace is always there (not for view rights);
-// ⌘⇧H / Ctrl+H puts the cursor in it.
-import { useEffect, useRef } from "react";
-import { ChevronDown, ChevronUp, CornerDownLeft, X } from "lucide-react";
+// suite's Input, Button and checkable dropdown (the filter menu's). A heading to drag it by, Find
+// with the count in the field, Replace folded away until asked for (chevron, ⌘⇧H / Ctrl+H, the
+// ⋮ menu), Options in a menu. Results are toasts, not text in the card.
+import { useEffect, useId, useRef } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, X } from "lucide-react";
+import { useDraggableCard } from "@/lib/ui-drag/use-draggable-card";
 import { Button, IconButton } from "@/button/src/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { Input } from "@/ui/input";
@@ -31,9 +32,12 @@ export function SheetsFindBar({
 }) {
   const findRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const card = useDraggableCard();
   useEffect(() => {
     if (!find.open) return;
-    const field = focus.target === "replace" && !find.readOnly ? replaceRef : findRef;
+    // The replace field is only there once the row is open: after this render.
+    const field = focus.target === "replace" && find.replaceOpen ? replaceRef : findRef;
     field.current?.focus();
     field.current?.select();
     // Each ask for the bar (focus.n) puts the cursor in a field.
@@ -43,7 +47,7 @@ export function SheetsFindBar({
 
   const { query, matches, hiddenCount } = find;
   const problems = { invalid: labels.findInvalid, risky: labels.findRisky };
-  const count =
+  const base =
     query === ""
       ? ""
       : find.problem === "invalid" || find.problem === "risky"
@@ -51,6 +55,14 @@ export function SheetsFindBar({
         : matches.length === 0
           ? labels.findNoMatches
           : labels.findCount(find.position, matches.length);
+  // A search that ran out of time shows "3+"; what is left out is told on hover.
+  const count = find.problem === "stopped" ? `${base}+` : base;
+  const tip = [
+    find.problem === "stopped" ? labels.findStopped : "",
+    hiddenCount > 0 ? `${labels.findHidden(hiddenCount)}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const options: [OptionKey, string][] = [
     ["matchCase", labels.findMatchCase],
     ["wholeCell", labels.findWholeCell],
@@ -76,23 +88,39 @@ export function SheetsFindBar({
       enter();
     }
   };
-  const note = [
-    find.note,
-    find.problem === "stopped" ? labels.findStopped : "",
-    hiddenCount > 0 ? `${labels.findHidden(hiddenCount)}.` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   return (
     <div
+      ref={card.ref}
+      style={card.style}
       className="sheets-find floating-toolbar"
-      role="search"
-      aria-label={labels.findRegion}
+      role="region"
+      aria-labelledby={titleId}
       data-testid="sheets-find"
     >
+      <div className="sheets-find__head">
+        <h2 id={titleId} className="sheets-find__title" {...card.handleProps}>
+          {labels.findTitle}
+        </h2>
+        <IconButton
+          label={labels.findClose}
+          icon={<X />}
+          size="sm"
+          variant="ghost"
+          onClick={onClose}
+        />
+      </div>
       <div className="sheets-find__row">
-        <div className="sheets-find__field">
+        {find.readOnly ? null : (
+          <IconButton
+            label={find.replaceOpen ? labels.findHideReplace : labels.findShowReplace}
+            icon={find.replaceOpen ? <ChevronDown /> : <ChevronRight />}
+            size="sm"
+            variant="ghost"
+            aria-expanded={find.replaceOpen}
+            onClick={() => find.setReplaceOpen(!find.replaceOpen)}
+          />
+        )}
+        <div className="sheets-find__field" title={tip || undefined}>
           <Input
             ref={findRef}
             size="sm"
@@ -124,16 +152,9 @@ export function SheetsFindBar({
           disabled={matches.length === 0}
           onClick={find.next}
         />
-        <IconButton
-          label={labels.findClose}
-          icon={<X />}
-          size="sm"
-          variant="ghost"
-          onClick={onClose}
-        />
       </div>
-      {find.readOnly ? null : (
-        <div className="sheets-find__row">
+      {find.replaceOpen ? (
+        <div className="sheets-find__row sheets-find__row--replace">
           <Input
             ref={replaceRef}
             size="sm"
@@ -161,8 +182,8 @@ export function SheetsFindBar({
             onClick={find.replaceAll}
           />
         </div>
-      )}
-      <div className="sheets-find__row sheets-find__row--options">
+      ) : null}
+      <div className="sheets-find__row">
         <DropdownMenu
           align="start"
           sideOffset={4}
@@ -177,15 +198,7 @@ export function SheetsFindBar({
             />
           }
         />
-        <span className="sheets-find__hint" aria-hidden>
-          <CornerDownLeft className="size-3.5" /> {labels.findNextHint}
-        </span>
       </div>
-      {note ? (
-        <p className="sheets-find__note" role="status">
-          {note}
-        </p>
-      ) : null}
     </div>
   );
 }
