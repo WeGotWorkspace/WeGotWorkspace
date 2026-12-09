@@ -45,6 +45,8 @@ export type MeetFramesCodecSender = Pick<
 export type MeetFramesVideoIn = {
   readonly track: Promise<MediaStreamTrack>;
   readonly progress: number;
+  /** The sender's frames the handed ones stand for, from their seq steps (#2727). */
+  readonly sent: number;
   setSync: MeetLipSyncVideo["setSync"];
   readonly syncReport: MeetLipSyncVideo["syncReport"];
   /** A stream of `rung` announced at `idx`; without `idx`, a re-announce of a known rung. */

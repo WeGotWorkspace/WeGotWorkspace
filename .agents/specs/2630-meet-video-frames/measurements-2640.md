@@ -24,7 +24,8 @@ Misses and limits, in short:
   (load 10–35), so this is pessimistic, but it is still below the bar.
 - **Loss and slow phases:**
   - 10% loss: 1–7 freezes per call, ~20 fps.
-  - Slowed child: stays on its relay at 10–16 fps, with no step down.
+  - Slowed child: stays on its relay at 10–16 fps, with no step down. Fixed by #2727 (the slow
+    watch's "sluggish" rule); not yet rerun at 10 people.
 - **Firefox as speaker:**
   - On main, no tree formed in a 5 person call.
   - With a forced budget, its frames children sit at p95 120–131 ms, at or over the bar.
@@ -152,7 +153,9 @@ Key-frame recovery after loss (median time from a key ask to the key shown): 60�
    - Frames reach more fps on this Mac (median 27 against 20).
 3. **A slowed child stays on its relay** at 10–16 fps, longest gap under 250 ms. That is not
    a freeze, but it is under 25 fps. It neither stepped down to the small rung (#2638) nor
-   left for direct video in the 20 s window.
+   left for direct video in the 20 s window. #2727 adds a rule for this; in the 3 person live
+   spec a 250 kbps child now asks for the small rung after ~6.5 s and shows ~29 fps there. The
+   10 person rerun (`WGW_MEET_MEASURE_PHASES=slow`) is still to do.
 4. **A 2 s relay cut costs its children one freeze of 1.1–1.4 s.** Every child came back on
    direct video.
 5. **Children fell back to direct at join** (`relay-direct` with `why=start`) when the first

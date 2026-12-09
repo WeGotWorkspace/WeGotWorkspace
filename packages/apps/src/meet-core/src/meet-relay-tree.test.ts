@@ -822,7 +822,13 @@ function fakeCarrier(
 ) {
   const shown = new Map<
     string,
-    { relay: string; frames: number; track: MediaStreamTrack | null; kind: "camera" | "share" }
+    {
+      relay: string;
+      frames: number;
+      sent?: number;
+      track: MediaStreamTrack | null;
+      kind: "camera" | "share";
+    }
   >();
   const own: { kind: "camera" | "share"; bps: number } = {
     kind: "camera",
@@ -848,7 +854,7 @@ function fakeCarrier(
     progress: vi.fn((sender: string, relay: string) => {
       const entry = shown.get(sender);
       return entry && entry.relay === relay
-        ? { frames: entry.frames, track: entry.track, kind: entry.kind }
+        ? { frames: entry.frames, sent: entry.sent, track: entry.track, kind: entry.kind }
         : null;
     }),
     release: vi.fn((sender: string) => {
@@ -869,11 +875,14 @@ function fakeCarrier(
       frames: number,
       kind: "camera" | "share" = "camera",
       track?: MediaStreamTrack,
+      /** The sender's frames those stand for (#2727); unknown when absent. */
+      sent?: number,
     ) => {
       const known = shown.get(sender);
       shown.set(sender, {
         relay,
         frames,
+        sent,
         kind,
         track: track ?? known?.track ?? fakeTrack(`${sender}-frames`),
       });
@@ -1120,6 +1129,60 @@ describe("MeetRelayTree frames carrier (#2634)", () => {
       expect(fake.framesTo("s", "relay-direct")).toEqual([
         { t: "relay-direct", why: "stall", sender: "s", v: 1 },
       ]);
+    });
+
+    it("moves a child at 15 of the sender's 30 fps to the small rung, then to direct video (#2727)", async () => {
+      const fake = framesChild(["small", "direct"]);
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      let sent = 1;
+      fake.fc.show("s", "r", shown, "camera", undefined, sent);
+      await fake.childTick();
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // 3 frames per 200 ms tick is 15 fps, while the sender made 6: the relay
+      // thins it for this link. Above T0, so only the sluggish rule sees it.
+      const step = async () => {
+        fake.advance(200);
+        shown += 3;
+        sent += 6;
+        fake.fc.show("s", "r", shown, "camera", undefined, sent);
+        await fake.childTick();
+      };
+      let ticks = 0;
+      while (fake.fc.mock.slow?.mock.calls.length === 0 && ticks < 60) {
+        await step();
+        ticks += 1;
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(1);
+      // Within 10 s, as the issue asks; the frames stay.
+      expect(ticks * 200).toBeLessThanOrEqual(10_000);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
+      // Still that slow on the small rung: the watch starts over, then direct video.
+      for (let n = 0; n < 60 && fake.framesTo("s", "relay-direct").length === 0; n += 1) {
+        await step();
+      }
+      expect(fake.fc.mock.slow).toHaveBeenCalledTimes(2);
+      expect(fake.framesTo("s", "relay-direct")).toEqual([
+        { t: "relay-direct", why: "stall", sender: "s", v: 1 },
+      ]);
+    });
+
+    it("keeps a child on frames when the sender's camera itself runs at 15 fps (#2727)", async () => {
+      const fake = framesChild(["small", "direct"]);
+      await fake.frame("s", { t: "relay-via", relay: "r" });
+      let shown = 1;
+      fake.fc.show("s", "r", shown, "camera", undefined, shown);
+      await fake.childTick();
+      for (let n = 0; n < 100; n += 1) {
+        fake.advance(200);
+        shown += 3;
+        fake.fc.show("s", "r", shown, "camera", undefined, shown);
+        await fake.childTick();
+      }
+      expect(fake.fc.mock.slow).not.toHaveBeenCalled();
+      expect(fake.framesTo("s", "relay-direct")).toEqual([]);
+      expect(fake.tree.state().served.s?.swapped).toBe(true);
     });
 
     it("waits the drawn 2.7–3.6 s for a still share, and never counts it slow (#2639)", async () => {

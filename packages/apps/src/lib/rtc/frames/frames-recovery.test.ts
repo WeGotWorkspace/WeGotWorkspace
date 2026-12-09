@@ -182,13 +182,20 @@ describe("FramesStallWatch", () => {
 });
 
 describe("FramesSlowWatch", () => {
-  function run(watch: FramesSlowWatch, fps: number, from: number, to: number): number[] {
+  /** `fps` shown from `from` to `to`; each shown frame stands for `sent` of the sender's. */
+  function run(
+    watch: FramesSlowWatch,
+    fps: number,
+    from: number,
+    to: number,
+    sent?: number,
+  ): number[] {
     const slowAt: number[] = [];
     const step = 1000 / fps;
     let next = from;
     for (let at = from; at < to; at += 10) {
       while (next <= at) {
-        watch.shown(next);
+        watch.shown(next, sent);
         next += step;
       }
       if (watch.tick(at)) slowAt.push(at);
@@ -231,6 +238,71 @@ describe("FramesSlowWatch", () => {
     expect(watch.slow).toBe(false);
     expect(run(watch, 3, 8000, 14_000)).toHaveLength(1);
     expect(watch.reports).toBe(2);
+  });
+
+  describe("slow but not frozen (#2727)", () => {
+    const due = FRAMES_TUNING.sluggishWindowMs + FRAMES_TUNING.sluggishAfterMs;
+
+    it.each([
+      [16, 30 / 16],
+      [15, 2],
+      [12, 2.5],
+      [10, 3],
+    ])(
+      "reports a link at %i fps of the sender's 30 once, after the window and 4 s",
+      (fps, sent) => {
+        const watch = new FramesSlowWatch({ onSlow: () => undefined });
+        watch.reset(0);
+        const slowAt = run(watch, fps, 0, 20_000, sent);
+        expect(slowAt).toHaveLength(1);
+        // Within a tick of the window and 4 s under both lines; well inside 10 s.
+        expect(slowAt[0]).toBeGreaterThanOrEqual(due);
+        expect(slowAt[0]).toBeLessThan(due + 50);
+        expect(watch.slow).toBe(true);
+      },
+    );
+
+    it("leaves a camera that runs at 15 fps by itself alone", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 15, 0, 20_000, 1)).toEqual([]);
+    });
+
+    it("leaves a link alone when it does not know the sender's count", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 12, 0, 20_000)).toEqual([]);
+    });
+
+    it("leaves a link at 20 of 30 fps alone: above the 18 fps line", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 20, 0, 20_000, 1.5)).toEqual([]);
+    });
+
+    it("leaves a link at 16 of 20 fps alone: it shows 4 in 5 of the sender's frames", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 16, 0, 20_000, 1.25)).toEqual([]);
+    });
+
+    it("does not report a sluggish dip shorter than 4 s", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 30, 0, 3000, 1)).toEqual([]);
+      expect(run(watch, 15, 3000, 7000, 2)).toEqual([]);
+      expect(run(watch, 30, 7000, 12_000, 1)).toEqual([]);
+    });
+
+    it("may report again after the link came back", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      expect(run(watch, 15, 0, 8000, 2)).toHaveLength(1);
+      run(watch, 30, 8000, 11_000, 1);
+      expect(watch.slow).toBe(false);
+      expect(run(watch, 15, 11_000, 20_000, 2)).toHaveLength(1);
+      expect(watch.reports).toBe(2);
+    });
   });
 });
 
