@@ -36,6 +36,7 @@ export const liveTierSpecs = [
   "contacts-photo-pass",
   "contacts-push",
   "dashboard-live",
+  "dashboard-notification-scope",
   "docs-collab-access-revoked",
   "docs-collab-doorbell",
   "docs-collab-external-write",

@@ -1,3 +1,4 @@
+import { collectionsInProject } from "@/lib/projects/project-match";
 import type { NotificationInboxItem } from "@/lib/models/notifications-types";
 import { WORKSPACE_APP_IDS, type WorkspaceAppId } from "@/lib/workspace-app-icons";
 import { notificationInboxAppId } from "@/notifications-core/src/notification-inbox-row-meta";
@@ -64,4 +65,16 @@ export function notificationInProjectScope(
 ): boolean {
   if (projectIds == null || item.projectId == null) return true;
   return projectIds.includes(item.projectId);
+}
+
+/**
+ * Strict form for the dashboard: a row is in scope when its Project is kept, when it is in no
+ * Project but its Team is kept (`team:<slug>`), or, for a row in neither, only in the Personal
+ * scope. Unlike {@link notificationInProjectScope} a DM does not show under a Team or Project.
+ */
+export function notificationInDashboardScope(
+  item: Pick<NotificationInboxItem, "projectId" | "groupSlug">,
+  projectIds: readonly string[] | null,
+): boolean {
+  return collectionsInProject([item], projectIds).length > 0;
 }

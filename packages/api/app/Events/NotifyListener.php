@@ -140,6 +140,7 @@ final class NotifyListener implements WorkspaceEventListener
         $tag = $this->stringData($event, 'tag', $event->domain.'.'.$event->action);
         $copy = $this->copyForWrite($event, $facts);
         $projectId = $this->stringData($event, 'projectId', null);
+        $groupSlug = $this->stringData($event, 'groupSlug', null);
 
         if ($existing !== null) {
             if (($event->data['supersede'] ?? false) !== true) {
@@ -155,6 +156,7 @@ final class NotifyListener implements WorkspaceEventListener
                 'navigate' => $navigate ?? '/',
                 'tag' => $tag,
                 'project_id' => $projectId,
+                'group_slug' => $groupSlug,
                 'read_at' => null,
             ])->save();
 
@@ -175,6 +177,7 @@ final class NotifyListener implements WorkspaceEventListener
             'navigate' => $navigate ?? '/',
             'tag' => $tag,
             'project_id' => $projectId,
+            'group_slug' => $groupSlug,
             'dedupe_key' => $dedupe,
             'read_at' => null,
             'created_at' => $now,

@@ -51,9 +51,9 @@ interface ThreadSubjectType
 
     /**
      * What a notice about the subject shows, for people in its audience only:
-     * a short label (a task's title) and the Project it belongs to.
+     * a short label (a task's title) and the Project and Team it belongs to.
      *
-     * @return array{label: string, projectId: string|null}
+     * @return array{label: string, projectId: string|null, groupSlug: string|null}
      */
     public function notificationFacts(ThreadSubject $subject): array;
 }

@@ -26,7 +26,7 @@ import {
 import { fileSourceOf, filesInScope } from "@/wegotworkspace/src/dashboard/dashboard-files";
 import { useSelectedProjectIds } from "@/lib/projects/use-project-filter";
 import { formatNotificationCopy } from "@/notifications-core/src/format-notification-copy";
-import { notificationInProjectScope } from "@/notifications-core/src/notification-scope";
+import { notificationInDashboardScope } from "@/notifications-core/src/notification-scope";
 import {
   groupChatNotifications,
   type NotificationGroup,
@@ -121,7 +121,7 @@ export function useDashboardData(now: Date): DashboardData {
   return useMemo(() => {
     const origin = typeof window === "undefined" ? "" : window.location.origin;
     const scoped = (inboxItems ?? []).filter((item) =>
-      notificationInProjectScope(item, projectIds),
+      notificationInDashboardScope(item, projectIds),
     );
     const activity = [...scoped].sort(
       (a, b) => Date.parse(b.createdAt ?? "") - Date.parse(a.createdAt ?? ""),

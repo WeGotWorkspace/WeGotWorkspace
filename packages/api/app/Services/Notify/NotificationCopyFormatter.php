@@ -90,6 +90,7 @@ final class NotificationCopyFormatter
             $facts['tag'],
             $facts['trigger'],
             $facts['projectId'],
+            $facts['groupSlug'],
         );
 
         return $facts === [] ? null : $facts;
