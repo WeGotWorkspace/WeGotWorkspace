@@ -119,7 +119,7 @@ export function FindBar({
         <h2 id={titleId} className="field-label-row__label find-bar__title" {...card.handleProps}>
           {title}
         </h2>
-        <IconButton label={closeLabel} icon={<X />} size="sm" variant="ghost" onClick={onClose} />
+        <IconButton label={closeLabel} icon={<X />} size="sm" variant="outline" onClick={onClose} />
       </div>
       <div className="find-bar__row">
         {replace ? (
@@ -127,7 +127,7 @@ export function FindBar({
             label={replace.open ? replace.hideLabel : replace.showLabel}
             icon={replace.open ? <ChevronDown /> : <ChevronRight />}
             size="sm"
-            variant="ghost"
+            variant="outline"
             aria-expanded={replace.open}
             onClick={replace.onToggle}
           />
@@ -155,7 +155,7 @@ export function FindBar({
           label={nav.previousLabel}
           icon={<ChevronUp />}
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={nav.disabled}
           onClick={nav.onPrevious}
         />
@@ -163,7 +163,7 @@ export function FindBar({
           label={nav.nextLabel}
           icon={<ChevronDown />}
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={nav.disabled}
           onClick={nav.onNext}
         />
@@ -184,7 +184,7 @@ export function FindBar({
           <Button
             label={replace.oneLabel}
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={replace.disabled}
             onClick={replace.onReplaceOne}
           />
@@ -192,7 +192,7 @@ export function FindBar({
             label={replace.allLabel}
             aria-label={replace.allAriaLabel}
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={replace.disabled}
             onClick={replace.onReplaceAll}
           />
@@ -213,7 +213,7 @@ export function FindBar({
                 }
                 trailingIcon={<ChevronDown />}
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 className="find-bar__options"
               />
             }

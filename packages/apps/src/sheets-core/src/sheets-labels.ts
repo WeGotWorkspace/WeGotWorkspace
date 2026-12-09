@@ -384,7 +384,7 @@ export const sheetsLabels = {
   findShowReplace: "Show replace",
   findHideReplace: "Hide replace",
   findStoppedShort: "Search stopped",
-  findNoMatches: "No matches",
+  findNoMatches: "None",
   findCount: (position: number, total: number) => `${position > 0 ? position : "–"} / ${total}`,
   findHidden: (count: number) =>
     `${count} more in hidden or filtered ${count === 1 ? "row or column" : "rows or columns"}`,

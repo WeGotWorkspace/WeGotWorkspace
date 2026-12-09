@@ -370,7 +370,7 @@ export const FindAndReplace: Story = {
     );
     await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "ghee");
     await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
-    await waitFor(() => expect(within(bar).getByText(/^No matches$/)).toBeVisible());
+    await waitFor(() => expect(within(bar).getByText(/^None$/)).toBeVisible());
     // The result is a toast, not text in the card.
     expect(within(bar).queryByText(/Replaced/)).toBeNull();
     await userEvent.keyboard("{Escape}");
@@ -400,6 +400,6 @@ export const FindWithRegex: Story = {
     await userEvent.type(field, "^(bo)(ter)$");
     await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "$2$1");
     await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
-    await waitFor(() => expect(within(bar).getByText("No matches")).toBeVisible());
+    await waitFor(() => expect(within(bar).getByText("None")).toBeVisible());
   },
 };

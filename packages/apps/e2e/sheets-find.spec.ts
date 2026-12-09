@@ -282,6 +282,31 @@ test("find and replace in the real app", async ({ page, browser }) => {
       await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     }
 
+    // The buttons are the suite's floating-card buttons: a wash and the accent ink on hover; the
+    // fields rest on a wash before they are focused.
+    await field.fill("app");
+    await page.getByRole("textbox", { name: "Replace with" }).fill("x");
+    await page.getByRole("heading", { name: "Find and replace" }).click();
+    const restBg = await bar
+      .getByRole("button", { name: "Next match" })
+      .evaluate((e) => getComputedStyle(e).backgroundColor);
+    await bar.getByRole("button", { name: "Next match" }).hover();
+    await page.waitForTimeout(400);
+    const hoverBg = await bar
+      .getByRole("button", { name: "Next match" })
+      .evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(hoverBg).not.toBe(restBg);
+    const fieldBg = await page
+      .getByRole("textbox", { name: "Replace with" })
+      .evaluate((e) => getComputedStyle(e.closest(".input") ?? e).backgroundColor);
+    expect(fieldBg).not.toBe("rgba(0, 0, 0, 0)");
+    await shot(page, "7-hover-light");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.waitForTimeout(500);
+    await bar.getByRole("button", { name: "Replace", exact: true }).hover();
+    await page.waitForTimeout(400);
+    await shot(page, "7b-hover-dark");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     // The empty field: the placeholder is whole (no count taking its room) and readable in both themes.
     await field.fill("");
     for (const theme of ["light", "dark"]) {
