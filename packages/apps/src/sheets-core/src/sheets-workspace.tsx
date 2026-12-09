@@ -57,6 +57,7 @@ import {
   addSheet,
   deleteSheet,
   moveSheet,
+  setSheetHidden,
   renameSheet,
   setBookField,
   setSheetField,
@@ -76,7 +77,8 @@ import { setBookDefsRenaming } from "@/sheets-core/src/model/def-rename";
 import { SheetsNamedValuesPage } from "@/sheets-core/src/sheets-named-values";
 import { SheetsSettingsPanel } from "@/sheets-core/src/sheets-settings-panel";
 import { SheetsSheetDialog, type SheetSettingsPatch } from "@/sheets-core/src/sheets-sheet-dialog";
-import { SheetsSheetNav, type SheetsNavItem } from "@/sheets-core/src/sheets-sheet-nav";
+import { SheetsSheetNav } from "@/sheets-core/src/sheets-sheet-nav";
+import { splitSheets } from "./sheet-visibility";
 import { isShortcutsHelpKey, matchFormatShortcut } from "@/sheets-core/src/sheets-shortcuts";
 import { SheetsShortcutsDialog } from "@/sheets-core/src/sheets-shortcuts-dialog";
 import { useSheetsBook } from "@/sheets-core/src/use-sheets-book";
@@ -201,11 +203,11 @@ export function SheetsWorkspace({
   const { book, values, undo, version } = useSheetsBook(doc, engine);
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
-  const ids = book.sheetIds();
+  const { allIds, ids, mountIds, navItems, hiddenNavItems } = splitSheets(book);
   const [active, setActive] = useState<{ id: string; sel?: Selection; focus?: boolean }>(() => ({
-    id: initialSheetId && ids.includes(initialSheetId) ? initialSheetId : (ids[0] ?? ""),
+    id: initialSheetId && mountIds.includes(initialSheetId) ? initialSheetId : (mountIds[0] ?? ""),
   }));
-  const activeId = ids.includes(active.id) ? active.id : (ids[0] ?? "");
+  const activeId = mountIds.includes(active.id) ? active.id : (mountIds[0] ?? "");
   const view = book.view(activeId);
   const [selection, setSelection] = useState<Selection>(() => single({ r: 0, c: 0 }));
   const [status, setStatus] = useState<SelectionStatus>({
@@ -300,10 +302,6 @@ export function SheetsWorkspace({
     [selectSheet],
   );
 
-  const navItems: SheetsNavItem[] = ids.map((id) => {
-    const sheetView = book.view(id);
-    return { id, name: sheetView?.name ?? id, tabColor: sheetView?.tabColor };
-  });
   // The workbook's `name` is the document name (header + file name, renamed like a Doc).
   const title = fileTitle ?? text(bookOf(doc).get("name")) ?? labels.untitled;
   const { state, commands } = useSheetsCommands(doc, view!, selection, version);
@@ -327,7 +325,7 @@ export function SheetsWorkspace({
   const [newSheetOpen, setNewSheetOpen] = useState(false);
   const editingView = editingSheetId ? book.view(editingSheetId) : undefined;
   const refsExcept = (sheetId?: string) =>
-    ids.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
+    allIds.filter((id) => id !== sheetId).map((id) => book.view(id)?.ref ?? "");
   const changeSheet = (sheetId: string, patch: SheetSettingsPatch) => {
     if (patch.name !== undefined) setSheetField(doc, sheetId, "name", patch.name);
     // A ref another sheet already has (any case) is refused (YCSV §3.2).
@@ -350,7 +348,7 @@ export function SheetsWorkspace({
     if (activeCellThread) setOpenThreadId(activeCellThread);
     else comments.startDraft(anchor, activeCellLabel);
   };
-  const sizeNotice = useSheetsSizeNotice(book, ids, version, labels);
+  const sizeNotice = useSheetsSizeNotice(book, allIds, version, labels);
   const headerOffer = useSheetsHeaderOffer(doc, labels, readOnly);
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
@@ -499,6 +497,9 @@ export function SheetsWorkspace({
                 moveSheet(doc, sheetId, others[toIndex] ?? null);
               }}
               onDelete={deleteSheetWithUndo}
+              hiddenSheets={hiddenNavItems}
+              onHide={(sheetId) => setSheetHidden(doc, sheetId, true)}
+              onShow={(sheetId) => setSheetHidden(doc, sheetId, false)}
               readOnly={readOnly}
               namedValuesOpen={page === "names"}
               onOpenNamedValues={() => setPage("names")}
@@ -758,7 +759,7 @@ export function SheetsWorkspace({
       />
       <SheetsNewSheetDialog
         open={newSheetOpen}
-        defaultName={labels.newSheetDefaultName(ids.length + 1)}
+        defaultName={labels.newSheetDefaultName(allIds.length + 1)}
         takenRefs={refsExcept()}
         onCreate={({ name, ref }) => {
           setNewSheetOpen(false);

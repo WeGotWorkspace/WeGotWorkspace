@@ -4,10 +4,12 @@ import * as Y from "yjs";
 import {
   CELL_STYLES,
   readCellStyles,
+  readHiddenRows,
   readFreeze,
   type CellStyleMap,
   type Freeze,
 } from "../model/ops";
+import type { SheetColumn } from "../model/view";
 import { useCellMeta } from "./use-cell-meta";
 import { useSheetData } from "./use-sheet-data";
 import { useRowGeometry } from "./use-row-geometry";
@@ -87,7 +89,22 @@ export function useGridCorePart1(props: Props) {
   const gridId = useId().replaceAll(":", "");
   const rowCount = rows.length;
   const colCount = columns.length;
-  const bounds = useMemo(() => ({ rows: rowCount, cols: colCount }), [rowCount, colCount]);
+  // Hidden rows (sheet meta, by row id) have no height. Without any, positions are r * rowH.
+  const hiddenKey = readHiddenRows(sheet).sort().join(",");
+  const hiddenRows = useMemo(() => {
+    const ids = new Set(hiddenKey === "" ? [] : hiddenKey.split(","));
+    const out = new Set<number>();
+    if (ids.size > 0) rows.forEach((row, r) => ids.has(row.rowId) && out.add(r));
+    return out;
+  }, [hiddenKey, rows]);
+  const hiddenCols = useMemo(
+    () => new Set(columns.flatMap((col, c) => (col.hidden ? [c] : []))),
+    [columns],
+  );
+  const bounds = useMemo(
+    () => ({ rows: rowCount, cols: colCount, hiddenRows, hiddenCols }),
+    [rowCount, colCount, hiddenRows, hiddenCols],
+  );
   const [freezeRaw, setFreezeRaw] = useState<Freeze>(() => readFreeze(view.meta));
   useEffect(() => {
     const meta = view.meta;
@@ -139,6 +156,7 @@ export function useGridCorePart1(props: Props) {
     frozenCols,
     gridId,
     headRef,
+    hiddenRows,
     height,
     initialSel,
     onActionRef,
@@ -169,12 +187,31 @@ export function useGridCorePart1(props: Props) {
 
 export type GridCorePart1 = ReturnType<typeof useGridCorePart1>;
 
+/** Left edge of each column, then the right edge of the last. */
+function columnLefts(widths: number[]): number[] {
+  const out: number[] = [];
+  let x = 0;
+  for (const w of widths) {
+    out.push(x);
+    x += w;
+  }
+  out.push(x);
+  return out;
+}
+
+/** Pixel width of a column: hidden ones take none. */
+function columnPixels(col: SheetColumn, live: Record<string, number>, zoom: number): number {
+  if (col.hidden) return 0;
+  return Math.round((live[col.colId] ?? col.width ?? DEFAULT_W) * zoom);
+}
+
 export function useGridCorePart2(g: GridCorePart1) {
   const {
     bounds,
     coarse,
     columns,
     frozen,
+    hiddenRows,
     initialSel,
     onActionRef,
     readOnlyRef,
@@ -274,20 +311,10 @@ export function useGridCorePart2(g: GridCorePart1) {
   const lastDown = useRef<{ kind: "handle" } | { kind: "resize"; col: number } | null>(null);
   // ---- geometry ---------------------------------------------------------------
   const widths = useMemo(
-    () =>
-      columns.map((col) => Math.round((liveWidths[col.colId] ?? col.width ?? DEFAULT_W) * zoom)),
+    () => columns.map((col) => columnPixels(col, liveWidths, zoom)),
     [columns, liveWidths, zoom],
   );
-  const lefts = useMemo(() => {
-    const out: number[] = [];
-    let x = 0;
-    for (const w of widths) {
-      out.push(x);
-      x += w;
-    }
-    out.push(x);
-    return out;
-  }, [widths]);
+  const lefts = useMemo(() => columnLefts(widths), [widths]);
   const totalW = lefts[lefts.length - 1] ?? 0;
   // Row heights: the default, a dragged height, or what wrapped text needs.
   const { geo, setLiveRowHeights } = useRowGeometry({
@@ -298,6 +325,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     widths,
     zoom,
     rowH,
+    hiddenRows,
   });
   const frozenH = geo.top(frozen);
   return {
@@ -325,6 +353,7 @@ export function useGridCorePart2(g: GridCorePart1) {
     fillPreview,
     flash,
     frozenH,
+    hiddenRows,
     inputRef,
     lastDown,
     lastHandleRange,

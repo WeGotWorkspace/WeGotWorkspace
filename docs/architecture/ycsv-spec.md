@@ -185,6 +185,8 @@ draws it on a themed surface may darken or lighten it to keep it legible.
 
 CSV and Numbers carry no tab colour.
 
+A sheet may also carry `hidden_rows`, the hidden data rows (§3.8).
+
 A sheet `ref` follows the same rules as a column ref (§8.2): any text,
 quoted in formulas when it is not an identifier, unique per file
 case-insensitively.
@@ -542,6 +544,16 @@ cells:
   rename `by` with the column, drop the key when that column is deleted or the
   rows are reordered by hand, and replace it when the rows are sorted again.
   `order` defaults to `asc`.
+- **`hidden_rows`:** a list of row numbers (`hidden_rows: [3, 7, 8]`), the
+  rows a reader does not show. Numbers are data row numbers as in §7.1: 1 is
+  the first row below the header, and the header row cannot be hidden. The
+  numbers are sorted and unique; a number past the last row is ignored. Like a
+  hidden column (§3.3) and a hidden sheet (§3.2), a hidden row is only not
+  shown: its cells stay in the file and in the data, formulas still read
+  them, and a download includes them unless the user chooses otherwise. A
+  reader marks the place of hidden rows or columns between the visible ones,
+  so it is clear that something is hidden. The key is optional; a file
+  without it has no hidden rows. Excel's per-row `hidden` flag maps to it.
 - **Sizes:** column `width` and `hidden` are on the column definition
   (§3.3).
 - **`row_heights`:** a mapping of data row numbers (counted from 1, as in
