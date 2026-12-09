@@ -24,9 +24,19 @@ export type MergeIds = { r1: string; c1: string; r2: string; c2: string };
 /** A merge by position in the current row and column order. */
 export type MergeRange = { r1: number; c1: number; r2: number; c2: number };
 
-/** One merge per meta key (`_merge:<top-left row id>:<top-left column id>`), like row heights. */
+/**
+ * One merge per meta key (`_merge:<r1>:<c1>:<r2>:<c2>`, the corner ids), like row heights. The
+ * extent is part of the key, so a shrink is a new key and cannot collide with the old extent.
+ */
 export const MERGE_PREFIX = "_merge:";
-const mergeKey = (m: MergeIds) => `${MERGE_PREFIX}${m.r1}:${m.c1}`;
+const mergeKey = (m: MergeIds) => `${MERGE_PREFIX}${m.r1}:${m.c1}:${m.r2}:${m.c2}`;
+/**
+ * A removed merge leaves a tombstone (`_nomerge:<r1>:<c1>:<r2>:<c2>`) so a peer that still reads
+ * the legacy {@link MERGES} array cannot bring it back by writing it out again (a Y.Map set
+ * races a delete last-write-wins).
+ */
+const TOMB_PREFIX = "_nomerge:";
+const tombKey = (m: MergeIds) => `${TOMB_PREFIX}${m.r1}:${m.c1}:${m.r2}:${m.c2}`;
 const isMergeIds = (v: unknown): v is MergeIds =>
   !!v &&
   typeof v === "object" &&
@@ -40,10 +50,12 @@ const isMergeIds = (v: unknown): v is MergeIds =>
  */
 export function readMergeIds(meta: Y.Map<unknown>): MergeIds[] {
   const byKey = new Map<string, MergeIds>();
+  const live = (m: MergeIds) => !meta.has(tombKey(m));
   const legacy = meta.get(MERGES);
-  if (Array.isArray(legacy)) for (const m of legacy) if (isMergeIds(m)) byKey.set(mergeKey(m), m);
+  if (Array.isArray(legacy))
+    for (const m of legacy) if (isMergeIds(m) && live(m)) byKey.set(mergeKey(m), m);
   meta.forEach((value, key) => {
-    if (key.startsWith(MERGE_PREFIX) && isMergeIds(value)) byKey.set(key, value);
+    if (key.startsWith(MERGE_PREFIX) && isMergeIds(value) && live(value)) byKey.set(key, value);
   });
   return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, m]) => m);
 }
@@ -51,13 +63,31 @@ export function readMergeIds(meta: Y.Map<unknown>): MergeIds[] {
 const sameMerge = (a: unknown, b: MergeIds) =>
   isMergeIds(a) && a.r1 === b.r1 && a.c1 === b.c1 && a.r2 === b.r2 && a.c2 === b.c2;
 
-/** Make the sheet hold exactly `merges`: only keys that differ are touched (so peers' others stay). */
-export function writeMergeIds(meta: Y.Map<unknown>, merges: readonly MergeIds[]): void {
+/**
+ * Make the sheet hold exactly `merges`: only keys that differ are touched (so peers' others stay).
+ * What this write drops (legacy entries included) gets a tombstone; `fresh` are merges the user
+ * just created or the file asked for, whose tombstone is cleared.
+ */
+export function writeMergeIds(
+  meta: Y.Map<unknown>,
+  merges: readonly MergeIds[],
+  fresh: readonly MergeIds[] = [],
+): void {
   const want = new Map(merges.map((m) => [mergeKey(m), m]));
+  const wantTombs = new Set(merges.map(tombKey));
+  const bury = (value: unknown) => {
+    if (isMergeIds(value) && !wantTombs.has(tombKey(value))) meta.set(tombKey(value), true);
+  };
+  const legacy = meta.get(MERGES);
+  if (Array.isArray(legacy)) for (const m of legacy) bury(m);
   for (const key of [...meta.keys()])
-    if (key.startsWith(MERGE_PREFIX) && !want.has(key)) meta.delete(key);
+    if (key.startsWith(MERGE_PREFIX) && !want.has(key)) {
+      bury(meta.get(key));
+      meta.delete(key);
+    }
   for (const [key, m] of want)
     if (!sameMerge(meta.get(key), m)) meta.set(key, { r1: m.r1, c1: m.c1, r2: m.r2, c2: m.c2 });
+  for (const m of fresh) if (meta.has(tombKey(m))) meta.delete(tombKey(m));
   if (meta.has(MERGES)) meta.delete(MERGES);
 }
 
@@ -195,7 +225,7 @@ export function mergesToFile(merges: readonly MergeIds[], scope: RefScope): stri
     if (!range || !valid.has(JSON.stringify(range))) continue;
     const a = refOf.get(m.c1);
     const b = refOf.get(m.c2);
-    if (!range || !a || !b) continue;
+    if (!a || !b) continue;
     // Write the corners top-left to bottom-right, whatever order the ids were stored in.
     const rows = [m.r1, m.r2].sort((x, y) => (rowIndex.get(x) ?? 0) - (rowIndex.get(y) ?? 0));
     const colsOrdered = [
@@ -259,6 +289,21 @@ export function insertRowOutsideMerges(sheet: SheetRef, r: number): number {
   return at;
 }
 
+/** {@link insertRowOutsideMerges} for columns: the left column of the merge it would land inside. */
+export function insertColOutsideMerges(sheet: SheetRef, c: number): number {
+  const merges = mergesNow(sheet);
+  let at = c;
+  for (let again = true; again;) {
+    again = false;
+    for (const m of merges)
+      if (at > m.c1 && at <= m.c2) {
+        at = m.c1;
+        again = true;
+      }
+  }
+  return at;
+}
+
 /** Cells in `range` other than the top-left one that hold something: what a merge would clear. */
 export function mergeLoss(sheet: SheetRef, range: MergeRange): number {
   const p = parts(sheet);
@@ -313,7 +358,7 @@ export function mergeCells(sheet: SheetRef, range: MergeRange): boolean {
       r2: rowIds[rowIds.length - 1] as string,
       c2: colIds[colIds.length - 1] as string,
     });
-    writeMergeIds(p.meta, ids);
+    writeMergeIds(p.meta, ids, ids.slice(-1));
     done = true;
   }, LOCAL);
   return done;

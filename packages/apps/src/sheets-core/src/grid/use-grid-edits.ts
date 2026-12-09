@@ -22,7 +22,7 @@ import {
   type Cell,
   type Range,
 } from "./selection";
-import { insertRowOutsideMerges, wholeMergeAsCell } from "../model/merges";
+import { insertColOutsideMerges, insertRowOutsideMerges, wholeMergeAsCell } from "../model/merges";
 import type { SheetRef } from "../model/ops";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
@@ -33,9 +33,11 @@ import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 
-/** Where a paste lands: rows inserted inside a merge would be covered by it, so they go above it. */
+/** Where a paste lands: rows or columns inserted inside a merge would be covered by it, so they go before it. */
 function pasteTarget(sheet: SheetRef, picked: Range, insert: "rows" | "cols" | null): Range {
-  return insert === "rows" ? { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) } : picked;
+  if (insert === "rows") return { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) };
+  if (insert === "cols") return { ...picked, c1: insertColOutsideMerges(sheet, picked.c1) };
+  return picked;
 }
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {

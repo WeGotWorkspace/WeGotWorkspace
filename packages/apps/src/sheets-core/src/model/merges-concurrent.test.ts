@@ -5,12 +5,14 @@ import { docToXlsx } from "../interop/export";
 import { docToText, textToDoc } from "./file";
 import { firstRowToNames } from "./header-row";
 import {
+  insertColOutsideMerges,
   insertRowOutsideMerges,
   MERGE_PREFIX,
   MERGES,
   mergeCells,
   mergesNow,
   unmergeCells,
+  writeMergeIds,
 } from "./merges";
 import { LOCAL, partsOf, sheetIds, sheetsOf } from "./workbook";
 import { SheetView } from "./view";
@@ -61,7 +63,7 @@ describe("merges edited by two people at once", () => {
   });
 
   it("one person unmerging does not undo the other's merge", () => {
-    const { id, sync, sa, sb } = twoPeers();
+    const { sync, sa, sb } = twoPeers();
     mergeCells(sa, { r1: 0, c1: 0, r2: 0, c2: 1 });
     sync();
     mergeCells(sb, { r1: 2, c1: 0, r2: 3, c2: 0 });
@@ -69,7 +71,55 @@ describe("merges edited by two people at once", () => {
     sync();
     expect(mergesNow(sa)).toEqual([{ r1: 2, c1: 0, r2: 3, c2: 0 }]);
     expect(mergesNow(sb)).toEqual(mergesNow(sa));
-    void id;
+  });
+
+  describe("against a peer that still has the legacy array", () => {
+    /** Two peers that both start from `_merges: [X]` (X = a1:b2) and no per-merge keys. */
+    const legacyPeers = () => {
+      const peers = twoPeers();
+      const view = new SheetView(peers.a, peers.id);
+      const [r0, r1] = view.rowIds;
+      const [c0, c1] = view.colIds;
+      const x = { r1: r0, c1: c0, r2: r1, c2: c1 };
+      peers.a.transact(() => metaOf(peers.a, peers.id).set(MERGES, [x]), LOCAL);
+      peers.sync();
+      return peers;
+    };
+
+    it("an unmerge wins over the other peer writing the array out again", () => {
+      const { sync, sa, sb } = legacyPeers();
+      unmergeCells(sa, [{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+      mergeCells(sb, { r1: 3, c1: 0, r2: 3, c2: 2 });
+      sync();
+      const want = [{ r1: 3, c1: 0, r2: 3, c2: 2 }];
+      expect(mergesNow(sa)).toEqual(want);
+      expect(mergesNow(sb)).toEqual(want);
+    });
+
+    it("a shrink is not overtaken by the old extent", () => {
+      const { sync, sa, sb } = legacyPeers();
+      const shrunk = { r1: 0, c1: 0, r2: 0, c2: 1 };
+      // Peer A's merge loses its bottom row (the anchor stays, so the same key holds the new extent).
+      const meta = metaOf(sa.doc, sa.id);
+      const view = new SheetView(sa.doc, sa.id);
+      const [r0] = view.rowIds as [string];
+      const [c0, c1] = view.colIds as [string, string];
+      sa.doc.transact(() => writeMergeIds(meta, [{ r1: r0, c1: c0, r2: r0, c2: c1 }]), LOCAL);
+      mergeCells(sb, { r1: 3, c1: 0, r2: 3, c2: 2 });
+      sync();
+      const want = [shrunk, { r1: 3, c1: 0, r2: 3, c2: 2 }];
+      expect(mergesNow(sa)).toEqual(want);
+      expect(mergesNow(sb)).toEqual(want);
+    });
+
+    it("undo of the unmerge restores it", () => {
+      const { a, sa } = legacyPeers();
+      const undo = new Y.UndoManager(sheetsOf(a), { trackedOrigins: new Set([LOCAL]) });
+      unmergeCells(sa, [{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+      expect(mergesNow(sa)).toEqual([]);
+      undo.undo();
+      expect(mergesNow(sa)).toEqual([{ r1: 0, c1: 0, r2: 1, c2: 1 }]);
+    });
   });
 
   it("resolves overlapping merges to the same valid set on both sides, and the export works", async () => {
@@ -98,8 +148,6 @@ describe("merges edited by two people at once", () => {
   it("reads the old single-array form, and the next write moves it to one key per merge", () => {
     const { a, id, sa } = twoPeers();
     const meta = metaOf(a, id);
-    const rows = [...(sheetsOf(a).get(id) as Y.Map<unknown>).keys()];
-    void rows;
     const view = new SheetView(a, id);
     const [r0, r1] = view.rowIds;
     const [c0, c1] = view.colIds;
@@ -130,14 +178,31 @@ describe("insert rows next to merges (paste with insert)", () => {
   });
 });
 
+describe("insert columns next to merges (paste with insert)", () => {
+  it("moves the insertion point left of a merge it would land inside", () => {
+    const { sa } = twoPeers();
+    mergeCells(sa, { r1: 0, c1: 0, r2: 0, c2: 2 });
+    expect(insertColOutsideMerges(sa, 1)).toBe(0);
+    expect(insertColOutsideMerges(sa, 2)).toBe(0);
+    expect(insertColOutsideMerges(sa, 0)).toBe(0);
+    expect(insertColOutsideMerges(sa, 3)).toBe(3);
+  });
+
+  it("follows a chain of merges in other rows", () => {
+    const { sa } = twoPeers();
+    mergeCells(sa, { r1: 0, c1: 1, r2: 0, c2: 2 });
+    mergeCells(sa, { r1: 1, c1: 0, r2: 1, c2: 1 });
+    expect(insertColOutsideMerges(sa, 2)).toBe(0);
+  });
+});
+
 describe("use as column names with a merge in row 1", () => {
-  const withMerge = (rows: [number, number]) => {
+  const withMerge = (rows: number) => {
     const doc = new Y.Doc();
     textToDoc(BASE.replace("header: false\n", ""), doc);
     const id = sheetIds(doc)[0] as string;
     const sheet = { doc, id };
-    mergeCells(sheet, { r1: 0, c1: 0, r2: rows[1], c2: 0 });
-    void rows;
+    mergeCells(sheet, { r1: 0, c1: 0, r2: rows, c2: 0 });
     return {
       doc,
       id,
@@ -147,7 +212,7 @@ describe("use as column names with a merge in row 1", () => {
   };
 
   it("shrinks a merge over rows 1-3 to rows 2-3, anchored on the new first row", () => {
-    const { sheet, undo } = withMerge([0, 2]);
+    const { sheet, undo } = withMerge(2);
     expect(mergesNow(sheet)).toEqual([{ r1: 0, c1: 0, r2: 2, c2: 0 }]);
     // The merge's top-left cell was row 1's; the names row takes it.
     firstRowToNames(sheet);

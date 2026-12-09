@@ -210,7 +210,7 @@ export function writeParsedBook(
     writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
     // Merges are kept by id in the doc; the file's addresses are read here (merges.ts).
     const merges = mergesFromFile(sheet.meta.merges, scope);
-    writeMergeIds(p.meta, merges);
+    writeMergeIds(p.meta, merges, merges);
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);
