@@ -112,3 +112,41 @@ describe("yes / no paste (#2658)", () => {
     });
   });
 });
+
+describe("clip with a filtered row left out", () => {
+  const ctx = {
+    colRefs: ["a"],
+    rowIds: ["r0", "r1", "r2"],
+    rowIndex: new Map(),
+    docId: "d",
+    toId: (t: string) => t,
+    refAt: () => null,
+  } as unknown as Parameters<typeof planPaste>[2];
+  const clip = (cut: boolean, cells: string[][]) =>
+    ({
+      kind: "ycsv",
+      grid: cells,
+      clip: { v: 1, cells, values: cells, origin: { r: 0, c: 0 }, rows: [0, 2], doc: "d", cut },
+    }) as unknown as Parameters<typeof planPaste>[0];
+
+  it("clears exactly the copied source rows on a cut", () => {
+    const plan = planPaste(clip(true, [["x"], ["y"]]), { r1: 5, c1: 3, r2: 5, c2: 3 }, ctx, {
+      valuesOnly: false,
+      commaDecimal: false,
+    });
+    expect(plan?.clearRows).toEqual([0, 2]);
+  });
+
+  it("shifts a formula from its recorded source row", () => {
+    const shiftCtx = {
+      ...ctx,
+      rowIndex: new Map(),
+    } as unknown as Parameters<typeof planPaste>[2];
+    const plan = planPaste(clip(false, [["1"], ["2"]]), { r1: 5, c1: 3, r2: 5, c2: 3 }, shiftCtx, {
+      valuesOnly: false,
+      commaDecimal: false,
+    });
+    expect(plan?.block).toEqual([["1"], ["2"]]);
+    expect(plan?.clearRows).toBeUndefined();
+  });
+});
