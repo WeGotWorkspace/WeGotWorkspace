@@ -28,8 +28,16 @@ export const PASS_MARKER = "<!-- security-signal:pass -->";
 
 /** @param {{ sha: string, runUrl: string, jobs: string[] }} input */
 function details({ sha, runUrl, jobs }) {
-  const failed = jobs.length > 0 ? jobs.map((job) => `- ${job}`).join("\n") : "- (see the run log)";
-  return [`Commit: \`${sha}\` · [workflow run](${runUrl})`, "", "Failed jobs:", failed].join("\n");
+  const failed =
+    jobs.length > 0
+      ? jobs.map((job) => `- ${job}`).join("\n")
+      : "- (see the run log)";
+  return [
+    `Commit: \`${sha}\` · [workflow run](${runUrl})`,
+    "",
+    "Failed jobs:",
+    failed,
+  ].join("\n");
 }
 
 /** @param {{ sha: string, runUrl: string, jobs: string[] }} input */
@@ -56,7 +64,12 @@ export function issueBody(input) {
 
 /** @param {{ sha: string, runUrl: string, jobs: string[] }} input */
 export function failureComment(input) {
-  return [FAIL_MARKER, "`main` still fails the Security workflow.", "", details(input)].join("\n");
+  return [
+    FAIL_MARKER,
+    "`main` still fails the Security workflow.",
+    "",
+    details(input),
+  ].join("\n");
 }
 
 /** @param {{ sha: string, runUrl: string }} input */
@@ -72,11 +85,21 @@ export function passComment({ sha, runUrl }) {
 }
 
 /**
- * @param {{ conclusion: string, openIssue: number | null, lastCommentBody?: string | null }} input
+ * A run that is not the newest Security run on main says nothing: workflow_run
+ * completions arrive out of order, and an older result must not clear or
+ * re-open the issue for a newer commit.
+ * @param {{ conclusion: string, openIssue: number | null, lastCommentBody?: string | null, isNewest?: boolean }} input
  * @returns {"create" | "comment-failure" | "comment-pass" | "none"}
  */
-export function decideAction({ conclusion, openIssue, lastCommentBody = null }) {
-  if (conclusion === "failure" || conclusion === "timed_out") return openIssue === null ? "create" : "comment-failure";
+export function decideAction({
+  conclusion,
+  openIssue,
+  lastCommentBody = null,
+  isNewest = true,
+}) {
+  if (!isNewest) return "none";
+  if (conclusion === "failure" || conclusion === "timed_out")
+    return openIssue === null ? "create" : "comment-failure";
   if (conclusion !== "success" || openIssue === null) return "none";
   return lastCommentBody?.includes(PASS_MARKER) ? "none" : "comment-pass";
 }
@@ -86,13 +109,19 @@ export function decideAction({ conclusion, openIssue, lastCommentBody = null }) 
  * @returns {number | null} the oldest open issue with exactly ISSUE_TITLE
  */
 export function pickOpenIssue(issues) {
-  const numbers = issues.filter((issue) => issue.title === ISSUE_TITLE).map((issue) => issue.number);
+  const numbers = issues
+    .filter((issue) => issue.title === ISSUE_TITLE)
+    .map((issue) => issue.number);
   return numbers.length === 0 ? null : Math.min(...numbers);
 }
 
 /** @param {Array<string | null | undefined>} bodies comment bodies, oldest first */
 export function lastSignalComment(bodies) {
-  return bodies.findLast((body) => body?.includes(FAIL_MARKER) || body?.includes(PASS_MARKER)) ?? null;
+  return (
+    bodies.findLast(
+      (body) => body?.includes(FAIL_MARKER) || body?.includes(PASS_MARKER),
+    ) ?? null
+  );
 }
 
 /** @param {string[]} args @param {string} [input] */
@@ -108,28 +137,75 @@ function gh(args, input) {
 function main(argv) {
   const [runId, conclusion, ...rest] = argv;
   if (!/^\d+$/.test(runId ?? "") || !conclusion) {
-    throw new Error("usage: security-signal.mjs <run-id> <conclusion> [--dry-run] [--open-issue <n|none>]");
+    throw new Error(
+      "usage: security-signal.mjs <run-id> <conclusion> [--dry-run] [--open-issue <n|none>]",
+    );
   }
   const dryRun = rest.includes("--dry-run");
   const flag = rest.indexOf("--open-issue");
-  const forced = flag === -1 ? undefined : rest[flag + 1] === "none" ? null : Number(rest[flag + 1]);
+  const forced =
+    flag === -1
+      ? undefined
+      : rest[flag + 1] === "none"
+        ? null
+        : Number(rest[flag + 1]);
 
   const search = `in:title "${ISSUE_TITLE}"`;
   const openIssue =
     forced !== undefined
       ? forced
       : pickOpenIssue(
-          JSON.parse(gh(["issue", "list", "--state", "open", "--search", search, "--limit", "100", "--json", "number,title"])),
+          JSON.parse(
+            gh([
+              "issue",
+              "list",
+              "--state",
+              "open",
+              "--search",
+              search,
+              "--limit",
+              "100",
+              "--json",
+              "number,title",
+            ]),
+          ),
         );
   const lastCommentBody =
     openIssue !== null && forced === undefined && conclusion === "success"
       ? lastSignalComment(
-          JSON.parse(gh(["issue", "view", String(openIssue), "--json", "comments"])).comments.map((c) => c.body),
+          JSON.parse(
+            gh(["issue", "view", String(openIssue), "--json", "comments"]),
+          ).comments.map((c) => c.body),
         )
       : null;
-  const action = decideAction({ conclusion, openIssue, lastCommentBody });
+  const newest =
+    forced !== undefined
+      ? runId
+      : String(
+          JSON.parse(
+            gh([
+              "run",
+              "list",
+              "--workflow",
+              "Security",
+              "--branch",
+              "main",
+              "--limit",
+              "1",
+              "--json",
+              "databaseId",
+            ]),
+          )[0]?.databaseId ?? runId,
+        );
+  const action = decideAction({
+    conclusion,
+    openIssue,
+    lastCommentBody,
+    isNewest: newest === runId,
+  });
 
-  const repository = process.env.GITHUB_REPOSITORY ?? "WeGotWorkspace/WeGotWorkspace";
+  const repository =
+    process.env.GITHUB_REPOSITORY ?? "WeGotWorkspace/WeGotWorkspace";
   const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
   const input = {
     sha: process.env.HEAD_SHA ?? "unknown",
@@ -139,25 +215,60 @@ function main(argv) {
   if (action === "create" || action === "comment-failure") {
     if (!dryRun) {
       const run = JSON.parse(gh(["run", "view", runId, "--json", "jobs"]));
-      input.jobs = run.jobs.filter((job) => job.conclusion === "failure").map((job) => job.name);
+      input.jobs = run.jobs
+        .filter((job) => job.conclusion === "failure")
+        .map((job) => job.name);
     }
   }
   const body =
-    action === "create" ? issueBody(input) : action === "comment-failure" ? failureComment(input) : action === "comment-pass" ? passComment(input) : null;
+    action === "create"
+      ? issueBody(input)
+      : action === "comment-failure"
+        ? failureComment(input)
+        : action === "comment-pass"
+          ? passComment(input)
+          : null;
 
-  console.log(`security-signal: ${conclusion}; open issue: ${openIssue ?? "none"}; action: ${action}`);
+  console.log(
+    `security-signal: ${conclusion}; open issue: ${openIssue ?? "none"}; action: ${action}`,
+  );
   if (dryRun) {
     if (body) console.log(`\n${body}`);
     return;
   }
   if (action === "create") {
     const labels = ISSUE_LABELS.flatMap((label) => ["--label", label]);
-    const number = issueNumberFromUrl(gh(["issue", "create", "--title", ISSUE_TITLE, ...labels, "--assignee", ISSUE_ASSIGNEE, "--body-file", "-"], body));
+    const number = issueNumberFromUrl(
+      gh(
+        [
+          "issue",
+          "create",
+          "--title",
+          ISSUE_TITLE,
+          ...labels,
+          "--assignee",
+          ISSUE_ASSIGNEE,
+          "--body-file",
+          "-",
+        ],
+        body,
+      ),
+    );
     console.log(`Opened #${number}`);
     try {
-      gh(["api", "-X", "PATCH", `repos/{owner}/{repo}/issues/${number}`, "-f", "type=Bug", "--silent"]);
+      gh([
+        "api",
+        "-X",
+        "PATCH",
+        `repos/{owner}/{repo}/issues/${number}`,
+        "-f",
+        "type=Bug",
+        "--silent",
+      ]);
     } catch {
-      console.log(`::warning::Could not set the Bug issue type on #${number}; the type:bug label is set.`);
+      console.log(
+        `::warning::Could not set the Bug issue type on #${number}; the type:bug label is set.`,
+      );
     }
   } else if (action !== "none") {
     gh(["issue", "comment", String(openIssue), "--body-file", "-"], body);
@@ -165,4 +276,8 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  main(process.argv.slice(2));
