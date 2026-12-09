@@ -1,5 +1,7 @@
 // Ranges that follow a sort: formulas keep pointing at the same positions (spike 9).
 
+import { HEADER_ROW } from "../formula/eval";
+
 const REF = String.raw`(?:'(?:[^']|'')*'|[A-Za-z_À-ɏ][A-Za-z0-9_À-ɏ]*)`;
 const SHEET = String.raw`[A-Za-z0-9_]+`;
 const ID = String.raw`[A-Za-z0-9_]+`;
@@ -38,11 +40,14 @@ export function rewriteRangesForSort(
       const sheetA = s1 ?? ownSheet;
       const sheetB = s2 ?? sheetA;
       if (sheetA !== sortedSheet || sheetB !== sortedSheet) return whole;
-      const i = oldIndex.get(a);
-      const j = oldIndex.get(b);
-      if (i === undefined || j === undefined) return whole;
-      const na = newOrder[i];
-      const nb = newOrder[j];
+      // The header row never moves in a sort: a corner on it stays, the other corner follows.
+      const moved = (id: string) => {
+        if (id === HEADER_ROW) return id;
+        const i = oldIndex.get(id);
+        return i === undefined ? undefined : newOrder[i];
+      };
+      const na = moved(a);
+      const nb = moved(b);
       if (na === undefined || nb === undefined) return whole;
       return `${s1 ? `${s1}!` : ""}${r1}@${d1}${na}:${s2 ? `${s2}!` : ""}${r2}@${d2}${nb}`;
     },

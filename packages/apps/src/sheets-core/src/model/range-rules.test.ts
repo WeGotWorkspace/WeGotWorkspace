@@ -194,6 +194,8 @@ validate:
     list: [open]
   - at: status1:status4
     list: [done]
+  - at: status0:status3
+    list: [open]
 ---
 naam,status
 c,open
@@ -223,11 +225,14 @@ b,open
     const before = covered();
     expect(sortRows({ doc, id }, view.colIds[0] as string)).toBe(true);
     expect(before).toContainEqual([1, 2, 1, 1]);
-    expect(before).toHaveLength(3);
+    expect(before).toHaveLength(4);
+    // Header-bounded: the header corner is index -1, the data corner is row 3.
+    expect(before).toContainEqual([-1, 2, 1, 1]);
     expect(covered()).toEqual(before);
     const text = docToText(doc);
     expect(text).toContain("at: status\n");
     expect(text).toContain("at: status2:status3");
     expect(text).toContain("at: status1:status4");
+    expect(text).toContain("at: status0:status3");
   });
 });
