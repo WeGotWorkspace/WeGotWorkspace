@@ -18,8 +18,19 @@ const SHOTS = process.env.SHEETS_FIND_SHOTS ?? "";
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
-/** "3 matches", or "2 of 3" while the selection sits on one of them. */
-const counts = (n: number) => new RegExp(`^(\\d+ of ${n}|${n} matches?)$`);
+/** "– / 3", or "2 / 3" while the selection sits on one of them. */
+const counts = (n: number) => new RegExp(`^(\\d+|–) / ${n}$`);
+/** Switches an option in the Options menu (it stays open on a tick), then closes the menu. */
+async function toggle(page: Page, label: string) {
+  await page
+    .getByTestId("sheets-find")
+    .getByRole("button", { name: /^Options/ })
+    .click();
+  await page.getByRole("menuitem", { name: label }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
 test.describe.configure({ timeout: 180_000 });
 
 const mac = process.platform === "darwin";
@@ -63,6 +74,19 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(bar.getByRole("status").first()).toHaveText(counts(3));
     expect(await tinted(page)).toBe(3);
     await shot(page, "1-find");
+    await bar.getByRole("button", { name: /^Options/ }).click();
+    await page.waitForTimeout(400);
+    await shot(page, "1b-options-menu");
+    await page.getByRole("menuitem", { name: "Match case" }).click();
+    await page.getByRole("menuitem", { name: "Regular expression" }).hover();
+    await page.waitForTimeout(300);
+    await shot(page, "1b2-options-checked");
+    await page.getByRole("menuitem", { name: "Match case" }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Text, Number format/ }).click();
+    await page.waitForTimeout(400);
+    await shot(page, "1c-existing-format-menu");
+    await page.keyboard.press("Escape");
 
     // Enter steps forward from the selected cell, Shift+Enter back, both wrap; the bar keeps the keyboard.
     await field.press("Enter");
@@ -71,7 +95,7 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(page.getByTestId("namebox")).toHaveValue("naam1");
     await field.press("Enter");
     await expect(page.getByTestId("namebox")).toHaveValue("naam2");
-    await expect(bar.getByRole("status").first()).toHaveText("2 of 3");
+    await expect(bar.getByRole("status").first()).toHaveText("2 / 3");
     await field.press("Shift+Enter");
     await expect(page.getByTestId("namebox")).toHaveValue("naam1");
     await field.press("Shift+Enter");
@@ -79,13 +103,13 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect(field).toBeFocused();
 
     // Options: match case (Appel and Appel groen), whole cell (just Appel).
-    await bar.getByLabel("Match case").click();
+    await toggle(page, "Match case");
     await field.fill("Appel");
     await expect(bar.getByRole("status").first()).toHaveText(counts(2));
-    await bar.getByLabel("Whole cell").click();
-    await expect(bar.getByRole("status").first()).toHaveText("1 match");
-    await bar.getByLabel("Whole cell").click();
-    await bar.getByLabel("Match case").click();
+    await toggle(page, "Whole cell only");
+    await expect(bar.getByRole("status").first()).toHaveText(counts(1));
+    await toggle(page, "Whole cell only");
+    await toggle(page, "Match case");
 
     // A formatted cell is found by what it shows (€1.50 / €1,50 by locale), not only by its value.
     await field.fill("€");
@@ -130,7 +154,7 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await expect.poll(() => shown(cellAt(page, 5, 1))).toBe("Appel groen");
 
     // Regular expression: a calm message for a broken or runaway pattern, groups in the replacement.
-    await bar.getByLabel("Regular expression").click();
+    await toggle(page, "Regular expression");
     await field.fill("(");
     await expect(bar.getByRole("status").first()).toHaveText("Not a valid pattern");
     await field.fill("(a+)+$");
@@ -146,16 +170,32 @@ test("find and replace in the real app", async ({ page, browser }) => {
     await page.keyboard.press("ControlOrMeta+Z");
     await expect.poll(() => shown(cellAt(page, 1, 1))).toBe("Appel");
     await page.keyboard.press("ControlOrMeta+F");
-    await bar.getByLabel("Regular expression").click();
+    await toggle(page, "Regular expression");
 
     // A hidden row keeps its text: the bar says so and Replace all leaves it.
     await page.getByRole("rowheader", { name: "5", exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Hide row" }).click();
     await page.keyboard.press("ControlOrMeta+F");
     await field.fill("groen");
-    await expect(bar.getByRole("status").first()).toHaveText("1 match");
+    await expect(bar.getByRole("status").first()).toHaveText(counts(1));
     await expect(bar).toContainText("2 more in hidden or filtered rows or columns");
     await shot(page, "4-hidden");
+
+    // The same bar and its menu in dark, and a column menu to compare with.
+    if (SHOTS) {
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+      await field.fill("app");
+      await bar.getByRole("button", { name: /^Options/ }).click();
+      await page.waitForTimeout(400);
+      await shot(page, "5-dark-options-menu");
+      await page.keyboard.press("Escape");
+      await shot(page, "5b-dark-bar");
+      await page.getByRole("button", { name: /^Text, Number format/ }).click();
+      await page.waitForTimeout(400);
+      await shot(page, "5c-dark-existing-format-menu");
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    }
 
     // Escape closes the bar and gives the keyboard back to the grid.
     await field.press("Escape");

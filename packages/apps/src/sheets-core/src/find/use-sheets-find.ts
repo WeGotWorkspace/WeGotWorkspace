@@ -44,7 +44,6 @@ export type SheetsFindInput = {
 export function useSheetsFind(input: SheetsFindInput) {
   const { book, values, version, activeId, sheetIds, selected, filterKey, readOnly, goTo } = input;
   const [open, setOpen] = useState(false);
-  const [replaceOpen, setReplaceOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [options, setOptions] = useState<FindOptions>(DEFAULT_FIND_OPTIONS);
@@ -108,15 +107,12 @@ export function useSheetsFind(input: SheetsFindInput) {
     if (!readOnly && visible.length > 0) run(visible, "all");
   };
 
-  const openFind = (withReplace: boolean) => {
+  const openFind = () => {
     setOpen(true);
     setNote("");
-    if (withReplace && !readOnly) setReplaceOpen(true);
   };
   return {
     open,
-    replaceOpen: replaceOpen && !readOnly,
-    setReplaceOpen,
     openFind,
     close: () => setOpen(false),
     query,

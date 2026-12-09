@@ -12,7 +12,7 @@ import type { Cell, Selection } from "../grid/selection";
 import { single } from "../grid/selection";
 import type { SheetsLabels } from "../sheets-labels";
 import { findMarkerCss } from "./find-highlight";
-import { SheetsFindBar } from "./sheets-find-bar";
+import { SheetsFindBar, type FindFocus } from "./sheets-find-bar";
 import { useSheetsFind, type SheetsFindInput } from "./use-sheets-find";
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -63,12 +63,12 @@ export function useSheetsFindHost({
     onAction: showAction,
     messages: { replaced: labels.findReplaced, skipped: labels.findSkipped },
   });
-  const [focusToken, setFocusToken] = useState(0);
+  const [focus, setFocus] = useState<FindFocus>({ n: 0, target: "find" });
   const { openFind, close } = find;
   const ask = useCallback(
     (withReplace: boolean) => {
-      openFind(withReplace);
-      setFocusToken((n) => n + 1);
+      openFind();
+      setFocus((now) => ({ n: now.n + 1, target: withReplace ? "replace" : "find" }));
     },
     [openFind],
   );
@@ -93,7 +93,7 @@ export function useSheetsFindHost({
   const bar: ReactNode = enabled ? (
     <>
       {find.open ? <style>{findMarkerCss(find.matches, find.current, activeId)}</style> : null}
-      <SheetsFindBar find={find} labels={labels} focusToken={focusToken} onClose={closeBar} />
+      <SheetsFindBar find={find} labels={labels} focus={focus} onClose={closeBar} />
     </>
   ) : null;
   return { bar, openFind: () => ask(false) };

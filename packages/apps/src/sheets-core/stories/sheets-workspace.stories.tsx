@@ -356,10 +356,9 @@ export const FindAndReplace: Story = {
     const field = within(bar).getByRole("textbox", { name: "Find" });
     await waitFor(() => expect(field).toHaveFocus());
     await userEvent.type(field, "boter");
-    await waitFor(() => expect(within(bar).getByText(/matches?$/)).toBeVisible());
+    await waitFor(() => expect(within(bar).getByText(/^(\d+|–) \/ \d+$/)).toBeVisible());
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(within(bar).getByText(/^1 of \d+$/)).toBeVisible());
-    await userEvent.click(within(bar).getByRole("button", { name: "Show replace" }));
+    await waitFor(() => expect(within(bar).getByText(/^1 \/ \d+$/)).toBeVisible());
     await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "ghee");
     await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
     await waitFor(() => expect(within(bar).getByText(/^No matches$/)).toBeVisible());
@@ -377,13 +376,17 @@ export const FindWithRegex: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
     await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
     const bar = await canvas.findByTestId("sheets-find");
-    await userEvent.click(within(bar).getByLabelText("Regular expression"));
+    await userEvent.click(within(bar).getByRole("button", { name: /^Options/ }));
+    await userEvent.click(await page.findByText("Regular expression"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(within(bar).getByRole("button", { name: "Options · 1" })).toBeVisible(),
+    );
     const field = within(bar).getByRole("textbox", { name: "Find" });
     await userEvent.type(field, "(");
     await waitFor(() => expect(within(bar).getByText("Not a valid pattern")).toBeVisible());
     await userEvent.clear(field);
     await userEvent.type(field, "^(bo)(ter)$");
-    await userEvent.click(within(bar).getByRole("button", { name: "Show replace" }));
     await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "$2$1");
     await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
     await waitFor(() => expect(within(bar).getByText("No matches")).toBeVisible());
