@@ -65,9 +65,10 @@ export const TODAY_SHOWS_ENDED_EVENTS = false;
  * How many files the dashboard asks Drive for before narrowing to the Project filter and showing
  * `DASHBOARD_LIMITS.recent`. The filter runs here on the client, so the page must be wide enough
  * that a Team or Project whose files are not among the newest ones still has its latest few.
- * 200 newest files across all drives is one request and a few tens of KB.
+ * 100 is the most the search endpoint accepts (`UnifiedSearchRequest`): one request for the 100
+ * newest files across all drives.
  */
-export const DASHBOARD_FILES_FETCH_LIMIT = 200;
+export const DASHBOARD_FILES_FETCH_LIMIT = 100;
 
 export const DASHBOARD_LIMITS = { now: 4, needsYou: 6, recent: 5, chats: 4 } as const;
 
