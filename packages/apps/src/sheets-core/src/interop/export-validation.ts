@@ -10,7 +10,8 @@ export function excelValidation(v: ColumnValidation): ExcelJS.DataValidation | n
       type: "list",
       allowBlank: !v.required,
       formulae: [`"${v.list.map(String).join(",")}"`],
-    };
+      ...(v.list_warn ? { errorStyle: "warning", showErrorMessage: true } : {}),
+    } as ExcelJS.DataValidation;
   if (v.range && (v.range.min !== undefined || v.range.max !== undefined))
     return {
       type: v.range.integer ? "whole" : "decimal",

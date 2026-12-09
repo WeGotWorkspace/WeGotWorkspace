@@ -2,7 +2,13 @@ import type { ColumnDef } from "../ycsv/types";
 import { colIndex } from "./a1";
 import { quoteAddr } from "./source-notes";
 
-type SourceRule = { type: string; formulae?: unknown[]; operator?: string };
+type SourceRule = {
+  type: string;
+  formulae?: unknown[];
+  operator?: string;
+  /** Excel alert style: `stop` (default), `warning` or `information`. */
+  errorStyle?: string;
+};
 
 /**
  * Excel data validation (the reader lists one rule per cell). A rule over all the data rows
@@ -48,6 +54,10 @@ export function importValidations(input: {
             .slice(1, -1)
             .split(",")
             .map((v) => v.trim()),
+          // Warning and Information alerts let other values through; Stop is the default.
+          ...(rule.errorStyle === "warning" || rule.errorStyle === "information"
+            ? { list_warn: true }
+            : {}),
         };
       } else if (
         (rule.type === "whole" || rule.type === "decimal") &&
@@ -65,6 +75,12 @@ export function importValidations(input: {
         lost = true;
         continue;
       }
+      // A Warning/Information alert on a number rule has no YCSV form: kept as an error.
+      if (
+        !("list" in validate) &&
+        (rule.errorStyle === "warning" || rule.errorStyle === "information")
+      )
+        lost = true;
       ruleRows.sort((x, y) => x - y);
       if (kinds.size === 1 && ruleRows.length === rows) {
         def.validate = validate;

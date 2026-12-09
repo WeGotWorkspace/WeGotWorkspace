@@ -393,4 +393,16 @@ describe("range validation in Excel", () => {
     expect(text).toContain("at: status2:status3");
     expect(text).toContain("- open");
   });
+
+  test("a list that only warns keeps its alert style", async () => {
+    const doc = new Y.Doc();
+    textToDoc(
+      `---\ncolumns:\n  - ref: status\n    validate:\n      list: [open, done]\n      list_warn: true\n---\nstatus\nopen\n`,
+      doc,
+    );
+    const { bytes } = await docToXlsx(doc);
+    const book = await readXlsx(bytes.buffer.slice(0) as ArrayBuffer);
+    expect(book.sheets[0]?.validations.get("A2")).toMatchObject({ errorStyle: "warning" });
+    expect(convertBook(book, "x").text).toContain("list_warn: true");
+  });
 });

@@ -67,7 +67,10 @@ function ruleProblem(
   const allowed = listValues(rule.list, defs);
   if (allowed && !allowed.includes(text)) {
     const shown = allowed.slice(0, 5).join(", ");
-    return `Choose one of: ${shown}${allowed.length > 5 ? ", …" : ""}.`;
+    const list = `${shown}${allowed.length > 5 ? ", …" : ""}`;
+    return rule.list_warn
+      ? `Warning: not on the list (${list}). Kept as typed.`
+      : `Choose one of: ${list}.`;
   }
 
   if (rule.pattern) {

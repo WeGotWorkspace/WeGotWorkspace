@@ -89,7 +89,10 @@ export type SourceSheet = {
   /** Row height in pixels by position (A1 row 1 first); only rows with a set height. */
   heights?: (number | undefined)[];
   /** A1 address → rule. */
-  validations: Map<string, { type: string; formulae?: unknown[]; operator?: string }>;
+  validations: Map<
+    string,
+    { type: string; formulae?: unknown[]; operator?: string; errorStyle?: string }
+  >;
   conditional?: SourceConditional[];
 };
 

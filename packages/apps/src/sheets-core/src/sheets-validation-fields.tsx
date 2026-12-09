@@ -2,7 +2,12 @@ import type { ColumnValidation } from "@/sheets-core/src/model/view";
 import { cleanRule } from "@/sheets-core/src/model/range-rules";
 import { SheetsAllowedValuesRow } from "@/sheets-core/src/sheets-allowed-values";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
-import { parseOptionalNumber, SettingsSwitchRow, SettingsTextRow } from "./sheets-settings-fields";
+import {
+  parseOptionalNumber,
+  SettingsSelectRow,
+  SettingsSwitchRow,
+  SettingsTextRow,
+} from "./sheets-settings-fields";
 
 export type SheetsValidationFieldsProps = {
   validate: ColumnValidation;
@@ -67,6 +72,24 @@ export function SheetsValidationFields({
             onChange={(list) => set({ list })}
             labels={labels}
           />
+          {validate.list ? (
+            <>
+              <SettingsSelectRow<"only" | "warn">
+                label={labels.otherValues}
+                value={validate.list_warn ? "warn" : "only"}
+                options={[
+                  { value: "only", label: labels.otherValuesOnly },
+                  { value: "warn", label: labels.otherValuesWarn },
+                ]}
+                onChange={(next) => set({ list_warn: next === "warn" ? true : undefined })}
+              />
+              <SettingsSwitchRow
+                label={labels.dropdownArrow}
+                checked={validate.list_arrow !== false}
+                onChange={(shown) => set({ list_arrow: shown ? undefined : false })}
+              />
+            </>
+          ) : null}
           <SettingsTextRow
             label={labels.pattern}
             placeholder={labels.patternPlaceholder}

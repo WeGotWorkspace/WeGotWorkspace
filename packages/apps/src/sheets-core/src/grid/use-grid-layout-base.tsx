@@ -283,6 +283,7 @@ export function useGridLayoutPart2(
       !edit &&
       !readOnly &&
       a.width >= 48 &&
+      ruleAt(active.r, active.c)?.list_arrow !== false &&
       listValues(ruleAt(active.r, active.c)?.list, defs)
     )
       items.push(

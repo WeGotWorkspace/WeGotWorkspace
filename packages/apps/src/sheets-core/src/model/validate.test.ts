@@ -92,4 +92,11 @@ describe("typeProblem (spec §5)", () => {
     expect(validationProblem("foo", { required: true }, defs, "number")).toBe("Use a number.");
     expect(validationProblem("", { required: true }, defs, "number")).toMatch(/required/);
   });
+
+  it("list_warn words the list problem as a warning", () => {
+    const rule = { list: ["a", "b"] };
+    expect(validationProblem("c", rule, defs)).toBe("Choose one of: a, b.");
+    expect(validationProblem("c", { ...rule, list_warn: true }, defs)).toMatch(/^Warning: /);
+    expect(validationProblem("a", { ...rule, list_warn: true }, defs)).toBeNull();
+  });
 });

@@ -202,7 +202,11 @@ export function cleanRule(rule: ColumnValidation): ColumnValidation | undefined 
   if (range.max !== undefined) cleanRange.max = range.max;
   if (range.integer) cleanRange.integer = true;
   if (Object.keys(cleanRange).length) out.range = cleanRange;
-  if (rule.list && (typeof rule.list === "string" || rule.list.length)) out.list = rule.list;
+  if (rule.list && (typeof rule.list === "string" || rule.list.length)) {
+    out.list = rule.list;
+    if (rule.list_warn) out.list_warn = true;
+    if (rule.list_arrow === false) out.list_arrow = false;
+  }
   if (rule.pattern) out.pattern = rule.pattern;
   return Object.keys(out).length ? out : undefined;
 }

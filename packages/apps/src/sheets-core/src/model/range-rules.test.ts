@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import { describe, expect, it } from "vitest";
 import { docToText, textToDoc } from "./file";
 import { moveRowIds, renameColumn, deleteRows } from "./ops";
-import { readRangeRules, resolveRangeRules } from "./range-rules";
+import { cleanRule, readRangeRules, resolveRangeRules } from "./range-rules";
 import { removeRangeRule, setRangeRule } from "./range-rules-ops";
 import { sheetIds, sheetsOf, partsOf } from "./workbook";
 
@@ -82,5 +82,16 @@ describe("range validation rules", () => {
     expect(readRangeRules(parts.meta)[0]).toMatchObject({ at, required: true });
     removeRangeRule(sheet, at);
     expect(readRangeRules(parts.meta)).toHaveLength(1);
+  });
+
+  it("keeps list_warn and list_arrow only with a list", () => {
+    expect(cleanRule({ list: ["a"], list_warn: true, list_arrow: false })).toEqual({
+      list: ["a"],
+      list_warn: true,
+      list_arrow: false,
+    });
+    expect(cleanRule({ required: true, list_warn: true, list_arrow: false })).toEqual({
+      required: true,
+    });
   });
 });
