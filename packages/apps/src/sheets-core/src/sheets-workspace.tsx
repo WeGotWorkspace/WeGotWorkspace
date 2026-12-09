@@ -68,6 +68,7 @@ import { bookOf } from "@/sheets-core/src/model/workbook";
 import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
+import { useSheetsHistory } from "@/sheets-core/src/use-sheets-history";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
@@ -193,6 +194,10 @@ export function SheetsWorkspace({
   readOnly = false,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
+  const toast = useAppToast();
+  const history = useSheetsHistory(doc, undo, () =>
+    toast.show("Can't undo: someone else moved or deleted that row or column since"),
+  );
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
   const ids = book.sheetIds();
@@ -320,7 +325,6 @@ export function SheetsWorkspace({
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
-  const toast = useAppToast();
   const showAction = (message: string) => {
     const step = undo.undoStack[undo.undoStack.length - 1];
     toast.show(message, {
@@ -600,6 +604,7 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
+                      history={history}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -629,6 +634,10 @@ export function SheetsWorkspace({
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      nameBoxSheets={{
+                        sheets: navItems,
+                        onGoToSheet: (sheetId) => selectSheet(sheetId, undefined, true),
+                      }}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onStatusChange={setStatus}

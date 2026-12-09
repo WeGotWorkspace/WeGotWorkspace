@@ -190,7 +190,7 @@ export function SheetGrid(props: Props) {
       }}
     >
       {/* The bar keeps its place in the layout; on a phone it docks above the keyboard while editing. */}
-      {renderFormulaBar(g)}
+      {renderFormulaBar(g, props.nameBoxSheets)}
       <div
         className="sx-viewport"
         data-touch-variant={touchVariant}
