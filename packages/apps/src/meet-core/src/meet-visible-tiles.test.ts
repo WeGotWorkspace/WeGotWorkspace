@@ -79,6 +79,24 @@ describe("meetVisibleTilesOverride", () => {
     expect(meetVisibleTilesOverride(throwing, true)).toBeNull();
   });
 
+  it("survives storage whose global cannot even be read", () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      get() {
+        throw new Error("blocked");
+      },
+      configurable: true,
+    });
+    try {
+      expect(meetVisibleTilesOverride(undefined, false)).toBeNull();
+      expect(meetVisibleTilesOverride(undefined, true)).toBeNull();
+      expect(meetVisibleTileLimit("phone")).toBe(4);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
   it("is allowed in development builds and builds with VITE_WGW_MEET_TUNING=1 only", () => {
     expect(meetTuningAllowed({ DEV: true })).toBe(true);
     expect(meetTuningAllowed({ DEV: false, VITE_WGW_MEET_TUNING: "1" })).toBe(true);
@@ -105,6 +123,22 @@ describe("meetVisibleTilesOverride", () => {
       expect(meetVisibleTileLimit("desktop")).toBe(6);
       fake.removeItem(MEET_VISIBLE_TILES_OVERRIDE_KEY);
       expect(meetVisibleTileLimit("phone")).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("writes only a whole number from 1 to 24 and clears anything else", () => {
+    const fake = fakeStorage();
+    vi.stubGlobal("localStorage", fake);
+    vi.stubGlobal("dispatchEvent", () => true);
+    try {
+      setMeetVisibleTilesOverride(8);
+      for (const bad of [25, 8.5, 0, Number.NaN]) {
+        setMeetVisibleTilesOverride(bad);
+        expect(fake.getItem(MEET_VISIBLE_TILES_OVERRIDE_KEY)).toBeNull();
+        setMeetVisibleTilesOverride(8);
+      }
     } finally {
       vi.unstubAllGlobals();
     }

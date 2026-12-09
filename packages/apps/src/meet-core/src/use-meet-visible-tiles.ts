@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MEET_MINI_PLAYER_SPEECH_ON } from "@/meet-core/src/meet-mini-player-subject";
 import {
   MEET_VISIBLE_TILES_OVERRIDE_EVENT,
+  MEET_VISIBLE_TILES_OVERRIDE_KEY,
   MEET_VISIBLE_TILES_TUNING,
   meetDeviceClassForWidth,
   meetEveryoneFits,
+  meetTuningAllowed,
   meetVisibleTileLimit,
+  meetVisibleTilesOverride,
   nextMeetSpeechTurn,
   selectMeetVisibleTiles,
   type MeetDeviceClass,
@@ -70,6 +73,28 @@ export function useMeetVisibleTiles(options: {
     const changed = () => setTick((n) => n + 1);
     window.addEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
     return () => window.removeEventListener(MEET_VISIBLE_TILES_OVERRIDE_EVENT, changed);
+  }, []);
+
+  // Also catch a hand-set localStorage key: same tab by polling (no `storage`
+  // event fires there), other tabs by the `storage` event.
+  useEffect(() => {
+    if (!meetTuningAllowed()) return;
+    let seen = meetVisibleTilesOverride();
+    const check = () => {
+      const now = meetVisibleTilesOverride();
+      if (now === seen) return;
+      seen = now;
+      setTick((n) => n + 1);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === MEET_VISIBLE_TILES_OVERRIDE_KEY) check();
+    };
+    const id = window.setInterval(check, MEET_VISIBLE_TILES_TUNING.tickMs);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const remoteKey = remoteIds.join("|");

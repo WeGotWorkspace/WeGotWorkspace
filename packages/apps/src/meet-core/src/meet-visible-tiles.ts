@@ -57,13 +57,14 @@ export function meetTuningAllowed(
 
 /** The override in force, or null (none, not allowed in this build, or not a valid number). */
 export function meetVisibleTilesOverride(
-  storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage,
+  storage?: Pick<Storage, "getItem">,
   allowed: boolean = meetTuningAllowed(),
 ): number | null {
   if (!allowed) return null;
   let raw: string | null = null;
   try {
-    raw = storage?.getItem(MEET_VISIBLE_TILES_OVERRIDE_KEY) ?? null;
+    // Read the global inside the try: blocked storage throws on the property read.
+    raw = (storage ?? globalThis.localStorage)?.getItem(MEET_VISIBLE_TILES_OVERRIDE_KEY) ?? null;
   } catch {
     return null;
   }
@@ -75,10 +76,11 @@ export function meetVisibleTilesOverride(
 /** Fired on `window` when the override changes in this tab, so a running call re-checks. */
 export const MEET_VISIBLE_TILES_OVERRIDE_EVENT = "wgw:meet-visible-tiles-override";
 
-/** Set (1–24) or clear (null) the override in this browser and tell a running call. */
+/** Set (whole number 1–24) or clear (null, or any other value) the override in this browser and tell a running call. */
 export function setMeetVisibleTilesOverride(value: number | null): void {
   try {
-    if (value === null) globalThis.localStorage?.removeItem(MEET_VISIBLE_TILES_OVERRIDE_KEY);
+    const valid = value !== null && Number.isInteger(value) && value >= 1 && value <= OVERRIDE_MAX;
+    if (!valid) globalThis.localStorage?.removeItem(MEET_VISIBLE_TILES_OVERRIDE_KEY);
     else globalThis.localStorage?.setItem(MEET_VISIBLE_TILES_OVERRIDE_KEY, String(value));
   } catch {
     // Storage blocked: nothing to override.
