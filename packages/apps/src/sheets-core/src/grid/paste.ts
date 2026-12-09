@@ -114,6 +114,9 @@ export function planPaste(
     incoming.clip.doc === ctx.docId &&
     !opts.valuesOnly &&
     !incoming.clip.cut;
+  // Text from outside, or values only, lands on the target cell's own type. An in-app paste that
+  // carries formats brings the source cell's type along, so its values copy as they are.
+  const readsLoosely = incoming.kind !== "ycsv" || opts.valuesOnly;
   const origin = incoming.kind === "ycsv" ? incoming.clip.origin : at;
   const out: string[][] = [];
   for (let i = 0; i < size.rows; i += 1) {
@@ -122,7 +125,8 @@ export function planPaste(
       const si = i % h;
       const sj = j % w;
       let v = block[si]?.[sj] ?? "";
-      if (ctx.isCheckCell?.(at.r + i, at.c + j) && !v.startsWith("=")) v = looseBoolean(v);
+      if (readsLoosely && ctx.isCheckCell?.(at.r + i, at.c + j) && !v.startsWith("="))
+        v = looseBoolean(v);
       if (ycsvSame && v.startsWith("=")) {
         // Move the formula from its source cell to this target cell.
         row.push(shiftFormula(v, at.r + i - (origin.r + si), at.c + j - (origin.c + sj), ctx));

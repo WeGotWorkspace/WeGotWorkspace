@@ -61,4 +61,31 @@ describe("yes / no paste (#2658)", () => {
     );
     expect(plan?.block).toEqual([["yes"], ["true"]]);
   });
+
+  it("copies values as they are inside the app, but reads them loosely for values only", () => {
+    const ctx = {
+      colRefs: ["a"],
+      rowIds: ["r1"],
+      rowIndex: new Map(),
+      docId: "d",
+      isCheckCell: () => true,
+      toId: (t: string) => t,
+      refAt: () => null,
+    } as unknown as Parameters<typeof planPaste>[2];
+    const clip = {
+      v: 1,
+      cells: [["yes"]],
+      values: [["yes"]],
+      origin: { r: 0, c: 5 },
+      doc: "d",
+    } as const;
+    const incoming = { kind: "ycsv", clip, grid: [["yes"]] } as unknown as Parameters<
+      typeof planPaste
+    >[0];
+    const target = { r1: 0, c1: 0, r2: 0, c2: 0 };
+    const whole = planPaste(incoming, target, ctx, { valuesOnly: false, commaDecimal: false });
+    expect(whole?.block).toEqual([["yes"]]);
+    const values = planPaste(incoming, target, ctx, { valuesOnly: true, commaDecimal: false });
+    expect(values?.block).toEqual([["true"]]);
+  });
 });
