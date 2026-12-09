@@ -323,23 +323,32 @@ export function shrinkRulesForRows(
   for (const rule of rules) {
     const ends = splitAt(rule.at).map((part) => ENDPOINT.exec(part));
     const anchors = ends.map((m) => m?.[3]);
-    if (ends.some((m) => !m) || anchors.some((id) => id === undefined || id === HEADER_ROW)) {
+    if (ends.some((m) => !m) || anchors.some((id) => id === undefined)) {
       next.push(rule);
       continue;
     }
-    const at = anchors.map((id) => order.indexOf(id as string));
-    if (at.some((i) => i < 0) || !anchors.some((id) => gone.has(id as string))) {
+    // A header end sits above the data: position -1, and it never goes.
+    const at = anchors.map((id) => (id === HEADER_ROW ? -1 : order.indexOf(id as string)));
+    if (
+      at.some((i, k) => i < 0 && anchors[k] !== HEADER_ROW) ||
+      !anchors.some((id) => id !== HEADER_ROW && gone.has(id as string))
+    ) {
       next.push(rule);
       continue;
     }
-    const alive = order.slice(Math.min(...at), Math.max(...at) + 1).filter((id) => !gone.has(id));
+    const alive = order
+      .slice(Math.max(Math.min(...at), 0), Math.max(...at) + 1)
+      .filter((id) => !gone.has(id));
     changed = true;
     if (!alive.length) continue;
     const first = alive[0] as string;
     const last = alive[alive.length - 1] as string;
     const col = (i: number) => `${ends[i]?.[1] ?? ""}${ends[i]?.[2]}`;
-    const left = `${col(0)}@${first}`;
-    const right = ends.length > 1 ? `${col(1)}@${last}` : null;
+    const header = anchors.includes(HEADER_ROW);
+    const end = (i: number, id: string) =>
+      `${col(i)}@${anchors[i] === HEADER_ROW ? HEADER_ROW : id}`;
+    const left = end(0, header ? last : first);
+    const right = ends.length > 1 ? end(1, last) : null;
     next.push({ ...rule, at: right && right !== left ? `${left}:${right}` : left });
   }
   if (!changed) return;

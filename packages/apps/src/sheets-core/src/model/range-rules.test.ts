@@ -70,6 +70,25 @@ describe("range validation rules", () => {
     expect(docToText(doc)).toContain("at: status1\n");
   });
 
+  it("keeps a header-bounded rule when its data corner row is deleted", () => {
+    const doc = new Y.Doc();
+    textToDoc(FILE.replace("at: status1:status2", "at: status0:status2"), doc);
+    const sheet = { doc, id: sheetIds(doc)[0] as string };
+    const parts = partsOf(sheetsOf(doc).get(sheet.id) as Y.Map<unknown>);
+    const refs = ["status", "aantal"];
+    const covered = () => {
+      const index = new Map(parts.rowOrder.toArray().map((id, i) => [id, i]));
+      return resolveRangeRules(readRangeRules(parts.meta), refs, index).filter((r) => r.c1 === 0);
+    };
+    deleteRows(sheet, [1]);
+    expect(docToText(doc)).toContain("at: status0:status1");
+    expect(covered()).toHaveLength(1);
+    expect(covered()[0]?.r2).toBe(0);
+    deleteRows(sheet, [0]);
+    expect(docToText(doc)).not.toContain("status0");
+    expect(covered()).toHaveLength(0);
+  });
+
   it("resolves to indexes and edits by address", () => {
     const { sheet, parts } = load();
     const refs = ["status", "aantal"];
