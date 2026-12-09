@@ -227,8 +227,8 @@ Additional Intl formatting fields may be present depending on `type` (§6).
 #### 3.3.1 Styling
 
 Style properties live under a `style` key on a column definition or a cell
-override (§3.7). `fill`, `color` and `bold` accept either a static value or
-a conditional formula. A styling formula is evaluated for each cell it
+override (§3.7). `fill`, `color`, `bold`, `italic`, `underline` and
+`strikethrough` accept either a static value or a conditional formula. A styling formula is evaluated for each cell it
 styles, so `@ref` is that cell's row (`IF(@voorraad < min_voorraad, …)`) and
 a bare ref is the whole column, as in §8.2. In a styling formula, `IF` takes
 an implicit left-hand operand — the value of the current cell. `AND`, `OR`,
@@ -239,8 +239,9 @@ and `NOT` are supported, and `IF` may be nested.
 | `fill`      | string                        | Background colour. Hex or conditional formula. |
 | `color`     | string                        | Text colour. Hex or conditional formula.       |
 | `bold`      | boolean or conditional string | Bold text. Accepts `IF(...)` formula.          |
-| `italic`    | boolean                       | Italic text.                                   |
-| `underline` | boolean                       | Underlined text.                               |
+| `italic`    | boolean or conditional string | Italic text. Accepts `IF(...)` formula.        |
+| `underline` | boolean or conditional string | Underlined text. Accepts `IF(...)` formula.    |
+| `strikethrough` | boolean or conditional string | Struck-through text. Accepts `IF(...)` formula. |
 | `align`     | string                        | `left`, `center` or `right`.                   |
 | `wrap`      | boolean                       | Wrap text in the cell.                         |
 | `border`    | boolean                       | Apply border. Renderer controls thickness.     |
@@ -262,6 +263,46 @@ columns:
       bold: true
       wrap: true
 ```
+
+##### Conditional formatting
+
+A conditional format is a styling formula (above), so a file with one stays
+plain text a person can edit. Each style field is its own chain: `IF(cond,
+value, IF(cond, value, …))`. The first condition that holds decides the
+value; a final plain value (no condition) is what every other cell gets, and
+without one those cells keep the column's normal look. For `bold`, `italic`,
+`underline` and `strikethrough` the value is `TRUE()`: `bold: IF(@score < 0,
+TRUE())`.
+
+A rule is one condition with a look: text colour (`color`), fill colour
+(`fill`) and text style (the four flags), any of them optional. An editor
+writes a rule by putting the same condition at the front of each field it
+sets, and reads rules back by grouping the conditions the fields share; a
+condition only one field has is a rule that sets only that field. Existing
+formulas are never rewritten: a new rule wraps the field's current formula as
+its last branch, and a formula that is not a chain of this shape is listed as
+a custom formula and left as it is.
+
+Two functions are available in styling formulas only: `VALID(@ref)` and
+`INVALID(@ref)`. They are true when the cell does (not) meet the `validate`
+rules of its column (§3.3.2) and share that check with the cell markers. A
+cell with no value counts as valid unless the column is `required`. Further
+validation rules (range validation, type mismatch) therefore need no new
+syntax.
+
+```yaml
+columns:
+  - ref: score
+    style:
+      fill: IF(INVALID(@score), "#ea9999", IF(@score > 100, "#ffe599"))
+      color: IF(@score < 0, "#cc0000")
+      bold: IF(@score < 0, TRUE())
+      strikethrough: IF(INVALID(@score), TRUE())
+```
+
+Older files keep working: every field above already existed as a plain or
+conditional value, and a renderer that does not know `strikethrough` or
+`VALID`/`INVALID` ignores the field or draws no style for that formula.
 
 #### 3.3.2 Validation
 

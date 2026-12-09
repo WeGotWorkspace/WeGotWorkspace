@@ -9,6 +9,7 @@ import { resolveOrder } from "../model/order";
 import { readColumn, type SheetColumn } from "../model/view";
 import { bookOf, partsOf, sheetIds, sheetsOf } from "../model/workbook";
 import { colLetters, idFormToA1, type ExportSheet, type Issue } from "./a1";
+import { addConditionalFormats, styleWithChainBases } from "./export-cond-format";
 import { canonicalNumber } from "./numbers";
 
 /**
@@ -219,13 +220,14 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
         else if (cell.value instanceof Date)
           cell.numFmt = /T|\d:\d/.test(raw) ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd";
         else if (typeof cell.value === "number" && TIME.test(raw)) cell.numFmt = "hh:mm:ss";
-        const style = col.style;
+        const style = styleWithChainBases(col);
         if (style) {
-          if (style.bold || style.italic || style.underline || style.color)
+          if (style.bold || style.italic || style.underline || style.strikethrough || style.color)
             cell.font = {
               bold: style.bold,
               italic: style.italic,
               underline: style.underline,
+              strike: style.strikethrough,
               color: style.color ? { argb: argb(style.color) } : undefined,
             };
           if (style.fill)
@@ -233,6 +235,15 @@ export async function docToXlsx(doc: Y.Doc): Promise<XlsxExport> {
           if (style.align) cell.alignment = { horizontal: style.align };
         }
       });
+    });
+    // Conditional formatting rules of the columns (issue #2656): the preset ones as Excel rules.
+    sheet.columns.forEach((col, c) => {
+      const skipped = addConditionalFormats(ws, col, c, headerRows + 1, sheet.info.rows);
+      if (skipped)
+        issues.push({
+          kind: "lost",
+          what: `${sheet.name} ${colLetters(c)}: ${skipped} conditional formatting rule(s) with a custom formula are not in the Excel file`,
+        });
     });
     // Column validation (§3.3.2) over the data rows: lists and number ranges.
     sheet.columns.forEach((col, c) => {

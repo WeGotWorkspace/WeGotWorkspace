@@ -1,4 +1,4 @@
-import { meetChannelIcon } from "@/meet-core/src/meet-channel-icon";
+import { meetChannelIcon } from "@/projects-ui/src/meet-channel-icon";
 import { isProjectCollection } from "@/lib/projects/project-match";
 import { useProjects } from "@/lib/projects/projects-store";
 import type { MeetChannel } from "@/lib/models/meet-types";

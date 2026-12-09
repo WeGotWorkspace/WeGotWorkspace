@@ -56,6 +56,23 @@ describe("planRelayTree children", () => {
     expect(tight.direct).toContain("v6");
   });
 
+  it("never plans a child whose link to the sender is down", () => {
+    // A peer that vanished without leaving keeps its hint until it times out.
+    const viewers = [
+      ...["v1", "v2", "v3", "v4", "v5"].map((id) => viewer(id)),
+      viewer("v6", { link: { connected: false, relayed: false } }),
+    ];
+    const plan = planRelayTree(input({ viewers }));
+    expect(Object.values(relays(plan)).flat()).not.toContain("v6");
+    expect(plan.direct).toContain("v6");
+  });
+
+  it("kicks in above a development build's own threshold", () => {
+    const viewers = ["v1", "v2"].map((id) => viewer(id));
+    expect(planRelayTree(input({ viewers })).relays.size).toBe(0);
+    expect(relays(planRelayTree(input({ viewers, kickInViewers: 1 })))).toEqual({ v1: ["v2"] });
+  });
+
   it("lets a viewer that may not relay (cap false) be a child", () => {
     const viewers = [
       ...["v1", "v2", "v3", "v4"].map((id) => viewer(id)),

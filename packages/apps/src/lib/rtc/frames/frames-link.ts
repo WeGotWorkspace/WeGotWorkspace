@@ -2,6 +2,7 @@ import {
   framesControlText,
   parseFramesControl,
   type FramesControl,
+  type FramesRungWant,
   type FramesStreamKind,
 } from "@/lib/rtc/frames/frames-control";
 import {
@@ -72,7 +73,13 @@ export type FramesLinkOptions = {
   onFrame: (idx: number, frame: FramesAssembled) => void;
   /** The other side asks for a keyframe of a stream this side sends. */
   onKeyAsk?: (key: string) => void;
+  /** The other side wants these camera rungs of `sender` on this link (#2638). */
+  onRung?: (sender: string, want: FramesRungWant) => void;
+  /** Lip sync clock messages (#2636): a ping to answer, or a pong to a ping of ours. */
+  onClock?: (message: FramesClockMessage) => void;
 };
+
+export type FramesClockMessage = Extract<FramesControl, { t: "ping" } | { t: "pong" }>;
 
 export type FramesOutHooks = {
   askKey: (reason: FramesKeyAskReason) => void;
@@ -112,6 +119,7 @@ export class FramesLink {
     channels.key.addEventListener("message", this.onPiece);
     channels.delta.addEventListener("message", this.onPiece);
     channels.control.addEventListener("message", this.onControl);
+    this.sendControl({ t: "hello" });
   }
 
   /** Streams the other side announced on this link. */
@@ -126,6 +134,11 @@ export class FramesLink {
   /** Ask the other side for a keyframe of its stream `idx`. */
   askKey(idx: number): void {
     if (this.inbound.has(idx)) this.sendControl({ t: "key", idx });
+  }
+
+  /** Tell the other side which camera rungs of `sender` this side wants (#2638). */
+  sendRung(sender: string, want: FramesRungWant): void {
+    this.sendControl({ t: "rung", sender, want });
   }
 
   sendControlText(text: string): void {
@@ -237,8 +250,18 @@ export class FramesLink {
           this.options.onKeyAsk?.(key);
         }
         return;
-      default:
-        // Clock sync (#2636) and rungs (#2638) are not wired yet.
+      case "rung":
+        this.options.onRung?.(message.sender, message.want);
+        return;
+      case "hello":
+        // The far side reads from now on: what it missed goes out again.
+        for (const out of this.outbound.values()) {
+          this.sendControl({ t: "stream", idx: out.idx, ...out.announce });
+        }
+        return;
+      case "ping":
+      case "pong":
+        this.options.onClock?.(message);
         return;
     }
   }

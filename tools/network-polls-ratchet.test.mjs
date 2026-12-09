@@ -5,16 +5,34 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 /**
- * Ratchet for client polls (#2298). Every `*_POLL_MS` / `*_POLL_INTERVAL_MS`
- * constant and every `setInterval` in `packages/apps/src` needs an entry here
- * with a reason. A new poll without an entry fails, and so does an entry that no
- * longer matches anything, so the list cannot go stale. Live updates use the
- * doorbell pattern (docs/architecture/jmap-push.md#doorbell-pattern): a backup
- * poll runs only while push is down. Entries marked "no network" are timers
- * that send no request; they are listed so the scan stays simple.
+ * Ratchet for client timers, version 2 (#2298, #2587, Epic #2525). Every timer
+ * that can repeat in `packages/apps/src` needs an entry below with a gate and a
+ * reason. A new timer without an entry fails, and so does an entry that no
+ * longer matches anything, so the list cannot go stale.
+ *
+ * What counts as a timer (the scan is on source text, comments skipped):
+ * - every `setInterval(` (the entry also states how many there are in the file);
+ * - every constant named `*_POLL_*`, `*_TICK_*`, `*_INTERVAL_*` or `*_RESYNC_*`
+ *   ending in `_MS` (names with `MIN_` or `TIMEOUT` are limits, not timers);
+ * - every recursive timer loop: a function or method whose own body calls
+ *   `setTimeout(` or `scheduleTimeout(` with a callback that calls the function
+ *   again (`loop(name)` in the key).
+ *
+ * Each entry carries a machine-readable gate:
+ * - `push-down`: runs only while push is not healthy (the doorbell pattern,
+ *   docs/architecture/jmap-push.md#doorbell-pattern);
+ * - `no-network`: sends no request (cross-tab pings, local reads);
+ * - `local-ui`: a clock, animation or throttle for the screen, no request;
+ * - `mailbox`: the room mailbox of a WebRTC peer (cadence set by poll-cadence);
+ * - `signaling-lane`: the signaling lane's own timer;
+ * - `always`: sends requests with no push gate. The count of these entries may
+ *   only go down (ALWAYS_BUDGET); a new one needs a registry entry that rings
+ *   instead (`.agents/skills/live-source/SKILL.md`), not a bigger budget.
  *
  * It reads source text, so it lives in tools/ (run by `ci:quality:apps`), not in
- * the app's vitest suite, which must not assert on source text.
+ * the app's vitest suite, which must not assert on source text. The single hook
+ * rule (`useJmapStateChange` only inside `lib/live`) is in
+ * `live-source-callers.test.mjs`.
  */
 const SRC = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -24,139 +42,436 @@ const SRC = join(
   "src",
 );
 
-const POLL_CONSTANT = /\bconst\s+((?:[A-Z0-9]+_)*POLL(?:_INTERVAL)?_MS)\b/g;
-const SET_INTERVAL = /\bsetInterval\s*\(/;
+const GATES = [
+  "push-down",
+  "no-network",
+  "local-ui",
+  "mailbox",
+  "signaling-lane",
+  "always",
+];
 
-/** `file::constant` or `file::setInterval` → why the poll exists. */
+/** The most `always` entries allowed. Lower it when one is gated or removed; never raise it. */
+const ALWAYS_BUDGET = 17;
+
+const TIMER_CONSTANT =
+  /\bconst\s+((?:[A-Z0-9]+_)*(?:POLL|TICK|INTERVAL|RESYNC)(?:_[A-Z0-9]+)*_MS)\b/g;
+const SET_INTERVAL = /\bsetInterval\s*\(/g;
+const NOT_A_TIMER_NAME = /(?:^|_)(?:MIN|TIMEOUT)(?:_|$)/;
+
+/** `file::constant`, `file::setInterval` or `file::loop(name)` → [gate, why, count?]. */
 const ALLOWED = {
-  // Storybook only: a scripted peer edits an in-memory Y.Doc; no request leaves the page.
-  "sheets-core/stories/sheet-grid.stories.tsx::setInterval":
+  "sheets-core/stories/sheet-grid.stories.tsx::setInterval": [
+    "no-network",
     "Storybook demo peer typing into the in-memory spreadsheet, no network",
-  "sheets-core/stories/sheets-story-scope.tsx::setInterval":
+  ],
+  "sheets-core/stories/sheets-story-scope.tsx::setInterval": [
+    "no-network",
     "Storybook demo peers typing into the in-memory spreadsheet, no network",
-  "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval":
-    "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
-  // Backup polls for push-driven lists: they slow down or stop while push is up.
-  "docs-core/src/collab/use-docs-threads-source.ts::DOCS_THREADS_POLL_MS":
+  ],
+  "docs-core/src/collab/use-docs-threads-source.ts::DOCS_THREADS_POLL_MS": [
+    "push-down",
     "Docs threads backup pull, runs only while push is down (use-push-pulled-list)",
-  "lib/live/use-push-backup-poll.ts::setInterval":
+  ],
+  "lib/live/use-push-backup-poll.ts::setInterval": [
+    "push-down",
     "the one backup poll of every inbound sync, armed only while push is not healthy (#2296)",
-  "notes-core/src/use-notes-live-inbound.ts::NOTES_CHANGES_POLL_MS":
+  ],
+  "notes-core/src/use-notes-live-inbound.ts::NOTES_CHANGES_POLL_MS": [
+    "push-down",
     "Notes /changes backup poll, only while push is not healthy",
-  "notes-core/src/use-notes-api.ts::setInterval":
+  ],
+  "notes-core/src/use-notes-api.ts::setInterval": [
+    "always",
     "Notes list refresh at NOTES_CHANGES_POLL_MS for the on-screen list",
-  "calendar-core/src/calendar-refresh.ts::CALENDAR_BACKGROUND_POLL_MS":
+  ],
+  "calendar-core/src/calendar-refresh.ts::CALENDAR_BACKGROUND_POLL_MS": [
+    "push-down",
     "Calendar event and invitations backup poll, armed only while push is down",
+  ],
   "lib/offline/contacts/use-contacts-live-inbound.ts::CONTACTS_CHANGES_POLL_MS":
-    "Contacts /changes backup poll while push is down",
-  "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS":
+    ["push-down", "Contacts /changes backup poll while push is down"],
+  "lib/offline/tasks/tasks-inbound-sync.ts::TASKS_INBOUND_POLL_MS": [
+    "push-down",
     "Tasks inbound backup poll while push is down",
-  "meet-core/src/use-meet-chat-live-inbound.ts::CHAT_CHANGES_POLL_MS":
+  ],
+  "meet-core/src/use-meet-chat-live-inbound.ts::CHAT_CHANGES_POLL_MS": [
+    "push-down",
     "Meet chat /changes backup poll while push is down",
+  ],
   "notifications-core/src/notifications-provider.tsx::NOTIFICATIONS_INBOX_POLL_MS":
-    "inbox poll while push is down",
-  "lib/jmap-client/adapter/JmapInboundAdapter.ts::setInterval":
+    ["push-down", "inbox poll while push is down"],
+  "lib/jmap-client/adapter/JmapInboundAdapter.ts::setInterval": [
+    "push-down",
     "the inbound adapter's poll timer, driven by startPolling(ms) from each app",
-  "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS":
+  ],
+  "admin-core/src/use-admin-update-poll.ts::UPDATE_PROGRESS_POLL_MS": [
+    "always",
     "update status while an update runs; no push type exists for it",
-  "admin-core/src/use-admin-update-poll.ts::UPDATE_IDLE_POLL_MS":
+  ],
+  "admin-core/src/use-admin-update-poll.ts::UPDATE_IDLE_POLL_MS": [
+    "always",
     "update status check on the admin page, once a minute",
+  ],
   "meet-core/src/use-meet-channel-call-activity.ts::MEET_CALL_ACTIVITY_POLL_MS":
-    "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
-  "meet-core/src/use-meet-room-state.ts::setInterval":
+    [
+      "push-down",
+      "backup poll of who is in a channel call; runs only while push is down, `MeetCall` rings it otherwise (#2295)",
+    ],
+  "wegotworkspace/src/dashboard/dashboard.tsx::setInterval": [
+    "local-ui",
+    "no network: re-renders the dashboard once a minute so ended meetings drop off",
+  ],
+  "meet-core/src/use-meet-room-state.ts::setInterval": [
+    "local-ui",
     "local call clock: ticks the elapsed-seconds display once a second, no network",
-  "meet-core/src/use-meet-invite-probe.ts::setInterval":
+  ],
+  "meet-core/src/use-meet-invite-probe.ts::setInterval": [
+    "always",
     "Meet invite probe while the invite page waits",
-  "meet-core/src/use-meet-inbound-media-hints.ts::setInterval":
+  ],
+  "meet-core/src/use-meet-inbound-media-hints.ts::setInterval": [
+    "always",
     "Meet media hints for the open call",
-  // The room mailbox of a WebRTC peer: fast only while a peer is connecting.
-  "lib/rtc/session/poll-cadence.ts::COLLAB_ALONE_POLL_INTERVAL_MS":
+  ],
+  "lib/rtc/session/poll-cadence.ts::COLLAB_ALONE_POLL_INTERVAL_MS": [
+    "mailbox",
     "room mailbox cadence when alone in a Docs room",
-  "lib/rtc/session/poll-cadence.ts::COLLAB_STABLE_POLL_INTERVAL_MS":
+  ],
+  "lib/rtc/session/poll-cadence.ts::COLLAB_STABLE_POLL_INTERVAL_MS": [
+    "mailbox",
     "room mailbox cadence once peers are linked",
-  "lib/rtc/session/poll-cadence.ts::MEET_IDLE_POLL_INTERVAL_MS":
+  ],
+  "lib/rtc/session/poll-cadence.ts::MEET_IDLE_POLL_INTERVAL_MS": [
+    "mailbox",
     "room mailbox floor for idle Meet rooms",
-  "lib/rtc/session/poll-cadence.ts::HIDDEN_IDLE_POLL_INTERVAL_MS":
+  ],
+  "lib/rtc/session/poll-cadence.ts::HIDDEN_IDLE_POLL_INTERVAL_MS": [
+    "mailbox",
     "room mailbox cadence for a hidden tab",
-  "lib/rtc/session/poll-cadence.ts::DOORBELL_HEARTBEAT_POLL_INTERVAL_MS":
+  ],
+  "lib/rtc/session/poll-cadence.ts::DOORBELL_HEARTBEAT_POLL_INTERVAL_MS": [
+    "mailbox",
     "room mailbox heartbeat while the room doorbell covers changes",
-  "presence-core/src/presence-rtc-session.ts::ACTIVE_STEADY_POLL_MS":
+  ],
+  "presence-core/src/presence-rtc-session.ts::ACTIVE_STEADY_POLL_MS": [
+    "mailbox",
     "presence mailbox while a peer is dialing (the short fast poll)",
-  "presence-core/src/presence-rtc-session.ts::ALONE_STEADY_POLL_MS":
+  ],
+  "presence-core/src/presence-rtc-session.ts::ALONE_STEADY_POLL_MS": [
+    "mailbox",
     "presence mailbox cadence when alone",
-  "presence-core/src/presence-rtc-session.ts::IDLE_STEADY_POLL_MS":
+  ],
+  "presence-core/src/presence-rtc-session.ts::IDLE_STEADY_POLL_MS": [
+    "mailbox",
     "presence mailbox cadence with linked peers",
-  "presence-core/src/presence-provider.tsx::setInterval":
+  ],
+  "presence-core/src/presence-provider.tsx::setInterval": [
+    "always",
     "presence boot recheck and team check timers",
-  "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_POLL_MS":
+    2,
+  ],
+  "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_POLL_MS": [
+    "always",
     "Yjs HTTP fallback poll in fast mode (a peer is syncing)",
+  ],
   "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_IDLE_POLL_MS":
-    "Yjs HTTP fallback poll in idle mode",
-  "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval":
+    ["always", "Yjs HTTP fallback poll in idle mode"],
+  "text-editor-core/docs-collab/docs-collab-http-sync.ts::setInterval": [
+    "always",
     "Yjs HTTP resync of due documents",
-  "thread-ui/src/use-thread-live.ts::THREAD_POLL_MS":
+  ],
+  "thread-ui/src/use-thread-live.ts::THREAD_POLL_MS": [
+    "push-down",
     "push-down: open comment thread backup poll, armed only while push is down; `ThreadEntry` rings it otherwise (#2581)",
+  ],
   "lib/offline/drive/upload/drive-upload-runner.ts::DRIVE_UPLOAD_SPACE_POLL_MS":
-    "storage space probe while an upload is blocked on quota",
-  "lib/offline/drive/upload/drive-upload-leave-warning.ts::setInterval":
+    ["always", "storage space probe while an upload is blocked on quota"],
+  "lib/offline/drive/upload/drive-upload-leave-warning.ts::setInterval": [
+    "no-network",
     "last-tab check for the upload leave warning; no network",
-  "lib/api/wgw/session-keeper.ts::setInterval": "session keep-alive ping",
-  // Local timers that send no request.
-  "presence-core/src/principal-tab-sync.ts::setInterval":
+  ],
+  "lib/api/wgw/session-keeper.ts::setInterval": [
+    "always",
+    "session keep-alive ping",
+  ],
+  "presence-core/src/principal-tab-sync.ts::setInterval": [
+    "no-network",
     "no network: cross-tab election ping",
-  "text-editor-core/docs-collab/docs-collab-tab-sync.ts::setInterval":
+    2,
+  ],
+  "text-editor-core/docs-collab/docs-collab-tab-sync.ts::setInterval": [
+    "no-network",
     "no network: cross-tab election ping",
-  "lib/cross-tab/cross-tab-lock.ts::CROSS_TAB_LOCK_POLL_MS":
+    2,
+  ],
+  "lib/cross-tab/cross-tab-lock.ts::CROSS_TAB_LOCK_POLL_MS": [
+    "no-network",
     "no network: Web Lock fallback poll",
-  "lib/cross-tab/cross-tab-lock.ts::setInterval":
+  ],
+  "lib/cross-tab/cross-tab-lock.ts::setInterval": [
+    "no-network",
     "no network: lock fallback timer",
-  "lib/rtc/session/push-heartbeat-peers.ts::setInterval":
+  ],
+  "lib/rtc/session/push-heartbeat-peers.ts::setInterval": [
+    "no-network",
     "no network: rewrites this tab's push-heartbeat peers in localStorage every 20 s",
-  "text-editor-core/src/text-editor-print.ts::PRINT_IMAGE_POLL_MS":
+  ],
+  "text-editor-core/src/text-editor-print.ts::PRINT_IMAGE_POLL_MS": [
+    "no-network",
     "no network: waits for images before printing (setTimeout)",
-  "hooks/use-failed-outbox-count.ts::setInterval":
+  ],
+  "hooks/use-failed-outbox-count.ts::setInterval": [
+    "no-network",
     "no network: reads the local outbox",
-  "notes-core/src/use-notes-pending-sync.ts::setInterval":
+  ],
+  "notes-core/src/use-notes-pending-sync.ts::setInterval": [
+    "no-network",
     "no network: reads the local outbox",
-  "notes-core/src/use-notes-pending-sync.ts::POLL_INTERVAL_MS":
+  ],
+  "notes-core/src/use-notes-pending-sync.ts::POLL_INTERVAL_MS": [
+    "no-network",
     "no network: reads the local outbox",
-  "calendar-core/src/use-calendar-pending-sync.ts::setInterval":
+  ],
+  "calendar-core/src/use-calendar-pending-sync.ts::setInterval": [
+    "no-network",
     "no network: reads the local outbox",
-  "contacts-core/src/use-contacts-pending-sync.ts::setInterval":
+  ],
+  "contacts-core/src/use-contacts-pending-sync.ts::setInterval": [
+    "no-network",
     "no network: reads the local outbox",
-  "tasks-core/src/use-tasks-pending-sync.ts::setInterval":
+  ],
+  "tasks-core/src/use-tasks-pending-sync.ts::setInterval": [
+    "no-network",
     "no network: reads the local outbox",
-  "calendar-core/src/use-calendar-pending-sync.ts::POLL_INTERVAL_MS":
+  ],
+  "calendar-core/src/use-calendar-pending-sync.ts::POLL_INTERVAL_MS": [
+    "no-network",
     "no network: reads the local outbox",
-  "contacts-core/src/use-contacts-pending-sync.ts::POLL_INTERVAL_MS":
+  ],
+  "contacts-core/src/use-contacts-pending-sync.ts::POLL_INTERVAL_MS": [
+    "no-network",
     "no network: reads the local outbox",
-  "hooks/use-failed-outbox-count.ts::POLL_INTERVAL_MS":
+  ],
+  "hooks/use-failed-outbox-count.ts::POLL_INTERVAL_MS": [
+    "no-network",
     "no network: reads the local outbox",
-  "tasks-core/src/use-tasks-pending-sync.ts::POLL_INTERVAL_MS":
+  ],
+  "tasks-core/src/use-tasks-pending-sync.ts::POLL_INTERVAL_MS": [
+    "no-network",
     "no network: reads the local outbox",
-  "calendar-core/src/calendar-notice-bar.tsx::setInterval":
+  ],
+  "calendar-core/src/calendar-notice-bar.tsx::setInterval": [
+    "local-ui",
     "no network: redraws a time stamp",
+  ],
   "lib/calendar-elements/CalendarTimelineView/CalendarTimelineView.ts::setInterval":
-    "no network: moves the now line",
-  "meet-core/src/meet-relay-tree.ts::setInterval":
+    ["local-ui", "no network: moves the now line"],
+  "meet-core/src/meet-relay-tree.ts::setInterval": [
+    "no-network",
     "no network: relay tree ticks read local WebRTC stats and send data channel frames to peers",
-  "meet-core/src/use-meet-now-clock.ts::setInterval": "no network: clock",
-  "meet-core/src/use-meet-speech-levels.ts::setInterval":
+    3,
+  ],
+  "meet-core/src/use-meet-now-clock.ts::setInterval": [
+    "local-ui",
+    "no network: clock",
+  ],
+  "meet-core/src/use-meet-speech-levels.ts::setInterval": [
+    "local-ui",
     "no network: audio level sampling",
-  "meet-core/src/use-meet-visible-tiles.ts::setInterval":
+  ],
+  "meet-core/src/use-meet-visible-tiles.ts::setInterval": [
+    "local-ui",
     "no network: re-ranks visible tiles while the grid overflows",
-  "meet-core/src/use-peer-stream-presence.ts::setInterval":
+  ],
+  "meet-core/src/use-peer-stream-presence.ts::setInterval": [
+    "local-ui",
     "no network: stream presence check",
-  "meet-core/src/use-meet-workspace-shell.tsx::setInterval":
+  ],
+  "meet-core/src/use-meet-workspace-shell.tsx::setInterval": [
+    "local-ui",
     "no network: animation",
-  "meet-core/src/meet-call-broadcast.ts::setInterval":
+  ],
+  "meet-core/src/meet-call-broadcast.ts::setInterval": [
+    "no-network",
     "no network: BroadcastChannel sweep",
-  "meet-core/src/meet-call-mini-player.tsx::setInterval": "no network: clock",
-  "meet-core/src/meet-rtc-session.ts::setInterval":
+  ],
+  "meet-core/src/meet-call-mini-player.tsx::setInterval": [
+    "local-ui",
+    "no network: clock",
+  ],
+  "meet-core/src/meet-rtc-session.ts::setInterval": [
+    "no-network",
     "no network: re-applies a share's encoding when its capture size changes, only while sharing",
-  "meet-core/src/meet-stream-video.tsx::setInterval":
+    2,
+  ],
+  "lib/rtc/frames/stories/frames-lip-sync-harness.ts::setInterval": [
+    "no-network",
+    "Storybook lip sync measurement: beep, camera and stats timers over loopback peers, no server",
+    5,
+  ],
+  "lib/rtc/frames/frames-encode-host.ts::setInterval": [
+    "no-network",
+    "a share's idle repeat in the codec worker: re-encodes the last screen frame, no request",
+  ],
+  "lib/rtc/frames/frames-decode-worker-core.ts::loop(pump)": [
+    "no-network",
+    "paces decoded video frames in the worker, no request",
+  ],
+  "lib/rtc/frames/frames-faults.ts::loop(drain)": [
+    "no-network",
+    "fault-injection pacing of data channel frames, no request",
+  ],
+  "meet-core/src/meet-relay-tree.ts::FRAMES_TICK_MS": [
+    "no-network",
+    "video frame tick over data channels, no request",
+  ],
+  "meet-core/src/meet-relay-frames-carrier.ts::SLOW_TICK_MS": [
+    "no-network",
+    "once-a-second step inside the frames tick (codec choice, lip sync stats), no request",
+  ],
+  "meet-core/src/meet-stream-video.tsx::setInterval": [
+    "local-ui",
     "no network: video metrics",
+    2,
+  ],
+  "calendar-core/src/use-team-availability-refresh.ts::TEAM_AVAILABILITY_TICK_MS":
+    [
+      "push-down",
+      "team availability backup refresh, armed only while push is down; `TeamAvailability` rings it otherwise (#2520)",
+    ],
+  "presence-core/src/presence-team-rooms.ts::TEAM_CHECK_INTERVAL_MS": [
+    "always",
+    "team room membership recheck every 5 minutes; wake-only decision for Team rooms keeps it",
+  ],
+  "presence-core/src/presence-provider.tsx::AUTH_RECHECK_INTERVAL_MS": [
+    "always",
+    "boot recheck every 3 s until a member session exists; stops once booted",
+  ],
+  "lib/api/wgw/session-keeper.ts::INTERVAL_MS": [
+    "always",
+    "session keep-alive ping interval",
+  ],
+  "text-editor-core/docs-collab/docs-collab-http-wire.ts::YJS_HTTP_RESYNC_MS": [
+    "always",
+    "Yjs HTTP fallback full resync interval",
+  ],
+  "text-editor-core/docs-collab/docs-collab-tab-sync.ts::TAB_PING_INTERVAL_MS":
+    ["no-network", "cross-tab election ping"],
+  "presence-core/src/principal-tab-sync.ts::PRINCIPAL_TAB_PING_INTERVAL_MS": [
+    "no-network",
+    "cross-tab election ping",
+  ],
+  "meet-core/src/meet-relay-tree.ts::CHILD_TICK_MS": [
+    "no-network",
+    "relay tree tick over data channels",
+  ],
+  "meet-core/src/use-meet-now-clock.ts::MEET_NOW_TICK_MS": [
+    "local-ui",
+    "clock",
+  ],
+  "meet-core/src/meet-call-broadcast.ts::SWEEP_INTERVAL_MS": [
+    "no-network",
+    "BroadcastChannel sweep",
+  ],
+  "lib/offline/drive/upload/drive-upload-live-bytes.ts::NOTIFY_INTERVAL_MS": [
+    "local-ui",
+    "throttle of upload progress notifications (250 ms), no request",
+  ],
+  "admin-core/src/use-admin-update-poll.ts::loop(schedule)": [
+    "always",
+    "same update status poll as UPDATE_*_POLL_MS (scheduled with setTimeout)",
+  ],
+  "hooks/list-item-focus.ts::loop(attempt)": [
+    "local-ui",
+    "retries focusing a list row after render",
+  ],
+  "lib/offline/core/use-offline-body-sync-running.ts::loop(tick)": [
+    "no-network",
+    "reads the local body sync progress",
+  ],
+  "lib/rtc/session/mesh-poll-loop.ts::loop(schedule)": [
+    "mailbox",
+    "the room mailbox poll loop of a WebRTC peer (cadence in poll-cadence.ts)",
+  ],
+  "lib/rtc/session/mesh-poll-loop.ts::loop(signalLane)": [
+    "signaling-lane",
+    "re-arms the signaling lane while the room is active",
+  ],
+  "presence-core/src/presence-store.ts::loop(scheduleTypingExpiry)": [
+    "local-ui",
+    "expires a typing indicator",
+  ],
+  "presence-core/src/presence-store.ts::loop(scheduleChannelTypingExpiry)": [
+    "local-ui",
+    "expires a channel typing indicator",
+  ],
+  "text-editor-core/docs-collab/docs-collab-http-sync.ts::loop(updatePollMode)":
+    ["always", "Yjs HTTP fallback poll mode switch (fast or idle)"],
+  "text-editor-core/docs-collab/docs-collab-principal-reuse.ts::loop(tick)": [
+    "no-network",
+    "defers a principal data channel connect, no request",
+  ],
+  "text-editor-core/src/text-editor-print.ts::loop(check)": [
+    "no-network",
+    "waits for images before printing",
+  ],
 };
+
+const TIMER_CALL = /\b(?:setTimeout|scheduleTimeout)\s*\(/g;
+const DECLARATION =
+  /(?:\bfunction\s+([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(|\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*)?\(|^\s*(?:private\s+|public\s+|protected\s+|async\s+|static\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::\s*[^{;=]+)?\{)/gm;
+const NOT_A_METHOD = new Set([
+  "if",
+  "for",
+  "while",
+  "switch",
+  "catch",
+  "function",
+  "return",
+]);
+
+/**
+ * Names of functions or methods whose own body schedules a timer that calls the
+ * function again: a poll loop built from `setTimeout`.
+ * @param {string} text @returns {string[]}
+ */
+export function recursiveTimerLoops(text) {
+  const names = new Set();
+  for (const match of text.matchAll(DECLARATION)) {
+    const name = match[1] ?? match[2] ?? match[3];
+    if (!name || NOT_A_METHOD.has(name)) continue;
+    const open = text.indexOf(
+      "{",
+      match.index + match[0].length - (match[3] ? 1 : 0),
+    );
+    if (open < 0) continue;
+    let depth = 0;
+    let end = -1;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}" && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0) continue;
+    const body = text.slice(open, end);
+    const safe = name.replace(/\$/g, "\\$");
+    const callsAgain = new RegExp(`\\b${safe}\\s*\\(`);
+    const passesItself = new RegExp(
+      `\\b(?:setTimeout|scheduleTimeout)\\s*\\(\\s*${safe}\\b`,
+    );
+    for (const timer of body.matchAll(TIMER_CALL)) {
+      const rest = body.slice(timer.index);
+      if (callsAgain.test(rest.slice(0, 260)) || passesItself.test(rest)) {
+        names.add(name);
+        break;
+      }
+    }
+  }
+  return [...names];
+}
 
 /** @param {string} dir @returns {string[]} */
 function sourceFiles(dir) {
@@ -170,41 +485,107 @@ function sourceFiles(dir) {
   });
 }
 
-/** @returns {string[]} */
+/** @returns {Map<string, number>} key → how many timers of that key the source has */
 function found() {
-  const keys = new Set();
+  const keys = new Map();
+  const add = (key, count = 1) => keys.set(key, (keys.get(key) ?? 0) + count);
   for (const file of sourceFiles(SRC)) {
     const rel = relative(SRC, file).split("\\").join("/");
     const text = readFileSync(file, "utf8")
       .split("\n")
       .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
       .join("\n");
-    for (const match of text.matchAll(POLL_CONSTANT))
-      keys.add(`${rel}::${match[1]}`);
-    if (SET_INTERVAL.test(text)) keys.add(`${rel}::setInterval`);
+    for (const match of text.matchAll(TIMER_CONSTANT))
+      if (!NOT_A_TIMER_NAME.test(match[1])) add(`${rel}::${match[1]}`);
+    const intervals = [...text.matchAll(SET_INTERVAL)].length;
+    if (intervals > 0) add(`${rel}::setInterval`, intervals);
+    for (const name of recursiveTimerLoops(text)) add(`${rel}::loop(${name})`);
   }
-  return [...keys].sort();
+  return keys;
 }
 
 const matches = found();
 
-test("every client poll has a justification", () => {
+test("every client timer has a justification", () => {
   assert.deepEqual(
-    matches.filter((key) => !(key in ALLOWED)),
+    [...matches.keys()].filter((key) => !(key in ALLOWED)).sort(),
     [],
-    "Add the new poll to ALLOWED with a reason (see the Doorbell pattern in docs/architecture/jmap-push.md).",
+    "Add the new timer to ALLOWED with a gate and a reason (see the Doorbell pattern in docs/architecture/jmap-push.md and .agents/skills/live-source/SKILL.md).",
   );
 });
 
-test("no allowlist entry outlives its poll", () => {
+test("no allowlist entry outlives its timer", () => {
   assert.deepEqual(
-    Object.keys(ALLOWED).filter((key) => !matches.includes(key)),
+    Object.keys(ALLOWED).filter((key) => !matches.has(key)),
     [],
-    "Remove entries whose poll is gone.",
+    "Remove entries whose timer is gone.",
   );
 });
 
-test("every entry has a reason", () => {
-  for (const [key, why] of Object.entries(ALLOWED))
+test("the number of setInterval calls in a file matches its entry", () => {
+  const wrong = [];
+  for (const [key, count] of matches)
+    if (key.endsWith("::setInterval") && key in ALLOWED) {
+      const expected = ALLOWED[key][2] ?? 1;
+      if (expected !== count)
+        wrong.push(`${key}: ${count} found, entry says ${expected}`);
+    }
+  assert.deepEqual(
+    wrong,
+    [],
+    "A second setInterval in a listed file needs its own count in the entry.",
+  );
+});
+
+test("every entry has a known gate and a reason", () => {
+  for (const [key, [gate, why]] of Object.entries(ALLOWED)) {
+    assert.ok(GATES.includes(gate), `${key}: unknown gate ${gate}`);
     assert.ok(why.trim() !== "", key);
+  }
+});
+
+test("a push-down timer is started by code that reads the push state", () => {
+  const PUSH_AWARE =
+    /usePushBackupPoll|useLiveSource|useLivePull|usePushPulledList|useJmapPushConnected|useJmapStateChange|pushHealthy|isPushHealthy|jmapPush/;
+  const texts = sourceFiles(SRC).map((file) => ({
+    rel: relative(SRC, file).split("\\").join("/"),
+    text: readFileSync(file, "utf8"),
+  }));
+  const aware = texts.filter(({ text }) => PUSH_AWARE.test(text));
+  const blind = Object.entries(ALLOWED)
+    .filter(([, [gate]]) => gate === "push-down")
+    .map(([key]) => key.split("::"))
+    .filter(([rel, name]) => {
+      if (aware.some((file) => file.rel === rel)) return false;
+      const base = rel
+        .replace(/\.tsx?$/, "")
+        .split("/")
+        .pop();
+      // Another push-aware file starts it: it uses the constant or imports the module.
+      return !aware.some(
+        ({ text }) =>
+          text.includes(`/${base}"`) ||
+          (name !== "setInterval" && text.includes(name)),
+      );
+    })
+    .map(([rel, name]) => `${rel}::${name}`);
+  assert.deepEqual(
+    blind,
+    [],
+    "A timer marked push-down must be started by the backup poll or read the push state; name the gate honestly otherwise.",
+  );
+});
+
+test("timers without a push gate stay inside the budget", () => {
+  const always = Object.entries(ALLOWED).filter(
+    ([, [gate]]) => gate === "always",
+  );
+  assert.ok(
+    always.length <= ALWAYS_BUDGET,
+    `${always.length} always-on timers, budget ${ALWAYS_BUDGET}. Ring the source instead of polling it (.agents/skills/live-source/SKILL.md).`,
+  );
+  assert.ok(
+    always.length >= ALWAYS_BUDGET,
+    `Only ${always.length} always-on timers left: lower ALWAYS_BUDGET to ${always.length} so the gain stays.`,
+  );
 });

@@ -7,6 +7,7 @@ namespace App\Services\Notify;
 use App\Models\GroupMember;
 use App\Models\Principal;
 use App\Services\Admin\AdminConstants;
+use App\Services\Threads\ThreadNotifier;
 
 /**
  * Structured facts + copy for docs.thread_activity: comment/suggestion/reply on a doc.
@@ -19,7 +20,7 @@ final class DocsThreadActivityNotify
 {
     public const ACTION = 'thread_activity';
 
-    public const PREVIEW_MAX = 140;
+    public const PREVIEW_MAX = ThreadNotifier::SNIPPET_MAX;
 
     /**
      * @param  list<string>  $recipients

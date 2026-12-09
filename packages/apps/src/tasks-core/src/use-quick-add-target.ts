@@ -8,6 +8,7 @@ import {
   ASSIGNEE_VIEW_PREFIX,
   composerDefaultDueForView,
   isAssigneeView,
+  type TaskWorkflowStatus,
 } from "@/tasks-core/src/tasks-task-utils";
 import { useTasksNewTaskPrefs } from "@/lib/tasks-new-task-prefs";
 import { useAssigneeTargetLists } from "@/tasks-core/src/use-assignee-target-lists";
@@ -72,7 +73,7 @@ export function useQuickAddTarget({
   );
 
   const add = useCallback(
-    (title: string) => {
+    (title: string, status?: TaskWorkflowStatus) => {
       if (!selected) return;
       const assignee =
         colleague !== null
@@ -85,7 +86,7 @@ export function useQuickAddTarget({
         ...emptyTaskForm(selected.id),
         // What a new task starts with (Tasks settings).
         priority: newTaskPrefs.priority,
-        workflowStatus: newTaskPrefs.status,
+        workflowStatus: status ?? newTaskPrefs.status,
         // A colleague's view says nothing about the due date; the others follow their view.
         ...(colleague === null ? { due: composerDefaultDueForView(view) } : {}),
         title,

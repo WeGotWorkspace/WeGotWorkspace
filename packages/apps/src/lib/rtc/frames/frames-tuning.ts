@@ -59,6 +59,49 @@ export const FRAMES_CODEC_TUNING = {
   costSaveIntervalMs: 10_000,
 } as const;
 
+/**
+ * The shape of `FRAMES_CODEC_TUNING` with plain numbers, so a stream with
+ * other sizes or another frame rate (a screen share, #2639) can bring its own.
+ */
+export type FramesCodecTuning = {
+  readonly [K in keyof typeof FRAMES_CODEC_TUNING]: (typeof FRAMES_CODEC_TUNING)[K] extends number
+    ? number
+    : (typeof FRAMES_CODEC_TUNING)[K] extends { readonly width: number; readonly height: number }
+      ? { readonly width: number; readonly height: number }
+      : (typeof FRAMES_CODEC_TUNING)[K];
+};
+
+/**
+ * Screen share on the frames path (#2639, spec "Screen share"). It follows
+ * today's share target on the RTP path (`meet-video-sender.ts`): the short
+ * edge scaled down to 720 px or the admin ceiling, never up; 8 fps, 4 in
+ * low-data mode; the detail hint. `L1T3` thins the frame rate on a slow link,
+ * never the sharpness.
+ */
+export const FRAMES_SHARE_TUNING = {
+  /** The short edge is scaled down to this (or the admin ceiling, when lower); never up. */
+  targetShortEdge: 720,
+  /** The long edge never goes above this, whatever the screen's aspect. */
+  maxLongEdge: 3840,
+  framerate: 8,
+  lowDataFramerate: 4,
+  /**
+   * Target bitrate. A still screen sends few frames, so most frames are
+   * small deltas; a scroll or a slide change gets the room to stay sharp.
+   */
+  bitrate: 1_200_000,
+  /** Low-data mode: today's share there is 180 px (the low-data ceiling) at 4 fps. */
+  lowDataBitrate: 150_000,
+  /** `VideoEncoderConfig.contentHint` where the browser knows it: text and lines first. */
+  contentHint: "detail",
+  /**
+   * A still screen gives no new frames (the capture only sends changes), so
+   * the encoder sends the last one again after this long without one. Relayed
+   * viewers then see a frame well within their 3 s share stall rule.
+   */
+  repeatIdleMs: 1000,
+} as const;
+
 export const FRAMES_TUNING = {
   /** Wire: a piece is at most this many bytes, header included. Safari loses larger messages. */
   pieceMaxBytes: 16 * 1024,
@@ -163,6 +206,33 @@ export const FRAMES_TUNING = {
   slowBelowShare: 0.2,
   /** Slow link: this long below the line moves the child to the small rung or to direct video. */
   slowAfterMs: 3000,
+
+  /**
+   * Small rung (#2638, spec "Small rung"): a second stream of the camera for
+   * small tiles and slow links, in the room codec with the main rung's
+   * layers. The frame fits inside this size; never scaled up.
+   */
+  smallWidth: 320,
+  smallHeight: 180,
+  /** Small rung: target bitrate. */
+  smallBitrate: 150_000,
+  /** Small rung: a receiver wants it while its view hint for the sender is this tall or less. */
+  smallViewMaxPx: 180,
+  /**
+   * Small rung: the sender keeps encoding it this long after the last
+   * receiver stopped wanting it, so a tile resizing back and forth does not
+   * restart the encoder each time.
+   */
+  smallLingerMs: 5000,
+  /** The shown rung sent nothing this long: a keyframe of another rung may take over the tile. */
+  rungIdleMs: 500,
+  /**
+   * Small rung: a receiver moved to it by a slow link tries the main rung
+   * again after this long; each slow spell within the hold right after a try
+   * doubles it, up to the max.
+   */
+  rungSlowHoldMs: 30_000,
+  rungSlowHoldMaxMs: 240_000,
 } as const;
 
 /** Browsers that get their own audio delay correction (#2636). */
@@ -218,13 +288,17 @@ export const FRAMES_SYNC_TUNING = {
    * slice's harness its stats said 50 ms while Web Audio heard it after
    * 104 ms, upstream of the sound card (Safari 26 reports an `outputLatency`
    * of 16 ms, so a rule "outputLatency, else the browser value" would drop
-   * this). The others are 0 until #2640 measures them on real devices.
+   * this). Chrome and Firefox come from the #2640 lip sync harness (heard at
+   * the Web Audio tap minus the stats estimate, AC power): Chrome 158 24.7,
+   * 15.5, 18.8 and headless Chromium about 19 (6 runs) give 19; Firefox 161
+   * 14.5, 11.5, 14.0 give 13. Chrome on Android and other browsers are not
+   * measured yet and stay 0.
    */
   audioCorrectionMs: {
     safari: 60,
-    chrome: 0,
+    chrome: 19,
     "chrome-android": 0,
-    firefox: 0,
+    firefox: 13,
     other: 0,
   } as Readonly<Record<FramesSyncBrowser, number>>,
   /** Audio hold: raise `jitterBufferTarget` only when video is this much slower. */

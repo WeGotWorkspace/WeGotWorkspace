@@ -65,6 +65,14 @@ export type LipSyncRun = {
   lipSync: number[];
   audioDelay: number[];
   videoDelay: number[];
+  /**
+   * Per beep after the warm-up, whether or not its white frame was seen:
+   * beep onset in Web Audio − beep start, ms. The per-browser audio
+   * correction (#2640) is this minus `statsAudio`, so it does not need video.
+   */
+  heardAudio: number[];
+  /** The audio delay the sync took from the stats, each poll after the warm-up, ms. */
+  statsAudio: number[];
   median: number | null;
   /** Largest |lip sync| of the 90 % best beeps. */
   p90Abs: number | null;
@@ -376,8 +384,13 @@ export async function runLipSync(options: LipSyncRunOptions): Promise<LipSyncRun
     const ping = clock.ping(framesWallNow());
     if (ping && receive.control.readyState === "open") receive.control.send(ping);
   }, 20);
+  const statsAudio: number[] = [];
+  const statsStart = framesWallNow();
   const statsTimer = setInterval(() => {
     void audioSync.poll(clock.rtt).then(() => {
+      if (audioSync.delay !== null && framesWallNow() - statsStart >= warmupMs) {
+        statsAudio.push(audioSync.delay);
+      }
       if (!options.sync) return;
       videoIn.setSync(clock.offset, audioSync.delay);
       audioSync.holdFor(videoIn.syncReport?.video ?? null);
@@ -399,8 +412,11 @@ export async function runLipSync(options: LipSyncRunOptions): Promise<LipSyncRun
   const audioDelay: number[] = [];
   const videoDelay: number[] = [];
   const beeps = sender.beeps.filter((at) => at - start >= warmupMs);
+  // Every beep that was heard, also those without a matching flash (#2636 correction).
+  const heardAudio: number[] = [];
   for (const beep of beeps) {
     const onset = probe.onsets.find((at) => at >= beep && at - beep < 400);
+    if (onset !== undefined) heardAudio.push(onset - beep);
     const whiteCapture = whiteCaptures.find((at) => at >= beep && at - beep < BEEP_MS);
     if (onset === undefined || whiteCapture === undefined) continue;
     const flash = probe.flashes.find((at) => at >= whiteCapture && at - whiteCapture < 450);
@@ -419,6 +435,8 @@ export async function runLipSync(options: LipSyncRunOptions): Promise<LipSyncRun
     lipSync,
     audioDelay,
     videoDelay,
+    heardAudio,
+    statsAudio,
     median: framesPercentile(lipSync, 0.5),
     p90Abs: framesPercentile(
       lipSync.map((value) => Math.abs(value)),

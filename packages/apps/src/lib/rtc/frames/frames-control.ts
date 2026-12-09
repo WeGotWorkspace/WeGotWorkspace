@@ -8,7 +8,12 @@ import { isFramesCodecId, type FramesCodecId, type FramesRung } from "@/lib/rtc/
  */
 
 export type FramesStreamKind = "camera" | "share";
-export type FramesRungWant = "main" | "small";
+/**
+ * Which camera rung(s) of a sender the far side wants on this link (#2638).
+ * A receiver asks for one; a relay asks for every rung one of its children
+ * wants, so `"both"` when they differ.
+ */
+export type FramesRungWant = "main" | "small" | "both";
 
 export type FramesControl =
   /** Maps stream index `idx` on this link to a sender. A relay names the original sender. */
@@ -26,7 +31,13 @@ export type FramesControl =
   | { t: "key"; idx: number }
   | { t: "ping"; a: number }
   | { t: "pong"; a: number; b: number }
-  | { t: "rung"; sender: string; want: FramesRungWant };
+  | { t: "rung"; sender: string; want: FramesRungWant }
+  /**
+   * Sent once when a link starts (#2729): this side reads `vctl` now. Anything
+   * the far side sent before was lost (negotiated channels open on one side
+   * before the other side made its own), so it announces its streams again.
+   */
+  | { t: "hello" };
 
 /** Call peer ids, as the Meet signaling policy accepts them. */
 const PEER_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -71,9 +82,11 @@ function parseBody(record: Record<string, unknown>): FramesControl | null {
       return isTime(record.a) ? { t: "ping", a: record.a } : null;
     case "pong":
       return isTime(record.a) && isTime(record.b) ? { t: "pong", a: record.a, b: record.b } : null;
+    case "hello":
+      return { t: "hello" };
     case "rung":
       if (!isPeerId(record.sender)) return null;
-      return record.want === "main" || record.want === "small"
+      return record.want === "main" || record.want === "small" || record.want === "both"
         ? { t: "rung", sender: record.sender, want: record.want }
         : null;
     default:
@@ -109,5 +122,7 @@ export function framesControlText(message: FramesControl): string {
       return JSON.stringify({ t: message.t, a: message.a, b: message.b });
     case "rung":
       return JSON.stringify({ t: message.t, sender: message.sender, want: message.want });
+    case "hello":
+      return JSON.stringify({ t: message.t });
   }
 }

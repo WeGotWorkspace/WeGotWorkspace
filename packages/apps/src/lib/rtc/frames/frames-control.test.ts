@@ -25,6 +25,7 @@ describe("vctl control messages", () => {
       { t: "ping", a: 1_765_000_000_000.5 },
       { t: "pong", a: 1, b: 2.5 },
       { t: "rung", sender: "bob", want: "small" },
+      { t: "rung", sender: "relay", want: "both" },
     ];
     for (const message of messages)
       expect(parseFramesControl(framesControlText(message))).toEqual(message);

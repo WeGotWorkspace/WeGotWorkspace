@@ -50,6 +50,7 @@ export function useTasksSelectionActions({
       description: L.deleteSelectedBody(ids.length),
       confirmLabel: L.delete,
       cancelLabel: L.cancel,
+      variant: "destructive",
       onConfirm: () => {
         deleteTasks(ids);
         exitSelection();
