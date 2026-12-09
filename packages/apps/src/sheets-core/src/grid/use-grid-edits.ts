@@ -307,6 +307,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
           rowIndex: snap.rowIndex,
           docId: doc.guid,
           isCheckCell: (r: number, c: number) => isCheckCell(columns, cellMeta, snap.rowIds[r], c),
+          isCheckColumn: (c: number) => isCheckCell(columns, {}, undefined, c),
           toId: snap.toId,
           refAt: (r: number, c: number, absRow: boolean, absCol: boolean) => {
             const ref = snap.colRefs[c];
