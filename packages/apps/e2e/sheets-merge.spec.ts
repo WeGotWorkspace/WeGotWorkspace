@@ -193,9 +193,9 @@ test.describe("Sheets merged cells", () => {
     );
     try {
       await openSheet(page, apiPath);
-      const merged = cellAt(page, 1, 1);
-      await expectShown(page, 1, 1, "naam1");
-      const one = (await cellAt(page, 1, 3).boundingBox())!;
+      const merged = cellAt(page, 2, 1);
+      await expectShown(page, 2, 1, "Kaas");
+      const one = (await cellAt(page, 2, 3).boundingBox())!;
       const box = (await merged.boundingBox())!;
       // Rows 2 and 3 show; row 1 has no height.
       expect(Math.abs(box.height - 2 * one.height)).toBeLessThan(3);
@@ -203,9 +203,9 @@ test.describe("Sheets merged cells", () => {
       await expect(page.getByTestId("namebox")).toHaveValue("naam1:prijs3");
       await page.keyboard.type("hoi");
       await page.keyboard.press("Enter");
-      await expectShown(page, 1, 1, "hoi");
+      await expectShown(page, 2, 1, "hoi");
       await page.reload();
-      await expectShown(page, 1, 1, "hoi");
+      await expectShown(page, 2, 1, "hoi");
     } finally {
       await removeSheet(OWNER, apiPath);
     }
