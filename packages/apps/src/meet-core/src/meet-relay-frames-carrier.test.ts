@@ -905,15 +905,28 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     }
     // What waits in the shaper's FIFO at the switch: above the T0 drop line of
     // the budget this link adapted to (its 4 KiB floor at 250 kbps).
-    const queued = [
-      ...(hooks.link("c") as unknown as { queuedBytes: Map<unknown, number> }).queuedBytes.values(),
-    ].reduce((sum, bytes) => sum + bytes, 0);
+    const waiting = () =>
+      [
+        ...(
+          hooks.link("c") as unknown as { queuedBytes: Map<unknown, number> }
+        ).queuedBytes.values(),
+      ].reduce((sum, bytes) => sum + bytes, 0);
+    const queued = waiting();
     expect(queued).toBeGreaterThan(FRAMES_TUNING.budgetMinBytes * FRAMES_TUNING.dropAbove[0]);
-    // c asks for small (a first open: seqs start at 1); main goes on until small's keyframe went out.
+    // c asks for small. The encoder opens it about a second later (seqs start at 1);
+    // until then main goes on and its bytes stay queued.
     c.carrier.setView("a", SMALL_TILE);
-    const switchAt = clock;
     const before = c.videoIns[0]!.frames.length;
+    const switchAt = clock;
+    for (let n = 0; n < 30; n += 1) {
+      step(33);
+      main();
+    }
+    const backlog = waiting();
+    expect(backlog).toBeGreaterThan(FRAMES_TUNING.budgetMinBytes * FRAMES_TUNING.dropAbove[0]);
+    // The small keyframe and its deltas go out while that backlog still waits.
     let small = 0;
+    const openAt = clock;
     fake.emit("a", smallFrame(++small, { key: true }));
     for (let n = 0; n < 45; n += 1) {
       step(33);
@@ -923,12 +936,33 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     const videoIn = c.videoIns[0]!;
     const smallAt = videoIn.pushedRungs.findIndex((rung, at) => at >= before && rung === 1);
     expect(smallAt).toBeGreaterThan(-1);
-    expect(arrivals[smallAt]! - switchAt).toBeLessThan(FRAMES_TUNING.stallCameraMs);
-    // The small keyframe and deltas after it reach c, and no main frame follows them.
+    // The first frame c gets after the key went out is that keyframe, not queued main bytes.
+    expect(arrivals[smallAt]! - openAt).toBeLessThan(FRAMES_TUNING.stallCameraMs);
+    expect(arrivals.slice(before, smallAt).filter((at) => at >= openAt)).toEqual([]);
+    // No main frame follows small, and small goes on.
     expect(videoIn.pushedRungs.slice(smallAt).filter((rung) => rung === 1).length).toBeGreaterThan(
       3,
     );
     expect(videoIn.pushedRungs.slice(smallAt)).not.toContain(0);
+    // A new receiver (seqs from 1) hands the keyframe and a delta, with a gap under the shortest stall watch.
+    const handed: Array<{ seq: number; at: number }> = [];
+    let now = 0;
+    const receiver = new FramesReceiver({
+      idx: 1,
+      sendControl: () => {},
+      decode: (frame) => handed.push({ seq: frame.seq, at: now }),
+    });
+    receiver.announce({ sender: "a", w: 320, h: 180, codec: 0 }, 0);
+    videoIn.frames.forEach((frame, at) => {
+      if (at < smallAt || videoIn.pushedRungs[at] !== 1) return;
+      now = arrivals[at] as number;
+      receiver.push(frame, now);
+    });
+    expect(handed.length).toBeGreaterThan(2);
+    expect(handed[0]!.seq).toBe(1);
+    expect(handed[1]!.at - handed[0]!.at).toBeLessThan(
+      FRAMES_TUNING.stallCameraMs * FRAMES_TUNING.stallJitter[0],
+    );
     // No gap in what c got, around the switch, as long as the stall watch's limit.
     const around = arrivals.filter((at) => at >= switchAt - 1_000);
     const gaps = around.slice(1).map((at, index) => at - (around[index] as number));
