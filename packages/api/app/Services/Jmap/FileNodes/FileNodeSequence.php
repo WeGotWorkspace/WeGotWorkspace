@@ -31,6 +31,12 @@ final class FileNodeSequence
         return (int) ($this->meta()->pruned_seq ?? 0);
     }
 
+    /** The highest plain (unencrypted) cursor a state may carry: the sequence when #2584 was deployed. */
+    public function plainCursorMax(): int
+    {
+        return (int) ($this->meta()->plain_cursor_max ?? 0);
+    }
+
     public function next(): int
     {
         $this->context->forget(self::REMEMBER_KEY);
