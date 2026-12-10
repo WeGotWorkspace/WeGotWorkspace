@@ -14,6 +14,7 @@ import {
   type FramesRenderPath,
 } from "@/lib/rtc/frames/frames-render";
 import { FramesRungGate } from "@/lib/rtc/frames/frames-rung";
+import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
 import type { FramesSyncReport } from "@/lib/rtc/frames/frames-sync";
 import type { FramesRung } from "@/lib/rtc/frames/frames-wire";
 
@@ -59,6 +60,19 @@ function defaultRenderer(path: "generator-main" | "canvas"): FramesRenderer {
   return path === "generator-main" ? createMainGeneratorRenderer() : createCanvasRenderer();
 }
 
+/**
+ * The sender's frames one handed frame stands for: its seq step on the same
+ * rung, 1 after a rung switch or a new stream, at most one second of frames.
+ */
+function seqStep(
+  last: { rung: FramesRung; seq: number } | null,
+  rung: FramesRung,
+  seq: number,
+): number {
+  if (!last || last.rung !== rung || seq <= last.seq) return 1;
+  return Math.min(seq - last.seq, FRAMES_TUNING.framerate);
+}
+
 /** Frames held after a keyframe of another rung (about 2 s of video); more drops the hold. */
 const PENDING_FRAMES_MAX = 60;
 
@@ -79,6 +93,10 @@ export class FramesVideoIn {
   private readonly gate = new FramesRungGate();
   /** Frames handed to the decoder, over every rung. */
   private handed = 0;
+  /** The sender's frames the handed ones span, from their seq steps (#2727). */
+  private spanned = 0;
+  /** Rung and seq of the frame handed last. */
+  private lastHanded: { rung: FramesRung; seq: number } | null = null;
   /**
    * A keyframe of another rung the gate held back because the shown rung is not
    * idle yet, and the frames after it. The encoder sends no second keyframe
@@ -130,6 +148,13 @@ export class FramesVideoIn {
   /** The index of `rung`'s stream on the link, or null while it has none. */
   idxOf(rung: FramesRung): number | null {
     return this.receivers.get(rung)?.idx ?? null;
+  }
+
+  /** Each rung's receiver counters, for the debug stats (#2761). */
+  get rungStats(): Record<string, FramesReceiver["stats"]> {
+    return Object.fromEntries(
+      [...this.receivers].map(([rung, receiver]) => [String(rung), { ...receiver.stats }]),
+    );
   }
 
   /** The rungs that have a stream here. */
@@ -184,6 +209,16 @@ export class FramesVideoIn {
    */
   get progress(): number {
     return this.renderer ? this.renderer.stats.written : this.handed;
+  }
+
+  /**
+   * How many of the sender's frames the frames handed so far stand for: each
+   * adds its seq step from the one before on the same rung. A relay that thins
+   * the frame rate for this link leaves gaps, so this grows faster than
+   * `progress`; a camera that is slow by itself does not (#2727).
+   */
+  get sent(): number {
+    return this.spanned;
   }
 
   /**
@@ -273,6 +308,8 @@ export class FramesVideoIn {
 
   private deliver(rung: FramesRung, frame: FramesDecodeInput, admit: "pass" | "switch"): void {
     this.handed += 1;
+    this.spanned += seqStep(this.lastHanded, rung, frame.seq);
+    this.lastHanded = { rung, seq: frame.seq };
     // A switch of rung configures the decoder for the new rung's size.
     this.options.client.decode(
       this.slot,

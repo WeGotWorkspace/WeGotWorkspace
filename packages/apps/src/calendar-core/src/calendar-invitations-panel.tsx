@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Inbox } from "lucide-react";
 import { linkedInviteUid } from "@/calendar-core/src/calendar-route-search";
 import type { CalendarEventSelectionOrigin } from "@/calendar-core/src/calendar-event-preview";
@@ -8,6 +8,7 @@ import type { CalendarUILabels } from "@/calendar-core/src/calendar-labels";
 import { CalendarInvitationCard } from "@/calendar-core/src/calendar-invitation-card";
 import {
   filterInvitationsByTab,
+  linkedInvitationTab,
   type CalendarInvitationInboxTab,
 } from "@/calendar-core/src/calendar-invitation-event";
 import type { CalendarInfo } from "@/lib/models/calendar-types";
@@ -59,6 +60,45 @@ export function CalendarInvitationsPanel({
   const tab = tabProp ?? uncontrolledTab;
   const visible = useMemo(() => filterInvitationsByTab(notifications, tab), [notifications, tab]);
   const count = visible.length;
+  const tabRef = useRef<{
+    tab: CalendarInvitationInboxTab;
+    setTab: (next: CalendarInvitationInboxTab) => void;
+  }>({ tab, setTab: () => undefined });
+  tabRef.current = {
+    tab,
+    setTab: (next) => {
+      if (tabProp === undefined) setUncontrolledTab(next);
+      onTabChange?.(next);
+    },
+  };
+  // A notification link lands on the invitation: its tab first (once the list has it), then
+  // the card scrolled into view.
+  const linkedRef = useRef<"pending" | "tab" | "done">("pending");
+  const settleTimerRef = useRef<number | null>(null);
+  useEffect(() => () => window.clearTimeout(settleTimerRef.current ?? undefined), []);
+  useEffect(() => {
+    if (!linkedUid || linkedRef.current === "done") return;
+    const linked = linkedInvitationTab(notifications, linkedUid);
+    if (!linked) return;
+    if (linkedRef.current === "pending") {
+      linkedRef.current = "tab";
+      if (linked.tab !== tabRef.current.tab) {
+        tabRef.current.setTab(linked.tab);
+        return;
+      }
+    }
+    if (linked.tab !== tabRef.current.tab) return;
+    const card = scrollRef.current?.querySelector(
+      `[data-invitation-id="${CSS.escape(linked.id)}"]`,
+    );
+    if (!card) return;
+    linkedRef.current = "done";
+    card.scrollIntoView?.({ block: "nearest" });
+    // The panel slides in and the cards settle (event-card upgrades): once more when they have.
+    settleTimerRef.current = window.setTimeout(() => {
+      if (card.isConnected) card.scrollIntoView?.({ block: "nearest" });
+    }, 400);
+  }, [linkedUid, notifications, tab, visible]);
   const { inviteCalendarId } = useCalendarDisplayPrefs();
   const inviteTargetId = defaultPickerCalendarId(calendars, inviteCalendarId || defaultCalendarId);
 

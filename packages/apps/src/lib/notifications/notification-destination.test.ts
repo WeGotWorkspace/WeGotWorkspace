@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { notificationDestination } from "@/lib/notifications/notification-destination";
+import {
+  isInviteWithoutInboxRow,
+  notificationDestination,
+} from "@/lib/notifications/notification-destination";
 
 describe("notificationDestination", () => {
   it("opens a calendar invitation on the invitations sidebar", () => {
@@ -30,5 +33,15 @@ describe("notificationDestination", () => {
         navigate: "/calendar",
       }),
     ).toBe("/calendar");
+  });
+
+  it("knows an invitation made up for the dashboard has no inbox row", () => {
+    const tag = "calendar.invite:uid-1";
+    expect(
+      isInviteWithoutInboxRow({ id: "uid-1", domain: "calendar", action: "invite", tag }),
+    ).toBe(true);
+    expect(isInviteWithoutInboxRow({ id: "42", domain: "calendar", action: "invite", tag })).toBe(
+      false,
+    );
   });
 });

@@ -20,8 +20,9 @@ import { FRAMES_TUNING } from "@/lib/rtc/frames/frames-tuning";
  *   timeout is scaled by a random 0.9–1.2 per watch, so the children of a
  *   relay that stops do not all fall back to the sender at the same moment.
  * - `FramesSlowWatch`, next to it: a link that stays under a quarter of the
- *   frame rate (slower than T0) for 3 s is reported once, and the carrier
- *   moves that child to the small rung or to direct video.
+ *   frame rate (slower than T0) for 3 s, or that shows under about 20 fps and
+ *   under 3 in 4 of the sender's frames (#2727), is reported once,
+ *   and the carrier moves that child to the small rung or to direct video.
  *
  * The per-link half of the rules (ask only once the queue to that child has
  * drained, hold deltas until a keyframe) lives in `FramesLinkOut`, and the
@@ -206,16 +207,28 @@ export type FramesSlowWatchOptions = {
 };
 
 /**
- * A link slower than T0: fewer decoded frames per 1 s window than a quarter
- * of the frame rate (with some room), for 3 s. One report per slow spell;
- * once the rate is back above the line it may report again later.
+ * A link that cannot carry the stream, in one of two ways:
+ *
+ * - slower than T0: fewer decoded frames per 1 s window than a quarter of the
+ *   frame rate (with some room), for 3 s;
+ * - sluggish (#2727): over a 4 s window fewer than 19.5 of 30 fps shown,
+ *   and fewer than 3 in 4 of the frames the sender made in that time, for
+ *   2 s more.
+ *   A relay that thins `L1T3` to 15 fps for this child stays above T0, so
+ *   the first rule never sees it. The second needs the sender's count (each
+ *   `shown` says how many sender frames the shown one stands for), so a
+ *   camera that runs at 15 fps by itself is not a slow link.
+ *
+ * One report per slow spell; once the link is fine again it may report again
+ * later.
  */
 export class FramesSlowWatch {
   private readonly options: FramesSlowWatchOptions;
-  /** Decoded frame times inside the window, oldest first. */
-  private readonly times: number[] = [];
+  /** Shown frames inside the sluggish window, oldest first: time and sender frames each stands for. */
+  private readonly samples: Array<{ at: number; sent: number }> = [];
   private startedAt: number | null = null;
   private slowSince: number | null = null;
+  private sluggishSince: number | null = null;
   private reported = false;
   reports = 0;
 
@@ -223,28 +236,45 @@ export class FramesSlowWatch {
     this.options = options;
   }
 
-  /** Frames per window below which the link counts as slow. */
-  get line(): number {
-    const framerate = this.options.framerate ?? FRAMES_TUNING.framerate;
-    return framerate * FRAMES_TUNING.slowBelowShare * (FRAMES_TUNING.slowWindowMs / 1000);
+  private get framerate(): number {
+    return this.options.framerate ?? FRAMES_TUNING.framerate;
   }
 
-  /** True while the link has been under the line for `slowAfterMs`. */
+  /** Frames per 1 s window below which the link counts as slower than T0. */
+  get line(): number {
+    return this.framerate * FRAMES_TUNING.slowBelowShare * (FRAMES_TUNING.slowWindowMs / 1000);
+  }
+
+  /** Frames per sluggish window below which the link may count as sluggish. */
+  get sluggishLine(): number {
+    return (
+      this.framerate * FRAMES_TUNING.sluggishBelowShare * (FRAMES_TUNING.sluggishWindowMs / 1000)
+    );
+  }
+
+  /** True while the link has been under a line long enough to report. */
   get slow(): boolean {
     return this.reported;
   }
 
   /** Start counting, from a fresh stream or after the child moved. */
   reset(now: number): void {
-    this.times.length = 0;
+    this.samples.length = 0;
     this.startedAt = now;
     this.slowSince = null;
+    this.sluggishSince = null;
     this.reported = false;
   }
 
-  shown(now: number): void {
+  /**
+   * One frame shown. `sent`: how many of the sender's frames it stands for
+   * (its share of the seq steps since the last read), 1 when unknown. It may
+   * be under 1 for a sample read while the page was still drawing earlier
+   * frames; the window's sum evens that out.
+   */
+  shown(now: number, sent = 1): void {
     this.startedAt ??= now;
-    this.times.push(now);
+    this.samples.push({ at: now, sent: Number.isFinite(sent) && sent >= 0 ? sent : 1 });
     this.prune(now);
   }
 
@@ -252,23 +282,42 @@ export class FramesSlowWatch {
   tick(now: number): boolean {
     if (this.startedAt === null) return false;
     this.prune(now);
-    // The first window is not full yet: decide nothing.
-    if (now - this.startedAt < FRAMES_TUNING.slowWindowMs) return false;
-    if (this.times.length >= this.line) {
-      this.slowSince = null;
+    const elapsed = now - this.startedAt;
+    // A window that is not full yet decides nothing.
+    const slow = elapsed >= FRAMES_TUNING.slowWindowMs && this.slowerThanT0(now);
+    const sluggish = elapsed >= FRAMES_TUNING.sluggishWindowMs && this.sluggish();
+    this.slowSince = slow ? (this.slowSince ?? now) : null;
+    this.sluggishSince = sluggish ? (this.sluggishSince ?? now) : null;
+    if (!slow && !sluggish) {
       this.reported = false;
       return false;
     }
-    this.slowSince ??= now;
-    if (this.reported || now - this.slowSince < FRAMES_TUNING.slowAfterMs) return false;
+    if (this.reported) return false;
+    const due =
+      (this.slowSince !== null && now - this.slowSince >= FRAMES_TUNING.slowAfterMs) ||
+      (this.sluggishSince !== null && now - this.sluggishSince >= FRAMES_TUNING.sluggishAfterMs);
+    if (!due) return false;
     this.reported = true;
     this.reports += 1;
     this.options.onSlow();
     return true;
   }
 
-  private prune(now: number): void {
+  private slowerThanT0(now: number): boolean {
     const from = now - FRAMES_TUNING.slowWindowMs;
-    while (this.times.length > 0 && (this.times[0] as number) <= from) this.times.shift();
+    return this.samples.filter((sample) => sample.at > from).length < this.line;
+  }
+
+  private sluggish(): boolean {
+    const shown = this.samples.length;
+    if (shown >= this.sluggishLine) return false;
+    let sent = 0;
+    for (const sample of this.samples) sent += sample.sent;
+    return shown < sent * FRAMES_TUNING.sluggishSentShare;
+  }
+
+  private prune(now: number): void {
+    const from = now - Math.max(FRAMES_TUNING.slowWindowMs, FRAMES_TUNING.sluggishWindowMs);
+    while (this.samples.length > 0 && (this.samples[0]?.at as number) <= from) this.samples.shift();
   }
 }

@@ -16,3 +16,15 @@ export function notificationDestination(
   }
   return item.navigate;
 }
+
+/**
+ * An invitation row the dashboard makes up for an invitation that has no inbox row: its id is the
+ * event uid, which no inbox row has, so there is nothing to mark read on the server.
+ */
+export function isInviteWithoutInboxRow(
+  item: Pick<NotificationInboxItem, "id" | "domain" | "action" | "tag">,
+): boolean {
+  return (
+    item.domain === "calendar" && item.action === "invite" && item.tag === `${INVITE_TAG}${item.id}`
+  );
+}

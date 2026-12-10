@@ -450,6 +450,8 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
         {
           relay: entry.relay,
           shown: entry.videoIn.progress,
+          sent: entry.videoIn.sent,
+          rx: entry.videoIn.rungStats,
           codec: entry.codec,
           lip: this.lipSync.report(sender, entry.videoIn),
           want: entry.wish.want,
@@ -611,10 +613,20 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
   progress(
     sender: string,
     relay: string,
-  ): { frames: number; track: MediaStreamTrack | null; kind: MeetFramesKind } | null {
+  ): {
+    frames: number;
+    sent: number;
+    track: MediaStreamTrack | null;
+    kind: MeetFramesKind;
+  } | null {
     const entry = this.ins.get(sender);
     if (!entry || entry.relay !== relay) return null;
-    return { frames: entry.videoIn.progress, track: entry.track, kind: entry.kind };
+    return {
+      frames: entry.videoIn.progress,
+      sent: entry.videoIn.sent,
+      track: entry.track,
+      kind: entry.kind,
+    };
   }
 
   release(sender: string): void {
