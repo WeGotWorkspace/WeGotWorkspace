@@ -150,6 +150,13 @@ export class FramesVideoIn {
     return this.receivers.get(rung)?.idx ?? null;
   }
 
+  /** Each rung's receiver counters, for the debug stats (#2761). */
+  get rungStats(): Record<string, FramesReceiver["stats"]> {
+    return Object.fromEntries(
+      [...this.receivers].map(([rung, receiver]) => [String(rung), { ...receiver.stats }]),
+    );
+  }
+
   /** The rungs that have a stream here. */
   rungs(): FramesRung[] {
     return [...this.receivers.keys()];

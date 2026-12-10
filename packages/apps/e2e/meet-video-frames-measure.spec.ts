@@ -37,6 +37,7 @@ import {
   pageNow,
   startFreezeWatch,
   type FreezeReport,
+  type LinkOutStats,
 } from "./helpers/meet-video-frames";
 import {
   latencyInit,
@@ -274,6 +275,15 @@ type PhaseRow = {
     step: "small" | "direct" | null;
     steppedMs: number | null;
     fpsAfterStep: number | null;
+    /** When it left frames for direct video while limited; null when it stayed on frames. */
+    directMs: number | null;
+    trace: SlowTraceRow[];
+    /**
+     * While limited: frames the sender made per second (from seq steps) and the
+     * share of them the child showed. Null when the stream started over.
+     */
+    senderFps: number | null;
+    shownShare: number | null;
   } | null;
   /** Children of the paused relay: longest gap, and how many were back on direct video. */
   pausedChildren: { longestMs: number[]; direct: number } | null;
@@ -282,6 +292,56 @@ type PhaseRow = {
 const mean = (values: number[]) =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 const round = (value: number) => Math.round(value * 10) / 10;
+
+type SlowTraceRow = {
+  s: number;
+  want: "main" | "small" | null;
+  rung: number | null;
+  shown: number | null;
+  sent: number | null;
+  /** The child's receiver counters per rung and its lip sync report (#2761). */
+  rx: Record<string, Record<string, number | number[]>> | null;
+  sync: unknown;
+  relayed: boolean;
+  /** The speaker's small encoder is open, and the rungs the relay sends the child. */
+  speakerSmall: boolean | null;
+  relayRungs: number[] | null;
+  /** The relay's link-out per rung to the child, and what is queued there (#2761). */
+  relayOut: Record<string, LinkOutStats> | null;
+};
+
+/** The rungs the relay sends `kid`, and its link-out counters per rung. */
+async function relayView(
+  relay: Person | null,
+  kid: string | null,
+): Promise<{ relayRungs: number[] | null; relayOut: Record<string, LinkOutStats> | null }> {
+  if (!relay || !kid) return { relayRungs: null, relayOut: null };
+  const relaying = (await framesState(relay.tab.page))?.relaying;
+  return { relayRungs: relaying?.rungs[kid] ?? null, relayOut: relaying?.linkOut?.[kid] ?? null };
+}
+
+/** The child's frames shown and the sender's frames they stand for, for `sender` (#2727). */
+async function shownSent(
+  person: Person,
+  sender: string,
+): Promise<{ shown: number; sent: number; at: number } | null> {
+  const received = (await framesState(person.tab.page))?.receiving[sender];
+  return received ? { shown: received.shown, sent: received.sent, at: Date.now() } : null;
+}
+
+function shownSentRates(
+  from: { shown: number; sent: number; at: number } | null,
+  to: { shown: number; sent: number; at: number } | null,
+): { senderFps: number | null; shownShare: number | null } {
+  if (!from || !to || to.sent <= from.sent || to.shown < from.shown) {
+    return { senderFps: null, shownShare: null };
+  }
+  const sent = to.sent - from.sent;
+  return {
+    senderFps: round((sent * 1000) / Math.max(1, to.at - from.at)),
+    shownShare: Math.round(((to.shown - from.shown) / sent) * 100) / 100,
+  };
+}
 
 function battery(): string {
   try {
@@ -362,6 +422,13 @@ async function measureCall(
       let slowChildPerson: Person | null = null;
       /** When the slowed child stepped down, and its page clock then. */
       let stepped: { step: "small" | "direct"; ms: number; pageAt: number } | null = null;
+      /** The slowed child's shown and sent counts when its link was limited (#2727). */
+      let slowCounts: { shown: number; sent: number; at: number } | null = null;
+      /** When the slowed child left frames for direct video, if it did while limited. */
+      let directMs: number | null = null;
+      let slowRelay: Person | null = null;
+      /** The slowed child twice a second while limited, until it leaves frames. */
+      const slowTrace: SlowTraceRow[] = [];
       let pausedKids: Person[] = [];
 
       const loadBefore = os.loadavg()[0] ?? 0;
@@ -383,7 +450,9 @@ async function measureCall(
         if (relay && kid) {
           target = kid;
           slowChildPerson = byId.get(kid) ?? null;
+          slowRelay = relay;
           await faults(relay.tab.page, { rate: 250, peer: kid });
+          if (slowChildPerson) slowCounts = await shownSent(slowChildPerson, speakerId);
         }
       }
       const windowMs = phase === "pause" ? PAUSE_WINDOW_MS : WINDOW_MS;
@@ -409,20 +478,39 @@ async function measureCall(
           keyAsks: state?.sending.keyAsks.asks ?? 0,
           keysSent: state?.sending.keyAsks.sent ?? 0,
         });
-        if (slowChildPerson && !stepped) {
+        if (slowChildPerson && directMs === null) {
           const page = slowChildPerson.tab.page;
           const served = (await treeState(page))?.served[speakerId];
-          const want = (await framesState(page))?.receiving[speakerId]?.want;
+          const received = (await framesState(page))?.receiving[speakerId];
+          const want = received?.want;
+          slowTrace.push({
+            s: Math.round((Date.now() - startedAt) / 100) / 10,
+            want: want ?? null,
+            rung: received?.rung ?? null,
+            shown: received?.shown ?? null,
+            sent: received?.sent ?? null,
+            rx: received?.rx ?? null,
+            sync: received?.lip?.sync ?? null,
+            relayed: !!served,
+            speakerSmall: state?.sending.small ?? null,
+            ...(await relayView(slowRelay, target)),
+          });
           const step = !served ? "direct" : want === "small" ? "small" : null;
-          if (step) stepped = { step, ms: Date.now() - startedAt, pageAt: await pageNow(page) };
+          if (step && !stepped) {
+            stepped = { step, ms: Date.now() - startedAt, pageAt: await pageNow(page) };
+          }
+          if (!served) directMs = Date.now() - startedAt;
         }
-        await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(1_000, until - Date.now())));
+        // Twice a second while a slowed child is watched (#2761), else once.
+        const pollMs = slowChildPerson && directMs === null ? 500 : 1_000;
+        await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(pollMs, until - Date.now())));
       }
       if (phase === "loss") {
         await faults(speaker.tab.page, { loss: 0 });
       }
       // The slowed child's page clock while its link is still limited: the end of `fpsAfterStep`.
       const slowEndAt = slowChildPerson ? await pageNow(slowChildPerson.tab.page) : null;
+      const slowCountsEnd = slowChildPerson ? await shownSent(slowChildPerson, speakerId) : null;
       if (phase === "slow" && target) {
         const relay = byId.get(Object.keys(plan?.relays ?? {})[0] as string);
         if (relay) await faults(relay.tab.page, { rate: null, peer: target });
@@ -504,6 +592,9 @@ async function measureCall(
           step: stepped?.step ?? null,
           steppedMs: stepped?.ms ?? null,
           fpsAfterStep: afterStep ? round(afterStep.fps) : null,
+          directMs,
+          trace: slowTrace,
+          ...shownSentRates(slowCounts, slowCountsEnd),
         };
       }
       let pausedChildren: PhaseRow["pausedChildren"] = null;
@@ -605,8 +696,8 @@ function tables(rows: PhaseRow[]): string {
   ].join("\n");
   const faultRows = rows.filter((r) => r.slowChild || r.pausedChildren);
   const faultTable = [
-    "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | slowed child stepped to / after s / fps after | paused relay's children longest gap ms | back on direct |",
-    "|---|---|---|---|---|---|---|",
+    "| people | carrier | phase | slowed child fps / longest gap ms / still relayed | sender fps / shown share while limited | slowed child stepped to / after s / fps after | paused relay's children longest gap ms | back on direct |",
+    "|---|---|---|---|---|---|---|---|",
     ...faultRows.map((r) => {
       const slow = r.slowChild;
       const step = slow?.step
@@ -614,7 +705,7 @@ function tables(rows: PhaseRow[]): string {
         : slow
           ? "none"
           : "–";
-      return `| ${r.people} | ${r.carrier} | ${r.phase} | ${slow ? `${slow.fps} / ${slow.longestMs} / ${slow.stillRelayed ? "yes" : "no"}` : "–"} | ${step} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`;
+      return `| ${r.people} | ${r.carrier} | ${r.phase} | ${slow ? `${slow.fps} / ${slow.longestMs} / ${slow.stillRelayed ? "yes" : "no"}` : "–"} | ${slow ? `${slow.senderFps ?? "–"} / ${slow.shownShare ?? "–"}` : "–"} | ${step} | ${r.pausedChildren?.longestMs.join(" ") ?? "–"} | ${r.pausedChildren ? `${r.pausedChildren.direct} of ${r.pausedChildren.longestMs.length}` : "–"} |`;
     }),
   ].join("\n");
   return `${main}\n\n${delay}\n\n${faultTable}\n`;

@@ -249,13 +249,13 @@ describe("FramesSlowWatch", () => {
       [12, 2.5],
       [10, 3],
     ])(
-      "reports a link at %i fps of the sender's 30 once, after the window and 4 s",
+      "reports a link at %i fps of the sender's 30 once, after the window and 2 s more",
       (fps, sent) => {
         const watch = new FramesSlowWatch({ onSlow: () => undefined });
         watch.reset(0);
         const slowAt = run(watch, fps, 0, 20_000, sent);
         expect(slowAt).toHaveLength(1);
-        // Within a tick of the window and 4 s under both lines; well inside 10 s.
+        // Within a tick of the window and 2 s more under both lines; well inside 10 s.
         expect(slowAt[0]).toBeGreaterThanOrEqual(due);
         expect(slowAt[0]).toBeLessThan(due + 50);
         expect(watch.slow).toBe(true);
@@ -274,10 +274,10 @@ describe("FramesSlowWatch", () => {
       expect(run(watch, 12, 0, 20_000)).toEqual([]);
     });
 
-    it("leaves a link at 20 of 30 fps alone: above the 18 fps line", () => {
+    it("leaves a link at 22 of 30 fps alone: above the line of about 20 fps", () => {
       const watch = new FramesSlowWatch({ onSlow: () => undefined });
       watch.reset(0);
-      expect(run(watch, 20, 0, 20_000, 1.5)).toEqual([]);
+      expect(run(watch, 22, 0, 20_000, 30 / 22)).toEqual([]);
     });
 
     it("leaves a link at 16 of 20 fps alone: it shows 4 in 5 of the sender's frames", () => {
@@ -286,12 +286,25 @@ describe("FramesSlowWatch", () => {
       expect(run(watch, 16, 0, 20_000, 1.25)).toEqual([]);
     });
 
-    it("does not report a sluggish dip shorter than 4 s", () => {
+    it("does not report a sluggish dip of 3 s", () => {
       const watch = new FramesSlowWatch({ onSlow: () => undefined });
       watch.reset(0);
-      expect(run(watch, 30, 0, 3000, 1)).toEqual([]);
-      expect(run(watch, 15, 3000, 7000, 2)).toEqual([]);
-      expect(run(watch, 30, 7000, 12_000, 1)).toEqual([]);
+      expect(run(watch, 30, 0, 5000, 1)).toEqual([]);
+      expect(run(watch, 15, 5000, 8000, 2)).toEqual([]);
+      expect(run(watch, 30, 8000, 15_000, 1)).toEqual([]);
+    });
+
+    it("reports a link that hovers around 17–19 fps of the sender's 30", () => {
+      const watch = new FramesSlowWatch({ onSlow: () => undefined });
+      watch.reset(0);
+      // 2 s spells at 19.5 and 15.5 fps: each 2 s window crosses 18 now and then.
+      const slowAt: number[] = [];
+      for (let at = 0; at < 20_000; at += 2000) {
+        const fps = (at / 2000) % 2 === 0 ? 19.5 : 15.5;
+        slowAt.push(...run(watch, fps, at, at + 2000, 30 / fps));
+      }
+      expect(slowAt).toHaveLength(1);
+      expect(slowAt[0]).toBeLessThanOrEqual(10_000);
     });
 
     it("may report again after the link came back", () => {

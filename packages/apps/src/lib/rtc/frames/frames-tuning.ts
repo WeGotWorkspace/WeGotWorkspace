@@ -208,17 +208,19 @@ export const FRAMES_TUNING = {
   slowAfterMs: 3000,
   /**
    * Sluggish link (#2727): slow but not frozen. Over this window a child shows
-   * fewer frames than this share of the frame rate (18 of 30)…
+   * fewer frames than this share of the frame rate (about 20 of 30)… The window
+   * is long, so a link that hovers around 17–19 fps does not cross the line
+   * now and then and start the wait over.
    */
-  sluggishWindowMs: 2000,
-  sluggishBelowShare: 0.6,
+  sluggishWindowMs: 4000,
+  sluggishBelowShare: 0.65,
   /**
    * …and fewer than this share of the frames the sender made in that time (its
    * seq numbers), so a camera that itself runs at 15 fps is not a slow link.
    */
   sluggishSentShare: 0.75,
   /** Sluggish link: this long under both lines moves the child, as a slow link does. */
-  sluggishAfterMs: 4000,
+  sluggishAfterMs: 2000,
 
   /**
    * Small rung (#2638, spec "Small rung"): a second stream of the camera for

@@ -69,8 +69,12 @@ import {
  * busy machine.
  */
 
-/** A link too slow for the main rung's T0 (under 6 fps), fast enough for the small rung. */
-const SLOW_LINK_KBPS = 110;
+/**
+ * A link too slow for the main rung's T0 (under 6 fps), fast enough for the
+ * small rung. At 110 kbps the small rung itself only reached ~10 fps, which
+ * #2727 counts as too slow, so the child went on to direct video.
+ */
+const SLOW_LINK_KBPS = 180;
 /** A link that thins the main rung to 10–16 fps (#2640's slowed child), fine for the small rung. */
 const SLUGGISH_LINK_KBPS = 250;
 

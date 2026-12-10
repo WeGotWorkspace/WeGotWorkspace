@@ -15,7 +15,8 @@ function fakeFan(): FramesFanOut {
     clear: () => ids.clear(),
     tick: () => {},
     ids: () => [...ids],
-    get: (id: string) => (ids.has(id) ? { waitingForKey: false } : undefined),
+    get: (id: string) =>
+      ids.has(id) ? { waitingForKey: false, stats: { sent: 0 }, queued: () => 0 } : undefined,
     upstreamStats: { asks: 0, sent: 0, absorbed: 0, retries: 0 },
     add: (id: string) => ids.add(id),
   } as unknown as FramesFanOut;

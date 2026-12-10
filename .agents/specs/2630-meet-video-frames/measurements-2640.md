@@ -24,8 +24,8 @@ Misses and limits, in short:
   (load 10–35), so this is pessimistic, but it is still below the bar.
 - **Loss and slow phases:**
   - 10% loss: 1–7 freezes per call, ~20 fps.
-  - Slowed child: stays on its relay at 10–16 fps, with no step down. Fixed by #2727 (the slow
-    watch's "sluggish" rule); not yet rerun at 10 people.
+  - Slowed child: stays on its relay at 10–16 fps, with no step down. #2727 adds a step down;
+    see "Slowed child after #2727" below.
 - **Firefox as speaker:**
   - On main, no tree formed in a 5 person call.
   - With a forced budget, its frames children sit at p95 120–131 ms, at or over the bar.
@@ -153,9 +153,8 @@ Key-frame recovery after loss (median time from a key ask to the key shown): 60�
    - Frames reach more fps on this Mac (median 27 against 20).
 3. **A slowed child stays on its relay** at 10–16 fps, longest gap under 250 ms. That is not
    a freeze, but it is under 25 fps. It neither stepped down to the small rung (#2638) nor
-   left for direct video in the 20 s window. #2727 adds a rule for this; in the 3 person live
-   spec a 250 kbps child now asks for the small rung after ~6.5 s and shows ~29 fps there. The
-   10 person rerun (`WGW_MEET_MEASURE_PHASES=slow`) is still to do.
+   left for direct video in the 20 s window. #2727 adds a rule for this; see "Slowed child
+   after #2727" below.
 4. **A 2 s relay cut costs its children one freeze of 1.1–1.4 s.** Every child came back on
    direct video.
 5. **Children fell back to direct at join** (`relay-direct` with `why=start`) when the first
@@ -286,3 +285,42 @@ How often a sender left its first step during the measured window:
 - iPhone and Android rows, and the 7–8 person call with real people.
 - Safari as frames child: rerun with the shown-count shim for fps and freezes.
 - Safari delay: needs a barcode on the Safari camera.
+
+## Slowed child after #2727
+
+The slow watch got a "sluggish" rule: over a 4 s window under 0.65 of the frame rate shown and
+under 3 in 4 of the sender's frames (from their seq steps), for 2 s more. Then the child asks for
+the small rung, and goes on to direct video if that does not help.
+
+3 person live spec (`meet-video-frames.spec.ts`, 250 kbps on the child, load 4–8, five runs):
+the child asks for the small rung after 4.8–6.6 s, shows 28–29 fps there with 0 freezes, stays
+for the 30 s hold, and is back on main at ~29 fps.
+
+10 people, one Mac, `WGW_MEET_MEASURE_PHASES=slow` (load 5–23 from the call's own browsers):
+
+| carrier | sender fps / shown share before | stepped to small after | then |
+|---|---|---|---|
+| VP8 | 29 / 0.62 (old 2 s window: no step) | – | stayed on main at 17.2 fps |
+| VP8 | – | 7.2 s | stall ~1.3 s, direct video at ~22 fps |
+| VP8 | – | 7.2 s | stall 1.26 s, direct video at 9.2 s |
+| VP8 | – | 8.2 s | stall 1.3 s, direct video at 9.2 s |
+| VP9 | – | 8.1 s | stall ~1 s, direct video at ~22 fps |
+
+The first row is why the window is 4 s: at 17–19 fps a 2 s window kept crossing the line and
+starting the wait over. One VP9 call broke down for every viewer (100+ stalls at load 20+) and
+is left out.
+
+The step down now comes within 10 s, at 20 fps or more after it. But in the 10 person calls the
+child does not stay on the small rung: the speaker's small encoder is open and the relay sends the
+child only the small rung, yet within a second the child stalls and falls back to direct video.
+The 3 person runs do not show this. The cause, #2761, is not the relay's queue: that held 13–15 KB
+to the child before the switch. The reopened small encoder started its seqs at 1 on its old link
+index, where the relay still kept the keyframe of the previous small run. The child showed that old
+keyframe, and every new frame counted as late. With seqs that go on (#2762), the same 10 person
+slow phase stays on the small rung through the relay:
+
+| carrier | slowed child fps | longest gap | still relayed | fallbacks |
+|---|---|---|---|---|
+| VP8 | 23.7 | 200 ms | yes | 0 |
+| VP9 | 23.6 | 200 ms | yes | 0 |
+
