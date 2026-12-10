@@ -3,6 +3,7 @@ import { useLocation, useParams, useRouter } from "@tanstack/react-router";
 import { calendarViewPrefs } from "@/calendar-core/src/calendar-view-prefs";
 import {
   calendarNavigateTarget,
+  captureCalendarLink,
   calendarPathFromState,
   calendarSearchQueryFromSearch,
   calendarStateFromLocation,
@@ -35,6 +36,7 @@ function calendarLocationMatches(
 
 /** Sync calendar view / date / list-vs-grid / `?q=` with path-based `/calendar/...` routes. */
 export function useCalendarRouteSync() {
+  captureCalendarLink();
   const router = useRouter();
   const location = useLocation();
   const params = useParams({ strict: false }) as CalendarRouteParams;
