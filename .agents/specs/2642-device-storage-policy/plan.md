@@ -36,6 +36,8 @@ Considered: a per-account setting stored on the server — rejected, because the
 
 Considered: a silent safe default of `off` on a new device — rejected, because it breaks offline for first-time users on their own devices. The first-sign-in question is explicit instead.
 
+Considered: removing the old `wgw.offline.deviceContentSettings` key at migration — rejected, because an old bundle that keeps running next to the new one would read no key and turn body sync back on; the key is removed one release later.
+
 Considered: wiping on every mode change without a prompt — rejected, because unsent changes would be lost without notice.
 
 ## Affected packages
@@ -49,6 +51,7 @@ Considered: wiping on every mode change without a prompt — rejected, because u
 3. Chunk E needs B and C.
 4. Chunk F needs A and E.
 5. Chunk G needs all earlier chunks.
+6. The service worker update fix (#2756) lands before chunk E, which changes the same `sw.ts`.
 
 ## Open decisions
 
@@ -56,11 +59,11 @@ None — every choice for this work is made.
 
 ## Invariants
 
-- The old Drive and Docs setting keeps working after the migration: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or in a second tab that sees neither key. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`.
-- The policy and profile survive every sign-out. A wrong change keeps them under the `wgw.offline.` prefix, so they reset at each sign-out and the profile question returns. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-logout-wipe`.
+- The old Drive and Docs setting keeps working after the migration, and the old key is still present for the previous release: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or in a second tab that sees neither key. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`.
+- The policy and profile survive every sign-out. A wrong change keeps them under the `wgw.offline.` prefix, so they reset at each sign-out and the profile question returns. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/__tests__/offline-logout-wipe`.
 - An in-memory edit is never lost to a mode change: it is copied into the durable backend first, or the mode stays unchanged. A wrong change drops edits held only in a tab's memory. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 - After chunk A, main still works without the next chunk: every app reads `full` by default and behaves as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline`.
-- Unsent changes and queued uploads are never dropped without the user seeing their count first, on a mode change and on a shared-profile sign-out that has unsent work. A wrong change loses outbox rows or queued uploads unseen. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
+- Unsent changes and queued uploads are never dropped without the user seeing their count first, on a mode change and on a shared-profile sign-out that has unsent changes or a queued upload. A wrong change loses outbox rows or queued uploads unseen. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
 - A shared-profile sign-out leaves no synced data in IndexedDB, y-indexeddb or localStorage. A wrong change leaves a mirror behind. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 
 ## Chunks
@@ -106,7 +109,7 @@ None — every choice for this work is made.
 - **id:** `storage-shared-profile`
 - **Skill:** workspace
 - **Inputs:** logout flow and service worker registration — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt when nothing is unsent, and shows one dialog with the counts when something is. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
+- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt when nothing is unsent and no upload is queued, and shows one dialog with the counts when something is. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`
 - **Parallel with:** none
 
@@ -115,7 +118,7 @@ None — every choice for this work is made.
 - **id:** `storage-settings-pane`
 - **Skill:** apps-ui
 - **Inputs:** the current Offline pane — `path: packages/apps/src/settings-core/src/settings-offline-pane.tsx:58`
-- **Done when:** the pane lists each app with its mode, shows usage per app, and asks for confirmation with the unsent-change count when a mode goes down. It uses `FieldLabelRow` and autosave. The pane has mock-tier stories for each mode. A person reviews the UI before merge.
+- **Done when:** the pane lists each app with its mode, shows usage per app, and asks for confirmation when a mode goes down, with the exact counts that wipe discards (outbox rows, pending collab bodies, and queued uploads for Drive, which are not deleted unless their count was shown). It uses `FieldLabelRow` and autosave. The pane has mock-tier stories for each mode. A person reviews the UI before merge.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/settings-core`
 - **Parallel with:** none
 
