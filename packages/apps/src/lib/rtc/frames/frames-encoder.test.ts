@@ -130,6 +130,25 @@ describe("FramesEncoder output", () => {
     ]);
   });
 
+  it("starts after the seq it is given and ignores one out of range (#2761)", async () => {
+    for (const [afterSeq, first] of [
+      [41, 42],
+      [-1, 1],
+      [1.5, 1],
+      [2 ** 33, 1],
+    ] as const) {
+      const deps = fakeEncoderDeps();
+      const out: FramesEncodedFrame[] = [];
+      const encoder = new FramesEncoder({ deps, afterSeq, onFrame: (f) => out.push(f) });
+      await encoder.configure();
+      expect(encoder.lastSeq).toBe(first - 1);
+      encoder.encode(frame(), 1);
+      deps.encoders[0]!.output();
+      expect(out.map((f) => [f.seq, f.ref, f.key])).toEqual([[first, FRAMES_NO_REF, true]]);
+      expect(encoder.lastSeq).toBe(first);
+    }
+  });
+
   it("hands the frame over as wire pieces that a receiver accepts", async () => {
     const { encoder, fake, out } = await setup();
     encoder.encode(frame(), 1234.5);

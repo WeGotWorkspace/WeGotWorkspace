@@ -120,6 +120,12 @@ export function createFramesEncodeHost(
   deps?: Partial<FramesEncoderDeps>,
 ): FramesEncodeHost {
   const streams = new Map<number, Entry>();
+  /**
+   * The highest seq sent on each rung by any stream: a stream started later
+   * goes on from it. Its link index is often the old one, where a relay keeps
+   * the old stream's keyframe; a fresh seq 1 would sit behind it (#2761).
+   */
+  const lastSeqs: Partial<Record<FramesRung, number>> = {};
 
   const stop = (id: number): void => {
     const entry = streams.get(id);
@@ -169,8 +175,12 @@ export function createFramesEncodeHost(
       // A share encodes at its own frame rate, not the capture's (#2639).
       maxFramerate: data.rung === 2 ? framerate : undefined,
       contentHint,
+      afterSeq: { ...lastSeqs },
       deps,
-      onFrame: (frame) => post({ t: "enc-out", id, frame }, [...frame.pieces]),
+      onFrame: (frame) => {
+        if (frame.seq > (lastSeqs[frame.rung] ?? 0)) lastSeqs[frame.rung] = frame.seq;
+        post({ t: "enc-out", id, frame }, [...frame.pieces]);
+      },
       onError: (error) => {
         stop(id);
         post({ t: "enc-error", id, message: error.message });

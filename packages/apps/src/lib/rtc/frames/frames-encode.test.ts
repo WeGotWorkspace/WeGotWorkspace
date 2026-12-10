@@ -274,6 +274,38 @@ describe("createFramesEncodeHost", () => {
     host.close();
     expect(deps.encoders[0].state).toBe("closed");
   });
+  it("starts a later stream's seqs after the last one sent on each rung (#2761)", async () => {
+    const replies: FramesEncodeReply[] = [];
+    const deps = fakeEncoderDeps();
+    const host = createFramesEncodeHost((message) => replies.push(message), deps);
+    host.handle({ t: "enc-start", id: 1 });
+    host.handle({ t: "enc-small", id: 1, on: true });
+    await flush();
+    for (const capture of [1, 2]) {
+      host.handle({ t: "enc-frame", id: 1, frame: new FakeFrame(capture), capture });
+      deps.encoders[0].output();
+      deps.encoders[1].output();
+    }
+    host.handle({ t: "enc-stop", id: 1 });
+    host.handle({ t: "enc-start", id: 2 });
+    host.handle({ t: "enc-small", id: 2, on: true });
+    await flush();
+    host.handle({ t: "enc-frame", id: 2, frame: new FakeFrame(3), capture: 3 });
+    deps.encoders[2].output();
+    deps.encoders[3].output();
+    const seqs = replies.flatMap((reply) =>
+      reply.t === "enc-out" ? [[reply.id, reply.frame.rung, reply.frame.seq]] : [],
+    );
+    expect(seqs).toEqual([
+      [1, 0, 1],
+      [1, 1, 1],
+      [1, 0, 2],
+      [1, 1, 2],
+      [2, 0, 3],
+      [2, 1, 3],
+    ]);
+    host.close();
+  });
 });
 
 describe("FramesEncodeClient and host: the small rung (#2638)", () => {

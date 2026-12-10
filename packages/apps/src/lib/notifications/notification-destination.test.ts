@@ -35,6 +35,18 @@ describe("notificationDestination", () => {
     ).toBe("/calendar");
   });
 
+  it("opens the event a reply to an invitation is about", () => {
+    expect(
+      notificationDestination({
+        domain: "calendar",
+        action: "rsvp",
+        tag: "calendar.rsvp:urn:uuid:abc:carol",
+        navigate: "/calendar",
+        data: { uid: "urn:uuid:abc" },
+      }),
+    ).toBe("/calendar?event=urn%3Auuid%3Aabc");
+  });
+
   it("knows an invitation made up for the dashboard has no inbox row", () => {
     const tag = "calendar.invite:uid-1";
     expect(

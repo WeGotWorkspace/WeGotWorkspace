@@ -99,6 +99,46 @@ describe("FramesRungEncoder: the small rung", () => {
     ]);
   });
 
+  it("goes on from the small rung's last seq when it opens again (#2761)", async () => {
+    const { encoder, deps, out } = await setup();
+    encoder.setSmall(true);
+    await flush();
+    encoder.encode(frame(), 1);
+    deps.encoders[1]!.output();
+    encoder.encode(frame(), 2);
+    deps.encoders[1]!.output();
+    encoder.setSmall(false);
+    encoder.setSmall(true);
+    await flush();
+    encoder.encode(frame(), 3);
+    deps.encoders[2]!.output();
+    expect(out.filter((f) => f.rung === 1).map((f) => [f.seq, f.key])).toEqual([
+      [1, true],
+      [2, false],
+      [3, true],
+    ]);
+  });
+
+  it("starts each rung after the seq it is given (#2761)", async () => {
+    const deps = fakeEncoderDeps();
+    const out: FramesEncodedFrame[] = [];
+    const encoder = new FramesRungEncoder({
+      deps,
+      afterSeq: { 0: 40, 1: 7 },
+      onFrame: (f) => out.push(f),
+    });
+    await encoder.configure();
+    encoder.setSmall(true);
+    await flush();
+    encoder.encode(frame(), 1);
+    deps.encoders[0]!.output();
+    deps.encoders[1]!.output();
+    expect(out.map((f) => [f.rung, f.seq])).toEqual([
+      [0, 41],
+      [1, 8],
+    ]);
+  });
+
   it("closes the small rung on setSmall(false) and ignores its late outputs", async () => {
     const { encoder, main, small, out } = await setup();
     encoder.setSmall(true);

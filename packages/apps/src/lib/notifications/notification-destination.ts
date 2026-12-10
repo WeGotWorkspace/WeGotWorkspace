@@ -8,11 +8,16 @@ const INVITE_TAG = "calendar.invite:";
  * opens Calendar with its invitations sidebar on that invitation (`/calendar?invite=<uid>`).
  */
 export function notificationDestination(
-  item: Pick<NotificationInboxItem, "domain" | "action" | "tag" | "navigate">,
+  item: Pick<NotificationInboxItem, "domain" | "action" | "tag" | "navigate" | "data">,
 ): string {
   if (item.domain === "calendar" && item.action === "invite" && item.tag?.startsWith(INVITE_TAG)) {
     const uid = item.tag.slice(INVITE_TAG.length);
     if (uid) return `/calendar?invite=${encodeURIComponent(uid)}`;
+  }
+  // A reply to an invitation opens the event it is about (rows from before the server sent it).
+  const uid = item.data?.uid;
+  if (item.domain === "calendar" && item.action === "rsvp" && typeof uid === "string" && uid) {
+    return `/calendar?event=${encodeURIComponent(uid)}`;
   }
   return item.navigate;
 }
