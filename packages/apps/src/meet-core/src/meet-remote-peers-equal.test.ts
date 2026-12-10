@@ -35,6 +35,18 @@ describe("sameMeetRemotePeers", () => {
     ).toBe(false);
   });
 
+  it("sees a track added to a shared stream via the stored signature", () => {
+    expect(
+      sameMeetRemotePeers([peer({ streamSignature: "" })], [peer({ streamSignature: "t1:audio" })]),
+    ).toBe(false);
+    expect(
+      sameMeetRemotePeers(
+        [peer({ streamSignature: "t1:audio" })],
+        [peer({ streamSignature: "t1:audio" })],
+      ),
+    ).toBe(true);
+  });
+
   it("sees order and length", () => {
     expect(sameMeetRemotePeers([peer(), peer({ id: "b" })], [peer({ id: "b" }), peer()])).toBe(
       false,

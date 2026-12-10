@@ -26,6 +26,7 @@ export function sameMeetRemotePeers(
       peer.id === other.id &&
       peer.name === other.name &&
       peer.stream === other.stream &&
+      peer.streamSignature === other.streamSignature &&
       peer.connectionState === other.connectionState &&
       sameFlags(peer.remoteMedia, other.remoteMedia) &&
       sameFlags(peer.disclosedMedia, other.disclosedMedia)

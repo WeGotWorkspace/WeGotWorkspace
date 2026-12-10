@@ -238,6 +238,9 @@ export function useMeetCallSession({
         id,
         name,
         stream,
+        streamSignature: (stream?.getTracks() ?? [])
+          .map((t) => `${t.id}:${t.kind}:${t.readyState}:${t.enabled}:${t.muted}`)
+          .join("|"),
         connectionState,
         remoteMedia: connected ? (room.peerMediaHintRef.current.get(id) ?? null) : null,
         disclosedMedia: room.peerDisclosedMediaRef.current.get(id) ?? null,
