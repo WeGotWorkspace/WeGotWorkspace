@@ -156,7 +156,23 @@ export async function openPhoneTab(
   await beforeOpen?.(context);
   const before = new Set(chromePids("sandboxed"));
   const page = await context.newPage();
+  // The app's service worker keeps serving the build it cached first: drop it (and its
+  // caches) so the phone runs the build that is served now.
+  try {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Storage.clearDataForOrigin", {
+      origin: new URL(base).origin,
+      storageTypes: "service_workers,cache_storage",
+    });
+    await cdp.detach();
+  } catch (error) {
+    console.log(`phone: could not clear the service worker: ${String(error)}`);
+  }
   await page.goto(`${base}/meet/channels/${channelId}`);
+  const build = await page
+    .evaluate(() => document.querySelector<HTMLScriptElement>("script[type=module]")?.src ?? "")
+    .catch(() => "");
+  console.log(`phone build ${build.split("/").pop() ?? ""}`);
   // The call's renderer: the sandboxed process that came with this tab.
   callRenderers = chromePids("sandboxed").filter((pid) => !before.has(pid));
   await closeMobileSidebar(page);
