@@ -51,6 +51,13 @@ export const FRAMES_CODEC_TUNING = {
   stepUpIntervalMs: 60_000,
   /** A receiver without a codec keeps the sender off it until it has been gone this long. */
   joinerHoldMs: 30_000,
+  /**
+   * Backlog gate (phones, #2640): step down when the encoder dropped more than
+   * this share of camera frames over the gate window because it was behind…
+   */
+  backlogDropShare: 0.1,
+  /** …and step up only after this long without a single drop. */
+  backlogClearMs: 10_000,
 
   /** Remembered cost per codec and size: `localStorage` key, and how long an entry counts. */
   costStorageKey: "wgw.rtc.frames.encodeCost.v1",

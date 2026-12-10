@@ -194,6 +194,7 @@ export class MeetFramesOwnSender {
   /** About once per second: the codec choice, and the small rung's linger. */
   slowTick(now: number): void {
     this.activeCodec()?.tick();
+    this.readBacklog();
     this.rungs.slowTick(now);
   }
 
@@ -404,6 +405,19 @@ export class MeetFramesOwnSender {
     for (const id of this.targets) this.rungs.removeTarget(id);
     this.targets = new Set();
     this.tailUntil = null;
+  }
+
+  /** The encoder's drops feed the phones' backlog gate (#2640). */
+  private readBacklog(): void {
+    const encoder = this.encoder;
+    const codec = this.activeCodec();
+    if (!encoder?.backlog || !codec?.recordBacklog) return;
+    void encoder.backlog().then(
+      (counts) => {
+        if (counts && this.encoder === encoder) this.activeCodec()?.recordBacklog?.(counts);
+      },
+      () => {},
+    );
   }
 
   private ownFrame(frame: FramesEncodedFrame): void {

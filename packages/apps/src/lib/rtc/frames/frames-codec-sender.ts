@@ -2,6 +2,7 @@ import {
   FramesCodecChoice,
   framesEngine,
   sameFramesChoice,
+  type FramesEncodeBacklog,
   type FramesSendChoice,
   type FramesSendStep,
 } from "@/lib/rtc/frames/frames-codec-choice";
@@ -42,7 +43,7 @@ export type FramesCodecChoiceLike = Pick<
   FramesCodecChoice,
   "current" | "setReceivers" | "recordEncode" | "tick"
 > &
-  Partial<Pick<FramesCodecChoice, "costP90Ms">>;
+  Partial<Pick<FramesCodecChoice, "costP90Ms" | "recordBacklog">>;
 
 export type FramesCodecSenderOptions = {
   choice: FramesCodecChoiceLike;
@@ -184,6 +185,12 @@ export class FramesCodecSender {
     this.apply(this.options.choice.tick());
   }
 
+  /** The encoder's running counts (phones' backlog gate, #2640). */
+  recordBacklog(counts: FramesEncodeBacklog): void {
+    if (this.closed || !this.options.choice.recordBacklog) return;
+    this.apply(this.options.choice.recordBacklog(counts));
+  }
+
   private apply(next: FramesSendChoice): void {
     const previous = this.applied;
     if (sameFramesChoice(previous, next)) return;
@@ -219,6 +226,17 @@ export function browserFramesEngine(): FramesEngine {
 }
 
 /**
+ * Whether this browser runs on a phone or tablet: there the encoder's time per
+ * frame is its pipeline delay, so the gate watches its backlog (#2640).
+ */
+export function browserIsMobile(): boolean {
+  const nav = globalThis.navigator as
+    (Navigator & { userAgentData?: { mobile?: boolean } }) | undefined;
+  if (nav?.userAgentData?.mobile === true) return true;
+  return /\b(?:Android|iPhone|iPad|Mobile)\b/.test(nav?.userAgent ?? "");
+}
+
+/**
  * The browser's sender for one call: engine from the user agent, encode cost
  * remembered in `localStorage`. `encodable` comes from `probeFramesEncodable`.
  */
@@ -234,6 +252,7 @@ export function createFramesCodecSender(
     encodable: options.encodable,
     memory: framesCostMemory(),
     tuning: options.tuning,
+    backlog: browserIsMobile(),
   });
   return new FramesCodecSender({ choice, switchTo: options.switchTo, reopen: options.reopen });
 }

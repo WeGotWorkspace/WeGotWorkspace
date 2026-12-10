@@ -1,7 +1,7 @@
 import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
 import type { FramesAudioReceiver } from "@/lib/rtc/frames/frames-audio-sync";
 import type { FramesCodecSender } from "@/lib/rtc/frames/frames-codec-sender";
-import type { FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
+import type { FramesEncodeBacklog, FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
@@ -32,6 +32,8 @@ export type MeetFramesEncodeStream = {
   setStep(step: FramesSendStep): Promise<boolean>;
   /** Open or close the small rung (#2638); its frames come to the same `onFrame`. */
   setSmall(on: boolean): void;
+  /** The main rung's running counts, for the phones' backlog gate (#2640). */
+  backlog?(): Promise<FramesEncodeBacklog | null>;
   stop(): void;
 };
 
@@ -40,7 +42,7 @@ export type MeetFramesCodecSender = Pick<
   FramesCodecSender,
   "current" | "startStep" | "close" | "setReceivers" | "onFrame" | "setSmall" | "tick"
 > &
-  Partial<Pick<FramesCodecSender, "costP90Ms">>;
+  Partial<Pick<FramesCodecSender, "costP90Ms" | "recordBacklog">>;
 
 /**
  * One sender's camera from frames to track (`FramesVideoIn` fits): one

@@ -28,6 +28,15 @@ import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
  *   whose remembered cost fits (or was never measured), at most once per
  *   60 s. A new call starts at the best step whose remembered cost fits.
  *
+ * - **Phones (#2640).** On a phone `encode()` to output is the encoder's
+ *   pipeline delay (p90 64–135 ms at a steady 30 fps on a Galaxy A06 and A23),
+ *   not its cost, so the time gate would step every phone down to the RTP
+ *   path at once. With `backlog` the sender starts at the smallest frames step
+ *   and the signal is the share of camera frames the encoder dropped because
+ *   it was behind (`recordBacklog`): above 10% over the window it steps down;
+ *   after 10 s without a drop it steps up one step, at most once per 60 s.
+ *   Remembered costs are neither read nor written.
+ *
  * A change returns a new choice. The encoder applies it at the next keyframe
  * with the config-change flag, after announcing the stream on `vctl`.
  */
@@ -151,7 +160,12 @@ export type FramesCodecChoiceOptions = {
   /** Monotonic ms. */
   now?: () => number;
   tuning?: CodecTuning;
+  /** Gate on the encoder's backlog instead of its time per frame (phones, #2640). */
+  backlog?: boolean;
 };
+
+/** The encoder's running counts of camera frames in and frames it dropped. */
+export type FramesEncodeBacklog = { framesIn: number; dropped: number };
 
 /**
  * The per-sender choice over time: receivers, holds and the encode-cost gate.
@@ -179,6 +193,10 @@ export class FramesCodecChoice {
   private samples: { at: number; ms: number }[] = [];
   private savedAt = Number.NEGATIVE_INFINITY;
   private p90: number | null = null;
+  private readonly backlog: boolean;
+  private backlogSamples: ({ at: number } & FramesEncodeBacklog)[] = [];
+  /** Since when the backlog window shows no drop; null while it does. */
+  private clearSince: number | null = null;
 
   constructor(options: FramesCodecChoiceOptions) {
     this.engine = options.engine;
@@ -188,7 +206,8 @@ export class FramesCodecChoice {
     this.tuning = options.tuning ?? FRAMES_CODEC_TUNING;
     this.ladder = framesStepLadder(this.tuning);
     this.limitMs = framesCostLimitMs(this.tuning);
-    this.floor = this.firstFitting(0);
+    this.backlog = options.backlog ?? false;
+    this.floor = this.backlog ? this.ladder.length - 1 : this.firstFitting(0);
     this.resolve(this.now());
   }
 
@@ -236,7 +255,7 @@ export class FramesCodecChoice {
           this.tuning.gatePercentile,
         )
       : null;
-    if (this.p90 === null) return this.update(now);
+    if (this.p90 === null || this.backlog) return this.update(now);
 
     if (this.p90 > this.limitMs) {
       this.memory.set(current, this.p90);
@@ -250,6 +269,42 @@ export class FramesCodecChoice {
     return this.update(now);
   }
 
+  /** The encoder's running counts, about once per second (backlog gate only). */
+  recordBacklog(counts: FramesEncodeBacklog): FramesSendChoice {
+    const now = this.now();
+    if (!this.backlog || this.choice.carrier === "rtp") return this.update(now);
+    const last = this.backlogSamples[this.backlogSamples.length - 1];
+    // A new encoder counts from zero again.
+    if (last && (counts.framesIn < last.framesIn || counts.dropped < last.dropped)) {
+      this.backlogSamples = [];
+      this.clearSince = null;
+    }
+    this.backlogSamples.push({ at: now, ...counts });
+    const since = now - this.tuning.gateWindowMs;
+    while (this.backlogSamples.length > 1 && this.backlogSamples[1]!.at <= since) {
+      this.backlogSamples.shift();
+    }
+    const first = this.backlogSamples[0]!;
+    const framesIn = counts.framesIn - first.framesIn;
+    const dropped = counts.dropped - first.dropped;
+    const ready =
+      now - this.stepStartedAt >= this.tuning.gateWindowMs &&
+      first.at <= since &&
+      framesIn >= this.tuning.gateMinSamples;
+    if (!ready) return this.update(now);
+    if (dropped / framesIn > this.tuning.backlogDropShare) {
+      const index = this.ladderIndex(this.choice);
+      this.floor = Math.max(this.floor, index + 1);
+      this.gateChangedAt = now;
+      this.clearSince = null;
+    } else if (dropped > 0) {
+      this.clearSince = null;
+    } else {
+      this.clearSince ??= first.at;
+    }
+    return this.update(now);
+  }
+
   tick(): FramesSendChoice {
     return this.update(this.now());
   }
@@ -257,6 +312,18 @@ export class FramesCodecChoice {
   private update(now: number): FramesSendChoice {
     for (const [codec, until] of this.heldUntil) {
       if (until <= now) this.heldUntil.delete(codec);
+    }
+    if (this.backlog) {
+      if (
+        this.floor > 0 &&
+        now - this.gateChangedAt >= this.tuning.stepUpIntervalMs &&
+        this.clearSince !== null &&
+        now - this.clearSince >= this.tuning.backlogClearMs
+      ) {
+        this.floor -= 1;
+        this.gateChangedAt = now;
+      }
+      return this.resolve(now);
     }
     if (this.floor > 0 && now - this.gateChangedAt >= this.tuning.stepUpIntervalMs) {
       const up = this.bestFittingAbove(this.floor);
@@ -282,6 +349,8 @@ export class FramesCodecChoice {
       this.stepStartedAt = now;
       this.samples = [];
       this.p90 = null;
+      this.backlogSamples = [];
+      this.clearSince = null;
     }
     return this.choice;
   }

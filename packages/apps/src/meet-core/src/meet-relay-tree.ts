@@ -140,7 +140,18 @@ export class MeetRelayTree {
     if (!this.planFrames) {
       for (const relay of this.plan.relays.keys()) uplift.set(relay, MEET_RELAY_TUNING.upliftBps);
     }
-    return { paused: new Set(this.acked.keys()), uplift };
+    const paused = new Set(this.acked.keys());
+    if (this.planFrames) {
+      // Frames: break before make (#2640). A child's direct video pauses as soon as it is
+      // sent to a relay, not once relayed frames show: a phone cannot encode direct video
+      // and frames at once. The tile keeps its last picture until relayed frames come, and
+      // the child's start timeout brings direct video back if they never do.
+      const now = this.host.clock.now();
+      for (const kid of this.sentVia.keys()) {
+        if ((this.childHoldUntil.get(kid) ?? Number.NEGATIVE_INFINITY) <= now) paused.add(kid);
+      }
+    }
+    return { paused, uplift };
   }
 
   /** For tests and the e2e. */
