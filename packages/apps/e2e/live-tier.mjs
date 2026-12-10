@@ -111,6 +111,7 @@ export const liveTierSpecs = [
   "meet-video-frames-share",
   "meet-video-hints",
   "meet-video-hints-measure",
+  "meet-webcodecs-phone-probe",
   "meet-video-mirror",
   "meet-visible-tiles",
   "mesh-check-now",
