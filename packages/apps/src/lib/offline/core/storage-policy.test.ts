@@ -97,7 +97,7 @@ describe("migration of the previous release's device setting", () => {
       expect(policy.mode).toBe("full");
       expect(policy.budget).toEqual({ autoBodySync: false, maxFileSizeBytes: 4 * 1024 * 1024 });
     }
-    expect(readStoragePolicyState().profile).toBe("own");
+    expect(readStoragePolicyState().profile).toBeNull();
     expect(localStorage.getItem(LEGACY_DEVICE_SETTINGS_KEY)).not.toBeNull();
     expect(localStorage.getItem(STORAGE_POLICY_KEY)).not.toBeNull();
   });
@@ -109,6 +109,19 @@ describe("migration of the previous release's device setting", () => {
       maxFileSizeBytes: 8 * 1024 * 1024,
     });
     expect(readOfflineDeviceContentSettings("docs").contentSyncEnabled).toBe(false);
+  });
+
+  it("keeps body sync off when the migrated policy cannot be written", () => {
+    localStorage.setItem(LEGACY_DEVICE_SETTINGS_KEY, JSON.stringify({ contentSyncEnabled: false }));
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      expect(readOfflineDeviceContentSettings("drive").contentSyncEnabled).toBe(false);
+      expect(readOfflineDeviceContentSettings("drive").contentSyncEnabled).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("does not map again when the new key is already there", () => {

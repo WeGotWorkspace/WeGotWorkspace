@@ -124,7 +124,7 @@ function stateFromLegacy(raw: string): StoragePolicyState | null {
     });
     return {
       version: 1,
-      profile: "own",
+      profile: null,
       modes: {},
       budgets: { drive: budget, docs: { ...budget } },
     };
@@ -158,7 +158,11 @@ export function readStoragePolicyState(): StoragePolicyState {
     if (legacy === null) return emptyState();
     const migrated = stateFromLegacy(legacy);
     if (!migrated) return emptyState();
-    ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(migrated));
+    try {
+      ls.setItem(STORAGE_POLICY_KEY, JSON.stringify(migrated));
+    } catch {
+      // Quota or private mode: use the migrated value now, the next read retries the write.
+    }
     return migrated;
   } catch {
     return emptyState();
