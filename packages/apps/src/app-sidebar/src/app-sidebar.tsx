@@ -152,11 +152,14 @@ export function AppSidebar({
   // Beside a docked rail the tray opens to its right; in the drawer it drops below the bell.
   const railDocked = useAppRailVisible();
   useEffect(() => bindOpenSidebarStatusBar(sidebarRef.current, open), [open]);
-  // The footer floats over the list so rows scroll under the frosted account card.
+  // The footer floats over the list so rows scroll under the frosted account card. Keyed on
+  // whether there is a footer: `footer` is a new element on every render, and the observer
+  // already follows its size.
+  const hasFooter = Boolean(footer);
   useEffect(
     () =>
       publishElementHeight(sidebarRef.current, footerRef.current, "--app-sidebar-footer-height"),
-    [footer],
+    [hasFooter],
   );
 
   const handleSidebarClick = (event: MouseEvent<HTMLElement>) => {
