@@ -112,7 +112,6 @@ export function createMeetStoryController(
     screenOn: false,
     screenPreviewStream: null,
     startedAt: Date.now() - 134_000,
-    elapsedLabel: "02:14",
     peers: [],
     knockers: [],
     waitingForAdmission: false,

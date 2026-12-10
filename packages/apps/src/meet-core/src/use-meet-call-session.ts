@@ -19,6 +19,7 @@ import { useMeetLocalMedia } from "@/meet-core/src/use-meet-local-media";
 import { useMeetPollHandler } from "@/meet-core/src/use-meet-poll-handler";
 import { useMeetRtc } from "@/meet-core/src/use-meet-rtc";
 import { useMeetSendEncoding } from "@/meet-core/src/use-meet-send-encoding";
+import { sameMeetRemotePeers } from "@/meet-core/src/meet-remote-peers-equal";
 import type { MeetRoomState } from "@/meet-core/src/use-meet-room-state";
 
 export type UseMeetCallSessionArgs = {
@@ -242,7 +243,8 @@ export function useMeetCallSession({
         disclosedMedia: room.peerDisclosedMediaRef.current.get(id) ?? null,
       });
     }
-    room.setPeers(next);
+    // Keep the previous list when nothing changed, so the store publishes no new snapshot.
+    room.setPeers((previous) => (sameMeetRemotePeers(previous, next) ? previous : next));
     // Room setters/refs are stable; omit the room object to avoid recreating refreshPeers every render.
   }, [meetRtc]);
   room.refreshPeersRef.current = refreshPeers;
