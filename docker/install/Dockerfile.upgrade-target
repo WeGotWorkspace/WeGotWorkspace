@@ -3,7 +3,7 @@
 # API tree, Apache, and the extensions schema-migrate and DAV use.
 # Volume mounts match docker/install/Dockerfile.runtime.
 
-FROM php:8.5-apache-bookworm@sha256:411df529915598ee7d08adf8616b328fb1272cbb272e82ffa572d6fcf3f204cd
+FROM php:8.6-apache-bookworm@sha256:71fd99794aa41ac45cb14a2830570f3c9dc858f347fd8ed585475ae697c4178a
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
