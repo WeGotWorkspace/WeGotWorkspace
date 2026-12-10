@@ -378,6 +378,40 @@ export async function phoneCameraOff(page: Page, dumpDir?: string): Promise<void
       .getByRole("button", { name: "Enable video" })
       .first()
       .waitFor({ state: "attached", timeout: 15_000 });
+    // The label can flip while the camera still sends: no live enabled video track, no climbing bytes.
+    const sending = () =>
+      page.evaluate(async () => {
+        let live = 0;
+        let bytes = 0;
+        for (const pc of (window as unknown as { __pcs?: RTCPeerConnection[] }).__pcs ?? []) {
+          for (const sender of pc.getSenders()) {
+            const track = sender.track;
+            if (track?.kind === "video" && track.readyState === "live" && track.enabled) live += 1;
+          }
+          if (pc.connectionState !== "connected") continue;
+          (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+            if (r.type === "outbound-rtp" && r.kind === "video") bytes += Number(r.bytesSent ?? 0);
+          });
+        }
+        return { live, bytes };
+      });
+    const until = Date.now() + 20_000;
+    let quiet = false;
+    while (Date.now() < until) {
+      const before = await sending();
+      await page.waitForTimeout(1_500);
+      const after = await sending();
+      if (after.live === 0 && after.bytes - before.bytes < 1_000) {
+        quiet = true;
+        break;
+      }
+      if (after.live > 0) {
+        // A live track is back: click again if the button shows the camera on.
+        const again = page.getByRole("button", { name: "Disable video" }).first();
+        if (await again.count()) await again.dispatchEvent("click", undefined, { timeout: 15_000 });
+      }
+    }
+    if (!quiet) throw new Error("phone camera is still sending video after it was turned off");
   } catch (error) {
     if (dumpDir) await dumpPhone(page, dumpDir);
     const holdS = Number(process.env.WGW_MEET_MEASURE_HOLD_S ?? 0);
@@ -531,12 +565,16 @@ export async function startPhoneFrameWatch(page: Page, name: string): Promise<vo
 export type PhoneFrames = { fps: number; freezes: number; longestMs: number; frames: number };
 
 /** Presented frames between page times `from` and `to` (ms, performance.now). */
-export async function phoneFrameReport(page: Page, from: number, to: number): Promise<PhoneFrames> {
+export async function phoneFrameReport(
+  page: Page,
+  from: number,
+  to: number,
+): Promise<PhoneFrames | null> {
   return page.evaluate(
     ({ from, to }) => {
       const watch = (window as unknown as { __phoneFrames?: { at: number[]; shown: number[] } })
         .__phoneFrames;
-      if (!watch) return { fps: 0, freezes: 0, longestMs: 0, frames: 0 };
+      if (!watch) return null;
       const order = watch.at.map((at, i) => [at, watch.shown[i] as number] as const);
       order.sort((a, b) => a[0] - b[0]);
       let frames = 0;

@@ -499,10 +499,13 @@ async function measureCall(
   try {
     for (const [index, user] of users.entries()) {
       if (index === phoneIndex) {
-        const phone = await connectPhone(await launch());
+        // The launched browser is only a handle for `connectOverCDP`.
+        const handle = await launch();
+        const phone = await connectPhone(handle).finally(() => handle.close().catch(() => {}));
         const tab = await openPhoneTab(phone, user, channelId, PHONE_BASE, async (context) => {
           await relayTreeInit(false)(context);
           await latencyInit(index === 1, CAMERA_FPS)(context);
+          if (carrier === "rtp") await framesOffInit()(context);
           await context.addInitScript((tiles) => {
             // Start each call without the encode-cost memory of an earlier run on this phone.
             for (const key of Object.keys(localStorage)) {
@@ -513,8 +516,6 @@ async function measureCall(
           }, PHONE_TILES);
         });
         await tab.page.bringToFront();
-        phoneClock = await syncPhoneClock(tab.page);
-        console.log(`phone clock offset ${phoneClock.offsetMs} ms (rtt ${phoneClock.rttMs} ms)`);
         persons.push({ browser: phone, tab, phone: true });
         continue;
       }
@@ -540,6 +541,12 @@ async function measureCall(
           throw error;
         });
       } else await clickCallButton(tab, name);
+    }
+    // After the join: a reload while joining would drop the offset from the page.
+    const phoneJoined = persons.find((p) => p.phone);
+    if (phoneJoined) {
+      phoneClock = await syncPhoneClock(phoneJoined.tab.page);
+      console.log(`phone clock offset ${phoneClock.offsetMs} ms (rtt ${phoneClock.rttMs} ms)`);
     }
     const speaker = persons[1] as Person;
     const viewers = persons.filter((p) => p !== speaker);
