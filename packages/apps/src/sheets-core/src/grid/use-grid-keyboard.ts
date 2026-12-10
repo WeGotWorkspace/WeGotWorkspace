@@ -21,6 +21,7 @@ import {
   type Dir,
   type Selection,
 } from "./selection";
+import { homeEndTarget, pageTarget } from "./selection-visible";
 import { cellPlace, presenceSpeech } from "./a11y";
 import { EditState, isMac, modKey } from "./grid-shared";
 import { linkKey } from "./links";
@@ -48,7 +49,6 @@ export function useGridKeyboardPart2(
     bounds,
     clearRanges,
     clipRef,
-    colCount,
     colLeftInView,
     defs,
     ruleAt,
@@ -67,7 +67,6 @@ export function useGridKeyboardPart2(
     pasteFromMenu,
     peers,
     geo,
-    rowCount,
     rowTopInView,
     say,
     scrollerRef,
@@ -169,16 +168,12 @@ export function useGridKeyboardPart2(
       }
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      const target = mod
-        ? e.key === "Home"
-          ? { r: 0, c: 0 }
-          : { r: rowCount - 1, c: colCount - 1 }
-        : { r: s.active.r, c: e.key === "Home" ? 0 : colCount - 1 };
+      const target = homeEndTarget(e.key, mod, s.active, bounds);
       select(e.shiftKey ? extendTo(s, target) : single(target), target);
     } else if (e.key === "PageDown" || e.key === "PageUp") {
       e.preventDefault();
       const delta = e.key === "PageDown" ? pageRows : -pageRows;
-      const target = { r: Math.max(0, Math.min(rowCount - 1, s.active.r + delta)), c: s.active.c };
+      const target = pageTarget(s.active, delta, bounds);
       select(e.shiftKey ? extendTo(s, target) : single(target), target);
     } else if (mod && k === "a") {
       e.preventDefault();

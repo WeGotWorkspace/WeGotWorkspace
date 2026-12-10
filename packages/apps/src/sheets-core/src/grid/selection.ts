@@ -15,7 +15,8 @@ export type Selection = {
   ranges: Range[];
 };
 
-import { expandToMerges, mergeAt, type MergeRange } from "../model/merges";
+import { expandToMerges, firstShownRow, mergeAt, type MergeRange } from "../model/merges";
+import { cellHidden, drawnRow, nextShown } from "./selection-visible";
 
 /** `merges`: merged ranges (YCSV §3.8). Arrows jump over one, and a selection holds it whole. */
 export type Bounds = {
@@ -93,9 +94,13 @@ export function step(cell: Cell, dir: Dir, bounds: Bounds): Cell {
   const d = DELTA[dir];
   // From inside a merge, leave it: the next cell is past its far edge, not its second row.
   const m = mergeAt(bounds.merges, cell.r, cell.c);
+  // A merge whose top row is filtered away is drawn from its first shown row: a sideways step
+  // starts there, not on the hidden top row (which would find only hidden cells and stay).
+  const shown =
+    m && bounds.hiddenRows?.has(cell.r) ? firstShownRow(m, (i) => !!bounds.hiddenRows?.has(i)) : -1;
   const from = m
     ? {
-        r: d.r < 0 ? m.r1 : d.r > 0 ? m.r2 : cell.r,
+        r: d.r < 0 ? m.r1 : d.r > 0 ? m.r2 : shown >= 0 ? shown : cell.r,
         c: d.c < 0 ? m.c1 : d.c > 0 ? m.c2 : cell.c,
       }
     : cell;
@@ -148,28 +153,35 @@ export function dataEdge(
   bounds: Bounds,
   isEmpty: (r: number, c: number) => boolean,
 ): Cell {
-  const d = DELTA[dir];
-  const inside = (cell: Cell) =>
-    cell.r >= 0 && cell.c >= 0 && cell.r < bounds.rows && cell.c < bounds.cols;
-  let cur = from;
-  const next = (cell: Cell) => ({ r: cell.r + d.r, c: cell.c + d.c });
-  const first = next(cur);
-  if (!inside(first)) return from;
+  // Hidden rows and columns are not on the way: the jump passes over them.
+  const next = (cell: Cell) => nextShown(cell, dir, bounds);
+  // A merge drawn from a later row (its top row is hidden): leave from the edge cell it is drawn
+  // on, as `step` does, but read the value from its top-left cell.
+  const m = mergeAt(bounds.merges, from.r, from.c);
+  const drawn = m ? drawnRow(from, bounds) : from.r;
+  const start =
+    m && drawn !== from.r
+      ? {
+          r: dir === "up" ? m.r1 : dir === "down" ? m.r2 : drawn,
+          c: dir === "left" ? m.c1 : dir === "right" ? m.c2 : from.c,
+        }
+      : from;
+  const first = next(start);
+  if (!first) return from;
   const fromFilled = !isEmpty(from.r, from.c);
   const nextFilled = !isEmpty(first.r, first.c);
+  let cur = first;
   if (fromFilled && nextFilled) {
-    cur = first;
     for (;;) {
       const n = next(cur);
-      if (!inside(n) || isEmpty(n.r, n.c)) return cur;
+      if (!n || isEmpty(n.r, n.c)) return cur;
       cur = n;
     }
   }
-  cur = first;
   for (;;) {
     if (!isEmpty(cur.r, cur.c)) return cur;
     const n = next(cur);
-    if (!inside(n)) return cur;
+    if (!n) return cur;
     cur = n;
   }
 }
@@ -223,15 +235,17 @@ export function cycleWithin(
   let idx = vertical
     ? (from.c - range.c1) * height + (from.r - range.r1)
     : (from.r - range.r1) * width + (from.c - range.c1);
-  let cell = from;
-  // Skip covered cells: a merge is visited once, on its anchor.
+  // Skip covered cells (a merge is visited once, on its anchor) and hidden rows and columns.
   for (let i = 0; i < total; i++) {
     idx = (idx + delta + total) % total;
-    cell = at(idx);
+    const cell = at(idx);
     const m = bounds.merges ? mergeAt(bounds.merges, cell.r, cell.c) : undefined;
-    if (!m || (m.r1 === cell.r && m.c1 === cell.c)) break;
+    if (m && !(m.r1 === cell.r && m.c1 === cell.c)) continue;
+    if (cellHidden(cell, bounds)) continue;
+    return { ...sel, active: cell };
   }
-  return { ...sel, active: cell };
+  // Every cell of the range is hidden: stay put.
+  return sel;
 }
 
 export function selectAll(bounds: Bounds, active: Cell): Selection {

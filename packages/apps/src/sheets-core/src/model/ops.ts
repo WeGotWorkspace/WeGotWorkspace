@@ -5,7 +5,12 @@ import { columnLetters } from "./column-letters";
 import { RULE_FIELDS, styleWithRule, type RuleLook, type RulePreset } from "./cond-format";
 import { readColumn } from "./view";
 import { newColId, newRowId, newSheetId } from "./ids";
-import { renameInRules, shrinkRulesForColumns, shrinkRulesForRows } from "./range-rules";
+import {
+  renameInRules,
+  rewriteRulesForSort,
+  shrinkRulesForColumns,
+  shrinkRulesForRows,
+} from "./range-rules";
 import { RANGE, rewriteRangesForSort } from "./sort-ranges";
 import {
   coveredCells,
@@ -509,6 +514,7 @@ export function sortRows(
         });
       });
     });
+    rewriteRulesForSort(p.meta, sheet.id, oldIndex, order);
     p.rowOrder.delete(0, p.rowOrder.length);
     p.rowOrder.insert(0, order);
   }, LOCAL);
