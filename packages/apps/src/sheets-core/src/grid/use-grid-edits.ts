@@ -22,7 +22,14 @@ import {
   type Cell,
   type Range,
 } from "./selection";
-import { firstShownRow, mergeAt, wholeMergeAsCell } from "../model/merges";
+import {
+  firstShownRow,
+  insertColOutsideMerges,
+  insertRowOutsideMerges,
+  mergeAt,
+  wholeMergeAsCell,
+} from "../model/merges";
+import type { SheetRef } from "../model/ops";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
@@ -31,6 +38,13 @@ import { isCheckCell, isCheckRaw } from "./checkbox-pointer";
 import { MOD, fileRef, showValue, valueToString } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
+
+/** Where a paste lands: rows or columns inserted inside a merge would be covered by it, so they go before it. */
+function pasteTarget(sheet: SheetRef, picked: Range, insert: "rows" | "cols" | null): Range {
+  if (insert === "rows") return { ...picked, r1: insertRowOutsideMerges(sheet, picked.r1) };
+  if (insert === "cols") return { ...picked, c1: insertColOutsideMerges(sheet, picked.c1) };
+  return picked;
+}
 
 export function useGridEditsPart1(g: GridCore & GridEditing) {
   const {
@@ -289,7 +303,7 @@ export function useGridEditsPart2(g: GridCore & GridEditing & GridEditsPart1) {
     (incoming: Incoming | null, valuesOnly: boolean, insert: "rows" | "cols" | null = null) => {
       if (blockedWrite()) return;
       if (!incoming) return;
-      const target = lastRange(selRef.current);
+      const target = pasteTarget(sheet, lastRange(selRef.current), insert);
       const commaDecimal = (columns[target.c1]?.locale ?? navigator.language).startsWith("nl");
       let pasted: Range | null = null;
       let headerLike = false;

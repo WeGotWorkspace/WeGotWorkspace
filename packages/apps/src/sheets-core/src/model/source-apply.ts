@@ -12,7 +12,7 @@ import {
 import { writeWrapStyles, wrapFromFile } from "./cell-wrap-file";
 import { writeRowHeights } from "./ops";
 import { newColId, newRowId, newSheetId } from "./ids";
-import { MERGES, mergesFromFile } from "./merges";
+import { mergesFromFile, writeMergeIds } from "./merges";
 import { rulesToDoc, VALIDATE_KEY } from "./range-rules";
 import { resolveOrder } from "./order";
 import { bookToIdForm, type RefScope, type RefSheet } from "./refs";
@@ -214,7 +214,7 @@ export function writeParsedBook(
     writeRowHeights(p.meta, rowHeightsFromFile(sheet.meta.row_heights, ref.rowIds) ?? {});
     // Merges are kept by id in the doc; the file's addresses are read here (merges.ts).
     const merges = mergesFromFile(sheet.meta.merges, scope);
-    setIfChanged(p.meta, MERGES, merges.length ? merges : undefined);
+    writeMergeIds(p.meta, merges, merges);
 
     // Columns.
     const colIds = ref.cols.map((col) => col.colId);
