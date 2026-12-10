@@ -11,7 +11,6 @@ use App\Services\Jmap\JmapCapabilities;
 use App\Services\MailDelivery\MailDeliveryConfig;
 use App\Services\MailDelivery\MailDeliveryTransportResolver;
 use App\Services\MailDelivery\OutboundMessageMail;
-use App\Services\Notify\CalendarRsvpNotify;
 use App\Services\Settings\SettingKeys;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
@@ -44,7 +43,10 @@ final class CalendarRsvpNotifyTest extends WgwDatabaseTestCase
         $row = Notification::query()->where('principal', 'bob')->where('action', 'rsvp')->first();
         $this->assertNotNull($row);
         $this->assertSame('Carol accepted Standup', $row->title);
-        $this->assertSame(CalendarRsvpNotify::NAVIGATE, $row->navigate);
+        $uid = (string) ($row->data['uid'] ?? '');
+        $this->assertNotSame('', $uid);
+        // A tap opens Calendar on the event the reply is about.
+        $this->assertSame('/calendar?event='.rawurlencode($uid), $row->navigate);
         $this->assertStringStartsWith('calendar.rsvp:', (string) $row->tag);
         $this->assertIsArray($row->data);
         $this->assertSame('Carol', $row->data['actor'] ?? null);

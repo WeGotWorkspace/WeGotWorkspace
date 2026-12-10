@@ -28,7 +28,7 @@ final class CalendarInviteNotifyTest extends TestCase
         $this->assertSame('Nathalie', $data['actor']);
         $this->assertSame('Zaterdag Open', $data['summary']);
         $this->assertSame('Dorpsstraat', $data['location']);
-        $this->assertSame('/calendar', $data['navigate']);
+        $this->assertSame('/calendar?invite=uid-1', $data['navigate']);
         $this->assertSame('calendar.invite:uid-1', $data['tag']);
         $this->assertSame('calendar.invite:uid-1', $data['dedupe_key']);
         $this->assertTrue($data['supersede']);
