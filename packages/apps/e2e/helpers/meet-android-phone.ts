@@ -26,7 +26,8 @@ function adb(args: string[]): string {
 /**
  * Connect to the phone's Chrome. Tabs this harness left behind (blank, or on
  * `localhost`) are closed first: a tab stuck in closing holds every new CDP
- * client at attach. Other tabs on the phone are left alone.
+ * client at attach. Other tabs on the phone are left alone. When attach still
+ * hangs, Chrome is restarted over adb (its tabs come back) and attach retried.
  */
 export async function connectPhone(browser: Browser): Promise<Browser> {
   try {
@@ -48,7 +49,25 @@ export async function connectPhone(browser: Browser): Promise<Browser> {
   } catch {
     // Listing failed: connect anyway.
   }
-  return browser.browserType().connectOverCDP(PHONE_CDP, { timeout: 60_000 });
+  try {
+    return await browser.browserType().connectOverCDP(PHONE_CDP, { timeout: 30_000 });
+  } catch {
+    // A tab stuck in closing still blocks attach: restart Chrome (its tabs come back) and retry.
+    console.log("phone: CDP attach hangs; restarting Chrome on the phone");
+    adb(["shell", "am force-stop com.android.chrome"]);
+    adb(["shell", "monkey -p com.android.chrome 1"]);
+    const port = new URL(PHONE_CDP).port || "9222";
+    adb(["forward", `tcp:${port}`, "localabstract:chrome_devtools_remote"]);
+    const until = Date.now() + 30_000;
+    while (Date.now() < until) {
+      const up = await fetch(`${PHONE_CDP}/json/version`)
+        .then((response) => response.ok)
+        .catch(() => false);
+      if (up) break;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    return browser.browserType().connectOverCDP(PHONE_CDP, { timeout: 60_000 });
+  }
 }
 
 /**
