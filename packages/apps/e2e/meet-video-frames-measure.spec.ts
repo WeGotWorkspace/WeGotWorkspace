@@ -37,6 +37,7 @@ import {
   pageNow,
   startFreezeWatch,
   type FreezeReport,
+  type LinkOutStats,
 } from "./helpers/meet-video-frames";
 import {
   latencyInit,
@@ -298,11 +299,26 @@ type SlowTraceRow = {
   rung: number | null;
   shown: number | null;
   sent: number | null;
+  /** The child's receiver counters per rung and its lip sync report (#2761). */
+  rx: Record<string, Record<string, number | number[]>> | null;
+  sync: unknown;
   relayed: boolean;
   /** The speaker's small encoder is open, and the rungs the relay sends the child. */
   speakerSmall: boolean | null;
   relayRungs: number[] | null;
+  /** The relay's link-out per rung to the child, and what is queued there (#2761). */
+  relayOut: Record<string, LinkOutStats> | null;
 };
+
+/** The rungs the relay sends `kid`, and its link-out counters per rung. */
+async function relayView(
+  relay: Person | null,
+  kid: string | null,
+): Promise<{ relayRungs: number[] | null; relayOut: Record<string, LinkOutStats> | null }> {
+  if (!relay || !kid) return { relayRungs: null, relayOut: null };
+  const relaying = (await framesState(relay.tab.page))?.relaying;
+  return { relayRungs: relaying?.rungs[kid] ?? null, relayOut: relaying?.linkOut?.[kid] ?? null };
+}
 
 /** The child's frames shown and the sender's frames they stand for, for `sender` (#2727). */
 async function shownSent(
@@ -473,11 +489,11 @@ async function measureCall(
             rung: received?.rung ?? null,
             shown: received?.shown ?? null,
             sent: received?.sent ?? null,
+            rx: received?.rx ?? null,
+            sync: received?.lip?.sync ?? null,
             relayed: !!served,
             speakerSmall: state?.sending.small ?? null,
-            relayRungs: slowRelay
-              ? ((await framesState(slowRelay.tab.page))?.relaying.rungs[target ?? ""] ?? null)
-              : null,
+            ...(await relayView(slowRelay, target)),
           });
           const step = !served ? "direct" : want === "small" ? "small" : null;
           if (step && !stepped) {
@@ -485,7 +501,9 @@ async function measureCall(
           }
           if (!served) directMs = Date.now() - startedAt;
         }
-        await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(1_000, until - Date.now())));
+        // Twice a second while a slowed child is watched (#2761), else once.
+        const pollMs = slowChildPerson && directMs === null ? 500 : 1_000;
+        await speaker.tab.page.waitForTimeout(Math.max(0, Math.min(pollMs, until - Date.now())));
       }
       if (phase === "loss") {
         await faults(speaker.tab.page, { loss: 0 });

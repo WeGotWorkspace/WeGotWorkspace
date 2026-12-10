@@ -451,6 +451,7 @@ export class MeetFramesCarrier implements MeetRelayFramesSource {
           relay: entry.relay,
           shown: entry.videoIn.progress,
           sent: entry.videoIn.sent,
+          rx: entry.videoIn.rungStats,
           codec: entry.codec,
           lip: this.lipSync.report(sender, entry.videoIn),
           want: entry.wish.want,

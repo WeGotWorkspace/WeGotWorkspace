@@ -1,5 +1,6 @@
 import type { FramesRungWant } from "@/lib/rtc/frames/frames-control";
 import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
+import type { FramesLinkOut } from "@/lib/rtc/frames/frames-link-out";
 import type {
   FramesInStream,
   FramesLink,
@@ -63,6 +64,8 @@ export type MeetFramesRelayStats = {
   rungs: Record<string, FramesRung[]>;
   /** The rung want last sent up to the source. */
   askedUp: FramesRungWant | null;
+  /** Per child and rung: its link-out counters and what is queued on the link (#2761). */
+  linkOut?: Record<string, Record<string, FramesLinkOut["stats"] & { queued: number }>>;
 };
 
 export class MeetFramesRelayRungs {
@@ -252,6 +255,17 @@ export class MeetFramesRelayRungs {
       keyAsks: main ? { ...main.fan.upstreamStats } : null,
       rungs: Object.fromEntries([...this.kids].map((kid) => [kid, this.router.sending(kid)])),
       askedUp: this.askedUp,
+      linkOut: Object.fromEntries(
+        [...this.kids].map((kid) => [
+          kid,
+          Object.fromEntries(
+            [...this.rungs].flatMap(([rung, entry]) => {
+              const out = entry.fan.get(kid);
+              return out ? [[String(rung), { ...out.stats, queued: out.queued() }]] : [];
+            }),
+          ),
+        ]),
+      ),
     };
   }
 

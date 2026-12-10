@@ -34,6 +34,18 @@ export type LipSync = {
   } | null;
 };
 
+export type LinkOutStats = {
+  frames: number;
+  keys: number;
+  bytes: number;
+  paced: [number, number, number];
+  chain: number;
+  waitKey: number;
+  keyAsks: number;
+  rateKbps: number | null;
+  queued: number;
+};
+
 export type FramesState = {
   sending: {
     targets: string[];
@@ -58,6 +70,8 @@ export type FramesState = {
     keyAsks: { asks: number; sent: number; absorbed: number; retries: number } | null;
     rungs: Record<string, number[]>;
     askedUp: "main" | "small" | "both" | null;
+    /** Per child and rung: link-out counters and the bytes queued on that link (#2761). */
+    linkOut?: Record<string, Record<string, LinkOutStats>>;
   };
   receiving: Record<
     string,
@@ -66,6 +80,8 @@ export type FramesState = {
       shown: number;
       /** The sender's frames the shown ones stand for (#2727). */
       sent: number;
+      /** Each rung's receiver counters (#2761). */
+      rx?: Record<string, Record<string, number | number[]>>;
       codec: number | null;
       lip: LipSync | null;
       /** The rung this tab asks for, and the rung its tile shows (#2638). */

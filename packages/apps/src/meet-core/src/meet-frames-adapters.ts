@@ -7,7 +7,11 @@ import type { FramesFanOut } from "@/lib/rtc/frames/frames-fan-out";
 import type { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
 import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
 import type { FramesCodecTuning } from "@/lib/rtc/frames/frames-tuning";
-import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import type {
+  FramesReceivedFrame,
+  FramesReceiverStats,
+  FramesStreamInfo,
+} from "@/lib/rtc/frames/frames-receiver";
 import type { FramesCodecId, FramesRung } from "@/lib/rtc/frames/frames-wire";
 import type { MeetFramesCap } from "@/lib/rtc/session/meet-relay-frames";
 import type { MeetLipSyncReport, MeetLipSyncVideo } from "@/meet-core/src/meet-frames-lip-sync";
@@ -47,6 +51,8 @@ export type MeetFramesVideoIn = {
   readonly progress: number;
   /** The sender's frames the handed ones stand for, from their seq steps (#2727). */
   readonly sent: number;
+  /** Each rung's receiver counters, for the debug stats (#2761). */
+  readonly rungStats?: Record<string, FramesReceiverStats>;
   setSync: MeetLipSyncVideo["setSync"];
   readonly syncReport: MeetLipSyncVideo["syncReport"];
   /** A stream of `rung` announced at `idx`; without `idx`, a re-announce of a known rung. */
@@ -151,6 +157,8 @@ export type MeetFramesReceiving = {
   shown: number;
   /** The sender's frames the shown ones stand for, from their seq steps (#2727). */
   sent: number;
+  /** Each rung's receiver counters (#2761). */
+  rx?: Record<string, FramesReceiverStats>;
   codec: number | null;
   lip: MeetLipSyncReport | null;
   /** The rung this tab asks for, and the rung the tile shows (#2638). */
