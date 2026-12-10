@@ -135,6 +135,17 @@ export async function openPhoneTab(
     { access: accessToken },
   );
   await context.addInitScript(tapPeerConnections);
+  // The frames encoder remembers its cost per device (`localStorage`): a run would
+  // start where the previous run left off. Each run starts fresh unless asked.
+  if (process.env.WGW_PHONE_KEEP_COST !== "1") {
+    await context.addInitScript(() => {
+      try {
+        localStorage.removeItem("wgw.rtc.frames.encodeCost.v1");
+      } catch {
+        // No storage on this origin yet.
+      }
+    });
+  }
   // Silent phone: the call audio plays on the voice-call stream, which cannot go below 1. Mute
   // every media element; lip sync and delay read the received tracks, not the elements.
   await context.addInitScript(() => {
