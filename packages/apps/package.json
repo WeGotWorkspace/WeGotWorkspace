@@ -134,7 +134,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "eslint-plugin-storybook": "^10.6.6",
+    "eslint-plugin-storybook": "^11.0.2",
     "eslint-plugin-unused-imports": "^4.4.1",
     "fake-indexeddb": "^6.2.8",
     "globals": "^17.15.0",
