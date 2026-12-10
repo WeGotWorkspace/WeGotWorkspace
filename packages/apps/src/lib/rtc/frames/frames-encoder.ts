@@ -112,6 +112,12 @@ export type FramesEncoderOptions = {
    * browser that refuses a config with it gets the same config without it.
    */
   contentHint?: string;
+  /**
+   * The seq this encoder's first output follows (0 by default). A rung that is
+   * closed and opened again passes its last one, so its stream's seqs keep
+   * growing on every link (#2761).
+   */
+  afterSeq?: number;
   deps?: Partial<FramesEncoderDeps>;
 };
 
@@ -247,10 +253,17 @@ export class FramesEncoder {
     this.deps = { ...defaultDeps(), ...options.deps };
     this.codec = options.codec ?? 0;
     this.rung = options.rung ?? 0;
+    const after = options.afterSeq ?? 0;
+    this.seq = Number.isInteger(after) && after >= 0 && after <= MAX_SEQ ? after : 0;
     this.max = {
       width: options.maxWidth ?? FRAMES_TUNING.mainWidth,
       height: options.maxHeight ?? FRAMES_TUNING.mainHeight,
     };
+  }
+
+  /** The seq of the last output; 0 (or `afterSeq`) before the first. */
+  get lastSeq(): number {
+    return this.seq;
   }
 
   get state(): FramesEncoderState {

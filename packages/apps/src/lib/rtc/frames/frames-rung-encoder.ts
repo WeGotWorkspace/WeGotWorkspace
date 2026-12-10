@@ -57,6 +57,13 @@ export type FramesRungEncoderOptions = {
    * still shows its last state. Off when absent.
    */
   maxFramerate?: number;
+  /**
+   * The seq each rung's first output follows. A stream that is stopped and
+   * started again often gets its old link index back, where a relay still keeps
+   * the old keyframe; seqs that go on from the old ones keep that keyframe from
+   * looking newer than every new frame (#2761).
+   */
+  afterSeq?: Partial<Record<FramesRung, number>>;
   /** A copy of `frame` with another timestamp; `new VideoFrame(frame, {timestamp})` by default. */
   retime?: (frame: FramesClonableFrame, timestamp: number) => FramesClonableFrame;
   deps?: Partial<FramesEncoderDeps>;
@@ -71,6 +78,8 @@ export class FramesRungEncoder {
   private readonly options: FramesRungEncoderOptions;
   private readonly main: FramesEncoder;
   private small: FramesEncoder | null = null;
+  /** The small rung's last seq when it closed: an encoder opened later goes on from it (#2761). */
+  private smallSeq: number;
   /** The codec the main rung runs or switches to; the small rung follows it. */
   private codec: FramesCodecId;
   /** Idle repeat: a copy of the last frame, and when it came (monotonic ms). */
@@ -88,6 +97,7 @@ export class FramesRungEncoder {
   constructor(options: FramesRungEncoderOptions) {
     this.options = options;
     this.codec = options.codec ?? 0;
+    this.smallSeq = options.afterSeq?.[1] ?? 0;
     const cap = options.maxFramerate;
     this.intervalUs = cap && cap > 0 ? 1_000_000 / cap : 0;
     this.main = new FramesEncoder({
@@ -98,6 +108,7 @@ export class FramesRungEncoder {
       bitrate: options.bitrate,
       framerate: options.framerate,
       contentHint: options.contentHint,
+      afterSeq: options.afterSeq?.[options.rung ?? 0],
       deps: options.deps,
       onFrame: (frame) => options.onFrame(frame),
       onError: (error) => {
@@ -220,6 +231,7 @@ export class FramesRungEncoder {
       maxWidth: FRAMES_TUNING.smallWidth,
       maxHeight: FRAMES_TUNING.smallHeight,
       bitrate: FRAMES_TUNING.smallBitrate,
+      afterSeq: this.smallSeq,
       deps: this.options.deps,
       onFrame: (frame) => {
         if (this.small === small) this.options.onFrame(frame);
@@ -276,6 +288,7 @@ export class FramesRungEncoder {
   private closeSmall(): void {
     const small = this.small;
     this.small = null;
+    if (small) this.smallSeq = small.lastSeq;
     small?.close();
   }
 
