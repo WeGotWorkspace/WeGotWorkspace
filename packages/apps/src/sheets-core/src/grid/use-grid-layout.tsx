@@ -8,7 +8,9 @@ import {
   type CSSProperties,
 } from "react";
 import { isCellError } from "../formula/eval";
+import { cellColumn } from "../model/cell-meta";
 import { validationProblem } from "../model/validate";
+import { byRowAnchors } from "../model/merges";
 import {
   hereText,
   REF_COLORS,
@@ -21,7 +23,9 @@ import { isWholeCols, isWholeRows, lastRange } from "./selection";
 import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
-import { makeStyleContext } from "./style-formula";
+import { useStyleCtx } from "./use-style-ctx";
+import { focusHeader, hiddenRowMarks, showRowsLabel, useHiddenMenu } from "./grid-hidden";
+import { setRowsHidden } from "../model/ops";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -58,9 +62,12 @@ export function useGridLayoutPart4(
     activeRaw,
     activeValue,
     bounds,
+    cellMeta,
     coarse,
     columns,
     defs,
+    ruleAt,
+    rows,
     docked,
     edit,
     gridId,
@@ -71,7 +78,6 @@ export function useGridLayoutPart4(
     onSelectionChange,
     onStatusChange,
     peers,
-    rowH,
     say,
     scrollerRef,
     segs,
@@ -79,6 +85,11 @@ export function useGridLayoutPart4(
     valueAt,
     vv,
   } = g;
+  // The cell's own type (spec §3.7) decides over the column's.
+  const activeCol = columns[active.c];
+  const activeType = activeCol
+    ? cellColumn(activeCol, cellMeta[`${rows[active.r]?.rowId}:${activeCol.colId}`]).type
+    : undefined;
   const activeDetails = edit
     ? ""
     : cellDetails({
@@ -86,7 +97,7 @@ export function useGridLayoutPart4(
         errorHelp: isCellError(activeValue) ? errorHelpFor(activeValue, activeRaw) : null,
         invalid: isCellError(activeValue)
           ? null
-          : validationProblem(activeValue, columns[active.c]?.validate, defs),
+          : validationProblem(activeValue, ruleAt(active.r, active.c), defs, activeType),
         peers: peers
           .filter((p) => p.active.r === active.r && p.active.c === active.c)
           .map((p) => p.user.name),
@@ -145,6 +156,8 @@ export function useGridLayoutPart4(
     let sum = 0;
     let count = 0;
     let nums = 0;
+    let bools = 0;
+    let checked = 0;
     let min = Infinity;
     let max = -Infinity;
     let seen = 0;
@@ -155,6 +168,10 @@ export function useGridLayoutPart4(
           const v = valueAt(r, c);
           if (v === undefined || v === "") continue;
           count += 1;
+          if (typeof v === "boolean") {
+            bools += 1;
+            if (v) checked += 1;
+          }
           if (typeof v === "number") {
             sum += v;
             nums += 1;
@@ -163,7 +180,7 @@ export function useGridLayoutPart4(
           }
         }
     }
-    return { sum, count, nums, min, max };
+    return { sum, count, nums, bools, checked, min, max };
   }, [sel, valueAt]);
   useEffect(() => {
     onStatusChange?.(status);
@@ -198,7 +215,7 @@ export function useGridLayoutPart4(
   // Popover placement. Phone: above the docked editor. Tablet: below the cell, or
   // above it when the keyboard leaves too little room below.
   const vpTop = scrollerRef.current?.getBoundingClientRect().top ?? 0;
-  const roomBelow = vv.top + vv.height - vpTop - (inputBox.top + rowH + 4);
+  const roomBelow = vv.top + vv.height - vpTop - (inputBox.top + inputBox.height + 4);
   const acPlacement: "dock" | "below" | "above" = docked
     ? "dock"
     : coarse && roomBelow < 220 && inputBox.top > roomBelow
@@ -208,6 +225,123 @@ export function useGridLayoutPart4(
 }
 
 type GridLayoutPart4 = ReturnType<typeof useGridLayoutPart4>;
+
+type HiddenRun = { first: number; count: number; end: boolean; ids: string[]; idxs: number[] };
+
+/** The part of each hidden run a person hid: a run only the filter hides carries no chip. */
+function manualRuns(
+  marks: { first: number; count: number; end: boolean }[],
+  manual: Set<number>,
+  rows: GridCore["rows"],
+): HiddenRun[] {
+  const out: HiddenRun[] = [];
+  for (const m of marks) {
+    const idxs: number[] = [];
+    for (let i = m.first; i < m.first + m.count; i += 1) if (manual.has(i)) idxs.push(i);
+    if (idxs.length === 0) continue;
+    out.push({
+      first: idxs[0]!,
+      count: idxs.length,
+      end: m.end,
+      idxs,
+      ids: idxs.map((i) => rows[i]!.rowId),
+    });
+  }
+  return out;
+}
+
+/** The "show hidden rows" chips for the runs a row carries, with the open menu's entries. */
+function hiddenRunChips(a: {
+  runs: HiddenRun[];
+  rows: GridCore["rows"];
+  /** Rows a person hid; the ones the filter hides come back with the filter, not with a chip. */
+  manual: Set<number>;
+  hiddenMenu: ReturnType<typeof useHiddenMenu>;
+  readOnly: boolean;
+  sheet: GridCore["sheet"];
+  act: (text: string) => void;
+}) {
+  const { runs, rows, manual, hiddenMenu, readOnly, sheet, act } = a;
+  return runs.map(({ first: runFirst, ids: runIds, idxs, end }) => {
+    const own = runIds.map((id, i) => ({
+      id,
+      label: `Row ${idxs[i]! + 1}`,
+      r: idxs[i]!,
+    }));
+    // The open menu lists what it was opened on plus this run, minus what is shown now.
+    let listed: typeof own = own;
+    let owner = false;
+    if (hiddenMenu.openIds) {
+      const opened = new Set(hiddenMenu.openIds);
+      const want = new Set([...hiddenMenu.openIds, ...runIds]);
+      const all: typeof own = [];
+      let first = "";
+      rows.forEach((row, i) => {
+        if (!manual.has(i)) return;
+        if (!first && opened.has(row.rowId)) first = row.rowId;
+        if (want.has(row.rowId)) all.push({ id: row.rowId, label: `Row ${i + 1}`, r: i });
+      });
+      // Only the chip whose run holds the first opened row carries the menu.
+      owner = first !== "" && runIds.includes(first);
+      if (owner) listed = all;
+    }
+    return {
+      label: showRowsLabel(runFirst, runIds.length),
+      count: runIds.length,
+      edge: end ? ("end" as const) : runFirst === 0 ? ("start" as const) : undefined,
+      readOnly,
+      menuOpen: owner,
+      onMenuOpenChange: (open: boolean) => hiddenMenu.setOpenIds(open ? runIds : null),
+      menu: { heading: "Hidden rows", entries: listed },
+      onShow: (ids?: string[]) => {
+        const shown = ids ?? listed.map((e) => e.id);
+        setRowsHidden(sheet, shown, false);
+        const first = listed.find((e) => e.id === shown[0]);
+        act(shown.length === 1 ? `${first?.label ?? "Row"} shown` : `${shown.length} rows shown`);
+        if (!ids) return;
+        const left = listed.filter((e) => !shown.includes(e.id));
+        if (left.length === 0) {
+          hiddenMenu.setOpenIds(null);
+          if (first) focusHeader(`[data-row-id="${first.id}"]`);
+        } else hiddenMenu.setOpenIds(left.map((e) => e.id));
+      },
+    };
+  });
+}
+
+/** Where the formula autocomplete popover sits for the chosen placement. */
+function autocompleteStyle(a: {
+  acPlacement: "dock" | "below" | "above";
+  vv: { left: number; top: number; width: number; height: number };
+  dockTop: number;
+  inputBox: { left: number; top: number; height: number };
+  scroll: { h: number };
+  coarse: boolean;
+  roomBelow: number;
+}): CSSProperties {
+  const { acPlacement, vv, dockTop, inputBox, scroll, coarse, roomBelow } = a;
+  return acPlacement === "dock"
+    ? {
+        position: "fixed",
+        left: vv.left + 8,
+        width: vv.width - 16,
+        top: "auto",
+        bottom: window.innerHeight - dockTop + 4,
+        maxHeight: Math.min(4.5 * 44 + 8, Math.max(132, dockTop - vv.top - 16)),
+      }
+    : acPlacement === "above"
+      ? {
+          left: inputBox.left,
+          top: "auto",
+          bottom: scroll.h - inputBox.top + 4,
+          maxHeight: Math.max(132, inputBox.top - 8),
+        }
+      : {
+          left: inputBox.left,
+          top: inputBox.top + inputBox.height + 4,
+          maxHeight: coarse ? Math.max(132, roomBelow - 8) : 288,
+        };
+}
 
 export function useGridLayoutPart5(
   g: GridCore &
@@ -222,14 +356,20 @@ export function useGridLayoutPart5(
     GridLayoutPart3 &
     GridLayoutPart4,
 ) {
+  const hiddenMenu = useHiddenMenu();
   const {
     HEAD,
     acPlacement,
+    readOnly,
+    act,
+    sheet,
     active,
+    geo,
     activeDetails,
     barMirrorRef,
     barRef,
     cellFocus,
+    cellMeta,
     cellStyles,
     coarse,
     colCount,
@@ -238,15 +378,20 @@ export function useGridLayoutPart5(
     columns,
     composing,
     defs,
+    ruleAt,
     dockTop,
     edit,
     fileFormAt,
+    frozen,
     frozenCols,
     gridId,
     hRange,
     hWholeRows,
+    hiddenRows,
+    manualHiddenRows: manual,
     inputBox,
     lefts,
+    merges,
     onCellInput,
     onCellKeyDown,
     onCopyOrCut,
@@ -254,7 +399,6 @@ export function useGridLayoutPart5(
     resolver,
     roomBelow,
     rowCount,
-    rowH,
     rowHeadW,
     rowTopInView,
     rows,
@@ -273,35 +417,22 @@ export function useGridLayoutPart5(
     wholeRowSet,
     widths,
   } = g;
-  const acStyle: CSSProperties =
-    acPlacement === "dock"
-      ? {
-          position: "fixed",
-          left: vv.left + 8,
-          width: vv.width - 16,
-          top: "auto",
-          bottom: window.innerHeight - dockTop + 4,
-          maxHeight: Math.min(4.5 * 44 + 8, Math.max(132, dockTop - vv.top - 16)),
-        }
-      : acPlacement === "above"
-        ? {
-            left: inputBox.left,
-            top: "auto",
-            bottom: scroll.h - inputBox.top + 4,
-            maxHeight: Math.max(132, inputBox.top - 8),
-          }
-        : {
-            left: inputBox.left,
-            top: inputBox.top + rowH + 4,
-            maxHeight: coarse ? Math.max(132, roomBelow - 8) : 288,
-          };
+  const acStyle = autocompleteStyle({
+    acPlacement,
+    vv,
+    dockTop,
+    inputBox,
+    scroll,
+    coarse,
+    roomBelow,
+  });
   // Variant B callout after a handle drag: the iOS-style edit menu, at the selection.
   const calloutW = 300;
   const selTopY = rowTopInView(hRange.r1);
   const calloutTop =
     selTopY - 52 >= HEAD
       ? selTopY - 52
-      : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + rowH + 12);
+      : Math.min(scroll.h - 52, rowTopInView(hRange.r2) + geo.height(hRange.r2) + 12);
   const calloutLeft = Math.max(4, Math.min(scroll.w - calloutW - 4, colLeftInView(hRange.c1)));
   // Fresh each render: the active row re-renders, the others stay memoised.
   const hostProps: HostProps | null = cellFocus
@@ -348,11 +479,8 @@ export function useGridLayoutPart5(
     const mirror = barMirrorRef.current;
     if (input && mirror) mirror.scrollLeft = input.scrollLeft;
   };
-  // Conditional formatting reads other cells: one context per data change, not per row.
-  const styleCtx = useMemo(
-    () => makeStyleContext(values, columns, rows, defs),
-    [values, columns, rows, defs],
-  );
+  const styleCtx = useStyleCtx(g);
+  const rowIdAt = (i: number) => rows[i]?.rowId;
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
     if (!row) return null;
@@ -362,13 +490,26 @@ export function useGridLayoutPart5(
       if (r >= range.r1 && r <= range.r2) cover += `${range.c1}-${range.c2},`;
     const headHandle =
       showHandles && hWholeRows ? (r === hRange.r1 ? 1 : 0) | (r === hRange.r2 ? 2 : 0) : 0;
+    const anchors = byRowAnchors(merges, r, frozen, frozenCols, rowIdAt, (i) => hiddenRows.has(i));
+    // Hidden rows stay in the list at zero height; the row next to a hidden run carries its marker.
+    const isHidden = hiddenRows.has(r);
+    // A row can carry two markers: the run right above it, and a run below it to the end.
+    const runs = isHidden
+      ? []
+      : manualRuns(hiddenRowMarks(hiddenRows, r, rows.length), manual, rows);
+    let hiddenMark = 0;
+    for (const run of runs) hiddenMark |= run.end ? 2 : 1;
+    const showHidden = hiddenRunChips({ runs, rows, manual, hiddenMenu, readOnly, sheet, act });
     return (
       <GridRow
         key={row.rowId}
         row={row}
         r={r}
         top={top}
-        rowH={rowH}
+        rowH={geo.height(r)}
+        geo={geo}
+        hiddenMark={hiddenMark}
+        showHidden={showHidden}
         rowHeadW={rowHeadW}
         totalW={totalW}
         columns={columns}
@@ -379,15 +520,20 @@ export function useGridLayoutPart5(
         visCols={visCols}
         visKey={visKey}
         cover={cover}
-        activeC={r === active.r ? active.c : -1}
-        editing={!!edit && r === active.r}
-        activeDescribedBy={r === active.r && activeDetails ? `${gridId}-desc` : undefined}
-        host={cellFocus && r === active.r ? hostProps : null}
+        activeC={r === g.activeRow ? active.c : -1}
+        editing={!!edit && r === g.activeRow}
+        activeDescribedBy={r === g.activeRow && activeDetails ? `${gridId}-desc` : undefined}
+        host={cellFocus && r === g.activeRow ? hostProps : null}
         head={wholeRowSet.has(r) ? "whole" : selRows.has(r) ? "sel" : ""}
         headHandle={headHandle}
+        cellMeta={cellMeta}
         cellStyles={cellStyles}
+        frozen={frozen}
         frozenCols={frozenCols}
         defs={defs}
+        ruleAt={ruleAt}
+        merges={merges}
+        anchors={anchors}
         styleCtx={styleCtx}
       />
     );

@@ -1,3 +1,4 @@
+import type { SheetsMerge } from "@/sheets-core/src/use-sheets-merge";
 import {
   BetweenHorizontalStart,
   Bold,
@@ -11,8 +12,10 @@ import {
   Snowflake,
   Strikethrough,
   Square,
+  TableCellsMerge,
   Underline,
   Trash2,
+  WrapText,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
@@ -45,8 +48,12 @@ export type SheetsFormatBarProps = {
   state: SheetsFormatState;
   commands: SheetsCommands;
   labels?: SheetsLabels;
+  /** The filter buttons (#2654), before the comment button. Own view state, so any rights. */
+  filter?: ReactNode;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
+  /** Merge or split the selected cells; the bar shows the button when given. */
+  merge?: SheetsMerge;
   /** Undo and redo of the person's workbook stack (the one Ctrl/Cmd+Z uses). */
   history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
@@ -63,7 +70,9 @@ export function SheetsFormatBar({
   state,
   commands,
   labels = sheetsLabels,
+  filter,
   comment,
+  merge,
   history,
   readOnly = false,
 }: SheetsFormatBarProps) {
@@ -270,8 +279,9 @@ export function SheetsFormatBar({
   ];
 
   if (readOnly) {
-    return comment ? (
+    return comment || filter ? (
       <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
+        {filter}
         {comment}
       </FormatBar>
     ) : null;
@@ -403,6 +413,14 @@ export function SheetsFormatBar({
         active={Boolean(state.style.border)}
         onClick={() => commands.toggleStyle("border")}
       />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.wrapText}
+        icon={<WrapText aria-hidden />}
+        active={Boolean(state.style.wrap)}
+        onClick={() => commands.toggleStyle("wrap")}
+      />
       <DropdownMenu
         trigger={
           <FormatBarMenuButton
@@ -431,6 +449,20 @@ export function SheetsFormatBar({
         }}
         onChange={commands.setAlign}
       />
+      {merge ? (
+        <>
+          <FormatBarIconButton
+            size={SIZE}
+            toggle
+            label={merge.merged ? labels.unmergeCells : labels.mergeCells}
+            icon={<TableCellsMerge aria-hidden />}
+            active={merge.merged}
+            disabled={!merge.enabled}
+            onClick={merge.toggle}
+          />
+          {merge.dialog}
+        </>
+      ) : null}
       <FormatBarSeparator />
       <DropdownMenu
         trigger={
@@ -460,9 +492,10 @@ export function SheetsFormatBar({
         items={deleteItems}
         align="end"
       />
-      {comment ? (
+      {filter || comment ? (
         <>
           <FormatBarSeparator />
+          {filter}
           {comment}
         </>
       ) : null}

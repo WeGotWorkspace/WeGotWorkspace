@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { docToText, textToDoc } from "./file";
 import { applySourceText } from "./source-apply";
+import { SheetView } from "./view";
 import { partsOf, sheetIds, sheetsOf } from "./workbook";
 
 /** Open and save, as Sheets does with a file. */
@@ -62,5 +63,19 @@ describe("opening and saving keeps what the file holds", () => {
 
   it("a row of spaces is content, in the middle and at the end", () => {
     expect(reopen("x,y\n1,2\n   ,\n3,4\n  ,\n", true)).toBe("x,y\n1,2\n   ,\n3,4\n  ,\n");
+  });
+});
+
+describe("a single sheet's tab colour and hidden flag", () => {
+  it("survive a save and reopen (the `sheets:` form, §3.1)", () => {
+    const doc = new Y.Doc();
+    textToDoc("---\nycsv_version: 1\ncolumns:\n  - ref: a\n  - ref: b\n---\na,b\n1,2\n", doc);
+    const id = sheetIds(doc)[0]!;
+    partsOf(sheetsOf(doc).get(id)!).meta.set("tab_color", "#ff0000");
+    const text = docToText(doc);
+    expect(text).toContain("sheets:");
+    const again = new Y.Doc();
+    textToDoc(text, again);
+    expect(new SheetView(again, sheetIds(again)[0]!).tabColor).toBe("#ff0000");
   });
 });

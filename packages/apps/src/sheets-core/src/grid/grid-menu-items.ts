@@ -7,12 +7,31 @@ import {
   namesToFirstRow,
   setFrozenRows,
 } from "./grid-ops";
-import { lastRange } from "./selection";
+import { setColumnsHidden, setRowsHidden } from "../model/ops";
+import { cellLink, openLink } from "./links";
+import { isWholeCols, isWholeRows, lastRange, type Bounds, type Range } from "./selection";
 import { MOD, isMac } from "./grid-shared";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
 import type { GridMenuPart1, GridMenuPart2 } from "./use-grid-menu";
+
+/** Row or column numbers covered by whole-row or whole-column ranges, sorted, no repeats. */
+export function selectedIndices(
+  ranges: readonly Range[],
+  axis: "row" | "col",
+  bounds: Bounds,
+  wholeOnly = true,
+): number[] {
+  const out = new Set<number>();
+  for (const r of ranges) {
+    if (wholeOnly && !(axis === "row" ? isWholeRows(r, bounds) : isWholeCols(r, bounds))) continue;
+    const from = axis === "row" ? r.r1 : r.c1;
+    const to = axis === "row" ? r.r2 : r.c2;
+    for (let i = from; i <= to; i++) out.add(i);
+  }
+  return Array.from(out).sort((x, y) => x - y);
+}
 
 export type MenuDeps = Pick<
   GridCore & GridEditing & GridEdits & GridMenuPart1 & GridMenuPart2,
@@ -22,29 +41,39 @@ export type MenuDeps = Pick<
   | "clipRef"
   | "coarse"
   | "colCount"
+  | "columnsRef"
   | "copyFromMenu"
   | "deleteSelectedCols"
   | "deleteSelectedRows"
+  | "fileFormAt"
   | "fillCopy"
   | "fillDownToNeighbour"
   | "fillSeriesDown"
   | "frozen"
+  | "gridOwnsFocus"
+  | "hiddenRows"
+  | "manualHiddenRows"
   | "insertColsAt"
   | "insertRowsAt"
   | "moveSelected"
+  | "onOpenColumnSettings"
   | "pasteFromMenu"
   | "readOnly"
   | "rowCount"
+  | "rowsRef"
   | "sel"
   | "selRef"
   | "setFillFor"
+  | "setValidationDialog"
   | "setWidthDialog"
   | "sheet"
   | "sortBy"
   | "touchVariant"
+  | "wantFocus"
 >;
 
-export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuItem[] {
+/** `col`: the column under the pointer, for "Column settings…" (default: the active cell's). */
+export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col", col?: number): MenuItem[] {
   const {
     act,
     autoFit,
@@ -52,6 +81,7 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     clipRef,
     coarse,
     colCount,
+    columnsRef,
     copyFromMenu,
     deleteSelectedCols,
     deleteSelectedRows,
@@ -59,19 +89,26 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     fillDownToNeighbour,
     fillSeriesDown,
     frozen,
+    gridOwnsFocus,
+    hiddenRows,
+    manualHiddenRows,
     insertColsAt,
     insertRowsAt,
     moveSelected,
+    onOpenColumnSettings,
     pasteFromMenu,
     readOnly,
     rowCount,
+    rowsRef,
     sel,
     selRef,
     setFillFor,
+    setValidationDialog,
     setWidthDialog,
     sheet,
     sortBy,
     touchVariant,
+    wantFocus,
   } = m;
   if (readOnly)
     return [
@@ -215,6 +252,89 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       onSelect: deleteSelectedCols,
     });
   }
+  // #2657: hide the rows or columns of the selection (every selected range, so Cmd/Ctrl+click on
+  // several headers hides them all) and show what is hidden next to a header selection. Right
+  // under Delete, so it is found without scrolling; a cell selection offers it too.
+  if (kind !== "col") {
+    const bounds = { rows: rowCount, cols: colCount };
+    const picked = selectedIndices(sel.ranges, "row", bounds, kind === "row");
+    const toHide = picked.filter((r) => !hiddenRows.has(r));
+    const ids = toHide.flatMap((r) => rowsRef.current[r]?.rowId ?? []);
+    const next = (r: number) => (r < 0 ? [] : [r]);
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((r) => [...next(r - 1), r, r + 1])
+          .filter((r) => manualHiddenRows.has(r))
+          .flatMap((r) => rowsRef.current[r]?.rowId ?? []),
+      ),
+    );
+    const n = ids.length;
+    // A cell selection offers it once it spans several rows (or whole rows).
+    const offer =
+      kind === "row" || picked.length > 1 || sel.ranges.some((x) => isWholeRows(x, bounds));
+    if (offer)
+      items.push({
+        id: "hide-rows",
+        label: n <= 1 ? "Hide row" : `Hide ${n} rows`,
+        disabled: n === 0 || n >= rowCount - hiddenRows.size,
+        onSelect: () => {
+          setRowsHidden(sheet, ids, true);
+          act(n === 1 ? "Row hidden" : `${n} rows hidden`);
+        },
+      });
+    if (kind === "row" && hiddenIds.length > 0)
+      items.push({
+        id: "show-rows",
+        label: "Show hidden rows",
+        onSelect: () => {
+          setRowsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Row shown" : `${hiddenIds.length} rows shown`);
+        },
+      });
+  }
+  if (kind !== "row") {
+    const cols = columnsRef.current;
+    const picked = selectedIndices(
+      sel.ranges,
+      "col",
+      { rows: rowCount, cols: colCount },
+      kind === "col",
+    );
+    const ids = picked.flatMap((c) => (cols[c] && !cols[c].hidden ? [cols[c].colId] : []));
+    const hiddenIds = Array.from(
+      new Set(
+        picked
+          .flatMap((c) => [c - 1, c, c + 1])
+          .flatMap((c) => (cols[c]?.hidden ? [cols[c].colId] : [])),
+      ),
+    );
+    const visible = cols.filter((col) => !col.hidden).length;
+    const n = ids.length;
+    const offer =
+      kind === "col" ||
+      picked.length > 1 ||
+      sel.ranges.some((x) => isWholeCols(x, { rows: rowCount, cols: colCount }));
+    if (offer)
+      items.push({
+        id: "hide-cols",
+        label: n <= 1 ? "Hide column" : `Hide ${n} columns`,
+        disabled: n === 0 || n >= visible,
+        onSelect: () => {
+          setColumnsHidden(sheet, ids, true);
+          act(n === 1 ? "Column hidden" : `${n} columns hidden`);
+        },
+      });
+    if (kind === "col" && hiddenIds.length > 0)
+      items.push({
+        id: "show-cols",
+        label: "Show hidden columns",
+        onSelect: () => {
+          setColumnsHidden(sheet, hiddenIds, false);
+          act(hiddenIds.length === 1 ? "Column shown" : `${hiddenIds.length} columns shown`);
+        },
+      });
+  }
   items.push("sep", {
     id: "clear",
     label: "Clear contents",
@@ -222,6 +342,14 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
     onSelect: () => clearRanges(sel.ranges),
   });
   // Spike 8: keyboard routes for what is otherwise mouse-only (fill handle, header drag, resize).
+  const link = kind === "cell" ? cellLink(m.fileFormAt(m.sel.active.r, m.sel.active.c)) : null;
+  if (link)
+    items.unshift({
+      id: "open-link",
+      label: "Open link",
+      shortcut: `${MOD}↵`,
+      onSelect: () => openLink(link.href),
+    });
   if (kind === "cell") {
     items.push(
       {
@@ -288,6 +416,21 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       onSelect: () =>
         setWidthDialog({ cols: Array.from({ length: colsN }, (_, i) => range.c1 + i) }),
     });
+    // Product decision: the panel opens from the column's own menu only, not from the ⋮ menu.
+    if (onOpenColumnSettings)
+      items.push({
+        id: "column-settings",
+        label: "Column settings…",
+        onSelect: () => {
+          // Focus goes to the panel. Closing the menu makes the grid claim focus again after
+          // this click; let go of it once that has run so it does not pull focus back.
+          requestAnimationFrame(() => {
+            gridOwnsFocus.current = false;
+            wantFocus.current = false;
+          });
+          onOpenColumnSettings(col ?? sel.active.c);
+        },
+      });
   }
   if (kind !== "row" && colsN === 1)
     items.push(
@@ -312,6 +455,11 @@ export function gridMenuItems(m: MenuDeps, kind: "cell" | "row" | "col"): MenuIt
       label: "Fit column width to content",
       onSelect: () => autoFit(Array.from({ length: colsN }, (_, i) => range.c1 + i)),
     });
+  items.push({
+    id: "data-validation",
+    label: "Data validation…",
+    onSelect: () => setValidationDialog({ ...range }),
+  });
   if (kind !== "col") {
     items.push(
       frozen === range.r2 + 1

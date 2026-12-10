@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { columnLetters } from "../model/ops";
+import { readRangeRules, resolveRangeRules, type ResolvedRule } from "../model/range-rules";
+import type { ColumnValidation } from "../model/view";
 import { readPeerSheetPresence, setLocalSheetPresence, type RangeRef } from "../collab/presence";
 import { guardedUndo } from "./grid-ops";
-import { rangeOf, type Cell, type Range, type Selection } from "./selection";
+import { rangeOf, single, type Cell, type Range, type Selection } from "./selection";
 import { RemoteDigest } from "./a11y";
 import { Props, User, fileRef } from "./grid-shared";
 
@@ -63,6 +65,19 @@ export function useGridCorePart4(g: GridCorePart1 & GridCorePart2 & GridCorePart
   const isEmpty = useCallback((r: number, c: number) => rawAt(r, c) === "", [rawAt]);
   // Top-level defs merged with the sheet's own; `values` changes whenever the doc does.
   const defs = useMemo(() => book.defs(sheetId), [book, sheetId, values]);
+  // Spec §3.3.2: a cell's rule is the last range rule that covers it, else its column's.
+  const ruleAt = useMemo(() => {
+    const ranges = resolveRangeRules(readRangeRules(view.meta), view.colRefs, view.rowIndex);
+    return (r: number, c: number): ColumnValidation | undefined => {
+      for (let i = ranges.length - 1; i >= 0; i -= 1) {
+        const x = ranges[i] as ResolvedRule;
+        if (r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2) return x.rule;
+      }
+      return columns[c]?.validate;
+    };
+    // `values` changes whenever the doc does, rules included.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, columns, rows, values]);
   // ---- undo ------------------------------------------------------------------
   // One manager per person for the workbook (props). A step remembers its tab and selection;
   // undoing a step of another tab switches to it (Google Sheets does the same).
@@ -149,7 +164,18 @@ export function useGridCorePart4(g: GridCorePart1 & GridCorePart2 & GridCorePart
     read();
     return () => awareness.off("change", read);
   }, [awareness, rows, columns, sheetId, setPeers]);
-  return { colRef, columnsRef, defs, headerName, isEmpty, rawAt, rowsRef, undoStep, valueAt };
+  return {
+    colRef,
+    columnsRef,
+    defs,
+    headerName,
+    isEmpty,
+    rawAt,
+    rowsRef,
+    ruleAt,
+    undoStep,
+    valueAt,
+  };
 }
 
 type GridCorePart4 = ReturnType<typeof useGridCorePart4>;
@@ -326,9 +352,11 @@ export function useGridCoreTail(
     blockedWrite: g.blockedWrite,
     book: g.book,
     bounds: g.bounds,
+    merges: g.merges,
     callout: g.callout,
     caretSync: g.caretSync,
     cellFocus,
+    cellMeta: g.cellMeta,
     cellStyles: g.cellStyles,
     chromeInset: g.chromeInset,
     clipRef: g.clipRef,
@@ -341,6 +369,7 @@ export function useGridCoreTail(
     compact: g.compact,
     composing: g.composing,
     defs: g.defs,
+    ruleAt: g.ruleAt,
     doc: g.doc,
     drag: g.drag,
     drop: g.drop,
@@ -372,6 +401,7 @@ export function useGridCoreTail(
     live: g.live,
     menu: g.menu,
     nameBoxRef: g.nameBoxRef,
+    onOpenColumnSettings: g.onOpenColumnSettings,
     onPasteHeaderRef: g.onPasteHeaderRef,
     onSelectionChange: g.onSelectionChange,
     onStatusChange: g.onStatusChange,
@@ -383,6 +413,17 @@ export function useGridCoreTail(
     readScroll: g.readScroll,
     rootRef,
     rowCount: g.rowCount,
+    columnsRef: g.columnsRef,
+    hiddenRows: g.hiddenRows,
+    manualHiddenRows: g.manualHiddenRows,
+    filter: g.filter,
+    filteredOut: g.filteredOut,
+    filteredRef: g.filteredRef,
+    filterKeep: g.filterKeep,
+    filterText: g.filterText,
+    setFilter: g.setFilter,
+    rowsRef: g.rowsRef,
+    geo: g.geo,
     rowH: g.rowH,
     rowHeadW: g.rowHeadW,
     rowTopInView: g.rowTopInView,
@@ -405,10 +446,12 @@ export function useGridCoreTail(
     setEdit: g.setEdit,
     setFillFor: g.setFillFor,
     setFillPreview: g.setFillPreview,
+    setLiveRowHeights: g.setLiveRowHeights,
     setLiveWidths: g.setLiveWidths,
     setMenu: g.setMenu,
     setSel,
     setWidthDialog: g.setWidthDialog,
+    setValidationDialog: g.setValidationDialog,
     setZoom: g.setZoom,
     sheet: g.sheet,
     sheetId: g.sheetId,
@@ -428,6 +471,7 @@ export function useGridCoreTail(
     vv: g.vv,
     wantFocus,
     widthDialog: g.widthDialog,
+    validationDialog: g.validationDialog,
     widths: g.widths,
     zoom: g.zoom,
   };
@@ -439,7 +483,17 @@ export function useGridCore(props: Props) {
   const p3 = useGridCorePart3({ ...p1, ...p2 });
   const p4 = useGridCorePart4({ ...p1, ...p2, ...p3 });
   const p5 = useGridCorePart5({ ...p1, ...p2, ...p3, ...p4 });
-  return useGridCoreTail({ ...p1, ...p2, ...p3, ...p4, ...p5 });
+  const core = useGridCoreTail({ ...p1, ...p2, ...p3, ...p4, ...p5 });
+  const { goToRef } = props;
+  const { select } = core;
+  useEffect(() => {
+    if (!goToRef) return;
+    goToRef.current = (cell) => select(single(cell));
+    return () => {
+      goToRef.current = null;
+    };
+  }, [goToRef, select]);
+  return core;
 }
 
 export type GridCore = ReturnType<typeof useGridCore>;

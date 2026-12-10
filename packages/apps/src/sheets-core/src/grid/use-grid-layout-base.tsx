@@ -1,9 +1,11 @@
 // Geometry, headers and cells: the first parts of useGridLayout.
 import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
-import { listValues } from "../model/validate";
+import { firstShownRow, mergeAt } from "../model/merges";
+import { dropdownList, listValues } from "../model/validate";
 import { REF_COLORS } from "./formula-assist";
 import { compareCellValues, trailingSummaryRows } from "./grid-ops";
+import { ColumnFilterButton } from "./grid-filter";
 import { isWholeCols, isWholeRows, lastRange, rangeOf, type Range } from "./selection";
 import { headerLabel, readableOn } from "./a11y";
 import { DEFAULT_W, isMac, textWidth } from "./grid-shared";
@@ -33,7 +35,9 @@ export function useGridLayoutPart1(
     frozenCols,
     frozenH,
     frozenW,
+    geo,
     menu,
+    merges,
     overscan,
     readOnly,
     readScroll,
@@ -51,13 +55,13 @@ export function useGridLayoutPart1(
   // While a finger edits, leave room below the last row so it can scroll above the keyboard.
   const kbPad = edit && coarse ? vv.keyboard + dockH : 0;
   // One row of room under the last row for the Add row button.
-  const bodyH = (bodyRows + 1) * rowH + kbPad;
+  const bodyH = geo.total - frozenH + rowH + kbPad;
   const viewH = Math.max(0, scroll.h - HEAD - frozenH);
   // Fingers fling: render more rows ahead so momentum scrolling does not show blank rows.
   const os = overscan ?? (coarse ? 12 : 4);
   scrollStep.current = { y: Math.max(1, Math.floor(os / 2)) * rowH, x: 96 };
-  const first = frozen + Math.max(0, Math.floor(scroll.top / rowH) - os);
-  const last = Math.min(rowCount - 1, frozen + Math.ceil((scroll.top + viewH) / rowH) + os);
+  const first = Math.max(frozen, geo.at(frozenH + scroll.top) - os);
+  const last = Math.min(rowCount - 1, geo.at(frozenH + scroll.top + viewH) + os);
   const active = sel.active;
   // Spike 8: columns are windowed too. Every rendered row (header row included) renders the
   // SAME column set in the same DOM order. Browsers build the table model from DOM position,
@@ -72,10 +76,29 @@ export function useGridLayoutPart1(
   for (let c = firstCol; c <= lastCol; c += 1) visCols.push(c);
   for (const extra of [active.c, edit?.c])
     if (extra !== undefined && extra < colCount && !visCols.includes(extra)) visCols.push(extra);
+  // A merge is drawn by the top-left cell of its piece in each pane (a merge across the freeze
+  // line has a piece in the scrolling part): keep that column and row rendered while any of
+  // the merge shows.
+  for (const m of merges) {
+    const left = Math.max(m.c1, frozenCols);
+    if (left < firstCol && m.c2 >= firstCol && !visCols.includes(left)) visCols.push(left);
+  }
   visCols.sort((a, b) => a - b);
   const bodyRowIdx: number[] = [];
   for (let r = first; r <= last; r += 1) bodyRowIdx.push(r);
-  for (const extra of [active.r, edit?.r])
+  for (const m of merges) {
+    const shown = firstShownRow(m, (i) => geo.height(i) === 0);
+    const top = Math.max(shown, frozen);
+    if (shown >= 0 && top < first && m.r2 >= first && !bodyRowIdx.includes(top))
+      bodyRowIdx.push(top);
+  }
+  // A merge whose top row is hidden is drawn (and focused) on its first visible row.
+  const drawnRow = (row: number, col: number) => {
+    const m = mergeAt(merges, row, col);
+    return m && geo.height(m.r1) === 0 ? firstShownRow(m, (i) => geo.height(i) === 0) : row;
+  };
+  const activeRow = drawnRow(active.r, active.c);
+  for (const extra of [activeRow, edit ? drawnRow(edit.r, edit.c) : undefined])
     if (extra !== undefined && extra >= frozen && extra < rowCount && !bodyRowIdx.includes(extra))
       bodyRowIdx.push(extra);
   bodyRowIdx.sort((a, b) => a - b);
@@ -129,6 +152,7 @@ export function useGridLayoutPart1(
   }
   return {
     active,
+    activeRow,
     bodyH,
     bodyRowIdx,
     bodyRows,
@@ -168,18 +192,19 @@ export function useGridLayoutPart2(
     ants,
     coarse,
     colCount,
-    columns,
     defs,
+    ruleAt,
     drop,
     edit,
     fillMode,
     fillPreview,
     frozenCols,
+    geo,
     highlights,
     lefts,
+    merges,
     peers,
     readOnly,
-    rowH,
     rowHeadW,
     sel,
     showFillHandle,
@@ -213,7 +238,7 @@ export function useGridLayoutPart2(
         left: x0 + (lefts[c1] ?? 0),
         top: yOf(a),
         width: (lefts[c2 + 1] ?? 0) - (lefts[c1] ?? 0),
-        height: (b - a + 1) * rowH,
+        height: geo.top(b + 1) - geo.top(a),
       };
     };
     sel.ranges.forEach((range, i) => {
@@ -271,7 +296,7 @@ export function useGridLayoutPart2(
           </div>,
         );
     });
-    const a = box(rangeOf(active, active));
+    const a = box(mergeAt(merges, active.r, active.c) ?? rangeOf(active, active));
     if (a)
       items.push(
         <div key="active" className="sx-o sx-o-active" data-testid="active-outline" style={a} />,
@@ -282,7 +307,7 @@ export function useGridLayoutPart2(
       !edit &&
       !readOnly &&
       a.width >= 48 &&
-      listValues(columns[active.c]?.validate?.list, defs)
+      listValues(dropdownList(ruleAt(active.r, active.c)), defs)
     )
       items.push(
         <button
@@ -341,13 +366,13 @@ export function useGridLayoutPart2(
           aria-hidden="true"
           style={{
             left: x0 + (lefts[lr.c2 + 1] ?? 0) - size / 2 - 1,
-            top: yOf(lr.r2) + rowH - size / 2 - 1,
+            top: yOf(lr.r2) + geo.height(lr.r2) - size / 2 - 1,
           }}
         />,
       );
     }
     if (part === "scroll" && drop?.axis === "row" && drop.index >= r0 && drop.index <= r1 + 1) {
-      const y = drop.index <= r1 ? yOf(drop.index) : yOf(r1) + rowH;
+      const y = drop.index <= r1 ? yOf(drop.index) : yOf(r1) + geo.height(r1);
       items.push(
         <div
           key="drop"
@@ -385,17 +410,22 @@ export function useGridLayoutPart3(
     columns,
     edit,
     fileFormAt,
+    filter,
+    filterKeep,
+    filterText,
+    setFilter,
     frozen,
     frozenCols,
     frozenW,
     hRange,
     hWholeCols,
+    geo,
     hWholeRows,
     handle,
     lefts,
+    merges,
     overlayFor,
     rowCount,
-    rowH,
     rowHeadW,
     rowTopInView,
     scroll,
@@ -420,7 +450,7 @@ export function useGridLayoutPart3(
       items.push(
         handle(true, "cell", {
           left: rowHeadW + (lefts[hRange.c2 + 1] ?? 0),
-          top: yOf(hRange.r2) + rowH,
+          top: yOf(hRange.r2) + geo.height(hRange.r2),
         }),
       );
     return items;
@@ -448,6 +478,15 @@ export function useGridLayoutPart3(
   }, [sorted, columns, valueAt, frozen, rowCount, sheet]);
   const colHead = (c: number, left: number) => {
     const col = columns[c]!;
+    // A marker on the edge of a visible column that has hidden ones next to it (a run to the
+    // end of the sheet marks the last visible column).
+    const hiddenLeft = c > 0 && !!columns[c - 1]?.hidden;
+    let hiddenRight = false;
+    if (columns[c + 1]?.hidden) {
+      let end = c + 1;
+      while (columns[end]?.hidden) end += 1;
+      hiddenRight = end >= columns.length;
+    }
     const sort = sortState?.c === c ? sortState : null;
     // The suite list's arrow (Drive, Docs): up for A to Z, down for Z to A.
     const SortIcon = sort?.desc ? ArrowDown : ArrowUp;
@@ -464,8 +503,14 @@ export function useGridLayoutPart3(
         aria-label={headerLabel(col)}
         aria-sort={sort?.inOrder ? (sort.desc ? "descending" : "ascending") : undefined}
         data-testid={`colhead-${c}`}
-        className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}`}
-        style={{ left, width: widths[c], height: HEADER_H - 1 }}
+        tabIndex={-1}
+        className={`sx-colhead${wholeColSet.has(c) ? " is-whole" : selCols.has(c) ? " is-sel" : ""}${hiddenLeft ? " has-hidden-left" : ""}${hiddenRight ? " has-hidden-right" : ""}`}
+        style={{
+          left,
+          width: widths[c],
+          height: HEADER_H - 1,
+          display: col.hidden ? "none" : undefined,
+        }}
       >
         {/* A name stands alone; a bare ref (no name yet) is the dimmed label. */}
         {col.name ? <span>{col.name}</span> : <span className="sx-colhead-ref">{col.ref}</span>}
@@ -479,19 +524,25 @@ export function useGridLayoutPart3(
             <title>{sortTitle}</title>
           </SortIcon>
         ) : null}
+        {filter ? (
+          <ColumnFilterButton
+            {...{ c, columns, rowCount, filter, setFilter, textAt: filterText, keep: filterKeep }}
+          />
+        ) : null}
       </div>
     );
   };
-  const resizer = (c: number, left: number) => (
-    <div
-      key={`rs${columns[c]!.colId}`}
-      aria-hidden="true"
-      className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
-      data-col={c}
-      data-testid={`resize-${c}`}
-      style={{ left }}
-    />
-  );
+  const resizer = (c: number, left: number) =>
+    columns[c]!.hidden ? null : (
+      <div
+        key={`rs${columns[c]!.colId}`}
+        aria-hidden="true"
+        className={`sx-resize${coarse && wholeColSet.has(c) && !wholeRowSet.size ? " is-grip" : ""}`}
+        data-col={c}
+        data-testid={`resize-${c}`}
+        style={{ left }}
+      />
+    );
   /** The frozen strip's overlay: sticky at the left like the strip itself. */
   const frozenOverlay = (
     r0: number,
@@ -519,15 +570,19 @@ export function useGridLayoutPart3(
   const edC = edit ? edit.c : active.c;
   const cellX = colLeftInView(edC);
   const cellY = rowTopInView(edR);
-  const cellW = widths[edC] ?? DEFAULT_W;
+  // A merged cell is edited across the whole merge.
+  const editMerge = mergeAt(merges, edR, edC);
+  let cellW = widths[edC] ?? DEFAULT_W;
+  if (editMerge) for (let k = editMerge.c1 + 1; k <= editMerge.c2; k += 1) cellW += widths[k] ?? 0;
   const editorW = edit
     ? Math.min(Math.max(cellW, textWidth(edit.draft) + 24), Math.max(cellW, scroll.w - cellX - 4))
     : cellW;
   const navX = Math.max(rowHeadW, Math.min(cellX, scroll.w - cellW));
-  const navY = Math.max(HEAD, Math.min(cellY, scroll.h - rowH));
+  const cellH = editMerge ? geo.top(editMerge.r2 + 1) - geo.top(editMerge.r1) : geo.height(edR);
+  const navY = Math.max(HEAD, Math.min(cellY, scroll.h - cellH));
   const inputBox = edit
-    ? { left: cellX, top: cellY, width: editorW, height: rowH }
-    : { left: navX, top: navY, width: cellW, height: rowH };
+    ? { left: cellX, top: cellY, width: editorW, height: cellH }
+    : { left: navX, top: navY, width: cellW, height: cellH };
   // The active row and column are always rendered (see visCols / bodyRowIdx).
   const activeRendered = active.r < rowCount && active.c < colCount;
   const activeRaw = activeRendered ? fileFormAt(active.r, active.c) : "";

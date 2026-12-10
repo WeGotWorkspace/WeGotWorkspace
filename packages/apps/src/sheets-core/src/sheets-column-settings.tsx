@@ -1,5 +1,5 @@
 import type { ColumnPatch } from "@/sheets-core/src/model/ops";
-import type { ColumnValidation, SheetColumn } from "@/sheets-core/src/model/view";
+import type { SheetColumn } from "@/sheets-core/src/model/view";
 import {
   COLUMN_TYPE_LABELS,
   COLUMN_TYPES,
@@ -7,21 +7,15 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
+import { SheetsValidationFields } from "@/sheets-core/src/sheets-validation-fields";
 import { SheetsColumnRules } from "@/sheets-core/src/sheets-column-rules";
-import { SheetsAllowedValuesRow } from "@/sheets-core/src/sheets-allowed-values";
 import {
   CURRENCY_OPTIONS,
   STYLE_OPTIONS,
   type IntlStyle,
 } from "@/sheets-core/src/sheets-format-options";
 import type { ColumnType } from "@/sheets-core/src/ycsv/types";
-import {
-  parseOptionalNumber,
-  SettingsGroup,
-  SettingsSelectRow,
-  SettingsSwitchRow,
-  SettingsTextRow,
-} from "./sheets-settings-fields";
+import { SettingsGroup, SettingsSelectRow, SettingsTextRow } from "./sheets-settings-fields";
 
 export type SheetsColumnSettingsProps = {
   column: SheetColumn;
@@ -57,21 +51,6 @@ function autoDigits(type: ColumnType, currency: string): number {
   return 3;
 }
 
-/** Drop empty validation fields so the column def stays minimal (spec: write only what is set). */
-function cleanValidation(next: ColumnValidation): ColumnValidation | undefined {
-  const out: ColumnValidation = {};
-  if (next.required) out.required = true;
-  const range = next.range ?? {};
-  const cleanRange: NonNullable<ColumnValidation["range"]> = {};
-  if (range.min !== undefined) cleanRange.min = range.min;
-  if (range.max !== undefined) cleanRange.max = range.max;
-  if (range.integer) cleanRange.integer = true;
-  if (Object.keys(cleanRange).length) out.range = cleanRange;
-  if (next.list && (typeof next.list === "string" || next.list.length)) out.list = next.list;
-  if (next.pattern) out.pattern = next.pattern;
-  return Object.keys(out).length ? out : undefined;
-}
-
 /** The selected column's `columns[]` entry (spec §3.3): name, type, format and validation. */
 export function SheetsColumnSettings({
   column,
@@ -86,9 +65,6 @@ export function SheetsColumnSettings({
   const temporal = type === "date" || type === "datetime" || type === "time";
   const digits = column.maximumFractionDigits;
   const validate = column.validate ?? {};
-  const range = validate.range ?? {};
-  const setValidation = (patch: ColumnValidation) =>
-    onChange({ rest: { validate: cleanValidation({ ...validate, ...patch }) } });
   const title = column.name || column.ref;
 
   const currency = column.currency ?? "EUR";
@@ -173,52 +149,14 @@ export function SheetsColumnSettings({
         </SettingsGroup>
       ) : null}
       <SettingsGroup label={labels.validationSection}>
-        <SettingsSwitchRow
-          label={labels.required}
-          checked={Boolean(validate.required)}
-          onChange={(required) => setValidation({ required })}
+        <SheetsValidationFields
+          validate={validate}
+          numeric={numeric}
+          text={type === "string"}
+          lists={lists}
+          onChange={(next) => onChange({ rest: { validate: next } })}
+          labels={labels}
         />
-        {numeric ? (
-          <>
-            <SettingsTextRow
-              label={labels.minimum}
-              type="number"
-              value={range.min === undefined ? "" : String(range.min)}
-              onCommit={(text) =>
-                setValidation({ range: { ...range, min: parseOptionalNumber(text) } })
-              }
-            />
-            <SettingsTextRow
-              label={labels.maximum}
-              type="number"
-              value={range.max === undefined ? "" : String(range.max)}
-              onCommit={(text) =>
-                setValidation({ range: { ...range, max: parseOptionalNumber(text) } })
-              }
-            />
-            <SettingsSwitchRow
-              label={labels.wholeNumbers}
-              checked={Boolean(range.integer)}
-              onChange={(integer) => setValidation({ range: { ...range, integer } })}
-            />
-          </>
-        ) : null}
-        {type === "string" ? (
-          <>
-            <SheetsAllowedValuesRow
-              value={validate.list}
-              lists={lists}
-              onChange={(list) => setValidation({ list })}
-              labels={labels}
-            />
-            <SettingsTextRow
-              label={labels.pattern}
-              placeholder={labels.patternPlaceholder}
-              value={validate.pattern ?? ""}
-              onCommit={(pattern) => setValidation({ pattern: pattern || undefined })}
-            />
-          </>
-        ) : null}
       </SettingsGroup>
       <SheetsColumnRules column={column} onChange={onChange} labels={labels} />
     </>

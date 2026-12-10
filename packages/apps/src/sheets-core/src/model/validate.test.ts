@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validationProblem } from "./validate";
+import { typeProblem, validationProblem } from "./validate";
 
 const defs = { categorieën: { groente: "Groente", zuivel: "Zuivel" }, maten: ["S", "M", "L"] };
 
@@ -51,4 +51,58 @@ describe("validationProblem", () => {
   it("a formula error is not a validation problem", () => {
     expect(validationProblem("#REF!", { required: true, pattern: "^a$" }, defs)).toBeNull();
   });
+});
+
+describe("typeProblem (spec §5)", () => {
+  it("never flags empty values, errors or plain text columns", () => {
+    expect(typeProblem("", "number")).toBeNull();
+    expect(typeProblem(undefined, "boolean")).toBeNull();
+    expect(typeProblem("#DIV/0", "date")).toBeNull();
+    expect(typeProblem("foo", "string")).toBeNull();
+    expect(typeProblem("foo", undefined)).toBeNull();
+  });
+
+  it("number, currency and percent need a number", () => {
+    for (const type of ["number", "currency", "percent"] as const) {
+      expect(typeProblem(12.5, type)).toBeNull();
+      expect(typeProblem("7", type)).toBeNull();
+      expect(typeProblem("foo", type)).toBe("Use a number.");
+      expect(typeProblem(true, type)).toBe("Use a number.");
+    }
+  });
+
+  it("yes/no accepts only true and false", () => {
+    expect(typeProblem(true, "boolean")).toBeNull();
+    expect(typeProblem(false, "boolean")).toBeNull();
+    expect(typeProblem("yes", "boolean")).toBe("Use true or false.");
+    expect(typeProblem(1, "boolean")).toBe("Use true or false.");
+  });
+
+  it("date, time and datetime need something that reads as one", () => {
+    expect(typeProblem("2026-03-01", "date")).toBeNull();
+    expect(typeProblem(46027, "date")).toBeNull();
+    expect(typeProblem("soon", "date")).toBe("Use a date.");
+    expect(typeProblem("09:30", "time")).toBeNull();
+    expect(typeProblem("later", "time")).toBe("Use a time.");
+    expect(typeProblem("2026-03-01T09:30", "datetime")).toBeNull();
+    expect(typeProblem("later", "datetime")).toBe("Use a date and time.");
+  });
+
+  it("a rule problem comes first, then the type", () => {
+    expect(validationProblem("foo", { required: true }, defs, "number")).toBe("Use a number.");
+    expect(validationProblem("", { required: true }, defs, "number")).toMatch(/required/);
+  });
+
+  it("list_warn words the list problem as a warning", () => {
+    const rule = { list: ["a", "b"] };
+    expect(validationProblem("c", rule, defs)).toBe("Choose one of: a, b.");
+    expect(validationProblem("c", { ...rule, list_warn: true }, defs)).toMatch(/^Warning: /);
+    expect(validationProblem("a", { ...rule, list_warn: true }, defs)).toBeNull();
+  });
+});
+
+it("flags clock times that are not real", () => {
+  expect(typeProblem("25:99", "time")).toBe("Use a time.");
+  expect(typeProblem("24:00", "time")).toBe("Use a time.");
+  expect(typeProblem("09:30", "time")).toBeNull();
 });

@@ -44,3 +44,7 @@
 .sheets-import-report__table code {
   @apply break-all text-xs;
 }
+
+.sheets-import-report__cell-link {
+  @apply cursor-pointer text-primary underline underline-offset-2;
+}

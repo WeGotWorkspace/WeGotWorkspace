@@ -7,8 +7,8 @@ const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function AggregateHarness({ text = false }: { text?: boolean }) {
   const status = text
-    ? { count: 4, nums: 0, sum: 0, min: 0, max: 0 }
-    : { count: 5, nums: 4, sum: 30, min: 2, max: 12 };
+    ? { count: 4, nums: 0, bools: 0, checked: 0, sum: 0, min: 0, max: 0 }
+    : { count: 5, nums: 4, bools: 0, checked: 0, sum: 30, min: 2, max: 12 };
   return (
     <SheetsStoryScope className="flex justify-end p-4">
       <SheetsAggregateTag status={status} format={(v) => number.format(v)} />

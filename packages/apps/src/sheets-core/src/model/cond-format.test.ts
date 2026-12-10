@@ -118,6 +118,7 @@ function look(file: string, column: string) {
       const at = key.lastIndexOf("@");
       return engine.value(id, key.slice(0, at), key.slice(at + 1));
     },
+    raw: () => "",
   };
   const rows = view.rowIds.map((rowId) => ({ rowId }));
   const ctx = makeStyleContext(values, columns, rows, book.defs(id));
@@ -286,6 +287,7 @@ describe("looks: text colour, fill, text style", () => {
     const values = {
       get: (k: string) =>
         engine.value(id, k.slice(0, k.lastIndexOf("@")), k.slice(k.lastIndexOf("@") + 1)),
+      raw: () => "",
     };
     const rows = view.rowIds.map((rowId) => ({ rowId }));
     const ctx = makeStyleContext(values, view.columns, rows, book.defs(id));
@@ -402,5 +404,26 @@ describe("percent columns", () => {
     expect(look(file, "pct").fills).toEqual(["#ff0000", undefined]);
     const say = { greater: (n: number) => `Greater than ${n}` } as never;
     expect(describePreset(presetToTyped(preset, "percent"), say)).toBe("Greater than 50");
+  });
+});
+
+describe("VALID / INVALID share the cell marker's check", () => {
+  const columns = [{ ref: "x", colId: "c1" }] as never;
+  const rows = [{ rowId: "r1" }, { rowId: "r2" }];
+  const values = { get: () => "", raw: () => "" } as never;
+  it("sees a range rule and a type mismatch", () => {
+    const ctx = makeStyleContext(
+      values,
+      columns,
+      rows,
+      {},
+      {
+        ruleAt: (r) => (r === 1 ? { range: { max: 5 } } : undefined),
+        typeAt: () => "number",
+      },
+    );
+    expect(ctx.valid?.("x", 9, "r1")).toBe(true);
+    expect(ctx.valid?.("x", 9, "r2")).toBe(false);
+    expect(ctx.valid?.("x", "abc", "r1")).toBe(false);
   });
 });

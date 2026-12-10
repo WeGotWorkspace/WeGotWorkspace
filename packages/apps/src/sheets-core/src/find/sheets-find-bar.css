@@ -1,0 +1,9 @@
+@import "../../../styles.css" reference;
+
+/* Top-right corner of the sheet, over the grid. */
+.sheets-find {
+  @apply absolute z-20;
+  inset-block-start: 3.25rem;
+  inset-inline-end: 1.25rem;
+  width: min(23rem, calc(100% - 2.5rem));
+}
