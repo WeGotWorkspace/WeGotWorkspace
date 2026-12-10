@@ -22,7 +22,7 @@ import {
   type Cell,
   type Range,
 } from "./selection";
-import { wholeMergeAsCell } from "../model/merges";
+import { firstShownRow, mergeAt, wholeMergeAsCell } from "../model/merges";
 import { cellColumn, type CellMeta } from "../model/cell-meta";
 import { readCellMeta } from "../model/cell-meta-ops";
 import { pasteCellMeta } from "./paste-meta";
@@ -36,6 +36,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
   const {
     act,
     blockedWrite,
+    bounds,
     book,
     cellMeta,
     columns,
@@ -48,7 +49,16 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
     sheetId,
   } = g;
   // Rows the person's filter hides are left alone by clear, fill and checkbox toggle (#2654).
-  const filteredAway = (r: number) => filteredRef.current.has(r);
+  // A merge whose top row is filtered away is shown from its first shown row: its top-left cell
+  // is still edited as long as some row of the merge is shown.
+  // "Shown" means outside every hidden row, Hide rows too: a merge that is not drawn stays alone.
+  const filteredAway = (r: number, c = -1) => {
+    if (!filteredRef.current.has(r)) return false;
+    if (c < 0) return true;
+    const m = mergeAt(bounds.merges, r, c);
+    if (!m || m.r1 !== r || m.c1 !== c) return true;
+    return firstShownRow(m, (i) => !!bounds.hiddenRows?.has(i)) < 0;
+  };
   // ---- mutations -------------------------------------------------------------
   const clearRanges = useCallback(
     (ranges: Range[]) => {
@@ -57,8 +67,8 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const writes: CellWrite[] = [];
       for (const range of ranges) {
         for (let r = range.r1; r <= range.r2; r += 1) {
-          if (filteredAway(r)) continue;
           for (let c = range.c1; c <= range.c2; c += 1) {
+            if (filteredAway(r, c)) continue;
             if (snap.raw(r, c) !== "")
               writes.push({ rowId: snap.rowIds[r] ?? "", colId: snap.colIds[c] ?? "", value: "" });
           }
@@ -71,7 +81,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
           : "Nothing to clear",
       );
     },
-    [doc, say],
+    [doc, say, bounds],
   );
   const applyFill = useCallback(
     (src: Range, target: Range, increment: boolean) => {
@@ -155,8 +165,11 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
       const writes: CellWrite[] = [];
       for (const g of ranges)
         for (let r = g.r1; r <= g.r2; r += 1) {
-          if (filteredAway(r)) continue;
           for (let c = g.c1; c <= g.c2; c += 1) {
+            if (filteredAway(r, c)) continue;
+            // Covered cells of a merge are not cells: only its top-left one holds the value.
+            const m = mergeAt(bounds.merges, r, c);
+            if (m && (m.r1 !== r || m.c1 !== c)) continue;
             if (!isCheckCell(columns, cellMeta, snap.rowIds[r], c)) continue;
             const raw = snap.raw(r, c);
             if (!isCheckRaw(raw) || raw === next) continue;
@@ -173,7 +186,7 @@ export function useGridEditsPart1(g: GridCore & GridEditing) {
             : "Unchecked",
       );
     },
-    [blockedWrite, book, cellMeta, columns, say, selRef, sheet, sheetId],
+    [blockedWrite, book, bounds, cellMeta, columns, say, selRef, sheet, sheetId],
   );
   return { applyFill, clearRanges, fillCopy, fillDownToNeighbour, toggleChecks };
 }
