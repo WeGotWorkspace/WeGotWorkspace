@@ -208,12 +208,6 @@ export class FramesLink {
 
   /** Stop sending stream `key` here. Its index is free for a later stream. */
   closeOut(key: string): void {
-    const out = this.outbound.get(key);
-    if (out) {
-      // Its queued bytes would only delay the stream that took its place.
-      this.options.channels.key.discard?.(out.idx);
-      this.options.channels.delta.discard?.(out.idx);
-    }
     this.outbound.delete(key);
   }
 

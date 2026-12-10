@@ -27,11 +27,6 @@ export type FramesSendChannel = {
   readonly readyState: RTCDataChannelState;
   readonly bufferedAmount: number;
   send(data: ArrayBuffer): void;
-  /**
-   * Drop what `send` queued for stream index `stream` and the channel has not
-   * flushed. A real data channel cannot take bytes back and leaves it out.
-   */
-  discard?(stream: number): void;
 };
 
 /** One encoded frame as wire pieces; the link rewrites only the stream index. */

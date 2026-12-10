@@ -70,7 +70,6 @@ export class FramesLinkFaults {
         return channel.bufferedAmount + waiting();
       },
       send,
-      discard: (stream: number) => this.discard(channel, stream),
     };
   }
 
@@ -94,22 +93,6 @@ export class FramesLinkFaults {
     this.stopTimer();
     this.queue.length = 0;
     this.queuedBytes.clear();
-  }
-
-  /** Drop what waits on `channel` for stream index `stream` (the piece header's byte 4). */
-  private discard(channel: FramesSendChannel, stream: number): void {
-    const kept = this.queue.filter(
-      (item) => item.channel !== channel || new DataView(item.data).getUint8(4) !== stream,
-    );
-    if (kept.length === this.queue.length) return;
-    this.dropped += this.queue.length - kept.length;
-    this.queue.length = 0;
-    this.queue.push(...kept);
-    this.queuedBytes.set(
-      channel,
-      kept.reduce((sum, item) => (item.channel === channel ? sum + item.data.byteLength : sum), 0),
-    );
-    if (this.kbps > 0) this.drain();
   }
 
   private send(channel: FramesSendChannel, data: ArrayBuffer, reliable: boolean): void {
@@ -281,7 +264,6 @@ export function framesFaultyLink(
         return shaped.bufferedAmount;
       },
       send: (data: ArrayBuffer) => shaped.send(data),
-      discard: (stream: number) => shaped.discard?.(stream),
       addEventListener: channel.addEventListener.bind(channel),
       removeEventListener: channel.removeEventListener.bind(channel),
     };

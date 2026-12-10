@@ -880,12 +880,11 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     fake.emit("a", encoded(seq, { key: true, bytes: 12_000 }));
     // The sender answers keyframe asks (per rung) with its next frame, as the encoder does.
     const encoder = fake.get("a").encoders[0] as FakeEncoder;
-    let asked = 0;
-    const keyAsked = (rung: number) => {
+    const asked = [0, 0];
+    const keyAsked = (rung: 0 | 1) => {
       const calls = encoder.requestKey.mock.calls;
-      const fresh = calls.slice(asked);
-      const hit = fresh.some(([r]) => (r ?? 0) === rung);
-      if (hit) asked = calls.length;
+      const hit = calls.slice(asked[rung]).some(([r]) => (r ?? 0) === rung);
+      if (hit) asked[rung] = calls.length;
       return hit;
     };
     const main = () => {
@@ -927,18 +926,27 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     // The small keyframe and its deltas go out while that backlog still waits.
     let small = 0;
     const openAt = clock;
+    let smallT0 = 1;
     fake.emit("a", smallFrame(++small, { key: true }));
     for (let n = 0; n < 45; n += 1) {
       step(33);
       main();
-      fake.emit("a", smallFrame(++small, { layer: pattern[small % 4], ref: 1 }));
+      small += 1;
+      if (keyAsked(1)) {
+        fake.emit("a", smallFrame(small, { key: true }));
+        smallT0 = small;
+        continue;
+      }
+      const layer = pattern[small % 4] as FramesLayer;
+      fake.emit("a", smallFrame(small, { layer, ref: smallT0 }));
+      if (layer === 0) smallT0 = small;
     }
     const videoIn = c.videoIns[0]!;
     const smallAt = videoIn.pushedRungs.findIndex((rung, at) => at >= before && rung === 1);
     expect(smallAt).toBeGreaterThan(-1);
-    // The first frame c gets after the key went out is that keyframe, not queued main bytes.
+    // Main frames queued before the key still arrive first and keep the picture
+    // moving (a browser cannot take queued bytes back); the keyframe follows soon.
     expect(arrivals[smallAt]! - openAt).toBeLessThan(FRAMES_TUNING.stallCameraMs);
-    expect(arrivals.slice(before, smallAt).filter((at) => at >= openAt)).toEqual([]);
     // No main frame follows small, and small goes on.
     expect(videoIn.pushedRungs.slice(smallAt).filter((rung) => rung === 1).length).toBeGreaterThan(
       3,

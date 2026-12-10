@@ -81,27 +81,6 @@ describe("FramesFaultHooks", () => {
     expect(channel.bufferedAmount).toBe(100_000 - inner.sent.length * 1000);
   });
 
-  it("discards what waits for one stream index and keeps the rest", () => {
-    const hooks = new FramesFaultHooks();
-    const inner = new FakeChannel();
-    const channel = hooks.link("bob").wrap(inner, { reliable: false });
-    hooks.setRate(250, "bob");
-    const forStream = (stream: number) => {
-      const data = piece(1000);
-      new DataView(data).setUint8(4, stream);
-      return data;
-    };
-    for (let i = 0; i < 40; i++) channel.send(forStream(i % 2));
-    const sent = inner.sent.length;
-    expect(channel.bufferedAmount).toBe((40 - sent) * 1000);
-    channel.discard?.(0);
-    // Eight messages waited, half of them for stream 0.
-    expect(channel.bufferedAmount).toBe(4000);
-    vi.advanceTimersByTime(2000);
-    expect(inner.sent.slice(sent).every((data) => new DataView(data).getUint8(4) === 1)).toBe(true);
-    expect(channel.bufferedAmount).toBe(0);
-  });
-
   it("runs no timer while nothing waits", () => {
     const hooks = new FramesFaultHooks();
     const inner = new FakeChannel();
