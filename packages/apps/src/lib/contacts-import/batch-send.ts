@@ -1,6 +1,6 @@
 /**
  * The outbox op `createBatch`: several creates per `ContactCard/set`.
- * One request per outbox row, paced like every other background request, and
+ * One or more requests per outbox row (split by the live size limit), paced like every other background request, and
  * settled in ONE IndexedDB transaction (re-key the local rows to their server
  * ids, drop the ones the server already had, mark the refused ones).
  */
