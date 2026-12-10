@@ -107,15 +107,15 @@ final class JmapCapabilities
      *
      * @return array<string, mixed>
      */
-    public static function coreCapability(): array
+    public static function coreCapability(?string $postMaxSize = null): array
     {
         return [
             // Enforced by POST /jmap/upload: the smaller of the config value
             // and post_max_size (JmapBlobLimits). Limits outside PHP are
             // handled by the client adapting its part size.
-            'maxSizeUpload' => JmapBlobLimits::maxSizeUpload(),
+            'maxSizeUpload' => JmapBlobLimits::maxSizeUpload($postMaxSize),
             'maxConcurrentUpload' => 4,
-            'maxSizeRequest' => 2_000_000,
+            'maxSizeRequest' => JmapBlobLimits::maxSizeRequest($postMaxSize),
             'maxConcurrentRequests' => 4,
             'maxCallsInRequest' => self::MAX_CALLS_IN_REQUEST,
             'maxObjectsInGet' => self::MAX_OBJECTS_IN_GET,

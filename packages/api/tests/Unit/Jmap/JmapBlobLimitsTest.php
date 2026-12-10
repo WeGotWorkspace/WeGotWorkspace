@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Jmap;
 
 use App\Services\Jmap\Blobs\JmapBlobLimits;
+use App\Services\Jmap\JmapCapabilities;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,17 @@ final class JmapBlobLimitsTest extends TestCase
 
         $this->assertSame(8 * 1024 * 1024, JmapBlobLimits::maxSizeUpload('8M'));
         $this->assertSame(25_000_000, JmapBlobLimits::maxSizeUpload('64M'));
+    }
+
+    public function test_max_size_request_is_5_mb_but_never_above_post_max_size(): void
+    {
+        config(['wgw.jmap.max_size_request' => 5_000_000]);
+
+        $this->assertSame(5_000_000, JmapBlobLimits::maxSizeRequest('32M'));
+        $this->assertSame(4 * 1024 * 1024, JmapBlobLimits::maxSizeRequest('4M'));
+        $this->assertSame(5_000_000, JmapBlobLimits::maxSizeRequest('0'));
+        $this->assertSame(4 * 1024 * 1024, JmapCapabilities::coreCapability('4M')['maxSizeRequest'], 'the session advertises the effective value');
+        $this->assertSame(5_000_000, JmapCapabilities::coreCapability('32M')['maxSizeRequest']);
     }
 
     public function test_post_max_size_zero_or_unlimited_is_ignored(): void

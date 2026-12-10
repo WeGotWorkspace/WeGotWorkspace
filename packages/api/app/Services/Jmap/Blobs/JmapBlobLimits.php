@@ -43,6 +43,21 @@ final class JmapBlobLimits
     }
 
     /**
+     * RFC 8620 maxSizeRequest: WGW_JMAP_MAX_SIZE_REQUEST (5 MB, enough for a
+     * 4 MiB group card) but never above post_max_size, which PHP enforces
+     * before this code sees the body. The session advertises this effective
+     * value, so a client sizes its batches from it; a request above it is the
+     * typed `limit` problem, never a silent drop.
+     */
+    public static function maxSizeRequest(?string $postMaxSize = null): int
+    {
+        $configured = max(1, (int) config('wgw.jmap.max_size_request', 5_000_000));
+        $post = WgwOversizedPost::iniBytes($postMaxSize ?? (string) ini_get('post_max_size'));
+
+        return $post > 0 ? min($configured, $post) : $configured;
+    }
+
+    /**
      * RFC 9404 maxSizeBlobSet (UnsignedInt|null; null = no limit, the
      * default: free disk space is checked on its own). Unset, empty,
      * "null" and 0 all mean no limit, as the client reads them; a limit of
