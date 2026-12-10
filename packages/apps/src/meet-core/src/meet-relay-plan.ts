@@ -193,7 +193,8 @@ function placeChildren(
 /**
  * Plan the tree for this tick. No tree (empty `relays`) while the camera is
  * off, a share is live, K or fewer viewers show the camera, there is no
- * budget median yet, or not even one relay fits the budget. A share plan
+ * budget median yet, or not even one relay fits: a tree fits when it costs no
+ * more than the budget, or less than sending everyone direct video. A share plan
  * (`share`) has a tree only while the share is live, by the same rules.
  */
 export function planRelayTree(input: RelayPlanInput): RelayPlan {
@@ -214,6 +215,13 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
         .map((viewer) => viewer.id),
     );
     const cost = new Map(shown.map((viewer) => [viewer.id, viewer.directBps]));
+    // Without a tree every shown viewer gets direct video: that is what the
+    // sender sends anyway. A tree that sends less than that only lowers the
+    // uplink, so it is allowed even above the budget. The budget is one
+    // link's estimate (`availableOutgoingBitrate` of a single connection), not
+    // the whole uplink: on a phone with five viewers it read 1.2 Mbps while
+    // the phone sent 2.9 Mbps of direct video.
+    const allDirectBps = allDirect.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
     for (let count = Math.min(MEET_RELAY_TUNING.maxRelays, picks.length); count >= 1; count -= 1) {
       const relayIds = picks.slice(0, count);
       const children = allDirect.filter(
@@ -228,7 +236,8 @@ export function planRelayTree(input: RelayPlanInput): RelayPlan {
       const paid = input.relaysKeepDirect ? [...direct, ...placed.relays.keys()] : direct;
       const directCost = paid.reduce((sum, id) => sum + (cost.get(id) ?? 0), 0);
       const relayBps = input.relayBps ?? MEET_RELAY_TUNING.upliftBps;
-      if (placed.relays.size * relayBps + directCost <= budget) {
+      const treeBps = placed.relays.size * relayBps + directCost;
+      if (treeBps <= budget || treeBps < allDirectBps) {
         return { relays: placed.relays, direct, drops };
       }
     }

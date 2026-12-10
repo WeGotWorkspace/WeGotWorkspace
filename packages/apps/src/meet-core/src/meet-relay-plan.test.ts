@@ -174,14 +174,40 @@ describe("planRelayTree budget", () => {
   });
 
   it("counts the direct links that remain in the cost", () => {
-    // Eight viewers, F = 6: with one relay two stay direct at 250 kbps each.
+    // Eight viewers, F = 6: with one relay two stay direct at 100 kbps each.
+    // Sending everyone direct video costs 900 kbps, so only the budget can allow the tree.
     const viewers = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9"].map((id) =>
-      viewer(id, { cap: id === "v1" }),
+      viewer(id, { cap: id === "v1", directBps: 100_000 }),
     );
-    expect(relays(planRelayTree(input({ viewers, budgetBps: UP + 499_999 })))).toEqual({});
-    const plan = planRelayTree(input({ viewers, budgetBps: UP + 500_000 }));
+    expect(relays(planRelayTree(input({ viewers, budgetBps: UP + 199_999 })))).toEqual({});
+    const plan = planRelayTree(input({ viewers, budgetBps: UP + 200_000 }));
     expect(relays(plan)).toEqual({ v1: ["v2", "v3", "v4", "v5", "v6", "v7"] });
     expect(plan.direct).toEqual(["v8", "v9"]);
+  });
+
+  it("allows a tree above the budget when it sends less than direct video to everyone", () => {
+    // A phone with five viewers: its links' estimate is 1.2 Mbps, while direct video to all
+    // five costs 3 Mbps. One relay with four children costs 1.5 Mbps: less than that.
+    const viewers = ["v1", "v2", "v3", "v4", "v5"].map((id) => viewer(id, { directBps: 600_000 }));
+    const plan = planRelayTree(input({ viewers, budgetBps: 1_178_000 }));
+    expect(relays(plan)).toEqual({ v1: ["v2", "v3", "v4", "v5"] });
+  });
+
+  it("keeps everyone direct when the tree costs more than both the budget and direct video", () => {
+    // Direct video to all five costs 1.25 Mbps; one relay alone costs 1.5 Mbps.
+    expect(relays(planRelayTree(input({ budgetBps: 1_000_000 })))).toEqual({});
+  });
+
+  it("counts a relay's own direct video in frames mode", () => {
+    // Frames: a relay keeps its direct video (600 kbps) next to the 1.2 Mbps frame stream.
+    const viewers = ["v1", "v2", "v3", "v4", "v5"].map((id) => viewer(id, { directBps: 600_000 }));
+    const frames = { relayBps: 1_200_000, relaysKeepDirect: true } as const;
+    const plan = planRelayTree(input({ viewers, budgetBps: 1_178_000, ...frames }));
+    expect(relays(plan)).toEqual({ v1: ["v2", "v3", "v4", "v5"] });
+    const cheapDirect = viewers.map((v) => ({ ...v, directBps: 300_000 }));
+    expect(
+      relays(planRelayTree(input({ viewers: cheapDirect, budgetBps: 1_178_000, ...frames }))),
+    ).toEqual({});
   });
 });
 
