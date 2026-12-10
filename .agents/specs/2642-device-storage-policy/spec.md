@@ -1,4 +1,4 @@
-Source: #2642 (body-hash: 1ff4b620)
+Source: #2642 (body-hash: b909d71f)
 Goal: WeGotWorkspace/Product#173
 
 # Per-device, per-app storage policy
@@ -26,20 +26,22 @@ Every write of synced user data to the device (Dexie mirrors, the outbox, y-inde
 
 - **One gate.** `storagePolicy(app)` is the only read path. No app reads the storage key itself. Same rule as shared-by-default: the logic lives in `src/lib`, apps only declare their app id and budget.
 - **Per browser profile.** The setting lives in localStorage on the device. It must be readable before the first Dexie open, so it cannot live inside an account database.
-- **Budget is an object per app.** `lean` needs app-specific limits (Mail: recent days, body size; Drive: file size; Chat: recent messages). The policy stores the numbers, the app defines the shape.
-- **Migration.** The existing `wgw.offline.deviceContentSettings` key is read once and mapped: `contentSyncEnabled: false` becomes Drive and Docs `lean` with no body sync; `maxFileSizeBytes` moves into the Drive and Docs budget. The old key is then removed.
+- **Budget is an object per app.** `lean` needs app-specific limits (Mail: recent days, body size; Drive: file size; Chat: recent messages). The policy stores the numbers, the app defines the shape. The Drive and Docs budget has its own `autoBodySync` flag and `maxFileSizeBytes` cap, separate from the mode, so a device with body sync off stays off in every mode.
+- **Every registered domain has one governing app.** `drive` and `docs` follow Drive and Docs, `notes` follows Notes, `tasks` follows Tasks, `contacts` follows Contacts, `calendars` follows Calendar, and `meet-chat` follows Chat. `versions` follows the app of the document it versions (Docs or Notes). The contract test fails on a registered domain with no governing app.
+- **Migration is not a mode change.** The device gets profile `own` and every app stays `full`. `contentSyncEnabled` and `maxFileSizeBytes` are copied into the Drive and Docs budget (`autoBodySync`, `maxFileSizeBytes`) and keep gating automatic body sync while the mode is `full`: `false` stays off, and the cap still applies when sync is on, including the default cap when the old key is absent. The migration runs under the existing cross-tab lock, writes the new key before it removes the old one, and skips when the new key is already present. A second tab that sees neither key does not turn body sync on. It deletes no IndexedDB, y-indexeddb or outbox data.
 - **Memory adapters keep the interface.** Off mode swaps the storage backend behind the existing mirror-cache, outbox and collab persistence interfaces. Call sites do not branch on the mode.
 - **Write path stays honest.** In `off`, a failed write when offline surfaces as "not saved until online". It never silently drops the change.
-- **Logout.** The wipe is split per domain. Sign-out on a shared profile calls all of them without a prompt. On an own profile it keeps today's prompt with the unsent-change count.
+- **Policy key survives sign-out.** The policy and profile live under a `wgw.device.` localStorage prefix, outside the `wgw.offline.` prefix that `removeOfflineLocalStorageKeys` deletes. Every sign-out, on both profiles, keeps them, so an own-profile user who switches accounts keeps their modes and budgets, and the profile question is not asked again. The logout wipe test is updated to assert this.
+- **Logout.** The wipe is split per domain. On an own profile it keeps today's prompt with the unsent-change count and the queued-upload count. On a shared profile sign-out runs every domain wipe without a prompt when nothing is unsent. When there are unsent changes or queued uploads, one dialog shows both counts first, so files that never reached the server are not discarded unseen.
 - **Cross-tab.** Mode changes broadcast over the existing cross-tab topic so a second tab switches adapters and drops its open databases.
 - **Service worker.** Shared profile registers the shell-only cache strategy. No push subscription is created.
 - **Client transport.** No new API. This is client-only.
 
 ## Edge cases
 
-- Lowering a mode while an outbox row is unsent: the confirm shows the count; confirming discards those rows, as logout does today.
+- Lowering a mode while work is unsent: the confirm counts exactly the rows that wipe deletes: that app's outbox rows, its pending collab bodies and, for Drive, the queued uploads. It never shows the device-wide logout total for a single-app change, and the upload queue is not deleted unless its count was shown.
 - Lowering a mode with a second tab open on that app: the tab reloads its data from the network, with no stale mirror reads.
-- Raising from `off` to `full` while offline: the setting is saved, sync starts on the next connection.
+- Raising from `off` to `full` while offline: every open tab first copies its in-memory outbox and Y.Doc into the durable backend, and only then discards the memory backend. Other tabs drop or reload only after that. If a copy fails, the mode stays unchanged and the memory contents stay. When the copy succeeds, the setting is saved and sync starts on the next connection.
 - Browser blocks IndexedDB (private window): the policy falls back to `off` for every app and shows that once.
 - Existing devices after the update: they keep today's behavior (profile `own`, all apps `full`) and are asked the profile question once at the next sign-in. Nothing is wiped by the migration.
 - A collab document open in `off` while the signaling peer disconnects: the in-memory Y.Doc keeps the edits and warns on tab close.

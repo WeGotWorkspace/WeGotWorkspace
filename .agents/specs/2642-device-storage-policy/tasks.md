@@ -17,7 +17,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | `storage-lean-hooks` | builder | workspace | `packages/apps/src/lib/offline/` | `pnpm --dir packages/apps exec vitest run src/lib/offline` |
 | `storage-shared-profile` | builder | workspace | `packages/apps/src/lib/offline/core/`, `packages/apps/src/sw.ts` | `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate` |
 | `storage-settings-pane` | builder | apps-ui | `packages/apps/src/settings-core/src/settings-offline-pane.tsx` | `pnpm --dir packages/apps exec vitest run src/settings-core` |
-| `storage-gate-contract` | builder | testing | `packages/apps/src/lib/offline/core/`, `tools/` | `pnpm run check:agent-docs` |
+| `storage-gate-contract` | builder | testing | `packages/apps/src/lib/offline/core/`, `tools/` | `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate && pnpm run check:agent-docs` |
 
 ## Notes
 

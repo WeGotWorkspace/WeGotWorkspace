@@ -56,9 +56,11 @@ None — every choice for this work is made.
 
 ## Invariants
 
-- The old Drive and Docs setting keeps working after the migration: a device with `contentSyncEnabled: false` stays off for body sync. A wrong migration turns body sync back on for users who turned it off. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`.
+- The old Drive and Docs setting keeps working after the migration: the device stays in mode `full`, a device with `contentSyncEnabled: false` stays off for body sync, and the size cap still applies, including the default cap when the old key is absent. A wrong migration turns body sync back on for users who turned it off, or in a second tab that sees neither key. Proof: `path: packages/apps/src/lib/offline/core/offline-device-settings.test.ts` assertion `maps the old content sync setting`.
+- The policy and profile survive every sign-out. A wrong change keeps them under the `wgw.offline.` prefix, so they reset at each sign-out and the profile question returns. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-logout-wipe`.
+- An in-memory edit is never lost to a mode change: it is copied into the durable backend first, or the mode stays unchanged. A wrong change drops edits held only in a tab's memory. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 - After chunk A, main still works without the next chunk: every app reads `full` by default and behaves as today. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline`.
-- Unsent changes are never dropped without the user seeing the count first. A wrong change loses outbox rows on a mode change. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
+- Unsent changes and queued uploads are never dropped without the user seeing their count first, on a mode change and on a shared-profile sign-out that has unsent work. A wrong change loses outbox rows or queued uploads unseen. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`.
 - A shared-profile sign-out leaves no synced data in IndexedDB, y-indexeddb or localStorage. A wrong change leaves a mirror behind. Proof: `cmd: pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`.
 
 ## Chunks
@@ -68,7 +70,7 @@ None — every choice for this work is made.
 - **id:** `storage-policy-core`
 - **Skill:** workspace
 - **Inputs:** the existing device setting and its tests — `path: packages/apps/src/lib/offline/core/offline-device-settings.ts:43`
-- **Done when:** `storagePolicy(app)`, the device profile, per-app override, per-app budget shape, cross-tab broadcast and the one-time key migration exist and are unit tested. Defaults reproduce today's behavior.
+- **Done when:** `storagePolicy(app)`, the device profile, per-app override, per-app budget shape, cross-tab broadcast and the one-time key migration exist and are unit tested. Defaults reproduce today's behavior, and the migration keeps mode `full` with body sync and size cap intact.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core`
 - **Parallel with:** none
 
@@ -77,7 +79,7 @@ None — every choice for this work is made.
 - **id:** `storage-wipe-per-domain`
 - **Skill:** workspace
 - **Inputs:** the all-or-nothing wipe and its unsent-change counts — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** each registered domain and its collab rooms can be wiped alone, with its own unsent-change count. The logout wipe is built from the same parts and behaves as before.
+- **Done when:** each registered domain and its collab rooms can be wiped alone, with a count of exactly the rows that wipe deletes (outbox rows, pending collab bodies and, for Drive, queued uploads). The policy key moves out of the `wgw.offline.` prefix so the wipe leaves it. The logout wipe is built from the same parts and behaves as before.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-wipe`
 - **Parallel with:** `storage-memory-adapters`, `storage-lean-hooks`
 
@@ -95,7 +97,7 @@ None — every choice for this work is made.
 - **id:** `storage-lean-hooks`
 - **Skill:** workspace
 - **Inputs:** the Drive and Docs body sync gates — `path: packages/apps/src/lib/offline/drive/drive-content-sync.ts:234`
-- **Done when:** Drive, Docs, Notes, Tasks, Contacts, Calendar and Chat each declare a `lean` budget and honor it: recent window plus opened or pinned items, no attachments. The shared helper owns the "detail pass" decision; apps do not hard-code it.
+- **Done when:** Drive, Docs, Notes, Tasks, Contacts, Calendar and Chat each declare a `lean` budget and honor it: recent window plus opened or pinned items, no attachments. Drive and Docs keep honoring `autoBodySync` and `maxFileSizeBytes` inside `lean`. Each registered domain, including `versions` and `meet-chat`, names its governing app. The shared helper owns the "detail pass" decision; apps do not hard-code it.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline`
 - **Parallel with:** `storage-wipe-per-domain`, `storage-memory-adapters`
 
@@ -104,7 +106,7 @@ None — every choice for this work is made.
 - **id:** `storage-shared-profile`
 - **Skill:** workspace
 - **Inputs:** logout flow and service worker registration — `path: packages/apps/src/lib/offline/core/offline-wipe.ts:103`
-- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt, creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
+- **Done when:** the profile question shows before the first sync. A shared profile wipes at sign-out without a prompt when nothing is unsent, and shows one dialog with the counts when something is. It also creates no push subscription, persists no collab rooms and registers the shell-only service worker. Existing devices see the question once and keep today's behavior until they answer.
 - **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate`
 - **Parallel with:** none
 
@@ -123,7 +125,7 @@ None — every choice for this work is made.
 - **Skill:** testing
 - **Inputs:** all chunks above
 - **Done when:** a repo test fails when synced data is written to IndexedDB, y-indexeddb or localStorage outside the policy gate. The architecture note and the offline docs describe the policy.
-- **Verify with:** `pnpm run check:agent-docs`
+- **Verify with:** `pnpm --dir packages/apps exec vitest run src/lib/offline/core/offline-storage-gate` and `pnpm run check:agent-docs`
 - **Parallel with:** none
 
 - **Chunk V: Cross-chunk verify** — read-only verifier subagent; prompt from [developer/multitask-verifier.md](../../skills/developer/multitask-verifier.md); `done-when`: verifier `PASS` or `PASS_WITH_NITS` and parent ran [done-checklist](../../skills/developer/done-checklist.md).
