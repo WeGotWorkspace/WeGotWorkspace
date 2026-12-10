@@ -427,7 +427,7 @@ async function measureCall(
       /** When the slowed child left frames for direct video, if it did while limited. */
       let directMs: number | null = null;
       let slowRelay: Person | null = null;
-      /** The slowed child about once a second while limited, until it leaves frames. */
+      /** The slowed child twice a second while limited, until it leaves frames. */
       const slowTrace: SlowTraceRow[] = [];
       let pausedKids: Person[] = [];
 

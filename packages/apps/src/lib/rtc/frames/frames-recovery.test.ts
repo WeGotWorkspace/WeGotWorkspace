@@ -249,7 +249,7 @@ describe("FramesSlowWatch", () => {
       [12, 2.5],
       [10, 3],
     ])(
-      "reports a link at %i fps of the sender's 30 once, after the window and 4 s",
+      "reports a link at %i fps of the sender's 30 once, after the window and 2 s more",
       (fps, sent) => {
         const watch = new FramesSlowWatch({ onSlow: () => undefined });
         watch.reset(0);
