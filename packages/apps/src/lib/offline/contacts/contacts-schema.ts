@@ -17,6 +17,12 @@ export type OfflineContactCardRow = {
   pendingSync: boolean;
   /** Last local write time (epoch ms). Indexed at schema v3 for recency queries. */
   updatedAt: number;
+  /** The import could not turn this card into a server create, or the server refused it. Not indexed. */
+  syncError?: string;
+  /** Original vCard text of a card the import could not read; kept so nothing is lost. Not indexed. */
+  importSource?: string;
+  /** Created by a local-first import and settled with its server id; the next pull keeps this copy instead of downloading the card again. */
+  fromImport?: true;
 };
 
 export const CONTACTS_DOMAIN = "contacts";

@@ -12,6 +12,8 @@ import {
   reconcileContactsSnapshot,
 } from "@/lib/offline/contacts/contacts-jmap-inbound";
 import { subscribeContactsCacheChanged } from "@/lib/offline/contacts/contacts-cache-changed";
+import { isImportSending } from "@/lib/contacts-import/import-active";
+import { listImportSettledCardIds } from "@/lib/offline/contacts/contacts-offline-store";
 import type { AddressBook, ContactCard } from "@/lib/models/contacts-types";
 
 /** Backup `/changes` poll while push is not healthy. */
@@ -55,6 +57,8 @@ export function useContactsLiveInbound({
     };
     const next: JmapContactsAdapter = new JmapContactsAdapter({
       client: createContactsJmapClient(),
+      suspendPull: isImportSending,
+      ownCreatedIds: async () => new Set(await listImportSettledCardIds(username)),
       onRemoteContactCard: (card) =>
         ingested(ingestRemoteContactCard(username, card as ContactCard)),
       onRemoteContactCardDestroyed: (cardId) =>

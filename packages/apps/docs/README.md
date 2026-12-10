@@ -14,6 +14,7 @@ Guides for `packages/apps` — app library structure, rollout, and per-domain re
 ## Architecture
 
 - [Workspace feature blueprint](../../../.agents/skills/workspace/feature-blueprint.md) — `*App`, `*Workspace`, controller, panes
+- [Local-first import](./local-import.md) — vCard reader, shared seams, and the golden / round-trip quality gate
 - [App library rollout pattern](./rollout-pattern.md) — migrating routes to shared shell components
 
 ## Design / Storybook

@@ -16,6 +16,10 @@ export type JmapContactsAdapterOptions = {
   onRemoteAddressBook?: (book: JmapAddressBook) => void;
   onRemoteAddressBookDestroyed?: (bookId: JmapId) => void;
   onRefetchAll?: (snapshot: { books: JmapAddressBook[]; cards: JmapContactCard[] }) => void;
+  /** ids this device created itself (a local-first import); a created change for them is not downloaded again. */
+  ownCreatedIds?: () => Promise<ReadonlySet<string>>;
+  /** true while this tab sends its own import chunks; the pull waits (changes are cumulative). */
+  suspendPull?: () => boolean;
 };
 
 /**
@@ -58,6 +62,7 @@ export class JmapContactsAdapter extends JmapInboundAdapter {
   }
 
   protected async pullChanges(): Promise<void> {
+    if (this.#options.suspendPull?.()) return;
     const client = this.#options.client;
     await this.#syncAddressBooks();
 
@@ -66,7 +71,8 @@ export class JmapContactsAdapter extends JmapInboundAdapter {
       const changes = await this.#contacts.contactCardChanges(this.accountId, cardState);
       const created = new Set(changes.created);
       const updated = changes.updated.filter((id) => !created.has(id));
-      const changedIds = [...changes.created, ...updated];
+      const own = changes.created.length > 0 ? await this.#options.ownCreatedIds?.() : undefined;
+      const changedIds = [...changes.created.filter((id) => !own?.has(id)), ...updated];
       const destroyed = changes.destroyed.filter((id) => !created.has(id) && !updated.includes(id));
       if (changedIds.length) {
         const fetched = await this.#contacts.getContactCards(this.accountId, changedIds);

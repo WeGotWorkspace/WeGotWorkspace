@@ -1,0 +1,125 @@
+{
+  "description": "The ONLY allowed differences between the server converter (PHP) and the client reader (TS) on the golden fixtures, each with a reviewed reason. An entry for a difference that no longer exists fails the build, so this file cannot rot. Read by packages/apps/src/lib/local-import/vcard/vcard-golden.test.ts and by the PHP VCardImportRoundTripTest. Changing it needs a reviewer.",
+  "serverRejects": [
+    {
+      "fixture": "apple-cases",
+      "card": 34,
+      "uid": "urn:uuid:747935a1-d9fa-21ce-6ae7-8c573c798c0a",
+      "reason": "A line holding only a non-breaking space is not a property: the server rejects the whole card ('Invalid vCard payload'). The client keeps the card and the line (X-WGW-UNPARSED-LINE in vCardProps); its UID seed counts the NBSP line as data, like the server's rtrim would."
+    }
+  ],
+  "roundTripLoss": [
+    {
+      "fixture": "generated-corpus",
+      "uid": "*",
+      "property": "^TEL \\{\"PREF\":\\[\"1\"\\],\"TYPE\":\\[\"CELL\"\\]\\}",
+      "level": "writer",
+      "reason": "TYPE=pref on a mobile phone is not written back in the vCard 3.0 item-label form (JSContact keeps pref=1). Server follow-up: ConversionSupport::withPref is skipped on that path."
+    },
+    {
+      "fixture": "edge-cases",
+      "uid": "e-x",
+      "property": "^X-CUSTOM ",
+      "level": "writer",
+      "reason": "The value of an unknown X- property is escaped a second time when written (a\\;b comes back as a\\\\\\;b, a literal \\n becomes \\\\n). The reader keeps the raw value exactly like the server (golden)."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-xvals",
+      "property": "^X-(COMMA|ESCCOMMA|ESCSEMI|NL|SEMI) ",
+      "level": "writer",
+      "reason": "Same double escaping of unknown X- values as above (and a bare comma comes back escaped)."
+    },
+    {
+      "fixture": "edge-cases",
+      "uid": "e-quoted-param",
+      "property": "^TEL .*\"X-Q\"",
+      "level": "reader",
+      "reason": "An unknown X- parameter (X-Q) on a phone is dropped by both converters."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-quoted-params",
+      "property": "^EMAIL \\{\"X-CUSTOM\"",
+      "level": "reader",
+      "reason": "An unknown X- parameter (X-CUSTOM) on an email is dropped by both converters."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-url-impp",
+      "property": "^IMPP ",
+      "level": "reader",
+      "reason": "The X-SERVICE-TYPE parameter of an IMPP is dropped by both converters."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-url-impp",
+      "property": "^URL \\{\"PREF\":\\[\"1\"\\]\\}",
+      "level": "writer",
+      "reason": "A URL whose value holds a backslash-comma is written with the backslash escaped again."
+    },
+    {
+      "fixture": "edge-cases",
+      "uid": "e-adr",
+      "property": "^ADR \\{\"TYPE\":\\[\"HOME\"\\]\\} \\[\"1011AB\"",
+      "level": "reader",
+      "reason": "A vCard 3.0 ADR with an 8th component (non-standard) loses it in both converters."
+    },
+    {
+      "fixture": "edge-cases",
+      "uid": "e-fn-lang",
+      "property": "^FN \\{\"LANGUAGE\":\\[\"NL\"\\]\\}",
+      "level": "reader",
+      "reason": "The LANGUAGE parameter of the card's first FN is dropped (the localization of the other FN is kept)."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-escapes",
+      "property": "^N \\[\\] \\[\"Doe;Jr\",\"Jan, X\"\\]",
+      "level": "writer",
+      "reason": "N is written with the space after an escaped comma removed (given names are split on the comma)."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-photo",
+      "property": "^PHOTO ",
+      "level": "writer",
+      "reason": "In vCard 3.0 a PHOTO that is a URL is written as base64 of the URL text instead of a URI. Server follow-up."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-geo-tz",
+      "property": "^(ADR|GEO|TZ) ",
+      "level": "writer",
+      "reason": "Standalone GEO and TZ are folded onto the address and written as ADR parameters: same data, other shape (the comparator does not fold them)."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-geo-tz-4",
+      "property": "^(ADR|GEO|TZ) ",
+      "level": "writer",
+      "reason": "Same fold of GEO and TZ onto the address, in a 4.0 card."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-related-4",
+      "property": "^(BIRTHPLACE|DEATHPLACE) ",
+      "level": "reader",
+      "reason": "BIRTHPLACE or DEATHPLACE without a matching date is dropped by both converters (it only travels as part of an anniversary). Data loss: keep it in vCardProps on both sides."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-related-4",
+      "property": "^GRAMGENDER ",
+      "level": "writer",
+      "reason": "The grammatical gender comes back upper-cased."
+    },
+    {
+      "fixture": "apple-cases",
+      "uid": "a-lang-4",
+      "property": "^ADR \\{\"LABEL\"",
+      "level": "writer",
+      "reason": "The localized address label is rewritten as a second, empty-looking ADR with a LANGUAGE parameter."
+    }
+  ]
+}
