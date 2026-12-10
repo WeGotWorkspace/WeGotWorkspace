@@ -2,7 +2,7 @@
 // Usage: node idle-probe.mjs <origin> <distDir with .map files> <pageKey,...> [settleSec] [windowSec]
 // Lists running CSS animations, and counts DOMParser / IndexedDB calls during the window
 // with their (source-mapped) call sites.
-import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import puppeteer from "puppeteer-core";
@@ -85,3 +85,4 @@ for (const key of keys.split(",")) {
   for (const [k, n] of rows) console.log(`${n}× ${await mapFrame(k)}`);
 }
 await browser.close();
+rmSync(profile, { recursive: true, force: true });

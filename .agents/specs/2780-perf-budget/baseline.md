@@ -61,7 +61,7 @@ Lighthouse's simulation puts Sheets' FCP and LCP at 1.1–1.2 s, but no page can
 
 Applied throttling puts Sheets' LCP at 13.7 s, in line with Docs (13.6 s), so the simulated 1.2 s is wrong; Home agrees within 0.4 s with either method. Applied throttling is slower overall because it delays every request instead of modelling the critical path.
 
-The Sheets row in the Lighthouse budget uses Speed Index and TBT, not LCP, until the simulated LCP agrees with applied throttling.
+The Sheets row in the Lighthouse budget leaves out both LCP and the performance score (the simulated 92 rests on the same impossible paint; applied throttling gives 52) and uses Speed Index, TBT, CLS and JS on the wire, until the simulated LCP agrees with applied throttling.
 
 ### Spread
 

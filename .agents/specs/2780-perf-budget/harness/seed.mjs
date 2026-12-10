@@ -28,6 +28,7 @@ async function dav(method, p, body, type) {
     if (!r.ok && !(method === "MKCOL" && r.status === 405)) throw new Error(`${method} ${p}: ${r.status} ${await r.text()}`);
     return r;
   }
+  throw new Error(`${method} ${p}: still rate-limited (429) after 10 tries`);
 }
 
 const words = "team budget review quarter plan launch design customer feedback release offline sync calendar meeting notes draft roadmap metrics hiring office travel invoice partner contract support".split(" ");

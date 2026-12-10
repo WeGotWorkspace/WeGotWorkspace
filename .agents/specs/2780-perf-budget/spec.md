@@ -67,7 +67,7 @@ Long-term targets (not gates; hot-spot tasks work toward them):
 
 ### 2. Lighthouse (nightly + `run-perf` label)
 
-Pages: sign-in, Home, Contacts list, Calendar week, Drive list, Docs editor, Sheets, Chat channel, Meet meeting page (URLs and data in [baseline.md](./baseline.md#how-it-was-measured)). TBT is the lab proxy for INP; the idle budget below covers steady state. For Sheets, LCP is not gated until Lighthouse's simulated LCP agrees with applied throttling ([baseline.md](./baseline.md#sheets-simulated-lcp-is-not-credible)); Speed Index takes its place with the same margin.
+Pages: sign-in, Home, Contacts list, Calendar week, Drive list, Docs editor, Sheets, Chat channel, Meet meeting page (URLs and data in [baseline.md](./baseline.md#how-it-was-measured)). TBT is the lab proxy for INP; the idle budget below covers steady state. For Sheets, neither LCP nor the performance score is gated until Lighthouse's simulated LCP agrees with applied throttling ([baseline.md](./baseline.md#sheets-simulated-lcp-is-not-credible)): the simulated score of 92 comes from the same impossible 1.2 s paint (applied throttling gives 52). Speed Index takes LCP's place with the LCP margin; TBT, CLS and JS on the wire stay gated.
 
 Per page, the median of five runs must not be worse than the baseline by more than:
 
@@ -79,14 +79,14 @@ Per page, the median of five runs must not be worse than the baseline by more th
 | CLS | +0.02 |
 | JS on the wire | +2% |
 
-These are starting margins. On this Mac single runs varied a lot (TBT up to 3x the median on one run under host load, one Calendar LCP run +40%), but the median of five absorbed every outlier: medians moved by a few percent between rounds (see [baseline.md](./baseline.md#spread)). When the check switches to gating (`chunk-gate`), each margin becomes twice the largest night-to-night move of the CI median over the two report-only weeks, and never smaller than the value in this table. `update` tightens a page only when the last three nightly medians all beat its baseline by more than the margin.
+These are starting margins. On this Mac single runs varied a lot (TBT up to about 4x the median on one run under host load, one Calendar LCP run +40%), but the median of five absorbed those outliers (see [baseline.md](./baseline.md#spread)). When the check switches to gating (`chunk-gate`), each margin becomes twice the largest night-to-night move of the CI median over the two report-only weeks, and never smaller than the value in this table. `update` tightens a page only when the last three nightly medians all beat its baseline by more than the margin.
 
 Targets on the mobile preset (where every page should get to; hot-spot tasks work toward them):
 
 | Metric (mobile preset) | Target for every page | Baseline range |
 |---|---|---|
-| Performance score | 80 or more | 30–92 |
-| LCP | 4.0 s or less (2.5 s for sign-in) | 4.3–13.9 s |
+| Performance score | 80 or more | 30–75 (Sheets left out) |
+| LCP | 4.0 s or less (2.5 s for sign-in) | 4.3–13.9 s (Sheets left out) |
 | TBT | 200 ms or less | 46–1,921 ms |
 | CLS | 0.05 or less | 0–0.486 |
 

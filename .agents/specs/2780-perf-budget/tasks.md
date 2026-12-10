@@ -30,7 +30,7 @@ Do not record chunk completion here. The GitHub issue and the test or file that 
 | #2792 | Calendar: Temporal and cached-row parsing | `packages/apps/src/lib/calendar-engine/`, `packages/apps/src/lib/offline/core/mirror-cache.ts` |
 | #2793 | Text editor loaded on open in Sheets, Chat, meeting page | `packages/apps/src/sheets-core/src/comments/`, `packages/apps/src/chat-ui/` |
 | #2784 | Layout shift on Contacts, meeting page, Home | `packages/apps/src/contacts-core/`, `packages/apps/src/wegotworkspace/src/dashboard/` |
-| #2794 | Compression and caching in the shipped `.htaccess` | `packages/api/app/Support/WebRootDeny.php` |
+| #2794 | Compression and caching in the shipped `.htaccess` | `apps/wegotworkspace/.htaccess`, `packages/api/app/Support/WebRootDeny.php` (its managed block is rewritten on upgrade) |
 
 ## Notes
 
