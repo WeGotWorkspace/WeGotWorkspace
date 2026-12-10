@@ -313,5 +313,14 @@ is left out.
 The step down now comes within 10 s, at 20 fps or more after it. But in the 10 person calls the
 child does not stay on the small rung: the speaker's small encoder is open and the relay sends the
 child only the small rung, yet within a second the child stalls and falls back to direct video.
-The 3 person runs do not show this. A follow-up looks at the switch on a congested relay link.
+The 3 person runs do not show this. The cause, #2761, is not the relay's queue: that held 13–15 KB
+to the child before the switch. The reopened small encoder started its seqs at 1 on its old link
+index, where the relay still kept the keyframe of the previous small run. The child showed that old
+keyframe, and every new frame counted as late. With seqs that go on (#2762), the same 10 person
+slow phase stays on the small rung through the relay:
+
+| carrier | slowed child fps | longest gap | still relayed | fallbacks |
+|---|---|---|---|---|
+| VP8 | 23.7 | 200 ms | yes | 0 |
+| VP9 | 23.6 | 200 ms | yes | 0 |
 
