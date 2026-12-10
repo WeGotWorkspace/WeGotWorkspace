@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import fs, { writeFileSync } from "node:fs";
+import path from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { login } from "./live-matrix";
 import { tapPeerConnections, type CallTab } from "./meet-video-stats";
@@ -134,6 +135,24 @@ export async function openPhoneTab(
     { access: accessToken },
   );
   await context.addInitScript(tapPeerConnections);
+  // Silent phone: the call audio plays on the voice-call stream, which cannot go below 1. Mute
+  // every media element; lip sync and delay read the received tracks, not the elements.
+  await context.addInitScript(() => {
+    const mute = (root: ParentNode) => {
+      for (const el of root.querySelectorAll("audio, video")) (el as HTMLMediaElement).muted = true;
+    };
+    new MutationObserver(() => mute(document)).observe(document, {
+      childList: true,
+      subtree: true,
+    });
+    document.addEventListener(
+      "play",
+      (event) => {
+        if (event.target instanceof HTMLMediaElement) event.target.muted = true;
+      },
+      true,
+    );
+  });
   await beforeOpen?.(context);
   const before = new Set(chromePids("sandboxed"));
   const page = await context.newPage();
@@ -616,4 +635,268 @@ export function phoneChromeInFront(): boolean {
   } catch {
     return false;
   }
+}
+
+/** CPU time per thread (ms) of the call's renderer and Chrome's browser and GPU processes. */
+export function phoneThreadCpu(): Map<string, number> {
+  const shared = chromePids().filter((pid) => !chromePids("sandboxed").includes(pid));
+  const pids = [...callRenderers, ...shared];
+  const out = adb([
+    "shell",
+    `for p in ${pids.join(" ")}; do for t in /proc/$p/task/*; do echo "$p $(cat $t/stat 2>/dev/null)"; done; done`,
+  ]);
+  const role = (pid: string) =>
+    callRenderers.includes(pid) ? "renderer" : pid === shared[0] ? "browser" : `proc${pid}`;
+  const ms = new Map<string, number>();
+  for (const line of out.split("\n")) {
+    const pid = line.split(" ")[0] ?? "";
+    const open = line.indexOf("(");
+    const close = line.lastIndexOf(")");
+    if (open < 0 || close < 0) continue;
+    // Pool threads carry a number: keep the name, drop the number, so a pool adds up.
+    const name = line.slice(open + 1, close).replace(/\d+$/, "#");
+    const rest = line.slice(close + 2).split(" ");
+    const ticks = Number(rest[11]) + Number(rest[12]);
+    if (!Number.isFinite(ticks)) continue;
+    const key = `${role(pid)}/${name}`;
+    ms.set(key, (ms.get(key) ?? 0) + ticks * 10);
+  }
+  return ms;
+}
+
+/**
+ * Profile the phone for `seconds`: per-thread CPU first (no tracing on), then a
+ * DevTools trace with JS sampling of the same length, written to `dir`.
+ */
+export async function phoneProfile(
+  page: Page,
+  seconds: number,
+  dir: string,
+  label: string,
+): Promise<{ threads: Record<string, number>; traceFile: string }> {
+  const a = phoneThreadCpu();
+  const t0 = Date.now();
+  await page.waitForTimeout(seconds * 1000);
+  const b = phoneThreadCpu();
+  const s = (Date.now() - t0) / 1000;
+  const threads: Record<string, number> = {};
+  for (const [key, value] of b) {
+    const d = (value - (a.get(key) ?? 0)) / s;
+    if (d >= 5) threads[key] = Math.round(d);
+  }
+  const session = await page.context().newCDPSession(page);
+  const chunks: string[] = [];
+  const done = new Promise<string>((resolve) => {
+    session.on("Tracing.tracingComplete", (event: { stream?: string }) =>
+      resolve(event.stream ?? ""),
+    );
+  });
+  await session.send("Tracing.start", {
+    transferMode: "ReturnAsStream",
+    traceConfig: {
+      recordMode: "recordContinuously",
+      includedCategories: [
+        "devtools.timeline",
+        "disabled-by-default-devtools.timeline",
+        "disabled-by-default-devtools.timeline.frame",
+        "v8.execute",
+        "v8",
+        "disabled-by-default-v8.cpu_profiler",
+        "disabled-by-default-v8.gc",
+        "toplevel",
+        "blink",
+        "cc",
+        "gpu",
+        "viz",
+        "media",
+        "webrtc",
+        "mojom",
+      ],
+    },
+  } as never);
+  await page.waitForTimeout(seconds * 1000);
+  await session.send("Tracing.end");
+  const stream = await done;
+  for (;;) {
+    const part = (await session.send("IO.read", { handle: stream, size: 1 << 20 } as never)) as {
+      data: string;
+      eof: boolean;
+      base64Encoded?: boolean;
+    };
+    chunks.push(part.base64Encoded ? Buffer.from(part.data, "base64").toString("utf8") : part.data);
+    if (part.eof) break;
+  }
+  await session.send("IO.close", { handle: stream } as never);
+  await session.detach().catch(() => {});
+  fs.mkdirSync(dir, { recursive: true });
+  const traceFile = path.join(dir, `trace-${label}.json`);
+  fs.writeFileSync(traceFile, chunks.join(""));
+  fs.writeFileSync(path.join(dir, `threads-${label}.json`), JSON.stringify(threads, null, 2));
+  return { threads, traceFile };
+}
+
+/**
+ * Before the page loads: a minimal React DevTools hook that, while switched on, counts commits,
+ * the components that rendered, and the "triggers" (rendered with changed state while the parent
+ * did not render). Diagnosis only; off until `phoneRenderDiag` turns it on.
+ */
+export function renderDiagInit(): () => void {
+  return () => {
+    type Fiber = {
+      child: Fiber | null;
+      sibling: Fiber | null;
+      return: Fiber | null;
+      alternate: Fiber | null;
+      flags: number;
+      type: unknown;
+      memoizedState: unknown;
+    };
+    const diag = {
+      on: false,
+      commits: 0,
+      renders: new Map<unknown, number>(),
+      triggers: new Map<unknown, number>(),
+      paths: new Map<unknown, unknown[]>(),
+      root: null as Fiber | null,
+    };
+    (window as unknown as { __renderDiag: typeof diag }).__renderDiag = diag;
+    const component = (f: Fiber) => {
+      const t = f.type as { render?: unknown; type?: unknown } | null;
+      if (typeof t === "function") return t;
+      if (t && typeof t === "object") return (t.render ?? t.type ?? null) as unknown;
+      return null;
+    };
+    const walk = (parent: Fiber) => {
+      for (let c = parent.child; c; c = c.sibling) {
+        const prev = c.alternate;
+        const fn = component(c);
+        const rendered = !prev || (c.flags & 1) === 1;
+        if (fn && rendered) {
+          diag.renders.set(fn, (diag.renders.get(fn) ?? 0) + 1);
+          let owner = c.return;
+          while (owner && !component(owner)) owner = owner.return;
+          const parentRendered = !owner || !owner.alternate || (owner.flags & 1) === 1;
+          if (prev && !parentRendered) {
+            diag.triggers.set(fn, (diag.triggers.get(fn) ?? 0) + 1);
+            if (!diag.paths.has(fn)) {
+              const chain: unknown[] = [];
+              for (let up = c.return; up && chain.length < 6; up = up.return) {
+                const f = component(up);
+                if (f) chain.push(f);
+              }
+              diag.paths.set(fn, chain);
+            }
+          }
+        }
+        if (!prev || c.child !== prev.child) walk(c);
+      }
+    };
+    (window as unknown as Record<string, unknown>).__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      checkDCE: () => {},
+      onScheduleFiberRoot: () => {},
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+      onCommitFiberRoot: (_id: number, root: { current: Fiber }) => {
+        diag.root = root.current;
+        if (!diag.on) return;
+        diag.commits += 1;
+        try {
+          walk(root.current);
+        } catch {
+          // Diagnosis only.
+        }
+      },
+    };
+  };
+}
+
+export type RenderDiag = {
+  seconds: number;
+  commitsPerS: number;
+  renders: { name: string; perS: number; src: string; path: string[] }[];
+  triggers: { name: string; perS: number; src: string; path: string[] }[];
+  storeKeyChangesPerS: Record<string, number>;
+};
+
+/** Count React renders on the phone for `seconds` (needs `renderDiagInit` before load). */
+export async function phoneRenderDiag(page: Page, seconds: number): Promise<RenderDiag | null> {
+  return page.evaluate(async (s) => {
+    const d = (
+      window as unknown as {
+        __renderDiag?: {
+          on: boolean;
+          commits: number;
+          renders: Map<{ name?: string; toString(): string }, number>;
+          triggers: Map<{ name?: string; toString(): string }, number>;
+          paths: Map<unknown, { toString(): string }[]>;
+          root: unknown;
+        };
+      }
+    ).__renderDiag;
+    if (!d) return null;
+    d.commits = 0;
+    d.renders.clear();
+    d.triggers.clear();
+    // The call store: count which snapshot keys change (found through a component's `store` prop).
+    const keyChanges: Record<string, number> = {};
+    let unsubscribe = () => {};
+    type StoreLike = {
+      subscribe: (l: () => void) => () => void;
+      getSnapshot: () => Record<string, unknown>;
+    };
+    const find = (
+      f: { child: unknown; sibling: unknown; memoizedProps?: { store?: StoreLike } } | null,
+      depth = 0,
+    ): StoreLike | null => {
+      for (let c = f as typeof f; c && depth < 4000; c = c.sibling as typeof f) {
+        const st = c.memoizedProps?.store;
+        if (
+          st &&
+          typeof st.getSnapshot === "function" &&
+          typeof st.subscribe === "function" &&
+          "participants" in st.getSnapshot()
+        )
+          return st;
+        const deeper = find(c.child as typeof f, depth + 1);
+        if (deeper) return deeper;
+      }
+      return null;
+    };
+    const store = find(d.root as never);
+    if (store) {
+      let last = store.getSnapshot();
+      unsubscribe = store.subscribe(() => {
+        const next = store.getSnapshot();
+        for (const k of Object.keys(next))
+          if (!Object.is(next[k], last[k])) keyChanges[k] = (keyChanges[k] ?? 0) + 1;
+        last = next;
+      });
+    }
+    d.on = true;
+    await new Promise((resolve) => setTimeout(resolve, s * 1000));
+    d.on = false;
+    unsubscribe();
+    const top = (m: typeof d.renders) =>
+      [...m.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 25)
+        .map(([fn, n]) => ({
+          name: fn.name ?? "",
+          perS: Math.round((n / s) * 10) / 10,
+          src: String(fn).slice(0, 160),
+          path: (d.paths.get(fn) ?? []).map((f) => String(f).slice(0, 70)),
+        }));
+    return {
+      seconds: s,
+      commitsPerS: Math.round((d.commits / s) * 10) / 10,
+      renders: top(d.renders),
+      triggers: top(d.triggers),
+      storeKeyChangesPerS: Object.fromEntries(
+        Object.entries(keyChanges).map(([k, n]) => [k, Math.round((n / s) * 10) / 10]),
+      ),
+    };
+  }, seconds);
 }

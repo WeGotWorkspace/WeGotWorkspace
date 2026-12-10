@@ -59,6 +59,9 @@ import {
   phoneFacts,
   phoneHealth,
   phoneLinks,
+  phoneProfile,
+  phoneRenderDiag,
+  renderDiagInit,
   phonePin,
   phoneTotalCpu,
   syncPhoneClock,
@@ -157,6 +160,7 @@ const CAMERA_FPS = Number(process.env.WGW_MEET_MEASURE_CAMERA_FPS ?? 30);
 /** After the phases: a desktop speaker shares a fake text screen for this long, seen on the phone. */
 const SHARE_MS = Number(process.env.WGW_MEET_MEASURE_SHARE_S ?? 0) * 1000;
 /** Seconds before each phase's probes start: the phone's CPU and fps without the harness. */
+const PHONE_PROFILE_S = Number(process.env.WGW_MEET_PHONE_PROFILE_S ?? 0);
 const PHONE_QUIET_MS = Number(process.env.WGW_MEET_PHONE_QUIET_S ?? 20) * 1000;
 const VIEWPORT = { width: 1280, height: 800 };
 
@@ -506,6 +510,7 @@ async function measureCall(
           await relayTreeInit(false)(context);
           await latencyInit(index === 1, CAMERA_FPS)(context);
           if (carrier === "rtp") await framesOffInit()(context);
+          if (PHONE_PROFILE_S > 0) await context.addInitScript(renderDiagInit());
           await context.addInitScript((tiles) => {
             // Start each call without the encode-cost memory of an earlier run on this phone.
             for (const key of Object.keys(localStorage)) {
@@ -647,6 +652,14 @@ async function measureCall(
           presented: watched ? await phoneFrameReport(phoneP.tab.page, q0, q1) : null,
           tiles: await tilesPlaying(phoneP.tab.page),
         };
+      }
+      // `WGW_MEET_PHONE_PROFILE_S`: per-thread CPU and a DevTools trace of the phone (notes, not the PR).
+      if (phoneP && PHONE_PROFILE_S > 0) {
+        const { threads } = await phoneProfile(phoneP.tab.page, PHONE_PROFILE_S, OUT, phase);
+        console.log(`phone threads ms/s ${JSON.stringify(threads)}`);
+        const renders = await phoneRenderDiag(phoneP.tab.page, 10);
+        fs.writeFileSync(path.join(OUT, `renders-${phase}.json`), JSON.stringify(renders, null, 2));
+        console.log(`phone react commits/s ${renders?.commitsPerS ?? "–"}`);
       }
       const loadBefore = os.loadavg()[0] ?? 0;
       const batteryNow = battery();
