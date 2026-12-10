@@ -567,7 +567,6 @@ test("the small rung: a small tile and a slow link get it, and go back to main (
     await child.page.waitForTimeout(2_000);
     const slowAt = Date.now();
     await startFreezeWatch(child.page, SPEAKER);
-    from = await pageNow(child.page);
     await faults(relay.page, { rate: SLOW_LINK_KBPS, peer: childId });
     await expect
       .poll(() => childRung(child, speakerId), {

@@ -833,6 +833,108 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     });
   });
 
+  it("switches a child on a 250 kbps link to the small rung with no gap of stallCameraMs (#2761)", () => {
+    // The relay's link to c is shaped to 250 kbps on the test clock, as the
+    // measurement does it: one FIFO for vkey and vdelta, counted in bufferedAmount.
+    let clock = 0;
+    const timers: Array<{ at: number; run: () => void }> = [];
+    const hooks = new FramesFaultHooks({
+      random: () => 1,
+      timers: {
+        setTimeout: (run, ms) => {
+          const timer = { at: clock + ms, run };
+          timers.push(timer);
+          return timer;
+        },
+        clearTimeout: (timer) => {
+          const at = timers.indexOf(timer as (typeof timers)[number]);
+          if (at >= 0) timers.splice(at, 1);
+        },
+        now: () => clock,
+      },
+    });
+    hooks.setRate(250, "c");
+    const fake = tree(["a", "b", "c"], { faults: { b: hooks } });
+    const c = fake.get("c");
+    const arrivals: number[] = [];
+    let seen = 0;
+    const step = (ms: number) => {
+      for (let left = ms; left > 0; left -= 1) {
+        clock += 1;
+        fake.advance(1);
+        for (const timer of timers.filter((t) => t.at <= clock)) {
+          timers.splice(timers.indexOf(timer), 1);
+          timer.run();
+        }
+      }
+      fake.tickAll();
+      const got = c.videoIns[0]?.frames.length ?? 0;
+      for (; seen < got; seen += 1) arrivals.push(clock);
+    };
+    // About 1.1 Mbps of main (L1T3 at 30 fps) into a 250 kbps link for 4 s:
+    // the relay paces it to the budget it measures, and asks for keyframes.
+    const pattern: FramesLayer[] = [0, 2, 1, 2];
+    const size = [6_000, 4_000, 3_000];
+    let seq = 1;
+    let lastT0 = 1;
+    fake.emit("a", encoded(seq, { key: true, bytes: 12_000 }));
+    // The sender answers keyframe asks (per rung) with its next frame, as the encoder does.
+    const encoder = fake.get("a").encoders[0] as FakeEncoder;
+    let asked = 0;
+    const keyAsked = (rung: number) => {
+      const calls = encoder.requestKey.mock.calls;
+      const fresh = calls.slice(asked);
+      const hit = fresh.some(([r]) => (r ?? 0) === rung);
+      if (hit) asked = calls.length;
+      return hit;
+    };
+    const main = () => {
+      seq += 1;
+      if (keyAsked(0)) {
+        fake.emit("a", encoded(seq, { key: true, bytes: 12_000 }));
+        lastT0 = seq;
+        return;
+      }
+      const layer = pattern[seq % 4] as FramesLayer;
+      fake.emit("a", encoded(seq, { layer, ref: lastT0, bytes: size[layer] }));
+      if (layer === 0) lastT0 = seq;
+    };
+    for (let n = 0; n < 120; n += 1) {
+      step(33);
+      main();
+    }
+    // What waits in the shaper's FIFO at the switch: above the T0 drop line of
+    // the budget this link adapted to (its 4 KiB floor at 250 kbps).
+    const queued = [
+      ...(hooks.link("c") as unknown as { queuedBytes: Map<unknown, number> }).queuedBytes.values(),
+    ].reduce((sum, bytes) => sum + bytes, 0);
+    expect(queued).toBeGreaterThan(FRAMES_TUNING.budgetMinBytes * FRAMES_TUNING.dropAbove[0]);
+    // c asks for small (a first open: seqs start at 1); main goes on until small's keyframe went out.
+    c.carrier.setView("a", SMALL_TILE);
+    const switchAt = clock;
+    const before = c.videoIns[0]!.frames.length;
+    let small = 0;
+    fake.emit("a", smallFrame(++small, { key: true }));
+    for (let n = 0; n < 45; n += 1) {
+      step(33);
+      main();
+      fake.emit("a", smallFrame(++small, { layer: pattern[small % 4], ref: 1 }));
+    }
+    const videoIn = c.videoIns[0]!;
+    const smallAt = videoIn.pushedRungs.findIndex((rung, at) => at >= before && rung === 1);
+    expect(smallAt).toBeGreaterThan(-1);
+    expect(arrivals[smallAt]! - switchAt).toBeLessThan(FRAMES_TUNING.stallCameraMs);
+    // The small keyframe and deltas after it reach c, and no main frame follows them.
+    expect(videoIn.pushedRungs.slice(smallAt).filter((rung) => rung === 1).length).toBeGreaterThan(
+      3,
+    );
+    expect(videoIn.pushedRungs.slice(smallAt)).not.toContain(0);
+    // No gap in what c got, around the switch, as long as the stall watch's limit.
+    const around = arrivals.filter((at) => at >= switchAt - 1_000);
+    const gaps = around.slice(1).map((at, index) => at - (around[index] as number));
+    expect(Math.max(...gaps)).toBeLessThan(FRAMES_TUNING.stallCameraMs);
+  });
+
   it("sends a relay both rungs while its children want different ones", () => {
     const fake = tree(["a", "b", "c", "d"]);
     const b = fake.get("b");
