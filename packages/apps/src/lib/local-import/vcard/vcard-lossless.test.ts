@@ -83,7 +83,7 @@ describe("every piece of a file is accounted for", () => {
   });
 
   it("a card over the size limit is an error item holding its whole text", async () => {
-    const photo = "A".repeat(2_200_000);
+    const photo = "A".repeat(540_000);
     const text = card("big", `PHOTO;ENCODING=b;TYPE=JPEG:${photo}`);
     const { items } = await read(`${text}\r\n${card("small")}`);
     expect(items[0]!.error).toBe("payload_too_large");
@@ -93,7 +93,7 @@ describe("every piece of a file is accounted for", () => {
   });
 
   it("a multi-byte card over the byte limit (not the character limit) is refused too", async () => {
-    const note = "é".repeat(1_100_000); // 1.1M characters, 2.2M bytes
+    const note = "é".repeat(300_000); // 300k characters, 600k bytes
     const { items } = await read(card("bytes", `NOTE:${note}`));
     expect(items[0]!.error).toBe("payload_too_large");
   });
