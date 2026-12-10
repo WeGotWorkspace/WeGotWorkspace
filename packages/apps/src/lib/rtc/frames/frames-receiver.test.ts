@@ -60,6 +60,20 @@ describe("FramesReceiver", () => {
     expect(parseFramesControl(sent[0])).toEqual({ t: "key", idx: 7 });
   });
 
+  it("starts over when the sender's camera turns into a share: a new encoder's seqs (#2639)", () => {
+    const { receiver, seqs, sent } = setup(7);
+    receiver.announce(INFO, 1000);
+    for (let seq = 100; seq <= 104; seq += 1) receiver.push(frame(seq, 100), 1000);
+    expect(seqs()).toEqual([100, 101, 102, 103, 104]);
+    // A codec or size change of the same stream keeps going.
+    receiver.announce({ ...INFO, kind: "camera", w: 640, h: 360 }, 1100);
+    expect(sent).toHaveLength(1);
+    receiver.announce({ ...INFO, kind: "share", w: 1280, h: 720 }, 1200);
+    expect(sent).toHaveLength(2);
+    for (let seq = 0; seq <= 2; seq += 1) receiver.push(frame(seq, 0), 1200);
+    expect(seqs()).toEqual([100, 101, 102, 103, 104, 0, 1, 2]);
+  });
+
   it("asks again under the 500 ms throttle while no keyframe arrives", () => {
     const { receiver, sent } = setup();
     receiver.announce(INFO, 0);

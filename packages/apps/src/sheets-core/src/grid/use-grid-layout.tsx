@@ -21,6 +21,7 @@ import { isWholeCols, isWholeRows, lastRange } from "./selection";
 import { cellDetails, selectionSpeech } from "./a11y";
 import { ERROR_HELP, fileRef, rangeLabel } from "./grid-shared";
 import { GridRow, HostProps } from "./grid-row";
+import { makeStyleContext } from "./style-formula";
 import type { GridCore } from "./use-grid-core";
 import type { GridEditing } from "./use-grid-editing";
 import type { GridEdits } from "./use-grid-edits";
@@ -347,6 +348,11 @@ export function useGridLayoutPart5(
     const mirror = barMirrorRef.current;
     if (input && mirror) mirror.scrollLeft = input.scrollLeft;
   };
+  // Conditional formatting reads other cells: one context per data change, not per row.
+  const styleCtx = useMemo(
+    () => makeStyleContext(values, columns, rows, defs),
+    [values, columns, rows, defs],
+  );
   const renderRow = (r: number, top: number) => {
     const row = rows[r];
     if (!row) return null;
@@ -382,6 +388,7 @@ export function useGridLayoutPart5(
         cellStyles={cellStyles}
         frozenCols={frozenCols}
         defs={defs}
+        styleCtx={styleCtx}
       />
     );
   };

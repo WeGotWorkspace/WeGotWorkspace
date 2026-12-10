@@ -31,6 +31,7 @@ return [
      * limits (post_max_size) still apply upstream.
      */
     'jmap' => [
+        'max_size_request' => (int) env('WGW_JMAP_MAX_SIZE_REQUEST', 5_000_000),
         'max_size_upload' => (int) env('WGW_JMAP_MAX_SIZE_UPLOAD', 25_000_000),
         'blob_ttl_hours' => (int) env('WGW_JMAP_BLOB_TTL_HOURS', 24),
         // RFC 9404 maxSizeBlobSet in octets. Unset, empty or "null" means no

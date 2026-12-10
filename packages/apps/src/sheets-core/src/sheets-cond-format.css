@@ -1,0 +1,51 @@
+@import "../../styles.css" reference;
+
+/* Conditional formatting: the colour chip in the rule dialog and in the rules list. */
+.sheets-rule-chip {
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--workspace-foreground) 15%, transparent);
+}
+
+.sheets-rule-chip[data-target="color"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  background: transparent;
+}
+
+.sheets-rule-row {
+  @apply flex items-center gap-2;
+}
+
+/* "Add rule" is a text action under the rows: its text starts at the section heading's edge. */
+.sheets-rule-add {
+  @apply flex justify-start pt-1;
+}
+
+/* "Add rule" is a text action under the rows: its text starts at the section heading's edge. */
+.sheets-rule-add > button {
+  padding-inline-start: 0;
+}
+
+.sheets-rule-chip[data-mark="bold"] {
+  font-weight: 800;
+}
+.sheets-rule-chip[data-mark="italic"] {
+  font-style: italic;
+}
+.sheets-rule-chip[data-mark="underline"] {
+  text-decoration: underline;
+}
+.sheets-rule-chip[data-mark="strikethrough"] {
+  text-decoration: line-through;
+}
+
+.sheets-rule-line[data-editable="true"] {
+  cursor: pointer;
+}

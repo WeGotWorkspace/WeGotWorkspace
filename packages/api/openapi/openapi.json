@@ -1580,6 +1580,11 @@
               "null"
             ]
           },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The task's place among its siblings: a whole number, lower first, 0 = none. Stored as X-APPLE-SORT-ORDER."
+          },
           "priority": {
             "type": [
               "integer",
@@ -13149,7 +13154,7 @@
           "Contacts"
         ],
         "summary": "Import contact cards from a vCard file",
-        "description": "Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 512 KiB serialized and 512 properties; over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).",
+        "description": "Import vCard text. Whole-request body limit defaults to 8 MiB (8388608), configurable; effective limit is min(8 MiB, PHP post_max_size). Over the effective limit → 413 with code payload_too_large (application guard) or post_too_large (PHP/Laravel ValidatePostSize); clients treat both as the same limit. Cards are parsed one at a time. Per-card caps: 2 MiB serialized and 512 properties (a group card, X-ADDRESSBOOKSERVER-KIND:group or KIND:group, may be 4 MiB and its member lines do not count as properties); over-cap cards appear in errors[] with code, siblings still import. Per-object contact writes via JMAP ContactCard/set use SetError type tooLarge (HTTP 200).",
         "security": [
           {
             "bearerAuth": []
@@ -13199,6 +13204,91 @@
         "x-wgw-access": "user"
       }
     },
+      "/contacts/imports/apple-archive": {
+        "post": {
+          "tags": ["Contacts"],
+          "summary": "Unpack an uploaded Apple Contacts archive and list its sources",
+          "description": "Takes the caller's own uploaded .abbu zip (POST /jmap/upload/{accountId}), unpacks only the address book databases and photo files into a private job folder (zip-slip, size and file-count limits), and lists the non-empty sources with contact counts. 422 codes: not_apple_archive, unsafe_archive, archive_too_large, unsupported_schema, empty_archive, and sqlite_unavailable when the server has no pdo_sqlite (export a vCard file from the Contacts app instead).",
+          "security": [{ "bearerAuth": [] }],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContactArchivePrepareRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Archive unpacked",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ContactArchivePrepareResponse" }
+                }
+              }
+            },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "422": {
+              "description": "The archive cannot be imported; `code` says why.",
+              "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            }
+          },
+          "x-wgw-access": "user"
+        }
+      },
+      "/contacts/imports/apple-archive/{archiveId}/steps": {
+        "post": {
+          "tags": ["Contacts"],
+          "summary": "Convert and import the next part of one archive source",
+          "description": "Converts contacts, then groups as group cards, of one source into vCards and writes them through the vCard import into addressBookId, for at most the JMAP step budget. The server keeps the cursor and the cumulative report; a repeated cursor returns the previous answer; a cursor that matches neither is 409 cursor_mismatch. Cards keep Apple's UID, so a repeat counts as already there.",
+          "security": [{ "bearerAuth": [] }],
+          "parameters": [
+            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContactArchiveStepRequest" }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Step done",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ContactArchiveStepResponse" }
+                }
+              }
+            },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "404": { "$ref": "#/components/responses/JmapNotFound" },
+            "409": { "$ref": "#/components/responses/JmapConflict" }
+          },
+          "x-wgw-access": "user"
+        }
+      },
+      "/contacts/imports/apple-archive/{archiveId}": {
+        "delete": {
+          "tags": ["Contacts"],
+          "summary": "Discard an unpacked archive",
+          "description": "Removes the job folder. Jobs nobody touches for the blob TTL are removed anyway.",
+          "security": [{ "bearerAuth": [] }],
+          "parameters": [
+            { "name": "archiveId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "204": { "description": "Discarded" },
+            "400": { "$ref": "#/components/responses/JmapBadRequest" },
+            "403": { "$ref": "#/components/responses/JmapForbidden" },
+            "404": { "$ref": "#/components/responses/JmapNotFound" }
+          },
+          "x-wgw-access": "user"
+        }
+      },
     "/jmap/session": {
       "get": {
         "tags": [
@@ -15933,7 +16023,7 @@
           "JMAP"
         ],
         "summary": "JMAP batch API endpoint",
-        "description": "RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB; 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id.",
+        "description": "RFC 8620 §3 batched method calls with ResultReference resolution (§3.7). Always returns HTTP 200 for structurally valid batches; individual method failures travel as [\"error\", {...}, callId] invocations inside methodResponses. Non-2xx (problem details, §3.6.1) is reserved for malformed JSON, non-Request bodies, unsupported `using` capabilities, and size limits, plus 507 when a write the batch needed (a blob assembly step, a Blob/upload join) was refused because the disk or hosting quota is full (#1500; FileNode/set reports that as the overQuota SetError instead). ICS/vCard payload bounds: per-object 512 KiB for iCalendar, 2 MiB for a vCard (4 MiB for a group card, whose member lines do not count toward the property cap); 64 combined nested VEVENT+VTODO+VALARM (excluding VTIMEZONE); 512 vCard properties. CalendarEvent/set and ContactCard/set map payload_too_large and payload_too_complex to SetError type tooLarge (description keeps the guard message). CalendarEvent/get and ContactCard/get place an over-cap id in notFound and still return other ids; query methods omit the over-cap id. A create whose `uid` is already taken (in the address book for ContactCard/set, in the calendar for CalendarEvent/set) answers the SetError `invalidProperties` with `properties: [\"uid\"]` and a description naming the duplicate; clients match on `properties` containing `uid`, not on the text. Note/set ignores a client `uid`, so it has no duplicate-UID answer; a clash of Notebook, Calendar or AddressBook ids answers `invalidProperties` with `properties: [\"id\"]`.",
         "security": [
           {
             "bearerAuth": []
@@ -15988,6 +16078,47 @@
             }
           }
         }
+      }
+    },
+    "/oidc/callback": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Redirect URI of the OIDC relying-party layer",
+        "description": "Pre-auth. The one callback of this workspace for every sign-in through another OpenID provider. The browser arrives from the provider with `code` and `state` (or `error`), and with `iss` (RFC 9207) when the provider sends it. The flow is found through the HttpOnly `wgw_oidc_flow` cookie that the start of the sign-in set (scoped to this path, `SameSite=Lax`); a missing or foreign cookie finds no flow. A flow is used once and lives 10 minutes. After the state, `iss`, PKCE, token exchange and id-token checks, the purpose handler named in the flow answers, for example with a redirect. Every failure answers alike and never says which check failed. The response always clears the cookie and carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Limited per client address (30 per minute). A workspace with no purpose handler registered answers 400 to every call.",
+        "parameters": [
+          { "name": "code", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 4096 } },
+          { "name": "state", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 128 } },
+          { "name": "iss", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 255 } },
+          { "name": "error", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 128 } }
+        ],
+        "responses": {
+          "302": {
+            "description": "The purpose handler's answer (success or its own failure page)",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Clears the `wgw_oidc_flow` cookie.",
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "400": {
+            "description": "No usable flow, or no purpose handler (`oidc_failed`)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many callbacks from this address (`rate_limited`). Carries `Retry-After`.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        },
+        "x-wgw-access": "guest"
       }
     }
   }

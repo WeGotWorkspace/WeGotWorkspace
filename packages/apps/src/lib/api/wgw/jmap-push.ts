@@ -28,6 +28,7 @@ import {
   pushHeartbeatHeaderValue,
   RTC_PUSH_PEERS_HEADER,
 } from "@/lib/rtc/session/push-heartbeat-peers";
+import { readTierHealth, type TierHealth } from "@/lib/live/tier-health";
 import { readRtcBrowserId } from "@/lib/rtc/signaling/browser-id";
 
 const CHANNEL = "wgw-jmap-push";
@@ -159,6 +160,18 @@ function createHub(): JmapPushHub {
       }),
     // A peer's `check-now` reconnects the stream early (#1662).
     wakeTransports: () => [new MeshCheckNowTransport()],
+  });
+}
+
+/** The tier health of this tab for Copy diagnostics (#2590). Opens no stream and creates no hub. */
+export function readCurrentTierHealth(now: number = Date.now()): TierHealth | null {
+  if (typeof window === "undefined" || !wgwLiveApiEnabled()) return null;
+  return readTierHealth({
+    now,
+    meshLinked: meshLinked(),
+    pushConnected: hub?.connected ?? false,
+    leading: hub?.leading ?? false,
+    tabVisible: typeof document === "undefined" || document.visibilityState === "visible",
   });
 }
 

@@ -68,11 +68,12 @@ final class MeetStartedNotify
         if ($actor === '') {
             $actor = 'Someone';
         }
-        $room = trim((string) ($data['room'] ?? ''));
+        $name = trim((string) ($data['roomName'] ?? ''));
 
         return [
             'title' => $actor.' started a meeting',
-            'body' => $room !== '' ? $room : null,
+            // The room's name; never the room id, which reads as noise.
+            'body' => $name !== '' ? $name : null,
         ];
     }
 

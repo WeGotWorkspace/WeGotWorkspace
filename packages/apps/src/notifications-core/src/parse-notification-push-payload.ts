@@ -2,7 +2,7 @@ import {
   sanitizeNotificationNavigate,
   WEB_PUSH_DECLARATIVE_VERSION,
 } from "@/lib/notifications/notification-click-navigate";
-import type { NotificationInboxItem } from "@/lib/models/notifications-types";
+import type { NotificationFacts, NotificationInboxItem } from "@/lib/models/notifications-types";
 import { isPushScope, ROOT_PUSH_SCOPE, type PushScope } from "@/lib/notifications/push-scope";
 
 export type NotificationPushPayload = {
@@ -48,6 +48,10 @@ export function parseNotificationPushPayload(raw: unknown): NotificationPushPayl
   };
 }
 
+function isFacts(value: unknown): value is NotificationFacts {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function inboxItemFromPayload(
   data: Record<string, unknown>,
   copy: { title: string; body: string; navigate: string; tag: string },
@@ -58,7 +62,8 @@ function inboxItemFromPayload(
     id,
     domain: typeof data.domain === "string" ? data.domain : "",
     action: typeof data.action === "string" ? data.action : "",
-    data: null,
+    // Kept, so the device words times in its own zone, not in the server's UTC body.
+    data: isFacts(data.data) ? data.data : null,
     title: copy.title,
     body: copy.body === "" ? null : copy.body,
     navigate: copy.navigate,

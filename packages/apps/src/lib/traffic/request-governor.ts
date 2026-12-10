@@ -44,6 +44,8 @@ export type GovernorClass = "coalesce" | "background" | "bulk" | "foreground" | 
 /**
  * A client marks work nobody waits for with this header: `bulk` for first
  * downloads and offline prefetch, `background` for polls the path rules miss.
+ * `foreground` is the reverse for a GET the user waits for that a path rule would otherwise
+ * queue (the inbox list on page load): it takes no token and never waits.
  * It is the only way a write-shaped request (a JMAP read is a POST) is
  * governed; unmarked writes always go straight through. Mark only work that
  * does not depend on its order against other writes: a marked request can
@@ -115,6 +117,8 @@ export function classifyRequest(
   if (!url.pathname.startsWith(`${apiPrefix}/`)) return null;
   const mark = marker?.trim().toLowerCase();
   if (mark === "bulk" || mark === "background") return mark;
+  // A read somebody is waiting for (the inbox on page load) opts out of the poll rules by path.
+  if (mark === "foreground" && method.toUpperCase() === "GET") return "foreground";
   const verb = method.toUpperCase();
   if (verb !== "GET" && verb !== "HEAD") return "write";
   if (verb === "HEAD") return "foreground";

@@ -54,7 +54,7 @@ final class CalendarSchedulingNotifier
             [
                 'recipients' => [$invitee],
                 ...$copy,
-                'projectId' => app(NotificationProjects::class)->forObjectUid($uid),
+                ...app(NotificationProjects::class)->scopeForObjectUid($uid),
             ],
         );
     }
@@ -98,7 +98,7 @@ final class CalendarSchedulingNotifier
             [
                 'recipients' => [$organizer],
                 ...$copy,
-                'projectId' => app(NotificationProjects::class)->forObjectUid($uid),
+                ...app(NotificationProjects::class)->scopeForObjectUid($uid),
             ],
         );
     }

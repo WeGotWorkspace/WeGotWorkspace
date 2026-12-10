@@ -76,7 +76,7 @@ final class FakeThreadSubject implements ThreadSubjectType
 
     public function notificationFacts(ThreadSubject $subject): array
     {
-        return ['label' => 'Fake note '.$subject->id, 'projectId' => null];
+        return ['label' => 'Fake note '.$subject->id, 'projectId' => null, 'groupSlug' => null];
     }
 
     public function navigate(ThreadSubject $subject): string

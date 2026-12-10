@@ -11,8 +11,8 @@ use App\Services\Jmap\Push\PushState;
 use App\Services\Jmap\Push\PushStateContext;
 
 /**
- * `FileNode` is the exception in what is hashed: the pushed value is the
- * global sequence `FileNode/changes` expects, but the hash covers the sorted
+ * `FileNode` is the exception in what is hashed: the pushed value carries the
+ * global sequence `FileNode/changes` expects, encrypted per user (#2584), but the hash covers the sorted
  * `root → marker` pairs of the user's roots, so another user's write elsewhere
  * on the server does not change it.
  */
@@ -56,7 +56,7 @@ final class FilesPushSource extends AbstractPushSource
         // roots in its hash (#2063), so the pushed state matches what FileNode/get returns.
         $basis .= "grants\n".$grantPairs;
 
-        return new PushState($this->fileSyncState->forScope($accountRoots, $grantPairs), $basis);
+        return new PushState($this->fileSyncState->forScope($context->username, $accountRoots, $grantPairs), $basis);
     }
 
     public function stateSource(): string

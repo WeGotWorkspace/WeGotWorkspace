@@ -339,6 +339,9 @@ final class VapidPushService
             'domain' => (string) $notification->domain,
             'action' => (string) $notification->action,
             'created_at' => $notification->created_at->toIso8601ZuluString(),
+            // The structured facts, so the device words times in its own time zone: the service
+            // worker renders the OS notification from them, as a window renders the bell row.
+            'data' => $notification->data,
         ];
     }
 

@@ -1,4 +1,8 @@
-import { FRAMES_CODEC_TUNING, type FramesEngine } from "@/lib/rtc/frames/frames-tuning";
+import {
+  FRAMES_CODEC_TUNING,
+  type FramesCodecTuning,
+  type FramesEngine,
+} from "@/lib/rtc/frames/frames-tuning";
 import type { FramesCodecId } from "@/lib/rtc/frames/frames-wire";
 
 /**
@@ -32,7 +36,7 @@ export type FramesSendStep = { codec: FramesCodecId; width: number; height: numb
 
 export type FramesSendChoice = ({ carrier: "frames" } & FramesSendStep) | { carrier: "rtp" };
 
-type CodecTuning = typeof FRAMES_CODEC_TUNING;
+type CodecTuning = FramesCodecTuning;
 
 /** What the pick needs to know about a sender and its receivers. */
 export type FramesCodecContext = {
@@ -94,10 +98,21 @@ export function pickFramesCodec(
   return tuning.order.find((codec) => framesCodecAllowed(codec, context, tuning)) ?? null;
 }
 
-/** The gate's ladder, best first: every codec at the main size, then the fallback codec smaller. */
+/**
+ * The gate's ladder, best first: every codec at the main size, then the
+ * fallback codec smaller. A tuning whose reduced size is the main size (a
+ * share, #2639) has no smaller step: the step is not listed twice.
+ */
 export function framesStepLadder(tuning: CodecTuning = FRAMES_CODEC_TUNING): FramesSendStep[] {
   const main = tuning.order.map((codec) => ({ codec, ...tuning.mainSize }));
-  return [...main, { codec: fallbackCodec(tuning), ...tuning.reducedSize }];
+  const reduced = { codec: fallbackCodec(tuning), ...tuning.reducedSize };
+  const listed = main.some(
+    (step) =>
+      step.codec === reduced.codec &&
+      step.width === reduced.width &&
+      step.height === reduced.height,
+  );
+  return listed ? main : [...main, reduced];
 }
 
 /** Encode time per frame, in ms, the gate allows at the p90. */

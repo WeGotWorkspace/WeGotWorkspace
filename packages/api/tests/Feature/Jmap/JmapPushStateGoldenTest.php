@@ -8,6 +8,7 @@ use App\Events\EventDispatch;
 use App\Events\WorkspaceEvent;
 use App\Services\Chat\ChatChannelRepository;
 use App\Services\Contacts\AddressBookProvisioner;
+use App\Services\Jmap\FileNodes\FileNodeSyncState;
 use App\Services\Jmap\Push\JmapPushStateResolver;
 use App\Support\WgwSettings;
 use Illuminate\Support\Facades\Cache;
@@ -169,7 +170,16 @@ final class JmapPushStateGoldenTest extends WgwDatabaseTestCase
             $resolver = app()->make(JmapPushStateResolver::class);
             $types = $resolver->enabledTypes(null);
             $types = array_values(array_diff($types, $this->leftOut));
-            $dump[$user] = $resolver->resolve($user, $types)['states'];
+            $states = $resolver->resolve($user, $types)['states'];
+            if (isset($states['FileNode'])) {
+                // The token is keyed on the auto-increment user id (not stable on MySQL): dump the
+                // sequence it carries, and check its shape apart from the golden file.
+                $state = $states['FileNode']['state'];
+                $this->assertMatchesRegularExpression('/^[0-9a-f]{32}\.[0-9a-f]{32}$/', $state);
+                $seq = app(FileNodeSyncState::class)->seqOf($user, $state);
+                $states['FileNode']['state'] = $seq.substr($state, strpos($state, '.'));
+            }
+            $dump[$user] = $states;
         }
         $this->dumps[$name] = $dump;
     }

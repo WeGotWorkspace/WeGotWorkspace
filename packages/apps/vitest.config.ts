@@ -44,6 +44,7 @@ export default defineConfig({
         "**/*.spec.*",
         "**/*.d.ts",
         "src/jsdom-setup.ts",
+        "src/editor-view-leak-guard.ts",
       ],
     },
     projects: [
@@ -59,7 +60,10 @@ export default defineConfig({
           include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"],
           execArgv: nodeWebStorageExecArgv,
           // lib/offline reads and seeds collab documents through the editor (#2116).
-          setupFiles: [path.resolve(__dirname, "src/provide-collab-content-codec.ts")],
+          setupFiles: [
+            path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
+            path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
+          ],
         },
       },
       {
@@ -78,6 +82,7 @@ export default defineConfig({
           setupFiles: [
             path.resolve(__dirname, "src/jsdom-setup.ts"),
             path.resolve(__dirname, "src/provide-collab-content-codec.ts"),
+            path.resolve(__dirname, "src/editor-view-leak-guard.ts"),
           ],
         },
       },
@@ -124,8 +129,11 @@ export default defineConfig({
             // Playwright passes this flag by default too. It did not stop the
             // "Browser connection was closed" drops (#1037, #2266); see isolate.
             provider: playwright({
-              launch: {
-                args: ["--disable-dev-shm-usage"],
+              // `launchOptions`: the provider ignores any other key.
+              launchOptions: {
+                // Autoplay: the frames lip sync story (#2636) plays WebRTC
+                // audio into Web Audio without a click.
+                args: ["--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"],
               },
             }),
             instances: [{ browser: "chromium" }],

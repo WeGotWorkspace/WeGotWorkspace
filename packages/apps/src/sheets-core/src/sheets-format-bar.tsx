@@ -3,22 +3,22 @@ import {
   Bold,
   CalendarDays,
   Clock,
-  ChevronDown,
   DecimalsArrowLeft,
   DecimalsArrowRight,
+  Highlighter,
   Italic,
   PaintBucket,
   Snowflake,
+  Strikethrough,
   Square,
   Underline,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/button/src/button";
-import { forwardRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarHistory } from "@/format-bar/src/format-bar-history";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import { FormatBarAlignMenu } from "@/format-bar/src/format-bar-align-menu";
-import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import {
   COLUMN_TYPE_LABELS,
@@ -28,6 +28,15 @@ import {
 } from "@/sheets-core/src/sheets-labels";
 import type { SheetsCommands, SheetsFormatState } from "@/sheets-core/src/use-sheets-commands";
 import { SwatchColorPicker } from "@/ui/swatch-color-picker";
+import {
+  defaultRuleLook,
+  kindsForType,
+  type RuleKind,
+  type RulePreset,
+  markIsOn,
+} from "@/sheets-core/src/model/cond-format";
+import { kindLabel } from "./sheets-cond-labels";
+import { SheetsRuleDialog } from "./sheets-cond-rule-dialog";
 import { SHEETS_COLOR_COLUMNS, SHEETS_COLORS } from "./sheets-colors";
 import { CURRENCY_OPTIONS, STYLE_OPTIONS } from "./sheets-format-options";
 import { SheetsNumberDialog, type SheetsNumberPrompt } from "./sheets-number-dialog";
@@ -38,6 +47,8 @@ export type SheetsFormatBarProps = {
   labels?: SheetsLabels;
   /** The comment button, last in the bar as in Docs. */
   comment?: ReactNode;
+  /** Undo and redo of the person's workbook stack (the one Ctrl/Cmd+Z uses). */
+  history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
   /** View or comment rights: only the comment button (Docs' comment-only bar); none, no bar. */
   readOnly?: boolean;
 };
@@ -53,6 +64,7 @@ export function SheetsFormatBar({
   commands,
   labels = sheetsLabels,
   comment,
+  history,
   readOnly = false,
 }: SheetsFormatBarProps) {
   const type = state.column?.type ?? "string";
@@ -67,6 +79,30 @@ export function SheetsFormatBar({
   }));
 
   const [prompt, setPrompt] = useState<SheetsNumberPrompt>();
+  const [ruleKind, setRuleKind] = useState<RuleKind>();
+
+  // Conditional formatting: a condition with no value applies at once with a starting colour;
+  // one that needs a value opens the dialog on it.
+  const ruleKinds = kindsForType(type);
+  const ruleItems: DropdownMenuEntry[] = ruleKinds.map((kind) => {
+    const needsValue =
+      kind === "greater" || kind === "less" || kind === "equal" || kind === "contains";
+    const look = defaultRuleLook(kind);
+    return {
+      id: `rule-${kind}`,
+      label: needsValue
+        ? {
+            greater: labels.ruleGreaterMenu,
+            less: labels.ruleLessMenu,
+            equal: labels.ruleEqualMenu,
+            contains: labels.ruleContainsMenu,
+          }[kind]
+        : kindLabel(kind, labels),
+      onClick: needsValue
+        ? () => setRuleKind(kind)
+        : () => commands.addRule({ preset: { kind } as RulePreset, look }),
+    };
+  });
 
   /** "0", "1", "Custom…" under a heading; a value past 1 shows on the Custom row. */
   const countItems = (
@@ -243,7 +279,30 @@ export function SheetsFormatBar({
 
   return (
     <FormatBar label={labels.formatBar} size={SIZE} className="sheets-format-bar format-bar--top">
-      <DropdownMenu trigger={<TypeButton type={type} labels={labels} />} items={typeItems} />
+      {history ? (
+        <>
+          <FormatBarHistory
+            size={SIZE}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            onUndo={history.onUndo}
+            onRedo={history.onRedo}
+            labels={{ undo: labels.undo, redo: labels.redo }}
+          />
+          <FormatBarSeparator />
+        </>
+      ) : null}
+      <DropdownMenu
+        align="start"
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
+            text={COLUMN_TYPE_LABELS[type]}
+          />
+        }
+        items={typeItems}
+      />
       {formatItems ? (
         <DropdownMenu
           trigger={
@@ -263,7 +322,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.bold}
         icon={<Bold aria-hidden />}
-        active={Boolean(state.style.bold)}
+        active={
+          Boolean(state.style.bold) ||
+          markIsOn(state.column?.styleFormulas?.bold, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("bold")}
       />
       <FormatBarIconButton
@@ -271,7 +333,10 @@ export function SheetsFormatBar({
         toggle
         label={labels.italic}
         icon={<Italic aria-hidden />}
-        active={Boolean(state.style.italic)}
+        active={
+          Boolean(state.style.italic) ||
+          markIsOn(state.column?.styleFormulas?.italic, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("italic")}
       />
       <FormatBarIconButton
@@ -279,8 +344,22 @@ export function SheetsFormatBar({
         toggle
         label={labels.underline}
         icon={<Underline aria-hidden />}
-        active={Boolean(state.style.underline)}
+        active={
+          Boolean(state.style.underline) ||
+          markIsOn(state.column?.styleFormulas?.underline, state.column?.ref ?? "")
+        }
         onClick={() => commands.toggleStyle("underline")}
+      />
+      <FormatBarIconButton
+        size={SIZE}
+        toggle
+        label={labels.strikethrough}
+        icon={<Strikethrough aria-hidden />}
+        active={
+          Boolean(state.style.strikethrough) ||
+          markIsOn(state.column?.styleFormulas?.strikethrough, state.column?.ref ?? "")
+        }
+        onClick={() => commands.toggleStyle("strikethrough")}
       />
       <FormatBarSeparator />
       <SwatchColorPicker
@@ -323,6 +402,19 @@ export function SheetsFormatBar({
         icon={<Square aria-hidden className="sheets-format-bar__border-icon" />}
         active={Boolean(state.style.border)}
         onClick={() => commands.toggleStyle("border")}
+      />
+      <DropdownMenu
+        trigger={
+          <FormatBarMenuButton
+            size={SIZE}
+            label={labels.conditionalFormatting}
+            icon={<Highlighter aria-hidden />}
+            active={Boolean(
+              state.column?.styleFormulas?.fill || state.column?.styleFormulas?.color,
+            )}
+          />
+        }
+        items={ruleItems}
       />
       <FormatBarSeparator />
       <FormatBarAlignMenu
@@ -374,31 +466,18 @@ export function SheetsFormatBar({
           {comment}
         </>
       ) : null}
+      <SheetsRuleDialog
+        kind={ruleKind}
+        kinds={ruleKinds}
+        columnType={state.column?.type}
+        onApply={commands.addRule}
+        onClose={() => setRuleKind(undefined)}
+        labels={labels}
+      />
       <SheetsNumberDialog prompt={prompt} onClose={() => setPrompt(undefined)} labels={labels} />
     </FormatBar>
   );
 }
-
-/** The column type trigger: its name as the label, "Number format" as the tooltip. */
-const TypeButton = forwardRef<
-  HTMLButtonElement,
-  { type: keyof typeof COLUMN_TYPE_LABELS; labels: SheetsLabels }
->(function TypeButton({ type, labels, ...props }, ref) {
-  return (
-    <FormatBarTooltip label={labels.numberFormat}>
-      <Button
-        ref={ref}
-        size={SIZE}
-        variant="outline"
-        className="sheets-format-bar__type"
-        aria-label={`${COLUMN_TYPE_LABELS[type]}, ${labels.numberFormat}`}
-        label={COLUMN_TYPE_LABELS[type]}
-        trailingIcon={<ChevronDown aria-hidden />}
-        {...props}
-      />
-    </FormatBarTooltip>
-  );
-});
 
 /** A colour command's icon with the current colour as a bar underneath. */
 function ColorIcon({ icon, hex }: { icon: ReactNode; hex: string | undefined }) {

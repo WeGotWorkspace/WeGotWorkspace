@@ -7,6 +7,7 @@ import {
   type SheetsLabels,
 } from "@/sheets-core/src/sheets-labels";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
+import { SheetsColumnRules } from "@/sheets-core/src/sheets-column-rules";
 import { SheetsAllowedValuesRow } from "@/sheets-core/src/sheets-allowed-values";
 import {
   CURRENCY_OPTIONS,
@@ -219,6 +220,7 @@ export function SheetsColumnSettings({
           </>
         ) : null}
       </SettingsGroup>
+      <SheetsColumnRules column={column} onChange={onChange} labels={labels} />
     </>
   );
 }

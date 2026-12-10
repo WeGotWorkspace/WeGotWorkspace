@@ -43,6 +43,7 @@ jobs:
           - { name: Live Playwright specs (6/6), suite: live, shard: 6, shards: 6 }
           - { name: Real-time chaos specs, suite: chaos, shard: 1, shards: 1 }
           - { name: Relay e2e specs, suite: relay, shard: 1, shards: 1 }
+          - { name: Change-to-visible latency, suite: latency, shard: 1, shards: 1 }
     env:
       WGW_DISABLE_LOGIN_THROTTLE: "1"
       WGW_PROXY_TARGET: http://127.0.0.1:9080
@@ -110,6 +111,13 @@ jobs:
         if: matrix.suite == 'live'
         working-directory: packages/apps
         run: pnpm exec playwright test --config playwright.live.config.mjs --shard=${{ matrix.shard }}/${{ matrix.shards }}
+
+      # Change-to-visible latency per tier and tab state (#2590); loose bounds,
+      # its own job so a slow live shard cannot eat its time (and the reverse).
+      - name: Run change-to-visible latency scenarios
+        if: matrix.suite == 'latency'
+        working-directory: packages/apps
+        run: pnpm exec playwright test --config playwright.traffic.config.mjs -g "change to visible"
 
       - name: Run real-time chaos specs
         if: matrix.suite == 'chaos'

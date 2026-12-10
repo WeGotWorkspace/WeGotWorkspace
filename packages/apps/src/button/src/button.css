@@ -74,7 +74,7 @@
   color: var(--workspace-accent-foreground);
 }
 
-.button--variant-primary:hover {
+.button--variant-primary:hover:not(:disabled) {
   opacity: 0.9;
 }
 
@@ -87,7 +87,7 @@
   );
 }
 
-.button--variant-selection:hover {
+.button--variant-selection:hover:not(:disabled) {
   opacity: 0.9;
 }
 
@@ -96,7 +96,7 @@
   color: var(--button-destructive-fg, var(--destructive-foreground));
 }
 
-.button--variant-destructive:hover {
+.button--variant-destructive:hover:not(:disabled) {
   background-color: color-mix(
     in oklab,
     var(--button-destructive-bg, var(--destructive)) 88%,
@@ -114,7 +114,7 @@
     );
 }
 
-.button--variant-destructive-outline:hover {
+.button--variant-destructive-outline:hover:not(:disabled) {
   background-color: var(
     --button-destructive-outline-hover-background,
     color-mix(in oklab, var(--button-destructive-bg, var(--destructive)) 12%, transparent)
@@ -128,7 +128,7 @@
   border: 1px solid var(--button-outline-border-color, var(--control-border-color));
 }
 
-.button--variant-outline:hover {
+.button--variant-outline:hover:not(:disabled) {
   color: var(
     --button-outline-hover-color,
     var(--button-outline-color, var(--workspace-foreground))
@@ -157,7 +157,7 @@
     );
 }
 
-.button--variant-stroke:hover {
+.button--variant-stroke:hover:not(:disabled) {
   background-color: var(
     --button-hover-background,
     color-mix(in oklab, var(--workspace-foreground) 8%, transparent)
@@ -190,13 +190,13 @@
   background-color: var(--button-severity-hover-background);
 }
 
-.button--severity-danger:hover,
+.button--severity-danger:hover:not(:disabled),
 .button--severity-danger:focus-visible {
   color: var(--button-severity-color);
   background-color: var(--button-severity-hover-background);
 }
 
-.button.button--variant-outline.button--severity-danger:hover,
+.button.button--variant-outline.button--severity-danger:hover:not(:disabled),
 .button.button--variant-outline.button--severity-danger:focus-visible {
   color: var(--button-severity-color);
   background-color: var(--button-severity-hover-background);
@@ -218,13 +218,13 @@
   color: var(--button-severity-color);
 }
 
-.button--severity-success:hover,
+.button--severity-success:hover:not(:disabled),
 .button--severity-success:focus-visible {
   color: var(--button-severity-color);
   background-color: var(--button-severity-hover-background);
 }
 
-.button.button--variant-outline.button--severity-success:hover,
+.button.button--variant-outline.button--severity-success:hover:not(:disabled),
 .button.button--variant-outline.button--severity-success:focus-visible {
   color: var(--button-severity-color);
   background-color: var(--button-severity-hover-background);
@@ -247,7 +247,7 @@
   );
 }
 
-.button.button--variant-outline.icon-button--active:hover {
+.button.button--variant-outline.icon-button--active:hover:not(:disabled) {
   color: var(--button-active-color, var(--workspace-accent));
   background-color: var(
     --button-outline-active-hover-background,
@@ -272,7 +272,7 @@
 .button.button--variant-outline.button--pressed-selection:is(
     .icon-button--active,
     [aria-pressed="true"]
-  ):hover {
+  ):hover:not(:disabled) {
   color: var(--workspace-selected-color, var(--workspace-foreground));
   border-color: transparent;
   background: var(
@@ -299,7 +299,7 @@
   background-color: transparent;
 }
 
-.button--variant-ghost:hover {
+.button--variant-ghost:hover:not(:disabled) {
   background-color: var(
     --button-ghost-hover-background,
     color-mix(in oklab, var(--workspace-foreground) 4%, transparent)
@@ -313,7 +313,7 @@
   text-decoration: underline;
 }
 
-.button--variant-link:hover {
+.button--variant-link:hover:not(:disabled) {
   opacity: 0.9;
 }
 

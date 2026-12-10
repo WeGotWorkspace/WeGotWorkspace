@@ -199,6 +199,130 @@ describe("FramesVideoIn", () => {
     expect(ledger.open).toBe(0);
   });
 
+  it("shows the old rung until the wanted rung's keyframe, through one decoder (#2638)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    const sent: string[] = [];
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 4,
+      sendControl: (text) => sent.push(text),
+      now: () => 0,
+    });
+    const push = async (seq: number, keyAt: number, rung: 0 | 1) => {
+      const frame = { ...meta(seq, keyAt), rung };
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) }, rung);
+      await settle();
+    };
+    videoIn.announce(INFO);
+    for (let seq = 0; seq < 4; seq += 1) await push(seq, 0, 0);
+    await settle();
+    expect(videoIn.shownRung).toBe(0);
+    // The small rung arrives at its own index, with its own seq space.
+    videoIn.want(1);
+    videoIn.announce({ ...INFO, w: 320, h: 180 }, 1, 5);
+    expect(videoIn.idxOf(1)).toBe(5);
+    expect(parseFramesControl(sent.at(-1) as string)).toEqual({ t: "key", idx: 5 });
+    await push(4, 0, 0);
+    await push(1, 0, 1); // a delta before the small keyframe: kept back
+    await push(5, 0, 0);
+    await settle();
+    expect(videoIn.shownRung).toBe(0);
+    expect(worker.generators[0].taken).toHaveLength(6);
+    await push(0, 0, 1); // the small keyframe: the decoder configures for 320x180
+    await push(6, 0, 0); // main goes on for a moment: dropped
+    await push(2, 0, 1);
+    await settle();
+    expect(videoIn.shownRung).toBe(1);
+    const decoder = worker.decoders[0];
+    expect(decoder.configs.at(-1)).toMatchObject({ codedWidth: 320, codedHeight: 180 });
+    // Small key, the delta that waited for it, and the next delta.
+    expect(worker.generators[0].taken).toHaveLength(9);
+    // The main rung's receiver is closed: it asks for nothing any more.
+    expect(videoIn.rungs()).toEqual([1]);
+    expect(videoIn.progress).toBe(9);
+    videoIn.close();
+    expect(ledger.open).toBe(0);
+  });
+
+  it("counts the sender's frames the handed ones span, from their seq steps (#2727)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    let now = 0;
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 4,
+      sendControl: () => {},
+      now: () => now,
+    });
+    // Frames 66 ms apart: each missing seq is given up on after the 40 ms wait.
+    const push = async (seq: number, rung: 0 | 1, keyAt = 0) => {
+      const frame = { ...meta(seq, keyAt), rung };
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) }, rung);
+      now += 66;
+      videoIn.tick();
+      await settle();
+    };
+    videoIn.announce(INFO);
+    // The relay thins L1T3 to T0 and T1 for this link: every other seq comes.
+    for (let seq = 0; seq <= 14; seq += 2) await push(seq, 0);
+    expect(videoIn.progress).toBe(8);
+    expect(videoIn.sent).toBe(1 + 7 * 2);
+    // A switch to the small rung, with its own seq space, counts as one frame.
+    videoIn.want(1);
+    videoIn.announce({ ...INFO, w: 320, h: 180 }, 1, 5);
+    await push(0, 1);
+    await push(1, 1);
+    expect(videoIn.shownRung).toBe(1);
+    expect(videoIn.progress).toBe(10);
+    expect(videoIn.sent).toBe(15 + 1 + 1);
+    videoIn.close();
+  });
+
+  it("decodes a keyframe of another rung that came before the shown rung was idle, on tick (#2638)", async () => {
+    const ledger = new FakeFrameLedger();
+    const worker = inMemoryWorker(ledger, { workerGenerator: true });
+    let now = 0;
+    const videoIn = new FramesVideoIn({
+      client: new FramesDecodeClient(worker.port),
+      path: "generator-worker",
+      idx: 5,
+      rung: 1,
+      sendControl: () => {},
+      now: () => now,
+    });
+    const push = async (seq: number, rung: 0 | 1) => {
+      const frame = { ...meta(seq, 0), rung };
+      const pieces = encodeFramePieces(frame, new Uint8Array(10));
+      videoIn.push({ ...frame, data: new Uint8Array(pieces[0], 32) }, rung);
+      await settle();
+    };
+    videoIn.want(1);
+    videoIn.announce(INFO, 1);
+    await push(0, 1);
+    expect(videoIn.shownRung).toBe(1);
+    // The small encoder stopped; the relay's retained main keyframe comes at once.
+    videoIn.announce(INFO, 0, 4);
+    now = 100;
+    await push(0, 0);
+    expect(videoIn.shownRung).toBe(1);
+    expect(worker.generators[0].taken).toHaveLength(1);
+    now = 400;
+    videoIn.tick();
+    await settle();
+    expect(worker.generators[0].taken).toHaveLength(1);
+    now = 500;
+    videoIn.tick();
+    await settle();
+    expect(videoIn.shownRung).toBe(0);
+    expect(worker.generators[0].taken).toHaveLength(2);
+    videoIn.close();
+  });
+
   it("resets the receiver and asks for a keyframe when the worker reports a decoder error", () => {
     const ledger = new FakeFrameLedger();
     const worker = inMemoryWorker(ledger);

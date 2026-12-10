@@ -1,3 +1,4 @@
+import type { FramesLinkChannel, FramesLinkChannels } from "@/lib/rtc/frames/frames-link";
 import type { FramesSendChannel } from "@/lib/rtc/frames/frames-link-out";
 
 /**
@@ -243,6 +244,35 @@ export class FramesFaultHooks {
   get cutActive(): boolean {
     return this.cutting;
   }
+}
+
+/**
+ * A link's channels with `vkey` (reliable) and `vdelta` (unreliable) sending
+ * through `faults`; reading and `vctl` stay as they are.
+ */
+export function framesFaultyLink(
+  faults: FramesLinkFaults,
+  channels: FramesLinkChannels,
+): FramesLinkChannels {
+  const wrap = (channel: FramesLinkChannel, reliable: boolean): FramesLinkChannel => {
+    const shaped = faults.wrap(channel, { reliable });
+    return {
+      get readyState() {
+        return shaped.readyState;
+      },
+      get bufferedAmount() {
+        return shaped.bufferedAmount;
+      },
+      send: (data: ArrayBuffer) => shaped.send(data),
+      addEventListener: channel.addEventListener.bind(channel),
+      removeEventListener: channel.removeEventListener.bind(channel),
+    };
+  };
+  return {
+    key: wrap(channels.key, true),
+    delta: wrap(channels.delta, false),
+    control: channels.control,
+  };
 }
 
 let devHooks: FramesFaultHooks | null = null;

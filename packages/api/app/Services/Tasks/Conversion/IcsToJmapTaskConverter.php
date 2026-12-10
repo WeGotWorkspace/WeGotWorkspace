@@ -152,7 +152,7 @@ final class IcsToJmapTaskConverter
             'progress' => $progress,
             'priority' => self::normalizePriority($priority),
             'isDraft' => false,
-            'sortOrder' => 0,
+            'sortOrder' => TaskConversionSupport::sortOrderFromVtodo($todo),
             'categories' => array_values(array_filter(array_map('trim', $categories), static fn (string $v): bool => $v !== '')),
             'privacy' => TaskConversionSupport::privacyFromClass($class),
             'created' => isset($todo->CREATED)

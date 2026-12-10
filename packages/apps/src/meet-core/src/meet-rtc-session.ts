@@ -31,12 +31,17 @@ import {
 } from "@/meet-core/src/meet-send-encoding";
 import { VIEW_HINT_TUNING } from "@/meet-core/src/meet-video-hints";
 import { createBrowserFramesCodecs } from "@/meet-core/src/meet-frames-codecs";
-import { MeetFramesCarrier } from "@/meet-core/src/meet-relay-frames-carrier";
+import { audioReceiverOf, browserAudioExtraMs } from "@/meet-core/src/meet-frames-lip-sync";
+import {
+  MeetFramesCarrier,
+  type MeetFramesShareSource,
+} from "@/meet-core/src/meet-relay-frames-carrier";
 import { MeetRelayTree } from "@/meet-core/src/meet-relay-tree";
 import {
   browserMayRelay,
   browserRelayStats,
   MEET_RELAY_DEV_BUDGET_BPS,
+  meetRelayDevKickIn,
   meetRelayDevOverride,
 } from "@/meet-core/src/meet-relay-stats";
 import {
@@ -44,7 +49,9 @@ import {
   type MeetViewRegistry,
   type MeetViewTransport,
 } from "@/meet-core/src/meet-view-registry";
+import { VIDEO_PROFILE_SPECS } from "@/lib/rtc/video-profile";
 import {
+  effectiveShareProfile,
   screenCaptureHeight,
   videoLimitsFromJoin,
   DEFAULT_VIDEO_LIMITS,
@@ -136,8 +143,20 @@ export class MeetRtcSession {
 
   private readonly hintTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** The relay tree's frames carrier, while the call has one (#2634). */
+  private framesCarrier: MeetFramesCarrier | null = null;
+  /** The view hint this tab last sent each remote; a new carrier starts from them. */
+  private readonly sentViews = new Map<string, MeetDcView>();
+
   private readonly viewTransport: MeetViewTransport = {
-    send: (remoteId, frame) => this.mesh?.sendJsonTo(remoteId, frame),
+    send: (remoteId, frame) => {
+      this.mesh?.sendJsonTo(remoteId, frame);
+      // The same view picks the camera rung this tab asks a relay for (#2638).
+      const view = parseMeetDcView(JSON.stringify(frame));
+      if (!view) return;
+      this.sentViews.set(remoteId, view);
+      this.framesCarrier?.setView(remoteId, view);
+    },
     // The receiver keeps its own total within today's (#2464).
     call: () => ({
       remotePeers: this.remotePeerCount(),
@@ -178,6 +197,7 @@ export class MeetRtcSession {
       onPeerRemoved: (remoteId, name, reason) => {
         this.forgetViewHint(remoteId);
         this.viewRegistry.peerLeft(remoteId);
+        this.sentViews.delete(remoteId);
         this.tree?.peerLeft(remoteId);
         this.options.onPeerRemoved?.(remoteId, name, reason);
       },
@@ -502,9 +522,15 @@ export class MeetRtcSession {
       pc: (id) => this.getPeerConnection(id),
       sendMeet: (id, text) => this.mesh?.sendJsonTo(id, JSON.parse(text)),
       camera: () => this.cameraTrack(),
+      share: () => this.frameShare(),
       trustedRelay: (sender) => this.tree?.child.relayOf(sender) ?? null,
       linksChanged: () => this.tree?.replanSoon(),
+      audioReceiver: (sender) => audioReceiverOf(this.getPeerConnection(sender)),
+      audioExtraMs: () => browserAudioExtraMs(),
+      lowData: () => this.encoding.lowData,
     });
+    this.framesCarrier = carrier;
+    for (const [remoteId, view] of this.sentViews) carrier.setView(remoteId, view);
     void createBrowserFramesCodecs().then(
       (codecs) => {
         if (codecs) carrier.setCodecs(codecs);
@@ -512,6 +538,22 @@ export class MeetRtcSession {
       () => {},
     );
     return carrier;
+  }
+
+  /**
+   * The live share as the frames encoder reads it (#2639): the published
+   * share track, with today's share ceiling (every cap but the peer count).
+   */
+  private frameShare(): MeetFramesShareSource | null {
+    const track = this.screenTrack();
+    if (!track || track.readyState !== "live") return null;
+    const lowData = this.encoding.lowData;
+    const profile = effectiveShareProfile({
+      limits: this.limits ?? DEFAULT_VIDEO_LIMITS,
+      relayed: false,
+      lowData,
+    });
+    return { track, ceilingHeight: VIDEO_PROFILE_SPECS[profile].height, lowData };
   }
 
   /** The camera as the encoder reads it: the local video track that is not the share. */
@@ -551,6 +593,7 @@ export class MeetRtcSession {
         rebind: rebindVideoElements,
         mayRelay: browserMayRelay,
         fixedBudgetBps: () => (override ? MEET_RELAY_DEV_BUDGET_BPS : null),
+        kickInViewers: meetRelayDevKickIn,
       },
       this.createFramesCarrier(),
     );
@@ -567,6 +610,8 @@ export class MeetRtcSession {
       (globalThis as { __wgwRelayTree?: unknown }).__wgwRelayTree = null;
     }
     this.tree = null;
+    this.framesCarrier = null;
+    this.sentViews.clear();
     if (!this.mesh) return;
     this.viewRegistry.detach(this.viewTransport);
     for (const remoteId of [...this.viewHints.keys(), ...this.hintTimers.keys()]) {

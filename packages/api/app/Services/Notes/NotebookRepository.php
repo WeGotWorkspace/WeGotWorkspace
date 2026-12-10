@@ -511,7 +511,7 @@ final class NotebookRepository
                         $access,
                         [$sharee],
                     ),
-                    'projectId' => app(NotificationProjects::class)->forCollection((int) $instance->calendarid),
+                    ...app(NotificationProjects::class)->scopeForCollection((int) $instance->calendarid),
                 ],
             );
         }

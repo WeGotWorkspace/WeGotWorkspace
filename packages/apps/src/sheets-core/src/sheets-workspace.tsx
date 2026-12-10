@@ -1,3 +1,4 @@
+import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
@@ -24,6 +25,7 @@ import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
 import { DelimitedDownloadDialog, defaultDelimiter } from "@/dialogs/src/delimited-download-dialog";
 import { csvDialectOf } from "@/sheets-core/src/model/file";
 import { DropdownMenu, type DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
+import { SheetsRuleNoticeContext } from "@/sheets-core/src/sheets-rule-notice";
 import { useAppToast } from "@/hooks/use-app-toast";
 import { NoticeBar } from "@/notice-bar/src/notice-bar";
 import { useSheetsSizeNotice } from "@/sheets-core/src/use-sheets-size-notice";
@@ -66,6 +68,7 @@ import { bookOf } from "@/sheets-core/src/model/workbook";
 import { columnNamesShown, setColumnNamesRow } from "@/sheets-core/src/model/header-row";
 import { defUsage } from "@/sheets-core/src/model/def-usage";
 import { SheetsFormatBar } from "@/sheets-core/src/sheets-format-bar";
+import { useSheetsHistory } from "@/sheets-core/src/use-sheets-history";
 import { sheetsLabels, type SheetsLabels } from "@/sheets-core/src/sheets-labels";
 import { sheetsPhoneMenuItems } from "@/sheets-core/src/sheets-phone-menu-items";
 import { sheetRefProblem } from "@/sheets-core/src/model/sheet-ref";
@@ -191,6 +194,10 @@ export function SheetsWorkspace({
   readOnly = false,
 }: SheetsWorkspaceProps) {
   const { book, values, undo, version } = useSheetsBook(doc, engine);
+  const toast = useAppToast();
+  const history = useSheetsHistory(doc, undo, () =>
+    toast.show("Can't undo: someone else moved or deleted that row or column since"),
+  );
   const csvGuard = useSheetsCsvGuard({ doc, undo, onSaveAsYcsv, labels });
   const [viewSource, setViewSource] = useState(false);
   const ids = book.sheetIds();
@@ -318,7 +325,6 @@ export function SheetsWorkspace({
 
   // Key actions (delete, clear, paste, fill, a sheet deleted) as a toast with Undo. Undo
   // takes back that step only: after another edit the toast's Undo does nothing.
-  const toast = useAppToast();
   const showAction = (message: string) => {
     const step = undo.undoStack[undo.undoStack.length - 1];
     toast.show(message, {
@@ -328,6 +334,23 @@ export function SheetsWorkspace({
       },
     });
   };
+  // ⌘Z / ⌘⇧Z outside the grid and text fields (the settings panel, a closed menu, the body):
+  // the grid answers its own keys, so this takes only what it left alone. Rule changes and
+  // the other panel edits are steps of the same undo stack.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.code !== "KeyZ") return;
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
+      event.preventDefault();
+      if (event.shiftKey) undo.redo();
+      else if (undo.canUndo()) guardedUndo(doc, undo);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doc, undo]);
   const deleteSheetWithUndo = (sheetId: string) => {
     const name = book.view(sheetId)?.name ?? "";
     const before = undo.undoStack.length;
@@ -470,17 +493,19 @@ export function SheetsWorkspace({
               data-open={settingsOpen && page === "sheet" ? "true" : "false"}
               inert={!settingsOpen || page !== "sheet"}
             >
-              <SheetsSettingsPanel
-                column={state.column}
-                onChangeColumn={(colId, patch) =>
-                  updateColumns({ doc, id: activeId }, [colId], patch)
-                }
-                columnRefs={view?.columns.map((col) => col.ref) ?? []}
-                onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
-                onClose={() => setSettingsOpen(false)}
-                lists={listNames}
-                labels={labels}
-              />
+              <SheetsRuleNoticeContext.Provider value={showAction}>
+                <SheetsSettingsPanel
+                  column={state.column}
+                  onChangeColumn={(colId, patch) =>
+                    updateColumns({ doc, id: activeId }, [colId], patch)
+                  }
+                  columnRefs={view?.columns.map((col) => col.ref) ?? []}
+                  onRenameColumn={(colId, ref) => renameColumn({ doc, id: activeId }, colId, ref)}
+                  onClose={() => setSettingsOpen(false)}
+                  lists={listNames}
+                  labels={labels}
+                />
+              </SheetsRuleNoticeContext.Provider>
             </div>
           </>
         }
@@ -579,6 +604,7 @@ export function SheetsWorkspace({
                       commands={commands}
                       labels={labels}
                       readOnly={readOnly}
+                      history={history}
                       comment={
                         comments ? (
                           <FormatBarIconButton
@@ -608,6 +634,10 @@ export function SheetsWorkspace({
                       onAction={showAction}
                       onPasteHeader={headerOffer.onPasteHeader}
                       onStepElsewhere={onStepElsewhere}
+                      nameBoxSheets={{
+                        sheets: navItems,
+                        onGoToSheet: (sheetId) => selectSheet(sheetId, undefined, true),
+                      }}
                       initialSel={active.id === activeId ? active.sel : undefined}
                       onSelectionChange={setSelection}
                       onStatusChange={setStatus}

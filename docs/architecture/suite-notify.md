@@ -33,6 +33,8 @@ Drive disk I/O is `WgwStorage::files()`. Observation hooks are **three**: `FileN
 |--------|--------|
 | `docs` | `shared` |
 | `docs` | `thread_activity` |
+| `docs` | `mentioned` |
+| `sheets` | `mentioned` |
 | `calendar` | `alert_due` |
 | `calendar` | `invite` |
 | `calendar` | `rsvp` |
@@ -42,6 +44,7 @@ Drive disk I/O is `WgwStorage::files()`. Observation hooks are **three**: `FileN
 | `tasks` | `list_shared` |
 | `tasks` | `status_changed` |
 | `tasks` | `assigned` |
+| `tasks` | `mentioned` |
 | `chat` | `message_posted` |
 | `chat` | `mentioned` |
 | `meet` | `started` |
@@ -86,8 +89,8 @@ Chat-push (VAPID + `chat.message_posted`) is the beta closed-tab promise. Calend
 
 - **VALARM** — `AlertDueScheduler` scans `calendarobjects` with DISPLAY/AUDIO alarms in a ~now−90s…now+30s window. Actor is `system` so owners are not skipped. Dedupe `(principal, uid, occurrence, alarm_id)`.
 - **Doc share** — `DriveShareService::{createShare,updateShare}` notifies **new** member sharees under a single `docs.shared` action (navigate `/docs` vs `/drive` by path). Guest/public-link without a principal skipped.
-- **Docs thread activity** — `DocsThreadEventEmitter` / `DocsThreadRepository` fires `docs.thread_activity` to path ACL owners ∪ thread participants (authors + @mention auto-subscribe from body tokens). Navigate `/docs?file=…`. Reactions / resolve / archive do not notify.
-- **Docs @mention rows (`docs.mentioned`)** — **not shipped**; depends on Goal [Product#47](https://github.com/WeGotWorkspace/Product/issues/47) persistence. Cheap `@token` scan only feeds thread_activity auto-subscribe today (Task #801).
+- **Docs thread activity** — `DocsThreadEventEmitter` / `DocsThreadRepository` fires `docs.thread_activity` to path ACL owners ∪ thread participants (authors + people mentioned earlier in the thread, who follow it; a person mentioned in the current comment gets `docs.mentioned` instead). Navigate `/docs?file=…`. Reactions / resolve / archive do not notify.
+- **Mention rows (`docs|sheets|tasks.mentioned`, #2591)** — a Docs/Sheets comment (`DocsThreadEventEmitter`; `.ycsv`/`.csv` is `sheets`) or a task comment (`ThreadNotifier`) notifies the people it names, only if they may read the item (`mayView`, or the list audience). One superseding row per person per thread, at most 20 people per comment, never the author. See [mentions-data.md](mentions-data.md).
 - **Chat** — `ChatMessageRepository::create` notifies roster via `chat.message_posted`. Mentioned users ∩ roster (− author) get `chat.mentioned` only (no dual row). Mentions persist as `X-WGW-MENTIONS`. In-call ephemeral mesh chat is not on this path.
 - **Calendar invite** — `CalendarSchedulingService::deliverLocal` fans out `calendar.invite` when a local iTIP REQUEST lands in the invitee's schedule-inbox (does not replace that inbox). Invitee only; organizer skipped. Dedupe `calendar.invite:{uid}` with `supersede` on reschedule. CANCEL clears the tray row via the same action + `clear`.
 - **Calendar RSVP** — same `deliverLocal` on `METHOD=REPLY` fans `calendar.rsvp` to the organizer. Skips when organizer is the writer (guest iMIP self-loop). Supersede per `uid`+attendee.

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { expect, userEvent, within } from "storybook/test";
 import { FormatBar, FormatBarIconButton, FormatBarSeparator } from "@/format-bar/src/format-bar";
+import { FormatBarHistory } from "@/format-bar/src/format-bar-history";
 import { FormatBarMenuButton } from "@/format-bar/src/format-bar-menu-button";
 import { FormatBarAlignMenu, type FormatBarAlign } from "@/format-bar/src/format-bar-align-menu";
 import { FormatBarTooltip } from "@/format-bar/src/format-bar-tooltip";
@@ -154,4 +155,42 @@ export const AlignMenu: Story = {
 /** The Sheets flavour: an Automatic row that clears the choice, no Justify. */
 export const AlignMenuAutomatic: Story = {
   render: () => <AlignMenuHarness auto />,
+};
+
+function HistoryHarness() {
+  const [steps, setSteps] = useState(1);
+  const [undone, setUndone] = useState(0);
+  return (
+    <TooltipProvider>
+      <div className="flex justify-center p-8">
+        <FormatBar label="Formatting">
+          <FormatBarHistory
+            size="lg"
+            canUndo={steps > 0}
+            canRedo={undone > 0}
+            onUndo={() => {
+              setSteps(steps - 1);
+              setUndone(undone + 1);
+            }}
+            onRedo={() => {
+              setSteps(steps + 1);
+              setUndone(undone - 1);
+            }}
+          />
+        </FormatBar>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/** Undo and redo as in Docs and Sheets: each is disabled while its stack is empty. */
+export const History: Story = {
+  render: () => <HistoryHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Redo" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(canvas.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Redo" })).toBeEnabled();
+  },
 };

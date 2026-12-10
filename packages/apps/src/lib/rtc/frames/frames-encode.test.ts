@@ -171,6 +171,31 @@ describe("FramesEncodeClient and host", () => {
     expect(await stream.stats()).toBeNull();
   });
 
+  it("switches the worker's encoder to another codec and answers each step (#2637)", async () => {
+    const { client, deps } = connect(
+      (config) => config.codec !== "vp09.00.10.08" || config.width !== 640,
+    );
+    const { stream } = open(client);
+    await stream.ready;
+    const [vp9, tooBig] = await Promise.all([
+      stream.setStep({ codec: 1, width: 960, height: 540 }),
+      stream.setStep({ codec: 1, width: 640, height: 360 }),
+    ]);
+    // The second step overtook the first, and this encoder refuses it.
+    expect([vp9, tooBig]).toEqual([false, false]);
+    expect(await stream.setStep({ codec: 1, width: 960, height: 540 })).toBe(true);
+    stream.stop();
+    expect(await stream.setStep({ codec: 0, width: 960, height: 540 })).toBe(false);
+    expect(deps.encoders).toHaveLength(1);
+  });
+
+  it("answers a malformed step with false", () => {
+    const replies: FramesEncodeReply[] = [];
+    const host = createFramesEncodeHost((message) => replies.push(message), fakeEncoderDeps());
+    host.handle({ t: "enc-step", id: 1, n: 3, codec: 9, width: 960, height: 540 });
+    expect(replies).toEqual([{ t: "enc-step", id: 1, n: 3, ok: false }]);
+  });
+
   it("calls onStop once and closes every stream on close", async () => {
     const { client, deps } = connect();
     const first = open(client);
@@ -218,6 +243,26 @@ describe("createFramesEncodeHost", () => {
     expect(clone.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("passes a share's rung, frame rate and hint on, and drops values it does not know (#2639)", async () => {
+    const deps = fakeEncoderDeps();
+    const host = createFramesEncodeHost(() => undefined, deps);
+    host.handle({
+      t: "enc-start",
+      id: 1,
+      rung: 2,
+      framerate: 8,
+      contentHint: "detail",
+      maxWidth: 3840,
+      maxHeight: 720,
+    });
+    host.handle({ t: "enc-start", id: 2, rung: 1, framerate: 1000, contentHint: "<script>" });
+    await flush();
+    expect(deps.encoders[0].configs[0]).toMatchObject({ framerate: 8, contentHint: "detail" });
+    expect(deps.encoders[1].configs[0]).toMatchObject({ framerate: 30 });
+    expect(deps.encoders[1].configs[0].contentHint).toBeUndefined();
+    host.close();
+  });
+
   it("refuses a second stream with the same id and stops all on close", async () => {
     const replies: FramesEncodeReply[] = [];
     const deps = fakeEncoderDeps();
@@ -228,5 +273,88 @@ describe("createFramesEncodeHost", () => {
     expect(replies.map((r) => r.t)).toEqual(["enc-error", "enc-ready"]);
     host.close();
     expect(deps.encoders[0].state).toBe("closed");
+  });
+  it("starts a later stream's seqs after the last one sent on each rung (#2761)", async () => {
+    const replies: FramesEncodeReply[] = [];
+    const deps = fakeEncoderDeps();
+    const host = createFramesEncodeHost((message) => replies.push(message), deps);
+    host.handle({ t: "enc-start", id: 1 });
+    host.handle({ t: "enc-small", id: 1, on: true });
+    await flush();
+    for (const capture of [1, 2]) {
+      host.handle({ t: "enc-frame", id: 1, frame: new FakeFrame(capture), capture });
+      deps.encoders[0].output();
+      deps.encoders[1].output();
+    }
+    host.handle({ t: "enc-stop", id: 1 });
+    host.handle({ t: "enc-start", id: 2 });
+    host.handle({ t: "enc-small", id: 2, on: true });
+    await flush();
+    host.handle({ t: "enc-frame", id: 2, frame: new FakeFrame(3), capture: 3 });
+    deps.encoders[2].output();
+    deps.encoders[3].output();
+    const seqs = replies.flatMap((reply) =>
+      reply.t === "enc-out" ? [[reply.id, reply.frame.rung, reply.frame.seq]] : [],
+    );
+    expect(seqs).toEqual([
+      [1, 0, 1],
+      [1, 1, 1],
+      [1, 0, 2],
+      [1, 1, 2],
+      [2, 0, 3],
+      [2, 1, 3],
+    ]);
+    host.close();
+  });
+});
+
+describe("FramesEncodeClient and host: the small rung (#2638)", () => {
+  it("opens the small rung, encodes each camera frame on both and tags the rung", async () => {
+    const { controllers } = installFakeProcessor();
+    const { client, deps } = connect();
+    const { stream, frames } = open(client);
+    await stream.ready;
+    stream.setSmall(true);
+    await flush();
+    expect(deps.encoders).toHaveLength(2);
+    expect(deps.encoders[1].configs[0]).toMatchObject({ width: 320, height: 180 });
+    stream.attach(fakeTrack().track, "processor-main");
+    await flush();
+    const camera = new FakeFrame(1);
+    controllers[0].enqueue(camera);
+    await flush();
+    deps.encoders[0].output();
+    deps.encoders[1].output();
+    await flush();
+    expect(frames.map((frame) => [frame.rung, frame.width])).toEqual([
+      [0, 960],
+      [1, 320],
+    ]);
+    expect(camera.closes).toBe(1);
+    expect(camera.clones[0]?.closes).toBe(1);
+
+    stream.requestKey(1);
+    await flush();
+    controllers[0].enqueue(new FakeFrame(2));
+    await flush();
+    expect(deps.encoders[0].encoded.at(-1)?.keyFrame).toBe(false);
+    expect(deps.encoders[1].encoded.at(-1)?.keyFrame).toBe(true);
+
+    const stats = await stream.stats();
+    expect(stats?.small).toMatchObject({ width: 320, height: 180, framesIn: 2 });
+    stream.setSmall(false);
+    await flush();
+    expect(deps.encoders[1].state).toBe("closed");
+    expect((await stream.stats())?.small).toBeNull();
+  });
+
+  it("tells the page when the small rung stopped on its own", async () => {
+    const { client } = connect((config) => config.width > 320);
+    const smallStops: string[] = [];
+    const stream = client.open({ onFrame: () => {}, onSmallStop: (m) => smallStops.push(m) });
+    await stream.ready;
+    stream.setSmall(true);
+    await flush();
+    expect(smallStops).toEqual(["codec not supported"]);
   });
 });

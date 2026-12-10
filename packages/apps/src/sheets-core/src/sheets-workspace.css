@@ -87,12 +87,6 @@
   @apply relative flex min-h-0 min-w-0 flex-1 flex-col;
 }
 
-/* Same size as the Docs pill's heading dropdown (0.875rem), not the lg button's 1rem. */
-.sheets-workspace .sheets-format-bar__type {
-  @apply min-w-[7.5rem] justify-between;
-  font-size: 0.875rem;
-}
-
 /*
  * The grid fills the main area like Calendar's views: no paper, the same surface as the
  * chrome, an inset only at the start. The scroller runs to the pane edge so its scrollbar
@@ -122,33 +116,31 @@
 .sheets-workspace__paper .sx-bar {
   /* The same space above and below the fields; space, not a line, before the grid. */
   padding-block: 0.875rem;
-  padding-inline: 0 0.5rem;
+  /* The end margin mirrors the start inset of the name box: the same space to both edges. */
+  padding-inline: 0 var(--sheets-grid-inset);
   gap: 1.25rem;
   border-bottom: 0;
 }
 
 /*
- * A quiet formula bar: no boxes. The cell name and the contents read as code (mono, as a
- * reference in column settings), the name and fx in the label tone. The fields keep their
- * 1px border, only transparent, so the formula mirror stays under the typed text. No fill
- * at rest: a very soft one on hover, and a fill with the brand ring on focus.
+ * The cell name and the contents read as code (mono, as a reference in column settings), the
+ * name and fx in the label tone. Both fields have the suite's input surface at rest and the
+ * focus surface with the brand ring on focus. The border stays, transparent, so the formula
+ * mirror stays under the typed text.
  */
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input, .sx-bar-mirror) {
   font-family: var(--font-mono);
 }
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input) {
-  border-color: transparent;
-  background: transparent;
+  border-color: var(--input-border-color, transparent);
+  background: var(--input-background, transparent);
   transition: background-color 120ms ease;
 }
 .sheets-workspace__paper .sx-namebox {
   color: var(--workspace-label-color);
 }
-.sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):hover {
-  background: color-mix(in oklab, var(--workspace-foreground) 3%, transparent);
-}
 .sheets-workspace__paper :is(.sx-namebox, .sx-bar-input):focus {
-  background: color-mix(in oklab, var(--workspace-foreground) 5%, transparent);
+  background: var(--input-background-focus, var(--input-background, transparent));
 }
 .sheets-workspace__paper .sx-fx {
   color: var(--workspace-label-color);

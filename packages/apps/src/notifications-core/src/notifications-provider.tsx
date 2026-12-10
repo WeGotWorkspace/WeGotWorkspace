@@ -1,4 +1,8 @@
 import {
+  isInviteWithoutInboxRow,
+  notificationDestination,
+} from "@/lib/notifications/notification-destination";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -122,11 +126,14 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   const onOpenItem = useCallback(
     async (item: NotificationInboxItem) => {
       pushedRef.current = dropPushedItems(pushedRef.current, [item.id]);
-      setItems((prev) => prev.filter((row) => row.id !== item.id));
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      // Never rejects: a failed ack is retried, and the row stays out of the tray.
-      await readAck.markRead([item.id]);
-      goToNotificationNavigate(item.navigate);
+      // A dashboard invitation without an inbox row has nothing to mark read.
+      if (!isInviteWithoutInboxRow(item)) {
+        setItems((prev) => prev.filter((row) => row.id !== item.id));
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        // Never rejects: a failed ack is retried, and the row stays out of the tray.
+        await readAck.markRead([item.id]);
+      }
+      goToNotificationNavigate(notificationDestination(item));
     },
     [readAck],
   );
@@ -208,26 +215,33 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
    * Poll, hint and visibility refetch: fetch and show the unread inbox.
    * Resolves the rows when this fetch was the one shown, else null.
    */
-  const refresh = useCallback(async (): Promise<NotificationInboxList | null> => {
-    if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) {
-      setItems([]);
-      setUnreadCount(0);
+  const refresh = useCallback(
+    async (foreground = true): Promise<NotificationInboxList | null> => {
+      if (!wgwHasAuthenticatedSession() || wgwIsGuestSession()) {
+        setItems([]);
+        setUnreadCount(0);
+        return null;
+      }
+      readAck.retryUnconfirmed();
+      refreshAbortRef.current?.abort();
+      const abort = new AbortController();
+      refreshAbortRef.current = abort;
+      const seq = ++fetchSeqRef.current;
+      try {
+        // Bell tray is unread-only; mark-as-read removes rows from the next list.
+        const payload = await listNotifications({
+          unread: true,
+          signal: abort.signal,
+          foreground,
+        });
+        if (!abort.signal.aborted && show(seq, payload)) return payload;
+      } catch {
+        // Stay silent — tray is best-effort.
+      }
       return null;
-    }
-    readAck.retryUnconfirmed();
-    refreshAbortRef.current?.abort();
-    const abort = new AbortController();
-    refreshAbortRef.current = abort;
-    const seq = ++fetchSeqRef.current;
-    try {
-      // Bell tray is unread-only; mark-as-read removes rows from the next list.
-      const payload = await listNotifications({ unread: true, signal: abort.signal });
-      if (!abort.signal.aborted && show(seq, payload)) return payload;
-    } catch {
-      // Stay silent — tray is best-effort.
-    }
-    return null;
-  }, [show, readAck]);
+    },
+    [show, readAck],
+  );
 
   /**
    * The fetch for a pushed state. Not aborted by a refresh that starts
@@ -239,7 +253,7 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
     readAck.retryUnconfirmed();
     const seq = ++fetchSeqRef.current;
     try {
-      const payload = await listNotifications({ unread: true });
+      const payload = await listNotifications({ unread: true, foreground: true });
       show(seq, payload);
       return shownRef.current ?? payload;
     } catch {
@@ -278,7 +292,8 @@ function useNotificationsInboxController(): NotificationsInboxValue | null {
   // arrive; the reachability probe brings the tab back.
   const inboxPollTick = useCallback(() => {
     if (!getConnectivitySnapshot()) return;
-    void refresh();
+    // The backup poll takes its turn in the budget; every other refresh is someone waiting.
+    void refresh(false);
   }, [refresh]);
   usePushBackupPoll(useIntervalPollTarget(inboxPollTick), NOTIFICATIONS_INBOX_POLL_MS);
 

@@ -61,6 +61,20 @@
   border-bottom: 1px solid var(--sx-line);
 }
 
+/* Anchors the name box's suggestion list under the field. */
+.sx-namebox-field {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.sx-namebox-list {
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-height: 16rem;
+}
+
 .sx-namebox {
   min-width: 96px;
   padding: 0 8px;
@@ -407,6 +421,12 @@
 }
 .sx-cell.is-underline {
   text-decoration: underline;
+}
+.sx-cell.is-strike {
+  text-decoration: line-through;
+}
+.sx-cell.is-underline.is-strike {
+  text-decoration: underline line-through;
 }
 /* The border takes the text colour (currentColor), set or not. */
 .sx-cell.is-border {

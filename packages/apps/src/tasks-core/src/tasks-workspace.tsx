@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from "react";
 import { Eye, ListTodo } from "lucide-react";
 import { TooltipProvider } from "@/ui/tooltip";
 import { AppSidebar } from "@/app-sidebar/src/app-sidebar";
@@ -36,12 +44,19 @@ import { TasksNewMenu } from "@/tasks-core/src/tasks-new-menu";
 import { TasksImportDialog } from "@/tasks-core/src/tasks-import-dialog";
 import { dismissSidebarOverlay } from "@/workspace-shell/src/sidebar-breakpoint";
 import { ICS_FILE_ACCEPT, icsFileFromList } from "@/lib/ics-import/ics-file";
-import { TasksListPanel } from "@/tasks-core/src/tasks-list-panel";
+import { TasksListPanel, TasksPaneHeader } from "@/tasks-core/src/tasks-list-panel";
+import { TasksBoardView } from "@/tasks-core/src/tasks-board-view";
+import type { TasksViewMode } from "@/tasks-core/src/tasks-view-toggle";
+import { tasksViewPrefs } from "@/tasks-core/src/tasks-view-prefs";
 import { TasksDetailActionBar, TasksDetailView } from "@/tasks-core/src/tasks-detail-view";
 import { useQuickAddTarget } from "@/tasks-core/src/use-quick-add-target";
 import { TasksThreadSection } from "@/tasks-core/src/tasks-thread-section";
 import { CollabSessionPresence } from "@/text-editor-core/docs-collab";
-import { isProjectOwnedTaskList } from "@/tasks-core/src/tasks-task-utils";
+import {
+  DEFAULT_BOARD_STATUS_FILTER,
+  DEFAULT_TASK_STATUS_FILTER,
+  isProjectOwnedTaskList,
+} from "@/tasks-core/src/tasks-task-utils";
 import {
   canWriteTaskList,
   taskListDotColor,
@@ -172,6 +187,8 @@ export function TasksWorkspace({
     searchQuery,
     setSearchQuery,
     listTasks,
+    boardTasks,
+    moveBoardTask,
     autosaveTask,
     taskLists,
     selectView,
@@ -183,6 +200,7 @@ export function TasksWorkspace({
     hiddenTaskListIds,
     toggleTaskListVisibility,
     statusFilter,
+    setStatusFilter,
     priorityFilter,
     statusFilterApplies,
     assigneePeople,
@@ -215,6 +233,29 @@ export function TasksWorkspace({
       name: session.user.displayName?.trim() || session.user.username?.trim() || "Me",
     }),
     [session.user.displayName, session.user.username],
+  );
+
+  const [viewMode, setViewModeState] = useState<TasksViewMode>(
+    () => tasksViewPrefs.read()?.viewMode ?? "list",
+  );
+  // Opening straight into the board starts with the board's default filter.
+  useEffect(() => {
+    if (viewMode === "board") setStatusFilter(DEFAULT_BOARD_STATUS_FILTER);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first render only
+  }, []);
+  const setViewMode = useCallback(
+    (mode: TasksViewMode) => {
+      // Each view has its own default (list: open work, board: all but cancelled). An
+      // untouched filter follows the switch; one the user changed stays as it is.
+      const defaultOf = (m: TasksViewMode) =>
+        m === "board" ? DEFAULT_BOARD_STATUS_FILTER : DEFAULT_TASK_STATUS_FILTER;
+      const same = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+        a.size === b.size && [...a].every((x) => b.has(x));
+      if (same(statusFilter, defaultOf(viewMode))) setStatusFilter(defaultOf(mode));
+      setViewModeState(mode);
+      tasksViewPrefs.patch({ viewMode: mode });
+    },
+    [statusFilter, viewMode, setStatusFilter],
   );
 
   const quickAddTarget = useQuickAddTarget({
@@ -409,7 +450,67 @@ export function TasksWorkspace({
             onTaskExitAnimationEnd: handleTaskExitAnimationEnd,
             itemDragHandlers,
             isItemDragging,
+            viewMode,
+            onViewModeChange: setViewMode,
           })
+        }
+        main={
+          viewMode === "board"
+            ? (c) => (
+                <TasksBoardView
+                  sortable={view.startsWith("list:")}
+                  L={L}
+                  session={session}
+                  header={
+                    <TasksPaneHeader
+                      L={L}
+                      sidebarOpen={c.sidebarOpen}
+                      onToggleSidebar={c.toggleSidebar}
+                      viewLabel={viewLabel}
+                      count={boardTasks.length}
+                      countLabel={L.listTasks(boardTasks.length)}
+                      statusFilter={statusFilter}
+                      priorityFilter={priorityFilter}
+                      statusFilterApplies={statusFilterApplies}
+                      onToggleStatusFilter={toggleStatusFilter}
+                      onTogglePriorityFilter={togglePriorityFilter}
+                      listRefreshing={listRefreshing}
+                      onRefreshList={onRefreshList}
+                      searchQuery={searchQuery}
+                      setSearchQuery={setSearchQuery}
+                      searchInputRef={searchInputRef}
+                      searchHidden={false}
+                      viewMode={viewMode}
+                      onViewModeChange={setViewMode}
+                    />
+                  }
+                  notice={notice}
+                  tasks={boardTasks}
+                  statuses={statusFilterApplies ? statusFilter : null}
+                  taskLists={taskLists}
+                  writableTaskLists={writableTaskLists}
+                  isTouch={isTouch}
+                  quickAdd={{
+                    onAdd: (status, title) => quickAddTarget.add(title, status),
+                    lists: quickAddTarget.lists,
+                    listId: quickAddTarget.listId,
+                    onListChange: quickAddTarget.setListId,
+                  }}
+                  onMoveTask={moveBoardTask}
+                  onSave={(taskId, value, opts) => {
+                    void autosaveTask(taskId, value, opts);
+                  }}
+                  onToggleComplete={toggleTaskComplete}
+                  onDelete={requestDeleteTask}
+                  detailProps={{
+                    onCreateList: canManageProjects ? openCreateProjectDialog : undefined,
+                    onConfirmMove: requestMoveTask,
+                    loadListMembers: operations?.listTaskListMembers,
+                    viewerUsername: session.user.username ?? undefined,
+                  }}
+                />
+              )
+            : undefined
         }
         actionBar={(c) =>
           editingTask ? (
