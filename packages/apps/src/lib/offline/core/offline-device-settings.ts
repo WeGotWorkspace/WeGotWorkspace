@@ -1,5 +1,10 @@
-const OFFLINE_DEVICE_CONTENT_SETTINGS_KEY = "wgw.offline.deviceContentSettings";
-const DEFAULT_MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+import {
+  DEFAULT_BODY_SYNC_BUDGET,
+  readStoragePolicyState,
+  setBodySyncBudget,
+  storagePolicy,
+  subscribeStoragePolicy,
+} from "@/lib/offline/core/storage-policy";
 
 export type OfflineDeviceContentSettings = {
   contentSyncEnabled: boolean;
@@ -7,83 +12,42 @@ export type OfflineDeviceContentSettings = {
 };
 
 export const DEFAULT_OFFLINE_DEVICE_CONTENT_SETTINGS: OfflineDeviceContentSettings = {
-  contentSyncEnabled: true,
-  maxFileSizeBytes: DEFAULT_MAX_FILE_SIZE_BYTES,
+  contentSyncEnabled: DEFAULT_BODY_SYNC_BUDGET.autoBodySync,
+  maxFileSizeBytes: DEFAULT_BODY_SYNC_BUDGET.maxFileSizeBytes,
 };
 
 type SettingsListener = (settings: OfflineDeviceContentSettings) => void;
+type BodySyncApp = "drive" | "docs";
 
-const listeners = new Set<SettingsListener>();
-
-function normalizeSettings(
-  partial: Partial<OfflineDeviceContentSettings> | null | undefined,
+/** Body-sync settings for an app, from the device storage policy (#2642). */
+export function readOfflineDeviceContentSettings(
+  app: BodySyncApp = "drive",
 ): OfflineDeviceContentSettings {
-  const base = DEFAULT_OFFLINE_DEVICE_CONTENT_SETTINGS;
-  if (!partial) return { ...base };
-  const maxFileSizeBytes =
-    typeof partial.maxFileSizeBytes === "number" && partial.maxFileSizeBytes > 0
-      ? Math.floor(partial.maxFileSizeBytes)
-      : base.maxFileSizeBytes;
+  const policy = storagePolicy(app, readStoragePolicyState());
+  const budget = policy.budget ?? DEFAULT_BODY_SYNC_BUDGET;
   return {
-    contentSyncEnabled:
-      typeof partial.contentSyncEnabled === "boolean"
-        ? partial.contentSyncEnabled
-        : base.contentSyncEnabled,
-    maxFileSizeBytes,
+    // A mode of `off` keeps no bodies, whatever the budget says.
+    contentSyncEnabled: policy.mode !== "off" && budget.autoBodySync,
+    maxFileSizeBytes: budget.maxFileSizeBytes,
   };
 }
 
-function notifyListeners(settings: OfflineDeviceContentSettings): void {
-  for (const listener of listeners) {
-    listener(settings);
-  }
-}
-
-/** Read per-device offline content sync settings from localStorage. */
-export function readOfflineDeviceContentSettings(): OfflineDeviceContentSettings {
-  if (typeof window === "undefined") return { ...DEFAULT_OFFLINE_DEVICE_CONTENT_SETTINGS };
-  try {
-    const raw = localStorage.getItem(OFFLINE_DEVICE_CONTENT_SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_OFFLINE_DEVICE_CONTENT_SETTINGS };
-    return normalizeSettings(JSON.parse(raw) as Partial<OfflineDeviceContentSettings>);
-  } catch {
-    return { ...DEFAULT_OFFLINE_DEVICE_CONTENT_SETTINGS };
-  }
-}
-
-/** Persist per-device offline content sync settings. */
+/** Persist body-sync settings. Drive and Docs share one choice in the settings pane. */
 export function writeOfflineDeviceContentSettings(
   next: Partial<OfflineDeviceContentSettings>,
 ): OfflineDeviceContentSettings {
-  const merged = normalizeSettings({ ...readOfflineDeviceContentSettings(), ...next });
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem(OFFLINE_DEVICE_CONTENT_SETTINGS_KEY, JSON.stringify(merged));
-    } catch {
-      // Ignore quota / private mode failures.
-    }
-  }
-  notifyListeners(merged);
-  return merged;
+  const budget = {
+    ...(next.contentSyncEnabled !== undefined ? { autoBodySync: next.contentSyncEnabled } : {}),
+    ...(next.maxFileSizeBytes !== undefined ? { maxFileSizeBytes: next.maxFileSizeBytes } : {}),
+  };
+  setBodySyncBudget("drive", budget);
+  setBodySyncBudget("docs", budget);
+  return readOfflineDeviceContentSettings();
 }
 
 /** Subscribe to settings changes (same-tab writes and cross-tab storage events). */
 export function subscribeOfflineDeviceContentSettings(listener: SettingsListener): () => void {
-  listeners.add(listener);
-  if (typeof window !== "undefined") {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== OFFLINE_DEVICE_CONTENT_SETTINGS_KEY) return;
-      listener(readOfflineDeviceContentSettings());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      listeners.delete(listener);
-      window.removeEventListener("storage", onStorage);
-    };
-  }
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeStoragePolicy(() => listener(readOfflineDeviceContentSettings()));
 }
 
 export function isEligibleForAutoContentSync(
