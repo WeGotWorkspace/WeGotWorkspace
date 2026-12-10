@@ -3,6 +3,7 @@ import { clientsClaim } from "workbox-core";
 import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { PWA_NAVIGATE_FALLBACK_DENYLIST } from "./lib/offline/core/pwa-navigate-fallback-denylist";
+import { installSkipWaitingHandler } from "./lib/offline/core/sw-skip-waiting-message";
 import {
   notificationClickTarget,
   pickNotificationClient,
@@ -39,7 +40,8 @@ type PushSubscriptionChangeEvent = ExtendableEvent & {
   readonly newSubscription?: PushSubscription | null;
 };
 
-// skipWaiting stays false in production: a new worker waits until existing tabs close.
+// No automatic skipWaiting in production: a new worker waits until the page asks for it
+// (the SKIP_WAITING message handled below), which main.tsx sends once per session.
 // Icons and manifests carry `?v=` (cache bust); without ignoring it every app
 // switch fetched them from the host instead of the precache (shared hosting budget).
 precacheAndRoute(self.__WB_MANIFEST, {
@@ -56,6 +58,10 @@ if (import.meta.env.PROD) {
   void self.skipWaiting();
 }
 clientsClaim();
+
+// `updateSW(true)` posts SKIP_WAITING to the waiting worker. With injectManifest the
+// worker must answer it, or the update never activates while a tab is open (#2756).
+installSkipWaitingHandler(self);
 
 // Shared hosting traffic budget (#2291): every tab's API requests pass one
 // governor. Polls wait their turn, session reads are shared, everything else
