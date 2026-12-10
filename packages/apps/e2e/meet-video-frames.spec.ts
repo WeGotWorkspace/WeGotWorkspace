@@ -584,14 +584,20 @@ test("the small rung: a small tile and a slow link get it, and go back to main (
         throw error;
       });
     const slowMovedMs = Date.now() - slowAt;
+    // The small rung reopened on its old index over a slow link (#2761): its keyframe and deltas
+    // reach the child, which keeps the relayed picture instead of falling back to direct.
+    await startFreezeWatch(child.page, SPEAKER);
     await child.page.waitForTimeout(6_000);
-    const slowReport = await freezeReport(child.page, from);
+    const slowReport = await freezeReport(child.page);
     note("slow link: on the small rung after (ms)", slowMovedMs);
     note("slow link: picture since the limit", slowReport);
     expect((await treeState(child.page))?.served[speakerId]?.relay, "still on frames").toBe(
       relayId,
     );
     expect(slowMovedMs).toBeLessThanOrEqual(15_000);
+    expect(slowReport.freezes).toBe(0);
+    expect(await tilePlays(child.page, SPEAKER, "relayed")).toBe(true);
+    expect(await childRung(child, speakerId)).toEqual({ want: "small", rung: 1 });
 
     // 4. The link is fast again: after the 30 s hold the child tries main, and keeps it.
     await faults(relay.page, { rate: null, peer: childId });

@@ -2,7 +2,11 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import type { FramesSendChoice, FramesSendStep } from "@/lib/rtc/frames/frames-codec-choice";
 import type { FramesEncodedFrame } from "@/lib/rtc/frames/frames-encoder";
 import { FramesFaultHooks } from "@/lib/rtc/frames/frames-faults";
-import type { FramesReceivedFrame, FramesStreamInfo } from "@/lib/rtc/frames/frames-receiver";
+import {
+  FramesReceiver,
+  type FramesReceivedFrame,
+  type FramesStreamInfo,
+} from "@/lib/rtc/frames/frames-receiver";
 import type { FramesShareRung } from "@/lib/rtc/frames/frames-share";
 import {
   FRAMES_SHARE_TUNING,
@@ -759,6 +763,74 @@ describe("MeetFramesCarrier rungs (#2638)", () => {
     }
     expect(a.encoders[0]?.setSmall).toHaveBeenLastCalledWith(false);
     expect(a.carrier.sending().small).toBe(false);
+  });
+
+  describe("a small rung reopened on its old index (#2761)", () => {
+    /**
+     * Plays the chain: small runs to seq 3 on the source's index, the child goes back to main,
+     * small closes, the child asks for it again over a slow link, and the source reopens
+     * small (usually on the same index, so the relay still holds the old keyframe).
+     * `first` is the reopened stream's first seq. Returns what the child's receiver did.
+     */
+    function reopened(first: number) {
+      const fake = smallTree();
+      const a = fake.get("a");
+      const c = fake.get("c");
+      fake.emit("a", smallFrame(2, { layer: 2, ref: 1 }));
+      fake.emit("a", smallFrame(3, { layer: 2, ref: 1 }));
+      c.carrier.setView("a", BIG_TILE);
+      fake.emit("a", encoded(2, { key: true }));
+      expect(fake.get("b").carrier.relaying().rungs.c).toEqual([0]);
+      // Nobody wants small: the source closes it; the relay keeps its last keyframe.
+      for (let ms = 0; ms <= FRAMES_TUNING.smallLingerMs; ms += 1000) {
+        fake.advance(1000);
+        fake.tickAll();
+      }
+      expect(a.carrier.sending().small).toBe(false);
+      a.encoders[0]?.onSmallStop();
+      // The child asks for small again while its link to the relay is slow.
+      const queued = FRAMES_TUNING.budgetMaxBytes * 10;
+      const slow = ["vkey", "vdelta"].map((label) => fake.sentOn("b", "c", label));
+      for (const channel of slow) if (channel) channel.bufferedAmount = queued;
+      c.carrier.setView("a", SMALL_TILE);
+      const before = c.videoIns[0]?.pushedRungs.length ?? 0;
+      fake.emit("a", smallFrame(first, { key: true }));
+      // The slow link drains, then main and the reopened small rung go on.
+      for (const channel of slow) if (channel) channel.bufferedAmount = 0;
+      fake.emit("a", encoded(3, { layer: 2, ref: 2 }));
+      fake.emit("a", smallFrame(first + 1, { layer: 2, ref: first }));
+      fake.emit("a", smallFrame(first + 2, { layer: 2, ref: first }));
+      // The child's receiver for the small stream (one for the whole call): old frames first.
+      const handed: number[] = [];
+      const receiver = new FramesReceiver({
+        idx: 1,
+        sendControl: () => {},
+        decode: (frame) => handed.push(frame.seq),
+      });
+      receiver.announce({ sender: "a", w: 320, h: 180, codec: 0 }, 0);
+      const frames = c.videoIns[0]?.frames ?? [];
+      const rungs = c.videoIns[0]?.pushedRungs ?? [];
+      frames.forEach((frame, at) => {
+        if (rungs[at] === 1) receiver.push(frame, 0);
+      });
+      return { receiver, handed, rungs: rungs.slice(before) };
+    }
+
+    it("hands the reopened keyframe and the deltas after it to the child, with only the old keyframe late", () => {
+      const { receiver, handed, rungs } = reopened(4);
+      expect(handed.slice(-3)).toEqual([4, 5, 6]);
+      // Only the relay's retained keyframe of the old run (seq 1) comes first, and is late.
+      expect(receiver.stats.late).toBe(1);
+      // Once small's keyframe went out, no main frame queued before the switch follows it.
+      expect(rungs.slice(rungs.indexOf(1))).not.toContain(0);
+    });
+
+    it("drops the reopened rung as late when its seqs start again at 1", () => {
+      const { receiver, handed } = reopened(1);
+      // The old run reached seq 3: the new keyframe and both deltas count as late.
+      expect(handed).toEqual([1, 2, 3]);
+      expect(receiver.stats.late).toBe(4);
+    });
   });
 
   it("sends a relay both rungs while its children want different ones", () => {
