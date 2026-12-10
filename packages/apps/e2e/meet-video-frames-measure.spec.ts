@@ -1019,8 +1019,10 @@ async function measureCall(
   } finally {
     for (const person of persons) {
       // The phone's Chrome stays open: close only the call's tab.
+      // Then drop the CDP session so its auto-attach, routes and init scripts
+      // do not follow into the next call's page.
       if (person.phone) await closePhoneTab(person.tab.page);
-      else await person.browser.close().catch(() => {});
+      await person.browser.close().catch(() => {});
     }
     await setRelaySwitch(false);
     await deleteTeam(group);
