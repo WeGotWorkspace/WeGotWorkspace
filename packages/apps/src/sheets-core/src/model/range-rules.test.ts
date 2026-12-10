@@ -150,3 +150,132 @@ describe("range validation rules", () => {
     expect(docToText(doc)).not.toContain("at: aantal1");
   });
 });
+
+describe("range rules through Source apply and version restore", () => {
+  const rulesOf = (doc: Y.Doc) => docToText(doc).match(/validate:[\s\S]*?\n---/)?.[0];
+
+  it("keeps the rules after a Source-pane apply", async () => {
+    const { applySourceText } = await import("./source-apply");
+    const { doc } = load();
+    const before = rulesOf(doc);
+    expect(applySourceText(doc, docToText(doc)).ok).toBe(true);
+    // The next save still writes the rules, identical.
+    expect(rulesOf(doc)).toBe(before);
+    expect(before).toContain("at: status1:status2");
+  });
+
+  it("keeps the rules after a version restore", async () => {
+    const { restoreWorkbookToText } = await import("../collab/restore-ycsv");
+    const { doc } = load();
+    const target = docToText(doc);
+    const before = rulesOf(doc);
+    restoreWorkbookToText(doc, target);
+    expect(rulesOf(doc)).toBe(before);
+    // And onto a doc that had other rules.
+    const other = new Y.Doc();
+    textToDoc(FILE.replace("at: status1:status2", "at: status2:status3"), other);
+    restoreWorkbookToText(other, target);
+    expect(rulesOf(other)).toBe(before);
+  });
+});
+
+describe("range rules and sort", () => {
+  const SORT_FILE = `---
+ycsv_version: 1
+columns:
+  - ref: naam
+  - ref: status
+validate:
+  - at: status
+    list: [open, done]
+  - at: status2:status3
+    list: [open]
+  - at: status1:status4
+    list: [done]
+  - at: status0:status3
+    list: [open]
+  - at: status2
+    list: [done]
+---
+naam,status
+c,open
+a,open
+d,open
+b,open
+`;
+
+  it("keeps each rule on the same positions, so the same cells stay marked", async () => {
+    const { sortRows } = await import("./ops");
+    const { SheetView } = await import("./view");
+    const doc = new Y.Doc();
+    textToDoc(SORT_FILE, doc);
+    const id = sheetIds(doc)[0] as string;
+    const view = new SheetView(doc, id);
+    const covered = () => {
+      const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+      const rows = p.rowOrder.toArray();
+      const idx = new Map(rows.map((r, i) => [r, i] as const));
+      return resolveRangeRules(readRangeRules(p.meta), ["naam", "status"], idx).map((r) => [
+        r.r1,
+        r.r2,
+        r.c1,
+        r.c2,
+      ]);
+    };
+    const before = covered();
+    expect(sortRows({ doc, id }, view.colIds[0] as string)).toBe(true);
+    expect(before).toContainEqual([1, 2, 1, 1]);
+    // A one-cell rule keeps its position too: data index 1.
+    expect(before).toContainEqual([1, 1, 1, 1]);
+    expect(before).toHaveLength(5);
+    // Header-bounded: the header corner is index -1, the data corner is row 3.
+    expect(before).toContainEqual([-1, 2, 1, 1]);
+    expect(covered()).toEqual(before);
+    const text = docToText(doc);
+    expect(text).toContain("at: status\n");
+    expect(text).toContain("at: status2:status3");
+    expect(text).toContain("at: status1:status4");
+    expect(text).toContain("at: status0:status3");
+    expect(text).toContain("at: status2\n");
+  });
+
+  it("keeps a one-cell rule on a column whose name has a colon on the same position", async () => {
+    const { sortRows } = await import("./ops");
+    const { SheetView } = await import("./view");
+    const doc = new Y.Doc();
+    textToDoc(
+      `---
+ycsv_version: 1
+columns:
+  - ref: "a:b"
+  - ref: naam
+validate:
+  - at: "'a:b'2"
+    list: [x]
+---
+a:b,naam
+x,c
+x,a
+x,d
+x,b
+`,
+      doc,
+    );
+    const id = sheetIds(doc)[0] as string;
+    const view = new SheetView(doc, id);
+    const covered = () => {
+      const p = partsOf(sheetsOf(doc).get(id) as Y.Map<unknown>);
+      const idx = new Map(p.rowOrder.toArray().map((r, i) => [r, i] as const));
+      return resolveRangeRules(readRangeRules(p.meta), ["a:b", "naam"], idx).map((r) => [
+        r.r1,
+        r.r2,
+        r.c1,
+        r.c2,
+      ]);
+    };
+    expect(covered()).toEqual([[1, 1, 0, 0]]);
+    expect(sortRows({ doc, id }, view.colIds[1] as string)).toBe(true);
+    expect(covered()).toEqual([[1, 1, 0, 0]]);
+    expect(docToText(doc)).toContain("'a:b'2");
+  });
+});
