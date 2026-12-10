@@ -159,6 +159,7 @@ export const liveTierSpecs = [
   "sheets-filter",
   "sheets-filter-keys",
   "sheets-filter-print",
+  "sheets-find",
   "sheets-grid-ops",
   "sheets-guest-csv",
   "sheets-header-row",

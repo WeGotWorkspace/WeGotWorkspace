@@ -2,8 +2,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   SHEET_FILTER_STORAGE_KEY,
+  getSheetFilterVersion,
   readSheetFilter,
   resetSheetFilterMemory,
+  subscribeSheetFilters,
   writeSheetFilter,
 } from "./filter-store";
 
@@ -11,6 +13,15 @@ describe("filter store", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetSheetFilterMemory();
+  });
+  it("tells the find bar of every write, with a changing version", () => {
+    let heard = 0;
+    const off = subscribeSheetFilters(() => (heard += 1));
+    const before = getSheetFilterVersion();
+    writeSheetFilter("room-a", "s1", { excluded: { c1: ["x"] } });
+    off();
+    expect(heard).toBe(1);
+    expect(getSheetFilterVersion()).not.toBe(before);
   });
   it("survives a refresh, per document and sheet", () => {
     writeSheetFilter("room-a", "s1", { excluded: { c1: ["x"] } });

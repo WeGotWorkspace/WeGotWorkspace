@@ -343,3 +343,63 @@ export const Filter: Story = {
     await waitFor(() => expect(canvasElement.querySelector('[data-testid="filter-0"]')).toBeNull());
   },
 };
+
+/** #2653: Find and replace from the ⋮ menu; the bar counts matches, Enter steps, Replace all changes them. */
+export const FindAndReplace: Story = {
+  args: { rowCount: 40, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
+    const bar = await canvas.findByTestId("sheets-find");
+    const field = within(bar).getByRole("textbox", { name: "Find" });
+    await waitFor(() =>
+      expect(within(bar).getByRole("textbox", { name: "Replace with" })).toHaveFocus(),
+    );
+    await userEvent.click(field);
+    await userEvent.type(field, "boter");
+    // The first match is active at once.
+    await waitFor(() => expect(within(bar).getByText(/^1 \/ \d+$/)).toBeVisible());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(within(bar).getByText(/^2 \/ \d+$/)).toBeVisible());
+    // The menu entry opens Replace too; the chevron folds it away again.
+    expect(within(bar).getByRole("button", { name: "Hide replace" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "ghee");
+    await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(within(bar).getByText(/^None$/)).toBeVisible());
+    // The result is a toast, not text in the card.
+    expect(within(bar).queryByText(/Replaced/)).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByTestId("sheets-find")).toBeNull());
+  },
+};
+
+/** #2653: the Regular expression option: a broken pattern is named calmly, groups work in Replace. */
+export const FindWithRegex: Story = {
+  args: { rowCount: 40, settingsOpen: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "More actions" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Find and replace" }));
+    const bar = await canvas.findByTestId("sheets-find");
+    await userEvent.click(within(bar).getByRole("button", { name: /^Options/ }));
+    await userEvent.click(await page.findByText("Regular expression"));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(within(bar).getByRole("button", { name: "Options (1)" })).toBeVisible(),
+    );
+    const field = within(bar).getByRole("textbox", { name: "Find" });
+    await userEvent.type(field, "(");
+    await waitFor(() => expect(within(bar).getByText("Not a valid pattern")).toBeVisible());
+    await userEvent.clear(field);
+    await userEvent.type(field, "^(bo)(ter)$");
+    await userEvent.type(within(bar).getByRole("textbox", { name: "Replace with" }), "$2$1");
+    await userEvent.click(within(bar).getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(within(bar).getByText("None")).toBeVisible());
+  },
+};

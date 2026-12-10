@@ -1,4 +1,4 @@
-import { FileDown, FileSpreadsheet, Keyboard } from "lucide-react";
+import { FileDown, FileSpreadsheet, Keyboard, Search } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { DropdownMenuEntry } from "@/menu-dropdown/src/dropdown-menu";
 import { inviteMenuItem, printMenuItem, shareMenuItems } from "@/lib/share-menu/share-menu-items";
@@ -19,6 +19,7 @@ export function sheetsHeaderMenus({
   onDownloadXlsx,
   onDownloadCsv,
   onShortcuts,
+  onFind,
 }: {
   labels: SheetsLabels;
   isMobile: boolean;
@@ -29,6 +30,8 @@ export function sheetsHeaderMenus({
   onDownloadXlsx: () => void;
   onDownloadCsv: () => void;
   onShortcuts: () => void;
+  /** Opens the find bar (⌘F); with Replace after it (⌘⇧H). */
+  onFind: () => void;
 }): { shareItems: ReturnType<typeof shareMenuItems>; moreItems: DropdownMenuEntry[] } {
   const shareItems = shareMenuItems({
     invite: onShare ? inviteMenuItem({ label: labels.inviteOthers, onClick: onShare }) : undefined,
@@ -50,6 +53,13 @@ export function sheetsHeaderMenus({
       onClick: onDownloadCsv,
     },
     { type: "separator", id: "download-sep" },
+    {
+      id: "find",
+      label: labels.findOpen,
+      icon: <Search aria-hidden />,
+      disabled: !sheetPage,
+      onClick: onFind,
+    },
     {
       id: "shortcuts",
       label: labels.shortcutsToggle,

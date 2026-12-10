@@ -1,6 +1,5 @@
 import { useReportGoTo } from "@/sheets-core/src/interop/use-report-go-to";
 import { SheetsImportReportFor } from "@/sheets-core/src/interop/sheets-import-report-dialog";
-import { guardedUndo } from "@/sheets-core/src/collab/undo";
 import { isSidebarOverlayViewport } from "@/workspace-shell/src/sidebar-breakpoint";
 import {
   useCallback,
@@ -98,6 +97,8 @@ import {
   useSheetsCommentCells,
 } from "@/sheets-core/src/comments/use-sheets-comment-cells";
 import type { SheetsComments } from "@/sheets-core/src/comments/use-sheets-comments";
+import { useSheetsBodyUndo } from "@/sheets-core/src/use-sheets-body-undo";
+import { useSheetsFindHost } from "@/sheets-core/src/find/use-sheets-find-host";
 import "@/sheets-core/src/sheets-workspace.css";
 
 type User = { id: string; name: string; color: string };
@@ -372,23 +373,23 @@ export function SheetsWorkspace({
       },
     });
   };
-  // ⌘Z / ⌘⇧Z outside the grid and text fields (the settings panel, a closed menu, the body):
-  // the grid answers its own keys, so this takes only what it left alone. Rule changes and
-  // the other panel edits are steps of the same undo stack.
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.code !== "KeyZ") return;
-      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-      if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
-      event.preventDefault();
-      if (event.shiftKey) undo.redo();
-      else if (undo.canUndo()) guardedUndo(doc, undo);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [doc, undo]);
+  const findHost = useSheetsFindHost({
+    enabled: page === "sheet" && !viewSource && Boolean(view),
+    book,
+    values,
+    version,
+    activeId,
+    sheetIds: ids,
+    selection,
+    filterKey,
+    readOnly,
+    labels,
+    editorRef,
+    goToRef,
+    selectSheet,
+    showAction,
+  });
+  useSheetsBodyUndo(doc, undo);
   const deleteSheetWithUndo = (sheetId: string) => {
     const name = book.view(sheetId)?.name ?? "";
     const before = undo.undoStack.length;
@@ -425,6 +426,7 @@ export function SheetsWorkspace({
     onDownloadXlsx: downloadXlsx,
     onDownloadCsv: () => setCsvOpen(true),
     onShortcuts: openShortcuts,
+    onFind: findHost.openFind,
     print: { doc, book, values, activeId, title: fileTitle ?? title, filterKey },
   });
   const onEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -649,6 +651,7 @@ export function SheetsWorkspace({
                   </div>
                   <div className="sheets-workspace__paper">
                     {comments ? <style>{commentMarkerCss(commentCells, activeId)}</style> : null}
+                    {findHost.bar}
                     <SheetGrid
                       key={activeId}
                       book={book}
